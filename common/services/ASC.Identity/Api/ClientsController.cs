@@ -33,7 +33,7 @@
 
 namespace ASC.Identity.Api;
 
-/// <summary>The OAuth 2.0 clients of the portal named by the caller's signature.</summary>
+/// <summary>The OAuth 2.0 apps of the portal named by the caller's signature.</summary>
 [Route("api/2.0/oauth2/clients")]
 [Route("api/2.0/clients")]
 [SignatureAuthorize(SignatureRole.Admin, SignatureRole.User)]
@@ -43,38 +43,39 @@ public class ClientsController(ClientService clientService) : ControllerBase
 {
     private const int DefaultLimit = 30;
     private const string NoSignature = "The request has no valid signature, or the signature is a guest's";
-    private const string ClientNotFound = "No client with this id is among the clients the caller may reach";
+    private const string ClientNotFound = "No app with this id is among the apps the caller may reach";
 
     private SignatureCaller Caller => User.GetSignatureCaller();
 
-    /// <summary>Register a client</summary>
+    /// <summary>Register an app</summary>
     /// <remarks>
-    /// Registers an OAuth 2.0 client in the caller's portal. An administrator or a user may call it; a guest gets 403.
-    /// The answer carries the generated client id and secret. A portal and a member each hold a limited number of
-    /// clients, and a request over a limit gets 400. Each call registers another client.
+    /// Registers an OAuth 2.0 app in the caller's portal. The answer carries the generated app id and secret. A portal
+    /// and a user each hold a limited number of apps. The call returns 400 for an invalid field, an unknown scope, or a
+    /// reached limit. A guest or a request without a valid signature gets 403. Each call registers another app.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients</path>
     [HttpPost]
-    [SwaggerResponse(201, "The stored client with its generated id and secret", typeof(ClientDto))]
-    [SwaggerResponse(400, "A field is invalid, a scope is unknown, or the portal or the member has reached its number of clients", typeof(ProblemDto))]
+    [SwaggerResponse(201, "The stored app with its generated id and secret", typeof(ClientDto))]
+    [SwaggerResponse(400, "A field is invalid, a scope is unknown, or the portal or the user has reached its number of apps", typeof(ProblemDto))]
     [SwaggerResponse(403, NoSignature)]
     public async Task<IActionResult> CreateClient([FromBody] CreateClientRequestDto request)
     {
         return IdentityJson.Result(await clientService.CreateAsync(Caller, request), StatusCodes.Status201Created);
     }
 
-    /// <summary>List clients</summary>
+    /// <summary>List apps</summary>
     /// <remarks>
-    /// Returns one page of whole client records, newest first. Each record carries its secret. An administrator
-    /// gets the clients of the portal. A user gets only their own. For the next page, pass the last id and moment
-    /// of this one.
+    /// Returns one page of whole app records, newest first. Each record carries its secret. A DocSpace admin gets the
+    /// apps of the portal, a user only their own. For the next page, pass the last id and creation moment of this one.
+    /// The call returns 400 if the limit is outside 1 to 50. A moment that is not a date-time also returns 400. A guest
+    /// or a request without a valid signature gets 403.
     /// </remarks>
     /// <param name="limit">The page size, 1 to 50; 30 when not sent.</param>
     /// <param name="lastClientId">The <c>last_client_id</c> of the previous page.</param>
     /// <param name="lastCreatedOn">The <c>last_created_on</c> of the previous page, an ISO 8601 date-time.</param>
     /// <path>api/2.0/oauth2/clients</path>
     [HttpGet]
-    [SwaggerResponse(200, "The page; its data is empty when the caller may see no client", typeof(ClientPageDto<ClientDto>))]
+    [SwaggerResponse(200, "The page; its data is empty when the caller may see no app", typeof(ClientPageDto<ClientDto>))]
     [SwaggerResponse(400, "The limit is outside 1 to 50, or the moment is not a date-time", typeof(ProblemDto))]
     [SwaggerResponse(403, NoSignature)]
     public async Task<IActionResult> GetClients(
@@ -87,17 +88,19 @@ public class ClientsController(ClientService clientService) : ControllerBase
         return IdentityJson.Result(page);
     }
 
-    /// <summary>List client information</summary>
+    /// <summary>List app information</summary>
     /// <remarks>
-    /// Returns one page of what a consent page shows of each client, newest first, without secrets. An
-    /// administrator gets the clients of the portal, a user only their own. The page size has to be sent.
+    /// Returns one page of what a consent page shows of each app, newest first. It carries no secrets. A DocSpace admin
+    /// gets the apps of the portal, a user only their own. The page size has to be sent. The call returns 400 if the
+    /// limit is missing or outside 1 to 50. A moment that is not a date-time also returns 400. A guest or a request
+    /// without a valid signature gets 403.
     /// </remarks>
     /// <param name="limit">The page size, 1 to 50.</param>
     /// <param name="lastClientId">The <c>last_client_id</c> of the previous page.</param>
     /// <param name="lastCreatedOn">The <c>last_created_on</c> of the previous page, an ISO 8601 date-time.</param>
     /// <path>api/2.0/oauth2/clients/info</path>
     [HttpGet("info")]
-    [SwaggerResponse(200, "The page; its data is empty when the caller may see no client", typeof(ClientPageDto<ClientInfoDto>))]
+    [SwaggerResponse(200, "The page; its data is empty when the caller may see no app", typeof(ClientPageDto<ClientInfoDto>))]
     [SwaggerResponse(400, "The limit is missing or outside 1 to 50, or the moment is not a date-time", typeof(ProblemDto))]
     [SwaggerResponse(403, NoSignature)]
     public async Task<IActionResult> GetClientsInfo(
@@ -110,14 +113,15 @@ public class ClientsController(ClientService clientService) : ControllerBase
         return IdentityJson.Result(page);
     }
 
-    /// <summary>Get a client</summary>
+    /// <summary>Get an app</summary>
     /// <remarks>
-    /// Returns the whole stored record of a client, its secret included. An administrator reads any client of the
-    /// portal. A user reads only the clients they registered, and gets 404 for any other.
+    /// Returns the whole stored record of an app, including its secret. A DocSpace admin reads any app of the portal. A
+    /// user reads only the apps they registered. For any other app, the call returns 404. A guest or a request without
+    /// a valid signature gets 403.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}</path>
     [HttpGet("{clientId}")]
-    [SwaggerResponse(200, "The client", typeof(ClientDto))]
+    [SwaggerResponse(200, "The app", typeof(ClientDto))]
     [SwaggerResponse(403, NoSignature)]
     [SwaggerResponse(404, ClientNotFound, typeof(ProblemDto))]
     public async Task<IActionResult> GetClient(string clientId)
@@ -125,15 +129,15 @@ public class ClientsController(ClientService clientService) : ControllerBase
         return IdentityJson.Result(await clientService.GetAsync(Caller, clientId));
     }
 
-    /// <summary>Get client information</summary>
+    /// <summary>Get app information</summary>
     /// <remarks>
-    /// Returns what a consent page shows of a client. It carries no secret, redirect addresses or origins. An
-    /// administrator reads any client of the portal. A user reads only the clients they registered, and gets 404
-    /// for any other.
+    /// Returns what a consent page shows of an app. It carries no secret, redirect addresses, or origins. A DocSpace
+    /// admin reads any app of the portal. A user reads only the apps they registered. For any other app, the call
+    /// returns 404. A guest or a request without a valid signature gets 403.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}/info</path>
     [HttpGet("{clientId}/info")]
-    [SwaggerResponse(200, "The consent-facing part of the client", typeof(ClientInfoDto))]
+    [SwaggerResponse(200, "The consent-facing part of the app", typeof(ClientInfoDto))]
     [SwaggerResponse(403, NoSignature)]
     [SwaggerResponse(404, ClientNotFound, typeof(ProblemDto))]
     public async Task<IActionResult> GetClientInfo(string clientId)
@@ -141,17 +145,18 @@ public class ClientsController(ClientService clientService) : ControllerBase
         return IdentityJson.Result(await clientService.GetInfoAsync(Caller, clientId));
     }
 
-    /// <summary>Update a client</summary>
+    /// <summary>Update an app</summary>
     /// <remarks>
-    /// Replaces the name, description, logo, PKCE setting, redirect addresses, origins and scopes of a client. The
-    /// id and the secret stay as they are. So do the website, terms, policy and logout addresses. An administrator
-    /// changes any client of the portal. A user changes only their own. The call can be repeated with the same
-    /// result.
+    /// Replaces the name, description, logo, PKCE setting, redirect addresses, origins, and scopes of an app. The id
+    /// and the secret keep their values. The website, terms, policy, and logout addresses also keep theirs. A DocSpace
+    /// admin changes any app of the portal, a user only their own. For any other app, the call returns 404. The call
+    /// returns 400 for an invalid field, an unknown scope, or a concurrent change. A guest or a request without a valid
+    /// signature gets 403. The call can be repeated with the same result.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}</path>
     [HttpPut("{clientId}")]
-    [SwaggerResponse(200, "The client was changed; the body is empty")]
-    [SwaggerResponse(400, "A field is invalid, a scope is unknown, or another request changed the client at the same time", typeof(ProblemDto))]
+    [SwaggerResponse(200, "The app was changed; the body is empty")]
+    [SwaggerResponse(400, "A field is invalid, a scope is unknown, or another request changed the app at the same time", typeof(ProblemDto))]
     [SwaggerResponse(403, NoSignature)]
     [SwaggerResponse(404, ClientNotFound, typeof(ProblemDto))]
     public async Task<IActionResult> UpdateClient(string clientId, [FromBody] UpdateClientRequestDto request)
@@ -161,15 +166,17 @@ public class ClientsController(ClientService clientService) : ControllerBase
         return Ok();
     }
 
-    /// <summary>Regenerate a client secret</summary>
+    /// <summary>Regenerate an app secret</summary>
     /// <remarks>
-    /// Issues a new secret for a client and returns it. The previous secret stops working at once. An administrator
-    /// does this for any client of the portal, a user only for their own. Each call issues another secret.
+    /// Issues a new secret for an app and returns it. The previous secret stops working immediately. A DocSpace admin
+    /// does this for any app of the portal, a user only for their own. For any other app, the call returns 404. If
+    /// another request changes the app at the same time, the call returns 400. A guest or a request without a valid
+    /// signature gets 403. Each call issues another secret.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}/regenerate</path>
     [HttpPatch("{clientId}/regenerate")]
     [SwaggerResponse(200, "The new secret", typeof(ClientSecretDto))]
-    [SwaggerResponse(400, "Another request changed the client at the same time", typeof(ProblemDto))]
+    [SwaggerResponse(400, "Another request changed the app at the same time", typeof(ProblemDto))]
     [SwaggerResponse(403, NoSignature)]
     [SwaggerResponse(404, ClientNotFound, typeof(ProblemDto))]
     public async Task<IActionResult> RegenerateSecret(string clientId)
@@ -177,15 +184,17 @@ public class ClientsController(ClientService clientService) : ControllerBase
         return IdentityJson.Result(await clientService.RegenerateSecretAsync(Caller, clientId));
     }
 
-    /// <summary>Enable or disable a client</summary>
+    /// <summary>Enable or disable an app</summary>
     /// <remarks>
-    /// Sets whether a client is enabled. A disabled client keeps its registration. An administrator does this for
-    /// any client of the portal, a user only for their own. The call can be repeated with the same result.
+    /// Sets whether an app is enabled. A disabled app keeps its registration. A DocSpace admin does this for any app of
+    /// the portal, a user only for their own. For any other app, the call returns 404. The call returns 400 if the body
+    /// has no status or another request changes the app at the same time. A guest or a request without a valid
+    /// signature gets 403. The call can be repeated with the same result.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}/activation</path>
     [HttpPatch("{clientId}/activation")]
     [SwaggerResponse(200, "The state was set; the body is empty")]
-    [SwaggerResponse(400, "The body has no status, or another request changed the client at the same time", typeof(ProblemDto))]
+    [SwaggerResponse(400, "The body has no status, or another request changed the app at the same time", typeof(ProblemDto))]
     [SwaggerResponse(403, NoSignature)]
     [SwaggerResponse(404, ClientNotFound, typeof(ProblemDto))]
     public async Task<IActionResult> ChangeActivation(string clientId, [FromBody] ChangeClientActivationRequestDto request)
@@ -195,15 +204,17 @@ public class ClientsController(ClientService clientService) : ControllerBase
         return Ok();
     }
 
-    /// <summary>Delete a client</summary>
+    /// <summary>Delete an app</summary>
     /// <remarks>
-    /// Deletes a client for good, with the authorizations and tokens issued for it. An administrator deletes any
-    /// client of the portal, a user only their own. A second call for the same client gets 404.
+    /// Deletes an app permanently, with the authorizations and tokens issued for it. A DocSpace admin deletes any app
+    /// of the portal, a user only their own. For any other app, the call returns 404. A repeated call also returns 404.
+    /// If another request changes the app at the same time, the call returns 400. A guest or a request without a valid
+    /// signature gets 403.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}</path>
     [HttpDelete("{clientId}")]
-    [SwaggerResponse(200, "The client was deleted; the body is empty")]
-    [SwaggerResponse(400, "Another request changed the client at the same time", typeof(ProblemDto))]
+    [SwaggerResponse(200, "The app was deleted; the body is empty")]
+    [SwaggerResponse(400, "Another request changed the app at the same time", typeof(ProblemDto))]
     [SwaggerResponse(403, NoSignature)]
     [SwaggerResponse(404, ClientNotFound, typeof(ProblemDto))]
     public async Task<IActionResult> DeleteClient(string clientId)
@@ -213,15 +224,15 @@ public class ClientsController(ClientService clientService) : ControllerBase
         return Ok();
     }
 
-    /// <summary>Delete the caller's clients</summary>
+    /// <summary>Delete the caller's apps</summary>
     /// <remarks>
-    /// Deletes every client the caller registered in the portal, with their authorizations and tokens. It also revokes
-    /// the consents the caller gave other clients, with their tokens. An administrator also loses only their own
-    /// clients this way. The call answers 200 when there is nothing to delete.
+    /// Deletes every app the caller registered in the portal, with its authorizations and tokens. It also revokes the
+    /// consents the caller gave other apps, with their tokens. A DocSpace admin also loses only their own apps here.
+    /// The call returns 200 when there is nothing to delete. A guest or a request without a valid signature gets 403.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients</path>
     [HttpDelete]
-    [SwaggerResponse(200, "The caller has no clients left; the body is empty")]
+    [SwaggerResponse(200, "The caller has no apps left; the body is empty")]
     [SwaggerResponse(403, NoSignature)]
     public async Task<IActionResult> DeleteUserClients()
     {
@@ -230,16 +241,16 @@ public class ClientsController(ClientService clientService) : ControllerBase
         return Ok();
     }
 
-    /// <summary>Delete the portal's clients</summary>
+    /// <summary>Delete the portal's apps</summary>
     /// <remarks>
-    /// Deletes every client of the caller's portal, whoever registered it, with their authorizations and tokens.
-    /// Only an administrator may call it; a user gets 403. The call answers 200 when there is nothing to delete.
+    /// Deletes every app of the caller's portal, whoever registered it. The call also deletes their authorizations and
+    /// tokens. Requires a DocSpace admin. Other callers get 403. The call returns 200 when there is nothing to delete.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/tenant</path>
     [HttpDelete("tenant")]
     [SignatureAuthorize(SignatureRole.Admin)]
-    [SwaggerResponse(200, "The portal has no clients left; the body is empty")]
-    [SwaggerResponse(403, "The request has no valid signature, or the signature is not an administrator's")]
+    [SwaggerResponse(200, "The portal has no apps left; the body is empty")]
+    [SwaggerResponse(403, "The request has no valid signature, or the signature is not a DocSpace admin's")]
     public async Task<IActionResult> DeleteTenantClients()
     {
         await clientService.DeleteTenantClientsAsync(Caller);

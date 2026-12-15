@@ -43,17 +43,17 @@ public class AuthorizationController(
 {
     /// <summary>Start an authorization</summary>
     /// <remarks>
-    /// Starts the authorization code flow for a registered client. The user's browser calls it, not the client's
-    /// server. A user without a signature goes to the portal's login page. A signed user without a consent to the
-    /// scopes goes to the consent page. A user who consented goes to the client's redirect address with a code.
-    /// A request without a scope asks for every scope of the client. Send the `X-Disable-Redirect` header when
-    /// the caller cannot follow redirects. The answer is then a 200 with the target in `X-Redirect-URI`.
+    /// Starts the authorization code flow for a registered app. The user's browser calls it, not the app's server. A
+    /// user without a signature is redirected to the portal's login page. A signed-in user without a consent to the
+    /// scopes is redirected to the consent page. After a consent, the browser gets a code at the app's redirect
+    /// address. A request without a scope asks for every scope of the app. If the caller cannot follow redirects, send
+    /// the `X-Disable-Redirect` header. The call then returns 200 with the target in `X-Redirect-URI`.
     /// </remarks>
     /// <path>oauth2/authorize</path>
     /// <requiresAuthorization>false</requiresAuthorization>
     [HttpGet("authorize")]
     [SwaggerResponse(200, "Only with the `X-Disable-Redirect` header: the target is in the `X-Redirect-URI` header, the body is empty")]
-    [SwaggerResponse(302, "To the client's redirect address with `code` and `state`, or with `error`; to the login page for the sign-in, for the consent, or with an `error` key")]
+    [SwaggerResponse(302, "To the app's redirect address with `code` and `state`, or with `error`; to the login page for the sign-in, for the consent, or with an `error` key")]
     public async Task<IActionResult> AuthorizeOAuth()
     {
         var request = HttpContext.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The authorization request was not read by OpenIddict.");
@@ -75,18 +75,18 @@ public class AuthorizationController(
 
     /// <summary>Submit the consent decision</summary>
     /// <remarks>
-    /// Answers the consent page of an authorization request. The portal's consent page posts it, not the client.
-    /// Send the `client_state` cookie value as `state` and one `scope` field per agreed scope. A form without a
-    /// scope refuses the request. The client then gets `access_denied` on its redirect address. An agreement is
-    /// stored per user and client. Later requests for the same scopes skip the consent page. A `state` is accepted
-    /// only from the user it was issued to. With the `X-Disable-Redirect` header the target comes in `X-Redirect-URI`.
+    /// Answers the consent page of an authorization request. The portal's consent page posts it, not the app. Send the
+    /// `client_state` cookie value as `state` and one `scope` field per agreed scope. A form without a scope refuses
+    /// the request. The app then gets `access_denied` on its redirect address. The portal stores an agreement per user
+    /// and app. Later requests for the same scopes skip the consent page. The call accepts a `state` only from the user
+    /// it was issued to. With the `X-Disable-Redirect` header, the target comes in `X-Redirect-URI`.
     /// </remarks>
     /// <path>oauth2/authorize</path>
     /// <requiresAuthorization>false</requiresAuthorization>
     [HttpPost("authorize")]
     [Consumes("multipart/form-data", "application/x-www-form-urlencoded")]
     [SwaggerResponse(200, "Only with the `X-Disable-Redirect` header: the target is in the `X-Redirect-URI` header, the body is empty")]
-    [SwaggerResponse(302, "To the client's redirect address with `code` and `state`, or with `error`; to the login page with an `error` key")]
+    [SwaggerResponse(302, "To the app's redirect address with `code` and `state`, or with `error`; to the login page with an `error` key")]
     public async Task<IActionResult> SubmitConsent([FromForm] SubmitConsentRequestDto inDto)
     {
         _ = inDto;
@@ -107,11 +107,12 @@ public class AuthorizationController(
 
     /// <summary>Exchange a grant for tokens</summary>
     /// <remarks>
-    /// Issues an access token for one of three grants. With `authorization_code` send the code and the redirect
-    /// address that obtained it. With `refresh_token` send the refresh token; the answer carries a new one and the
-    /// old one stops working. With `personal_access_token` send the scopes and the portal's signature of a member.
-    /// That grant returns a token for the member and no refresh token. Send the client's secret with every grant.
-    /// A client registered with PKCE may send the code verifier instead of the secret.
+    /// Issues an access token for one of three grants. With `authorization_code`, send the code and the redirect
+    /// address that obtained it. With `refresh_token`, send the refresh token. The answer carries a new refresh token,
+    /// and the old one stops working. With `personal_access_token`, send the scopes and the portal's signature of a
+    /// user. That grant returns no refresh token. Send the app's secret with every grant. An app registered with PKCE
+    /// can send the code verifier instead of the secret. The call returns 400 for a grant that is unknown, expired,
+    /// used, or not allowed. For an unknown or disabled app or a wrong secret, the call returns 401.
     /// </remarks>
     /// <path>oauth2/token</path>
     /// <requiresAuthorization>false</requiresAuthorization>
@@ -119,7 +120,7 @@ public class AuthorizationController(
     [Consumes("application/x-www-form-urlencoded")]
     [SwaggerResponse(200, "The tokens", typeof(TokenResponseDto))]
     [SwaggerResponse(400, "The grant is not valid: `invalid_grant` for a code or refresh token that is unknown, expired or used; `invalid_request`, `invalid_scope`, `unauthorized_client`, `access_denied` otherwise")]
-    [SwaggerResponse(401, "`invalid_client`: the client is unknown or disabled, or its secret does not match")]
+    [SwaggerResponse(401, "`invalid_client`: the app is unknown or disabled, or its secret does not match")]
     public async Task<IActionResult> ExchangeToken([FromForm] ExchangeTokenRequestDto inDto)
     {
         _ = inDto;
@@ -149,9 +150,9 @@ public class AuthorizationController(
 
     /// <summary>Read the user of a token</summary>
     /// <remarks>
-    /// Returns what an access token says about its user. Send the token as `Authorization: Bearer`. The answer
-    /// names the user, the portal and the client the token was issued for. It also lists the granted scopes.
-    /// A token that is expired, revoked or not issued here is refused.
+    /// Returns what an access token says about its user. Send the token as `Authorization: Bearer`. The answer names
+    /// the user, the portal, and the app the token was issued for. It also lists the granted scopes. If the token is
+    /// expired, revoked, or not issued here, the call returns 401.
     /// </remarks>
     /// <path>oauth2/userinfo</path>
     /// <requiresAuthorization>false</requiresAuthorization>

@@ -33,7 +33,7 @@
 
 namespace ASC.Identity.Api;
 
-/// <summary>The scopes a client may ask for.</summary>
+/// <summary>The scopes an app may ask for.</summary>
 [Route("api/2.0/oauth2/scopes")]
 [Route("api/2.0/scopes")]
 [SignatureAuthorize]
@@ -43,8 +43,9 @@ public class ScopesController(ScopeService scopeService) : ControllerBase
 {
     /// <summary>List scopes</summary>
     /// <remarks>
-    /// Returns every scope a client may ask for. The order is alphabetical, with openid last. Any member with a
-    /// signature may call it, a guest included. The list does not depend on the caller or on the clients.
+    /// Returns every scope an app can ask for. The order is alphabetical, with `openid` last. Any signed-in user can
+    /// call it, including a guest. The list does not depend on the caller or on the apps. A request without a valid
+    /// signature gets 403.
     /// </remarks>
     /// <path>api/2.0/oauth2/scopes</path>
     [HttpGet]

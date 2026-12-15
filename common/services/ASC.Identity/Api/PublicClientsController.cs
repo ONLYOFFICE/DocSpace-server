@@ -33,7 +33,7 @@
 
 namespace ASC.Identity.Api;
 
-/// <summary>What a login or consent page shows of a client before the user is known.</summary>
+/// <summary>What a login or consent page shows of an app before the user is known.</summary>
 [Route("api/2.0/oauth2/clients")]
 [Route("api/2.0/clients")]
 [AllowAnonymous]
@@ -41,16 +41,17 @@ namespace ASC.Identity.Api;
 [DisableResponseWrapper]
 public class PublicClientsController(ClientService clientService) : ControllerBase
 {
-    /// <summary>Get public client information</summary>
+    /// <summary>Get public app information</summary>
     /// <remarks>
-    /// Returns what a consent page shows of a client: no secret, redirect addresses or origins. It needs no
-    /// signature and checks neither the portal nor the creator. A disabled client is returned too.
+    /// Returns what a consent page shows of an app. It carries no secret, redirect addresses, or origins. Anyone can
+    /// call it without signing in. The call checks neither the portal nor the creator. The call also returns a disabled
+    /// app. For an unknown app id, the call returns 404.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}/public/info</path>
     /// <requiresAuthorization>false</requiresAuthorization>
     [HttpGet("{clientId}/public/info")]
-    [SwaggerResponse(200, "The consent-facing part of the client", typeof(ClientInfoDto))]
-    [SwaggerResponse(404, "No client has this id", typeof(ProblemDto))]
+    [SwaggerResponse(200, "The consent-facing part of the app", typeof(ClientInfoDto))]
+    [SwaggerResponse(404, "No app has this id", typeof(ProblemDto))]
     public async Task<IActionResult> GetPublicClientInfo(string clientId)
     {
         return IdentityJson.Result(await clientService.GetPublicInfoAsync(clientId));

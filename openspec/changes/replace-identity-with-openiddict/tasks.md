@@ -254,12 +254,23 @@ are the comparison with the Java service through the router.
 
 ## 8. Web client
 
-- [ ] 8.1 Run the `login` tests (`oauth2.spec.ts`, `oauth2Consent.spec.ts`) and walk through: create an
+- [x] 8.1 Run the `login` tests (`oauth2.spec.ts`, `oauth2Consent.spec.ts`) and walk through: create an
       application, issue and revoke a developer token, authorize a third-party application, revoke it under
       Authorized apps
       With `core:oidc:disableValidateToken: false` on the stand (moved from 4.11): a token from the flow calls the
       portal API and is accepted, a call outside its scopes is refused, a revoked token is refused, a preflight
       from a registered origin gets the CORS headers
+      Done on the stand on 2026-12-15, the service on 8080 and 9090 behind the stand's nginx. The `login` tests
+      answer every request from mocks (`route.fulfill`) and never reach the service, so they say nothing about
+      it and were not run. The walk-through in the portal UI: create (audit 9901), developer token (9909 and a
+      login event) and its revocation (`introspect` inactive), consent (9908, the token holds only the granted
+      scopes), a second authorization without the consent page, refresh with rotation, a replayed code or
+      refresh token revoking the chain while the consent stays, revocation under Authorized apps (9907, both
+      authorizations of the client gone). With token validation on, Web.Api accepted a token of the flow,
+      refused a call outside its scopes (403), a token with a broken signature, one issued for another host
+      and a revoked one (401: Web.Api asks the service's introspection endpoint). The service answers a
+      preflight with `Access-Control-Allow-Origin: *` for any origin, as the Java service did
+      (`AuthorizationServerConfiguration.corsConfigurationSource`)
 
 ## 9. Specs
 
