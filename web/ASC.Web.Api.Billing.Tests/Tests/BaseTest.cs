@@ -46,6 +46,12 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
 
     protected int TenantId => _clients.TenantId;
 
+    /// <summary>
+    /// The domain of this test's portal as the server names it (<c>Tenant.GetTenantDomain</c>). The stack sets no base
+    /// domain (<c>core:base-domain</c> is empty on a SaaS stack), so the domain is the portal alias alone.
+    /// </summary>
+    protected string PortalDomain => _clients.PortalName;
+
     /// <summary>What billing, accounting and docscloud say about this test's portal.</summary>
     protected PortalPayments Payments { get; private set; } = null!;
 
