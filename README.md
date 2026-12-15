@@ -46,7 +46,7 @@ This repository contains the **backend** for [ONLYOFFICE DocSpace](https://githu
 
 ### Messaging & Communication
 - **Message Brokers:** RabbitMQ 7.2 (primary), Apache Kafka, ActiveMQ, RedisMQ
-- **WebSockets:** Socket.IO for real-time updates
+- **WebSockets:** Socket.IO for real-time updates, served by ASC.Web.Studio (`/socket.io`) — with several Web.Studio processes, each serves the clients connected to it, and the services reach all of them through the cache notification transport (Redis, RabbitMQ or Kafka; not the in-memory one). A client that starts on long polling (a frame that sends its OAuth token in the `Authorization` header) needs a sticky balancer in front of `/socket.io`, as the Node service did (the Router of the Kubernetes chart does it by the client address); a WebSocket client does not (`SocketMultiNodeTests`)
 - **Webhooks:** Built-in webhook support
 
 ### Authentication & Security
@@ -95,7 +95,7 @@ server/
 │   ├── ASC.MessagingSystem/   # Internal messaging
 │   ├── ASC.Migration/         # Migration core
 │   ├── ASC.Resource.Manager/  # Resource management
-│   ├── ASC.Socket.IO/         # WebSocket support
+│   ├── ASC.Socket.Server/     # Socket.IO v5 / Engine.IO v4 server, hosted by ASC.Web.Studio
 │   ├── ASC.SsoAuth/           # SSO authentication
 │   ├── ASC.Thumbnails/        # Thumbnail generation
 │   ├── ASC.WebDav/            # WebDAV support
@@ -356,7 +356,6 @@ $c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|
 | AI Worker | 5154 | AI processing |
 | Identity Authorization | 8080 | Auth service |
 | Identity Registration | 9090 | Identity service |
-| Socket.IO | 9899 | WebSocket real-time |
 | SSO Auth | 9834 | SSO authentication |
 | WebDAV | 1900 | WebDAV protocol |
 | MySQL | 3306 | Database server |

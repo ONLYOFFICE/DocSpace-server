@@ -120,6 +120,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     private readonly Lock _routerLock = new();
     private Task? _routerUp;
 
+    private readonly Lock _socketHubLock = new();
+    private Task? _socketHubUp;
+
     private readonly Lock _lazyResourcesLock = new();
     private Task? _lazyResourcesHealthy;
 
@@ -808,14 +811,25 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     /// <summary>
     /// Waits, once per run, until the router passes requests on to the services. The run itself does not need the
-    /// router and starts without it, but the socket service checks a cookie through it (<c>API_HOST</c>), and until it
-    /// is up every connection is refused. Answered by People, because a socket connection asks it first.
+    /// router and starts without it: a test that sends a request through it waits. The probe is answered by People.
     /// </summary>
     public Task WaitForRouterAsync()
     {
         lock (_routerLock)
         {
             return _routerUp ??= PollRouterAsync();
+        }
+    }
+
+    /// <summary>
+    /// Waits, once per run, until Web.Studio is healthy: it serves the socket hub, and a suite may not have it among
+    /// the <see cref="Resources"/> it starts with. The hub checks a connection itself, so no router is needed.
+    /// </summary>
+    public Task WaitForSocketHubAsync()
+    {
+        lock (_socketHubLock)
+        {
+            return _socketHubUp ??= WaitForHealthyAsync([ResourceNames.WebStudio]);
         }
     }
 
@@ -989,16 +1003,34 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
-    /// The notifications the socket service refused so far in this run, as "route status" with how many times. Nothing
+    /// The notifications the socket hub dropped so far in this run, as "hub/method" with how many times. One sent before
+    /// Web.Studio was up met no hub and is not among them. Nothing
     /// else would ever say so: the operation succeeds and the client stays stale. A suite asks from a test in a
     /// collection with <c>DisableParallelization</c>. A test of another such collection may run after it, and a
     /// notification refused by that test is not reported.
     /// It is a test and not a failure of this fixture's disposal, because that is reported once for every test run.
     /// </summary>
-    public Task<Dictionary<string, int>> FindSocketHubRefusalsAsync()
+    public async Task<Dictionary<string, int>> FindSocketHubRefusalsAsync()
     {
-        var logs = AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath);
+        await WaitForSocketHubAsync();
 
-        return SocketHubRefusals.FindAsync(logs, _startedAt);
+        return await SocketHubRefusals.FindAsync(AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath), _startedAt);
+    }
+
+    /// <summary>Whether a log Web.Studio has written in this run holds the text; its SQL and request logs are read too.</summary>
+    public async Task<bool> WebStudioLogContainsAsync(string text)
+    {
+        foreach (var path in SocketHubRefusals.EnumerateLogs(AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath), _startedAt))
+        {
+            await foreach (var line in SocketHubRefusals.ReadLinesAsync(path))
+            {
+                if (line.Contains(text, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

@@ -32,25 +32,30 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 global using System.Collections.Concurrent;
+global using System.Collections.Frozen;
 global using System.ComponentModel.DataAnnotations;
 global using System.Diagnostics;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Net;
 global using System.Net.NetworkInformation;
 global using System.Net.Security;
 global using System.Net.Sockets;
+global using System.Net.WebSockets;
 global using System.Reflection;
 global using System.Runtime.CompilerServices;
 global using System.Runtime.ExceptionServices;
 global using System.Security.Cryptography;
 global using System.Security.Cryptography.X509Certificates;
 global using System.Text;
+global using System.Text.Encodings.Web;
 global using System.Text.Json;
 global using System.Text.Json.Nodes;
 global using System.Text.RegularExpressions;
 global using System.Xml.Linq;
 
 global using ASC.AI.Worker.Extensions;
+global using ASC.Api.Core.Auth;
 global using ASC.Api.Core.Extensions;
 global using ASC.Api.Core.Middleware;
 global using ASC.Api.Core.Webhook.Payloads;
@@ -65,6 +70,7 @@ global using ASC.Common.Web;
 global using ASC.Core.Billing;
 global using ASC.Core.Common.Security;
 global using ASC.Core.Data;
+global using ASC.Core.Notify.Socket;
 global using ASC.Core.Tenants;
 global using ASC.Core.Users;
 global using ASC.FederatedLogin.Helpers;
@@ -93,16 +99,25 @@ global using ASC.Notify.Recipients;
 global using ASC.Notify.Sinks;
 global using ASC.Notify.Textile;
 global using ASC.People.Extensions;
+global using ASC.Socket.Server;
+global using ASC.Tests.Common.ApiFactories;
+global using ASC.Web.Studio.Extensions;
+global using ASC.Web.Studio.Socket;
 global using ASC.Webhooks.Contract;
 global using ASC.Webhooks.Core;
 
 global using FluentAssertions;
 
+global using Microsoft.AspNetCore.Authentication;
+global using Microsoft.AspNetCore.Authorization;
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.AspNetCore.Hosting;
 global using Microsoft.AspNetCore.Http;
+global using Microsoft.AspNetCore.Mvc.Abstractions;
 global using Microsoft.AspNetCore.Mvc.ApplicationParts;
+global using Microsoft.AspNetCore.Mvc.Authorization;
 global using Microsoft.AspNetCore.Mvc.Controllers;
+global using Microsoft.AspNetCore.Mvc.Filters;
 global using Microsoft.AspNetCore.WebUtilities;
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.Caching.Distributed;
@@ -114,6 +129,10 @@ global using Microsoft.Extensions.Hosting;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Logging.Abstractions;
 global using Microsoft.Extensions.Options;
+
+global using OpenTelemetry;
+global using OpenTelemetry.Metrics;
+global using OpenTelemetry.Trace;
 
 global using Polly;
 global using Polly.Registry;
@@ -146,6 +165,7 @@ global using AiRoomVectorizationStatus = ASC.Files.Core.EF.AiRoomVectorizationSt
 global using ApiControllerAttribute = Microsoft.AspNetCore.Mvc.ApiControllerAttribute;
 global using BoxAPIException = Box.V2.Exceptions.BoxAPIException;
 global using BoxError = Box.V2.BoxError;
+global using Context = ASC.Notify.Context;
 global using ControllerBase = Microsoft.AspNetCore.Mvc.ControllerBase;
 global using CreateFolderError = Dropbox.Api.Files.CreateFolderError;
 global using CspConfigSettings = ASC.Web.Api.Core.CspConfigSettings;
@@ -183,6 +203,7 @@ global using GraphError = Microsoft.Graph.Error;
 global using GraphServiceException = Microsoft.Graph.ServiceException;
 global using HashEntry = StackExchange.Redis.HashEntry;
 global using HttpGetAttribute = Microsoft.AspNetCore.Mvc.HttpGetAttribute;
+global using IActionResult = Microsoft.AspNetCore.Mvc.IActionResult;
 global using IConnectionMultiplexer = StackExchange.Redis.IConnectionMultiplexer;
 global using IDatabase = StackExchange.Redis.IDatabase;
 global using IFileProvider = Microsoft.Extensions.FileProviders.IFileProvider;
@@ -198,6 +219,7 @@ global using JsonSchemaType = Microsoft.OpenApi.JsonSchemaType;
 global using LegacyAiProvidersMigrationEntry = ASC.AI.Migration.LegacyAiProvidersMigrationEntry;
 global using LegacyAiProvidersMigrationGate = ASC.AI.Migration.LegacyAiProvidersMigrationGate;
 global using MachinePseudoKeys = ASC.Security.Cryptography.MachinePseudoKeys;
+global using MvcOptions = Microsoft.AspNetCore.Mvc.MvcOptions;
 global using MySqlServerVersionCache = ASC.Core.Common.EF.MySqlServerVersionCache;
 global using NullFileProvider = Microsoft.Extensions.FileProviders.NullFileProvider;
 global using OpenApiComponents = Microsoft.OpenApi.OpenApiComponents;
@@ -230,6 +252,7 @@ global using SchemaFilterContext = Swashbuckle.AspNetCore.SwaggerGen.SchemaFilte
 global using SchemaRepository = Swashbuckle.AspNetCore.SwaggerGen.SchemaRepository;
 global using ShareKeyLink = ASC.Files.Core.Security.ShareKeyLink;
 global using SocketData = ASC.Core.Notify.Socket.SocketData;
+global using StatusCodeResult = Microsoft.AspNetCore.Mvc.StatusCodeResult;
 global using StorageConfigExtension = ASC.Data.Storage.Configuration.StorageConfigExtension;
 global using StorageFactoryConfig = ASC.Data.Storage.StorageFactoryConfig;
 global using SubjectOrderType = ASC.Files.Core.Security.FileSecurity.SubjectOrderType;

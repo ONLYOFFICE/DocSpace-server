@@ -31,216 +31,109 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Common.Threading;
-
 namespace ASC.Core.Notify.Socket;
 
+/// <summary>
+/// Queues socket events for <see cref="SocketService"/>. The caller awaits only the queueing: a slow or failing
+/// delivery never holds or fails the action that caused the event.
+/// </summary>
 [Scope]
-public class SocketServiceClient(
-    ITariffService tariffService,
-    TenantManager tenantManager,
-    ChannelWriter<SocketData> channelWriter,
-    MachinePseudoKeys machinePseudoKeys,
-    IConfiguration configuration)
+public class SocketServiceClient(TenantManager tenantManager, ChannelWriter<SocketData> channelWriter)
 {
-    public const string HttpClientName = "socketio";
-
     protected readonly TenantManager _tenantManager = tenantManager;
-    private byte[] SKey => machinePseudoKeys.GetMachineConstant();
-    private string Url => configuration["web:hub:internal"];
 
     private static readonly JsonSerializerOptions _options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    private static string _cachedToken;
-    private static DateTime _cachedTokenExpires;
-    private static readonly Lock _tokenLock = new();
-
     protected virtual string Hub => "default";
 
-    protected async Task MakeRequest(string method, object data, int? tenantId = null)
+    /// <summary>Queues the event: the method of the socket hub and its body, written as JSON.</summary>
+    protected async Task MakeRequest(string method, object data)
     {
-        await MakeRequest(method, data, async () =>
-        {
-            var tenant = tenantId ?? _tenantManager.GetCurrentTenantId();
+        var body = JsonSerializer.SerializeToUtf8Bytes(data, _options);
 
-            return (await tariffService.GetTariffAsync(tenant)).LaneState;
-        });
-    }
-
-    /// <summary>
-    /// Sends the request with a tariff state the caller already knows, without reading the tariff. For the code that
-    /// writes the tariff: it may run under the lock of the tariff read, which a read here would wait on.
-    /// </summary>
-    /// <param name="method">The route of the socket service.</param>
-    /// <param name="data">The body of the request.</param>
-    /// <param name="tariffState">Only chooses the queue of the socket service: paid portals have one of their own.</param>
-    protected async Task MakeRequest(string method, object data, TariffState tariffState)
-    {
-        await MakeRequest(method, data, () => Task.FromResult(tariffState));
-    }
-
-    private async Task MakeRequest(string method, object data, Func<Task<TariffState>> getTariffState)
-    {
-        if (string.IsNullOrEmpty(Url))
-        {
-            return;
-        }
-
-        // CA2000: HttpRequestMessage is disposed by HttpClient.SendAsync in SocketService.ExecuteAsync
-#pragma warning disable CA2000
-        var request = GenerateRequest(method, data);
-#pragma warning restore CA2000
         if (await channelWriter.WaitToWriteAsync())
         {
-            await channelWriter.WriteAsync(new SocketData(request, await getTariffState()));
-        }
-    }
-
-    private HttpRequestMessage GenerateRequest(string method, object data)
-    {
-        var jsonData = JsonSerializer.Serialize(data, _options);
-        var request = new HttpRequestMessage
-        {
-            Method = HttpMethod.Post,
-            RequestUri = new Uri(Method(method)),
-            Content = new StringContent(jsonData, Encoding.UTF8, "application/json")
-        };
-
-        request.Headers.Add("Authorization", CreateAuthToken());
-        return request;
-    }
-
-    private string Method(string method)
-    {
-        return $"{Url.TrimEnd('/')}/controller/{Hub}/{method}";
-    }
-
-    private string CreateAuthToken(string pkey = "socketio")
-    {
-        lock (_tokenLock)
-        {
-            if (_cachedToken is not null && DateTime.UtcNow < _cachedTokenExpires)
-            {
-                return _cachedToken;
-            }
-
-            using var hasher = new HMACSHA1(SKey);
-            var now = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
-            var hash = Convert.ToBase64String(hasher.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", now, pkey))));
-            _cachedToken = $"ASC {pkey}:{now}:{hash}";
-            _cachedTokenExpires = DateTime.UtcNow.AddMinutes(4);
-
-            return _cachedToken;
+            await channelWriter.WriteAsync(new SocketData(Hub, method, body));
         }
     }
 }
 
+/// <summary>
+/// Sends the queued socket events to every process that serves sockets. A process that serves them itself
+/// (<see cref="ILocalSocketHub"/>: Web.Studio, the monolith) hands the event to its hub first; then the event is
+/// published through <see cref="SocketCluster"/>, and each other process with a hub hands it to its own. The hub of this
+/// process gets the events in the order they were queued. The publishing has a queue of its own, so
+/// a slow or dead transport never delays the hub of this process; events over its limit are dropped with a warning.
+/// </summary>
 [Singleton]
 public class SocketService(
     ILogger<SocketServiceClient> logger,
-    IHttpClientFactory clientFactory,
     ChannelReader<SocketData> channelReader,
-    IConfiguration configuration
+    SocketCluster cluster,
+    IServiceProvider serviceProvider
 ) : BackgroundService
 {
+    /// <summary>How many events may wait to be published to the other processes.</summary>
+    public const int MaxUnpublished = 10_000;
+
+    private readonly Channel<SocketData> _unpublished = Channel.CreateBounded<SocketData>(new BoundedChannelOptions(MaxUnpublished) { SingleReader = true, SingleWriter = true });
+
+    // A dead transport lasts: one warning a minute for the dropped events, not one per event.
+    private readonly WarningThrottle _droppedThrottle = new(TimeSpan.FromMinutes(1));
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!int.TryParse(configuration["web:hub:maxDegreeOfParallelism"], out var maxDegreeOfParallelism))
+        var localHub = serviceProvider.GetService<ILocalSocketHub>();
+        if (localHub is not null)
         {
-            maxDegreeOfParallelism = 10;
+            cluster.SubscribeEvents(item => Dispatch(localHub, item.Hub, item.Method, item.Body), stoppingToken);
         }
 
-        List<ChannelReader<SocketData>> readers = [channelReader];
+        var publishing = PublishAsync(stoppingToken);
 
-        if ((int)(maxDegreeOfParallelism * 0.3) > 0)
+        await foreach (var socketData in channelReader.ReadAllAsync(stoppingToken))
         {
-            var splitter = channelReader.Split(2, (_, _, p) => p.TariffState == TariffState.Paid ? 0 : 1, stoppingToken);
-            var premiumChannels = splitter[0].Split((int)(maxDegreeOfParallelism * 0.7), null, stoppingToken);
-            var freeChannel = splitter[1].Split((int)(maxDegreeOfParallelism * 0.3), null, stoppingToken);
-            readers = premiumChannels.Union(freeChannel).ToList();
-        }
-
-        var tasks = readers.Select(reader1 => Task.Run(async () =>
+            if (localHub is not null)
             {
-                await foreach (var socketData in reader1.ReadAllAsync(stoppingToken))
-                {
-                    try
-                    {
-                        var httpClient = clientFactory.CreateClient(SocketServiceClient.HttpClientName);
+                Dispatch(localHub, socketData.Hub, socketData.Method, socketData.Body);
+            }
 
-                        // ResponseHeadersRead: the body is never needed. But an undisposed response keeps the pooled
-                        // connection checked out, so every call opened a new TCP connection (with a DNS lookup) and the
-                        // socket was closed by the finalizer - one connection per notification, hundreds open at peak.
-                        using var response = await httpClient.SendAsync(socketData.RequestMessage, HttpCompletionOption.ResponseHeadersRead, stoppingToken);
+            if (!_unpublished.Writer.TryWrite(socketData) && _droppedThrottle.ShouldLog())
+            {
+                logger.WarningSocketEventsDropped(MaxUnpublished);
+            }
+        }
 
-                        // a refused notification (for example 413 for a body over the socket service's limit) reaches
-                        // no client, and nothing else would ever say so
-                        if (!response.IsSuccessStatusCode)
-                        {
-                            logger.WarningServiceRefused(socketData.RequestMessage.Method.Method, socketData.RequestMessage.RequestUri?.ToString(), (int)response.StatusCode);
-                        }
-                    }
-                    catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-                    {
-                        // The service is shutting down: every in-flight request cancels at once, so logging them
-                        // would produce a burst of identical entries for an entirely expected event.
-                    }
-                    catch (Exception e) when (e is TaskCanceledException or TimeoutException)
-                    {
-                        // A timeout is an expected transient condition (socket service busy or restarting) - the stack
-                        // trace is always the same and floods the log, so only the target is worth recording.
-                        logger.WarningServiceTimeout(socketData.RequestMessage.Method.Method, socketData.RequestMessage.RequestUri?.ToString());
-                    }
-                    catch (Exception e)
-                    {
-                        logger.ErrorService(e);
-                    }
-                    finally
-                    {
-                        socketData.RequestMessage.Dispose();
-                    }
-
-                }
-            }, stoppingToken))
-            .ToList();
-
-        await Task.WhenAll(tasks);
+        _unpublished.Writer.TryComplete();
+        await publishing;
     }
-}
 
-public static class SocketHttpClientExtension
-{
-    public static void AddSocketHttpClient(this IServiceCollection services, IConfiguration configuration)
+    private async Task PublishAsync(CancellationToken stoppingToken)
     {
-        var url = configuration["web:hub:internal"];
+        await foreach (var socketData in _unpublished.Reader.ReadAllAsync(stoppingToken))
+        {
+            await cluster.PublishEventAsync(socketData.Hub, socketData.Method, socketData.Body);
+        }
+    }
 
-        services.AddHttpClient(SocketServiceClient.HttpClientName, client =>
+    private void Dispatch(ILocalSocketHub localHub, string hub, string method, byte[] body)
+    {
+        try
+        {
+            if (!localHub.Dispatch(hub, method, body))
             {
-                if (!string.IsNullOrEmpty(url))
-                {
-                    client.BaseAddress = new Uri(url);
-                }
-
-                // Covers the whole SendAsync, including the wait for a pooled connection - 5s was tight enough to
-                // cancel requests that had not even been sent yet.
-                client.Timeout = TimeSpan.FromSeconds(15);
-                client.DefaultRequestHeaders.ConnectionClose = false;
-            })
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-            {
-                // Must stay below the socket service keepAliveTimeout (65s), otherwise the node side closes idle
-                // connections first and requests land on a socket that is already going away. Keep it close to that
-                // bound: a short idle timeout would force a fresh TCP connection on every gap between notifications.
-                PooledConnectionIdleTimeout = TimeSpan.FromSeconds(60),
-                PooledConnectionLifetime = TimeSpan.FromMinutes(5),
-                ConnectTimeout = TimeSpan.FromSeconds(3),
-                AllowAutoRedirect = false
-            })
-            .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+                logger.WarningUnknownSocketMethod(hub, method);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.ErrorService(e);
+        }
     }
 }
 
-public record SocketData(HttpRequestMessage RequestMessage, TariffState TariffState);
+/// <summary>A socket event waiting to be sent: the hub method and its JSON body.</summary>
+public record SocketData(string Hub, string Method, byte[] Body);

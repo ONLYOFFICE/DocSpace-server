@@ -95,17 +95,11 @@ public sealed class TariffServiceDelayedPaymentMethodTests : IDisposable
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["core:payment:delay"] = GraceDays.ToString(CultureInfo.InvariantCulture),
-                ["web:hub:internal"] = "http://localhost:9899/",
                 ["core:machinekey"] = "test-machine-key"
             })
             .Build();
 
-        var quotaSocketManager = new QuotaSocketManager(
-            StubProxy<ITariffService>.Create([]),
-            null!,
-            _socketChannel.Writer,
-            new MachinePseudoKeys(_configuration),
-            _configuration);
+        var quotaSocketManager = new QuotaSocketManager(null!, _socketChannel.Writer);
 
         _serviceProvider = new ServiceCollection()
             .AddSingleton(quotaSocketManager)
@@ -444,11 +438,12 @@ public sealed class TariffServiceDelayedPaymentMethodTests : IDisposable
             token: TestContext.Current.CancellationToken);
     }
 
-    private async Task ShouldHaveSentChangeTariffAsync()
+    private Task ShouldHaveSentChangeTariffAsync()
     {
         _socketChannel.Reader.TryRead(out var queued).Should().BeTrue("a change of the answer tells the clients to read the tariff again");
-        using var request = queued!.RequestMessage;
-        request.RequestUri!.AbsolutePath.Should().Be("/controller/files/change-tariff");
-        (await request.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be($$"""{"room":"{{TenantId}}-quota"}""");
+        $"{queued!.Hub}/{queued.Method}".Should().Be("files/change-tariff");
+        Encoding.UTF8.GetString(queued.Body).Should().Be($$"""{"room":"{{TenantId}}-quota"}""");
+
+        return Task.CompletedTask;
     }
 }

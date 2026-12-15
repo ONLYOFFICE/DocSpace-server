@@ -51,7 +51,7 @@ public class AppsSocketEventsTests(
     {
         // Arrange
         var id = (await PickAppsAsync(1))[0];
-        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await Fixture.WaitForSocketHubAsync().WaitAsync(Ct);
         await using var socket = await Clients.ConnectSocketAsync(Owner, Ct);
         await socket.SubscribeAsync(false, Ct, "apps");
 

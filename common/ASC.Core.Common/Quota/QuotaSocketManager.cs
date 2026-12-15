@@ -33,12 +33,9 @@
 
 namespace ASC.Core.Common.Quota;
 public class QuotaSocketManager(
-    ITariffService tariffService,
     TenantManager tenantManager,
-    ChannelWriter<SocketData> channelWriter,
-    MachinePseudoKeys machinePseudoKeys,
-    IConfiguration configuration)
-    : SocketServiceClient(tariffService, tenantManager, channelWriter, machinePseudoKeys, configuration)
+    ChannelWriter<SocketData> channelWriter)
+    : SocketServiceClient(tenantManager, channelWriter)
 {
     protected override string Hub => "files";
 
@@ -64,16 +61,15 @@ public class QuotaSocketManager(
     }
 
     /// <summary>
-    /// Sends a quota value of a portal whose tariff was just written. The tariff and the current tenant are not read
-    /// here: the caller writes the tariff, possibly under the lock of the tariff read, or from a background job.
+    /// Sends a quota value of a portal whose tariff was just written. The portal is passed explicitly: a background job
+    /// that writes the tariff has no current tenant.
     /// </summary>
     /// <param name="tenantId">The portal whose clients are told.</param>
     /// <param name="featureId">The name of the quota feature.</param>
     /// <param name="value">Its new value.</param>
-    /// <param name="tariffState">The state of the tariff just written.</param>
-    public async Task ChangeQuotaFeatureValueAsync<T>(int tenantId, string featureId, T value, TariffState tariffState)
+    public async Task ChangeQuotaFeatureValueAsync<T>(int tenantId, string featureId, T value)
     {
-        await MakeRequest("change-quota-feature-value", new { room = $"{tenantId}-quota", featureId, value }, tariffState);
+        await MakeRequest("change-quota-feature-value", new { room = $"{tenantId}-quota", featureId, value });
     }
 
     public async Task ChangeInvitationLimitValue(int value)
@@ -109,13 +105,9 @@ public class QuotaSocketManager(
     /// carries no data. The tenant is passed explicitly, because a background job that writes the tariff has none.
     /// </summary>
     /// <param name="tenantId">The portal whose clients are told.</param>
-    /// <param name="tariffState">
-    /// The state of the tariff just written. The tariff is not read here: the caller writes it, possibly under the lock
-    /// of the tariff read.
-    /// </param>
-    public async Task ChangeTariffAsync(int tenantId, TariffState tariffState)
+    public async Task ChangeTariffAsync(int tenantId)
     {
-        await MakeRequest("change-tariff", new { room = $"{tenantId}-quota" }, tariffState);
+        await MakeRequest("change-tariff", new { room = $"{tenantId}-quota" });
     }
 
     // virtual so that a unit test of the wallet top-up can record the event
@@ -151,7 +143,7 @@ public class QuotaSocketManager(
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
 
-        await MakeRequest("change-deep-link-handling-mode", new { tenantId, userId }, tenantId);
+        await MakeRequest("change-deep-link-handling-mode", new { tenantId, userId });
     }
 
     public async Task ChangeAiConfigAsync()
@@ -228,7 +220,7 @@ public class QuotaSocketManager(
 
     public async Task EncryptionProgressAsync(int percentage, string error)
     {
-        await MakeRequest("encryption-progress", new { room = "storage-encryption", percentage, error }, tenantId: -1);
+        await MakeRequest("encryption-progress", new { room = "storage-encryption", percentage, error });
     }
 
     public async Task UserQuotaExceededAsync(Guid userId)

@@ -40,9 +40,18 @@ internal static partial class SocketServiceClientLogger
     [LoggerMessage(LogLevel.Error, "Service Error")]
     public static partial void ErrorService(this ILogger<SocketServiceClient> logger, Exception exception);
 
-    [LoggerMessage(LogLevel.Warning, "Socket service request timed out: {method} {url}")]
-    public static partial void WarningServiceTimeout(this ILogger<SocketServiceClient> logger, string method, string url);
+    [LoggerMessage(LogLevel.Warning, "The socket hub of this process has no method {hub}/{method}; the event is dropped")]
+    public static partial void WarningUnknownSocketMethod(this ILogger<SocketServiceClient> logger, string hub, string method);
 
-    [LoggerMessage(LogLevel.Warning, "Socket service refused the request: {method} {url} -> {statusCode}")]
-    public static partial void WarningServiceRefused(this ILogger<SocketServiceClient> logger, string method, string url, int statusCode);
+    [LoggerMessage(LogLevel.Warning, "{limit} socket events wait to be published to the other processes, further ones are dropped; further drops within a minute are not logged")]
+    public static partial void WarningSocketEventsDropped(this ILogger<SocketServiceClient> logger, int limit);
+
+    [LoggerMessage(LogLevel.Warning, "A socket event or broadcast could not be published to the other processes; further failures within a minute are not logged")]
+    public static partial void WarningSocketPublishFailed(this ILogger<SocketCluster> logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The socket channel between the processes could not be subscribed to, the next attempt follows; further failures within a minute are not logged")]
+    public static partial void WarningSocketSubscribeFailed(this ILogger<SocketCluster> logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "A socket message of another process could not be handled")]
+    public static partial void ErrorSocketMessage(this ILogger<SocketCluster> logger, Exception exception);
 }

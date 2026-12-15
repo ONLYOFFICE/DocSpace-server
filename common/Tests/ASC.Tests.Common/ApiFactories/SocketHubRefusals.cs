@@ -34,33 +34,40 @@
 namespace ASC.Tests.Common.ApiFactories;
 
 /// <summary>
-/// Finds the notifications the socket service refused during a run, by reading its access log.
+/// Finds the notifications the socket hub dropped during a run, by reading the log of Web.Studio, which serves the hub.
 /// </summary>
 /// <remarks>
-/// The notifiers build some of their method names at run time and send them in the background, and a refused one fails
+/// The notifiers build some of their method names at run time and send them in the background, and a dropped one fails
 /// nothing: the operation succeeds and the client just stays stale. So the contract between the C# notifiers and the
-/// routes of <c>ASC.Socket.IO</c> is checked on what the run really sent, whichever suite and whichever test caused it.
+/// methods of the hub (<c>DocSpaceEvents</c>) is checked on what the run really sent, whichever suite and whichever test
+/// caused it. Web.Studio logs each event its hub has no method for as a warning of <c>SocketServiceClient</c>.
 /// </remarks>
 internal static partial class SocketHubRefusals
 {
     private const string LogDateFormat = "yyyy-MM-dd HH:mm:ss";
 
     /// <summary>
-    /// Returns "route status" with the number of times each happened since <paramref name="since"/>.
+    /// Returns "hub/method" with the number of times each was dropped since <paramref name="since"/>.
     /// </summary>
     /// <param name="logsDirectory">The log folder of the run.</param>
-    /// <param name="since">The start of the run, in local time, which is what the service writes.</param>
+    /// <param name="since">The start of the run, in local time, which is what the services write.</param>
+    /// <exception cref="FileNotFoundException">Web.Studio wrote no log since <paramref name="since"/>.</exception>
     public static async Task<Dictionary<string, int>> FindAsync(string logsDirectory, DateTime since)
     {
         var refusals = new Dictionary<string, int>();
 
-        if (!Directory.Exists(logsDirectory))
+        // web.studio.log and what NLog archived of it; its .sql and .asp logs hold no warnings of the hub.
+        var files = EnumerateLogs(logsDirectory, since)
+            .Where(p => !Path.GetFileName(p).Contains(".sql", StringComparison.Ordinal) && !Path.GetFileName(p).Contains(".asp", StringComparison.Ordinal))
+            .ToList();
+
+        if (files.Count == 0)
         {
-            return refusals;
+            // Not "no refusals": without the log nothing was checked.
+            throw new FileNotFoundException($"Web.Studio wrote no log of this run in {logsDirectory}, so the dropped notifications cannot be read.");
         }
 
-        // The service rotates at 50 MB and compresses what it rotated, so a long run spreads over several files.
-        foreach (var path in Directory.EnumerateFiles(logsDirectory, "socket-io.*").Where(p => File.GetLastWriteTime(p) >= since))
+        foreach (var path in files)
         {
             await ScanAsync(path, since, refusals);
         }
@@ -68,37 +75,47 @@ internal static partial class SocketHubRefusals
         return refusals;
     }
 
-    private static async Task ScanAsync(string path, DateTime since, Dictionary<string, int> refusals)
+    /// <summary>Counts the dropped events of one log file, from the lines written at or after <paramref name="since"/>.</summary>
+    internal static async Task ScanAsync(string path, DateTime since, Dictionary<string, int> refusals)
     {
-        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
-        await using Stream content = path.EndsWith(".gz", StringComparison.OrdinalIgnoreCase)
-            ? new GZipStream(file, CompressionMode.Decompress)
-            : file;
-        using var reader = new StreamReader(content);
-
-        while (await reader.ReadLineAsync() is { } line)
+        await foreach (var line in ReadLinesAsync(path))
         {
-            if (!line.Contains("/controller/", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            using var entry = JsonDocument.Parse(line);
-
-            var date = entry.RootElement.GetProperty("date").GetString();
-            var match = AccessLine().Match(entry.RootElement.GetProperty("message").GetString() ?? "");
+            var match = DroppedLine().Match(line);
 
             if (match.Success
-                && int.Parse(match.Groups["status"].Value, CultureInfo.InvariantCulture) >= 400
-                && DateTime.ParseExact(date!, LogDateFormat, CultureInfo.InvariantCulture) >= since)
+                && DateTime.TryParseExact(match.Groups["date"].Value, LogDateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                && date >= since)
             {
-                var key = $"{match.Groups["route"].Value} {match.Groups["status"].Value}";
+                var key = match.Groups["method"].Value;
 
                 refusals[key] = refusals.GetValueOrDefault(key) + 1;
             }
         }
     }
 
-    [GeneratedRegex(@"^POST (?<route>/controller/\S+) (?<status>\d{3}) ")]
-    private static partial Regex AccessLine();
+    /// <summary>The logs of Web.Studio written to since <paramref name="since"/>, the archived ones included.</summary>
+    internal static IEnumerable<string> EnumerateLogs(string logsDirectory, DateTime since)
+    {
+        return Directory.Exists(logsDirectory)
+            ? Directory.EnumerateFiles(logsDirectory, "web.studio*").Where(p => File.GetLastWriteTime(p) >= since)
+            : [];
+    }
+
+    /// <summary>The lines of a log the service may still be writing, or of one NLog archived into a zip (daily, or over its size limit).</summary>
+    internal static async IAsyncEnumerable<string> ReadLinesAsync(string path)
+    {
+        await using var file = new FileStream(path, FileMode.Open, FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
+        using var archive = path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? new ZipArchive(file, ZipArchiveMode.Read) : null;
+        await using var content = archive is null ? file : archive.Entries.Single().Open();
+        using var reader = new StreamReader(content);
+
+        while (await reader.ReadLineAsync() is { } line)
+        {
+            yield return line;
+        }
+    }
+
+    // SocketServiceClientLogger.WarningUnknownSocketMethod, in the layout of nlog.config: "date,ms|level|[thread]|logger - message|..."
+    [GeneratedRegex(@"^(?<date>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+\|WARN\|.*The socket hub of this process has no method (?<method>\S+); the event is dropped")]
+    private static partial Regex DroppedLine();
 }
