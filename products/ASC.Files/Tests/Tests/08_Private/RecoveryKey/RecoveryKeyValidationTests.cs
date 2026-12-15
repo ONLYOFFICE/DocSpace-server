@@ -117,4 +117,23 @@ public class RecoveryKeyValidationTests(AspireAppFixture fixture) : RecoveryKeyT
 
         status.Should().Be(201);
     }
+
+    /// <summary>
+    /// The last character before the padding carries two bits after the 32nd byte. A decoder that ignores them reads the
+    /// same 32 bytes as from the canonical spelling; the server refuses the value, since values are stored and compared
+    /// as sent.
+    /// </summary>
+    [Fact]
+    public async Task Base64WithSpareBitsSet_Is400()
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        var canonical = NewPublicKey();
+        var spare = string.Concat(canonical.AsSpan(0, 42), alphabet[alphabet.IndexOf(canonical[42]) | 3].ToString(), "=");
+        await _filesClient.Authenticate(Owner);
+
+        var (status, _) = await CreateRecoveryKey(new { publicKey = spare });
+
+        status.Should().Be(400);
+        (await RecoveryKeyInSettings()).Should().BeNull();
+    }
 }

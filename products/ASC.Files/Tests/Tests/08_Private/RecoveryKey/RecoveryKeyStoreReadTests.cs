@@ -87,6 +87,28 @@ public class RecoveryKeyStoreReadTests(AspireAppFixture fixture) : ExternalLinks
         (await WriteFileKeys(fileId, (keyId, Wrap(Owner.Id)))).AlreadyWritten.Should().Equal(keyId);
     }
 
+    /// <summary>
+    /// A new link under the recovery key's id is refused by the key itself: no file has a wrap for it yet, so no file
+    /// key row holds the id.
+    /// </summary>
+    [Fact]
+    public async Task ALinkIdEqualToTheKeysId_IsRefused_BeforeAnyWrapExists()
+    {
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "linked.docx");
+        var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        await _filesClient.Authenticate(Owner);
+        using (var allowed = await PutFileLink(fileId, new LinkBody { LinkId = Guid.NewGuid() }))
+        {
+            ((int)allowed.StatusCode).Should().Be(200, "a link under a fresh id is written");
+        }
+
+        using var response = await PutFileLink(fileId, new LinkBody { LinkId = keyId });
+
+        ((int)response.StatusCode).Should().Be(400);
+        (await FileLinkCount(fileId)).Should().Be(1, "only the link under the fresh id is there");
+    }
+
     private async Task<bool> HasRecoveryKeyInSettings()
     {
         var raw = new RawApiClient(_filesClient);

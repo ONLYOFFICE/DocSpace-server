@@ -113,7 +113,48 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
         }
     }
 
-    /// <summary>Waits on a deadline until the trigger holds the named lock: the save of the key's record has started.</summary>
+    /// <summary>
+    /// The write comes first: a trigger of the test database holds the insert of the wrap for a few seconds and holds a
+    /// named lock of the database server meanwhile. The replacement that comes then waits for the write, sees its wrap
+    /// and answers 409; the wrap and the former key stay. The trigger and the lock name one portal.
+    /// </summary>
+    [Fact]
+    public async Task AWrapBeingStored_WhenTheReplacementComes_Gives409()
+    {
+        var roomId = await OwnerRoom();
+        var fileId = await UploadEncryptedFile(roomId, "raced.docx");
+        var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var trigger = $"test_hold_wrap_store_{TenantId}";
+        var marker = $"test_wrap_store_started_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE INSERT ON files_file_keys FOR EACH ROW
+            BEGIN
+                IF NEW.tenant_id = {TenantId} AND NEW.user_id = '{former}' THEN
+                    DO GET_LOCK('{marker}', 0);
+                    DO SLEEP(4);
+                    DO RELEASE_LOCK('{marker}');
+                END IF;
+            END
+            """);
+        try
+        {
+            var write = WriteFileKeys(fileId, (former, Wrap(Owner.Id)));
+            await SaveStarted(marker);
+
+            var (status, _) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+
+            (await write).Status.Should().Be(200);
+            status.Should().Be(409);
+            (await RowsUnder(former)).Should().Be(1);
+            (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().Be(former);
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+    }
+
+    /// <summary>Waits on a deadline until a trigger of the test holds the named lock: the held write has started.</summary>
     private async Task SaveStarted(string marker)
     {
         var deadline = DateTime.UtcNow.AddSeconds(30);
@@ -130,18 +171,9 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
                 return;
             }
 
-            DateTime.UtcNow.Should().BeBefore(deadline, "the replacement starts to save the key's record");
+            DateTime.UtcNow.Should().BeBefore(deadline, "the held write starts");
             await Task.Delay(100, TestContext.Current.CancellationToken);
         }
-    }
-
-    private async Task ExecuteSql(string sql)
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = sql;
-
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
     }
 
     private async Task<long> RowsUnder(Guid keyId)

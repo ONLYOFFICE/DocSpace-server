@@ -243,6 +243,63 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         return result;
     }
 
+    /// <summary>
+    /// A file key write of one file of a private room that names the id of a key record in the settings: on SaaS the
+    /// id is nobody who can read the file, so it is skipped like any such recipient and no row is stored under it. The
+    /// document server of this stack cannot open encrypted files, so no route creates a private room here: the room is
+    /// created as an ordinary one and marked private in the database.
+    /// </summary>
+    [Fact]
+    public async Task ASingleFileWrite_WithAKeyRecordInTheSettings_HasNoRecoveryRecipient()
+    {
+        var keyId = Guid.NewGuid();
+        await StoreRecoveryKeyRecord(keyId);
+        var files = await FilesAsOwner();
+        var config = new Configuration { BasePath = files.BaseAddress!.ToString().TrimEnd('/') };
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await new DocSpace.API.SDK.Api.Rooms.PrivacyRoomApi(files, config).SetKeysAsync(
+            new EncryptionKeyRequestDto(Guid.Empty, $"pk-{Guid.NewGuid():N}", $"prv-{Guid.NewGuid():N}"), cancellationToken);
+        var room = (await new DocSpace.API.SDK.Api.Rooms.RoomsApi(files, config).CreateRoomAsync(
+            new CreateRoomRequestDto($"Autotest Private {Guid.NewGuid():N}", roomType: RoomType.CustomRoom), cancellationToken)).Response;
+        await MarkRoomPrivate(room.Id);
+
+        var operations = new DocSpace.API.SDK.Api.Files.OperationsApi(files, config);
+        var content = new byte[1024];
+        var session = (await operations.CreateUploadSessionInFolderAsync(room.Id, new SessionRequest($"{Guid.NewGuid()}.docx", content.Length, encrypted: true), cancellationToken)).Response;
+        await operations.UploadAsyncSessionAsync(room.Id, session.Id, 1, new FileParameter(new MemoryStream(content)), cancellationToken);
+        var fileId = (await operations.FinalizeSessionAsync(room.Id, session.Id, cancellationToken)).Response.Id;
+
+        var written = (await new DocSpace.API.SDK.Api.Files.FilesApi(files, config).SetEncryptionInfoAsync(
+            fileId, [new AccessRequestKeyDto(keyId, keyId, "wrap")], cancellationToken)).Response;
+
+        written.SkippedUserIds.Should().Equal(keyId);
+        (await FileKeyRowsUnder(keyId)).Should().Be(0);
+    }
+
+    private async Task MarkRoomPrivate(int roomId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_room_settings SET private = 1 WHERE tenant_id = @tenant AND room_id = @room;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@room", roomId);
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    private async Task<long> FileKeyRowsUnder(Guid userId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "SELECT COUNT(*) FROM files_file_keys WHERE tenant_id = @tenant AND user_id = @user;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@user", userId.ToString());
+
+        return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
+    }
+
     private async Task StoreRecoveryKeyRecord(Guid keyId)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
