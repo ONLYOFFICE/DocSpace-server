@@ -290,6 +290,27 @@ describe("the engine of the pinned chat library and the round's queue", () => {
     expect(messages.map((m) => m.role)).toEqual(["user", "user", "assistant", "user", "assistant"]);
   });
 
+  it("stores a message ai/queue-messages took before the engine's first read right after the round's message", async () => {
+    const { storage, messages } = memoryStorage();
+    const engine = new AIEngine({ storage, toolProgress: true });
+    const body = {
+      userMessage: { role: "user", content: [{ type: "text", text: "go" }] },
+      queueId: "queue-early",
+    };
+    const round = openRound(body);
+    // Taken once the queue is open and before the engine has stored the round's message.
+    const queuedReply = await postQueue("queue-early", [queued("q1", "early")]);
+    sendMessageMock.mockImplementationOnce(() => answer(text("answer")));
+
+    const events = await collect(engine.sendWithStream(round.feed(body)));
+
+    expect(queuedReply.status).toBe(200);
+    expect(storedClientIds(events)).toEqual([undefined, "q1"]);
+    // No tool call: the message went in with the round's own, not after a tool result.
+    expect(request(0)).toEqual(["user:go", "user:early"]);
+    expect(messages.map((m) => m.role)).toEqual(["user", "user", "assistant"]);
+  });
+
   it.each(["approveToolCall", "denyToolCall"] as const)(
     "%s reads a message queued for the round after the call is settled",
     async (method) => {

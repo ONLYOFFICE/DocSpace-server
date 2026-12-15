@@ -342,14 +342,40 @@ function isThreadAbsent(err: unknown): err is AiServiceHttpError {
   return err instanceof AiServiceHttpError && (err.status === 404 || err.status === 400);
 }
 
+// The attachments of the user turns a resumed round answers, newest first: the thread's last
+// user message and, back to the user message that opened the round, the queued messages the
+// engine stored in it (they carry `metadata.custom.queuedClientId`), then the `queuedMessages`
+// of the resuming request, which the engine stores before the model's next step.
+function resumedRoundAttachmentIds(history: readonly unknown[], queuedMessages: unknown): string[] {
+  const ids: string[] = [];
+  for (let i = history.length - 1; i >= 0; i--) {
+    const message: unknown = history[i];
+    if (!isObject(message) || message["role"] !== "user") {
+      continue;
+    }
+    ids.push(...extractAttachmentRefIds(message));
+    if (typeof readProp(readProp(message["metadata"], "custom"), "queuedClientId") !== "string") {
+      break;
+    }
+  }
+  ids.push(...queuedAttachmentIds(queuedMessages));
+  return [...new Set(ids)];
+}
+
+// The attachments of the `queuedMessages` a round's request carries.
+function queuedAttachmentIds(queuedMessages: unknown): string[] {
+  return Array.isArray(queuedMessages) ? queuedMessages.flatMap(extractAttachmentRefIds) : [];
+}
+
 // The round's profile and attachments for a request that resumes a round
 // (tool-call approval): the profile the round runs on, ranked as
 // sendWithStream ranks it (the caller's explicit choice, then the thread's
-// own), and the attachments of the thread's last user message, the one the
-// resumed round answers. A thread that is not there leaves the document agent
+// own), and the attachments of the user turns the resumed round answers
+// (`resumedRoundAttachmentIds`). A thread that is not there leaves the document agent
 // tool to its own fallbacks; a read that failed otherwise fails the request
 // before the approved tool runs.
-async function primeRoundFromThread(threadId: unknown, requestedProfileId: unknown): Promise<void> {
+async function primeRoundFromThread(body: unknown): Promise<void> {
+  const threadId = readProp(body, "threadId");
   if (typeof threadId !== "string" || threadId.length === 0) {
     return;
   }
@@ -358,17 +384,10 @@ async function primeRoundFromThread(threadId: unknown, requestedProfileId: unkno
       storage.threads.readById(threadId),
       storage.messages.readByThread(threadId),
     ]);
+    const requestedProfileId = readProp(body, "profileId");
     const requested = typeof requestedProfileId === "string" ? requestedProfileId : undefined;
     setRoundProfileId(requested ?? thread?.profileId ?? undefined);
-    let lastUser: unknown;
-    for (let i = history.length - 1; i >= 0; i--) {
-      const message: unknown = history[i];
-      if (isObject(message) && message["role"] === "user") {
-        lastUser = message;
-        break;
-      }
-    }
-    setRoundAttachmentIds(lastUser ? extractAttachmentRefIds(lastUser) : []);
+    setRoundAttachmentIds(resumedRoundAttachmentIds(history, readProp(body, "queuedMessages")));
   } catch (err) {
     if (!isThreadAbsent(err)) {
       throw err;
@@ -421,8 +440,15 @@ async function withToolsPrompt<T>(body: T): Promise<T> {
   // Keep form-data tools active for the whole conversation: when the current
   // message has no attachment of its own, fall back to the form(s) already in
   // the thread history so follow-up questions still resolve it.
-  let attachmentId = extractAttachmentRefIds(body["userMessage"]);
-  // The message's own attachments, for the document agent tool: it hands
+  // The `queuedMessages` of a send are stored right after its user message, and the engine counts
+  // their attachments with the message's own when it wires the round's tools.
+  let attachmentId = [
+    ...new Set([
+      ...extractAttachmentRefIds(body["userMessage"]),
+      ...queuedAttachmentIds(body["queuedMessages"]),
+    ]),
+  ];
+  // The attachments of the round's user turns, for the document agent tool: it hands
   // them to the agent, and `callTool` carries no refs of its own.
   setRoundAttachmentIds(attachmentId);
   if (attachmentId.length === 0) {
@@ -1111,7 +1137,6 @@ export const aiController = {
         badRequest(queueError);
       }
     }
-    const withQueue = openRoundQueue(req, res, req.body, "sendWithStream");
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
     {
@@ -1128,11 +1153,12 @@ export const aiController = {
     if (!(await preflightStreamRound(req.body, res))) {
       return;
     }
-    const body = withQueue(
-      await withContextPrompt(
-        await withToolsPrompt(await withSourceMetadata(withRequestSignal(res, req.body))),
-      ),
+    const prompted = await withContextPrompt(
+      await withToolsPrompt(await withSourceMetadata(withRequestSignal(res, req.body))),
     );
+    // Last, so that no check of this service refuses a round whose queue has taken a message
+    // (see openRoundQueue).
+    const body = openRoundQueue(req, res, req.body, "sendWithStream")(prompted);
     // The round's ids as the client sent them (see `toolsScopeOf`). An
     // in-engine tool upload (a generated image) targets
     // `contextEntityId ?? entityId`; with neither it goes to My documents.
@@ -1279,7 +1305,6 @@ export const aiController = {
         badRequest(queueError);
       }
     }
-    const withQueue = openRoundQueue(req, res, req.body, "approveToolCall");
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
     {
@@ -1305,8 +1330,11 @@ export const aiController = {
     // An approved tool runs in THIS request, not in the one that streamed the
     // round: the document agent tool needs the round's profile and the
     // attachments of the message it answers, resolved from the thread.
-    await primeRoundFromThread(req.body.threadId, req.body.profileId);
-    const body = withQueue(await withSourceMetadata(withRequestSignal(res, req.body)));
+    await primeRoundFromThread(req.body);
+    const prepared = await withSourceMetadata(withRequestSignal(res, req.body));
+    // Last, so that no check of this service refuses a round whose queue has taken a message
+    // (see openRoundQueue).
+    const body = openRoundQueue(req, res, req.body, "approveToolCall")(prepared);
     await streamNdjson(res, tapStream("ai/approve-tool-call", engine.approveToolCall(body)));
   }),
 
@@ -1338,7 +1366,6 @@ export const aiController = {
         badRequest(queueError);
       }
     }
-    const withQueue = openRoundQueue(req, res, req.body, "denyToolCall");
     // A round inside an AI project runs on the project's model and linked
     // rooms, whatever the composer sent (see storage/aiProjectChatContext.ts).
     {
@@ -1352,7 +1379,10 @@ export const aiController = {
     // the engine's sync systemServerTypes callback sees their names
     // (approval gating) before the tools adapter fires.
     await primeCustomServers();
-    const body = withQueue(await withSourceMetadata(withRequestSignal(res, req.body)));
+    const prepared = await withSourceMetadata(withRequestSignal(res, req.body));
+    // Last, so that no check of this service refuses a round whose queue has taken a message
+    // (see openRoundQueue).
+    const body = openRoundQueue(req, res, req.body, "denyToolCall")(prepared);
     await streamNdjson(res, tapStream("ai/deny-tool-call", engine.denyToolCall(body)));
   }),
 };

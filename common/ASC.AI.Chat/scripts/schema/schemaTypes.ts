@@ -256,16 +256,16 @@ export type AiSendStreamBody = {
    * The messages the user queued while a reply ran, as they stood when this
    * request left, oldest first. Each is a user message with a client `id` of 1
    * to 64 letters, digits, `-` or `_`, and text or an attachment within the
-   * limit. The round stores them right after its user message; a bare round, or
-   * one with a `seedCall`, reads none.
+   * limit. The round stores them right after its user message.
    *
    * @maxItems 20
    */
   queuedMessages?: ThreadMessageLike[];
   /**
    * Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the
-   * messages the user queues while it runs. Opens no queue in a bare round, nor
-   * on `send-with-stream-openai`, whose stream reports no stored user message.
+   * messages the user queues while it runs. Opens no queue on
+   * `send-with-stream-openai`, whose stream reports no stored user message. One
+   * that a running round of the caller still holds is refused with 409.
    *
    * @pattern ^[A-Za-z0-9_-]{1,64}$
    */
@@ -349,16 +349,15 @@ export type AiToolCallData = {
    * request left, oldest first. Each is a user message with a client `id` of 1
    * to 64 letters, digits, `-` or `_`, and text or an attachment within the
    * limit. The round stores them once every tool call of the answer has its
-   * result; an approve resumed with `bare` set reads none (a deny has no bare
-   * round).
+   * result.
    *
    * @maxItems 20
    */
   queuedMessages?: ThreadMessageLike[];
   /**
    * Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the
-   * messages the user queues while it runs. Opens no queue in an approve
-   * resumed with `bare` set.
+   * messages the user queues while it runs. One that a running round of the
+   * caller still holds is refused with 409.
    *
    * @pattern ^[A-Za-z0-9_-]{1,64}$
    */
