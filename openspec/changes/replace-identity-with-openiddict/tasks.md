@@ -291,8 +291,13 @@ are the comparison with the Java service through the router.
       local 3.0.0 on 2026-12-14 (`DynamoClientsTests.cs`, `DynamoApplicationStoreTests.cs`), the item format by
       `JavaClientItemTests.cs`, a secret this service encrypted decrypted by the Java `AesEncryptionService`
       (`JavaCiphertextTests.cs`). Not run: the client API and flow suites on this store (10.6).
-- [ ] 10.5 Deleting a client, a member's or a portal's clients deletes the consents and tokens in every region;
-      removing a portal deletes its items
+- [x] 10.5 Deleting a client, a member's or a portal's clients deletes the consents and tokens in every region;
+      removing a portal deletes its items. Decided 2026-12-15 by the product owner: no event between regions;
+      each region removes the grants of a client its lookups no longer find, as the Java `RemovedClientReporter`
+      does, and the node that deleted a client runs the cleanup once more after the grace (design.md decision 25).
+      Built: `RemovedClientCleaner`, `RemovedClientLookupHandler`; tests `ClientsApiTests.RemovedClients.cs` and
+      `ClientsApiDynamoDbTests.cs::TokenRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace`,
+      `AuthorizationRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace`
 - [x] 10.6 Tests: the client API and flow suites on both stores; the Java format both ways (an item the Java
       service wrote, read here; an item written here, read by the Java mapper). Done 2026-12-14:
       `ClientsApiDynamoDbTests` runs every test of `ClientsApiTests` on the table (DynamoDB local 3.0.0, the

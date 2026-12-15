@@ -761,7 +761,8 @@ The team's decision of 2026-12-14: in SaaS the clients stay in the Java service'
 moving to the region's database. The table scales by itself, every region reads the same client, and as long as
 the Java format is kept a rollback to the Java service needs no data moved back. A standalone installation keeps
 the EF store of decision 1. Built: the settings and the table (10.2), grants without a foreign key (10.3), the
-store (10.4); not yet: deletion across regions (10.5) and the API suites on this store (10.6).
+store (10.4), the API suites on this store (10.6) and the cleanup of a removed client's grants in each region
+(10.5).
 
 - **The store.** An `IOpenIddictApplicationStore` over the table, used when `identity:clients:store` is
   `dynamodb` (the default stays `database`). It reads and writes the items as `ClientDynamoEntity` does: the
@@ -810,12 +811,26 @@ store (10.4); not yet: deletion across regions (10.5) and the API suites on this
   failure leaves clients without grants and the call repeated deletes them (the order CODE-ONLY,
   `ClientService.cs::DeleteApplicationsAsync`). Setting the application of a grant no longer checks that it
   exists.
-- **Deletion across regions.** A consent to a client is a row of the user's region. Deleting a client, a
-  member's clients or a portal's clients sends an event that every region's service handles by deleting the
-  consents and tokens of those clients. The Java service broadcasts such events over RabbitMQ
-  (`RabbitAuthorizationRemoveMessagePublisher`, `RabbitUserClientsRemoveMessagePublisher`,
-  `RabbitTenantClientsRemoveMessagePublisher`); whether that exchange reaches other regions is not established
-  (Open Question 3). Removing a portal for good deletes its items in the table.
+- **Deletion across regions.** A consent to a client is a row of the user's region. The Java service broadcasts
+  the deletion of a client, a member's or a portal's clients over RabbitMQ (`RabbitAuthorizationRemoveMessagePublisher`,
+  `RabbitUserClientsRemoveMessagePublisher`, `RabbitTenantClientsRemoveMessagePublisher`) and besides reports a
+  client a lookup does not find while it left grants (`RemovedClientReporter`). This service sends no event (the
+  product owner's decision of 2026-12-15, 10.5): each region removes the tokens and authorizations of a client
+  that is gone when one of its lookups does not find it, as that reporter does. The lookups are the consents list
+  on both stores, and the authorization request and a token, introspection or revocation request with the
+  DynamoDB store only, the one that keeps a client's grants under its client id (the database store deletes a
+  client and its grants in one transaction). The cleanup runs off the request, only when the last grant is at least
+  `identity:removedClientGrace` old (1 minute by default, 10 seconds to 1 hour, as the Java
+  `IDENTITY_REMOVED_CLIENT_GRACE`) and the client is still not found. Deleting a client runs it once more on the
+  same node after the grace, without the age check, for a grant written while the delete ran; a restart in between
+  loses that run. Grants no lookup reaches are left to the pruning pass. Built: `RemovedClientCleaner`,
+  `RemovedClientLookupHandler`; tests in `ClientsApiTests.RemovedClients.cs`, on both stores, and
+  `ClientsApiDynamoDbTests.cs::TokenRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace`,
+  `AuthorizationRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace`. CODE-ONLY: a node runs at most four
+  cleanups at once, drops a report beyond them and takes a client again only after the grace
+  (`RemovedClientCleaner.cs::Report`). Removing a portal deletes its items in the table through the portal
+  removal's call to delete the portal's clients
+  (`ClientsApiTests.cs::DeleteTenantClients_IsForAdmins_AndDeletesEveryClientOfThePortal`, on both stores).
 - **Settings** (10.2): `identity:dynamodb:table`, `region`, `serviceUrl`, `accessKey`, `secretKey`; with no keys
   and no region the SDK chooses them, as the Java service's `region.auto` does. `identity:dynamodb:createTable`
   creates the table at start, only for a DynamoDB at `serviceUrl`, never in AWS.
@@ -878,7 +893,6 @@ events. It keeps the EF stores, but two copies of a client drift, and the copy n
 2. How does the shared host choose the region a request lands in?
 3. Is the DynamoDB client table shared by the regions, and are tenant ids unique across regions? Decision 25
    needs both. If ids overlap, the owner of a client cannot be told from `tenant_id` and `created_by` alone.
-   Does the RabbitMQ exchange of the Java cleanup events reach other regions?
 4. Is token validation switched on in SaaS (`core:oidc:disableValidateToken`)? If so introspection runs on
    every API request and its latency matters.
 5. Does moving a portal to another region carry its applications today?

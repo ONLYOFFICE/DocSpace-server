@@ -145,7 +145,8 @@ public partial class IdentityDbContextModelTests
             "ApplicationAsync", "ApplicationsAsync", "ApplicationsCountAsync", "ApplicationIdsAsync", "DeleteApplicationsAsync", "ConsentsAsync",
             "DeleteAuthorizationsAsync", "DeleteApplicationAuthorizationsAsync", "AuthorizationAsync", "AuthorizationsAsync",
             "DeleteSubjectAuthorizationsAsync", "DeleteUnusedConsentsAsync", "DeleteUnusedTokensAsync", "DeleteApplicationTokensAsync",
-            "TokenAsync", "TokenByReferenceIdAsync", "TokensAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync");
+            "TokenAsync", "TokenByReferenceIdAsync", "TokensAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync",
+            "LastApplicationAuthorizationWriteAsync", "LastApplicationTokenWriteAsync");
     }
 
     /// <summary>

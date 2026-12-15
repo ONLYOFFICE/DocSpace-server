@@ -37,7 +37,10 @@ namespace ASC.Identity.Authorization;
 /// The first step of an authorization request, before OpenIddict checks its parameters: who asks and for which
 /// client. A request that fails here goes to the login page with an error key, whatever else is wrong with it.
 /// </summary>
-public sealed class AuthorizeSignatureHandler(OpenIddictApplicationManager<OAuthApplication> applicationManager, ILogger<AuthorizeSignatureHandler> logger)
+public sealed class AuthorizeSignatureHandler(
+    OpenIddictApplicationManager<OAuthApplication> applicationManager,
+    RemovedClientCleaner cleaner,
+    ILogger<AuthorizeSignatureHandler> logger)
     : IOpenIddictServerHandler<ValidateAuthorizationRequestContext>
 {
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } = OpenIddictServerHandlerDescriptor.CreateBuilder<ValidateAuthorizationRequestContext>()
@@ -105,6 +108,11 @@ public sealed class AuthorizeSignatureHandler(OpenIddictApplicationManager<OAuth
         // A client of any portal may ask, as long as it is enabled and open to other portals' users.
         if (application is not { Enabled: true, IsPublic: true })
         {
+            if (application == null)
+            {
+                cleaner.ReportClientId(clientId);
+            }
+
             Refuse(context, http, clientId, AuthorizeFlow.ClientNotFoundError);
 
             return;

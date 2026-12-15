@@ -123,6 +123,58 @@ public sealed class ClientsApiDynamoDbTests : ClientsApiTests
         (await Json(listedAfter)).GetProperty("data").EnumerateArray().Should().BeEmpty();
     }
 
+    /// <summary>Another region deleted the client: a token request for it removes the grants it left here.</summary>
+    [Fact]
+    public async Task TokenRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var (clientId, secret) = await CreateAsync(NewUser());
+        await ConsentAsync(NewUser(), clientId, DateTime.UtcNow.AddHours(-1), _scope);
+        var applicationId = await RemoveBehindTheServiceAsync(clientId);
+
+        // Act
+        using var response = await Token(new()
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = "unknown",
+            ["client_id"] = clientId,
+            ["client_secret"] = secret
+        });
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await GrantsRemovedAsync(applicationId)).Should().BeTrue();
+    }
+
+    /// <summary>Another region deleted the client: an authorization request for it removes the grants it left here.</summary>
+    [Fact]
+    public async Task AuthorizationRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var member = NewUser();
+        var (clientId, _) = await CreateAsync(NewUser());
+        await ConsentAsync(member, clientId, DateTime.UtcNow.AddHours(-1), _scope);
+        var applicationId = await RemoveBehindTheServiceAsync(clientId);
+
+        // Act
+        using var response = await Authorize($"response_type=code&client_id={clientId}&redirect_uri={RedirectUri}&scope={_scope}", member);
+
+        // Assert
+        Location(response).Should().Contain("error=client_not_found_error");
+        (await GrantsRemovedAsync(applicationId)).Should().BeTrue();
+    }
+
+    private protected override async Task<string> RemoveBehindTheServiceAsync(string clientId)
+    {
+        // The application id of a client in the table is its client id.
+        await _clients!.DeleteAsync(clientId, TestContext.Current.CancellationToken);
+        _foreignClientIds.Add(clientId);
+
+        return clientId;
+    }
+
     protected override bool StoresAvailable => base.StoresAvailable && !string.IsNullOrEmpty(IdentityDynamoDb.ServiceUrl);
 
     protected override Dictionary<string, string?> StoreSettings => new()

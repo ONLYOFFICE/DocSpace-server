@@ -59,6 +59,9 @@ public sealed class IdentitySettings
     /// <summary>How often a node tries to remove the unused authorizations, tokens and consents.</summary>
     public TimeSpan PrunePeriod { get; private init; }
 
+    /// <summary>How old the grants of a client that is gone must be before this region removes them.</summary>
+    public TimeSpan RemovedClientGrace { get; private init; }
+
     /// <summary>The user has this long on the consent page; a later decision is refused.</summary>
     public TimeSpan ConsentRequestLifetime { get; private init; }
 
@@ -100,6 +103,11 @@ public sealed class IdentitySettings
         var prunePeriod = configuration.ReadInterval("identity:prune:period",
             TimeSpan.FromHours(1), TimeSpan.FromMinutes(1), TimeSpan.FromDays(1), logger);
 
+        // identity:removedClientGrace, d.hh:mm:ss, 10 seconds to 1 hour, e.g. "0.00:01:00" for a minute, as the Java
+        // service's IDENTITY_REMOVED_CLIENT_GRACE
+        var removedClientGrace = configuration.ReadInterval("identity:removedClientGrace",
+            TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10), TimeSpan.FromHours(1), logger);
+
         // identity:lifetime:consentRequest, d.hh:mm:ss, 1 minute to 1 day, e.g. "0.01:00:00" for an hour
         var consentRequest = configuration.ReadInterval("identity:lifetime:consentRequest",
             TimeSpan.FromHours(1), TimeSpan.FromMinutes(1), TimeSpan.FromDays(1), logger);
@@ -129,6 +137,7 @@ public sealed class IdentitySettings
             RefreshTokenLifetime = refreshToken,
             UnusedGrantLifetime = unusedGrant,
             PrunePeriod = prunePeriod,
+            RemovedClientGrace = removedClientGrace,
             ConsentRequestLifetime = consentRequest,
             Peers = ReadPeers(configuration, region, logger),
             ClientStore = clientStore,

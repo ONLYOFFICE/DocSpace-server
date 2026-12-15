@@ -39,7 +39,8 @@ public sealed class ConsentService(
     OpenIddictApplicationManager<OAuthApplication> applicationManager,
     OpenIddictAuthorizationManager<OAuthAuthorization> authorizationManager,
     ClientDtoHelper dtoHelper,
-    IClientAudit audit)
+    IClientAudit audit,
+    RemovedClientCleaner cleaner)
 {
     public async Task<ConsentPageDto> GetAsync(SignatureCaller caller, int limit, DateTime? lastModifiedOn)
     {
@@ -58,9 +59,11 @@ public sealed class ConsentService(
                 applications[consent.ApplicationId] = application;
             }
 
-            // A consent to a client that is gone is left out of the page.
+            // A consent to a client that is gone is left out of the page; RemovedClientCleaner decides whether its grants go.
             if (application == null)
             {
+                cleaner.Report(consent.ApplicationId, consent.ModifiedOn);
+
                 continue;
             }
 

@@ -56,6 +56,12 @@ public static partial class SignatureLogger
     [LoggerMessage(LogLevel.Information, "Removed {tokens} tokens, {authorizations} authorizations and {consents} consents unused since {cutoff}")]
     public static partial void InformationGrantsPruned(this ILogger logger, int tokens, long authorizations, int consents, DateTime cutoff);
 
+    [LoggerMessage(LogLevel.Information, "Removed {tokens} tokens and {authorizations} authorizations of removed client {applicationId}")]
+    public static partial void InformationRemovedClientCleaned(this ILogger logger, string applicationId, int tokens, int authorizations);
+
+    [LoggerMessage(LogLevel.Warning, "The grants of removed client {applicationId} were not removed")]
+    public static partial void WarningRemovedClientCleanup(this ILogger logger, string applicationId, Exception exception);
+
     [LoggerMessage(LogLevel.Debug, "Another node holds the pruning lock; this pass is skipped")]
     public static partial void DebugPruneSkipped(this ILogger logger, Exception exception);
 

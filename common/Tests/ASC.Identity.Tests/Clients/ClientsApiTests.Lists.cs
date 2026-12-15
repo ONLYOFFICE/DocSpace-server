@@ -388,7 +388,7 @@ public partial class ClientsApiTests
         (await Json(missing)).GetProperty("instance").GetString().Should().Be($"/{Short}/{id}");
     }
 
-    private async Task ConsentAsync(Guid user, string clientId, DateTime modifiedOn, params string[] scopes)
+    private protected async Task ConsentAsync(Guid user, string clientId, DateTime modifiedOn, params string[] scopes)
     {
         await using var scope = _apps[0].Services.CreateAsyncScope();
         var application = (OAuthApplication)(await scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>().FindByClientIdAsync(clientId))!;

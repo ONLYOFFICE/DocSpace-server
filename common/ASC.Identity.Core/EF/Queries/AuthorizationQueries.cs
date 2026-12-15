@@ -109,10 +109,24 @@ public partial class IdentityDbContext
     {
         return AuthorizationQueries.DeleteUnusedConsentsAsync(this, cutoff);
     }
+
+    /// <summary>When an authorization of the application was last written, null when it has none.</summary>
+    [PreCompileQuery]
+    public Task<DateTime?> LastApplicationAuthorizationWriteAsync(string applicationId)
+    {
+        return AuthorizationQueries.LastApplicationAuthorizationWriteAsync(this, applicationId);
+    }
 }
 
 static file class AuthorizationQueries
 {
+    public static readonly Func<IdentityDbContext, string, Task<DateTime?>> LastApplicationAuthorizationWriteAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string applicationId) =>
+                ctx.Authorizations
+                    .Where(r => r.ApplicationId == applicationId)
+                    .Max(r => (DateTime?)r.ModifiedOn));
+
     // The values of OpenIddictConstants.AuthorizationTypes.Permanent and Statuses.Valid: a compiled query takes constants.
     private const string Permanent = "permanent";
     private const string Valid = "valid";

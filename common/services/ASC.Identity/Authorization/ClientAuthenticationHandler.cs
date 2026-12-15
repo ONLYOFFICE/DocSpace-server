@@ -100,3 +100,37 @@ public sealed class ClientAuthenticationHandler(OpenIddictApplicationManager<OAu
         context.Transaction.Properties[AuthorizeFlow.WithoutSecretProperty] = true;
     }
 }
+
+/// <summary>
+/// Reports a token, introspection or revocation request whose client is not found to <see cref="RemovedClientCleaner"/>.
+/// Runs before OpenIddict's own check of the client id, which refuses such a request first. Only the DynamoDB store keeps
+/// the grants of a client under its client id; with the database store the handler does nothing.
+/// </summary>
+public sealed class RemovedClientLookupHandler(
+    OpenIddictApplicationManager<OAuthApplication> applicationManager,
+    RemovedClientCleaner cleaner,
+    IdentitySettings settings) : IOpenIddictServerHandler<ProcessAuthenticationContext>
+{
+    public static OpenIddictServerHandlerDescriptor Descriptor { get; } = OpenIddictServerHandlerDescriptor.CreateBuilder<ProcessAuthenticationContext>()
+        .UseScopedHandler<RemovedClientLookupHandler>()
+        .SetOrder(OpenIddictServerHandlers.ValidateClientId.Descriptor.Order - 1)
+        .SetType(OpenIddictServerHandlerType.Custom)
+        .Build();
+
+    public async ValueTask HandleAsync(ProcessAuthenticationContext context)
+    {
+        var clientId = context.Request.ClientId;
+        if (settings.ClientStore != ClientStoreKind.DynamoDb
+            || string.IsNullOrEmpty(clientId)
+            || context.EndpointType is not (OpenIddictServerEndpointType.Token or OpenIddictServerEndpointType.Introspection or OpenIddictServerEndpointType.Revocation))
+        {
+            return;
+        }
+
+        // The lookup that follows in OpenIddict's check reads the same cached item.
+        if (await applicationManager.FindByClientIdAsync(clientId, context.CancellationToken) == null)
+        {
+            cleaner.ReportClientId(clientId);
+        }
+    }
+}

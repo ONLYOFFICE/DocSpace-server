@@ -48,6 +48,7 @@ public static class ServiceCollectionExtensions
         services.AddHostedService<ServerKeysLoader>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<GrantPruner>();
+        services.AddSingleton<RemovedClientCleaner>();
         services.AddHostedService<GrantPruningService>();
 
         // The factory only: the named client the forwarding takes comes from AddStandardHttpClients of the host.
@@ -145,6 +146,7 @@ public static class ServiceCollectionExtensions
         options.RemoveEventHandler(OpenIddictServerHandlers.ValidateClientType.Descriptor);
         options.RemoveEventHandler(OpenIddictServerHandlers.ValidateClientSecret.Descriptor);
         options.AddEventHandler(ClientAuthenticationHandler.Descriptor);
+        options.AddEventHandler(RemovedClientLookupHandler.Descriptor);
 
         // OpenIddict does not authenticate a token request that names no client.
         options.AddEventHandler<ValidateTokenRequestContext>(builder => builder.UseInlineHandler(RequireClient).SetOrder(int.MinValue + 1000));

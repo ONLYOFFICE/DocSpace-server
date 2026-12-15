@@ -176,6 +176,21 @@ public partial class ClientsApiTests : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// Removes the client from the store without the service, as another region's delete reaches this one, and answers its
+    /// application id; the grants of that id are removed when the test ends.
+    /// </summary>
+    private protected virtual async Task<string> RemoveBehindTheServiceAsync(string clientId)
+    {
+        await using var scope = _apps[0].Services.CreateAsyncScope();
+        var applicationId = (await scope.ServiceProvider.GetRequiredService<IClientDirectory>().FindAsync(_tenantId, clientId))!.Id!;
+        await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync();
+        await context.Applications.Where(a => a.Id == applicationId).ExecuteDeleteAsync();
+        _foreignClientIds.Add(applicationId);
+
+        return applicationId;
+    }
+
     /// <summary>Services the store needs that the host would give it; every node of a test shares them.</summary>
     protected virtual void AddStoreServices(IServiceCollection services)
     {
@@ -616,6 +631,8 @@ public partial class ClientsApiTests : IAsyncLifetime
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IClientAudit>(_audit);
         builder.Services.AddSingleton<IDistributedLockProvider, InMemoryLockProvider>();
+        // The service's BaseStartup registers it; RemovedClientCleaner keeps its marks there.
+        builder.Services.AddFusionCache("memory");
         AddStoreServices(builder.Services);
         builder.Services.AddIdentityServices(builder.Configuration);
         // A pass would remove the dated rows other tests of the collection keep.

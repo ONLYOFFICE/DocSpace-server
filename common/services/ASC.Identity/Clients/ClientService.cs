@@ -44,7 +44,8 @@ public sealed class ClientService(
     ClientSecrets secrets,
     IdentitySettings settings,
     ClientDtoHelper dtoHelper,
-    IClientAudit audit)
+    IClientAudit audit,
+    RemovedClientCleaner cleaner)
 {
     public const string PersonalAccessTokenGrant = "personal_access_token";
 
@@ -208,12 +209,16 @@ public sealed class ClientService(
         return new ClientSecretDto { ClientSecret = secret };
     }
 
-    /// <summary>Deletes the client with its authorizations and tokens.</summary>
+    /// <summary>
+    /// Deletes the client with its authorizations and tokens, and once more after the grace a grant written while the delete
+    /// ran (<see cref="RemovedClientCleaner"/>).
+    /// </summary>
     public async Task DeleteAsync(SignatureCaller caller, string clientId)
     {
         var application = await FindForChangeAsync(caller, clientId);
 
         await SaveAsync(clientId, "delete client {0}", () => manager.DeleteAsync(application));
+        cleaner.CleanLater(application.Id);
         await audit.SendAsync(caller, MessageAction.DeleteClient, application.ClientId);
     }
 

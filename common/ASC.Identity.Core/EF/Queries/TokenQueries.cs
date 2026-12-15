@@ -53,6 +53,13 @@ public partial class IdentityDbContext
         return TokenQueries.DeleteApplicationTokensAsync(this, applicationIds);
     }
 
+    /// <summary>When a token of the application was last created, null when it has none.</summary>
+    [PreCompileQuery]
+    public Task<DateTime?> LastApplicationTokenWriteAsync(string applicationId)
+    {
+        return TokenQueries.LastApplicationTokenWriteAsync(this, applicationId);
+    }
+
     /// <summary>One token by its id, tracked, with its authorization. No portal: OpenIddict has none.</summary>
     [PreCompileQuery]
     public Task<OAuthToken> TokenAsync(string id)
@@ -114,6 +121,13 @@ static file class TokenQueries
                 ctx.Tokens
                     .Where(t => applicationIds.Contains(t.ApplicationId))
                     .ExecuteDelete());
+
+    public static readonly Func<IdentityDbContext, string, Task<DateTime?>> LastApplicationTokenWriteAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string applicationId) =>
+                ctx.Tokens
+                    .Where(t => t.ApplicationId == applicationId)
+                    .Max(t => t.CreationDate));
 
     public static readonly Func<IdentityDbContext, string, Task<OAuthToken>> TokenAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

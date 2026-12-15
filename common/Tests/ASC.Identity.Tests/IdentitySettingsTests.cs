@@ -28,6 +28,7 @@ public class IdentitySettingsTests
         settings.UnusedGrantLifetime.Should().Be(TimeSpan.FromDays(30));
         settings.ConsentRequestLifetime.Should().Be(TimeSpan.FromHours(1));
         settings.PrunePeriod.Should().Be(TimeSpan.FromHours(1));
+        settings.RemovedClientGrace.Should().Be(TimeSpan.FromMinutes(1));
         settings.Peers.Should().BeEmpty();
         warnings.Should().BeEmpty();
     }
@@ -134,6 +135,19 @@ public class IdentitySettingsTests
         var (settings, warnings) = Read(new() { ["identity:prune:period"] = value });
 
         settings.PrunePeriod.Should().Be(TimeSpan.FromMinutes(expectedMinutes));
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("0.00:00:30", 30, false)]
+    [InlineData("0.00:00:09", 10, true)]
+    [InlineData("0.01:00:01", 3600, true)]
+    [InlineData("a minute", 60, true)]
+    public void RemovedClientGrace_IsBroughtInto10SecondsTo1Hour_AndAnUnreadableOneIsAMinute_WithAWarning(string value, int expectedSeconds, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:removedClientGrace"] = value });
+
+        settings.RemovedClientGrace.Should().Be(TimeSpan.FromSeconds(expectedSeconds));
         warnings.Count.Should().Be(warned ? 1 : 0);
     }
 
