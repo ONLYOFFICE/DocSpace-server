@@ -249,8 +249,26 @@ As built for the MySQL tables (`JavaDataMigrator`, `MySqlJavaDataSource` in `ASC
   portal does not count as present, that a removed user is not active, and the separate refusal of a consent whose
   user is unknown (the creation refuses it as well, with a less precise reason in the log).
 
-Not built: where the migrator runs (a command, the migration runner or the start of a standalone service); the
-clients of a portal over its limits are moved anyway. A DynamoDB source is not needed (decision 25).
+Where it runs (product owner's decision of 2026-12-15, 6.2): at every start of the service, as the Java service
+applied its Flyway migrations at start (`JavaDataMigrationService`):
+
+- Off the start path, on one node at a time under the distributed lock `identity:oauth:java-migration`; a node that
+  waits finds the data present, since a run creates only what is not there.
+- Nothing is read when the tables `identity_clients` and `identity_consents` are not both there, as on a new
+  installation (`JavaDataMigratorTests.cs::Start_WithoutTheJavaTables_ReadsNothing`).
+- The Java secret is `identity:javaMigration:encryptionSecret`, else `SPRING_APPLICATION_ENCRYPTION_SECRET`, which the
+  installations write for the Java service (`product-configuration`); `identity:javaMigration:encryption` is `aes`
+  (the default) or `noop` (`IdentitySettingsTests.cs::JavaMigrationEncryption_IsAesWithItsOwnSecret_OrTheOneInstalledForTheJavaService`,
+  `JavaMigration_CanBeSwitchedOff_AndTheNoopTypeNeedsNoSecret`;
+  `JavaDataMigratorTests.cs::Start_MovesTheJavaData_WithTheSecretInstalledForTheJavaService`). Without a secret
+  nothing moves and an error is logged, unless the clients are in the DynamoDB table, where the consents carry no
+  secret. `identity:javaMigration:enabled`, true by default, switches it off
+  (`JavaDataMigratorTests.cs::Start_MovesNothing_WithoutTheJavaSecret_OrWhenSwitchedOff`).
+- A node the lock is refused to moves nothing and logs it at Debug
+  (`JavaDataMigratorTests.cs::Start_WhileAnotherNodeHoldsTheLock_MovesNothing`). Any other failure is logged and the
+  next start tries again; it never stops the host (CODE-ONLY).
+
+The clients of a portal over its limits are moved anyway. A DynamoDB source is not needed (decision 25).
 
 The old tables stay until the release that removes the Java service. Their MySQL events are dropped at the
 switch-over.

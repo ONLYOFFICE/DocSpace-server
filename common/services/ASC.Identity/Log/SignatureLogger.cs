@@ -82,4 +82,16 @@ public static partial class SignatureLogger
 
     [LoggerMessage(LogLevel.Warning, "Consent of {userId} to Java client {clientId} is not migrated: {reason}")]
     public static partial void WarningJavaConsentRefused(this ILogger logger, string userId, string clientId, string reason);
+
+    [LoggerMessage(LogLevel.Debug, "The tables of the Java service are not here; there is nothing to migrate")]
+    public static partial void DebugJavaTablesAbsent(this ILogger logger);
+
+    [LoggerMessage(LogLevel.Error, "The Java data is not migrated: neither identity:javaMigration:encryptionSecret nor SPRING_APPLICATION_ENCRYPTION_SECRET is set, so the client secrets cannot be read; the next start tries again")]
+    public static partial void ErrorJavaMigrationSecretMissing(this ILogger logger);
+
+    [LoggerMessage(LogLevel.Debug, "Another node holds the Java migration lock; this node does not migrate")]
+    public static partial void DebugJavaMigrationSkipped(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "Migrating the Java data failed; the next start tries again")]
+    public static partial void ErrorJavaMigration(this ILogger logger, Exception exception);
 }

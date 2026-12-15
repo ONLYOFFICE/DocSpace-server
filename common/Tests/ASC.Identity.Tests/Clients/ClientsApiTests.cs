@@ -46,6 +46,7 @@ using ASC.Identity.Clients;
 using ASC.Identity.Core.EF;
 using ASC.Identity.Core.EF.Model;
 using ASC.Identity.Extensions;
+using ASC.Identity.Migration;
 using ASC.Identity.Tests.Security;
 
 using FluentAssertions;
@@ -637,6 +638,8 @@ public partial class ClientsApiTests : IAsyncLifetime
         builder.Services.AddIdentityServices(builder.Configuration);
         // A pass would remove the dated rows other tests of the collection keep.
         builder.Services.Remove(builder.Services.Single(s => s.ImplementationType == typeof(GrantPruningService)));
+        // A start would move the Java rows JavaDataMigratorTests writes into the stand's tables.
+        builder.Services.Remove(builder.Services.Single(s => s.ImplementationType == typeof(JavaDataMigrationService)));
         builder.Services
             .AddMvcCore(options => options.Filters.Add(new AuthorizeFilter(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())))
             .AddApplicationPart(typeof(ClientsController).Assembly);

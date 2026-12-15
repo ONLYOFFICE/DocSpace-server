@@ -47,6 +47,9 @@ public sealed record JavaConsent(string ClientId, string PrincipalId, DateTime? 
 /// <summary>Where the Java service kept its clients and consents: its MySQL tables, in SaaS a DynamoDB table for the clients.</summary>
 public interface IJavaDataSource
 {
+    /// <summary>Whether the Java service's tables are there at all: a new installation never had them.</summary>
+    Task<bool> ExistsAsync(CancellationToken cancellationToken);
+
     Task<IReadOnlyList<JavaClient>> ReadClientsAsync(CancellationToken cancellationToken);
 
     Task<IReadOnlyList<JavaConsent>> ReadConsentsAsync(CancellationToken cancellationToken);
@@ -55,6 +58,13 @@ public interface IJavaDataSource
 /// <summary>The Java service's MySQL tables, as a standalone installation has them.</summary>
 public sealed class MySqlJavaDataSource(IDbContextFactory<IdentityDbContext> dbContextFactory) : IJavaDataSource
 {
+    public async Task<bool> ExistsAsync(CancellationToken cancellationToken)
+    {
+        await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await context.JavaTablesPresent().SingleAsync(cancellationToken) == 2;
+    }
+
     public async Task<IReadOnlyList<JavaClient>> ReadClientsAsync(CancellationToken cancellationToken)
     {
         await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);

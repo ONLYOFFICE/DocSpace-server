@@ -30,6 +30,38 @@ public class IdentitySettingsTests
         settings.PrunePeriod.Should().Be(TimeSpan.FromHours(1));
         settings.RemovedClientGrace.Should().Be(TimeSpan.FromMinutes(1));
         settings.Peers.Should().BeEmpty();
+        settings.JavaMigrationEnabled.Should().BeTrue();
+        settings.JavaMigrationEncryption.Should().BeNull();
+        warnings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(null, "own", null, "own", false)]
+    [InlineData(null, null, "installed", "installed", false)]
+    [InlineData("aes", "own", "installed", "own", false)]
+    [InlineData("rsa", null, "installed", "installed", true)]
+    public void JavaMigrationEncryption_IsAesWithItsOwnSecret_OrTheOneInstalledForTheJavaService(
+        string? type, string? secret, string? installed, string expected, bool warned)
+    {
+        var (settings, warnings) = Read(new()
+        {
+            ["identity:javaMigration:encryption"] = type,
+            ["identity:javaMigration:encryptionSecret"] = secret,
+            ["SPRING_APPLICATION_ENCRYPTION_SECRET"] = installed
+        });
+
+        settings.JavaMigrationEncryption!.Aes.Should().BeTrue();
+        settings.JavaMigrationEncryption.Secret.Should().Be(expected);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Fact]
+    public void JavaMigration_CanBeSwitchedOff_AndTheNoopTypeNeedsNoSecret()
+    {
+        var (settings, warnings) = Read(new() { ["identity:javaMigration:enabled"] = "false", ["identity:javaMigration:encryption"] = "noop" });
+
+        settings.JavaMigrationEnabled.Should().BeFalse();
+        settings.JavaMigrationEncryption.Should().Be(ASC.Identity.Migration.JavaEncryption.None);
         warnings.Should().BeEmpty();
     }
 

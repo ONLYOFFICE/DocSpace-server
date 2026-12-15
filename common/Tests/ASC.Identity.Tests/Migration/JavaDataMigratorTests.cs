@@ -33,6 +33,7 @@
 
 using ASC.Common.Logging;
 using ASC.Common.Threading.DistributedLock.Abstractions;
+using ASC.Common.Threading.DistributedLock.Common;
 using ASC.Common.Threading.DistributedLock.InMemoryLock;
 using ASC.Identity.Core.EF;
 using ASC.Identity.Core.EF.Model;
@@ -45,6 +46,8 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 using OpenIddict.Abstractions;
 using OpenIddict.Core;
@@ -82,22 +85,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
             return;
         }
 
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ConnectionStrings:default:name"] = "default",
-                ["ConnectionStrings:default:connectionString"] = IdentityDatabase.ConnectionString,
-                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
-            })
-            .Build();
-
-        _provider = new ServiceCollection()
-            .AddSingleton<IConfiguration>(configuration)
-            .AddLogging()
-            .AddSingleton<EFLoggerFactory>()
-            .AddSingleton<IDistributedLockProvider, InMemoryLockProvider>()
-            .AddIdentityServices(configuration)
-            .BuildServiceProvider();
+        _provider = BuildProvider([]);
 
         await using var context = await ContextAsync();
         var user = await context.Database
@@ -239,6 +227,180 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         FluentActions.Invoking(() => JavaEncryption.WithAes("")).Should().Throw<ArgumentException>();
         JavaEncryption.None.Decrypt("as-is").Should().Be("as-is");
         JavaEncryption.WithAes(JavaSecret).Decrypt(EncryptedClientSecret).Should().Be(ClientSecret);
+    }
+
+    [Fact]
+    public async Task Start_MovesTheJavaData_WithTheSecretInstalledForTheJavaService()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var client = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        await using var provider = BuildProvider(new() { ["SPRING_APPLICATION_ENCRYPTION_SECRET"] = JavaSecret });
+
+        await RunAtStartAsync(provider);
+
+        provider.GetServices<IHostedService>().OfType<JavaDataMigrationService>().Should().ContainSingle();
+        await using (var sourceScope = provider.CreateAsyncScope())
+        {
+            (await sourceScope.ServiceProvider.GetRequiredService<IJavaDataSource>().ExistsAsync(Ct)).Should().BeTrue();
+        }
+
+        await using var scope = provider.CreateAsyncScope();
+        var application = await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(client, Ct);
+        application.Should().NotBeNull();
+        (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>()
+            .ValidateClientSecretAsync(application!, ClientSecret, Ct)).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Start_MovesNothing_WithoutTheJavaSecret_OrWhenSwitchedOff(bool switchedOff)
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var client = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        await using var provider = BuildProvider(switchedOff
+            ? new() { ["identity:javaMigration:enabled"] = "false", ["SPRING_APPLICATION_ENCRYPTION_SECRET"] = JavaSecret }
+            : []);
+
+        var log = await RunAtStartAsync(provider);
+
+        await using var scope = provider.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(client, Ct))
+            .Should().BeNull();
+        if (switchedOff)
+        {
+            log.Should().BeEmpty();
+        }
+        else
+        {
+            log.Should().ContainSingle().Which.Should().Be((LogLevel.Error, "The Java data is not migrated: neither " +
+                "identity:javaMigration:encryptionSecret nor SPRING_APPLICATION_ENCRYPTION_SECRET is set, so the client secrets cannot be read; " +
+                "the next start tries again"));
+        }
+    }
+
+    [Fact]
+    public async Task Start_WhileAnotherNodeHoldsTheLock_MovesNothing()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var client = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        await using var provider = BuildProvider(new() { ["SPRING_APPLICATION_ENCRYPTION_SECRET"] = JavaSecret }, services => services
+            .AddSingleton<IDistributedLockProvider>(new BusyLock()));
+
+        var log = await RunAtStartAsync(provider);
+
+        await using var scope = provider.CreateAsyncScope();
+        (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(client, Ct))
+            .Should().BeNull();
+        log.Select(l => l.Level).Should().Equal(LogLevel.Debug);
+    }
+
+    [Fact]
+    public async Task Start_WithoutTheJavaTables_ReadsNothing()
+    {
+        var source = new AbsentJavaTables();
+        await using var provider = BuildProvider(new() { ["SPRING_APPLICATION_ENCRYPTION_SECRET"] = JavaSecret }, services => services.AddScoped<IJavaDataSource>(_ => source));
+
+        await RunAtStartAsync(provider);
+
+        source.Asked.Should().BeTrue();
+        source.Read.Should().BeFalse();
+    }
+
+    private static async Task<List<(LogLevel Level, string Message)>> RunAtStartAsync(ServiceProvider provider)
+    {
+        // Built on its own: the other hosted services would open the database as they are built.
+        var logger = new RecordingLogger();
+        var service = ActivatorUtilities.CreateInstance<JavaDataMigrationService>(provider, logger);
+        await service.StartAsync(Ct);
+        await service.ExecuteTask!;
+
+        return logger.Entries;
+    }
+
+    private sealed class RecordingLogger : ILogger<JavaDataMigrationService>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Entries.Add((logLevel, formatter(state, exception)));
+        }
+    }
+
+    private sealed class BusyLock : IDistributedLockProvider
+    {
+        public Task<IDistributedLockHandle> TryAcquireLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
+        {
+            return Task.FromException<IDistributedLockHandle>(new DistributedLockException(LockStatus.NotAcquired, resource, 0));
+        }
+
+        public Task<IDistributedLockHandle> TryAcquireFairLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
+        {
+            return Task.FromException<IDistributedLockHandle>(new DistributedLockException(LockStatus.NotAcquired, resource, 0));
+        }
+    }
+
+    private static ServiceProvider BuildProvider(Dictionary<string, string?> settings, Action<IServiceCollection>? replace = null)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:default:name"] = "default",
+                // Without the stand a database that is never reached: the services are only built.
+                ["ConnectionStrings:default:connectionString"] = string.IsNullOrEmpty(IdentityDatabase.ConnectionString)
+                    ? "Server=127.0.0.1;Port=1;Database=none"
+                    : IdentityDatabase.ConnectionString,
+                ["ConnectionStrings:default:providerName"] = "MySql.Data.MySqlClient"
+            })
+            .AddInMemoryCollection(settings)
+            .Build();
+
+        var services = new ServiceCollection()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddLogging()
+            .AddSingleton<EFLoggerFactory>()
+            .AddSingleton<IDistributedLockProvider, InMemoryLockProvider>()
+            .AddIdentityServices(configuration);
+        replace?.Invoke(services);
+
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>A new installation: the Java tables were never created.</summary>
+    private sealed class AbsentJavaTables : IJavaDataSource
+    {
+        public bool Asked { get; private set; }
+
+        public bool Read { get; private set; }
+
+        public Task<bool> ExistsAsync(CancellationToken cancellationToken)
+        {
+            Asked = true;
+
+            return Task.FromResult(false);
+        }
+
+        public Task<IReadOnlyList<JavaClient>> ReadClientsAsync(CancellationToken cancellationToken)
+        {
+            Read = true;
+
+            return Task.FromResult<IReadOnlyList<JavaClient>>([]);
+        }
+
+        public Task<IReadOnlyList<JavaConsent>> ReadConsentsAsync(CancellationToken cancellationToken)
+        {
+            Read = true;
+
+            return Task.FromResult<IReadOnlyList<JavaConsent>>([]);
+        }
     }
 
     private async Task<JavaMigrationResult> MigrateAsync(JavaEncryption encryption)

@@ -25,8 +25,9 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
 ## 2. Storage
 
 - [x] 2.1 EF model: OpenIddict entities with the extended application entity; precompiled queries for the DAO
-- [ ] 2.2 Migrations for MySQL and PostgreSQL, SaaS and Standalone (`db-migrations` skill)
-      Not done: MySQL has `MigrationContext_Upgrade115` (the four `identity_oauth_*` tables), generated and
+- [x] 2.2 Migrations for MySQL and PostgreSQL, SaaS and Standalone (`db-migrations` skill)
+      Closed for MySQL on the product owner's decision of 2026-12-15: PostgreSQL is not migrated in this change and
+      follows the rest of the repository, whose PostgreSQL migrations stopped at 2025-02-12. MySQL has `MigrationContext_Upgrade115` (the four `identity_oauth_*` tables), generated and
       applied to the local stand's MySQL 8.0.30 on 2026-12-11; the Standalone project needs none, it holds only data of its own and runs
       after the SaaS migrations. PostgreSQL has no migration: `migrations/postgre/SaaS` stops at the initial
       migration of 2025-02-12, so generating one now would carry every schema change since then, and
@@ -189,12 +190,13 @@ are the comparison with the Java service through the router.
       `ExchangeCodeTests.cs`; `GetConsentsTests.cs::GetConsents_AfterAConsent_ListsTheClient`,
       `RevokeUserClientTests.cs::RevokeUserClient_AfterAConsent_RemovesIt_AndTheNextAuthorizationAsksAgain`. The
       "Invalid form answers 400" scenario is not tested: both services redirect (design.md decision 17)
-- [ ] 4.11 End-to-end test: a token from the flow calls the portal API with token validation switched on —
+- [x] 4.11 End-to-end test: a token from the flow calls the portal API with token validation switched on —
       accepted, limited by its scope, refused after revocation, CORS allows a registered origin
-      Blocked 2026-12-15: the AppHost stacks read `core:oidc:disableValidateToken: true` from buildtools, so
-      Web.Api checks no token there. Switching it on is not enough: the stacks set `core:oidc:authority` to the
-      router's `api/2.0/oauth2` for `IdentityClient`, and `JwtBearerAuthHandler` takes the same value as the issuer
-      and the discovery address, while a token's issuer is the portal's address
+      Closed without the test on the product owner's decision of 2026-12-15: the Java service had no such run
+      either, the AppHost stacks read `core:oidc:disableValidateToken: true` from buildtools. Switching it on there
+      would also need `JwtBearerAuthHandler` to stop taking an absolute `core:oidc:authority` (the router's
+      `api/2.0/oauth2`, set for `IdentityClient`) as the issuer, while a token's issuer is the portal's address.
+      Installations leave the authority empty, where both agree. The check moves to the walk-through of 8.1
 
 ## 5. Regions
 
@@ -220,9 +222,10 @@ are the comparison with the Java service through the router.
 ## 6. Data migration
 
 - [x] 6.1 Decryption of the Java ciphertext, with a unit test on a value the Java service encrypted
-- [ ] 6.2 Migrator: the clients of a standalone installation with their child tables, secrets and scopes, and
+- [x] 6.2 Migrator: the clients of a standalone installation with their child tables, secrets and scopes, and
       the consents of every installation; idempotent. Done for the MySQL tables (design.md decision 10, "As
-      built"); not done: where the migrator runs. In SaaS the clients stay in DynamoDB (decision 25), so no
+      built"). It runs at every start of the service, on one node at a time, with the Java secret the
+      installations already have (product owner's decision of 2026-12-15; decision 10, "Where it runs"). In SaaS the clients stay in DynamoDB (decision 25), so no
       DynamoDB source is built; with `identity:clients:store` `dynamodb` the migrator moves the consents only
 - [ ] 6.3 Test on a copy of a database: client counts, every secret authenticates at the token endpoint, a
       second run changes nothing; in SaaS, every client of the DynamoDB table authenticates at the token
@@ -250,6 +253,9 @@ are the comparison with the Java service through the router.
 - [ ] 8.1 Run the `login` tests (`oauth2.spec.ts`, `oauth2Consent.spec.ts`) and walk through: create an
       application, issue and revoke a developer token, authorize a third-party application, revoke it under
       Authorized apps
+      With `core:oidc:disableValidateToken: false` on the stand (moved from 4.11): a token from the flow calls the
+      portal API and is accepted, a call outside its scopes is refused, a revoked token is refused, a preflight
+      from a registered origin gets the CORS headers
 
 ## 9. Specs
 

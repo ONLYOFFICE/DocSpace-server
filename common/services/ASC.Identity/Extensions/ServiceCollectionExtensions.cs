@@ -73,6 +73,7 @@ public static class ServiceCollectionExtensions
         services.Configure<SwaggerGenOptions>(options => options.DocumentFilter<IdentityDocumentFilter>());
         services.AddScoped<IJavaDataSource, MySqlJavaDataSource>();
         services.AddScoped<JavaDataMigrator>();
+        services.AddHostedService<JavaDataMigrationService>();
 
         return services;
     }

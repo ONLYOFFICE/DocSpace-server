@@ -53,6 +53,9 @@ public static partial class IdentitySettingsLogger
     [LoggerMessage(LogLevel.Warning, "identity:dynamodb:encryption '{value}' is neither 'aes' nor 'noop'; using 'aes'")]
     public static partial void WarningDynamoDbEncryptionInvalid(this ILogger logger, string value);
 
+    [LoggerMessage(LogLevel.Warning, "identity:javaMigration:encryption '{value}' is neither 'aes' nor 'noop'; using 'aes'")]
+    public static partial void WarningJavaMigrationEncryptionInvalid(this ILogger logger, string value);
+
     [LoggerMessage(LogLevel.Error, "identity:clients:store is 'dynamodb' but identity:dynamodb:encryptionSecret is not set: client secrets can be neither issued nor checked")]
     public static partial void ErrorDynamoDbEncryptionSecretMissing(this ILogger logger);
 

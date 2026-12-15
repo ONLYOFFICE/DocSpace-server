@@ -78,6 +78,16 @@ public sealed class IdentitySettings
 
     public DynamoDbSettings DynamoDb { get; private init; }
 
+    /// <summary>Whether a start moves the Java service's clients and consents (decision 10): identity:javaMigration:enabled, true by default.</summary>
+    public bool JavaMigrationEnabled { get; private init; } = true;
+
+    /// <summary>
+    /// How the Java service encrypted the secrets of its MySQL tables: identity:javaMigration:encryption (aes, the Java
+    /// default, or noop) and identity:javaMigration:encryptionSecret, else SPRING_APPLICATION_ENCRYPTION_SECRET, which the
+    /// installations wrote for the Java service. Null for aes without a secret.
+    /// </summary>
+    public JavaEncryption JavaMigrationEncryption { get; private init; }
+
     public static IdentitySettings Read(IConfiguration configuration, ILogger logger)
     {
         var region = ReadRegion(configuration["identity:region"], logger);
@@ -141,8 +151,33 @@ public sealed class IdentitySettings
             ConsentRequestLifetime = consentRequest,
             Peers = ReadPeers(configuration, region, logger),
             ClientStore = clientStore,
-            DynamoDb = dynamoDb
+            DynamoDb = dynamoDb,
+            // identity:javaMigration:enabled, a flag, true by default
+            JavaMigrationEnabled = configuration.ReadBool("identity:javaMigration:enabled", true, logger),
+            JavaMigrationEncryption = ReadJavaMigrationEncryption(configuration, logger)
         };
+    }
+
+    private static JavaEncryption ReadJavaMigrationEncryption(IConfiguration configuration, ILogger logger)
+    {
+        var type = configuration["identity:javaMigration:encryption"]?.Trim();
+        if (string.Equals(type, "noop", StringComparison.OrdinalIgnoreCase))
+        {
+            return JavaEncryption.None;
+        }
+
+        if (!string.IsNullOrEmpty(type) && !string.Equals(type, "aes", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.WarningJavaMigrationEncryptionInvalid(type);
+        }
+
+        var secret = configuration["identity:javaMigration:encryptionSecret"];
+        if (string.IsNullOrEmpty(secret))
+        {
+            secret = configuration["SPRING_APPLICATION_ENCRYPTION_SECRET"];
+        }
+
+        return string.IsNullOrEmpty(secret) ? null : JavaEncryption.WithAes(secret);
     }
 
     /// <summary>identity:clients:store is "database" (the default) or "dynamodb".</summary>

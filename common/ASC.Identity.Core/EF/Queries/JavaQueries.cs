@@ -37,6 +37,16 @@ namespace ASC.Identity.Core.EF;
 // reads them once, through SQL.
 public partial class IdentityDbContext
 {
+    /// <summary>How many of the two tables the Java service creates first, its clients and its consents, are here.</summary>
+    public IQueryable<int> JavaTablesPresent()
+    {
+        return Database.SqlQueryRaw<int>(
+            """
+            SELECT COUNT(*) AS Value FROM information_schema.tables
+            WHERE table_schema = DATABASE() AND table_name IN ('identity_clients', 'identity_consents')
+            """);
+    }
+
     public IQueryable<JavaClientRow> JavaClients()
     {
         return Database.SqlQueryRaw<JavaClientRow>(
