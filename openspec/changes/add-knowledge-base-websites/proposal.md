@@ -23,7 +23,7 @@ Knowledge room, a public website, listed above the files and opened by the model
 - AI chat: a round that searches Knowledge rooms also gets their websites, when the round can open web pages
   (its tool set has the web crawling tool). Up to a fixed number of websites across the connected rooms are
   put into the prompt; above it the prompt names the counts and the model gets a tool that lists the websites
-  of a room page by page, with a search by address. The AI chat service tells the server whether the round
+  of a room page by page. The AI chat service tells the server whether the round
   has the crawling tool.
 - Adding and deleting a website are recorded in the audit trail; the table is part of the portal backup.
 

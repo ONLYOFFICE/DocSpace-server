@@ -153,10 +153,10 @@ A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearc
 3. Reads the number of websites per room in one query. None: nothing. Total up to **30**: the prompt part lists
    every address, grouped by room, newest first, with the instruction to open the relevant ones with the
    crawling tool and to cite the address. Above 30: the prompt part names each room with its count, and the
-   bundle has `onlyoffice_knowledge_websites(roomId, query?, offset?, limit?)`, which answers one page of
-   addresses of that room (newest first, `query` a case-insensitive substring of the address; `limit` 20 by
-   default, clamped to 1-50, `offset` below 0 taken as 0) plus the room's total, and refuses a room that is not
-   one of the round's rooms.
+   bundle has `onlyoffice_knowledge_websites(roomId, offset?, limit?)`, which answers one page of addresses of
+   that room (newest first; `limit` 20 by default, clamped to 1-50, `offset` below 0 taken as 0) plus the
+   room's total, and refuses a room that is not one of the round's rooms. The tool has no search: the model
+   would have to guess a part of an address, which says little when the domain does not name the content.
 
 - **All or nothing above the budget.** A partial list makes the model page anyway, since it cannot tell
   whether the website it needs was cut.

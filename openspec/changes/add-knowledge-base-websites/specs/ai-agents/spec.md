@@ -335,8 +335,7 @@ the crawling tool SHALL be treated as one without it.
 ### Requirement: The websites tool
 
 The websites tool SHALL answer one page of the addresses of one round room with that room's total, newest
-first; `query` SHALL keep the addresses that hold it, case-insensitive. `limit` SHALL be 20 when omitted and
-taken as 1 below 1 and as 50 above 50; `offset` below 0 SHALL be taken as 0. A room that is not one of the
+first. `limit` SHALL be 20 when omitted and taken as 1 below 1 and as 50 above 50; `offset` below 0 SHALL be taken as 0. A room that is not one of the
 round's rooms SHALL get an error result and no address.
 
 #### Scenario: One page
@@ -358,11 +357,6 @@ round's rooms SHALL get an error result and no address.
 
 - **WHEN** the model calls the tool with `offset` -5
 - **THEN** the result starts at the newest address
-
-#### Scenario: Search by address
-
-- **WHEN** the model calls the tool with `query` `pricing`
-- **THEN** the result holds only addresses that contain `pricing` and their total
 
 #### Scenario: Room outside the round
 
