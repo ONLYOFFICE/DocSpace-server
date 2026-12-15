@@ -58,7 +58,7 @@ Depends on: 2.
 
 Depends on: nothing.
 
-- [x] 7.1 In `common/ASC.AI.Chat`, send `webCrawlingAvailable` in the tool context, true only when `docspace_web_crawling` is in the round's tool set after the tool preferences and the context are applied; unit tests per `.claude/rules/ts-ai-tests.md`: provider missing, the tool switched off for the portal, the user and the agent, the editor context, the tool present. Done as found in the code: the DocSpace chat's tool is the engine's `web_crawling` of group `web-search`, offered while the portal has a provider and the caller's effective tool prefs (the portal's list folded in by the AI service) leave it on; no agent scope of tool prefs exists in the chat service (`chatContextSnapshot.ts`: the per-user AI data is global), so no agent test. Tests: `httpToolsAdapter.test.ts` "webCrawlingAvailable in the tool context", `editorToolsController.test.ts` "the editor's .NET tools adapter"
+- [x] 7.1 In `common/ASC.AI.Chat`, send `webCrawlingAvailable` in the tool context, true only when `web_crawling` is in the round's tool set after the tool preferences and the context are applied; unit tests per `.claude/rules/ts-ai-tests.md`: provider missing, the tool switched off for the portal or the user, the editor context, the tool present
 
 ## 8. Websites in a chat
 

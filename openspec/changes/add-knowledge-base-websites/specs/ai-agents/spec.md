@@ -318,8 +318,8 @@ number of websites and the round SHALL get the websites tool. This SHALL NOT dep
 ### Requirement: No websites without the web crawling tool
 
 A round whose tool set has no web crawling tool SHALL get no address and no websites tool, whatever its
-Knowledge rooms hold: no web-search provider on the portal, the tool switched off for the portal, the user or
-the agent, or a context that leaves the web tools out. A round whose tool context does not say whether it has
+Knowledge rooms hold: no web-search provider on the portal, the tool switched off for the portal or the user,
+or a context that leaves the web tools out. A round whose tool context does not say whether it has
 the crawling tool SHALL be treated as one without it.
 
 #### Scenario: No provider
@@ -329,7 +329,7 @@ the crawling tool SHALL be treated as one without it.
 
 #### Scenario: Crawling switched off by the user
 
-- **WHEN** the user switched `docspace_web_crawling` off and chats with a connected Knowledge room holding websites
+- **WHEN** the user switched `web_crawling` off and chats with a connected Knowledge room holding websites
 - **THEN** the prompt lists no address and the websites tool is not offered
 
 ### Requirement: The websites tool

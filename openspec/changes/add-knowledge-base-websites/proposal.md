@@ -75,5 +75,5 @@ No row of `openspec/deviations.md` is touched.
 - AI: a new `IAiToolFactory` next to the knowledge search, independent of vectorization; a new field of the
   tool context.
 - AI chat service (`common/ASC.AI.Chat`, TypeScript): sends whether the round's tool set has
-  `docspace_web_crawling`.
+  `web_crawling`.
 - SDKs and OpenAPI documents: regenerated for the new field and operations.

@@ -21,10 +21,11 @@ See proposal.md for the motivation. The parts of today's server the design build
   (`FolderId`, `KnowledgeRoomIds`, ...) to the server, whose `IAiToolFactory` implementations return a
   `ToolBundle` (a prompt part and tools). `KnowledgeSearchToolFactory` resolves the connected rooms, keeps the
   readable ones and is offered only while vectorization is on.
-- **Web pages in a chat**: `docspace_web_crawling` is a tool of the AI chat service, backed by the portal's
-  web-search provider (`aiWebSearchPassthroughContents`, "Web-search passthrough"). Whether a round has it
-  depends on the provider, the tool preferences of the portal, the user and the agent or project ("Switching
-  tools off"), and the context (the editor excludes the web tools). Only the AI chat service combines these.
+- **Web pages in a chat**: `web_crawling` (tool group `web-search`) is a tool of the AI chat engine, backed by
+  the portal's web-search provider (`aiWebSearchPassthroughContents`, "Web-search passthrough"). Whether a
+  round has it depends on the provider, the caller's tool preferences ("Switching tools off"; the AI service
+  folds the portal's list into the user's, there is no agent or project scope) and the context (the editor
+  and the form-analysis sub-agent have no web tools). Only the AI chat service combines these.
 - **Room groups** (`files_roomgroup`) are the precedent for a table owned by a room: `internal_room_id`
   with a cascading foreign key to `files_folder`, and a separate string column for third-party rooms.
 
@@ -161,10 +162,13 @@ A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearc
   whether the website it needs was cut.
 - **Clamped tool arguments.** The caller is the model; a 400 would cost a round, a clamp does not.
 - **The crawling flag.** The AI chat service adds `WebCrawlingAvailable` to the tool context, true only when
-  `docspace_web_crawling` is in the tool set of the round after the preferences and the context are applied.
-  Alternatives: the server checks the portal's provider only (cheaper, but a user who switched crawling off
-  still gets addresses the model cannot open), or repeats the preference merge of the AI chat engine (a second
-  copy of a rule that lives in an external package).
+  the context has web tools, the portal has a web-search provider and the caller's tool preferences leave
+  `web_crawling` of group `web-search` on. The flag is needed before the engine builds its tool set (the
+  tools prompt is fetched first), so the adapter makes the engine's own two reads (provider, disabled tools)
+  rather than taking its result; inside a round both come from the chat-context snapshot. A failed read fails
+  the round's tool list instead of reading as false. Alternatives: the server checks the portal's provider
+  only (cheaper, but a user who switched crawling off still gets addresses the model cannot open), or the
+  server repeats the portal/user preference merge (a second copy of a rule the AI service owns).
 - **Why not only a tool.** Two steps (list, then open) in every round, and the model has to guess that
   websites exist; most knowledge bases hold a few dozen addresses at most.
 
