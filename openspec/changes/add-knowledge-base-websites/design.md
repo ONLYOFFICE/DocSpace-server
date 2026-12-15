@@ -173,8 +173,11 @@ A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearc
   model's behaviour at the 31st website, to save one tool call in the rounds that need a website. The cost is
   that the model has to decide to open the list, guided by the block and its instruction; if it turns out not
   to use the websites on its own, the addresses can return to the prompt.
-- **Why the block names the rooms with ids and counts.** The tool needs a room id, and without the block the
-  model cannot know that the round has websites at all; the count tells it whether one page holds them.
+- **Why the block names the rooms with ids and counts.** That the round has websites the tool already says, as
+  it is offered only then; the block gives what the tool does not: the room id the tool needs, the title that
+  lets the model pick the room a question concerns, and the count that tells it whether one page holds them. A
+  tool without a room id, paging the addresses of all rooms, would need no block, but would leave the model
+  without the titles and the instruction to open the list.
 
 ### 6. Backup
 
