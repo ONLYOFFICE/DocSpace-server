@@ -93,7 +93,7 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
             ((int)created.StatusCode).Should().Be(403);
         }
 
-        foreach (var (method, path, body) in new (string Method, string Path, string? Body)[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") }.Concat(_coverageStageRoutes))
+        foreach (var (method, path, body) in new (string Method, string Path, string? Body)[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") }.Concat(_coverageStageRoutes).Concat(_restoreStageRoutes))
         {
             (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
         }
@@ -107,6 +107,21 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         ("GET", "api/2.0/privacyroom/recoveryKey/coverage", null),
         ("GET", "api/2.0/privacyroom/recoveryKey/pin", null),
         ("PUT", "api/2.0/privacyroom/recoveryKey/pin", """{"value":"AQID"}""")
+    ];
+
+    /// <summary>
+    /// The routes of the restore stage, each with a body it would take; the user and the room ids name nobody and no
+    /// room, the 403 comes first.
+    /// </summary>
+    private static readonly (string Method, string Path, string? Body)[] _restoreStageRoutes =
+    [
+        ("GET", "api/2.0/privacyroom/recoveryKey/admins", null),
+        ("PUT", "api/2.0/privacyroom/recoveryKey/admins", """{"userIds":[]}"""),
+        ("GET", $"api/2.0/privacyroom/recoveryKey/users/{Guid.NewGuid()}/rooms", null),
+        ("GET", $"api/2.0/privacyroom/recoveryKey/users/{Guid.NewGuid()}/rooms/1/files", null),
+        ("POST", $"api/2.0/privacyroom/recoveryKey/users/{Guid.NewGuid()}/rooms/1/wraps", """{"fileIds":[]}"""),
+        ("GET", $"api/2.0/privacyroom/recoveryKey/users/{Guid.NewGuid()}/keys", null),
+        ("PUT", $"api/2.0/privacyroom/recoveryKey/users/{Guid.NewGuid()}/rooms/1/access", "[]")
     ];
 
     private static async Task<int> Send(HttpClient files, string method, string path, string? body)
@@ -133,6 +148,17 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         }
     }
 
+    [Fact]
+    public async Task TheRoutesOfTheRestoreStage_Are403ForThePortalOwner()
+    {
+        var files = await FilesAsOwner();
+
+        foreach (var (method, path, body) in _restoreStageRoutes)
+        {
+            (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
+        }
+    }
+
     /// <summary>A query value out of range is refused by the validation of the request before the route runs.</summary>
     [Fact]
     public async Task AnOutOfRangeCount_Is400BeforeThe403()
@@ -141,6 +167,8 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
 
         (await Send(files, "GET", "api/2.0/privacyroom/1/recoveryKey/missing?count=0", null)).Should().Be(400);
         (await Send(files, "GET", "api/2.0/privacyroom/recoveryKey/coverage?count=0", null)).Should().Be(400);
+        (await Send(files, "GET", $"api/2.0/privacyroom/recoveryKey/users/{Guid.NewGuid()}/rooms?count=0", null)).Should().Be(400);
+        (await Send(files, "GET", $"api/2.0/privacyroom/recoveryKey/users/{Guid.NewGuid()}/rooms/1/files?count=0", null)).Should().Be(400);
     }
 
     private async Task StoreRecoveryKeyRecord(Guid keyId)

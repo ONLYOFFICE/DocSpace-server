@@ -57,10 +57,18 @@ public class RecoveryKeyDto
     /// </summary>
     /// <example>active</example>
     public required RecoveryKeyState State { get; set; }
+
+    /// <summary>
+    /// True when the caller may give users access to their files back with this key: the portal owner, or a
+    /// DocSpace admin the portal owner listed. Absent for anybody else.
+    /// </summary>
+    /// <example>true</example>
+    public bool? IsRecoveryAdmin { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class RecoveryKeyDtoMapper
 {
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
     public static partial RecoveryKeyDto Map(this RecoveryKeySettings source);
 }

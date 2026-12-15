@@ -43,4 +43,11 @@ public class ReplaceRecoveryKeyRequestDto
     /// </summary>
     /// <example>q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=</example>
     public string PublicKey { get; set; }
+
+    /// <summary>
+    /// The portal owner's password, hashed the way the client hashes it for `POST api/2.0/authentication`, sent as
+    /// `passwordHash` there.
+    /// </summary>
+    /// <example>a7a4a1c2f0e4b9d6c3e8f1a2b5c4d7e6f9a8b1c2d5e4f7a6b9c8d1e2f5a4b7c6</example>
+    public string PasswordHash { get; set; }
 }

@@ -45,7 +45,8 @@ public class PrivacyRoomControllerCommon(
     PermissionContext permissionContext,
     EncryptionKeyPairDtoHelper encryptionKeyPairHelper,
     MessageService messageService,
-    RecoveryKeyManager recoveryKeyManager)
+    RecoveryKeyManager recoveryKeyManager,
+    TenantManager tenantManager)
     : ControllerBase
 {
     /// <remarks>
@@ -142,6 +143,193 @@ public class PrivacyRoomControllerCommon(
     public async Task<RecoveryKeyCoverageDto> GetRecoveryKeyCoverage(GetRecoveryKeyCoverageRequestDto inDto)
     {
         return (await recoveryKeyManager.GetCoverageAsync(inDto.StartIndex, inDto.Count)).Map();
+    }
+
+    /// <remarks>
+    /// Returns the recovery administrators of the portal: the portal owner and the DocSpace admins the owner listed
+    /// who are DocSpace admins now. A recovery administrator gives a user who lost their personal key access to the
+    /// files of their private rooms back, through the routes under
+    /// `api/2.0/privacyroom/recoveryKey/users/{userId}`. Only the portal owner and the recovery administrators can
+    /// call it. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. A portal
+    /// without an active recovery key returns 404. The call is read-only. To change the list, use
+    /// `PUT api/2.0/privacyroom/recoveryKey/admins`.
+    /// </remarks>
+    /// <summary>
+    /// Get recovery administrators
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/admins</path>
+    [SwaggerResponse(200, "The portal owner and the listed recovery administrators", typeof(RecoveryKeyAdminsDto))]
+    [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The portal has no active recovery key")]
+    [HttpGet("recoveryKey/admins")]
+    public RecoveryKeyAdminsDto GetRecoveryKeyAdmins()
+    {
+        recoveryKeyManager.DemandStandalone();
+
+        return new RecoveryKeyAdminsDto { OwnerId = tenantManager.GetCurrentTenant().OwnerId, UserIds = [] };
+    }
+
+    /// <remarks>
+    /// Replaces the list of recovery administrators with `userIds` and returns the stored list. Every id has to be a
+    /// DocSpace admin whose account is active; otherwise the call returns 400 and the list stays. The list holds
+    /// 0 to 100 ids; an id sent twice is stored once, and the portal owner, who is always a recovery administrator,
+    /// is left out. A listed user who stops being a DocSpace admin, is disabled or is deleted stops being a recovery
+    /// administrator and is dropped from the list; promoted again, they have to be added again. Only the portal owner
+    /// can call it. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. A portal
+    /// without an active recovery key returns 404. The call changes data: a change of the list is recorded in the
+    /// audit trail, and the clients of the portal owner and of each user added or removed are notified. A call that
+    /// changes nothing records nothing. To read the list, use `GET api/2.0/privacyroom/recoveryKey/admins`.
+    /// </remarks>
+    /// <summary>
+    /// Set recovery administrators
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/admins</path>
+    [SwaggerResponse(200, "The list is stored", typeof(RecoveryKeyAdminsDto))]
+    [SwaggerResponse(400, "`userIds` is missing, has more than 100 ids, an id that is not a GUID, or an id that is no active DocSpace admin")]
+    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The portal has no active recovery key")]
+    [HttpPut("recoveryKey/admins")]
+    public RecoveryKeyAdminsDto SetRecoveryKeyAdmins([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyAdminsRequestDto inDto)
+    {
+        recoveryKeyManager.DemandStandalone();
+
+        return new RecoveryKeyAdminsDto { OwnerId = tenantManager.GetCurrentTenant().OwnerId, UserIds = [] };
+    }
+
+    /// <remarks>
+    /// Returns one page of the private rooms of a user that have files whose access has to be restored: encrypted
+    /// files the user holds no file key for under a key pair they hold now, for example after they created a new
+    /// key pair. Each room carries its title and how many of those files have a wrap for the recovery key, which
+    /// alone can be restored. Archived rooms and rooms the user cannot read are not listed. Only a recovery
+    /// administrator can call it, the portal owner included; a recovery administrator need not be a member of the
+    /// room. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. It returns 404
+    /// while the private rooms app is off, when the portal has no active recovery key, or when `userId` is not an
+    /// active user. A `count` or `startIndex` out of range returns 400. The call is read-only. Next, list the files
+    /// of a room with `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`.
+    /// </remarks>
+    /// <summary>
+    /// Get rooms of a user to recover
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/users/{userId}/rooms</path>
+    [SwaggerResponse(200, "One page of the rooms with files to recover", typeof(RecoveryRoomsDto))]
+    [SwaggerResponse(400, "`count` or `startIndex` is out of range or not a number")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the user is not an active user")]
+    [HttpGet("recoveryKey/users/{userId:guid}/rooms")]
+    public RecoveryRoomsDto GetRecoveryRooms(GetRecoveryRoomsRequestDto inDto)
+    {
+        recoveryKeyManager.DemandStandalone();
+
+        return new RecoveryRoomsDto { Rooms = [] };
+    }
+
+    /// <remarks>
+    /// Returns one page of the ids of the files of a private room, in all its folders, whose access can be restored
+    /// for a user: encrypted files the user holds no file key for under a key pair they hold now, and that have a
+    /// wrap for the recovery key. Ids are ascending; pass the last one as `afterFileId` for the next page while
+    /// `hasMore` is true. Only a recovery administrator can call it, the portal owner included. Other callers get 403.
+    /// On an installation that is not self-hosted, every caller gets 403. It returns 404 while the private rooms app
+    /// is off, when the portal has no active recovery key, when `userId` is not an active user, or when the room is
+    /// unknown; 400 when the room is not a private room or a query value is out of range; 403 when the room is
+    /// archived or the user cannot read it. The call is read-only. Next, ask for the wraps with
+    /// `POST api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/wraps`.
+    /// </remarks>
+    /// <summary>
+    /// Get files of a room to recover
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files</path>
+    [SwaggerResponse(200, "One page of the file ids to recover", typeof(RecoveryFilesDto))]
+    [SwaggerResponse(400, "The room is not a private room, or `count` or `afterFileId` is out of range or not a number")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
+    [HttpGet("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/files")]
+    public RecoveryFilesDto GetRecoveryFiles(GetRecoveryFilesRequestDto inDto)
+    {
+        recoveryKeyManager.DemandStandalone();
+
+        return new RecoveryFilesDto { FileIds = [], HasMore = false };
+    }
+
+    /// <remarks>
+    /// Hands out the wraps for the recovery key of files of a private room, so that the recovery administrator's
+    /// client can open them with the recovery key and encrypt the file keys for the user again. Only files of the
+    /// room that still need recovery for the user and have a wrap are answered; any other id is left out, and an id
+    /// sent twice counts once. `fileIds` holds at most 200 ids. Only a recovery administrator can call it, the
+    /// portal owner included. Other callers get 403. On an installation that is not self-hosted, every caller gets
+    /// 403. The checks of the user and the room are those of
+    /// `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`. The call changes no data; a call
+    /// that hands out a wrap is recorded in the audit trail and in no history of a file or a room. Next, write the
+    /// file keys with `PUT api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access`.
+    /// </remarks>
+    /// <summary>
+    /// Get wraps of files to recover
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/wraps</path>
+    /// <collection>list</collection>
+    [SwaggerResponse(200, "One item per file that needs recovery and has a wrap", typeof(IEnumerable<RecoveryWrapDto>))]
+    [SwaggerResponse(400, "`fileIds` is missing, has more than 200 ids or an id that is not a number, or the room is not a private room")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
+    [HttpPost("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/wraps")]
+    public List<RecoveryWrapDto> GetRecoveryWraps(GetRecoveryWrapsRequestDto inDto)
+    {
+        recoveryKeyManager.DemandStandalone();
+
+        return [];
+    }
+
+    /// <remarks>
+    /// Returns the key pairs a user holds now, with their ids and public halves and never their private halves. The
+    /// recovery administrator's client encrypts each file key for one of them and sends its `id` as `publicKeyId`.
+    /// A user without a key pair gets an empty list. Only a recovery administrator can call it, the portal owner
+    /// included. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. It returns
+    /// 404 while the private rooms app is off, when the portal has no active recovery key, or when `userId` is not
+    /// an active user. The call is read-only.
+    /// </remarks>
+    /// <summary>
+    /// Get public keys of a user to recover
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/users/{userId}/keys</path>
+    /// <collection>list</collection>
+    [SwaggerResponse(200, "The key pairs of the user, without their private halves", typeof(IEnumerable<RecoveryUserKeyDto>))]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the user is not an active user")]
+    [HttpGet("recoveryKey/users/{userId:guid}/keys")]
+    public List<RecoveryUserKeyDto> GetRecoveryUserKeys(GetRecoveryUserKeysRequestDto inDto)
+    {
+        recoveryKeyManager.DemandStandalone();
+
+        return [];
+    }
+
+    /// <remarks>
+    /// Writes the file keys of files of a private room for a user whose access is restored, one key per file, each
+    /// stored as the user's key of that file. The answer has one item per file in the order sent; an item that was
+    /// not stored carries `error`: 404 when the file is no encrypted file of the room, 409 when the file needs no
+    /// recovery for the user, 400 when `publicKeyId` is no key pair the user holds now or `privateKeyEnc` is empty or
+    /// too long, 500 when the store failed. The other items are handled. The list holds 0 to 200 items with a numeric
+    /// `fileId` named once; otherwise the call returns 400 and stores nothing. Only a recovery administrator can call
+    /// it, the portal owner included. Other callers get 403. On an installation that is not self-hosted, every caller
+    /// gets 403. The checks of the user and the room are those of
+    /// `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`. The call changes data; a call that
+    /// stores a key is recorded in the audit trail and in no history of a file or a room. Repeating it stores
+    /// nothing new.
+    /// </remarks>
+    /// <summary>
+    /// Restore access of a user to files
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access</path>
+    /// <collection>list</collection>
+    [SwaggerResponse(200, "One item per file in the order sent, with `error` for a file whose key was not stored", typeof(IEnumerable<RecoveryAccessWrittenDto>))]
+    [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice or has a file id that is not a number, or the room is not a private room")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
+    [HttpPut("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/access")]
+    public List<RecoveryAccessWrittenDto> SetRecoveryAccess(SetRecoveryAccessRequestDto inDto)
+    {
+        recoveryKeyManager.DemandStandalone();
+
+        return [];
     }
 
     /// <remarks>

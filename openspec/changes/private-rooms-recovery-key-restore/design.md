@@ -9,7 +9,9 @@ below names the one it replaces. Both teams work from a contract draft of stage 
 called for another shape, the decision below says so, and "Differences from the contract draft" lists them. Once a
 shape is in this branch, the code is the contract.
 
-Found with CodeGraph (index synced 2026-12-14, before the merge of task 1.1; task 1.1 checks the list again):
+Found with CodeGraph (index synced 2026-12-14, before the merge of task 1.1). Checked again on 2026-12-15 (task 1.1):
+the branch holds `release/v4.1.0` up to `ffdeed320f` (merge `f34f968a85`), and that merge changed none of the files of
+the symbols below (it changed billing, payments and DNS settings only), so every statement holds as written:
 
 - `FileDao.SetFileKey` deletes the rows of the named recipients of a file and inserts the sent ones in one
   transaction. Its one caller is `FileStorageService.SetEncryptionInfoAsync`; the callers of that are the two

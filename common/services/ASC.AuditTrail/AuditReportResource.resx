@@ -324,6 +324,15 @@
   <data name="RecoveryKeyReplaced" xml:space="preserve">
     <value>Recovery key {0} replaced by {1}</value>
   </data>
+  <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>Recovery administrators changed: {0}</value>
+  </data>
+  <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
+    <value>File keys of the recovery key issued for {0} in the room {1}, files: {2}</value>
+  </data>
+  <data name="RecoveryKeyAccessRestored" xml:space="preserve">
+    <value>Access restored for {0} in the room {1}, files: {2}</value>
+  </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>External link "{1}" of "{0}" opened</value>
   </data>

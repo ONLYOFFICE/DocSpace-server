@@ -2473,6 +2473,33 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Recovery administrators changed: {0}.
+        /// </summary>
+        public static string RecoveryKeyAdminsChanged {
+            get {
+                return ResourceManager.GetString("RecoveryKeyAdminsChanged", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to File keys of the recovery key issued for {0} in the room {1}, files: {2}.
+        /// </summary>
+        public static string RecoveryKeyWrapsIssued {
+            get {
+                return ResourceManager.GetString("RecoveryKeyWrapsIssued", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Access restored for {0} in the room {1}, files: {2}.
+        /// </summary>
+        public static string RecoveryKeyAccessRestored {
+            get {
+                return ResourceManager.GetString("RecoveryKeyAccessRestored", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to File keys for the recovery key {0} stored, files: {1}.
         /// </summary>
         public static string RecoveryKeyWrapsStored {

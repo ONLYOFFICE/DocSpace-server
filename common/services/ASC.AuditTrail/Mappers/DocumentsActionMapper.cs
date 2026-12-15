@@ -342,6 +342,17 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
                 ActionType.Follow, [
                     MessageAction.PrivateLinkOpened
                 ]
+            },
+            {
+                ActionType.UpdateAccess, [
+                    MessageAction.RecoveryKeyAdminsChanged,
+                    MessageAction.RecoveryKeyAccessRestored
+                ]
+            },
+            {
+                ActionType.Download, [
+                    MessageAction.RecoveryKeyWrapsIssued
+                ]
             }
         };
     }

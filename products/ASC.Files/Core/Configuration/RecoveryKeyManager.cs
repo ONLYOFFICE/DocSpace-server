@@ -245,7 +245,8 @@ public class RecoveryKeyManager(
         }
     }
 
-    private void DemandStandalone()
+    /// <summary>Refuses with 403 on an installation that is not self-hosted, where the recovery key does not exist.</summary>
+    public void DemandStandalone()
     {
         if (!coreBaseSettings.Standalone)
         {

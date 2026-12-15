@@ -119,7 +119,7 @@ not expose").
 
 ## 2. Shapes without logic
 
-- [ ] 2.1 Add the seven routes with their request and response models, XML docs and Swagger responses, and no logic:
+- [x] 2.1 Add the seven routes with their request and response models, XML docs and Swagger responses, and no logic:
   `GET` and `PUT privacyroom/recoveryKey/admins`, `GET privacyroom/recoveryKey/users/{userId}/rooms`,
   `GET .../rooms/{roomId}/files`, `POST .../rooms/{roomId}/wraps`, `GET .../users/{userId}/keys`,
   `PUT .../rooms/{roomId}/access`, with the operationIds of decision 21. Each answers 403 when the installation is not

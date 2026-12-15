@@ -702,6 +702,15 @@ public enum MessageAction
     [Description("Recovery key replaced")]
     RecoveryKeyReplaced = 5177,
 
+    [Description("Recovery administrators changed")]
+    RecoveryKeyAdminsChanged = 5178,
+
+    [Description("File keys of the recovery key issued for a user")]
+    RecoveryKeyWrapsIssued = 5179,
+
+    [Description("Access to files restored for a user")]
+    RecoveryKeyAccessRestored = 5180,
+
     [Description("File saved, user quota exceeded")]
     FileSavedButUserQuotaExceeded = 5201,
 
