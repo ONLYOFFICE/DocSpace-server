@@ -171,6 +171,78 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         (await Send(files, "GET", $"api/2.0/privacyroom/recoveryKey/users/{Guid.NewGuid()}/rooms/1/files?count=0", null)).Should().Be(400);
     }
 
+    /// <summary>
+    /// The removal of a user's data on SaaS leaves the pin record table alone: a row stored for the user beforehand
+    /// is still there, unchanged, after the removal completed.
+    /// </summary>
+    [Fact]
+    public async Task ADeletedUser_ReadsAndWritesNoPinRecord()
+    {
+        var user = await InviteMember(EmployeeType.User);
+        var data = JsonSerializer.Serialize(new { Value = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)) });
+        await StorePinRecord(user.Id, data);
+
+        await _peopleClient.Authenticate(Owner);
+        await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Terminated, new UpdateMembersRequestDto([user.Id], resendAll: false), TestContext.Current.CancellationToken);
+        await _userDataApi.StartRemoveAsync(new TerminateRequestDto(user.Id), TestContext.Current.CancellationToken);
+        var removal = await PollRemoval(user.Id);
+        removal.IsCompleted.Should().BeTrue();
+        removal.Error.Should().BeNullOrEmpty();
+
+        (await PinRecords(user.Id)).Should().Equal(data);
+    }
+
+    private async Task<TaskProgressResponseDto> PollRemoval(Guid userId)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+
+        while (true)
+        {
+            var progress = (await _userDataApi.GetRemoveProgressAsync(userId, TestContext.Current.CancellationToken)).Response;
+
+            if (progress.IsCompleted || DateTime.UtcNow >= deadline)
+            {
+                return progress;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+    }
+
+    private const string PinSettingsId = "6f0b9c1e-3b6a-4e1d-9c57-2a8e4d7b1f30";
+
+    private async Task StorePinRecord(Guid userId, string data)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = $"INSERT INTO webstudio_settings (TenantID, ID, UserID, Data, last_modified) VALUES (@tenant, '{PinSettingsId}', @user, @data, UTC_TIMESTAMP());";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@user", userId.ToString());
+        command.Parameters.AddWithValue("@data", data);
+
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    private async Task<List<string>> PinRecords(Guid userId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = $"SELECT Data FROM webstudio_settings WHERE TenantID = @tenant AND ID = '{PinSettingsId}' AND UserID = @user;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@user", userId.ToString());
+
+        var result = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            result.Add(reader.GetString(0));
+        }
+
+        return result;
+    }
+
     private async Task StoreRecoveryKeyRecord(Guid keyId)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);

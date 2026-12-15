@@ -61,6 +61,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected DocSpace.API.SDK.Api.People.QuotaApi _peopleQuotaApi = null!;
     protected DocSpace.API.SDK.Api.Settings.QuotaApi _settingsQuotaApi = null!;
     protected UserStatusApi _userStatusApi = null!;
+    protected UserDataApi _userDataApi = null!;
     protected AuditTrailDataApi _auditTrailDataApi = null!;
     protected CSPApi _cspApi = null!;
 
@@ -114,6 +115,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         _commonSettingsApi = _clients.CommonSettingsApi;
         _profilesApi = _clients.ProfilesApi;
         _userStatusApi = _clients.UserStatusApi;
+        _userDataApi = _clients.UserDataApi;
         _peopleQuotaApi = _clients.PeopleQuotaApi;
         _settingsQuotaApi = _clients.SettingsQuotaApi;
         _auditTrailDataApi = _clients.AuditTrailDataApi;

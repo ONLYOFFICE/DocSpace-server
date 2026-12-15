@@ -764,8 +764,8 @@ other installation the deletion of a user reads and writes no pin record.
 
 #### Scenario: User deleted on SaaS
 
-- **WHEN** a user of a SaaS portal is deleted
-- **THEN** the deletion finishes and the settings store holds no pin record of that user, before and after
+- **WHEN** a user of a SaaS portal is deleted while the settings store holds a pin record row of that user
+- **THEN** the deletion finishes and that row is still there, unchanged
 
 ### Requirement: Membership decides who sees a private room
 

@@ -47,6 +47,7 @@ public sealed class PortalClients : PortalClientsBase
     // People service - members for the role tests, and disabling one
     public ProfilesApi ProfilesApi { get; }
     public UserStatusApi UserStatusApi { get; }
+    public UserDataApi UserDataApi { get; }
     public DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi { get; }
 
     // WebApi service
@@ -65,6 +66,7 @@ public sealed class PortalClients : PortalClientsBase
         var peopleConfig = new Configuration { BasePath = BasePathOf(ResourceNames.People) };
         ProfilesApi = new ProfilesApi(PeopleHttpClient, peopleConfig);
         UserStatusApi = new UserStatusApi(PeopleHttpClient, peopleConfig);
+        UserDataApi = new UserDataApi(PeopleHttpClient, peopleConfig);
         PeopleQuotaApi = new DocSpace.API.SDK.Api.People.QuotaApi(PeopleHttpClient, new Configuration { BasePath = BasePathOf(ResourceNames.People) });
 
         var webApiConfig = new Configuration { BasePath = BasePathOf(ResourceNames.WebApi) };

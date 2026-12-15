@@ -226,9 +226,17 @@ public class RecoveryKeyManager(
         return pin;
     }
 
-    /// <summary>Deletes the pin record of a user whose personal data is deleted.</summary>
+    /// <summary>
+    /// Deletes the pin record of a user whose personal data is deleted; does nothing on an installation that is not
+    /// self-hosted, where the record does not exist.
+    /// </summary>
     public async Task DeletePinAsync(Guid userId)
     {
+        if (!coreBaseSettings.Standalone)
+        {
+            return;
+        }
+
         if (!await settingsManager.SaveAsync(new RecoveryKeyPinSettings(), userId))
         {
             throw new Exception("The pin record could not be deleted.");

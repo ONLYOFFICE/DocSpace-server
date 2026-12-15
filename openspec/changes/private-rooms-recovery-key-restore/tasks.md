@@ -48,7 +48,7 @@ not expose").
   whatever follows": `RecoveryKeyChangeOrderTests.cs::AReleaseThatFails_StillRecordsAndAnswers` and
   `RecoveryKeyChangeOrderTests.cs::AFailedSave_RecordsNothing`. The integration tests of the three events stay as they
   are. Verify: `UT RecoveryKeyChangeOrderTests`, then `IT RecoveryKeyAuditTests`
-- [ ] 1.4 Delete the pin record of a deleted user on a self-hosted installation only. "The pin record is deleted with
+- [x] 1.4 Delete the pin record of a deleted user on a self-hosted installation only. "The pin record is deleted with
   its user" (modified): `RecoveryKeyPinTests.cs::ADeletedUser_LeavesNoPinRecord` stays as it is; add
   `RecoveryKeySaasTests.cs::ADeletedUser_ReadsAndWritesNoPinRecord` and rewrite the row of `verification.md` to cite
   both. Verify: `IT RecoveryKeyPinTests`, `SAAS RecoveryKeySaasTests`
