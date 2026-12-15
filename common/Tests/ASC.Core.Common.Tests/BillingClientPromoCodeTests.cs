@@ -45,7 +45,8 @@ public class BillingClientPromoCodeTests
         var (client, handler) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
             """{"Status":"completed","Amount":10.0000,"Currency":"USD","ExpiresAt":"2027-02-07T12:00:00Z"}"""));
 
-        var result = await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
+        var result = await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d",
+            "portal-1.example.com");
 
         result.Status.Should().Be(PromoCodeStatus.Completed);
         result.Amount.Should().Be(10m);
@@ -59,6 +60,8 @@ public class BillingClientPromoCodeTests
         body.GetProperty("PortalId").EnumerateArray().Select(e => e.GetString()).Should().Equal("portal-1");
         body.GetProperty("Code").EnumerateArray().Select(e => e.GetString()).Should().Equal("K7QX-M42P-9TRB");
         body.GetProperty("Initiator").EnumerateArray().Select(e => e.GetString()).Should().Equal("6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
+        // The portal domain names the billing customer if the bonus creates it.
+        body.GetProperty("SiteName").EnumerateArray().Select(e => e.GetString()).Should().Equal("portal-1.example.com");
     }
 
     [Fact]
@@ -82,6 +85,17 @@ public class BillingClientPromoCodeTests
         await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", null);
 
         JsonDocument.Parse(handler.LastRequestBody!).RootElement.TryGetProperty("Initiator", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ApplyPromoCode_NoSiteName_LeavesTheFieldOutOfTheRequest()
+    {
+        var (client, handler) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
+            """{"Status":"completed","Amount":10,"Currency":"USD","ExpiresAt":null}"""));
+
+        await client.ApplyPromoCodeAsync("portal-1", "K7QX-M42P-9TRB", "6b1c8a3e-2f4d-4c5a-9e7b-1d2f3a4b5c6d");
+
+        JsonDocument.Parse(handler.LastRequestBody!).RootElement.TryGetProperty("SiteName", out _).Should().BeFalse();
     }
 
     [Theory]
