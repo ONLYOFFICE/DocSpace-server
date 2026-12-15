@@ -157,9 +157,15 @@ public class LicenseReader(
     /// Applies the license: a staged file (uploaded but not yet in force) replaces the active one first, otherwise
     /// the active file is re-read. For the calls made on behalf of the user who accepts the license.
     /// </summary>
-    public Task RefreshLicenseAsync(Func<License, Task<LicenseValidationResult>> validateFunc)
+    /// <param name="validateFunc">Asks the editing service whether it confirms the license.</param>
+    /// <param name="validatorReadsLicensePath">
+    /// Whether the editing service <paramref name="validateFunc"/> asks reads the license path. When it does, a staged
+    /// file is put on the path before it is validated, the only way that service can confirm it; otherwise it is put
+    /// there only once validated, and a refused one never reaches the path.
+    /// </param>
+    public Task RefreshLicenseAsync(Func<License, Task<LicenseValidationResult>> validateFunc, bool validatorReadsLicensePath)
     {
-        return RefreshLicenseAsync(validateFunc, applyStaged: true);
+        return RefreshLicenseCoreAsync(validateFunc, applyStaged: true, validatorReadsLicensePath);
     }
 
     /// <summary>
@@ -168,10 +174,10 @@ public class LicenseReader(
     /// </summary>
     public Task RefreshActiveLicenseAsync(Func<License, Task<LicenseValidationResult>> validateFunc)
     {
-        return RefreshLicenseAsync(validateFunc, applyStaged: false);
+        return RefreshLicenseCoreAsync(validateFunc, applyStaged: false, validatorReadsLicensePath: true);
     }
 
-    private async Task RefreshLicenseAsync(Func<License, Task<LicenseValidationResult>> validateFunc, bool applyStaged)
+    private async Task RefreshLicenseCoreAsync(Func<License, Task<LicenseValidationResult>> validateFunc, bool applyStaged, bool validatorReadsLicensePath)
     {
         if (string.IsNullOrEmpty(LicensePath))
         {
@@ -189,33 +195,52 @@ public class LicenseReader(
 
         try
         {
+            // The file is read once and closed: what goes onto the license path are the bytes read here, the ones
+            // validated, not what the staged file holds by then (an upload may replace it while the service is asked)
+            byte[] licenseBytes;
             await using (var licenseStream = GetLicenseStream(temp))
-            using (var reader = new StreamReader(licenseStream))
+            using (var buffer = new MemoryStream())
             {
-                var licenseJsonString = await reader.ReadToEndAsync();
-                var license = License.Parse(licenseJsonString);
-
-                if (bcp)
-                {
-                    File.Move(LicensePath, _licensePathBcp, true);
-                    backedUp = true;
-                }
-
-                if (temp)
-                {
-                    written = true;
-                    await SaveLicenseAsync(licenseStream, LicensePath);
-                }
-
-                var validationResult = await validateFunc(license);
-                if (!validationResult.IsValid)
-                {
-                    throw new BillingNotConfiguredException($"License validation failed: {validationResult.ErrorMessage}");
-                }
-
-                await LicenseToDBAsync(license);
-                applied = true;
+                await licenseStream.CopyToAsync(buffer);
+                licenseBytes = buffer.ToArray();
             }
+
+            string licenseJsonString;
+            using (var reader = new StreamReader(new MemoryStream(licenseBytes)))
+            {
+                licenseJsonString = await reader.ReadToEndAsync();
+            }
+
+            var license = License.Parse(licenseJsonString);
+
+            // A service assumed to read the license path (see the caller) can confirm a staged file only from there, so
+            // for it the file goes there first. For any other service the file goes there only once it confirmed the
+            // license: an editing service that does read the path while it is not the one asked applies the file within
+            // seconds, and does not get its trial back when a refused file is taken away again
+            if (!validatorReadsLicensePath)
+            {
+                await ValidateAsync(license);
+            }
+
+            if (bcp)
+            {
+                File.Move(LicensePath, _licensePathBcp, true);
+                backedUp = true;
+            }
+
+            if (temp)
+            {
+                written = true;
+                await File.WriteAllBytesAsync(LicensePath, licenseBytes);
+            }
+
+            if (validatorReadsLicensePath)
+            {
+                await ValidateAsync(license);
+            }
+
+            await LicenseToDBAsync(license);
+            applied = true;
 
             if (temp)
             {
@@ -236,6 +261,15 @@ public class LicenseReader(
 
             LogError(ex);
             throw;
+        }
+
+        async Task ValidateAsync(License license)
+        {
+            var validationResult = await validateFunc(license);
+            if (!validationResult.IsValid)
+            {
+                throw new BillingNotConfiguredException($"License validation failed: {validationResult.ErrorMessage}");
+            }
         }
     }
 

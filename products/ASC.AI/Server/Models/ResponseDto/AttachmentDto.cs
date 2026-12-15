@@ -44,6 +44,7 @@ public class AttachmentDto
     public string? Content { get; init; }
     public string? DataUrl { get; init; }
     public string? EntryId { get; init; }
+    public Guid? MessageId { get; init; }
     public long CreatedAt { get; init; }
     public bool CanAnalyze { get; init; }
 }

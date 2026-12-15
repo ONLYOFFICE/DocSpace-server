@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>تمت إزالة مفاتيح الملف في الغرفة {0} لـ: {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>تم فتح الرابط الخارجي {1} الخاص بـ {0}</value>
+  </data>
 </root>

@@ -658,4 +658,43 @@ Khả năng tương thích cao nhất với docx, xlsx, pptx.</value>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Không thể tạo phòng mã hóa trên dịch vụ lưu trữ của bên thứ ba</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Không thể mời nhóm vào phòng được mã hóa: khóa tệp được cấp cho từng người dùng</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>Phòng không có tệp nào mà cơ sở tri thức chấp nhận</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Không thể sao chép tệp nào của phòng vào cơ sở tri thức</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Phòng bảo vệ nội dung của mình, còn cơ sở tri thức không giữ lại sự bảo vệ đó. Hãy xác nhận để tiếp tục</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Không thể áp dụng siêu dữ liệu cho tất cả các mục. Vui lòng thử lại sau.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Liên kết đã bị thu hồi trong khi đang được thay đổi</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Không thể tạo phòng được mã hóa từ mẫu: các tệp của mẫu không được mã hóa</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} sở hữu một phòng được mã hóa đã lưu trữ. Hãy khôi phục phòng từ kho lưu trữ, sau đó đổi loại</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} sở hữu các phòng được mã hóa ({1}). Trước khi vô hiệu hóa tài khoản, mỗi phòng cần một chủ sở hữu khác: chủ sở hữu phòng hoặc Quản trị viên toàn quyền là thành viên của phòng có thể đổi chủ sở hữu</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} sở hữu các phòng được mã hóa ({1}). Để chuyển tài khoản thành khách, hãy đổi loại tài khoản kèm người nhận tiếp quản các phòng</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Phòng được mã hóa đã bị tắt trên cổng thông tin này</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} không thể tiếp quản các phòng được mã hóa của tài khoản này. Người nhận cần có khóa mã hóa và khóa của từng tệp được mã hóa trong các phòng đó</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Không thể mã hóa phòng công khai, phòng điền biểu mẫu hoặc tác nhân AI</value>
+  </data>
 </root>

@@ -129,6 +129,18 @@ describe("readById", () => {
     ]);
   });
 
+  it("names the message the record is bound to", async () => {
+    upstream.use(
+      http.get(`${AI}/attachments/:id`, () =>
+        HttpResponse.json({ response: attachmentDto({ messageId: "m-1" }), status: 0 }),
+      ),
+    );
+
+    await expect(new HttpAttachmentsStorage().readById(ATTACHMENT_ID)).resolves.toStrictEqual(
+      fileAttachment({ messageId: "m-1" }),
+    );
+  });
+
   it("encodes the id into the path", async () => {
     upstream.use(http.get(`${AI}/attachments/*`, () => HttpResponse.json(attachmentDto())));
 
@@ -966,6 +978,54 @@ describe("createMany of a generated image", () => {
     expect(inserts[0]?.title).toBe(`${NAME}${ext}`);
   });
 
+  // `PUT internal/ai/attachments` (AttachmentsStorageController.UpdateMany): without it the
+  // record has no message and OrphanAttachmentsCleanerService deletes it two hours on.
+  const bindings = (answer: () => Response = () => new HttpResponse(null, { status: 204 })) => {
+    const bodies: unknown[] = [];
+    upstream.use(
+      http.put(`${AI}/attachments`, async ({ request }) => {
+        bodies.push(await request.json());
+        return answer();
+      }),
+    );
+    return bodies;
+  };
+
+  it("is bound to the reply that produced it", async () => {
+    filesApi({ folder: () => HttpResponse.json(folderDto({ id: 12 })) });
+    saveRecords();
+    const bound = bindings();
+
+    await expect(
+      new HttpAttachmentsStorage().createMany([tool({ entityId: "12", messageId: "m-1" })]),
+    ).resolves.toStrictEqual([{ ...recorded("90"), messageId: "m-1" }]);
+    expect(bound).toEqual([{ ids: ["ref-90"], messageId: "m-1" }]);
+  });
+
+  it("is bound to no message when the round names none", async () => {
+    filesApi({});
+    saveRecords();
+
+    await new HttpAttachmentsStorage().createMany([tool()]);
+
+    expect(upstream.seen.some((r) => r.method === "PUT")).toBe(false);
+  });
+
+  it("is still answered when its binding is refused, with the ref in the log", async () => {
+    filesApi({});
+    saveRecords();
+    bindings(() => HttpResponse.json({}, { status: 404 }));
+
+    await expect(
+      new HttpAttachmentsStorage().createMany([tool({ messageId: "m-1" })]),
+    ).resolves.toStrictEqual([recorded("90")]);
+    expect(logged("error")).toEqual([
+      expect.stringMatching(
+        /^uploadToolImage: ref=ref-90 is NOT bound to message m-1, the orphan cleaner will delete its record: /,
+      ),
+    ]);
+  });
+
   it("goes to My documents when the round names no folder, without a warning", async () => {
     const inserts = filesApi({});
     saveRecords();
@@ -1373,6 +1433,17 @@ describe("createMany of a generated image", () => {
       expect(logged("info")).toContain(
         "uploadToolImage: ok threadId=t-1 artifact entryId=55 ref=ref-55",
       );
+    });
+
+    it("is bound to the reply that produced it", async () => {
+      artifacts(() => HttpResponse.json({ response: { id: 55, title: "x" }, status: 0 }));
+      saveRecords();
+      const bound = bindings();
+
+      await expect(
+        new HttpAttachmentsStorage().createMany([tool({ threadId: "t-1", messageId: "m-1" })]),
+      ).resolves.toStrictEqual([{ ...recorded("55"), messageId: "m-1" }]);
+      expect(bound).toEqual([{ ids: ["ref-55"], messageId: "m-1" }]);
     });
 
     it("goes to the round's folder when the conversation takes no artifacts", async () => {

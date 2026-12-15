@@ -658,4 +658,43 @@
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Δεν είναι δυνατή η δημιουργία κρυπτογραφημένου δωματίου σε αποθήκευση τρίτου μέρους</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Δεν είναι δυνατή η πρόσκληση ομάδας σε κρυπτογραφημένο δωμάτιο: τα κλειδιά αρχείων εκδίδονται για κάθε χρήστη</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>Το δωμάτιο δεν περιέχει αρχείο που να δέχεται μια βάση γνώσεων</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Κανένα αρχείο του δωματίου δεν ήταν δυνατό να αντιγραφεί στη βάση γνώσεων</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Το δωμάτιο προστατεύει το περιεχόμενό του, ενώ η βάση γνώσεων δεν διατηρεί αυτή την προστασία. Επιβεβαιώστε για να συνεχίσετε</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Τα μεταδεδομένα δεν ήταν δυνατό να εφαρμοστούν σε όλες τις εγγραφές. Δοκιμάστε ξανά αργότερα.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Ο σύνδεσμος ανακλήθηκε ενώ τροποποιούνταν</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Δεν είναι δυνατή η δημιουργία κρυπτογραφημένου δωματίου από πρότυπο: τα αρχεία ενός προτύπου δεν είναι κρυπτογραφημένα</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>Ο/Η {0} κατέχει ένα αρχειοθετημένο κρυπτογραφημένο δωμάτιο. Επαναφέρετέ το από το αρχείο και στη συνέχεια αλλάξτε τον τύπο</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>Ο/Η {0} κατέχει κρυπτογραφημένα δωμάτια ({1}). Πριν από την απενεργοποίηση του λογαριασμού, κάθε δωμάτιο χρειάζεται άλλον ιδιοκτήτη: τον ιδιοκτήτη μπορεί να τον αλλάξει ο ιδιοκτήτης του δωματίου ή ένας Πλήρης διαχειριστής που είναι μέλος του</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>Ο/Η {0} κατέχει κρυπτογραφημένα δωμάτια ({1}). Για να γίνει ο λογαριασμός επισκέπτης, αλλάξτε τον τύπο του με παραλήπτη που αναλαμβάνει τα δωμάτια</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Τα κρυπτογραφημένα δωμάτια είναι απενεργοποιημένα σε αυτήν την πύλη</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>Ο/Η {0} δεν μπορεί να αναλάβει τα κρυπτογραφημένα δωμάτια αυτού του λογαριασμού. Ο παραλήπτης χρειάζεται κλειδί κρυπτογράφησης και τα κλειδιά κάθε κρυπτογραφημένου αρχείου σε αυτά τα δωμάτια</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Ένα δημόσιο δωμάτιο, ένα δωμάτιο συμπλήρωσης φορμών ή ένας πράκτορας AI δεν μπορεί να κρυπτογραφηθεί</value>
+  </data>
 </root>

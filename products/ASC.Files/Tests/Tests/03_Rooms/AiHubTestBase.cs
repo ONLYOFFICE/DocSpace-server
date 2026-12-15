@@ -31,7 +31,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Files.Tests.Tests._03_Rooms.AiHub;
+namespace ASC.Files.Tests.Tests._03_Rooms;
 
 /// <summary>
 /// Helpers for the AI rooms section: Instructions rooms, AI projects, project sources and skills. The helpers that

@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>{0} otağındakı fayl açarları ləğv edildi: {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>{0} üzrə {1} xarici linki açıldı</value>
+  </data>
 </root>

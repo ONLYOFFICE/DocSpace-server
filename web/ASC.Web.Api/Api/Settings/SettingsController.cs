@@ -244,12 +244,13 @@ public partial class SettingsController(
     {
         await permissionContext.DemandPermissionsAsync(SecurityConstants.EditPortalSettings);
 
-        var tenant = tenantManager.GetCurrentTenant();
+        // the current tenant is the cached object other requests read, so the domains are checked in a list of their
+        // own and the tenant is changed only after every check passed: a refused list leaves the portal as it was
+        List<string> domains = null;
 
         if (inDto.Type == TenantTrustedDomainsType.Custom)
         {
-            tenant.TrustedDomainsRaw = "";
-            tenant.TrustedDomains.Clear();
+            domains = [];
             foreach (var d in inDto.Domains.Select(domain => (domain ?? "").Trim().ToLower()))
             {
                 if (!(!string.IsNullOrEmpty(d) && EmailDomainRegex().IsMatch(d)))
@@ -257,13 +258,22 @@ public partial class SettingsController(
                     throw new ArgumentException(Resource.ErrorNotCorrectTrustedDomain);
                 }
 
-                tenant.TrustedDomains.Add(d);
+                domains.Add(d);
             }
 
-            if (tenant.TrustedDomains.Count == 0)
+            if (domains.Count == 0)
             {
                 throw new ArgumentException(Resource.ErrorTrustedMailDomain);
             }
+        }
+
+        var tenant = tenantManager.GetCurrentTenant();
+
+        if (domains is not null)
+        {
+            tenant.TrustedDomainsRaw = "";
+            tenant.TrustedDomains.Clear();
+            tenant.TrustedDomains.AddRange(domains);
         }
 
         tenant.TrustedDomainsType = inDto.Type;

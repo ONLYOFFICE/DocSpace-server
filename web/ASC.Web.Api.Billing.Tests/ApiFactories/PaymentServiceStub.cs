@@ -239,10 +239,12 @@ public sealed class PaymentServiceStub : IDisposable
 
             // The checkout address is asked for once per product set for every portal, as a template the stack fills
             // in itself: the portal comes as "__Tenant__", and so do the other per-portal values. The template names
-            // the products it was asked for, so a test can see they were the right ones.
+            // the products it was asked for, so a test can see they were the right ones. The site name, which names the
+            // customer the page creates, is carried only when it was sent, as the value it was sent with.
             (PaymentService.Billing, "POST", "/billing/GetSinglePaymentUrl") => PaymentServiceAnswer.Json(JsonSerializer.Serialize(
                 $"{CheckoutUrl}?products={string.Join(',', MultimapValues(call.Body, "ProductId"))}"
-                + "&portal=__Tenant__&quantity=__Quantity__&currency=__Currency__&back=__BackUrl__&success=__SuccessUrl__")),
+                + "&portal=__Tenant__&quantity=__Quantity__&currency=__Currency__&back=__BackUrl__&success=__SuccessUrl__"
+                + string.Concat(MultimapValues(call.Body, "SiteName").Select(site => "&site=" + site)))),
 
             // Billing reports its errors as 200 OK with an error message in the body.
             (PaymentService.Billing, _, _) => PaymentServiceAnswer.Json($$"""{"Message":"error: cannot find {{call.PortalId}}"}"""),

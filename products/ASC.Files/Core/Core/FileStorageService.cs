@@ -674,7 +674,8 @@ public class FileStorageService //: IFileStorageService
 
     public async Task<Folder<int>> CreateRoomAsync(string title, RoomType roomType, bool privacy, bool? indexing, long? quota, RoomDataLifetime lifetime, bool? denyDownload, WatermarkRequestDto watermark, string color, string cover, IEnumerable<string> tags, LogoRequest logo, ChatSettings chatSettings = null,
         bool? sendFormToExternalDB = null,
-        bool? saveFormAsXLSX = null)
+        bool? saveFormAsXLSX = null,
+        IDictionary<string, StringValues> headers = null)
     {
         var tenantId = tenantManager.GetCurrentTenantId();
         var folderType = DocSpaceHelper.MapToFolderType(roomType);
@@ -707,9 +708,9 @@ public class FileStorageService //: IFileStorageService
                 await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetAIAgentsCountCheckKey(tenantId)))
                 {
                     await countAIAgentChecker.CheckAppend();
-                    return await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                    return await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX, headers);
                 }
-            });
+            }, headers);
         }
 
         var parentId = await globalFolderHelper.GetFolderVirtualRooms();
@@ -719,9 +720,9 @@ public class FileStorageService //: IFileStorageService
             await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRoomsCountCheckKey(tenantId)))
             {
                 await countRoomChecker.CheckAppend();
-                return await InternalCreateFolderAsync(parentId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                return await InternalCreateFolderAsync(parentId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX, headers);
             }
-        });
+        }, headers);
     }
 
     public async Task<Folder<int>> CreateAiAgentAsync(string title, bool privacy, bool? indexing, long? quota, RoomDataLifetime lifetime, bool? denyDownload, WatermarkRequestDto watermark, string color, string cover, IEnumerable<string> tags, LogoRequest logo, ChatSettings chatSettings,
@@ -1110,7 +1111,15 @@ public class FileStorageService //: IFileStorageService
         });
     }
 
-    private async Task<Folder<T>> CreateRoomAsync<T>(Func<Task<Folder<T>>> folderFactory)
+    /// <summary>
+    /// Takes the room the factory saved, then makes its default external link and announces it. An announcement made
+    /// here that fails (an audit record, the webhook, the socket event) is logged and the room is still returned: a
+    /// caller that undoes its own work has to know of the room it would leave behind. The default external link is not
+    /// an announcement: a failure to make it reaches the caller, and the room stays saved. The audit records written
+    /// here carry <paramref name="headers"/>, or those of the current request when it is null; a record the factory
+    /// writes (the tags of the room) carries the headers the factory is given.
+    /// </summary>
+    private async Task<Folder<T>> CreateRoomAsync<T>(Func<Task<Folder<T>>> folderFactory, IDictionary<string, StringValues> headers = null)
     {
         ArgumentNullException.ThrowIfNull(folderFactory);
 
@@ -1120,12 +1129,28 @@ public class FileStorageService //: IFileStorageService
             return null;
         }
 
-        await filesMessageService.SendAsync(
-            folder.FolderType.RoomCreatedAction(),
-            folder,
-            folder.Title);
+        async Task AnnounceAsync(Func<Task> announcement)
+        {
+            try
+            {
+                await announcement();
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.WarningCanNotAnnounceCreatedRoom(folder.Id.ToString(), e);
+            }
+        }
 
-        await webhookManager.PublishAsync(folder.FolderType.RoomCreatedWebhook(), folder);
+        Task SendAuditAsync(MessageAction action, params string[] description)
+        {
+            return AnnounceAsync(() => headers == null
+                ? filesMessageService.SendAsync(action, folder, description)
+                : filesMessageService.SendAsync(action, folder, headers, description));
+        }
+
+        await SendAuditAsync(folder.FolderType.RoomCreatedAction(), folder.Title);
+
+        await AnnounceAsync(() => webhookManager.PublishAsync(folder.FolderType.RoomCreatedWebhook(), folder));
 
         // createIfNotExist: false — a missing room-templates root cannot be the parent of anything
         if (folder.ParentId is int parent && parent == await globalFolderHelper.GetFolderRoomTemplatesAsync(false))
@@ -1145,7 +1170,7 @@ public class FileStorageService //: IFileStorageService
             }
         }
 
-        await socketManager.CreateFolderAsync(folder);
+        await AnnounceAsync(() => socketManager.CreateFolderAsync(folder));
 
         if (folder.ProviderEntry)
         {
@@ -1154,19 +1179,18 @@ public class FileStorageService //: IFileStorageService
 
         if (folder.SettingsIndexing)
         {
-            await filesMessageService.SendAsync(MessageAction.RoomIndexingEnabled, folder);
+            await SendAuditAsync(MessageAction.RoomIndexingEnabled);
         }
 
         if (folder.SettingsDenyDownload)
         {
-            await filesMessageService.SendAsync(MessageAction.RoomDenyDownloadEnabled, folder, folder.Title);
+            await SendAuditAsync(MessageAction.RoomDenyDownloadEnabled, folder.Title);
         }
 
         if (folder.SettingsLifetime != null)
         {
-            await filesMessageService.SendAsync(
+            await SendAuditAsync(
                 MessageAction.RoomLifeTimeSet,
-                folder,
                 folder.SettingsLifetime.Value.ToString(),
                 folder.SettingsLifetime.Period.ToStringFast(),
                 folder.SettingsLifetime.DeletePermanently.ToString());
@@ -1174,7 +1198,7 @@ public class FileStorageService //: IFileStorageService
 
         if (folder.SettingsWatermark != null)
         {
-            await filesMessageService.SendAsync(MessageAction.RoomWatermarkSet, folder, folder.Title);
+            await SendAuditAsync(MessageAction.RoomWatermarkSet, folder.Title);
         }
 
         return folder;
@@ -1196,7 +1220,8 @@ public class FileStorageService //: IFileStorageService
         LogoRequest logo = null,
         ChatSettings chatSettings = null,
         bool? sendFormToExternalDB = null,
-        bool? saveFormAsXLSX = null)
+        bool? saveFormAsXLSX = null,
+        IDictionary<string, StringValues> headers = null)
     {
         title = title?.Trim();
 
@@ -1383,7 +1408,19 @@ public class FileStorageService //: IFileStorageService
 
                     await tagDao.SaveTagsAsync(tags);
 
-                    await filesMessageService.SendAsync(MessageAction.AddedRoomTags, folder, folder.Title, string.Join(',', tags.Select(x => x.Name)));
+                    var tagNames = string.Join(',', tags.Select(x => x.Name));
+
+                    try
+                    {
+                        await (headers == null
+                            ? filesMessageService.SendAsync(MessageAction.AddedRoomTags, folder, folder.Title, tagNames)
+                            : filesMessageService.SendAsync(MessageAction.AddedRoomTags, folder, headers, folder.Title, tagNames));
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // the folder and its tags are saved: a failed audit record does not undo them
+                        _logger.WarningCanNotAnnounceCreatedRoom(folder.Id.ToString(), e);
+                    }
                 }
             }
 
@@ -1397,8 +1434,16 @@ public class FileStorageService //: IFileStorageService
                 return null;
             }
 
-            var (name, value) = await tenantQuotaFeatureStatHelper.GetStatAsync<CountRoomFeature, int>();
-            _ = quotaSocketManager.ChangeQuotaUsedValueAsync(name, value);
+            try
+            {
+                var (name, value) = await tenantQuotaFeatureStatHelper.GetStatAsync<CountRoomFeature, int>();
+                await quotaSocketManager.ChangeQuotaUsedValueAsync(name, value);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // the room is saved: the counter shown to open clients is refreshed by their next read
+                _logger.WarningCanNotAnnounceCreatedRoom(folder.Id.ToString(), e);
+            }
 
             return folder;
         }
