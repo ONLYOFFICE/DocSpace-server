@@ -51,6 +51,11 @@ vi.mock("../../storage/index.js", async (original) => ({
   ...(await original<typeof import("../../storage/index.js")>()),
   storage: (await import("./aiController.harness.js")).storage,
 }));
+// The scope check before a provider call (storage/modelCallAccess.ts) asks the AI service with
+// `POST internal/ai/modelCalls`; a stand-in that answers lets the code under test go on.
+vi.mock("../../storage/modelCallAccess.js", () => ({
+  assertModelCallAccess: vi.fn(() => Promise.resolve()),
+}));
 vi.mock("../../storage/chatContext.js", async () => {
   const h = await import("./aiController.harness.js");
   return {
