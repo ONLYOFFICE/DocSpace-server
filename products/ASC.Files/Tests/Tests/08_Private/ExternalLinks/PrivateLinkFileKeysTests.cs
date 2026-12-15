@@ -86,6 +86,36 @@ public class PrivateLinkFileKeysTests(AspireAppFixture fixture) : PrivateLinkTes
         afterRevoke.Should().BeNull();
     }
 
+    /// <summary>
+    /// A link whose access record stands on two items of the room is still one recipient: the room's key set lists it
+    /// once. The second record is copied in the database, as no route sets one link on two items.
+    /// </summary>
+    [Fact]
+    public async Task RoomKeys_ListALinkOnce_WhenItsRecordStandsOnTwoItems()
+    {
+        var room = await CreateRoomAsOwner();
+        var folderId = await CreateFolderIn(room.Id);
+        var otherFolderId = await CreateFolderIn(room.Id);
+        var linkId = await StoreFolderLink(folderId);
+
+        await using (var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken))
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                CREATE TEMPORARY TABLE link_copy AS SELECT * FROM files_security WHERE tenant_id = @tenant AND subject = @link;
+                UPDATE link_copy SET entry_id = @other;
+                INSERT INTO files_security SELECT * FROM link_copy;
+                DROP TEMPORARY TABLE link_copy;
+                """;
+            command.Parameters.AddWithValue("@tenant", TenantId);
+            command.Parameters.AddWithValue("@link", linkId.ToString());
+            command.Parameters.AddWithValue("@other", otherFolderId.ToString(CultureInfo.InvariantCulture));
+            (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().BeGreaterThan(0);
+        }
+
+        (await RoomKeysJson(room.Id)).EnumerateArray().Count(e => e.GetProperty("userId").GetGuid() == linkId).Should().Be(1);
+    }
+
     [Fact]
     public async Task RoomKeys_LeaveOutAnExpiredLink()
     {

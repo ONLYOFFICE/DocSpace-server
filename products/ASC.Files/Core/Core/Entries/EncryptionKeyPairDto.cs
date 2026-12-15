@@ -360,10 +360,11 @@ public class EncryptionKeyPairDtoHelper(
         var keys = SanitizeAccessKeys(fileKeysPair);
 
         // Each working link of the room or of an item in it is a recipient of file keys: a client wraps the key of a
-        // file it uploads for the links that cover the file, so it needs their public keys.
+        // file it uploads for the links that cover the file, so it needs their public keys. A link is listed once, also
+        // when its access record stands on several items, since a write that names a recipient twice is refused.
         if (room is Folder<int> internalRoom)
         {
-            keys.AddRange((await shareLinkKeyDao.GetWorkingLinksInRoomAsync(internalRoom.Id)).Select(l => l.ToLinkKey()));
+            keys.AddRange((await shareLinkKeyDao.GetWorkingLinksInRoomAsync(internalRoom.Id)).DistinctBy(l => l.LinkId).Select(l => l.ToLinkKey()));
         }
 
         return keys;
