@@ -156,7 +156,8 @@ public class ToolService(
             Form = await formTask,
             KnowledgeRooms = await knowledgeRoomsTask,
             Analyze = analyze,
-            FormSubAgent = context.FormSubAgent
+            FormSubAgent = context.FormSubAgent,
+            WebCrawlingAvailable = context.WebCrawlingAvailable
         };
     }
 

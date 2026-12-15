@@ -40,6 +40,7 @@ public class KnowledgeSearchToolFactory(
     KnowledgeSearchEngine searchEngine,
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
+    KnowledgeRoundRooms knowledgeRoundRooms,
     AiAccessibility aiAccessibility) : IAiToolFactory
 {
     private const string Name = "onlyoffice_knowledge_search";
@@ -122,14 +123,10 @@ public class KnowledgeSearchToolFactory(
             return ToolBundle.Empty;
         }
 
-        var rooms = context.KnowledgeRooms.Count > 0
-            ? await fileSecurity.FilterReadAsync(context.KnowledgeRooms.ToAsyncEnumerable()).Cast<Folder<int>>().ToListAsync()
-            : context.Folder switch
-            {
-                Folder<int> { IsAgent: true } agent => await fileSecurity.CanUseAiAsync(agent) && await HasKnowledgeAsync(agent) ? [agent] : [],
-                Folder<int> { FolderType: FolderType.KnowledgeRoom } room => await fileSecurity.CanReadAsync(room) ? [room] : [],
-                _ => []
-            };
+        var rooms = await knowledgeRoundRooms.GetAsync(context)
+            ?? (context.Folder is Folder<int> { IsAgent: true } agent && await fileSecurity.CanUseAiAsync(agent) && await HasKnowledgeAsync(agent)
+                ? [agent]
+                : []);
 
         if (rooms.Count == 0)
         {

@@ -181,6 +181,16 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     }
 
     /// <summary>
+    /// Returns the number of websites of each of the rooms that holds any; a room without websites is not in the answer.
+    /// </summary>
+    public async Task<Dictionary<int, int>> GetKnowledgeWebsitesCountsAsync(int tenantId, IEnumerable<int> roomIds)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.KnowledgeWebsitesCountsAsync(tenantId, roomIds).ToDictionaryAsync(r => r.RoomId, r => r.Count);
+    }
+
+    /// <summary>
     /// Returns the website of the Knowledge room with this id, or null when the room holds no website with it.
     /// </summary>
     public async Task<KnowledgeWebsite> GetKnowledgeWebsiteAsync(int tenantId, int roomId, int id)

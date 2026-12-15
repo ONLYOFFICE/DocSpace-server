@@ -80,6 +80,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<KnowledgeWebsitesCount> KnowledgeWebsitesCountsAsync(int tenantId, IEnumerable<int> roomIds)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsitesCountsAsync(this, tenantId, roomIds);
+    }
+
+    [PreCompileQuery]
     public Task<DbFilesKnowledgeWebsite> KnowledgeWebsiteAsync(int tenantId, int roomId, int id)
     {
         return KnowledgeWebsiteQueries.KnowledgeWebsiteAsync(this, tenantId, roomId, id);
@@ -92,8 +98,22 @@ public partial class FilesDbContext
     }
 }
 
+public class KnowledgeWebsitesCount
+{
+    public int RoomId { get; init; }
+    public int Count { get; init; }
+}
+
 static file class KnowledgeWebsiteQueries
 {
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<KnowledgeWebsitesCount>> KnowledgeWebsitesCountsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId))
+                    .GroupBy(r => r.RoomId)
+                    .Select(g => new KnowledgeWebsitesCount { RoomId = g.Key, Count = g.Count() }));
+
     public static readonly Func<FilesDbContext, int, int, string, Guid?, bool, Task<int>> KnowledgeWebsitesTotalAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator) =>
