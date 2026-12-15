@@ -683,7 +683,7 @@ Përputhshmëria më e lartë me docx, xlsx, pptx.</value>
     <value>{0} zotëron një dhomë të enkriptuar të arkivuar. Rikthejeni nga arkivi, pastaj ndryshoni llojin</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} zotëron dhoma të enkriptuara ({1}). Para çaktivizimit të llogarisë, çdo dhomë ka nevojë për një pronar tjetër: pronari i saj ose një administrator i DocSpace që është anëtar i saj mund ta ndryshojë pronarin</value>
+    <value>{0} zotëron dhoma të enkriptuara ({1}). Para çaktivizimit të llogarisë, çdo dhomë ka nevojë për një pronar tjetër: pronari i saj ose një superadministrator i që është anëtar i saj mund ta ndryshojë pronarin</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} zotëron dhoma të enkriptuara ({1}). Për ta kthyer llogarinë në mysafir, ndryshoni llojin e saj me një marrës që merr dhomat</value>

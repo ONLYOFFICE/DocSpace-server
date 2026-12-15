@@ -683,7 +683,7 @@ Je garantována 100% kompatibilita s MS Office formáty.</value>
     <value>{0} vlastní archivovanou šifrovanou místnost. Obnovte ji z archivu a poté změňte typ</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} vlastní šifrované místnosti ({1}). Před deaktivací účtu potřebuje každá místnost jiného vlastníka: vlastníka může změnit její vlastník nebo správce DocSpace, který je jejím členem</value>
+    <value>{0} vlastní šifrované místnosti ({1}). Před deaktivací účtu potřebuje každá místnost jiného vlastníka: vlastníka může změnit její vlastník nebo supersprávce, který je jejím členem</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} vlastní šifrované místnosti ({1}). Chcete-li z účtu udělat hosta, změňte jeho typ a určete příjemce, který místnosti převezme</value>

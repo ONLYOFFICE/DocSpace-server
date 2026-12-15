@@ -683,7 +683,7 @@ Massima compatibilità con docx, xlsx, pptx.</value>
     <value>{0} è proprietario di una stanza crittografata archiviata. Ripristinala dall'archivio, quindi cambia il tipo</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} è proprietario di stanze crittografate ({1}). Prima di disattivare l'account, ogni stanza richiede un altro proprietario: il proprietario della stanza o un amministratore DocSpace che ne è membro può cambiare il proprietario</value>
+    <value>{0} è proprietario di stanze crittografate ({1}). Prima di disattivare l'account, ogni stanza richiede un altro proprietario: il proprietario della stanza o un superamministratore che ne è membro può cambiare il proprietario</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} è proprietario di stanze crittografate ({1}). Per rendere l'account un ospite, cambia il suo tipo indicando un destinatario che prende in carico le stanze</value>

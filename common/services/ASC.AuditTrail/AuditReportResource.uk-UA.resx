@@ -1399,6 +1399,6 @@
     <value>Ключі файлів у кімнаті {0} видалено для: {1}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>Відкрито зовнішнє посилання «{1}» об'єкта «{0}»</value>
+    <value>Відкрито зовнішнє посилання {1} об'єкта {0}</value>
   </data>
 </root>

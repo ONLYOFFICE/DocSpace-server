@@ -1399,6 +1399,6 @@
     <value>Dhomë e enkriptuar</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>U hap lidhja e jashtme “{1}” e “{0}”</value>
+    <value>U hap lidhja e jashtme {1} e {0}</value>
   </data>
 </root>

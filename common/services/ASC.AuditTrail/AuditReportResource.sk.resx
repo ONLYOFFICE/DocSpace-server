@@ -1399,6 +1399,6 @@
     <value>Kľúče súborov v miestnosti {0} boli odstránené pre: {1}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>Otvorený externý odkaz „{1}“ položky „{0}“</value>
+    <value>Otvorený externý odkaz {1} položky {0}</value>
   </data>
 </root>

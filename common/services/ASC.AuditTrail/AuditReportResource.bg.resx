@@ -1399,6 +1399,6 @@
     <value>Ключовете за файлове в стая {0} са премахнати за: {1}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>Отворена е външната връзка „{1}“ на „{0}“</value>
+    <value>Отворена е външната връзка {1} на {0}</value>
   </data>
 </root>

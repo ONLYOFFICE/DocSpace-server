@@ -844,7 +844,7 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0} owns encrypted rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a DocSpace admin who is a member of it can change the owner.
+        ///   Looks up a localized string similar to {0} owns encrypted rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a Full admin who is a member of it can change the owner.
         /// </summary>
         public static string ErrorMessage_PrivateRoomOwnerCannotBeDisabled {
             get {

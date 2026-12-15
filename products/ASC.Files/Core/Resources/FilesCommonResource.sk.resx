@@ -683,7 +683,7 @@
     <value>{0} vlastní archivovanú šifrovanú miestnosť. Obnovte ju z archívu a potom zmeňte typ</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} vlastní šifrované miestnosti ({1}). Pred deaktiváciou účtu potrebuje každá miestnosť iného vlastníka: vlastníka môže zmeniť vlastník miestnosti alebo správca DocSpace, ktorý je jej členom</value>
+    <value>{0} vlastní šifrované miestnosti ({1}). Pred deaktiváciou účtu potrebuje každá miestnosť iného vlastníka: vlastníka môže zmeniť vlastník miestnosti alebo supersprávca, ktorý je jej členom</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} vlastní šifrované miestnosti ({1}). Ak chcete z účtu urobiť hosťa, zmeňte jeho typ a určte príjemcu, ktorý miestnosti prevezme</value>

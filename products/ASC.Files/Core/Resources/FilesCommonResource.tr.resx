@@ -683,7 +683,7 @@ docx, xlsx, pptx ile en yüksek uyumluluk.</value>
     <value>{0}, arşivlenmiş bir şifreli odanın sahibidir. Odayı arşivden geri yükleyin, ardından türü değiştirin</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0}, şifreli odaların ({1}) sahibidir. Hesap devre dışı bırakılmadan önce her odanın başka bir sahibi olmalıdır: sahibi, odanın sahibi veya odanın üyesi olan bir DocSpace yöneticisi değiştirebilir</value>
+    <value>{0}, şifreli odaların ({1}) sahibidir. Hesap devre dışı bırakılmadan önce her odanın başka bir sahibi olmalıdır: sahibi, odanın sahibi veya odanın üyesi olan bir süper yönetici değiştirebilir</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0}, şifreli odaların ({1}) sahibidir. Hesabı konuk yapmak için odaları devralacak bir alıcı belirterek türünü değiştirin</value>

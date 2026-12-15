@@ -683,7 +683,7 @@ Compatibilité maximale avec docx, xlsx, pptx.</value>
     <value>{0} est propriétaire d'une salle chiffrée archivée. Restaurez-la depuis les archives, puis modifiez le type</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} est propriétaire de salles chiffrées ({1}). Avant la désactivation du compte, chaque salle doit avoir un autre propriétaire : son propriétaire ou un administrateur DocSpace membre de la salle peut changer le propriétaire</value>
+    <value>{0} est propriétaire de salles chiffrées ({1}). Avant la désactivation du compte, chaque salle doit avoir un autre propriétaire : son propriétaire ou un super-administrateur membre de la salle peut changer le propriétaire</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} est propriétaire de salles chiffrées ({1}). Pour faire du compte un invité, modifiez son type en indiquant un destinataire qui reprend les salles</value>

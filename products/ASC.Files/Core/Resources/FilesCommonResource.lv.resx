@@ -683,7 +683,7 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
     <value>{0} pieder arhivēta šifrēta telpa. Atjaunojiet to no arhīva un pēc tam mainiet tipu</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} pieder šifrētas telpas ({1}). Pirms konta atspējošanas katrai telpai nepieciešams cits īpašnieks: īpašnieku var mainīt telpas īpašnieks vai DocSpace administrators, kas ir telpas dalībnieks</value>
+    <value>{0} pieder šifrētas telpas ({1}). Pirms konta atspējošanas katrai telpai nepieciešams cits īpašnieks: īpašnieku var mainīt telpas īpašnieks vai superadministrators, kas ir telpas dalībnieks</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} pieder šifrētas telpas ({1}). Lai kontu padarītu par viesi, mainiet tā tipu, norādot saņēmēju, kas pārņem telpas</value>
@@ -695,6 +695,6 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
     <value>{0} nevar pārņemt šī konta šifrētās telpas. Saņēmējam nepieciešama šifrēšanas atslēga un visu šajās telpās esošo šifrēto failu atslēgas</value>
   </data>
   <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
-    <value>Publisku telpu, veidlapu aizpildīšanas telpu vai AI aģentu nevar šifrēt</value>
+    <value>Publisku telpu, veidlapu aizpildīšanas telpu vai MI aģentu nevar šifrēt</value>
   </data>
 </root>

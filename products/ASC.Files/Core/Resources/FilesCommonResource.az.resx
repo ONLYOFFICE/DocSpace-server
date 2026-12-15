@@ -683,7 +683,7 @@ docx, xlsx, pptx ilə ən yüksək uyğunluq.</value>
     <value>{0} arxivləşdirilmiş şifrələnmiş otağın sahibidir. Onu arxivdən bərpa edin, sonra növü dəyişin</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} şifrələnmiş otaqların ({1}) sahibidir. Hesab deaktiv edilməzdən əvvəl hər otağa başqa sahib lazımdır: sahibi otağın sahibi və ya otağın üzvü olan DocSpace administratoru dəyişə bilər</value>
+    <value>{0} şifrələnmiş otaqların ({1}) sahibidir. Hesab deaktiv edilməzdən əvvəl hər otağa başqa sahib lazımdır: sahibi otağın sahibi və ya otağın üzvü olan super administrator dəyişə bilər</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} şifrələnmiş otaqların ({1}) sahibidir. Hesabı qonaq etmək üçün otaqları qəbul edəcək alıcı ilə onun növünü dəyişin</value>

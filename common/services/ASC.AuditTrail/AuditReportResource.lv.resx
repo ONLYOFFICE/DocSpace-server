@@ -1399,6 +1399,6 @@
     <value>Failu atslēgas telpā {0} noņemtas lietotājiem: {1}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>Atvērta “{0}” ārējā saite “{1}”</value>
+    <value>Atvērta {0} ārējā saite {1}</value>
   </data>
 </root>

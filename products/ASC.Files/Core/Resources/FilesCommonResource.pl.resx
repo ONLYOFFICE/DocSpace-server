@@ -683,7 +683,7 @@ Najwyższy poziom kompatybilności z docx, xlsx, pptx.</value>
     <value>{0} jest właścicielem zarchiwizowanego zaszyfrowanego pokoju. Przywróć go z archiwum, a następnie zmień typ</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} jest właścicielem zaszyfrowanych pokoi ({1}). Przed dezaktywacją konta każdy pokój wymaga innego właściciela: właściciela może zmienić właściciel pokoju lub administrator DocSpace będący jego członkiem</value>
+    <value>{0} jest właścicielem zaszyfrowanych pokoi ({1}). Przed dezaktywacją konta każdy pokój wymaga innego właściciela: właściciela może zmienić właściciel pokoju lub superadministrator będący jego członkiem</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} jest właścicielem zaszyfrowanych pokoi ({1}). Aby zmienić konto w gościa, zmień jego typ, wskazując odbiorcę, który przejmie pokoje</value>

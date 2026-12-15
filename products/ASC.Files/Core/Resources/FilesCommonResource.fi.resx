@@ -683,7 +683,7 @@ Paras yhteensopivuus docx:n, xlsx:n, pptx:n kanssa.</value>
     <value>{0} omistaa arkistoidun salatun huoneen. Palauta se arkistosta ja vaihda sitten tyyppi</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} omistaa salattuja huoneita ({1}). Ennen tilin poistamista käytöstä jokaiselle huoneelle tarvitaan toinen omistaja: omistajan voi vaihtaa huoneen omistaja tai DocSpace-järjestelmänvalvoja, joka on huoneen jäsen</value>
+    <value>{0} omistaa salattuja huoneita ({1}). Ennen tilin poistamista käytöstä jokaiselle huoneelle tarvitaan toinen omistaja: omistajan voi vaihtaa huoneen omistaja tai Pääjärjestelmänvalvoja, joka on huoneen jäsen</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} omistaa salattuja huoneita ({1}). Jos haluat muuttaa tilin vieraaksi, vaihda sen tyyppi ja valitse vastaanottaja, joka ottaa huoneet haltuunsa</value>

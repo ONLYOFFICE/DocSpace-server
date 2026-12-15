@@ -682,9 +682,6 @@
   <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
     <value>Пользователь {0} владеет архивной зашифрованной комнатой. Восстановите ее из архива, затем измените тип</value>
   </data>
-  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>Пользователь {0} владеет зашифрованными комнатами ({1}). Перед отключением аккаунта каждой комнате нужен другой владелец: сменить владельца может ее владелец или администратор DocSpace, являющийся участником комнаты</value>
-  </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>Пользователь {0} владеет зашифрованными комнатами ({1}). Чтобы сделать аккаунт гостем, измените его тип, указав получателя, который примет комнаты</value>
   </data>
@@ -696,5 +693,8 @@
   </data>
   <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
     <value>Публичную комнату, комнату для заполнения форм или ИИ-агента нельзя зашифровать</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>Пользователь {0} владеет зашифрованными комнатами ({1}). Перед отключением аккаунта каждой комнате нужен другой владелец: сменить владельца может ее владелец или суперадминистратор, являющийся участником комнаты</value>
   </data>
 </root>

@@ -683,7 +683,7 @@ Compatibilitate garantată 100% cu formatele MS Office.</value>
     <value>{0} deține o cameră criptată arhivată. Restaurați-o din arhivă, apoi schimbați tipul</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} deține camere criptate ({1}). Înainte de dezactivarea contului, fiecare cameră are nevoie de alt proprietar: proprietarul poate fi schimbat de proprietarul camerei sau de un administrator DocSpace care este membru al ei</value>
+    <value>{0} deține camere criptate ({1}). Înainte de dezactivarea contului, fiecare cameră are nevoie de alt proprietar: proprietarul poate fi schimbat de proprietarul camerei sau de un superadministrator care este membru al ei</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} deține camere criptate ({1}). Pentru a transforma contul în invitat, schimbați tipul acestuia cu un destinatar care preia camerele</value>

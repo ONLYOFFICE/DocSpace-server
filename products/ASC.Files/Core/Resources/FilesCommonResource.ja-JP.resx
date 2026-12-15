@@ -683,7 +683,7 @@ docx、xlsx、pptxとの100％の互換性が保証されています。</value>
     <value>{0} はアーカイブ済みの暗号化ルームを所有しています。アーカイブから復元してから、タイプを変更してください</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} は暗号化ルーム（{1}）を所有しています。アカウントを無効にする前に、各ルームに別の所有者が必要です。所有者は、ルームの所有者、またはそのルームのメンバーである DocSpace 管理者が変更できます</value>
+    <value>{0} は暗号化ルーム（{1}）を所有しています。アカウントを無効にする前に、各ルームに別の所有者が必要です。所有者は、ルームの所有者、またはそのルームのメンバーであるフル管理者が変更できます</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} は暗号化ルーム（{1}）を所有しています。アカウントをゲストにするには、ルームを引き継ぐ受取人を指定してタイプを変更してください</value>

@@ -683,7 +683,7 @@ Najvišja združljivost z docx, xlsx, pptx.</value>
     <value>{0} je lastnik arhivirane šifrirane sobe. Obnovite jo iz arhiva, nato spremenite vrsto</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} je lastnik šifriranih sob ({1}). Pred deaktivacijo računa vsaka soba potrebuje drugega lastnika: lastnika lahko spremeni lastnik sobe ali skrbnik DocSpace, ki je član sobe</value>
+    <value>{0} je lastnik šifriranih sob ({1}). Pred deaktivacijo računa vsaka soba potrebuje drugega lastnika: lastnika lahko spremeni lastnik sobe ali superskrbnik, ki je član sobe</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} je lastnik šifriranih sob ({1}). Če želite račun spremeniti v gosta, spremenite njegovo vrsto in določite prejemnika, ki prevzame sobe</value>

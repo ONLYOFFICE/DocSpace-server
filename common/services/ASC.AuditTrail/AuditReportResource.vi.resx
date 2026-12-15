@@ -1399,6 +1399,6 @@
     <value>Đã xóa khóa tệp trong phòng {0} của: {1}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>Đã mở liên kết ngoài “{1}” của “{0}”</value>
+    <value>Đã mở liên kết ngoài {1} của {0}</value>
   </data>
 </root>

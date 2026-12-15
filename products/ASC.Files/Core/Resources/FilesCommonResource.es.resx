@@ -683,7 +683,7 @@
     <value>{0} es propietario de una sala cifrada archivada. Restáurela desde el archivo y luego cambie el tipo</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} es propietario de salas cifradas ({1}). Antes de desactivar la cuenta, cada sala necesita otro propietario: el propietario de la sala o un administrador de DocSpace que sea miembro de ella puede cambiar el propietario</value>
+    <value>{0} es propietario de salas cifradas ({1}). Antes de desactivar la cuenta, cada sala necesita otro propietario: el propietario de la sala o un superadministrador que sea miembro de ella puede cambiar el propietario</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} es propietario de salas cifradas ({1}). Para convertir la cuenta en invitado, cambie su tipo indicando un destinatario que asuma las salas</value>

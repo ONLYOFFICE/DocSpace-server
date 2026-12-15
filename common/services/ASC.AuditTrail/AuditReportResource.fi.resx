@@ -1399,6 +1399,6 @@
     <value>Huoneen {0} tiedostoavaimet poistettu käyttäjiltä: {1}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>Ulkoinen linkki “{1}” kohteesta “{0}” avattu</value>
+    <value>Ulkoinen linkki {1} kohteesta {0} avattu</value>
   </data>
 </root>

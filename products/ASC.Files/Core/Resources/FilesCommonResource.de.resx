@@ -683,7 +683,7 @@ Sicherheit durch garantierte 100%ige Kompatibilität mit docx, xslx und pptx For
     <value>{0} besitzt einen archivierten verschlüsselten Raum. Stellen Sie ihn aus dem Archiv wieder her und ändern Sie dann den Typ</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} besitzt verschlüsselte Räume ({1}). Vor der Deaktivierung des Kontos benötigt jeder Raum einen anderen Eigentümer: Der Eigentümer des Raums oder ein DocSpace-Administrator, der Mitglied des Raums ist, kann den Eigentümer ändern</value>
+    <value>{0} besitzt verschlüsselte Räume ({1}). Vor der Deaktivierung des Kontos benötigt jeder Raum einen anderen Eigentümer: Der Eigentümer des Raums oder ein Super-Administrator, der Mitglied des Raums ist, kann den Eigentümer ändern</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} besitzt verschlüsselte Räume ({1}). Um das Konto zum Gast zu machen, ändern Sie seinen Typ mit einem Empfänger, der die Räume übernimmt</value>

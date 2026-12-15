@@ -683,7 +683,7 @@ Khả năng tương thích cao nhất với docx, xlsx, pptx.</value>
     <value>{0} sở hữu một phòng được mã hóa đã lưu trữ. Hãy khôi phục phòng từ kho lưu trữ, sau đó đổi loại</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} sở hữu các phòng được mã hóa ({1}). Trước khi vô hiệu hóa tài khoản, mỗi phòng cần một chủ sở hữu khác: chủ sở hữu phòng hoặc quản trị viên DocSpace là thành viên của phòng có thể đổi chủ sở hữu</value>
+    <value>{0} sở hữu các phòng được mã hóa ({1}). Trước khi vô hiệu hóa tài khoản, mỗi phòng cần một chủ sở hữu khác: chủ sở hữu phòng hoặc Quản trị viên toàn quyền là thành viên của phòng có thể đổi chủ sở hữu</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} sở hữu các phòng được mã hóa ({1}). Để chuyển tài khoản thành khách, hãy đổi loại tài khoản kèm người nhận tiếp quản các phòng</value>

@@ -683,7 +683,7 @@ Het beste geschikt voor docx, xlsx, pptx.</value>
     <value>{0} is eigenaar van een gearchiveerde versleutelde kamer. Herstel deze uit het archief en wijzig daarna het type</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} is eigenaar van versleutelde kamers ({1}). Voordat het account wordt uitgeschakeld, heeft elke kamer een andere eigenaar nodig: de eigenaar of een DocSpace-beheerder die lid van de kamer is, kan de eigenaar wijzigen</value>
+    <value>{0} is eigenaar van versleutelde kamers ({1}). Voordat het account wordt uitgeschakeld, heeft elke kamer een andere eigenaar nodig: de eigenaar of een Volledige beheerder die lid van de kamer is, kan de eigenaar wijzigen</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} is eigenaar van versleutelde kamers ({1}). Om het account een gast te maken, wijzigt u het type met een ontvanger die de kamers overneemt</value>

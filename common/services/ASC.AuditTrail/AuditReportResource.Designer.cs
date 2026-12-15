@@ -2482,7 +2482,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to External link &quot;{1}&quot; of &quot;{0}&quot; opened.
+        ///   Looks up a localized string similar to External link {1} of {0} opened.
         /// </summary>
         public static string PrivateLinkOpened {
             get {

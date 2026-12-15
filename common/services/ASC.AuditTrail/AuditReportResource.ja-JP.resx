@@ -1399,6 +1399,6 @@
     <value>ルーム{0}のファイルキーを次のユーザーから削除しました: {1}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>「{0}」の外部リンク「{1}」が開かれました</value>
+    <value>{0}の外部リンク{1}が開かれました</value>
   </data>
 </root>

@@ -683,7 +683,7 @@
     <value>{0} 拥有一个已归档的加密房间。请先从归档中恢复，然后更改类型</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} 拥有加密房间（{1}）。在停用该账户之前，每个房间都需要另一位所有者：房间所有者或属于该房间成员的 DocSpace 管理员可以更改所有者</value>
+    <value>{0} 拥有加密房间（{1}）。在停用该账户之前，每个房间都需要另一位所有者：房间所有者或属于该房间成员的超级管理员可以更改所有者</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} 拥有加密房间（{1}）。要将该账户设为访客，请与接收这些房间的接收人一起更改其类型</value>

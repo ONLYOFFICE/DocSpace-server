@@ -683,7 +683,7 @@ Najviša kompatibilnost sa docx, xlsx, pptx.</value>
     <value>{0} je vlasnik arhivirane šifrovane sobe. Vratite je iz arhive, a zatim promenite tip</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} je vlasnik šifrovanih soba ({1}). Pre deaktivacije naloga svakoj sobi je potreban drugi vlasnik: vlasnika može promeniti vlasnik sobe ili DocSpace administrator koji je član sobe</value>
+    <value>{0} je vlasnik šifrovanih soba ({1}). Pre deaktivacije naloga svakoj sobi je potreban drugi vlasnik: vlasnika može promeniti vlasnik sobe ili superadministrator koji je član sobe</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} je vlasnik šifrovanih soba ({1}). Da biste nalog pretvorili u gosta, promenite njegov tip uz primaoca koji preuzima sobe</value>

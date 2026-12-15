@@ -1399,6 +1399,6 @@
     <value>Τα κλειδιά αρχείων στο δωμάτιο {0} αφαιρέθηκαν για: {1}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>Ο εξωτερικός σύνδεσμος “{1}” του “{0}” άνοιξε</value>
+    <value>Ο εξωτερικός σύνδεσμος {1} του {0} άνοιξε</value>
   </data>
 </root>

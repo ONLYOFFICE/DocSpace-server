@@ -683,7 +683,7 @@ Alta compatibilidade com docx, xlsx, pptx.</value>
     <value>{0} é proprietário de uma sala encriptada arquivada. Restaure-a do arquivo e, em seguida, altere o tipo</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} é proprietário de salas encriptadas ({1}). Antes de a conta ser desativada, cada sala precisa de outro proprietário: o proprietário da sala ou um administrador do DocSpace que seja membro da mesma pode alterar o proprietário</value>
+    <value>{0} é proprietário de salas encriptadas ({1}). Antes de a conta ser desativada, cada sala precisa de outro proprietário: o proprietário da sala ou um superadministrador que seja membro da mesma pode alterar o proprietário</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
     <value>{0} é proprietário de salas encriptadas ({1}). Para tornar a conta um convidado, altere o seu tipo com um destinatário que assuma as salas</value>
