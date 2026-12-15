@@ -317,6 +317,46 @@ How the modified requirements stay consistent for existing data:
 - [The Document Server writes file keys through its own library, which this change cannot read] → the joint editor
   check of the closing group (task 6.5) saves a file as a member who is not a manager.
 
+## Tests failing on the base
+
+Task 1.1, run on 2026-12-15 at 3a4b4c748d (the merged base f34f968a85 with the proposal only, no code of this stage),
+`dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj -- --filter-namespace "*_08_Privacy*" --filter-namespace
+"*_07_Settings*"` in one run: 1 339 tests, 1 292 passed, 47 failed. Among the messages: a connection to
+`host.docker.internal` timed out, the webhook probe got no answer, a background operation ran past the deadline of
+its test; no failure was looked into further. A task of this stage compares its failures with this list
+and does not rerun these to confirm them; the closing runs of group 6 compare against it too.
+
+- `_07_Settings.Quota.QuotaEnforcementTests`: `MoveFile_IntoAnotherAccountsFullMyDocuments_IsRefusedAndLeavesItsQuota`, `MoveFile_IntoRoomWithoutRoomForIt_IsRefusedWithoutOverrun`, `UpdateRoomsQuota_AbovePortalQuota_Returns400`
+- `_07_Settings.Quota.RoomQuotaChangeTests`: `UpdateRoomsQuota_ArchivedRoom_ReturnsForbidden`
+- `_07_Settings.Quota.RoomQuotaResetTests`: `ResetRoomQuota_ArchivedRoom_ReturnsForbidden`
+- `_08_Privacy.ExternalLinks.PrivateLinkCleanupTests`: `DeleteFile_DeletesTheKeyMaterialOfItsLinks`, `DeleteFolder_DeletesTheKeyMaterialOfItsLinksAndOfItsFilesLinks`, `DeleteRoom_DeletesTheKeyMaterialOfItsLinks`
+- `_08_Privacy.ExternalLinks.PrivateLinkCountTests`: `InAnArchivedRoom_AFileKeepsReportingItsLinks`
+- `_08_Privacy.ExternalLinks.PrivateLinkEventTests`: `ADocSpaceAdminOutsideTheRoom_GetsNoWebhookAboutTheFileOrItsLink`
+- `_08_Privacy.ExternalLinks.PrivateLinkGateTests`: `AnArchivedRoom_ShutsItsLinks_AndTheRestoreOpensThem`
+- `_08_Privacy.PrivateRoomBulkDownloadTests`: `AFolder_ComesBackAsAnArchiveOfItsFilesOnly`, `AMembersArchiveOfTheRoom_HoldsTheSameFiles`, `ASingleFile_ComesBackAsItself`, `AWholeRoom_ComesBackWithItsFolderStructure`, `SeveralFiles_ComeBackInOneArchiveWithTheirBytes`
+- `_08_Privacy.PrivateRoomCopyMoveTests`: `MovingAFileIntoAFolderOfTheSamePrivateRoom_Succeeds_AndKeepsItsFileKey`
+- `_08_Privacy.PrivateRoomCreateTests`: `CreateRoom_PrivateUnsupportedType_RaisesNoRoomCreatedWebhook`
+- `_08_Privacy.PrivateRoomDisableTests`: `TheAnnouncement_DeletesTheFileKeysOfATerminatedOrRemovedAccount_AndNotOfOneActiveAgain`
+- `_08_Privacy.PrivateRoomDownloadTests`: `APermanentlyDeletedFile_IsNoLongerServed`
+- `_08_Privacy.PrivateRoomFileKeysMembershipTests`: `FileOfAnArchivedPrivateRoom_CanBeReadButNoKeyCanBeIssued`
+- `_08_Privacy.PrivateRoomFileKeysTests`: `Missing_ArchivedRoom_IsRefused`
+- `_08_Privacy.PrivateRoomForbiddenOperationsTests`: `ABatchThatIncludesAPrivateFile_IsRefusedAsAWhole_AndCopiesOrMovesNoPrivateFile`
+- `_08_Privacy.PrivateRoomGuestDemotionTests`: `OwnerOfAnArchivedPrivateRoom_IsRefusedBeforeAnythingChanges`
+- `_08_Privacy.PrivateRoomInviteTests`: `InvitingTheOwnersOwnId_DoesNotListTheOwnerTwice`
+- `_08_Privacy.PrivateRoomLeaveAndClearTests`: `AnArchivedRoom_TakesNoMembershipChange_AndLeavingItIsANoOp`, `AnArchivedRoom_TakesNoMembershipChange_AndLeavingItIsANoOp`
+- `_08_Privacy.PrivateRoomMemberChangesTests`: `TheSameInvitationRemovalLeaveAndRoleChange_SentTwiceAtOnce_LeaveOneConsistentState`
+- `_08_Privacy.PrivateRoomPresignedAddressTests`: `AfterTheFileIsDeleted_AnOldAddressServesNoBytes`, `AfterTheMemberIsRemoved_NoNewAddressIsIssued_AndTheOldOneNeverOpensForTheirOwnCredentials`, `AfterTheRoomIsDeleted_AnOldAddressServesNoBytes`, `BothPresignedMethods_ServeAMemberTheFile_TheSecondAddsADocumentServiceToken`
+- `_08_Privacy.PrivateRoomSectionTests`: `AdminOutsideTheRoom_DoesNotSeeActiveOrArchivedPrivateRoomInAnyArea`, `AdminOutsideTheRoom_DoesNotSeeActiveOrArchivedPrivateRoomInAnyArea`, `ArchivedPrivateRoom_LeavesTheSectionForTheArchive`
+- `_08_Privacy.PrivateRoomSettingsTests`: `CreateFromTemplate_Private_IsRefusedBeforeAnythingStarts`, `CreateFromTemplate_Private_IsRefusedBeforeAnythingStarts`
+- `_08_Privacy.PrivateRoomUploadSessionTests`: `ARoomArchivedDuringAnUpload_RefusesNewSessions_TheOpenOneIsRecorded`, `ASessionOfADeletedFolderOrADeletedRoom_IsGoneAndStoresNothing`
+- `_08_Privacy.PrivateRoomUploadValidationTests`: `UploadIntoAFolderDeletedFromTheRoom_IsAnsweredAsNotFound`, `UploadIntoAnArchivedPrivateRoom_IsRefused`
+- `_08_Privacy.RecoveryKey.FileKeysBatchWriteTests`: `AFileOfAnArchivedRoom_IsRefused_AndNothingIsStoredForIt`
+- `_08_Privacy.RecoveryKey.RecoveryKeyCoverageTests`: `AnArchivedRoom_IsMarked_AndStaysInTheTotals`
+- `_08_Privacy.RecoveryKey.RecoveryKeyMissingFilesAccessTests`: `TheOwnerOnAnArchivedRoom_Gets403`
+- `_08_Privacy.RecoveryKey.RecoveryKeyRecipientTests`: `AFileOfAnArchivedRoom_Is403_AndStoresNothing`
+- `_08_Privacy.RoomAccessKeysTests`: `GetUserKeysForRoom_DeletedPrivateRoom_ReturnsNotFound`
+- `_08_Privacy.RoomCandidateKeysTests`: `ArchivedRoom_IsRefused`
+
 ## Migration Plan
 
 Nothing stored changes and nothing is migrated. The stage ends with the archive of this change; the branch is merged

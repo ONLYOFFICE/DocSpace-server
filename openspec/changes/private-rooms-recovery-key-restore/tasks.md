@@ -35,7 +35,7 @@ not expose").
 
 ## 1. First: the base, the agreements and the rules of stages 1 and 2
 
-- [ ] 1.1 Merge the current `release/v4.1.0` into the branch (done by the team, not by an agent session), run
+- [x] 1.1 Merge the current `release/v4.1.0` into the branch (done by the team, not by an agent session), run
   `codegraph sync`, check every statement of "Found with CodeGraph" of design.md against the merged code and write the
   date there. Record in design.md the tests of `08_Private` and `07_Settings` that fail on the merged base. Verify:
   the build of `ASC.Files` passes; `VALIDATE`
