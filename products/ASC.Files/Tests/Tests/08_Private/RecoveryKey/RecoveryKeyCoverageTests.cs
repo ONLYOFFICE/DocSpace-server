@@ -150,4 +150,35 @@ public class RecoveryKeyCoverageTests(AspireAppFixture fixture) : RecoveryKeyTes
 
         (await Coverage()).Status.Should().Be(401);
     }
+
+    [Fact]
+    public async Task WithTheAppOff_Is404_AndWithItOnAgainTheSummaryIsBack()
+    {
+        var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var (roomId, title, _) = await OwnerRoomWithFiles(keyId, files: 2, covered: 1);
+        await SetApp(false);
+        await _filesClient.Authenticate(Owner);
+
+        var raw = new RawApiClient(_filesClient);
+        using (var response = await raw.GetAsync("api/2.0/privacyroom/recoveryKey/coverage", TestContext.Current.CancellationToken))
+        {
+            ((int)response.StatusCode).Should().Be(404);
+            (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().NotContain(title);
+        }
+
+        await SetApp(true);
+        await _filesClient.Authenticate(Owner);
+        var (status, coverage) = await Coverage();
+
+        status.Should().Be(200);
+        coverage.GetProperty("uncoveredFiles").GetInt32().Should().Be(1);
+        coverage.GetProperty("rooms").EnumerateArray().Should().ContainSingle().Which.GetProperty("roomId").GetInt32().Should().Be(roomId);
+    }
+
+    private async Task SetApp(bool enabled)
+    {
+        await _webApiClient.Authenticate(Owner);
+        var apps = new DocSpace.API.SDK.Api.Apps.AppsApi(_webApiClient, new Configuration { BasePath = _webApiClient.BaseAddress!.ToString().TrimEnd('/') });
+        await apps.SetEnabledAsync("e2e-rooms", new SetAppEnabledRequest(enabled), TestContext.Current.CancellationToken);
+    }
 }

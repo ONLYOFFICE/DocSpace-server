@@ -66,7 +66,7 @@ not expose").
   `Anonymous_Gets401`); add `RecoveryKeyReplaceTests.cs::AWrapOfAFileOutsideTheRooms_DoesNotStopTheReplacement_AndIsDeleted`
   for it and for "A replacement deletes the wraps left under the former key", and rewrite the row. Verify:
   `IT RecoveryKeyReplaceTests`, then `IT RecoveryKeyReplaceRaceTests`; the 409 test is proven red
-- [ ] 1.7 Answer 404 from the coverage summary while the `e2e-rooms` app is off. "Coverage of the portal by the
+- [x] 1.7 Answer 404 from the coverage summary while the `e2e-rooms` app is off. "Coverage of the portal by the
   recovery key" (modified): the tests its row cites stay as they are
   (`RecoveryKeyCoverageTests.cs::TwoRooms_OneCovered_GiveTheTotals_AndTheOtherRoomAlone`,
   `AnArchivedRoom_IsMarked_AndStaysInTheTotals`, `OwnerOutsideTheRoom_ReadsItsTitleInTheSummary_AndNothingElseOfIt`,

@@ -48,6 +48,7 @@ public class RecoveryKeyManager(
     IDistributedLockProvider distributedLockProvider,
     QuotaSocketManager quotaSocketManager,
     MessageService messageService,
+    PrivateRoomsGate privateRoomsGate,
     ILogger<RecoveryKeyManager> logger)
 {
     /// <summary>The size of the public key in bytes.</summary>
@@ -178,11 +179,17 @@ public class RecoveryKeyManager(
     /// <summary>
     /// How many encrypted files of the private rooms of the portal have a wrap for the key, over every private room, and
     /// the page of rooms with files without one, in ascending order of the room id. For the portal owner only; it names
-    /// a room the owner is not a member of by its title and opens nothing of it.
+    /// a room the owner is not a member of by its title and opens nothing of it. Not found while the private rooms app
+    /// is off.
     /// </summary>
     public async Task<RecoveryKeyCoverage> GetCoverageAsync(int startIndex, int count)
     {
         DemandOwner();
+
+        if (!await privateRoomsGate.IsEnabledAsync())
+        {
+            throw new ItemNotFoundException("The end-to-end encrypted rooms app is turned off");
+        }
 
         var key = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
 

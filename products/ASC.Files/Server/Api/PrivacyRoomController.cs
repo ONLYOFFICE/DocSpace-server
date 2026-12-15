@@ -129,8 +129,8 @@ public class PrivacyRoomControllerCommon(
     /// rooms, archived ones included, whatever the page. Use `startIndex` and `count` to read the list in pages. The
     /// list shows the title of a room even when the portal owner is not a member. Only the portal owner can call it.
     /// Other callers get 403. On an installation that is not self-hosted, every caller gets 403. The call is read-only.
-    /// A portal without a recovery key returns 404. The call returns 400 if `count` or `startIndex` is out of range or
-    /// not a number.
+    /// A portal without a recovery key returns 404. While the end-to-end encrypted rooms app is turned off, the portal
+    /// owner gets 404. The call returns 400 if `count` or `startIndex` is out of range or not a number.
     /// </remarks>
     /// <summary>
     /// Get recovery key coverage
@@ -139,7 +139,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(200, "The totals of the portal and one page of the rooms with files without a wrap", typeof(RecoveryKeyCoverageDto))]
     [SwaggerResponse(400, "`count` or `startIndex` is out of range or not a number")]
     [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
-    [SwaggerResponse(404, "The portal has no recovery key")]
+    [SwaggerResponse(404, "The portal has no recovery key, or the end-to-end encrypted rooms app is turned off")]
     [HttpGet("recoveryKey/coverage")]
     public async Task<RecoveryKeyCoverageDto> GetRecoveryKeyCoverage(GetRecoveryKeyCoverageRequestDto inDto)
     {
