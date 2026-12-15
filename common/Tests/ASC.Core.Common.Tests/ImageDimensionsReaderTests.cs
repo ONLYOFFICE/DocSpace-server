@@ -24,6 +24,12 @@
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
 //
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
@@ -127,7 +133,7 @@ public class ImageDimensionsReaderTests : IDisposable
     }
 
     [Fact]
-    public async Task GetAsync_CacheDoesNotAnswer_ReadsTheFile()
+    public async Task GetAsync_CacheThrows_ReadsTheFile()
     {
         var cache = CreateCache();
         var reader = CreateReader(cache);
@@ -167,7 +173,7 @@ public class ImageDimensionsReaderTests : IDisposable
     }
 
     [Fact]
-    public async Task ReportReadFailureAsync_CacheDoesNotAnswer_LogsEveryFailure()
+    public async Task ReportReadFailureAsync_CacheThrows_LogsEveryFailure()
     {
         var logger = new RecordingLogger<ImageDimensionsReader>();
         var cache = CreateCache();
@@ -178,6 +184,31 @@ public class ImageDimensionsReaderTests : IDisposable
         await reader.ReportReadFailureAsync(TenantId, CreateFile(), new InvalidDataException("not an image"));
 
         logger.Warnings.Should().HaveCount(2);
+    }
+
+    // A distributed level that is down is not a cache that throws: FusionCache does not rethrow the failures of that
+    // level with its default options, the ones the services leave in place, and the memory level answers.
+    [Fact]
+    public async Task GetAsync_DistributedLevelDown_KeepsTheSizeInThisProcess()
+    {
+        var reader = CreateReader(CreateCache(new DownDistributedCache()));
+
+        await reader.GetAsync(TenantId, CreateFile(), ReadAsync);
+        await reader.GetAsync(TenantId, CreateFile(), ReadAsync);
+
+        _reads.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ReportReadFailureAsync_DistributedLevelDown_LogsItOnce()
+    {
+        var logger = new RecordingLogger<ImageDimensionsReader>();
+        var reader = new ImageDimensionsReader(CreateCache(new DownDistributedCache()), null!, null!, logger);
+
+        await reader.ReportReadFailureAsync(TenantId, CreateFile(), new InvalidDataException("not an image"));
+        await reader.ReportReadFailureAsync(TenantId, CreateFile(), new InvalidDataException("not an image"));
+
+        logger.Warnings.Should().ContainSingle();
     }
 
     private Task<ImageSizeDto> ReadAsync(File<int> file)
@@ -198,12 +229,32 @@ public class ImageDimensionsReaderTests : IDisposable
     }
 
     // One instance per "process": its own memory level over the distributed level the instances share.
-    private FusionCache CreateCache()
+    private FusionCache CreateCache(IDistributedCache? distributedCache = null)
     {
-        var cache = new FusionCache(new FusionCacheOptions { DistributedCacheKeyModifierMode = CacheKeyModifierMode.None });
-        cache.SetupDistributedCache(_distributedCache, new FusionCacheSystemTextJsonSerializer());
+        var cache = ServiceHybridCache.Create(distributedCache ?? _distributedCache);
         _caches.Add(cache);
 
         return cache;
+    }
+
+    private sealed class DownDistributedCache : IDistributedCache
+    {
+        private static InvalidOperationException Down => new("The distributed level is down.");
+
+        public byte[]? Get(string key) => throw Down;
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken token = default) => throw Down;
+
+        public void Refresh(string key) => throw Down;
+
+        public Task RefreshAsync(string key, CancellationToken token = default) => throw Down;
+
+        public void Remove(string key) => throw Down;
+
+        public Task RemoveAsync(string key, CancellationToken token = default) => throw Down;
+
+        public void Set(string key, byte[] value, DistributedCacheEntryOptions options) => throw Down;
+
+        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default) => throw Down;
     }
 }

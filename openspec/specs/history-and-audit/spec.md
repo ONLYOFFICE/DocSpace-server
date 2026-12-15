@@ -752,3 +752,15 @@ device, a new country and recent failed attempts. When at least two signs hold, 
 
 - **WHEN** an account signs in for the first time, or the login event is older than 5 minutes when the check runs
 - **THEN** no check is made
+
+### Requirement: Links of the suspicious-login e-mail
+
+The links of the "Suspicious login" e-mail SHALL carry the address of the sign-in request only when that
+address is http or https and its host is the host of the portal's own domain or of its mapped domain. For a
+portal that has such a domain, an address with another host SHALL be dropped, and the links are built from the
+stored domain.
+
+#### Scenario: A sign-in request under another host
+
+- **WHEN** a suspicious sign-in to a portal with the domain `docs.example.com` arrives under the address `https://evil.example.net`
+- **THEN** that address is not the base of the links of the e-mail

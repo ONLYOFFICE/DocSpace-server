@@ -67,6 +67,15 @@ public class SuspiciousLoginLinkBaseTests
     }
 
     [Theory]
+    [InlineData("ftp://docs.example.com", "docs.example.com")]
+    [InlineData("javascript://docs.example.com/%0Aalert(1)", "docs.example.com")]
+    [InlineData("file://localhost/etc", "localhost")]
+    public void IsPortalAddress_NeitherHttpNorHttps_IsNotOne(string baseUri, string portalDomain)
+    {
+        ASC.Web.Studio.Core.Notify.SuspiciousLoginLinkBase.IsPortalAddress(baseUri, portalDomain, null).Should().BeFalse();
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("localhost")]
     public void IsPortalAddress_PortalKeepsNoAddressOfItsOwn_TakesTheAddressOfTheRequest(string? portalDomain)

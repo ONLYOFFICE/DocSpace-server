@@ -142,7 +142,8 @@ public class EventBusInMemory(
 
     private async Task ProcessTypedHandler(Type handlerType, IntegrationEvent @event)
     {
-        using var scope = serviceProvider.CreateScope();
+        // asynchronously: the built-in container throws on a plain dispose of a scope that holds a service with DisposeAsync alone
+        await using var scope = serviceProvider.CreateAsyncScope();
 
         var handler = scope.ServiceProvider.GetService(handlerType);
         if (handler == null)
@@ -161,7 +162,8 @@ public class EventBusInMemory(
 
     private async Task ProcessDynamicHandler(Type handlerType, IntegrationEvent @event)
     {
-        using var scope = serviceProvider.CreateScope();
+        // asynchronously: the built-in container throws on a plain dispose of a scope that holds a service with DisposeAsync alone
+        await using var scope = serviceProvider.CreateAsyncScope();
 
         if (scope.ServiceProvider.GetService(handlerType) is IDynamicIntegrationEventHandler handler)
         {

@@ -80,8 +80,22 @@ public sealed class FileIdAllocator : IDisposable
     /// <summary>
     /// How long a caller waits for the callers before it, the time one of them may wait for <see cref="LockKey"/>:
     /// when that lock cannot be taken, the callers waiting behind the first fail with it and not one after another.
+    /// The value is the wait the lock provider has by default; <see cref="LockTimeoutKey"/> raises both.
     /// </summary>
     internal static readonly TimeSpan GateTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The wait for a lock the lock provider is configured with, from 30 seconds (it takes nothing shorter) to an
+    /// hour here. Example: <c>"core": { "lock": { "minTimeout": "00:01:00" } }</c>.
+    /// </summary>
+    public const string LockTimeoutKey = "core:lock:minTimeout";
+
+    private static readonly TimeSpan _maxGateTimeout = TimeSpan.FromHours(1);
+
+    internal static TimeSpan ReadGateTimeout(IConfiguration configuration, ILogger logger)
+    {
+        return configuration.ReadInterval(LockTimeoutKey, GateTimeout, GateTimeout, _maxGateTimeout, logger);
+    }
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Func<int, Task<int>> _reserve;
@@ -101,6 +115,7 @@ public sealed class FileIdAllocator : IDisposable
         ICacheNotify<AscCacheItem> clearCacheNotify = null)
     {
         _blockSize = configuration.ReadInt(BlockSizeKey, DefaultBlockSize, MinBlockSize, MaxBlockSize, logger);
+        _gateTimeout = ReadGateTimeout(configuration, logger);
         _reserve = count => ReserveAsync(dbContextFactory, distributedLockProvider, logger, count);
 
         // the signal AscCacheNotify.ClearCacheAsync sends: a restore sends it after it has replaced the data

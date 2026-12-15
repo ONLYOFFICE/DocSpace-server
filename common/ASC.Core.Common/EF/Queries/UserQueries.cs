@@ -312,8 +312,10 @@ public partial class UserDbContext
         return Queries.DeleteInvitationLinkAsync(this, tenantId, id);
     }
 
-    // The members of a group that is not a system group, by its membership rows: the users not removed and not
-    // terminated, as UserManager.GetUsersByGroupAsync counts them with EmployeeStatus.Default.
+    // The members of a group by its membership rows: the users not removed and not terminated, as
+    // UserManager.GetUsersByGroupAsync counts them with EmployeeStatus.Default. It answers for a group users are
+    // added to and for the guests' group, whose members hold a membership row; not for the system groups that
+    // follow from the user type without one.
     [PreCompileQuery]
     public Task<int> GroupMembersCountAsync(int tenantId, Guid groupId)
     {

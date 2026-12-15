@@ -128,16 +128,36 @@ public class DistributedTaskQueue<T>(
     }
 
     /// <summary>
-    /// Asks the worker that runs the task to stop it and leaves the record of the task in place. The worker writes the
+    /// Asks the worker that runs the task to stop it and leaves the record of the task in place. Only a task a worker
+    /// thread has taken hears it: one that still waits for a thread runs when it gets one (the open defect F16 of the
+    /// file-operations spec). The worker writes the
     /// final state over the record, and the read that hands that state out removes it (<see cref="DequeueTask"/>).
     /// For a task that has not ended: with its record removed first, the task had no record until the worker wrote the
     /// final state, so a read in between answered that there was no such task and a later one listed it again. A
-    /// record whose worker is gone is removed by the cleaner, <see cref="TimeUntilUnregisterInSeconds"/> after its
-    /// last change.
+    /// record whose worker is gone is removed by the cleaner on its first pass (one every 10 seconds) later than
+    /// <see cref="TimeUntilUnregisterInSeconds"/> after its last change. The cancel is also kept as a mark next to the record (<see cref="IsCancelRequested"/>): the
+    /// record itself still says that the task runs, and the worker writes its own copy over it.
     /// </summary>
     public async Task CancelTask(string id)
     {
+        await hybridCache.SetAsync(GetCancelRequestedKey(id), true, CancelRequestedDuration);
         await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id }, CacheNotifyAction.Remove);
+    }
+
+    /// <summary>
+    /// Whether <see cref="CancelTask"/> was called for the task. The mark outlives the record of a task whose worker
+    /// is gone: it is kept a minute longer than the cleaner keeps such a record.
+    /// </summary>
+    public async Task<bool> IsCancelRequested(string id)
+    {
+        return (await hybridCache.TryGetAsync<bool>(GetCancelRequestedKey(id))).HasValue;
+    }
+
+    public TimeSpan CancelRequestedDuration => TimeSpan.FromSeconds(Math.Max(TimeUntilUnregisterInSeconds, 0)) + TimeSpan.FromMinutes(1);
+
+    private string GetCancelRequestedKey(string id)
+    {
+        return _name + "cancelrequested" + id;
     }
 
     public async Task DequeueTask(string id)
@@ -376,7 +396,8 @@ public class DistributedTaskQueueService<T>(
 
         await distributedTask.PublishChanges();
 
-        // a cancel removes the record, and the cleaner may already have dropped its id from the key list, after which
+        // a cancel of a task that has ended and the read of a final state remove the record, and the cleaner may already
+        // have dropped its id from the key list, after which
         // the final state would sit where no listing finds it: the key is put back then. Only then, so that an ordinary
         // finish does not take the queue's lock
         if (!(await queue.LoadKeysFromCache()).Contains(distributedTask.Id))

@@ -1313,10 +1313,10 @@ root as `current`. A Guest, who has no My documents, SHALL be answered 404.
 
 ### Requirement: Total and stored order of a folder listing
 
-The `total` of a folder listing (`getFolderByFolderId`) SHALL count the entries the request matches and the
-listing may show: a folder the caller has a Restrict record of their own on is neither listed nor counted.
-`sortBy` `CustomOrder` SHALL list by the stored order in a room with indexing and by title elsewhere, and
-SHALL NOT be saved as the account's default order.
+A folder listing (`getFolderByFolderId`) SHALL neither list nor count in its `total` a folder the caller has a
+Restrict record of their own on. `sortBy` `CustomOrder` SHALL list by the stored order in a room with
+indexing, and by title in a room without indexing, in a folder of My documents and in the Trash, and SHALL NOT
+be saved as the account's default order.
 
 #### Scenario: A folder the caller is denied
 

@@ -23,6 +23,13 @@
 // icon sets, and technical writing content, are licensed under the
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Core.Common.Tests;
 
@@ -50,12 +57,8 @@ public class UsersCountCacheTagsTests
     {
         var key = CachedUserService.GetUsersOutsideGroupsCountCacheKey(TenantId, Constants.GroupGuest.ID, Constants.GroupUser.ID);
 
-        return await cache.GetOrSetAsync<int>(key, (ctx, _) =>
-        {
-            ctx.Tags = [CacheExtention.GetUserTag(TenantId, Guid.Empty), CacheExtention.GetGroupRefsTag(TenantId)];
-
-            return Task.FromResult(ctx.Modified(count()));
-        }, _duration, token: TestContext.Current.CancellationToken);
+        // the read of the service itself, with the database replaced by the count of the test
+        return await CachedUserService.GetKeptCountAsync(cache, key, TenantId, () => Task.FromResult(count()), _duration, TestContext.Current.CancellationToken);
     }
 
     public static TheoryData<string> EntryTags => [CacheExtention.GetUserTag(TenantId, Guid.Empty), CacheExtention.GetGroupRefsTag(TenantId)];

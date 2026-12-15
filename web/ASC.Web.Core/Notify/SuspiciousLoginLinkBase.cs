@@ -45,8 +45,9 @@ public static class SuspiciousLoginLinkBase
     /// True when <paramref name="baseUri"/> is an address of the portal itself: its host is the host of the portal's
     /// own domain or of its mapped domain. A portal that keeps no address of its own (a single portal on
     /// "localhost" with no mapped domain) has nothing to hold the request to, and the address of the request is the
-    /// only one it knows, so it is taken. Anything else, an unreadable address included, is refused, and the links
-    /// are built from the stored domain.
+    /// only one it knows, so it is taken. Anything else, an unreadable address and one that is neither http nor https
+    /// included, is refused, and the links are built from the stored domain. The host alone is compared: a portal
+    /// stores neither a scheme nor a port, so those two stay the request's.
     /// </summary>
     /// <param name="baseUri">Scheme, host and port of the sign-in request.</param>
     /// <param name="portalDomain">The portal's own domain, without the mapped one, as Tenant.GetTenantDomain gives it.</param>
@@ -54,6 +55,11 @@ public static class SuspiciousLoginLinkBase
     public static bool IsPortalAddress(string baseUri, string portalDomain, string mappedDomain)
     {
         if (string.IsNullOrEmpty(baseUri) || !Uri.TryCreate(baseUri, UriKind.Absolute, out var uri) || string.IsNullOrEmpty(uri.Host))
+        {
+            return false;
+        }
+
+        if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
         {
             return false;
         }

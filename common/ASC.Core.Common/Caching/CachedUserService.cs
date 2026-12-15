@@ -92,6 +92,11 @@ public class CachedUserService : IUserService
         return tenant + Users + userId;
     }
 
+    public static string GetGroupMembersCountCacheKey(int tenant, Guid groupId)
+    {
+        return tenant + Users + "members" + groupId;
+    }
+
     public static string GetUsersOutsideGroupsCountCacheKey(int tenant, Guid firstGroupId, Guid secondGroupId)
     {
         return tenant + Users + "outside" + firstGroupId + secondGroupId;
@@ -382,13 +387,36 @@ public class CachedUserService : IUserService
         return _service.GetGroupsCountAsync(tenant, text, userId, manager);
     }
 
-    // Not cached and not counted from the cached tenant lists: the count is read for the group webhooks, right after the
-    // membership or user change that raised them, and that change has just invalidated those lists - counting from them
-    // reloaded every user of the tenant for one number. The query of the inner service reads the membership rows of the
-    // tenant (core_usergroup has no index that starts with the group), which is far less than that.
-    public Task<int> GetGroupMembersCountAsync(int tenant, Guid groupId)
+    // Not counted from the cached tenant lists: a membership or user change has just invalidated them when the count
+    // is read for the group webhooks, and counting from them reloaded every user of the tenant for one number. The
+    // query of the inner service reads the membership rows of the tenant (core_usergroup has no index that starts
+    // with the group). The count of the guests' group is kept like the count of the room administrators below: the
+    // quota reads it on every answer of the portal's quota and on every user it creates. The counts of the other
+    // groups are read for a webhook or a sharing panel and are not kept.
+    public async Task<int> GetGroupMembersCountAsync(int tenant, Guid groupId)
     {
-        return _service.GetGroupMembersCountAsync(tenant, groupId);
+        if (groupId != ASC.Core.Users.Constants.GroupGuest.ID)
+        {
+            return await _service.GetGroupMembersCountAsync(tenant, groupId);
+        }
+
+        return await GetKeptCountAsync(_cache, GetGroupMembersCountCacheKey(tenant, groupId), tenant, () => _service.GetGroupMembersCountAsync(tenant, groupId), _cacheExpiration);
+    }
+
+    /// <summary>
+    /// A count of the tenant's users, kept under the tags a save or a removal of a user and a change of a membership
+    /// remove: the tag of the tenant's users and the tag of its memberships.
+    /// </summary>
+    internal static async Task<int> GetKeptCountAsync(IFusionCache cache, string key, int tenant, Func<Task<int>> read, TimeSpan duration, CancellationToken cancellationToken = default)
+    {
+        return await cache.GetOrSetAsync<int>(key, async (ctx, _) =>
+        {
+            var count = await read();
+
+            ctx.Tags = [CacheExtention.GetUserTag(tenant, Guid.Empty), CacheExtention.GetGroupRefsTag(tenant)];
+
+            return ctx.Modified(count);
+        }, duration, token: cancellationToken);
     }
 
     // Kept like the list of the tenant's users this count used to be taken from, for the same time, and dropped by a
@@ -398,14 +426,7 @@ public class CachedUserService : IUserService
     {
         var key = GetUsersOutsideGroupsCountCacheKey(tenant, firstGroupId, secondGroupId);
 
-        return await _cache.GetOrSetAsync<int>(key, async (ctx, token) =>
-        {
-            var count = await _service.GetUsersOutsideGroupsCountAsync(tenant, firstGroupId, secondGroupId);
-
-            ctx.Tags = [CacheExtention.GetUserTag(tenant, Guid.Empty), CacheExtention.GetGroupRefsTag(tenant)];
-
-            return ctx.Modified(count);
-        }, _cacheExpiration);
+        return await GetKeptCountAsync(_cache, key, tenant, () => _service.GetUsersOutsideGroupsCountAsync(tenant, firstGroupId, secondGroupId), _cacheExpiration);
     }
 
     public async Task<UserInfo> GetUserAsync(int tenant, Guid id, Expression<Func<User, UserInfo>> exp)

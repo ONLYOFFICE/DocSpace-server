@@ -61,6 +61,7 @@ public class ShareTreeAccessTests(AspireAppFixture fixture) : BaseTest(fixture)
             async () => await _foldersApi.GetFolderInfoAsync(folder.Id, cancellationToken: TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("enough permission to view the folder content");
     }
 
     [Fact]
@@ -83,6 +84,7 @@ public class ShareTreeAccessTests(AspireAppFixture fixture) : BaseTest(fixture)
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await GetFile(file.Id));
 
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("enough permission to view the file");
     }
 
     [Fact]
@@ -106,6 +108,7 @@ public class ShareTreeAccessTests(AspireAppFixture fixture) : BaseTest(fixture)
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await GetFile(other.Id));
 
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("enough permission to view the file");
     }
 
     [Fact]

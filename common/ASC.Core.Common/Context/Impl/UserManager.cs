@@ -683,9 +683,9 @@ public class UserManager(
 
     /// <summary>
     /// How many members <see cref="GetUsersByGroupAsync"/> finds in the guests' group with
-    /// <see cref="EmployeeStatus.Default"/>, counted by one uncached SQL query over the membership rows instead of the
-    /// list of all users: a user save drops that list from the cache, so a count taken from it after a save loaded
-    /// every user of the portal.
+    /// <see cref="EmployeeStatus.Default"/>, counted by one SQL query over the membership rows instead of the list of
+    /// all users: a user save drops that list from the cache, so a count taken from it after a save loaded every user
+    /// of the portal. The user cache keeps the answer until a user or a membership of the tenant changes.
     /// </summary>
     public Task<int> GetGuestsCountAsync()
     {

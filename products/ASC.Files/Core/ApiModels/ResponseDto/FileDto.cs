@@ -468,8 +468,9 @@ public class FileDtoHelper(
             }
             catch (Exception e)
             {
-                // The file is answered without its dimensions; a request the caller gave up is not a failure to report.
-                if (e is not OperationCanceledException)
+                // The file is answered without its dimensions. A cancellation is not a failure to report only when the
+                // caller gave the request up: the read takes no token, so any other one is a timeout of the storage.
+                if (e is not OperationCanceledException || !RequestAborted)
                 {
                     await imageDimensionsReader.ReportReadFailureAsync(file, e);
                 }

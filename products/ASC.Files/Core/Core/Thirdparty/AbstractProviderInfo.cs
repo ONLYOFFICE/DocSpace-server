@@ -181,6 +181,10 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
 
     internal async Task CacheResetAsync(string selector, int thirdId, string id = null, bool? isFile = null)
     {
+        // First, so that a listing that is waiting for the storage finds its mark gone before it could keep the
+        // folders it was answered: those may be the ones this reset is about.
+        await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetProviderListingTag(selector, thirdId));
+
         if (id == null)
         {
             await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetProviderTag(selector, thirdId));
@@ -259,6 +263,16 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
         var items = await _cache.GetOrSetAsync<List<TItem>>(key, async (ctx, token) =>
         {
             List<TItem> items;
+
+            // The folders of the answer are kept as the answers of reads of their ids (onListed). A reset of an entry
+            // of this storage that comes while the storage is asked may be about one of them (it was deleted or
+            // renamed meanwhile), and the entry kept after it would answer until it expires. The mark is set before
+            // the request and every reset of the storage removes it: without it the folders are not kept.
+            var listingMark = onListed != null ? GetListingMarkKey(selector, id) : null;
+            if (listingMark != null)
+            {
+                await _cache.SetAsync(listingMark, true, _cacheExpiration, [CacheExtention.GetProviderListingTag(selector, id)]);
+            }
             if (folder != null && storage is IGoogleDriveItemStorage<TItem> googleStorage)
             {
                 items = await googleStorage.GetItemsAsync(folderId, folder);
@@ -289,9 +303,15 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
 
             ctx.Tags = tags.ToArray();
 
-            if (onListed != null)
+            if (listingMark != null)
             {
-                await onListed(items);
+                var noResetMeanwhile = (await _cache.TryGetAsync<bool>(listingMark)).HasValue;
+                await _cache.RemoveAsync(listingMark);
+
+                if (noResetMeanwhile)
+                {
+                    await onListed(items);
+                }
             }
             return ctx.Modified(items);
         }, SetupOptions);
@@ -301,7 +321,9 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
 
     /// <summary>
     /// Keeps a file entry the storage has just returned as the cached answer of a read of its id, with the options
-    /// and the tags that read gives it. Like a factory fill, it stays in this process.
+    /// and the tags that read gives it. Like a factory fill, it stays in this process: the entry options of the
+    /// "memory" cache skip the distributed level and the backplane notifications
+    /// (`ProviderInfoEntryCacheTests::MemoryCache_EntryOptionsOfAFill_SkipTheDistributedLevelAndTheBackplane`).
     /// </summary>
     internal async Task SetFileAsync<TFile>(int id, string fileId, string selector, TFile file) where TFile : class
     {
@@ -311,7 +333,8 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
 
     /// <summary>
     /// Keeps a folder entry the storage has just returned as the cached answer of a read of its id, with the
-    /// options and the tags that read gives it. Like a factory fill, it stays in this process.
+    /// options and the tags that read gives it. Like a factory fill, it stays in this process (see
+    /// <see cref="SetFileAsync"/>).
     /// </summary>
     internal async Task SetFolderAsync<TFolder>(int id, string folderId, string selector, TFolder folder) where TFolder : class
     {
@@ -322,6 +345,11 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
     private static string GetFileCacheKey(string selector, int id, string fileId)
     {
         return $"{selector}f-" + id + "-" + fileId;
+    }
+
+    private static string GetListingMarkKey(string selector, int id)
+    {
+        return $"{selector}listing-" + id + "-" + Guid.NewGuid().ToString("N");
     }
 
     private static string GetFolderCacheKey(string selector, int id, string folderId)

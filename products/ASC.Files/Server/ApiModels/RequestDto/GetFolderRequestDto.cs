@@ -175,7 +175,7 @@ public class GetFolderRequestDto<T>
 
     /// <summary>
     /// The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order
-    /// of the account.
+    /// of the account, unless `sortBy` is `CustomOrder`.
     /// </summary>
     /// <example>1</example>
     [FromQuery(Name = "sortOrder")]

@@ -41,8 +41,9 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public sealed class CacheWithoutDistributedLevelTests
 {
-    private static readonly TimeSpan _memory = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan _pastMemory = TimeSpan.FromMilliseconds(1400);
+    // The record of a file is kept for twice the memory duration: the read after _pastMemory has 1.4 s of that left.
+    private static readonly TimeSpan _memory = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _pastMemory = TimeSpan.FromMilliseconds(2600);
 
     [Fact]
     public async Task FusionCache_NoDistributedLevel_AnEntryIsGoneAfterItsMemoryDurationWhateverItsDuration()

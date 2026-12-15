@@ -423,6 +423,8 @@ public class FileTrackerHelper(IFusionCache cache, IServiceProvider serviceProvi
         return Tracker + fileId;
     }
 
+    // No tenant in the key, as in the key above it: the tracker is addressed by the file id alone, and a file id is
+    // one of the installation, not of a portal.
     private static string GetKeptCacheKey<T>(T fileId)
     {
         return KeptTracker + fileId;

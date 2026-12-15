@@ -1208,6 +1208,8 @@ public class FileSecurity(
     /// </summary>
     internal bool InRequest => httpContextAccessor?.HttpContext != null;
 
+    internal bool RequestAborted => httpContextAccessor?.HttpContext?.RequestAborted.IsCancellationRequested == true;
+
     private async ValueTask<CallerFacts> GetCallerFactsAsync(Guid userId)
     {
         var inRequest = httpContextAccessor?.HttpContext != null;

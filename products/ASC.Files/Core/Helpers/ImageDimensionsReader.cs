@@ -70,7 +70,8 @@ public class ImageDimensionsReader(
         }
         catch (Exception e)
         {
-            // The cache did not answer: the size is read from the file, as if it had never been kept.
+            // The cache threw: the size is read from the file, as if it had never been kept. A distributed level that is
+            // down does not get here: with the options of the services the cache does not rethrow its failures.
             logger.WarningGetImageSize(Convert.ToString(file.Id, CultureInfo.InvariantCulture), e);
         }
 
@@ -92,8 +93,11 @@ public class ImageDimensionsReader(
     /// Logs a read of the size that failed, for the caller that answers the file without its size. A file that cannot
     /// be read fails on every request that lists it, so the failure is logged when it is first seen and then not again
     /// for the same version of the file until a mark in the cache expires. The mark is in the cache the sizes are in:
-    /// it holds for the processes that share its distributed level, and per process without one. When the cache does
-    /// not answer, the failure is logged without a mark.
+    /// it holds for the processes that share its distributed level, and per process without one or while that level
+    /// is down (the cache does not rethrow the failures of that level with the options of the services, and keeps
+    /// the mark in the memory of the process). Requests that meet the failure at the same moment each find no mark and
+    /// each log it: the mark is read and then set, not taken. Only when the cache itself throws is the failure
+    /// logged without a mark.
     /// </summary>
     public Task ReportReadFailureAsync<T>(File<T> file, Exception exception)
     {
@@ -115,7 +119,7 @@ public class ImageDimensionsReader(
         }
         catch (Exception)
         {
-            // The cache did not answer: the failure below is the one worth a line, and it is logged without a mark.
+            // The cache threw: the failure below is the one worth a line, and it is logged without a mark.
         }
 
         logger.WarningReadImageSize(Convert.ToString(file.Id, CultureInfo.InvariantCulture), exception);

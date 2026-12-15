@@ -35,7 +35,7 @@ namespace ASC.Files.Core.Log;
 
 internal static partial class ImageDimensionsReaderLogger
 {
-    [LoggerMessage(LogLevel.Warning, "The cache did not answer for the size of the image {fileId}, the file is read")]
+    [LoggerMessage(LogLevel.Warning, "The cache failed for the size of the image {fileId}, the file is read")]
     public static partial void WarningGetImageSize(this ILogger logger, string fileId, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "The size of the image {fileId} was read but not kept in the cache")]

@@ -38,10 +38,11 @@ namespace ASC.Core.Common.Tests;
 /// the cache <c>AddHybridCache</c> registers without Redis, and what the load does on each answer.
 /// </summary>
 /// <remarks>
-/// The read is a <c>TryGetAsync</c> with the default entry options, next to entries the load writes with a duration
-/// and fail-safe on. The load is right to return what the read finds only while the read finds nothing past the
-/// entry's duration: the entry is then refreshed from the store by the <c>GetOrSetAsync</c> that follows. The
-/// same is shown for an entry another process wrote, read through a distributed level two caches share. The
+/// The read is a <c>TryGetAsync</c> with the options of the load (<c>SettingsManager.ReadMemoryLevelOnly</c>: the
+/// memory of the process alone), next to entries the load writes with a duration and fail-safe on. The load is
+/// right to return what the read finds only while the read finds nothing past the entry's duration: the entry is
+/// then refreshed from the store by the <c>GetOrSetAsync</c> that follows. An entry another process wrote is not
+/// found by that read; the <c>GetOrSetAsync</c> reads it from the distributed level two caches share. The
 /// database is a factory that throws, so a load that reaches the store is seen by the factory being asked.
 /// </remarks>
 [Trait("Category", "Caching")]
@@ -61,7 +62,7 @@ public class SettingsManagerCachedLoadTests
         await using var provider = CreateServices();
         var cache = provider.GetRequiredService<IFusionCache>();
 
-        (await cache.TryGetAsync<ProbeSettings>(Key, token: TestContext.Current.CancellationToken)).HasValue.Should().BeFalse();
+        (await cache.TryGetAsync<ProbeSettings>(Key, SettingsManager.ReadMemoryLevelOnly, TestContext.Current.CancellationToken)).HasValue.Should().BeFalse();
     }
 
     [Fact]
@@ -71,7 +72,7 @@ public class SettingsManagerCachedLoadTests
         var cache = provider.GetRequiredService<IFusionCache>();
         var kept = await FillAsync(cache, TimeSpan.FromMinutes(5));
 
-        var read = await cache.TryGetAsync<ProbeSettings>(Key, token: TestContext.Current.CancellationToken);
+        var read = await cache.TryGetAsync<ProbeSettings>(Key, SettingsManager.ReadMemoryLevelOnly, TestContext.Current.CancellationToken);
 
         read.HasValue.Should().BeTrue();
         read.Value.Should().BeSameAs(kept);
@@ -85,7 +86,7 @@ public class SettingsManagerCachedLoadTests
         var kept = await FillAsync(cache, _shortDuration);
 
         await Task.Delay(_pastShortDuration, TestContext.Current.CancellationToken);
-        var read = await cache.TryGetAsync<ProbeSettings>(Key, token: TestContext.Current.CancellationToken);
+        var read = await cache.TryGetAsync<ProbeSettings>(Key, SettingsManager.ReadMemoryLevelOnly, TestContext.Current.CancellationToken);
 
         read.HasValue.Should().BeFalse();
 
@@ -139,7 +140,7 @@ public class SettingsManagerCachedLoadTests
     }
 
     [Fact]
-    public async Task TryGetAsync_EntryAnotherProcessWrote_HasItsValueWithinTheDurationAndNoneAfter()
+    public async Task TryGetAsync_EntryAnotherProcessWrote_IsNotFoundInTheMemoryOfThisProcess()
     {
         var distributed = CreateDistributedLevel();
         await using var writer = CreateServices(distributed);
@@ -147,14 +148,13 @@ public class SettingsManagerCachedLoadTests
         var cache = reader.GetRequiredService<IFusionCache>();
         await FillAsync(writer.GetRequiredService<IFusionCache>(), _shortDuration);
 
-        // The reader has no memory copy yet: this read makes it, under the default entry options of the cache
-        var within = await cache.TryGetAsync<ProbeSettings>(Key, token: TestContext.Current.CancellationToken);
-        await Task.Delay(_pastShortDuration, TestContext.Current.CancellationToken);
-        var past = await cache.TryGetAsync<ProbeSettings>(Key, token: TestContext.Current.CancellationToken);
+        // The reader has no memory copy, and the read of the load does not ask the distributed level for one
+        var first = await cache.TryGetAsync<ProbeSettings>(Key, SettingsManager.ReadMemoryLevelOnly, TestContext.Current.CancellationToken);
+        var withTheDistributedLevel = await cache.TryGetAsync<ProbeSettings>(Key, token: TestContext.Current.CancellationToken);
 
-        within.HasValue.Should().BeTrue();
-        within.Value.Value.Should().Be("stored");
-        past.HasValue.Should().BeFalse();
+        first.HasValue.Should().BeFalse();
+        withTheDistributedLevel.HasValue.Should().BeTrue();
+        withTheDistributedLevel.Value.Value.Should().Be("stored");
     }
 
     [Fact]
@@ -190,7 +190,7 @@ public class SettingsManagerCachedLoadTests
         var store = reader.GetRequiredService<StoreThatIsDown>();
         var manager = CreateManager(reader);
 
-        // The first load makes the reader's memory copy through the read with the default entry options
+        // The first load makes the reader's memory copy through its GetOrSetAsync, which reads the distributed level
         var within = await manager.LoadAsync<ProbeSettings>(TenantId, _userId);
         var askedWithin = store.Asked;
         await Task.Delay(_pastShortDuration, TestContext.Current.CancellationToken);

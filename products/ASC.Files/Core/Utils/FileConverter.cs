@@ -97,7 +97,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
 
     private async Task DequeueAsync(FileConverterOperationResult val, string cacheKey)
     {
-        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey)))
+        await using (await TakeLockOrNoneAsync(cacheKey))
         {
             var tasks = await LoadForUpdateAsync(cacheKey);
 
@@ -153,19 +153,42 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
     {
         var cacheKey = GetCacheKey<T>();
 
-        IDistributedLockHandle handle = null;
+        await using (await TakeLockOrNoneAsync(cacheKey))
+        {
+            await SaveToCacheAsync(Merge(await LoadForUpdateAsync(cacheKey), loaded, kept), cacheKey);
+        }
+    }
+
+    // 1 from a lock that was not given until the next one that is; the queues of both id types share it
+    private int _lockRefused;
+
+    /// <summary>
+    /// The lock of the queue, or none when it is not given: the pass of the converter, the read of a finished
+    /// status and the removal of finished entries nobody read then write the queue without it rather than fail, as they
+    /// did before the queue had a lock. The refusal is logged as a warning when it starts and at debug level after
+    /// that, until a lock is given again: the converter passes once a second.
+    /// </summary>
+    private async Task<IDistributedLockHandle> TakeLockOrNoneAsync(string cacheKey)
+    {
         try
         {
-            handle = await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey));
+            var handle = await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey));
+            Volatile.Write(ref _lockRefused, 0);
+
+            return handle;
         }
         catch (DistributedLockException e)
         {
-            logger.WarningConverterQueueSavedWithoutLock(cacheKey, e);
-        }
+            if (Interlocked.Exchange(ref _lockRefused, 1) == 0)
+            {
+                logger.WarningConverterQueueSavedWithoutLock(cacheKey, e);
+            }
+            else
+            {
+                logger.DebugConverterQueueStillWithoutLock(cacheKey);
+            }
 
-        await using (handle)
-        {
-            await SaveToCacheAsync(Merge(await LoadForUpdateAsync(cacheKey), loaded, kept), cacheKey);
+            return null;
         }
     }
 
@@ -273,7 +296,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
             return queueTasks;
         }
 
-        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey)))
+        await using (await TakeLockOrNoneAsync(cacheKey))
         {
             var tasks = await LoadForUpdateAsync(cacheKey);
 

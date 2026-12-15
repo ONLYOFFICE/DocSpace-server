@@ -128,8 +128,9 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
 
     /// <summary>
     /// Whether a cancel leaves the record of an operation in this state for its worker to end. An operation that has
-    /// not ended keeps it: the worker writes the cancelled state over the record, and the read that hands that state
-    /// out removes it. An operation that has ended has nothing left to write, and its record is removed by the cancel.
+    /// not ended keeps it: the worker that runs it writes the cancelled state over the record, and the read that hands
+    /// that state out removes it. An operation no worker thread has taken yet does not hear the cancel and runs when
+    /// it gets a thread (the open defect F16 of the file-operations spec). An operation that has ended has nothing left to write, and its record is removed by the cancel.
     /// </summary>
     internal static bool KeepsRecordWhenCancelled(DistributedTaskStatus status)
     {
@@ -208,10 +209,24 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
             .Where(t => t.Owner == userId)
             .Where(t => t.FileOperationType == fileOperationType);
 
-        if (operations.Any(o => o.Status <= DistributedTaskStatus.Running))
+        foreach (var o in operations.Where(o => o.Status <= DistributedTaskStatus.Running))
         {
-            throw new InvalidOperationException(error);
+            if (CountsAsRunning(o.Status, await _tasks.IsCancelRequested(o.Id)))
+            {
+                throw new InvalidOperationException(error);
+            }
         }
+    }
+
+    /// <summary>
+    /// Whether an operation of the caller stands in the way of a new one of its type. One that has not ended does,
+    /// unless the caller cancelled it: a cancel leaves the record for the worker to end, the record says "running"
+    /// until then, and with a worker that is gone it says so until the cleaner removes it. Before the record was
+    /// left in place a cancel removed it, and the next start was let through.
+    /// </summary>
+    internal static bool CountsAsRunning(DistributedTaskStatus status, bool cancelRequested)
+    {
+        return status <= DistributedTaskStatus.Running && !cancelRequested;
     }
 
     public async Task<bool> IsTooBusy()

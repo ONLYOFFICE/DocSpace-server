@@ -39,7 +39,7 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public sealed class DistributedTaskQueueKeysTests : IDisposable
 {
-    private readonly FusionCache _cache = new(new FusionCacheOptions());
+    private readonly FusionCache _cache = ServiceHybridCache.Create();
 
     public void Dispose()
     {
@@ -73,6 +73,44 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
 
         (await queue.PeekTask(id)).Id.Should().Be(id, "the worker writes the final state over the record");
         told.Should().Equal([id]);
+    }
+
+    [Fact]
+    public async Task CancelTask_MarksTheTaskAsCancelled_AndNoOther()
+    {
+        var queue = CreateQueue();
+        var cancelled = await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+        var running = await queue.PublishTask(new ASC.Common.Threading.DistributedTask());
+
+        await queue.CancelTask(cancelled);
+
+        (await queue.IsCancelRequested(cancelled)).Should().BeTrue();
+        (await queue.IsCancelRequested(running)).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(0, 60)]
+    [InlineData(120, 180)]
+    [InlineData(660, 720)]
+    public void CancelRequestedDuration_IsAMinuteLongerThanTheCleanerKeepsARecord(int untilUnregister, int expectedSeconds)
+    {
+        var queue = CreateQueue();
+        queue.TimeUntilUnregisterInSeconds = untilUnregister;
+
+        queue.CancelRequestedDuration.Should().Be(TimeSpan.FromSeconds(expectedSeconds));
+    }
+
+    [Theory]
+    [InlineData(DistributedTaskStatus.Created, false, true)]
+    [InlineData(DistributedTaskStatus.Running, false, true)]
+    [InlineData(DistributedTaskStatus.Created, true, false)]
+    [InlineData(DistributedTaskStatus.Running, true, false)]
+    [InlineData(DistributedTaskStatus.Completed, false, false)]
+    [InlineData(DistributedTaskStatus.Canceled, false, false)]
+    [InlineData(DistributedTaskStatus.Failted, false, false)]
+    public void CountsAsRunning_AnOperationThatHasNotEnded_UnlessItsOwnerCancelledIt(DistributedTaskStatus status, bool cancelRequested, bool counted)
+    {
+        ASC.Web.Files.Services.WCFService.FileOperations.FileOperationsManagerHolder<ASC.Web.Files.Services.WCFService.FileOperations.FileDownloadOperation>.CountsAsRunning(status, cancelRequested).Should().Be(counted);
     }
 
     [Fact]
@@ -200,17 +238,7 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
 
     private static FusionCache CreateCacheOver(IDistributedCache distributed)
     {
-        var cache = new FusionCache(new FusionCacheOptions
-        {
-            DefaultEntryOptions = new FusionCacheEntryOptions
-            {
-                Duration = TimeSpan.FromMinutes(5),
-                AllowBackgroundDistributedCacheOperations = false
-            }
-        });
-        cache.SetupDistributedCache(distributed, new FusionCacheSystemTextJsonSerializer());
-
-        return cache;
+        return ServiceHybridCache.Create(distributed);
     }
 
     private ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTask> CreateQueue(InMemoryLockProvider? locks = null, FusionCache? cache = null, MemoryCacheNotify<DistributedTaskCancelation>? notify = null)

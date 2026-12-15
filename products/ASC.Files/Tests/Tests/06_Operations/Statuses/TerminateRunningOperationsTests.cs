@@ -156,9 +156,9 @@ public class TerminateRunningOperationsTests(
         // Act
         await Terminate(op.Id);
 
-        // Assert: a cancelled download is reported differently from a cancelled copy (its record may never turn
-        // finished), so only what must hold either way is asserted: no sample carries an archive address, and
-        // the record goes away
+        // Assert: a cancelled download is reported differently from a cancelled copy, so only what must hold either
+        // way is asserted: no sample carries an archive address, and the record ends finished or is gone. The
+        // terminate leaves the record for the worker to end, and the read that hands the final state out removes it
         var samples = new List<FileOperationDto>();
         var deadline = DateTime.UtcNow.AddSeconds(30);
         FileOperationDto? record;
@@ -181,7 +181,7 @@ public class TerminateRunningOperationsTests(
         }
 
         (record is null || record.Finished).Should().BeTrue();
-        // the cancel usually drops the record at once, leaving no sample at all, which is a pass
+        // a poll that finds no record at all (the final state was already handed out) is a pass
         samples.Should().NotContain(s => !string.IsNullOrEmpty(s.Url));
         await ExpectNothingRunning();
         (await GetStatusesByType(FileOperationType.Download)).Should().BeEmpty();

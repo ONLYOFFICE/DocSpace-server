@@ -66,6 +66,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public Task<int> CountChildFoldersAsync(int parentId)
+    {
+        return FolderQueries.CountChildFoldersAsync(this, parentId);
+    }
+
+    [PreCompileQuery]
     public Task<int> CountListedFoldersAsync(int tenantId, int parentId, Guid userId)
     {
         return FolderQueries.CountListedFoldersAsync(this, tenantId, parentId, userId);
@@ -930,6 +936,12 @@ static file class FolderQueries
                 ctx.Tree
                     .Join(ctx.Folders, tree => tree.FolderId, folder => folder.Id, (tree, folder) => tree)
                     .Count(r => r.ParentId == parentId && r.Level > 0));
+
+    // The direct children of a folder, whoever asks: what a quota counts.
+    public static readonly Func<FilesDbContext, int, Task<int>> CountChildFoldersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int parentId) =>
+                ctx.Tree.Count(r => r.ParentId == parentId && r.Level == 1));
 
     // The direct children of a folder that a listing without a filter shows the user: all of them except the ones
     // the user has a Restrict record on.

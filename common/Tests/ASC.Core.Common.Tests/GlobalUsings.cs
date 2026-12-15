@@ -196,6 +196,7 @@ global using EntryManager = ASC.Web.Files.Utils.EntryManager;
 global using ExampleTabs = ASC.Api.Documentation.ExampleTabs;
 global using FileConverterOperationResult = ASC.Web.Files.Utils.FileConverterOperationResult;
 global using FileConverterQueue = ASC.Web.Files.Utils.FileConverterQueue;
+global using FilesDbContext = ASC.Files.Core.EF.FilesDbContext;
 global using FileDao = ASC.Files.Core.Data.FileDao;
 global using FileIdAllocator = ASC.Files.Core.Data.FileIdAllocator;
 global using FileSecurity = ASC.Files.Core.Security.FileSecurity;

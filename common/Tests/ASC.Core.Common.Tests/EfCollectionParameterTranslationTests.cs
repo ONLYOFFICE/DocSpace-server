@@ -183,6 +183,25 @@ public class EfCollectionParameterTranslationTests
     }
 
     /// <summary>The MySQL options of <c>InstallerOptionsAction.OptionsAction</c>, plus the mode under test.</summary>
+    private static readonly int[] _fixedIds = [4, 8, 15];
+
+    [Fact]
+    public async Task MySql_AStaticArrayOfACompiledQuery_IsWrittenIntoTheStatement()
+    {
+        // what the suspicious-login reads rest on (LoginEventsQueries: the action lists are static fields)
+        var query = Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((ListContext context, int except) => context.Rows.Where(r => _fixedIds.Contains(r.Id) && r.Id != except));
+
+        var recorded = await RecordAsync(MySql(null), async context =>
+        {
+            await foreach (var _ in query(context, 8))
+            {
+            }
+        });
+
+        recorded.Sql.Should().Contain("IN (4, 8, 15)");
+        recorded.Parameters.Should().Be(1);
+    }
+
     private static DbContextOptionsBuilder<ListContext> MySql(ParameterTranslationMode? mode)
     {
         return new DbContextOptionsBuilder<ListContext>()

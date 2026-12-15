@@ -49,45 +49,63 @@ public class PaymentQuotaUsedCountsTests(
     {
         // Arrange
         var ct = TestContext.Current.CancellationToken;
-        (await GetUsedAsync()).Should().Be((1, 0), "a new portal has its owner only");
+        await ExpectUsedAsync(1, 0, "a new portal has its owner only");
 
         // Act, Assert: every type lands in its counter
         await InviteMember(EmployeeType.DocSpaceAdmin);
-        (await GetUsedAsync()).Should().Be((2, 0));
+        await ExpectUsedAsync(2, 0);
 
         await InviteMember(EmployeeType.RoomAdmin);
         var disabledRoomAdmin = await InviteMember(EmployeeType.RoomAdmin);
-        (await GetUsedAsync()).Should().Be((4, 0));
+        await ExpectUsedAsync(4, 0);
 
         var user = await InviteMember(EmployeeType.User);
         var disabledUser = await InviteMember(EmployeeType.User);
-        (await GetUsedAsync()).Should().Be((4, 0), "a user is neither a manager nor a guest");
+        await ExpectUsedAsync(4, 0, "a user is neither a manager nor a guest");
 
         await InviteMember(EmployeeType.Guest);
         var deletedGuest = await InviteMember(EmployeeType.Guest);
-        (await GetUsedAsync()).Should().Be((4, 2));
+        await ExpectUsedAsync(4, 2);
 
         // a disabled member leaves its counter
         await _peopleClient.Authenticate(Owner);
         await _userStatusApi.UpdateUserStatusAsync(
             EmployeeStatus.Terminated, new UpdateMembersRequestDto([disabledRoomAdmin.Id, disabledUser.Id, deletedGuest.Id], false), ct);
-        (await GetUsedAsync()).Should().Be((3, 1));
+        await ExpectUsedAsync(3, 1);
 
         // and a deleted one stays out
         await _peopleClient.Authenticate(Owner);
         await _profilesApi.DeleteMemberAsync(deletedGuest.Id.ToString(), ct);
-        (await GetUsedAsync()).Should().Be((3, 1));
+        await ExpectUsedAsync(3, 1);
 
         // an enabled member is counted again
         await _peopleClient.Authenticate(Owner);
         await _userStatusApi.UpdateUserStatusAsync(
             EmployeeStatus.Active, new UpdateMembersRequestDto([disabledRoomAdmin.Id, disabledUser.Id], false), ct);
-        (await GetUsedAsync()).Should().Be((4, 1));
+        await ExpectUsedAsync(4, 1);
 
         // a user made a room administrator moves into the managers
         await _peopleClient.Authenticate(Owner);
         await _userTypeApi.UpdateUserTypeAsync(EmployeeType.RoomAdmin, new UpdateMembersRequestDto([user.Id]), ct);
-        (await GetUsedAsync()).Should().Be((5, 1));
+        await ExpectUsedAsync(5, 1);
+    }
+
+    /// <summary>
+    /// The counters are written through the People service and read from Web.Api, whose kept counts are dropped by a
+    /// notification of the cache: the read is repeated until they show the write, for 30 seconds at most.
+    /// </summary>
+    private async Task ExpectUsedAsync(int managers, int guests, string because = "")
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var used = await GetUsedAsync();
+
+        while (used != (managers, guests) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+            used = await GetUsedAsync();
+        }
+
+        used.Should().Be((managers, guests), because);
     }
 
     private async Task<(int Managers, int Guests)> GetUsedAsync()

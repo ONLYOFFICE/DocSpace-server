@@ -294,4 +294,18 @@ public class FileIdAllocatorTests
         (await first).Should().Be(17);
         (await allocator.NextAsync()).Should().Be(18);
     }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData("00:02:00", 120)]
+    [InlineData("00:00:05", 30)]
+    [InlineData("02:00:00", 3600)]
+    public void ReadGateTimeout_IsTheConfiguredWaitForALock_From30SecondsToAnHour(string? configured, int expectedSeconds)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [FileIdAllocator.LockTimeoutKey] = configured })
+            .Build();
+
+        FileIdAllocator.ReadGateTimeout(configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).Should().Be(TimeSpan.FromSeconds(expectedSeconds));
+    }
 }

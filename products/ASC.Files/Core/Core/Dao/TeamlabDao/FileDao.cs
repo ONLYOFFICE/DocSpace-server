@@ -1457,8 +1457,16 @@ internal class FileDao(
         }
         catch
         {
-            // the caller never gets the lock, so it is released here
-            await titleLock.DisposeAsync();
+            // the caller never gets the lock, so it is released here; a release that fails must not replace the
+            // failure of the search, and the lock then ends by its own expiry
+            try
+            {
+                await titleLock.DisposeAsync();
+            }
+            catch (Exception e)
+            {
+                logger.ErrorWithException(e);
+            }
 
             throw;
         }

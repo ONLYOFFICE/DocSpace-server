@@ -776,6 +776,8 @@ public class FileEntryDtoHelper(
     /// <summary>Whether the scope serves a request: what the helpers keep between entries is kept only then.</summary>
     protected bool InRequest => _fileSecurity.InRequest;
 
+    protected bool RequestAborted => _fileSecurity.RequestAborted;
+
     // Whether the calling account has badges on: asked once for the account while a request is served, not for every
     // entry of a page.
     private readonly AccountMemo<bool> _badgesEnabled = new();

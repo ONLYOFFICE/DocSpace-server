@@ -166,18 +166,7 @@ public sealed class SettingsCacheReadTests : IDisposable
 
     private FusionCache CreateCache()
     {
-        var cache = new FusionCache(new FusionCacheOptions
-        {
-            DefaultEntryOptions = new FusionCacheEntryOptions
-            {
-                Duration = TimeSpan.FromMinutes(5),
-                AllowBackgroundDistributedCacheOperations = false
-            }
-        });
-
-        cache.SetupDistributedCache(_distributedCache, new FusionCacheSystemTextJsonSerializer());
-
-        return cache;
+        return ServiceHybridCache.Create(_distributedCache);
     }
 
     private sealed class CountingDistributedCache : IDistributedCache

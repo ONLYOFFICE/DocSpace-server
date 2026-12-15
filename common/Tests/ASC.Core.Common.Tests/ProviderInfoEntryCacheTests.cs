@@ -24,6 +24,12 @@
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
 //
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
@@ -112,6 +118,20 @@ public class ProviderInfoEntryCacheTests
     }
 
     [Fact]
+    public async Task GetFolderAsync_FolderOfAListingDuringWhichTheFolderWasReset_AsksTheStorage()
+    {
+        await using var services = CreateServices();
+        var storage = services.GetRequiredService<CountingStorage>();
+        var providerInfo = CreateWebDav(services);
+        storage.WhileListing = () => providerInfo.CacheResetAsync(FolderId, false);
+
+        await providerInfo.GetItemsAsync("/", GetId, IsFile);
+        await providerInfo.GetFolderAsync(FolderId);
+
+        storage.FolderReads.Should().Be(1, "the listed folder may be the one the reset was about");
+    }
+
+    [Fact]
     public async Task GetFileAsync_FileCachedAfterAWriteThenReset_AsksTheStorage()
     {
         await using var services = CreateServices();
@@ -152,6 +172,22 @@ public class ProviderInfoEntryCacheTests
 
         storage.FileReads.Should().Be(1);
         storage.FolderReads.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task MemoryCache_EntryOptionsOfAFill_SkipTheDistributedLevelAndTheBackplane()
+    {
+        // what "an entry kept here stays in this process" rests on: the options an entry of the "memory" cache gets
+        // when a duration or a setup action is given, as the fills of ProviderInfoHelper give them
+        await using var services = CreateServices();
+        var cache = services.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
+
+        foreach (var options in new[] { cache.CreateEntryOptions(duration: TimeSpan.FromMinutes(1)), cache.CreateEntryOptions(o => o.SetDuration(TimeSpan.FromMinutes(1)).SetFailSafe(true, TimeSpan.FromMinutes(5))) })
+        {
+            options.SkipDistributedCacheWrite.Should().BeTrue();
+            options.SkipDistributedCacheRead.Should().BeTrue();
+            options.SkipBackplaneNotifications.Should().BeTrue();
+        }
     }
 
     private static string GetId(WebDavEntry entry)
@@ -206,6 +242,7 @@ public class ProviderInfoEntryCacheTests
         public int FileReads { get; private set; }
         public int FolderReads { get; private set; }
         public int Listings { get; private set; }
+        public Func<Task>? WhileListing { get; set; }
 
         public bool IsOpened { get; private set; }
         public AuthScheme AuthScheme => AuthScheme.Basic;
@@ -234,15 +271,20 @@ public class ProviderInfoEntryCacheTests
             return Task.FromResult(new WebDavEntry { Id = folderId, IsCollection = true });
         }
 
-        public Task<List<WebDavEntry>> GetItemsAsync(string folderId)
+        public async Task<List<WebDavEntry>> GetItemsAsync(string folderId)
         {
             Listings++;
 
-            return Task.FromResult<List<WebDavEntry>>(
+            if (WhileListing != null)
+            {
+                await WhileListing();
+            }
+
+            return
             [
                 new WebDavEntry { Id = FolderId, DisplayName = "Reports", IsCollection = true },
                 new WebDavEntry { Id = FileId, DisplayName = "notes.txt", ContentLength = 12 }
-            ]);
+            ];
         }
 
         public IDataWriteOperator CreateDataWriteOperator(CommonChunkedUploadSession chunkedUploadSession, CommonChunkedUploadSessionHolder sessionHolder) => throw new NotSupportedException();

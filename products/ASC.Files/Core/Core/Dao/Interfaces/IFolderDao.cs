@@ -506,6 +506,15 @@ public interface IFolderDao<T>
     /// <returns></returns>
     Task<(T RoomId, string RoomTitle, FolderType)> GetParentRoomInfoFromFileEntryAsync(FileEntry<T> entry);
     Task<Folder<T>> GetFirstParentTypeFromFileEntryAsync(FileEntry<T> entry);
+
+    /// <summary>
+    /// The number of folders directly in <paramref name="parentId"/>, the same for every caller: the count a quota
+    /// is checked against. <see cref="GetFoldersCountAsync"/> is the total of a listing and leaves out the folders
+    /// the caller has a Restrict record on.
+    /// Only in TMFolderDao
+    /// </summary>
+    Task<int> GetChildFoldersCountAsync(T parentId);
+
     Task<int> GetFoldersCountAsync(T parentId, FilterType filterType, bool subjectGroup, Guid subjectId, string searchText, bool withSubfolders = false, bool excludeSubject = false,
         T roomId = default, FolderType parentType = FolderType.DEFAULT, AdditionalFilterOption additionalFilterOption = AdditionalFilterOption.All, List<FolderType> folderType = null,
         MetadataFilter metadataFilter = null);
