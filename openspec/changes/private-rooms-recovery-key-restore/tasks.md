@@ -73,7 +73,7 @@ not expose").
   `AdminOutsideTheRoom_Gets403_AndNoRoomIsNamed`, `AMemberOfTheRoom_Gets403`, `APortalWithoutAKey_Gets404`,
   `Anonymous_Gets401`); add `RecoveryKeyCoverageTests.cs::WithTheAppOff_Is404_AndWithItOnAgainTheSummaryIsBack` and
   rewrite the row. Verify: `IT RecoveryKeyCoverageTests`, proven red with the new test
-- [ ] 1.8 Add the tests stages 1 and 2 still lack, each to its existing class, changing no requirement:
+- [x] 1.8 Add the tests stages 1 and 2 still lack, each to its existing class, changing no requirement:
   `RecoveryKeyReplaceRaceTests.cs::AWrapBeingStored_WhenTheReplacementComes_Gives409` (the write first);
   `RecoveryKeyStoreReadTests.cs::ALinkIdEqualToTheKeysId_IsRefused_BeforeAnyWrapExists`;
   `RecoveryKeySaasTests.cs::ASingleFileWrite_WithAKeyRecordInTheSettings_HasNoRecoveryRecipient`;

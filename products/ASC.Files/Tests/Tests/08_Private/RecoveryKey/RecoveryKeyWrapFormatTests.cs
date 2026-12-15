@@ -75,6 +75,30 @@ public class RecoveryKeyWrapFormatTests(AspireAppFixture fixture) : RecoveryKeyT
         (await StoredKeys(scene.FileId, scene.KeyId)).Should().Equal(wrap);
     }
 
+    /// <summary>
+    /// A wrap made by <c>wrapDekForRecoveryKey</c> of the client library, as the client team posted it on 2026-12-15
+    /// (client test <c>packages/shared/services/encryption/__tests__/wire-format.test.ts</c>, "a fixed sample made by
+    /// wrapDekForRecoveryKey opens", client commit 7ad54a446a0). Its maker is the client's fixed user, so the test first
+    /// finds that user where the server reads the maker, then puts the caller there and stores the wrap.
+    /// </summary>
+    [Fact]
+    public async Task AWrapMadeByTheClientLibrary_IsStored()
+    {
+        const string clientWrap = "SFBLRQMBeLmQoT+1A2q3COhPoTycYFotsjeey+2tWYCtssODNisKGyw9Tl9AYYKTpLXG1+j54GOCNEgXE4U1S6ebreUPwbLlUQsUef68apRURusTjbAmUZZ2ow/clh47oqCxsqcT";
+        var clientMaker = Guid.Parse("0a1b2c3d-4e5f-4061-8293-a4b5c6d7e8f9");
+        var bytes = Convert.FromBase64String(clientWrap);
+        new Guid(bytes.AsSpan(38, 16), bigEndian: true).Should().Be(clientMaker);
+
+        var scene = await SceneWithRecoveryKey();
+        scene.Creator.Id.TryWriteBytes(bytes.AsSpan(38, 16), bigEndian: true, out _).Should().BeTrue();
+        var wrap = Convert.ToBase64String(bytes);
+
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, wrap))).Status.Should().Be(200);
+
+        (await StoredKeys(scene.FileId, scene.KeyId)).Should().Equal(wrap);
+    }
+
     [Theory]
     [InlineData(Shape.Version2)]
     [InlineData(Shape.Length101)]
