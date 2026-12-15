@@ -69,21 +69,32 @@ public abstract class OAuth2TestBase(
         ApplySignature(await GetSignatureAsync(user));
     }
 
-    /// <summary>Applies a raw signature value; pass null to strip the identity auth entirely.</summary>
-    protected void ApplySignature(string? signature)
+    /// <summary>
+    /// Applies a raw signature value, as the header, the cookie or both; pass null to strip the identity auth entirely.
+    /// </summary>
+    protected void ApplySignature(string? signature, bool inHeader = true, bool inCookie = true)
     {
-        SetSignature(_identityClient, signature);
-        SetSignature(FlowClient, signature);
+        SetSignature(_identityClient, signature, inHeader, inCookie);
+        SetSignature(FlowClient, signature, inHeader, inCookie);
     }
 
-    private static void SetSignature(HttpClient client, string? signature)
+    private static void SetSignature(HttpClient client, string? signature, bool inHeader, bool inCookie)
     {
         client.DefaultRequestHeaders.Remove("x-signature");
         client.DefaultRequestHeaders.Remove("Cookie");
 
-        if (signature is not null)
+        if (signature is null)
+        {
+            return;
+        }
+
+        if (inHeader)
         {
             client.DefaultRequestHeaders.TryAddWithoutValidation("x-signature", signature);
+        }
+
+        if (inCookie)
+        {
             client.DefaultRequestHeaders.TryAddWithoutValidation("Cookie", $"x-signature={signature}");
         }
     }

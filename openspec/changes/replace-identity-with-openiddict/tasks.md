@@ -131,12 +131,15 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       repeated. Not done: the same test in `08_OAuth2`, which needs a consent made through the flow (4.10).
       The consents the users of a portal gave clients of another portal are not deleted with the portal's
       clients, as Java's `onTenantRemoved` does; they go with the portal row (foreign key cascade).
-- [ ] 3.9 Port to `08_OAuth2` the scenarios of the Java `AbstractRegistrationServiceIT` that suite does
+- [x] 3.9 Port to `08_OAuth2` the scenarios of the Java `AbstractRegistrationServiceIT` that suite does
       not drive, so the baseline run of 3.7 compares them too: the signature in the header alone and in
       the cookie alone (the suite sends both), a signature that is not valid (403), a client id that is not
       a UUID (404), an empty redirect URI list (400). The new service has unit or HTTP tests for each of
       them (`SignatureAuthenticationTests`, `ClientAccessTests`, `ClientValidatorTests`); the Java service
       has no run of them through the router.
+      Passed 2026-12-15 on the `integration-test` stack (.NET service): `ScopeManagementTests.cs::GetScopes_SignatureInTheHeaderOrTheCookieAlone_ReturnsScopeCatalog`,
+      `GetScopes_SignatureNotValid_ThrowsForbidden`; `GetClientTests.cs::GetClient_ClientIdNotAUuid_ThrowsNotFound`;
+      `CreateClientTests.cs::CreateClient_EmptyRedirectUris_ThrowsBadRequest`
 
 ## 4. OAuth flow
 
@@ -188,6 +191,10 @@ are the comparison with the Java service through the router.
       "Invalid form answers 400" scenario is not tested: both services redirect (design.md decision 17)
 - [ ] 4.11 End-to-end test: a token from the flow calls the portal API with token validation switched on —
       accepted, limited by its scope, refused after revocation, CORS allows a registered origin
+      Blocked 2026-12-15: the AppHost stacks read `core:oidc:disableValidateToken: true` from buildtools, so
+      Web.Api checks no token there. Switching it on is not enough: the stacks set `core:oidc:authority` to the
+      router's `api/2.0/oauth2` for `IdentityClient`, and `JwtBearerAuthHandler` takes the same value as the issuer
+      and the discovery address, while a token's issuer is the portal's address
 
 ## 5. Regions
 

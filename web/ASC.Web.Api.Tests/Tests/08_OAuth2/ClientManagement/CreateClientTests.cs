@@ -97,4 +97,21 @@ public class CreateClientTests(
         client.CreatedOn.Should().NotBe(default);
         client.CreatedBy.Should().NotBeNullOrEmpty();
     }
+
+    // From the Java AbstractRegistrationServiceIT: a client needs at least one redirect URI.
+    [Fact]
+    public async Task CreateClient_EmptyRedirectUris_ThrowsBadRequest()
+    {
+        // Arrange
+        await ApplySignatureAsync(Owner);
+        var request = NewClientRequest();
+        request.RedirectUris = [];
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _clientManagementApi.CreateClientAsync(request, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+    }
 }

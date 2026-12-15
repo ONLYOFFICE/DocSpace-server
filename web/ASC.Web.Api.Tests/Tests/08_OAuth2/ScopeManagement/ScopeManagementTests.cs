@@ -35,7 +35,9 @@ namespace ASC.Web.Api.Tests.Tests._08_OAuth2.ScopeManagement;
 
 /// <summary>
 /// GET /api/2.0/scopes (identity service) — the OAuth2 scope catalog. Any member with an
-/// <c>x-signature</c> JWT sees it; a request without the signature is refused with 403.
+/// <c>x-signature</c> JWT sees it, sent as the header or as the cookie; a request without the signature, or
+/// with one that is not valid, is refused with 403. The signature cases come from the Java
+/// <c>AbstractRegistrationServiceIT</c>, which reads the catalog with each of them.
 /// </summary>
 [Trait("Category", "OAuth2")]
 public class ScopeManagementTests(
@@ -80,6 +82,40 @@ public class ScopeManagementTests(
     {
         // Arrange
         ApplySignature(null);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _scopeManagementApi.GetScopesAsync(TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(403);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task GetScopes_SignatureInTheHeaderOrTheCookieAlone_ReturnsScopeCatalog(bool inHeader, bool inCookie)
+    {
+        // Arrange
+        ApplySignature(await GetSignatureAsync(Owner), inHeader, inCookie);
+
+        // Act
+        var scopes = await _scopeManagementApi.GetScopesAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        scopes.Should().Contain(s => s.Name == "files:read");
+    }
+
+    [Fact]
+    public async Task GetScopes_SignatureNotValid_ThrowsForbidden()
+    {
+        // Arrange
+        // The JWT of a real signature with the first character of its signature part changed, as one signed with
+        // another secret; the last character would not do, its low bits are padding.
+        var signature = await GetSignatureAsync(Owner);
+        var start = signature.LastIndexOf('.') + 1;
+        var changed = signature[start] == 'A' ? 'B' : 'A';
+        ApplySignature(signature[..start] + changed + signature[(start + 1)..]);
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
