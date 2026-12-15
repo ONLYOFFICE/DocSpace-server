@@ -52,7 +52,7 @@ not expose").
   its user" (modified): `RecoveryKeyPinTests.cs::ADeletedUser_LeavesNoPinRecord` stays as it is; add
   `RecoveryKeySaasTests.cs::ADeletedUser_ReadsAndWritesNoPinRecord` and rewrite the row of `verification.md` to cite
   both. Verify: `IT RecoveryKeyPinTests`, `SAAS RecoveryKeySaasTests`
-- [ ] 1.5 Refuse with 400 a file key write that names a recipient twice, before anything is stored. Integration tests
+- [x] 1.5 Refuse with 400 a file key write that names a recipient twice, before anything is stored. Integration tests
   for "A recipient is named once in a file key write": `FileKeysRecipientOnceTests.cs` (a member twice, a link twice,
   the recovery key twice: 400 and nothing stored; in a batch the item alone). Verify: `IT FileKeysRecipientOnceTests`,
   proven red with `AMemberNamedTwice_Is400_AndNothingIsStored`

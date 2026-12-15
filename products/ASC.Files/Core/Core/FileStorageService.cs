@@ -5763,6 +5763,12 @@ public class FileStorageService //: IFileStorageService
 
         var entries = keys.ToList();
 
+        // A recipient is named once, the recovery key too: which of two values would count is not the server's to pick.
+        if (entries.DistinctBy(k => k.UserId).Count() != entries.Count)
+        {
+            throw new ArgumentException(null, nameof(keys));
+        }
+
         // The recovery key is decided before the read check: it is no member and no link. Its wrap has a fixed format,
         // checked before anything is stored, for the other recipients too.
         // Only a file of the portal's own storage holds file keys; for any other the id is an unknown recipient.
