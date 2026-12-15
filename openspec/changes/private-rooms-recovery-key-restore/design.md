@@ -313,6 +313,14 @@ How the modified requirements stay consistent for existing data:
   meets.
 - [First keys of a caller who is not a manager are written by an insert of their own] → one statement for the call;
   measured with the upload of task 1.10.
+
+  Measured on 2026-12-15 with `FileKeysReplaceRuleTests.cs::AnUploadForTenMembers_StoresEveryFirstKey` (the room's
+  owner writes the keys of ten members and their own), through the general query log of the test database, one run;
+  the measurement code was not committed. The write added one SELECT of the stored rows of the named recipients. The
+  ten first keys were written by one INSERT, and the test reads all ten back. The owner's own key went through the
+  existing replacement: a transaction with one DELETE and one INSERT. No key set and no manager check were read,
+  since no other recipient's row was stored. The reads of the recipients' accounts and rights before the write are
+  as before and were not counted.
 - [`publicKeyId` of rows written by old clients may be any value] → such a row reads as not current: any caller who
   may add content replaces it, and recovery issues the file again.
 - [A recovery administrator learns titles of rooms they are not a member of] → decided by the plan owner; only for

@@ -84,7 +84,7 @@ not expose").
   key of another recipient": `FileKeyReplaceRuleTests.cs` (own key; a manager; a stored id outside the current set; a
   stored id inside it; an empty set; the all-zero id of a pair in the old format; a link and its own id). Verify:
   `UT FileKeyReplaceRuleTests`, proven red with `AStoredIdOfTheCurrentSet_IsNotReplacedByAnotherMember`
-- [ ] 1.10 Apply the rule in the file key write (decision 8): the stored rows of the named recipients in one
+- [x] 1.10 Apply the rule in the file key write (decision 8): the stored rows of the named recipients in one
   precompiled query (`.claude/rules/ef-compiled-queries.md`), first keys by an insert that keeps a stored row, the
   manager check and the key sets only when another recipient's row exists, `refusedUserIds` in both answers
   (decision 9). Integration tests for "Replacing the stored file key of another recipient" and "The first file key of

@@ -70,7 +70,7 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
     protected const int RecoveryKeyReplacedAction = 5177;
 
     /// <summary>What <c>setEncryptionInfo</c> answered: the status and both lists, empty when it refused.</summary>
-    protected sealed record Written(int Status, List<Guid> Skipped, List<Guid> AlreadyWritten);
+    protected sealed record Written(int Status, List<Guid> Skipped, List<Guid> AlreadyWritten, List<Guid> Refused);
 
     protected static string NewPublicKey(int bytes = 32) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes));
 
@@ -128,20 +128,24 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
     /// <c>setEncryptionInfo</c> as the current caller, over raw HTTP: the SDK's answer model has no
     /// <c>alreadyWrittenUserIds</c> yet.
     /// </summary>
-    protected async Task<Written> WriteFileKeys(int fileId, params (Guid UserId, string Wrap)[] entries)
+    protected Task<Written> WriteFileKeys(int fileId, params (Guid UserId, string Wrap)[] entries) =>
+        WriteFileKeys(fileId, [.. entries.Select(e => (e.UserId, e.UserId, e.Wrap))]);
+
+    /// <summary>The same with the <c>publicKeyId</c> of each entry named.</summary>
+    protected async Task<Written> WriteFileKeys(int fileId, params (Guid UserId, Guid KeyId, string Wrap)[] entries)
     {
         var raw = new RawApiClient(_filesClient);
-        var body = entries.Select(e => new { userId = e.UserId, publicKeyId = e.UserId, privateKeyEnc = e.Wrap }).ToList();
+        var body = entries.Select(e => new { userId = e.UserId, publicKeyId = e.KeyId, privateKeyEnc = e.Wrap }).ToList();
         using var response = await raw.PutAsync($"api/2.0/files/{fileId}/access", body, TestContext.Current.CancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
-            return new Written((int)response.StatusCode, [], []);
+            return new Written((int)response.StatusCode, [], [], []);
         }
 
         var answer = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
 
-        return new Written((int)response.StatusCode, IdsOf(answer, "skippedUserIds"), IdsOf(answer, "alreadyWrittenUserIds"));
+        return new Written((int)response.StatusCode, IdsOf(answer, "skippedUserIds"), IdsOf(answer, "alreadyWrittenUserIds"), IdsOf(answer, "refusedUserIds"));
     }
 
     private static List<Guid> IdsOf(JsonElement answer, string name) =>

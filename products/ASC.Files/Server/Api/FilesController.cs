@@ -1338,8 +1338,12 @@ public abstract class FilesController<T>(
     /// Stores the file keys that let the named users open a file of an end-to-end encrypted private room. Each entry
     /// names the account, the public key, and the key encrypted with it. So the portal never gets the plain key. Before
     /// the call, encrypt the key for each recipient with the public key from `GET
-    /// api/2.0/files/file/{fileId}/publickeys`. The call replaces the keys of the named accounts and keeps all other
-    /// keys. Requires read access to the file and the right to create content in the room. Other callers get 403. The
+    /// api/2.0/files/file/{fileId}/publickeys`. The call stores the keys of the named accounts and keeps all other
+    /// keys. Your own stored key is always replaced. A caller who may change the room's access replaces any stored key.
+    /// The room owner and room managers have this right. Anyone else replaces it
+    /// only when it was made for a key pair the recipient no longer holds. Otherwise the call keeps the stored key. It
+    /// returns the recipient in `refusedUserIds`. For a link, the current key is the one made for the link's own `id`.
+    /// Requires read access to the file and the right to create content in the room. Other callers get 403. The
     /// call changes data. You can repeat it with the same body. A missing file or one outside a private room also
     /// returns 403. If `fileId` is neither a number nor the id of a third-party file, the call returns 404. A recipient
     /// may also be a working external link that covers the file. Take its id and public key from the `isLink` entries
@@ -1358,7 +1362,7 @@ public abstract class FilesController<T>(
     /// </summary>
     /// <path>api/2.0/files/{fileId}/access</path>
     [Tags("Files / Files")]
-    [SwaggerResponse(200, "The file keys of the recipients who can read the file were stored; the others are listed in `skippedUserIds`, and a recovery key whose key the file already holds in `alreadyWrittenUserIds`", typeof(FileKeysWrittenDto))]
+    [SwaggerResponse(200, "The file keys of the recipients who can read the file were stored; the others are listed in `skippedUserIds`, a recovery key whose key the file already holds in `alreadyWrittenUserIds`, and a recipient whose stored key the caller may not replace in `refusedUserIds`", typeof(FileKeysWrittenDto))]
     [SwaggerResponse(400, "The body names a recipient twice, or the key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller, or its `publicKeyId` is not the id of the recovery key")]
     [SwaggerResponse(403, "The file does not exist, the caller may not issue keys for it, or the file is not in a private room")]
     [SwaggerResponse(404, "The file id is neither a number nor the id of a file in a known third-party storage")]
@@ -1395,17 +1399,18 @@ public class FilesControllerCommon(
     public const int BatchItemKeysLimit = 500;
 
     /// <remarks>
-    /// Stores the file keys of several files of private rooms in one call. Each item handles one file as
-    /// `PUT api/2.0/files/{fileId}/access` does, with the same checks and rules. The answer has one item per file, in
-    /// the order sent. A refused file gets `error` with the status code and message of that refusal. Nothing is stored
-    /// for that file, and the other files are not affected. Unlike the single call, an item with more than 500 keys
-    /// gets `error` with 400. If the data store fails for a file, its item gets `error` with 500. The other files go
-    /// on. Some keys of that file may be stored, so repeat the item. Any signed-in user can call it. Each file requires read
-    /// access and the right to create content in its room. The call exists on a self-hosted installation only. On
-    /// other installations, every caller gets 403. The call changes data, and you can repeat it with the same body.
-    /// The call returns 400 if the list has more than 200 items or names a file twice. A file id that is not a number
-    /// also returns 400. An empty list returns an empty list. To read your own keys of several files, use
-    /// `POST api/2.0/files/access/own`.
+    /// Stores the file keys of several files of private rooms in one call. Each item handles one file as `PUT
+    /// api/2.0/files/{fileId}/access` does, with the same checks and rules. The answer has one item per file, in the
+    /// order sent. A refused file gets `error` with the status code and message of that refusal. Nothing is stored for
+    /// that file, and the other files are not affected. A stored key the caller may not replace is no refusal. Its
+    /// recipient is in the item's `refusedUserIds`, and the item has no `error`. Unlike the single call, an item with
+    /// more than 500 keys gets `error` with 400. If the data store fails for a file, its item gets `error` with 500.
+    /// The other files go on. Some keys of that file may be stored, so repeat the item. Any signed-in user can call it.
+    /// Each file requires read access and the right to create content in its room. The call exists on a self-hosted
+    /// installation only. On other installations, every caller gets 403. The call changes data, and you can repeat it
+    /// with the same body. The call returns 400 if the list has more than 200 items or names a file twice. A file id
+    /// that is not a number also returns 400. An empty list returns an empty list. To read your own keys of several
+    /// files, use `POST api/2.0/files/access/own`.
     /// </remarks>
     /// <summary>
     /// Set encryption information of several files
@@ -1413,7 +1418,7 @@ public class FilesControllerCommon(
     /// <path>api/2.0/files/access</path>
     /// <collection>list</collection>
     [Tags("Files / Files")]
-    [SwaggerResponse(200, "One item per file in the order sent: the recipients skipped or already written, or the refusal or failure of that file in `error`", typeof(IEnumerable<FileKeysBatchWrittenDto>))]
+    [SwaggerResponse(200, "One item per file in the order sent: the recipients skipped, already written or refused, or the refusal or failure of that file in `error`", typeof(IEnumerable<FileKeysBatchWrittenDto>))]
     [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice, or has a file id that is not a number")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
     [SwaggerResponse(500, "The recovery key of the portal could not be read before the first file; a failure while a file is stored is its item's `error`")]
@@ -1459,13 +1464,13 @@ public class FilesControllerCommon(
                 }
                 catch (Exception e) when (ApiRefusal.Of(e) is { } refusal)
                 {
-                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], Error = Error(refusal) });
+                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], RefusedUserIds = [], Error = Error(refusal) });
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     // A failure of the store is no refusal: the item says so without detail, and the other files go on.
                     logger.ErrorFileKeysBatchItem(item.FileId, e);
-                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], Error = Error(((int)HttpStatusCode.InternalServerError, ItemFailedMessage)) });
+                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], RefusedUserIds = [], Error = Error(((int)HttpStatusCode.InternalServerError, ItemFailedMessage)) });
                 }
             }
         }

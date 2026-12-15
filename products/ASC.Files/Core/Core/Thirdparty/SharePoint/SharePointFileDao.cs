@@ -600,6 +600,16 @@ internal class SharePointFileDao(
         return Task.FromResult(false);
     }
 
+    public Task<List<FileKeys>> GetFileKeysOfRecipientsAsync(string fileId, IEnumerable<Guid> userIds)
+    {
+        return Task.FromResult<List<FileKeys>>([]);
+    }
+
+    public Task<List<Guid>> AddFileKeysIfAbsentAsync(string fileId, IReadOnlyCollection<FileKeyData> keys)
+    {
+        return Task.FromResult(new List<Guid>());
+    }
+
     public Task<List<int>> GetFilesWithoutKeyOfAsync(int roomId, Guid holderId, Guid recipientId, int afterFileId, int count)
     {
         return Task.FromResult(new List<int>());

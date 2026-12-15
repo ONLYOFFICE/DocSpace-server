@@ -116,6 +116,52 @@ public class PrivateLinkFileKeysTests(AspireAppFixture fixture) : PrivateLinkTes
         (await RoomKeysJson(room.Id)).EnumerateArray().Count(e => e.GetProperty("userId").GetGuid() == linkId).Should().Be(1);
     }
 
+    /// <summary>
+    /// The wrap a link holds is current while the link works: a content creator does not replace it, and the room's
+    /// owner does.
+    /// </summary>
+    [Fact]
+    public async Task SetEncryptionInfo_AWrapOfALink_IsReplacedByTheRoomsOwner_NotByAContentCreator()
+    {
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "linked.docx");
+        var linkId = await StoreFileLink(fileId);
+        var creator = await InviteWithKeys(EmployeeType.User);
+        await _filesClient.Authenticate(Owner);
+        await InviteToRoom(room.Id, creator, FileShare.ContentCreator);
+
+        await _filesClient.Authenticate(creator);
+        var first = await WriteFileKeys(fileId, (linkId, linkId, "first"));
+        var second = await WriteFileKeys(fileId, (linkId, linkId, "second"));
+        await _filesClient.Authenticate(Owner);
+        var third = await WriteFileKeys(fileId, (linkId, linkId, "third"));
+
+        first.Refused.Should().BeEmpty();
+        second.Status.Should().Be(200);
+        second.Refused.Should().Equal(linkId);
+        third.Refused.Should().BeEmpty();
+        (await WrapsOf(fileId, linkId)).Should().Equal("third");
+    }
+
+    private async Task<List<string>> WrapsOf(int fileId, Guid linkId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT private_key_enc FROM files_file_keys WHERE tenant_id = @tenant AND file_id = @file AND user_id = @link;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@file", fileId);
+        command.Parameters.AddWithValue("@link", linkId.ToString());
+
+        var values = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            values.Add(reader.GetString(0));
+        }
+
+        return values;
+    }
+
     [Fact]
     public async Task RoomKeys_LeaveOutAnExpiredLink()
     {

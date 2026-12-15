@@ -51,6 +51,14 @@ public class FileKeysWrittenDto
     /// </summary>
     /// <example>["3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b"]</example>
     public required List<Guid> AlreadyWrittenUserIds { get; set; }
+
+    /// <summary>
+    /// The recipients whose stored key was kept because the caller may not replace it: it was made for a key pair the
+    /// recipient still holds, and the caller is neither that recipient nor a manager of the room. Empty when nothing was
+    /// refused.
+    /// </summary>
+    /// <example>["5b8e1f2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b"]</example>
+    public required List<Guid> RefusedUserIds { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]

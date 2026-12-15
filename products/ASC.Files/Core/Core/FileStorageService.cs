@@ -5817,25 +5817,31 @@ public class FileStorageService //: IFileStorageService
             }
         }
 
+        var refused = new List<Guid>();
+
         if (accepted.Count != 0)
         {
-            await StoreFileKeysAsync(() => fileDao.SetFileKey(fileId, accepted));
+            var stored = await StoreAcceptedFileKeysAsync(fileDao, file, parentRoom, accepted, refused, async () =>
+                coveringLinks ??= await FileKeysStoreException.RunAsync(() => GetCoveringLinksAsync(file, parentRoom)));
 
-            await filesMessageService.SendAsync(MessageAction.FileKeysSet, file, file.Title, string.Join(", ", accepted.Select(k => k.UserId).Distinct()));
+            if (stored.Count != 0)
+            {
+                await filesMessageService.SendAsync(MessageAction.FileKeysSet, file, file.Title, string.Join(", ", stored));
+            }
         }
 
         if (recoveryEntry == null)
         {
-            return new FileKeysWriteResult(skipped, [], null);
+            return new FileKeysWriteResult(skipped, [], refused, null);
         }
 
         // Written once: a stored wrap stays as it is, and the other recipients keep what was stored for them. Under the
         // lock of the replacement: a key replaced since the read gets no wrap, and its id is skipped.
         return await FileKeysStoreException.RunAsync(() => recoveryKeyManager.StoreWrapIfCurrentAsync(recoveryKey.Id, () => fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry))) switch
         {
-            true => new FileKeysWriteResult(skipped, [], recoveryKey.Id),
-            false => new FileKeysWriteResult(skipped, [recoveryKey.Id], null),
-            null => new FileKeysWriteResult([.. skipped, recoveryKey.Id], [], null)
+            true => new FileKeysWriteResult(skipped, [], refused, recoveryKey.Id),
+            false => new FileKeysWriteResult(skipped, [recoveryKey.Id], refused, null),
+            null => new FileKeysWriteResult([.. skipped, recoveryKey.Id], [], refused, null)
         };
     }
 
@@ -5853,10 +5859,76 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
-    /// The outcome of issuing the keys of one file: who was skipped, whose key was kept because it is written once, and
-    /// the id of the recovery key when a wrap for it was stored.
+    /// Stores the accepted entries of a write and returns the recipients whose key was stored. An entry for a recipient
+    /// the file holds no key for is a first key, kept out when a key appeared meanwhile; an entry over a stored key
+    /// replaces it as <see cref="FileKeyReplaceRule"/> allows. Each entry not stored goes to <paramref name="refused"/>.
     /// </summary>
-    public record FileKeysWriteResult(List<Guid> SkippedUserIds, List<Guid> AlreadyWrittenUserIds, Guid? StoredRecoveryKeyId);
+    private async Task<List<Guid>> StoreAcceptedFileKeysAsync<T>(IFileDao<T> fileDao, File<T> file, Folder<T> room, List<FileKeyData> accepted,
+        List<Guid> refused, Func<Task<HashSet<Guid>>> coveringLinks)
+    {
+        var callerId = authContext.CurrentAccount.ID;
+        var storedKeyIds = (await FileKeysStoreException.RunAsync(() => fileDao.GetFileKeysOfRecipientsAsync(file.Id, accepted.Select(k => k.UserId))))
+            .ToDictionary(k => k.UserId, k => k.PublicKeyId);
+
+        // Read only when another recipient's key is stored: a write of first keys, an upload, does without it.
+        var managesRoom = room != null && storedKeyIds.Keys.Any(id => id != callerId) &&
+                          await FileKeysStoreException.RunAsync(() => fileSharing.CanSetAccessAsync(room));
+
+        var replacing = new List<FileKeyData>();
+        var firstKeys = new List<FileKeyData>();
+
+        foreach (var entry in accepted)
+        {
+            var replacesAnyway = entry.UserId == callerId || managesRoom;
+            if (!storedKeyIds.TryGetValue(entry.UserId, out var storedKeyId))
+            {
+                (replacesAnyway ? replacing : firstKeys).Add(entry);
+                continue;
+            }
+
+            IReadOnlyCollection<Guid> currentKeyIds = replacesAnyway ? [] : await CurrentKeyIdsAsync(entry.UserId, coveringLinks);
+            if (FileKeyReplaceRule.MayReplace(callerId, entry.UserId, storedKeyId, currentKeyIds, managesRoom))
+            {
+                replacing.Add(entry);
+            }
+            else
+            {
+                refused.Add(entry.UserId);
+            }
+        }
+
+        if (replacing.Count != 0)
+        {
+            await StoreFileKeysAsync(() => fileDao.SetFileKey(file.Id, replacing));
+        }
+
+        var kept = await FileKeysStoreException.RunAsync(() => fileDao.AddFileKeysIfAbsentAsync(file.Id, firstKeys));
+        refused.AddRange(kept);
+
+        return [.. replacing.Concat(firstKeys).Select(k => k.UserId).Except(kept)];
+    }
+
+    /// <summary>
+    /// The ids of the key pairs a recipient holds now: for a link that covers the file its own id, for a user the ids of
+    /// the user's key set.
+    /// </summary>
+    private async Task<List<Guid>> CurrentKeyIdsAsync(Guid recipientId, Func<Task<HashSet<Guid>>> coveringLinks)
+    {
+        if ((await coveringLinks()).Contains(recipientId))
+        {
+            return [recipientId];
+        }
+
+        var keys = await FileKeysStoreException.RunAsync(() => encryptionLoginProvider.GetKeysAsync(recipientId));
+
+        return string.IsNullOrEmpty(keys) ? [] : EncryptionKeyPairDtoHelper.ParseKeyIds(keys, recipientId);
+    }
+
+    /// <summary>
+    /// The outcome of issuing the keys of one file: who was skipped, whose key was kept because it is written once, whose
+    /// stored key the caller may not replace, and the id of the recovery key when a wrap for it was stored.
+    /// </summary>
+    public record FileKeysWriteResult(List<Guid> SkippedUserIds, List<Guid> AlreadyWrittenUserIds, List<Guid> RefusedUserIds, Guid? StoredRecoveryKeyId);
 
     /// <summary>
     /// The working links of a private room that cover the file: set on the file, on a folder above it or on the room.

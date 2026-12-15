@@ -554,6 +554,15 @@ public interface IFileDao<T>
     /// <summary>Stores <paramref name="key"/> unless the file already holds a key for its recipient; false when it does.</summary>
     Task<bool> AddFileKeyIfAbsentAsync(T fileId, FileKeyData key);
 
+    /// <summary>The keys the file holds for any of <paramref name="userIds"/>, in one query.</summary>
+    Task<List<FileKeys>> GetFileKeysOfRecipientsAsync(T fileId, IEnumerable<Guid> userIds);
+
+    /// <summary>
+    /// Stores each of <paramref name="keys"/> unless the file already holds a key for its recipient, and returns the
+    /// recipients whose key was there: that key is kept.
+    /// </summary>
+    Task<List<Guid>> AddFileKeysIfAbsentAsync(T fileId, IReadOnlyCollection<FileKeyData> keys);
+
     /// <summary>
     /// The encrypted current files of the room, at any depth, that hold a key for <paramref name="holderId"/> and none
     /// for <paramref name="recipientId"/>, with an id greater than <paramref name="afterFileId"/>, ascending, at most

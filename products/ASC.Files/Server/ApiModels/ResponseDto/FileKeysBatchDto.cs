@@ -79,6 +79,14 @@ public class FileKeysBatchWrittenDto
     public required List<Guid> AlreadyWrittenUserIds { get; set; }
 
     /// <summary>
+    /// The recipients whose stored key was kept because the caller may not replace it: it was made for a key pair the
+    /// recipient still holds, and the caller is neither that recipient nor a manager of the room. Empty when nothing was
+    /// refused or the file was refused.
+    /// </summary>
+    /// <example>["5b8e1f2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b"]</example>
+    public required List<Guid> RefusedUserIds { get; set; }
+
+    /// <summary>
     /// Set only when the file was refused or storing its keys failed. A refusal comes before anything is stored for the
     /// file; after a failure, some of its keys may be stored.
     /// </summary>

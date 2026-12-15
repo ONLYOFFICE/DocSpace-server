@@ -2812,6 +2812,59 @@ internal class FileDao(
         }
     }
 
+    public async Task<List<FileKeys>> GetFileKeysOfRecipientsAsync(int fileId, IEnumerable<Guid> userIds)
+    {
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.FileKeysOfRecipientsAsync(_tenantManager.GetCurrentTenantId(), fileId, userIds).Select(r => r.Map()).ToListAsync();
+    }
+
+    public async Task<List<Guid>> AddFileKeysIfAbsentAsync(int fileId, IReadOnlyCollection<FileKeyData> keys)
+    {
+        if (keys.Count == 0)
+        {
+            return [];
+        }
+
+        await using (var filesDbContext = await _dbContextFactory.CreateDbContextAsync())
+        {
+            var tenantId = _tenantManager.GetCurrentTenantId();
+            var createOn = _tenantUtil.DateTimeNow();
+
+            filesDbContext.DbFileKeys.AddRange(keys.Select(key => new DbFileKeys
+            {
+                TenantId = tenantId,
+                FileId = fileId,
+                UserId = key.UserId,
+                CreateOn = createOn,
+                PublicKeyId = key.PublicKeyId,
+                PrivateKeyEnc = key.PrivateKeyEnc
+            }));
+
+            try
+            {
+                await filesDbContext.SaveChangesAsync();
+
+                return [];
+            }
+            catch (DbUpdateException e) when (MetadataDao.IsDuplicateKey(e))
+            {
+                // A row appeared since the caller looked; the batch was rolled back, so each key is tried on its own.
+            }
+        }
+
+        var kept = new List<Guid>();
+        foreach (var key in keys)
+        {
+            if (!await AddFileKeyIfAbsentAsync(fileId, key))
+            {
+                kept.Add(key.UserId);
+            }
+        }
+
+        return kept;
+    }
+
     public async Task<List<int>> GetFilesWithoutKeyOfAsync(int roomId, Guid holderId, Guid recipientId, int afterFileId, int count)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
