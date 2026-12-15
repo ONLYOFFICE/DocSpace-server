@@ -39,7 +39,7 @@ not expose").
   `codegraph sync`, check every statement of "Found with CodeGraph" of design.md against the merged code and write the
   date there. Record in design.md the tests of `08_Private` and `07_Settings` that fail on the merged base. Verify:
   the build of `ASC.Files` passes; `VALIDATE`
-- [ ] 1.2 Agree the open questions of design.md with the client team on the contract page (names, the limit of
+- [x] 1.2 Agree the open questions of design.md with the client team on the contract page (names, the limit of
   `privateKeyEnc` from the longest value a released client writes, one call per room for the wraps, `refusedUserIds`)
   and write the answers into design.md and the delta before task 2.1. Verify: `VALIDATE`
 - [x] 1.3 Keep the record and the event of a stored creation, replacement and wrap when the lock cannot be released

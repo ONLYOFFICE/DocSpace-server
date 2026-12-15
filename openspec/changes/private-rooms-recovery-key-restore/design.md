@@ -162,9 +162,9 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
    `FileKeysSet` names the recipients that were stored, as before.
 10. **Limits of the write.** `setEncryptionInfo` takes at most 500 entries
     (`FilesControllerCommon.BatchItemKeysLimit`, now shared), and `privateKeyEnc` of an entry for a user or a link
-    holds at most 4096 characters on both routes. More answers 400 for the call, `error` 400 for an item. 4096 is
-    provisional: task 1.2 asks the client team for the longest value a released client writes and the limit is at
-    least four times that. Nothing else of a member's value is checked.
+    holds at most 4096 characters on both routes. More answers 400 for the call, `error` 400 for an item. Agreed
+    with the client team on 2026-12-15 (task 1.2): a released client writes every wrap at 102 bytes, 136 characters
+    of base64, so 4096 holds more than four times the longest value. Nothing else of a member's value is checked.
 
 #### Flows that write a key for somebody else
 
@@ -370,7 +370,10 @@ stage page gets one line that points here.
 
 ## Open Questions
 
-Proposed answers of the server team; task 1.2 agrees them with the client team on the contract page.
+Proposed answers of the server team, agreed with the client team in the journal of the contract page on 2026-12-15
+(task 1.2): no objection to the names of 1, the limit of 4 holds (a released client writes `privateKeyEnc` of 136
+characters, decision 10), and 7 is accepted, the client learns of restored access when it opens the file. The shapes
+are the code of bc77e10062.
 
 1. Names: the routes and operationIds of decision 21; fields `userIds` and `ownerId` (list), `rooms`, `roomId`,
    `title`, `filesToRecover`, `recoverableFiles`, `fileIds`, `hasMore`, `privateKeyEnc`, `publicKeyId`,
@@ -383,7 +386,7 @@ Proposed answers of the server team; task 1.2 agrees them with the client team o
 5. The pin record format: the client team's.
 6. Handing wraps out: one call per room, up to 200 files (decision 17).
 7. No socket event tells the user that their keys were written: the client learns it on its next read of the file's
-   keys. To confirm with the client team.
+   keys. Agreed with the client team on 2026-12-15.
 8. A recovery administrator who stops being a DocSpace admin loses the routes at once and leaves the stored list no
    later than its next read or save; a later promotion does not bring them back (decision 12). Decided by the plan
    owner on 2026-12-14.
