@@ -21,10 +21,9 @@ Knowledge room, a public website, listed above the files and opened by the model
   address. No other folder, room or section changes.
 - A new socket event tells the readers of the room that a website was added or deleted.
 - AI chat: a round that searches Knowledge rooms also gets their websites, when the round can open web pages
-  (its tool set has the web crawling tool). Up to a fixed number of websites across the connected rooms are
-  put into the prompt; above it the prompt names the counts and the model gets a tool that lists the websites
-  of a room page by page. The AI chat service tells the server whether the round
-  has the crawling tool.
+  (its tool set has the web crawling tool). The prompt names each connected room that holds websites with its
+  id and number of websites, and the model gets a tool that lists the addresses of a room page by page. The
+  AI chat service tells the server whether the round has the crawling tool.
 - Adding and deleting a website are recorded in the audit trail; the table is part of the portal backup.
 
 ## Capabilities

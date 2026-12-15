@@ -286,19 +286,20 @@ after the change is stored. A refused call SHALL record nothing.
 ### Requirement: Websites of the Knowledge rooms in a chat
 
 A round with Knowledge rooms (the connected ones or those linked to its project, limited to the rooms the
-caller can read) and with the web crawling tool in its tool set SHALL get their websites. With 30 or fewer
-across those rooms the prompt SHALL list every address by room; with more it SHALL name each room with its
-number of websites and the round SHALL get the websites tool. This SHALL NOT depend on vectorization.
+caller can read) and with the web crawling tool in its tool set SHALL get their websites through the websites
+tool: when those rooms hold at least one website, the prompt SHALL name each room that holds websites with its
+id and number of websites and list no address, and the round SHALL get the websites tool. This SHALL NOT
+depend on vectorization.
 
-#### Scenario: Few websites
+#### Scenario: Rooms with websites
 
-- **WHEN** a chat round with two connected Knowledge rooms holding 30 websites together runs with the crawling tool
-- **THEN** the prompt lists the 30 addresses and the websites tool is not offered
+- **WHEN** a chat round with two connected Knowledge rooms holding 16 and 15 websites runs with the crawling tool
+- **THEN** the prompt names each room with its id and number of websites, lists no address, and the websites tool is offered
 
-#### Scenario: More than the budget
+#### Scenario: One website
 
-- **WHEN** the same rooms hold 31 websites together
-- **THEN** the prompt names each room with its number of websites, lists no address, and the websites tool is offered
+- **WHEN** a chat round with a connected Knowledge room holding one website runs with the crawling tool
+- **THEN** the prompt names the room with 1 website and the websites tool is offered
 
 #### Scenario: Rooms without websites
 
@@ -308,16 +309,16 @@ number of websites and the round SHALL get the websites tool. This SHALL NOT dep
 #### Scenario: Room the caller cannot read
 
 - **WHEN** a user chats with a connected Knowledge room they may not read
-- **THEN** none of its addresses reaches the prompt or the websites tool
+- **THEN** the prompt does not name the room and the websites tool refuses its id
 
 #### Scenario: Vectorization off
 
 - **WHEN** vectorization is switched off and a chat round with a connected Knowledge room holding websites runs with the crawling tool
-- **THEN** the prompt lists its addresses although the knowledge search is not offered
+- **THEN** the prompt names the room and the websites tool is offered although the knowledge search is not
 
 ### Requirement: No websites without the web crawling tool
 
-A round whose tool set has no web crawling tool SHALL get no address and no websites tool, whatever its
+A round whose tool set has no web crawling tool SHALL get no websites block in the prompt and no websites tool, whatever its
 Knowledge rooms hold: no web-search provider on the portal, the tool switched off for the portal or the user,
 or a context that leaves the web tools out. A round whose tool context does not say whether it has
 the crawling tool SHALL be treated as one without it.
@@ -325,12 +326,12 @@ the crawling tool SHALL be treated as one without it.
 #### Scenario: No provider
 
 - **WHEN** a portal with no web-search provider runs a chat round with a connected Knowledge room holding websites
-- **THEN** the prompt lists no address and the websites tool is not offered
+- **THEN** the prompt says nothing of the websites and the websites tool is not offered
 
 #### Scenario: Crawling switched off by the user
 
 - **WHEN** the user switched `web_crawling` off and chats with a connected Knowledge room holding websites
-- **THEN** the prompt lists no address and the websites tool is not offered
+- **THEN** the prompt says nothing of the websites and the websites tool is not offered
 
 ### Requirement: The websites tool
 

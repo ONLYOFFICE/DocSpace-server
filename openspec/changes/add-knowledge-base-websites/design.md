@@ -142,7 +142,7 @@ and the id for delete.
 - **Why not `update-folder` of the room.** It refreshes the room's own card, not the list.
 - The room's deletion already notifies its readers; websites deleted by the cascade send no event.
 
-### 5. AI: hybrid prompt and tool, gated by the crawling tool
+### 5. AI: a websites tool, gated by the crawling tool
 
 A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearchToolFactory`:
 
@@ -150,16 +150,15 @@ A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearc
 2. Takes the same rooms as the knowledge search (the connected ones or the project's linked ones, filtered by
    read access; the agent's Knowledge folder has no websites), Knowledge rooms only, **without** the
    vectorization condition.
-3. Reads the number of websites per room in one query. None: nothing. Total up to **30**: the prompt part lists
-   every address, grouped by room, newest first, with the instruction to open the relevant ones with the
-   crawling tool and to cite the address. Above 30: the prompt part names each room with its count, and the
-   bundle has `onlyoffice_knowledge_websites(roomId, offset?, limit?)`, which answers one page of addresses of
-   that room (newest first; `limit` 20 by default, clamped to 1-50, `offset` below 0 taken as 0) plus the
-   room's total, and refuses a room that is not one of the round's rooms. The tool has no search: the model
-   would have to guess a part of an address, which says little when the domain does not name the content.
+3. Reads the number of websites per room in one query. None: nothing. Otherwise the prompt part names each
+   room that holds websites with its id and its count, with the instruction to list a room's addresses with
+   the tool when a question may concern its websites, to open the relevant ones with the crawling tool and to
+   cite the address; it lists no address. The bundle has `onlyoffice_knowledge_websites(roomId, offset?,
+   limit?)`, which answers one page of addresses of that room (newest first; `limit` 20 by default, clamped to
+   1-50, `offset` below 0 taken as 0) plus the room's total, and refuses a room that is not one of the round's
+   rooms. The tool has no search: the model would have to guess a part of an address, which says little when
+   the domain does not name the content.
 
-- **All or nothing above the budget.** A partial list makes the model page anyway, since it cannot tell
-  whether the website it needs was cut.
 - **Clamped tool arguments.** The caller is the model; a 400 would cost a round, a clamp does not.
 - **The crawling flag.** The AI chat service adds `WebCrawlingAvailable` to the tool context, true only when
   the context has web tools, the portal has a web-search provider and the caller's tool preferences leave
@@ -169,8 +168,13 @@ A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearc
   the round's tool list instead of reading as false. Alternatives: the server checks the portal's provider
   only (cheaper, but a user who switched crawling off still gets addresses the model cannot open), or the
   server repeats the portal/user preference merge (a second copy of a rule the AI service owns).
-- **Why not only a tool.** Two steps (list, then open) in every round, and the model has to guess that
-  websites exist; most knowledge bases hold a few dozen addresses at most.
+- **Why no addresses in the prompt.** An earlier draft listed every address up to 30 websites and switched to
+  the counts and the tool above that; it was dropped on 2026-12-15: two forms of the prompt and a change of the
+  model's behaviour at the 31st website, to save one tool call in the rounds that need a website. The cost is
+  that the model has to decide to open the list, guided by the block and its instruction; if it turns out not
+  to use the websites on its own, the addresses can return to the prompt.
+- **Why the block names the rooms with ids and counts.** The tool needs a room id, and without the block the
+  model cannot know that the round has websites at all; the count tells it whether one page holds them.
 
 ### 6. Backup
 
@@ -186,8 +190,10 @@ restored folder ids and `create_by` to the users.
   client that can add them exists.
 - [The address is not checked against internal hosts] → The server never requests it; the crawling goes through
   the portal's web-search provider, outside the server.
-- [No cap on websites per room] → The prompt has the budget of 30 and the tool pages; a cap can be added if a
+- [No cap on websites per room] → The prompt names the counts only and the tool pages; a cap can be added if a
   room grows unreasonably.
+- [The model does not open the list on its own] → The block's instruction asks it to; if that is not enough,
+  the addresses can return to the prompt (§5, "Why no addresses in the prompt").
 - [The AI chat service and the server are deployed apart] → An older AI chat service sends no flag, read as
   false: no websites in the chat until it is updated, never addresses the model cannot open.
 - [Two spellings of one address are two websites] → Accepted for now (no normalization).
