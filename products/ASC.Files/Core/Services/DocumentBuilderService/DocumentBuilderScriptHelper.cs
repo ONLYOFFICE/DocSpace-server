@@ -55,6 +55,33 @@ public class DocumentBuilderScriptHelper
         catch (UnauthorizedAccessException) { }
     }
 
+    /// <summary>
+    /// Copies a body of the document service under the caller's deadline, never past <paramref name="limit"/>.
+    /// </summary>
+    public static async Task CopyLimitedAsync(HttpResponseMessage response, Stream target, long limit, string tooLarge, CancellationToken cancellationToken)
+    {
+        if (response.Content.Headers.ContentLength > limit)
+        {
+            throw new InvalidOperationException(tooLarge);
+        }
+
+        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+
+        var buffer = new byte[81920];
+        long copied = 0;
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            copied += read;
+            if (copied > limit)
+            {
+                throw new InvalidOperationException(tooLarge);
+            }
+
+            await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+        }
+    }
+
     // The report table style is declared by more than one report, so it lives in a script of its own
     // and is inlined into whichever template asks for it by this placeholder. The templates stay
     // standalone resources without carrying a copy of the declaration each.

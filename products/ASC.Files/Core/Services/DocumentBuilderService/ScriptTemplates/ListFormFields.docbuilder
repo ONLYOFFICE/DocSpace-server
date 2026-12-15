@@ -1,0 +1,208 @@
+builder.OpenFile(${sourceFileUrl});
+
+// Lists the fields of the form the way the fill script takes their values: one entry per key, with the radio buttons
+// of a key gathered into one entry whose options are their choice names. A getter the document service does not have
+// leaves its property null. The script has no backslash literal: one fails the build.
+// A PDF without the ONLYOFFICE form layer (a form signed on submission, a PDF from another editor) opens as a plain PDF,
+// whose fields are read as the PDF stores them, keyed by their full names, and reported with plainPdf. The options of
+// its radio buttons are the export values of their widgets, the values the fill script sets.
+var doc = Api.GetDocument();
+var plainPdf = typeof doc.GetAllForms != "function";
+var forms = plainPdf ? [] : doc.GetAllForms();
+var fields = [];
+var byKey = {};
+function has(map, name) {
+    return Object.prototype.hasOwnProperty.call(map, name);
+}
+function call(form, name) {
+    return typeof form[name] == "function" ? form[name]() : null;
+}
+function text(value) {
+    return value === null || value === undefined || value === "" ? null : String(value);
+}
+function shown(form) {
+    // an empty field may report its placeholder as its text
+    return call(form, "IsFilled") === false ? null : text(call(form, "GetText"));
+}
+function item(entry) {
+    if (entry === null || typeof entry != "object") {
+        return text(entry);
+    }
+    return text(entry.value !== undefined ? entry.value : entry.display);
+}
+for (var i = 0; i < forms.length; i++) {
+    var form = forms[i];
+    var key = form.GetFormKey();
+    var type = form.GetFormType();
+    var field;
+    if (has(byKey, key)) {
+        field = byKey[key];
+    } else {
+        field = {
+            key: key,
+            type: type,
+            role: text(call(form, "GetRole")),
+            required: false,
+            tip: text(call(form, "GetTipText")),
+            placeholder: text(call(form, "GetPlaceholderText")),
+            options: null,
+            format: null,
+            maxLength: null,
+            parts: null,
+            value: null
+        };
+        byKey[key] = field;
+        fields.push(field);
+    }
+    if (call(form, "IsRequired") === true) {
+        field.required = true;
+    }
+    if (type == "radioButtonForm") {
+        var choice = text(call(form, "GetChoiceName"));
+        if (field.options === null) {
+            field.options = [];
+        }
+        if (choice !== null && field.options.indexOf(choice) < 0) {
+            field.options.push(choice);
+        }
+        if (call(form, "IsChecked") === true) {
+            field.value = choice;
+        }
+    } else if (type == "checkBoxForm") {
+        field.value = call(form, "IsChecked") === true ? "true" : "false";
+    } else if (type == "comboBoxForm" || type == "dropDownForm") {
+        // the value is read first: telling the items from the placeholder item ("Choose an item") selects each of
+        // them, and the form is not saved
+        field.value = shown(form);
+        var items = call(form, "GetListValues");
+        if (items !== null && items.length !== undefined) {
+            field.options = [];
+            for (var j = 0; j < items.length; j++) {
+                var name = item(items[j]);
+                if (name !== null && (typeof form.SelectListValue != "function" || form.SelectListValue(name) !== false)) {
+                    field.options.push(name);
+                }
+            }
+        }
+    } else if (type == "dateForm") {
+        field.format = text(call(form, "GetFormat"));
+        field.value = shown(form);
+    } else if (type == "complexForm") {
+        var subForms = form.GetSubForms();
+        var parts = [];
+        var any = false;
+        for (var k = 0; k < subForms.length; k++) {
+            var part = shown(subForms[k]);
+            any = any || part !== null;
+            parts.push(part === null ? "" : part);
+        }
+        field.parts = subForms.length;
+        field.value = any ? parts.join(".") : null;
+    } else if (type == "textForm") {
+        var limit = call(form, "GetCharactersLimit");
+        field.maxLength = typeof limit == "number" && limit > 0 ? limit : null;
+        field.value = shown(form);
+    }
+}
+
+// The kinds of a plain PDF's fields, named as the form types above. A list field the user cannot type into is a
+// drop-down list.
+function pdfType(field) {
+    var kind = field.GetClassType();
+    if (kind == "textField") {
+        return "textForm";
+    }
+    if (kind == "checkboxField") {
+        return "checkBoxForm";
+    }
+    if (kind == "radiobuttonField") {
+        return "radioButtonForm";
+    }
+    if (kind == "comboboxField") {
+        return call(field, "IsEditable") === true ? "comboBoxForm" : "dropDownForm";
+    }
+    if (kind == "listboxField") {
+        return "dropDownForm";
+    }
+    return kind;
+}
+function pdfValue(field, type) {
+    var value = call(field, "GetValue");
+    if (type == "checkBoxForm") {
+        return value !== null && value !== undefined && value !== "" && value !== "Off" ? "true" : "false";
+    }
+    if (type == "radioButtonForm" && value === "Off") {
+        return null;
+    }
+    // an empty date field holds the spaces of its mask
+    return value === null || value === undefined ? null : text(String(value).trim());
+}
+if (plainPdf) {
+    var pdfFields = typeof doc.GetAllFields == "function" ? doc.GetAllFields() : [];
+    for (var p = 0; p < pdfFields.length; p++) {
+        var pdfField = pdfFields[p];
+        var pdfKind = pdfType(pdfField);
+        var limit = pdfKind == "textForm" ? call(pdfField, "GetCharLimit") : null;
+        var options = null;
+        if (pdfKind == "radioButtonForm" && typeof pdfField.GetAllWidgets == "function") {
+            options = [];
+            var widgets = pdfField.GetAllWidgets();
+            for (var w = 0; w < widgets.length; w++) {
+                var exported = typeof widgets[w].GetExportValue == "function" ? text(widgets[w].GetExportValue()) : null;
+                if (exported !== null && options.indexOf(exported) < 0) {
+                    options.push(exported);
+                }
+            }
+        } else if (typeof pdfField.GetOptions == "function") {
+            options = [];
+            var stored = pdfField.GetOptions();
+            for (var o = 0; o < stored.length; o++) {
+                var option = stored[o] instanceof Array ? text(stored[o][0]) : item(stored[o]);
+                if (option !== null) {
+                    options.push(option);
+                }
+            }
+        }
+        fields.push({
+            key: text(pdfField.GetFullName()),
+            type: pdfKind,
+            // a plain PDF keeps no roles of its own
+            role: null,
+            required: call(pdfField, "IsRequired") === true,
+            // the fill script refuses a value for a read-only field
+            readOnly: call(pdfField, "IsReadOnly") === true,
+            tip: text(call(pdfField, "GetTooltip")),
+            placeholder: text(call(pdfField, "GetPlaceholder")),
+            options: options,
+            format: null,
+            maxLength: typeof limit == "number" && limit > 0 ? limit : null,
+            parts: null,
+            value: pdfValue(pdfField, pdfKind)
+        });
+    }
+}
+
+var json = JSON.stringify({ plainPdf: plainPdf, fields: fields });
+
+// The result travels as a text file, so non-ASCII characters are escaped.
+var escaped = "";
+for (var c = 0; c < json.length; c++) {
+    var code = json.charCodeAt(c);
+    if (code < 128) {
+        escaped += json.charAt(c);
+    } else {
+        var hex = code.toString(16);
+        while (hex.length < 4) {
+            hex = "0" + hex;
+        }
+        escaped += String.fromCharCode(92) + "u" + hex;
+    }
+}
+
+GlobalVariable["fields"] = escaped;
+builder.CloseFile();
+
+builder.CreateFile("docx");
+Api.GetDocument().GetElement(0).AddText(GlobalVariable["fields"]);
+builder.SaveFile("txt", "${tempFileName}");
+builder.CloseFile();

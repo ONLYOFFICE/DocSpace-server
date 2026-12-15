@@ -42,6 +42,16 @@ public abstract class RoomsPermissionsTestBase(
     AspireAppFixture fixture)
     : BaseTest(fixture)
 {
+    /// <summary>Subscribes the portal to the triggers as <paramref name="user"/> (the owner by default) and returns the subscription's id.</summary>
+    protected async Task<int> SubscribeToWebhook(WebhookTrigger triggers, User? user = null)
+    {
+        await _webApiClient.Authenticate(user ?? Owner);
+
+        var config = await _webhooksApi.CreateWebhookAsync(WebhookTarget.Subscription(triggers), TestContext.Current.CancellationToken);
+
+        return config.Response.Id;
+    }
+
     /// <summary>Creates a room, turns it into a template with the given visibility and returns its id.</summary>
     protected async Task<int> CreateTemplate(string title, bool isPublic)
     {

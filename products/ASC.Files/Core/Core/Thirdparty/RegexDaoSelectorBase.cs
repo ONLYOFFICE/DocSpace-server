@@ -49,7 +49,9 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
     protected readonly IServiceProvider _serviceProvider = serviceProvider;
     protected internal string Name => _serviceProvider.GetService<IProviderInfo<TFile, TFolder, TItem>>().Selector.Name;
     protected internal string Id => _serviceProvider.GetService<IProviderInfo<TFile, TFolder, TItem>>().Selector.Id;
-    public Regex Selector => field ??= new Regex(@"^" + Id + @"-(?'id'\d+)(-(?'path'.*)){0,1}$", RegexOptions.Singleline | RegexOptions.Compiled);
+    private string SelectorId => field ??= Id;
+
+    protected Match MatchId(string id) => Selectors.MatchProviderId(SelectorId, id);
 
     private const string ProviderNotFoundMessage = "Provider id not found or you have no access";
 
@@ -66,7 +68,7 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
 
             id = HttpUtility.UrlDecode(id);
 
-            var match = Selector.Match(id);
+            var match = MatchId(id);
             if (match.Success)
             {
                 return match.Groups["path"].Value.Replace('|', '/');
@@ -84,7 +86,7 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
     {
         if (id != null)
         {
-            var match = Selector.Match(id);
+            var match = MatchId(id);
             if (match.Success)
             {
                 return match.Groups["id"].Value;
@@ -96,7 +98,7 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
 
     public virtual bool IsMatch(string id)
     {
-        return id != null && Selector.IsMatch(id);
+        return Selectors.IsProviderId(SelectorId, id);
     }
 
     public virtual IFileDao<string> GetFileDao(string id)
@@ -135,7 +137,7 @@ internal class RegexDaoSelectorBase<TFile, TFolder, TItem>(IServiceProvider serv
             return info;
         }
 
-        var match = Selector.Match(objectId);
+        var match = MatchId(objectId);
         if (!match.Success)
         {
             throw new ArgumentException($"Id is not {Name} id");

@@ -1154,6 +1154,27 @@ public static class DocumentService
         /// The values the script reads through the global Argument object.
         /// </summary>
         public JsonElement? Argument { get; set; }
+
+        /// <summary>
+        /// Set, asks the document service to sign the PDF the script saves with its own certificate.
+        /// </summary>
+        public BuilderSign Sign { get; set; }
+    }
+
+    /// <summary>
+    /// The texts of the signature the document service puts on a PDF the document builder saves.
+    /// </summary>
+    public class BuilderSign
+    {
+        /// <summary>
+        /// Why the document is signed.
+        /// </summary>
+        public string Reason { get; set; }
+
+        /// <summary>
+        /// Where the document is signed.
+        /// </summary>
+        public string Location { get; set; }
     }
 
     /// <summary>

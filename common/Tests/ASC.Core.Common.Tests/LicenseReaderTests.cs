@@ -102,7 +102,7 @@ public sealed class LicenseReaderTests : IDisposable
         await File.WriteAllTextAsync(_licensePath, LicenseJson(ActiveCustomer), TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(_stagedPath, LicenseJson(StagedCustomer), TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<BillingNotConfiguredException>(() => CreateReader().RefreshLicenseAsync(RefuseAsync));
+        await Assert.ThrowsAsync<BillingNotConfiguredException>(() => CreateReader().RefreshLicenseAsync(RefuseAsync, validatorReadsLicensePath: true));
 
         _validated.Select(r => r.CustomerId).Should().Equal(StagedCustomer);
         (await ReadCustomerAsync(_licensePath)).Should().Be(ActiveCustomer);
@@ -118,11 +118,158 @@ public sealed class LicenseReaderTests : IDisposable
         await File.WriteAllTextAsync(_licensePath, LicenseJson(ActiveCustomer), TestContext.Current.CancellationToken);
         await File.WriteAllTextAsync(_stagedPath, LicenseJson(StagedCustomer), TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateReader().RefreshLicenseAsync(FailAsync));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateReader().RefreshLicenseAsync(FailAsync, validatorReadsLicensePath: true));
 
         (await ReadCustomerAsync(_licensePath)).Should().Be(ActiveCustomer);
         (await ReadCustomerAsync(_stagedPath)).Should().Be(StagedCustomer);
         File.Exists(_backupPath).Should().BeFalse();
+    }
+
+    /// <summary>
+    /// Bug 86020: with another editing service connected, the accept call put the staged file on the license path
+    /// before asking that service, so the editing service installed with the portal, which reads the path, applied a
+    /// file the connected one then refused. Removing the refused file did not give it its trial back, and documents
+    /// opened in it showed "License expired" once the portal was switched back to it. The staged file now reaches the
+    /// license path only after the connected service confirmed it.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "86020")]
+    public async Task RefreshLicenseAsync_ValidatorDoesNotReadLicensePath_RefusedStagedFileNeverReachesTheLicensePath()
+    {
+        await File.WriteAllTextAsync(_stagedPath, LicenseJson(StagedCustomer), TestContext.Current.CancellationToken);
+        var onTheLicensePath = new List<bool>();
+
+        await Assert.ThrowsAsync<BillingNotConfiguredException>(() => CreateReader().RefreshLicenseAsync(license =>
+        {
+            onTheLicensePath.Add(File.Exists(_licensePath));
+            return RefuseAsync(license);
+        }, validatorReadsLicensePath: false));
+
+        _validated.Select(r => r.CustomerId).Should().Equal(StagedCustomer);
+        onTheLicensePath.Should().Equal(false);
+        File.Exists(_licensePath).Should().BeFalse();
+        (await ReadCustomerAsync(_stagedPath)).Should().Be(StagedCustomer);
+    }
+
+    [Fact]
+    [Trait("Bug", "86020")]
+    public async Task RefreshLicenseAsync_ValidatorDoesNotReadLicensePath_ActiveFileStaysInPlaceWhileTheStagedOneIsValidated()
+    {
+        // The editing service that reads the license path keeps reading the active license while the connected one is
+        // asked about the staged file: the active file is neither replaced nor moved to the backup before the answer
+        await File.WriteAllTextAsync(_licensePath, LicenseJson(ActiveCustomer), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_stagedPath, LicenseJson(StagedCustomer), TestContext.Current.CancellationToken);
+        var onTheLicensePath = new List<string>();
+
+        await Assert.ThrowsAsync<BillingNotConfiguredException>(() => CreateReader().RefreshLicenseAsync(async license =>
+        {
+            onTheLicensePath.Add(await ReadCustomerAsync(_licensePath));
+            return await RefuseAsync(license);
+        }, validatorReadsLicensePath: false));
+
+        onTheLicensePath.Should().Equal(ActiveCustomer);
+        (await ReadCustomerAsync(_licensePath)).Should().Be(ActiveCustomer);
+        (await ReadCustomerAsync(_stagedPath)).Should().Be(StagedCustomer);
+        File.Exists(_backupPath).Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Bug", "86020")]
+    public async Task RefreshLicenseAsync_ValidatorDoesNotReadLicensePath_ConfirmedStagedFileIsOnTheLicensePathBeforeTheLicenseIsWritten()
+    {
+        await File.WriteAllTextAsync(_stagedPath, LicenseJson(StagedCustomer), TestContext.Current.CancellationToken);
+        var events = new List<string>();
+        var onTheLicensePathAtTheWrite = new List<bool>();
+        var (reader, _) = CreateReaderWithoutTariff(events, stopAtTheWrite: true, atTheWrite: () => onTheLicensePathAtTheWrite.Add(File.Exists(_licensePath)));
+
+        await Assert.ThrowsAsync<StoppedByTheTestException>(() => reader.RefreshLicenseAsync(AcceptAsync, validatorReadsLicensePath: false));
+
+        _validated.Select(r => r.CustomerId).Should().Equal(StagedCustomer);
+        onTheLicensePathAtTheWrite.Should().Equal(true);
+        // The write failed, so the file that was not in force before is taken off the license path again
+        File.Exists(_licensePath).Should().BeFalse();
+        (await ReadCustomerAsync(_stagedPath)).Should().Be(StagedCustomer);
+    }
+
+    [Fact]
+    [Trait("Bug", "86020")]
+    public async Task RefreshLicenseAsync_ValidatorDoesNotReadLicensePath_UnknownAnswerLeavesTheFilesInPlace()
+    {
+        // A service that cannot be asked is no confirmation either: nothing is moved before its answer
+        await File.WriteAllTextAsync(_licensePath, LicenseJson(ActiveCustomer), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_stagedPath, LicenseJson(StagedCustomer), TestContext.Current.CancellationToken);
+        var onTheLicensePath = new List<string>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateReader().RefreshLicenseAsync(async license =>
+        {
+            onTheLicensePath.Add(await ReadCustomerAsync(_licensePath));
+            return await FailAsync(license);
+        }, validatorReadsLicensePath: false));
+
+        onTheLicensePath.Should().Equal(ActiveCustomer);
+        (await ReadCustomerAsync(_licensePath)).Should().Be(ActiveCustomer);
+        (await ReadCustomerAsync(_stagedPath)).Should().Be(StagedCustomer);
+        File.Exists(_backupPath).Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Bug", "86020")]
+    public async Task RefreshLicenseAsync_ValidatorDoesNotReadLicensePath_ConfirmedFileReplacesTheActiveOneAndAFailedWriteRestoresIt()
+    {
+        // The staged file carries a byte order mark, so a copy that is not byte for byte shows
+        await File.WriteAllTextAsync(_licensePath, LicenseJson(ActiveCustomer), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_stagedPath, LicenseJson(StagedCustomer), new UTF8Encoding(true), TestContext.Current.CancellationToken);
+        var stagedBytes = await File.ReadAllBytesAsync(_stagedPath, TestContext.Current.CancellationToken);
+        var events = new List<string>();
+        var onTheLicensePathAtTheWrite = new List<byte[]>();
+        var (reader, _) = CreateReaderWithoutTariff(events, stopAtTheWrite: true,
+            atTheWrite: () => onTheLicensePathAtTheWrite.Add(File.ReadAllBytes(_licensePath)));
+
+        await Assert.ThrowsAsync<StoppedByTheTestException>(() => reader.RefreshLicenseAsync(AcceptAsync, validatorReadsLicensePath: false));
+
+        onTheLicensePathAtTheWrite.Should().ContainSingle().Which.Should().Equal(stagedBytes);
+        (await ReadCustomerAsync(_licensePath)).Should().Be(ActiveCustomer);
+        (await ReadCustomerAsync(_stagedPath)).Should().Be(StagedCustomer);
+        File.Exists(_backupPath).Should().BeFalse();
+    }
+
+    [Fact]
+    [Trait("Bug", "86020")]
+    public async Task RefreshLicenseAsync_ValidatorDoesNotReadLicensePath_StagedFileReplacedDuringValidation_ValidatedOneReachesTheLicensePath()
+    {
+        // Another upload may replace the staged file while the service is asked; the file put on the license path is
+        // the one validated, never one no service confirmed
+        await File.WriteAllTextAsync(_stagedPath, LicenseJson(StagedCustomer), TestContext.Current.CancellationToken);
+        var events = new List<string>();
+        var onTheLicensePathAtTheWrite = new List<string>();
+        var (reader, _) = CreateReaderWithoutTariff(events, stopAtTheWrite: true,
+            atTheWrite: () => onTheLicensePathAtTheWrite.Add(License.Parse(File.ReadAllText(_licensePath)).CustomerId));
+
+        await Assert.ThrowsAsync<StoppedByTheTestException>(() => reader.RefreshLicenseAsync(async license =>
+        {
+            await File.WriteAllTextAsync(_stagedPath, LicenseJson(ActiveCustomer), TestContext.Current.CancellationToken);
+            return await AcceptAsync(license);
+        }, validatorReadsLicensePath: false));
+
+        _validated.Select(r => r.CustomerId).Should().Equal(StagedCustomer);
+        onTheLicensePathAtTheWrite.Should().Equal(StagedCustomer);
+    }
+
+    [Fact]
+    public async Task RefreshLicenseAsync_ValidatorReadsLicensePath_StagedFileIsOnTheLicensePathWhileValidated()
+    {
+        // The editing service installed with the portal confirms a license only from the license path
+        await File.WriteAllTextAsync(_stagedPath, LicenseJson(StagedCustomer), TestContext.Current.CancellationToken);
+        var onTheLicensePath = new List<string>();
+
+        await Assert.ThrowsAsync<BillingNotConfiguredException>(() => CreateReader().RefreshLicenseAsync(async license =>
+        {
+            onTheLicensePath.Add(await ReadCustomerAsync(_licensePath));
+            return await RefuseAsync(license);
+        }, validatorReadsLicensePath: true));
+
+        onTheLicensePath.Should().Equal(StagedCustomer);
+        File.Exists(_licensePath).Should().BeFalse();
     }
 
     [Fact]
@@ -331,8 +478,9 @@ public sealed class LicenseReaderTests : IDisposable
     /// </summary>
     /// <param name="events">Receives "lock", "first read", "quota", "write" and "unlock".</param>
     /// <param name="stopAtTheWrite">Whether the tariff write throws <see cref="StoppedByTheTestException"/> once recorded.</param>
+    /// <param name="atTheWrite">Called at the tariff write, before it is recorded.</param>
     /// <returns>The reader, and the end of each tariff written.</returns>
-    private (LicenseReader Reader, List<DateTime> Written) CreateReaderWithoutTariff(List<string> events, bool stopAtTheWrite = false)
+    private (LicenseReader Reader, List<DateTime> Written) CreateReaderWithoutTariff(List<string> events, bool stopAtTheWrite = false, Action? atTheWrite = null)
     {
         var quotas = new List<TenantQuota>();
         var written = new List<DateTime>();
@@ -364,6 +512,7 @@ public sealed class LicenseReaderTests : IDisposable
             [nameof(ITariffService.GetBillingInfoAsync)] = _ => Task.FromResult(stored),
             [nameof(ITariffService.SetTariffAsync)] = args =>
             {
+                atTheWrite?.Invoke();
                 events.Add("write");
                 written.Add(((Tariff)args![1]!).DueDate);
                 return stopAtTheWrite ? throw new StoppedByTheTestException() : Task.CompletedTask;

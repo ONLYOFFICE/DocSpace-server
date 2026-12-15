@@ -37,7 +37,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.ExternalLinks;
 /// The page that opens a link of a private item gets a Content-Security-Policy of its own, without the domains of the
 /// portal's CSP settings: a script from any of them could read the secret after <c>#</c>. The portal builds and caches
 /// it beside the full value, which keeps those domains; <c>GET security/csp</c> returns both, and the proxy sends the
-/// narrow one on <c>share/private</c>. The SDK model has no <c>privateLinkHeader</c> yet, so the answer is read raw.
+/// narrow one on <c>share/encrypted</c>. The SDK model has no <c>privateLinkHeader</c> yet, so the answer is read raw.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]

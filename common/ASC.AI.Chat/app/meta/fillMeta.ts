@@ -41,6 +41,7 @@
  */
 
 import { markForwardHeadersToProvider } from "../requestContext.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { DocspaceApiHttpError } from "../storage/docspaceFilesApi.js";
 import { extractText } from "../forms/suggestedQuestions.js";
 import { sanitizeInstruction } from "../sanitizeInstruction.js";
@@ -355,6 +356,7 @@ export function parseValues(text: string): Map<string, unknown> {
 }
 
 export async function fillMeta(input: FillMetaInput): Promise<FillMetaResult> {
+  await assertModelCallAccess();
   markForwardHeadersToProvider();
   const profile = await resolveMetaProfile();
   if (!profile) {

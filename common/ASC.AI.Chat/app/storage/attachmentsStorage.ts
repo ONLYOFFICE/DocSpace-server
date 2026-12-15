@@ -59,6 +59,7 @@ import { clientFault } from "../httpErrors.js";
 import { listAnswer, mapped, namesNoEntity, UpstreamShapeError } from "./upstreamShape.js";
 import { pooled, UPSTREAM_CONCURRENCY } from "./pooled.js";
 import { writeWasRefused } from "./writeOutcome.js";
+import { blobBytes } from "./blobBytes.js";
 
 const PATH = "/attachments";
 
@@ -174,7 +175,7 @@ async function insertGeneratedImage(folderId: string, base64: string): Promise<s
   const form = new FormData();
   form.append("title", fileName);
   form.append("createNewIfExist", "true");
-  form.append("file", new Blob([bytes], { type: mime }), fileName);
+  form.append("file", new Blob([blobBytes(bytes)], { type: mime }), fileName);
 
   const path = `${encodeURIComponent(folderId)}/insert`;
   const url = `${proxyBaseUrl}/api/2.0/files/${path}`;

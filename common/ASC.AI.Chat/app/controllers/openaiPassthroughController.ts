@@ -51,6 +51,7 @@ import {
 import { hasCacheBreakpoints, markCacheBreakpoints } from "./cacheBreakpoints.js";
 import { isObject } from "../narrow.js";
 import { errorBodyText, refusalForLog } from "../storage/errorBody.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { providerFetch } from "../storage/httpClient.js";
 
 // OpenAI-compatible passthrough for the document editor's AI plugin.
@@ -504,6 +505,9 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     const profileId = req.params["profileId"] ?? "";
     let profile: Awaited<ReturnType<typeof storage.profiles.readById>>;
     try {
+      // First, before the profile is read: a caller whose token or API key lacks
+      // the write scope is refused whatever provider the profile names.
+      await assertModelCallAccess();
       profile = await storage.profiles.readById(profileId);
     } catch (err) {
       answerFailure(res, `openai passthrough ${subPath}`, err);

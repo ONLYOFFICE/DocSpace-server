@@ -106,6 +106,20 @@ public static class IdentityScopeExtension
 
                 entity.HasData(new IdentityScope
                 {
+                    Name = "ai:read",
+                    Group = "ai",
+                    Type = "read"
+                });
+
+                entity.HasData(new IdentityScope
+                {
+                    Name = "ai:write",
+                    Group = "ai",
+                    Type = "write"
+                });
+
+                entity.HasData(new IdentityScope
+                {
                     Name = "files:read",
                     Group = "files",
                     Type = "read"
@@ -170,6 +184,10 @@ public static class IdentityScopeExtension
                 entity.HasData(new IdentityScope { Name = "accounts.self:read", Group = "profiles", Type = "read" });
 
                 entity.HasData(new IdentityScope { Name = "accounts.self:write", Group = "profiles", Type = "write" });
+
+                entity.HasData(new IdentityScope { Name = "ai:read", Group = "ai", Type = "read" });
+
+                entity.HasData(new IdentityScope { Name = "ai:write", Group = "ai", Type = "write" });
 
                 entity.HasData(new IdentityScope { Name = "files:read", Group = "files", Type = "read" });
 

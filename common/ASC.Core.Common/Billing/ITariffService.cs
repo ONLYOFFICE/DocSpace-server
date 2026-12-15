@@ -103,6 +103,7 @@ public interface ITariffService
     Task<DepositReport> GetCustomerDepositsAsync(int tenantId, DepositFilter filter);
     Task<Deposit> FindCustomerDepositAsync(int tenantId, long depositId, DateTime utcStartDate, DateTime utcEndDate, CancellationToken cancellationToken = default);
     Task<string> GetInvoiceLinkAsync(int tenantId, string paymentRef);
+    Task<OpenDepositInfo> GetOpenDepositAsync(int tenantId);
     Task<List<Currency>> GetAllAccountingCurrenciesAsync();
     List<string> GetSupportedAccountingCurrencies();
     Task<List<ServicePriceInfo>> GetAccountingServicePricesAsync(string serviceName, bool active = false);

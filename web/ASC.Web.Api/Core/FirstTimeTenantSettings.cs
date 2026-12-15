@@ -112,7 +112,7 @@ public class FirstTimeTenantSettings(
                 }
                 else
                 {
-                    await licenseReader.RefreshLicenseAsync(documentServiceLicense.ValidateLicense);
+                    await licenseReader.RefreshLicenseAsync(documentServiceLicense.ValidateLicense, await documentServiceLicense.ReadsLicenseFileAsync());
 
                     await TariffSettings.SetLicenseAcceptAsync(settingsManager);
                     messageService.Send(MessageAction.LicenseKeyUploaded);
