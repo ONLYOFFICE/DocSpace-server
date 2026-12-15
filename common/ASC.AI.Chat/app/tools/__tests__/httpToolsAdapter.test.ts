@@ -34,11 +34,13 @@
 import { UpstreamShapeError } from "../../storage/upstreamShape.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { inRequestContext } from "../../__tests__/helpers/http.js";
+import { inRound, scopeOf, snapshotOf } from "../../__tests__/fixtures/chatContext.js";
 import {
   docspace,
   docspaceError,
   http,
   HttpResponse,
+  type SeenRequest,
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
 import logger from "../../log.js";
@@ -82,6 +84,7 @@ const EMPTY_CONTEXT = {
   formSubAgent: false,
   knowledgeRoomId: 0,
   knowledgeRoomIds: [],
+  webCrawlingAvailable: false,
 };
 
 // POST internal/ai/tools/list answers `ToolListResponse(Prompt, Tools)` of
@@ -115,8 +118,27 @@ function answerAttachments(body: unknown): void {
   upstream.use(http.post("*/internal/ai/attachments/read", () => docspace(body as never)));
 }
 
+// GET internal/ai/web-search answers `WebSearchConfigDto` or null
+// (products/ASC.AI/Server/Api/WebSearchStorageController.cs ReadAsync), GET internal/ai/tool-prefs
+// the caller's `serverType -> { disabled, allowAlways }` map
+// (products/ASC.AI/Server/Api/ToolPreferenceStorageController.cs): the two reads the chat
+// adapter decides `webCrawlingAvailable` by.
+const WEB_TOOL_READS = ["/internal/ai/web-search", "/internal/ai/tool-prefs"];
+
+function answerWebTools(config: unknown, toolPrefs: unknown = {}): void {
+  upstream.use(
+    http.get("*/internal/ai/web-search", () => docspace(config as never)),
+    http.get("*/internal/ai/tool-prefs", () => docspace(toolPrefs as never)),
+  );
+}
+
+function toolsRequests(): SeenRequest[] {
+  return upstream.seen.filter((r) => !WEB_TOOL_READS.includes(r.path));
+}
+
 beforeEach(() => {
   state.documentAgent = false;
+  answerWebTools(null);
 });
 
 describe("fileEditorUrl", () => {
@@ -257,7 +279,7 @@ describe("HttpToolsAdapter.getTools", () => {
         },
       ],
     });
-    expect(upstream.seen).toEqual([
+    expect(toolsRequests()).toEqual([
       expect.objectContaining({
         method: "POST",
         path: "/internal/ai/tools/list",
@@ -329,7 +351,7 @@ describe("HttpToolsAdapter.getTools", () => {
 
     await new HttpToolsAdapter().getTools(entityId);
 
-    expect(upstream.seen[0]?.body).toEqual({ ...EMPTY_CONTEXT, folderId });
+    expect(toolsRequests()[0]?.body).toEqual({ ...EMPTY_CONTEXT, folderId });
   });
 
   it("ignores the engine's attachment list and sends the form resolved earlier in the request", async () => {
@@ -342,14 +364,15 @@ describe("HttpToolsAdapter.getTools", () => {
       await new HttpToolsAdapter().getTools("3", { attachmentId: ["ignored"] });
     });
 
-    expect(upstream.seen).toHaveLength(1);
-    expect(upstream.seen[0]?.body).toEqual({
+    expect(toolsRequests()).toHaveLength(1);
+    expect(toolsRequests()[0]?.body).toEqual({
       folderId: 3,
       formId: 55,
       attachmentId: "att-1",
       formSubAgent: false,
       knowledgeRoomId: 7,
       knowledgeRoomIds: [7, 9],
+      webCrawlingAvailable: false,
     });
   });
 
@@ -358,7 +381,7 @@ describe("HttpToolsAdapter.getTools", () => {
 
     await new HttpToolsAdapter(true).getTools();
 
-    expect(upstream.seen[0]?.body).toEqual({ ...EMPTY_CONTEXT, formSubAgent: true });
+    expect(toolsRequests()[0]?.body).toEqual({ ...EMPTY_CONTEXT, formSubAgent: true });
   });
 
   it("logs the context and the tool names, not the answer itself", async () => {
@@ -572,7 +595,7 @@ describe("the tools/list answer (ToolListResponse)", () => {
         },
       ],
     });
-    expect(upstream.seen[0]?.body).toEqual({ ...EMPTY_CONTEXT, folderId: 8, formSubAgent: true });
+    expect(toolsRequests()[0]?.body).toEqual({ ...EMPTY_CONTEXT, folderId: 8, formSubAgent: true });
   });
 });
 
@@ -590,7 +613,7 @@ describe("HttpToolsAdapter.getPrompt", () => {
     answerList();
 
     expect(await new HttpToolsAdapter().getPrompt("2")).toBe("Use the DocSpace tools.");
-    expect(upstream.seen).toHaveLength(1);
+    expect(toolsRequests()).toHaveLength(1);
   });
 
   it.each<[string, string[] | undefined]>([
@@ -601,7 +624,7 @@ describe("HttpToolsAdapter.getPrompt", () => {
 
     await new HttpToolsAdapter().getPrompt(undefined, refs);
 
-    expect(upstream.seen.map((r) => r.path)).toEqual(["/internal/ai/tools/list"]);
+    expect(toolsRequests().map((r) => r.path)).toEqual(["/internal/ai/tools/list"]);
   });
 
   it("resolves the first attachment with a positive numeric entry id and keeps it for the request", async () => {
@@ -622,7 +645,7 @@ describe("HttpToolsAdapter.getPrompt", () => {
       await adapter.callTool("get_folder", {}, "1");
     });
 
-    expect(upstream.seen.map((r) => [r.path, r.body])).toEqual([
+    expect(toolsRequests().map((r) => [r.path, r.body])).toEqual([
       ["/internal/ai/attachments/read", { ids: ["r1", "r2", "missing", "r3", "r4", "r5", "r6"] }],
       [
         "/internal/ai/tools/list",
@@ -654,8 +677,8 @@ describe("HttpToolsAdapter.getPrompt", () => {
       await adapter.callTool("t", {});
     });
 
-    expect(upstream.seen[1]?.body).toEqual(EMPTY_CONTEXT);
-    expect(upstream.seen[2]?.body).toMatchObject({ formId: 55, attachmentId: "old" });
+    expect(toolsRequests()[1]?.body).toEqual(EMPTY_CONTEXT);
+    expect(toolsRequests()[2]?.body).toMatchObject({ formId: 55, attachmentId: "old" });
   });
 
   it("fails the list and lists nothing when the attachments read answers 500", async () => {
@@ -666,7 +689,7 @@ describe("HttpToolsAdapter.getPrompt", () => {
 
     expect(failure).toBeInstanceOf(AiServiceHttpError);
     expect(failure).toMatchObject({ status: 500 });
-    expect(upstream.seen.map((r) => r.path)).toEqual(["/internal/ai/attachments/read"]);
+    expect(toolsRequests().map((r) => r.path)).toEqual(["/internal/ai/attachments/read"]);
   });
 
   it("fails the list with the read's own failure when it is not an HTTP answer", async () => {
@@ -679,7 +702,7 @@ describe("HttpToolsAdapter.getPrompt", () => {
     await expect(new HttpToolsAdapter().getPrompt(undefined, ["a"])).rejects.toThrow(
       "upstream timeout after 60000ms",
     );
-    expect(upstream.seen).toEqual([]);
+    expect(toolsRequests()).toEqual([]);
   });
 
   it("fails safeGetToolsPrompt with the read's own failure when the attachments read fails", async () => {
@@ -690,7 +713,7 @@ describe("HttpToolsAdapter.getPrompt", () => {
       status: 503,
     });
     expect(logger.warn).not.toHaveBeenCalled();
-    expect(upstream.seen.map((r) => r.path)).toEqual(["/internal/ai/attachments/read"]);
+    expect(toolsRequests().map((r) => r.path)).toEqual(["/internal/ai/attachments/read"]);
   });
 });
 
@@ -709,7 +732,7 @@ describe("safeGetToolsPrompt", () => {
 
     await safeGetToolsPrompt(new HttpToolsAdapter(), undefined, ["r"]);
 
-    expect(upstream.seen[1]?.body).toMatchObject({ formId: 9, attachmentId: "r" });
+    expect(toolsRequests()[1]?.body).toMatchObject({ formId: 9, attachmentId: "r" });
   });
 
   it("answers an empty prompt and warns when the list fails", async () => {
@@ -747,9 +770,9 @@ describe("HttpToolsAdapter.callTool", () => {
     );
 
     expect(result).toBe("folder text");
-    expect(upstream.seen).toHaveLength(1);
-    expect(upstream.seen[0]).toMatchObject({ method: "POST", path: "/internal/ai/tools/call" });
-    expect(upstream.seen[0]?.body).toEqual({
+    expect(toolsRequests()).toHaveLength(1);
+    expect(toolsRequests()[0]).toMatchObject({ method: "POST", path: "/internal/ai/tools/call" });
+    expect(toolsRequests()[0]?.body).toEqual({
       ...EMPTY_CONTEXT,
       folderId: 6,
       calls: [
@@ -778,7 +801,7 @@ describe("HttpToolsAdapter.callTool", () => {
       await new HttpToolsAdapter(true).callTool("t", {});
     });
 
-    expect(upstream.seen[0]?.body).toMatchObject({
+    expect(toolsRequests()[0]?.body).toMatchObject({
       folderId: 0,
       formId: 12,
       attachmentId: "att",
@@ -926,4 +949,114 @@ describe("HttpToolsAdapter.callTool", () => {
       "docspaceTools.callTool name=t args=[a] entityId=- -> /tools/call",
     );
   });
+});
+
+describe("webCrawlingAvailable in the tool context", () => {
+  const PROVIDER = { provider: "exa", key: "k" };
+
+  async function listedContext(adapter = new HttpToolsAdapter()): Promise<unknown> {
+    answerList();
+    await adapter.getTools("5");
+    return toolsRequests()[0]?.body;
+  }
+
+  it("is true while the portal has a provider and the tool prefs leave web_crawling on", async () => {
+    answerWebTools(PROVIDER);
+
+    expect(await listedContext()).toEqual({
+      ...EMPTY_CONTEXT,
+      folderId: 5,
+      webCrawlingAvailable: true,
+    });
+    expect(upstream.seen.map((r) => `${r.method} ${r.path}`).sort()).toEqual([
+      "GET /internal/ai/tool-prefs",
+      "GET /internal/ai/web-search",
+      "POST /internal/ai/tools/list",
+    ]);
+  });
+
+  it.each<[string, () => void]>([
+    ["the portal has no provider", () => answerWebTools(null)],
+    [
+      "the provider read answers 404",
+      () =>
+        upstream.use(
+          http.get("*/internal/ai/web-search", () => docspaceError(404)),
+          http.get("*/internal/ai/tool-prefs", () => docspace({})),
+        ),
+    ],
+    [
+      "the caller's effective tool prefs (the portal's list folded in) switch web_crawling off",
+      () => answerWebTools(PROVIDER, { "web-search": { disabled: ["web_crawling"] } }),
+    ],
+  ])("is false when %s", async (_what, arrange) => {
+    arrange();
+
+    expect(await listedContext()).toMatchObject({ webCrawlingAvailable: false });
+  });
+
+  it.each<[string, unknown]>([
+    ["only web_search is switched off", { "web-search": { disabled: ["web_search"] } }],
+    [
+      "web_crawling is switched off for another server type",
+      { "docspace-integration": { disabled: ["web_crawling"] } },
+    ],
+  ])("stays true when %s", async (_what, toolPrefs) => {
+    answerWebTools(PROVIDER, toolPrefs);
+
+    expect(await listedContext()).toMatchObject({ webCrawlingAvailable: true });
+  });
+
+  it.each<[string, () => HttpToolsAdapter]>([
+    ["the editor's catalog", () => new HttpToolsAdapter(false, false)],
+    ["the form sub-agent", () => new HttpToolsAdapter(true)],
+  ])("is false for %s without reading the provider or the tool prefs", async (_what, adapter) => {
+    answerWebTools(PROVIDER);
+
+    expect(await listedContext(adapter())).toMatchObject({ webCrawlingAvailable: false });
+    expect(upstream.seen.map((r) => r.path)).toEqual(["/internal/ai/tools/list"]);
+  });
+
+  it("is sent with a tool call as well", async () => {
+    answerWebTools(PROVIDER);
+    answerCall([{ result: "ok" }]);
+
+    await new HttpToolsAdapter().callTool("onlyoffice_knowledge_websites", {}, "5");
+
+    expect(toolsRequests()[0]?.body).toMatchObject({ folderId: 5, webCrawlingAvailable: true });
+  });
+
+  it.each(["web-search", "tool-prefs"])(
+    "fails the list instead of sending false when the %s read answers 500",
+    async (failing) => {
+      answerWebTools(PROVIDER);
+      upstream.use(http.get(`*/internal/ai/${failing}`, () => docspaceError(500)));
+      answerList();
+
+      const error = await new HttpToolsAdapter().getTools("5").catch((e: unknown) => e);
+
+      expect((error as AiServiceHttpError).status).toBe(500);
+      expect(toolsRequests()).toEqual([]);
+    },
+  );
+
+  it.each<[string, Record<string, unknown>, boolean]>([
+    ["nothing switched off", {}, true],
+    ["web_crawling switched off", { "web-search": { disabled: ["web_crawling"] } }, false],
+  ])(
+    "reads a primed round's snapshot without a request, %s",
+    async (_what, toolPrefs, expected) => {
+      answerList();
+
+      await inRound(
+        snapshotOf({ webSearch: PROVIDER, global: scopeOf({ toolPrefs }) }),
+        async () => {
+          await new HttpToolsAdapter().getTools("5");
+        },
+      );
+
+      expect(upstream.seen.map((r) => r.path)).toEqual(["/internal/ai/tools/list"]);
+      expect(upstream.seen[0]?.body).toMatchObject({ webCrawlingAvailable: expected });
+    },
+  );
 });

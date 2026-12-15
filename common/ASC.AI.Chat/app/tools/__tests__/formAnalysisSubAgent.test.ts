@@ -313,6 +313,7 @@ describe("formAnalysisSubAgent.callTool analysis", () => {
           formSubAgent: true,
           knowledgeRoomId: 0,
           knowledgeRoomIds: [],
+          webCrawlingAvailable: false,
         },
       ],
       [

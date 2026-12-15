@@ -52,9 +52,14 @@ vi.mock("../../tools/systemTools.js", () => ({
 }));
 // The .NET tools' prompt fragment, read next to the catalog.
 const prompts = vi.hoisted(() => ({ safeGetToolsPrompt: vi.fn() }));
+const adapterArgs = vi.hoisted((): unknown[][] => []);
 vi.mock("../../tools/httpToolsAdapter.js", () => ({
   DOCSPACE_INTEGRATION_APPROVAL_SERVER_TYPE: "docspace-integration-approval",
-  HttpToolsAdapter: class {},
+  HttpToolsAdapter: class {
+    constructor(...args: unknown[]) {
+      adapterArgs.push(args);
+    }
+  },
   safeGetToolsPrompt: prompts.safeGetToolsPrompt,
 }));
 
@@ -118,6 +123,12 @@ beforeEach(() => {
   adapter.getTools.mockResolvedValue(offered as never);
   prompts.safeGetToolsPrompt.mockReset();
   prompts.safeGetToolsPrompt.mockResolvedValue("");
+});
+
+describe("the editor's .NET tools adapter", () => {
+  it("is built without the engine's web tools, so its tool context says no web crawling", () => {
+    expect(adapterArgs).toEqual([[false, false]]);
+  });
 });
 
 describe("editorToolsController.list", () => {
