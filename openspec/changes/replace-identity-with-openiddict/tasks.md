@@ -242,7 +242,11 @@ are the comparison with the Java service through the router.
       whose container Docker never created in these runs (docker events of the 14:30 and 14:36 runs). Not a
       change of this task; the cause is not established
 - [ ] 7.2 nginx: one upstream in place of two, the path rules kept. The AppHost's router sends both maps to the
-      one service (7.1); the template in buildtools and the installation configurations still name two
+      one service (7.1). The installations keep their two services, ports 8080 and 9090 and the nginx
+      configuration; buildtools branch `feature/identity-dotnet` runs `ASC.Identity.dll` under both in place of
+      the jars (deb, rpm, systemd, Docker, Windows) and drops the Maven build. The service publishes through
+      `Properties/PublishProfiles/ReleaseProfile.pubxml`. Open: a package, image and MSI build, and an update
+      of an installation with the Java services on it
 - [x] 7.3 ASC.Monolith: add the service (design.md decision 24)
 - [x] 7.4 Emit the service's OpenAPI document; regenerate and compare with the operations of
       `sdk/docspace-api-spec/docspace-backend.yaml`. Compared (decision 24); the SDK spec still takes the
