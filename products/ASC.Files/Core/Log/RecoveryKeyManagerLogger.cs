@@ -41,4 +41,7 @@ internal static partial class RecoveryKeyManagerLogger
 
     [LoggerMessage(LogLevel.Warning, "Could not tell the user's clients that their recovery key pin record changed")]
     public static partial void WarningRecoveryKeyPinSocketFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Could not release the lock of the recovery key; it expires by itself")]
+    public static partial void WarningRecoveryKeyLockReleaseFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
 }

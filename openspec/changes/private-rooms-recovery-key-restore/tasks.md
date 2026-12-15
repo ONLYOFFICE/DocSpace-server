@@ -42,7 +42,7 @@ not expose").
 - [ ] 1.2 Agree the open questions of design.md with the client team on the contract page (names, the limit of
   `privateKeyEnc` from the longest value a released client writes, one call per room for the wraps, `refusedUserIds`)
   and write the answers into design.md and the delta before task 2.1. Verify: `VALIDATE`
-- [ ] 1.3 Keep the record and the event of a stored creation, replacement and wrap when the lock cannot be released
+- [x] 1.3 Keep the record and the event of a stored creation, replacement and wrap when the lock cannot be released
   afterwards (decision 1): first confirm through CodeGraph that an unreleased lock ends by itself, then move the order
   save, record, announce, release into one helper. Unit tests for "A stored change of the recovery key is recorded
   whatever follows": `RecoveryKeyChangeOrderTests.cs::AReleaseThatFails_StillRecordsAndAnswers` and
@@ -131,7 +131,7 @@ not expose").
   403 where the recovery key does not exist": `RecoveryKeySaasTests.cs::TheRoutesOfTheRestoreStage_Are403ForThePortalOwner`
   and the seven routes added to `AStoredKeyRecord_ChangesNothingOnSaas`. Verify: the build of `ASC.Files` passes;
   `SAAS RecoveryKeySaasTests`, proven red with the first test; `IT RecoveryKeyAuditTests` for the mappers
-- [ ] 2.2 `codegraph sync`, then write the log entry of the group on the stage page: shapes landed and the commit
+- [x] 2.2 `codegraph sync`, then write the log entry of the group on the stage page: shapes landed and the commit
 
 ## 3. Password confirmation
 

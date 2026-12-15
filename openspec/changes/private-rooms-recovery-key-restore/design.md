@@ -117,6 +117,11 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
    save, record, announce, release goes into one helper that takes the steps as delegates, so a unit test can make
    the release fail. Task 1.3 first confirms through CodeGraph that a lock that was not released ends by itself
    (`IDistributedLockProvider`); if it does not, the release failure is thrown after the record instead.
+   Confirmed on 2026-12-15 (task 1.3): `RedisFairLockHandle.DisposeAsync` stops the timer that extends the lock
+   before it runs the release script, so a lock whose release fails keeps its key in Redis no longer than the
+   lock's expiry (`core:lock:expiry`, 30 seconds by default in `RedisLockOptionsBuilder`); the in-memory provider releases with
+   `SemaphoreSlim.Release`. The helper is `RecoveryKeyChangeOrder.RunAsync`; a failed release is logged as
+   `WarningRecoveryKeyLockReleaseFailed`, after a failed change too, where the change's own exception is thrown.
 2. **The pin record goes with its user on a self-hosted installation only.** `DeletePersonalDataAsync` calls
    `DeletePinAsync` only there; elsewhere no pin record exists and none is read or written.
 3. **A recipient is named once.** `SetEncryptionInfoAsync` refuses with 400 a request whose `keys` name one `userId`

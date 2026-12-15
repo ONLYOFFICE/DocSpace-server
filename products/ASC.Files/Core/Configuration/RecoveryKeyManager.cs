@@ -105,12 +105,21 @@ public class RecoveryKeyManager(
     {
         DemandOwnerAndUsableKey(publicKey);
 
-        var key = await StoreAsync(publicKey);
+        return await RunLockedAsync(async () =>
+        {
+            // Read past the cache: another instance may have created the key a moment ago, and the settings store has
+            // no conditional save, so this read under the lock is what keeps a portal at one key.
+            if (await ReadAsync() != null)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The portal already has a recovery key");
+            }
 
-        messageService.Send(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), key.Id.ToString());
-        await AnnounceAsync(key);
-
-        return key;
+            return (await SaveNewAsync(publicKey), true);
+        }, async key =>
+        {
+            messageService.Send(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), key.Id.ToString());
+            await AnnounceAsync(key);
+        });
     }
 
     /// <summary>
@@ -122,18 +131,16 @@ public class RecoveryKeyManager(
     {
         DemandOwnerAndUsableKey(publicKey);
 
-        RecoveryKeySettings former;
-        RecoveryKeySettings key;
-        var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKey());
+        RecoveryKeySettings former = null;
 
-        try
+        return await RunLockedAsync(async () =>
         {
             var current = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
 
             // A caller whose first answer was lost repeats the call: it gets the key it made, not a refusal.
             if (current.PublicKey == publicKey)
             {
-                return current;
+                return (current, false);
             }
 
             if (await daoFactory.GetFileDao<int>().AnyFileKeyOfUserAsync(current.Id))
@@ -141,21 +148,14 @@ public class RecoveryKeyManager(
                 throw new CustomHttpException(HttpStatusCode.Conflict, "A file has a wrap for the recovery key");
             }
 
-            key = await SaveNewAsync(publicKey);
             former = current;
-        }
-        finally
+
+            return (await SaveNewAsync(publicKey), true);
+        }, async key =>
         {
-            if (handle != null)
-            {
-                await handle.ReleaseAsync();
-            }
-        }
-
-        messageService.Send(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString()]);
-        await AnnounceAsync(key);
-
-        return key;
+            messageService.Send(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString()]);
+            await AnnounceAsync(key);
+        });
     }
 
     /// <summary>
@@ -165,19 +165,9 @@ public class RecoveryKeyManager(
     /// </summary>
     public async Task<bool?> StoreWrapIfCurrentAsync(Guid keyId, Func<Task<bool>> store)
     {
-        var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKey());
-
-        try
-        {
-            return await ReadAsync() is { State: RecoveryKeyState.Active } key && key.Id == keyId ? await store() : null;
-        }
-        finally
-        {
-            if (handle != null)
-            {
-                await handle.ReleaseAsync();
-            }
-        }
+        // The callers record the stored wraps once the call returns, so a release that fails must not throw past them.
+        return await RunLockedAsync<bool?>(async () =>
+            (await ReadAsync() is { State: RecoveryKeyState.Active } key && key.Id == keyId ? await store() : null, false), null);
     }
 
     /// <summary>
@@ -310,28 +300,12 @@ public class RecoveryKeyManager(
         return key;
     }
 
-    private async Task<RecoveryKeySettings> StoreAsync(string publicKey)
+    /// <summary>A change under the lock of the key, in the order of <see cref="RecoveryKeyChangeOrder"/>.</summary>
+    private async Task<T> RunLockedAsync<T>(Func<Task<(T Result, bool Changed)>> change, Func<T, Task> afterChange)
     {
         var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKey());
 
-        try
-        {
-            // Read past the cache: another instance may have created the key a moment ago, and the settings store has
-            // no conditional save, so this read under the lock is what keeps a portal at one key.
-            if (await ReadAsync() != null)
-            {
-                throw new CustomHttpException(HttpStatusCode.Conflict, "The portal already has a recovery key");
-            }
-
-            return await SaveNewAsync(publicKey);
-        }
-        finally
-        {
-            if (handle != null)
-            {
-                await handle.ReleaseAsync();
-            }
-        }
+        return await RecoveryKeyChangeOrder.RunAsync(handle, change, afterChange, logger.WarningRecoveryKeyLockReleaseFailed);
     }
 
     /// <summary>
