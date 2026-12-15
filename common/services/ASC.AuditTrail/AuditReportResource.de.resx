@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Dateischlüssel im Raum {0} entfernt für: {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>Externer Link {1} von {0} geöffnet</value>
+  </data>
 </root>

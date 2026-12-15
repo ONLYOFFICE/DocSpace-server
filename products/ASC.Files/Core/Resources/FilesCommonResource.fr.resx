@@ -658,4 +658,43 @@ Compatibilité maximale avec docx, xlsx, pptx.</value>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Une salle chiffrée ne peut pas être créée sur un stockage tiers</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Un groupe ne peut pas être invité dans une salle chiffrée : les clés de fichier sont délivrées à chaque utilisateur</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>La salle ne contient aucun fichier accepté par une base de connaissances</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Aucun fichier de la salle n'a pu être copié dans la base de connaissances</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>La salle protège son contenu, alors qu'une base de connaissances ne conserve pas cette protection. Confirmez pour continuer</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Les métadonnées n'ont pas pu être appliquées à toutes les entrées. Réessayez plus tard.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Le lien a été révoqué pendant sa modification</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Une salle chiffrée ne peut pas être créée à partir d'un modèle : les fichiers d'un modèle ne sont pas chiffrés</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} est propriétaire d'une salle chiffrée archivée. Restaurez-la depuis les archives, puis modifiez le type</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} est propriétaire de salles chiffrées ({1}). Avant la désactivation du compte, chaque salle doit avoir un autre propriétaire : son propriétaire ou un super-administrateur membre de la salle peut changer le propriétaire</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} est propriétaire de salles chiffrées ({1}). Pour faire du compte un invité, modifiez son type en indiquant un destinataire qui reprend les salles</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Les salles chiffrées sont désactivées sur ce portail</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} ne peut pas reprendre les salles chiffrées de ce compte. Le destinataire doit disposer d'une clé de chiffrement et des clés de chaque fichier chiffré de ces salles</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Une salle publique, une salle de remplissage de formulaires ou un agent IA ne peut pas être chiffré</value>
+  </data>
 </root>
