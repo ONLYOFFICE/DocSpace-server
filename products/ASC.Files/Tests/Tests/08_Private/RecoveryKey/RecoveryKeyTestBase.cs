@@ -250,4 +250,14 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
 
         return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
     }
+
+    /// <summary>Runs <paramref name="sql"/> in the database of the stand: for triggers of the tests that make a store fail.</summary>
+    protected async Task ExecuteSql(string sql)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
 }

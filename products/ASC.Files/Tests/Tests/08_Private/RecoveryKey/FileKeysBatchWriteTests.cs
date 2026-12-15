@@ -140,15 +140,6 @@ public class FileKeysBatchWriteTests(AspireAppFixture fixture) : RecoveryKeyTest
         }
     }
 
-    private async Task ExecuteSql(string sql)
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = sql;
-
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-    }
-
     [Fact]
     public async Task AFileOfAnArchivedRoom_IsRefused_AndNothingIsStoredForIt()
     {

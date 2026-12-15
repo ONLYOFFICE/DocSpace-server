@@ -184,4 +184,63 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
         response.GetProperty("id").GetGuid().Should().NotBe(scene.KeyId);
         (await StoredKeys(fileId, scene.KeyId)).Should().BeEmpty();
     }
+
+    /// <summary>
+    /// The save of the new key fails: a trigger of the test refuses the settings row of the recovery key of this portal.
+    /// The former key stays, nothing is recorded, the wrap of the file outside the rooms is already gone with the former
+    /// id, and the next call replaces the key.
+    /// </summary>
+    [Fact]
+    public async Task AFailedSave_KeepsTheFormerKey_RecordsNothing_AndTheNextCallReplaces()
+    {
+        var scene = await SceneWithRecoveryKey();
+        await _filesClient.Authenticate(Owner);
+        var folder = await CreateSubfolder(scene.RoomId, "leaves");
+        var fileId = await UploadEncryptedFile(folder.Id, "outside.docx");
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(fileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
+
+        await _filesClient.Authenticate(Owner);
+        await _foldersApi.DeleteFolderAsync(folder.Id, new DeleteFolderRequest(deleteAfter: false, immediately: false), TestContext.Current.CancellationToken);
+        (await WaitLongOperation())!.Should().OnlyContain(o => string.IsNullOrEmpty(o.Error));
+        (await StoredKeys(fileId, scene.KeyId)).Should().HaveCount(1);
+
+        var trigger = $"test_fail_recovery_key_{TenantId}";
+        var condition = $"NEW.id = '2ce5ddbb-26c8-455b-9af3-d63f26a8e02a' AND NEW.tenantid = {TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger}_insert BEFORE INSERT ON webstudio_settings FOR EACH ROW
+            BEGIN
+                IF {condition} THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            await ExecuteSql($"""
+                CREATE TRIGGER {trigger}_update BEFORE UPDATE ON webstudio_settings FOR EACH ROW
+                BEGIN
+                    IF {condition} THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                    END IF;
+                END
+                """);
+
+            (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(500);
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger}_insert;");
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger}_update;");
+        }
+
+        (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().Be(scene.KeyId);
+        (await StoredKeys(fileId, scene.KeyId)).Should().BeEmpty("the wraps of files outside the rooms are deleted before the save");
+
+        var (status, response) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+
+        status.Should().Be(200);
+        response.GetProperty("id").GetGuid().Should().NotBe(scene.KeyId);
+        (await PollUntil(() => AuditRecordsOf(RecoveryKeyReplacedAction), count => count > 0)).Should().Be(1, "the failed call recorded nothing");
+    }
 }
