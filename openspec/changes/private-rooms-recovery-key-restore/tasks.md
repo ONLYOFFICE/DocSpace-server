@@ -80,7 +80,7 @@ not expose").
   `RecoveryKeyWrapFormatTests.cs::AWrapMadeByTheClientLibrary_IsStored` (a fixture produced by the client team, its
   origin named in the test); `RecoveryKeyValidationTests.cs::Base64WithSpareBitsSet_Is400`. Verify: `IT` of each of
   the four classes and `SAAS RecoveryKeySaasTests`; the first, the second and the last are proven red
-- [ ] 1.9 Write the replacement rule as a pure function (decision 7) with unit tests for "Replacing the stored file
+- [x] 1.9 Write the replacement rule as a pure function (decision 7) with unit tests for "Replacing the stored file
   key of another recipient": `FileKeyReplaceRuleTests.cs` (own key; a manager; a stored id outside the current set; a
   stored id inside it; an empty set; the all-zero id of a pair in the old format; a link and its own id). Verify:
   `UT FileKeyReplaceRuleTests`, proven red with `AStoredIdOfTheCurrentSet_IsNotReplacedByAnotherMember`
