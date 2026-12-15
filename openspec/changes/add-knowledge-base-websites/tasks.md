@@ -51,8 +51,8 @@ Depends on: 3.
 
 Depends on: 2.
 
-- [ ] 6.1 Integration test of the "Room deleted" scenario of "Websites go with their Knowledge room" in `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/`; prove it red by removing the cascade from a local migration
-- [ ] 6.2 Test of the "Backup and restore" scenario in `common/Tests/ASC.Data.Backup.Tests`: the restored room lists the same addresses with the same creators
+- [x] 6.1 Integration test of the "Room deleted" scenario of "Websites go with their Knowledge room" in `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/`; prove it red by removing the cascade from a local migration
+- [x] 6.2 Test of the "Backup and restore" scenario the way the backup suites test a table: `FilesModuleSpecificsTests.TryPrepareRow_FilesKnowledgeWebsite_RemapsTenantRoomAndCreator` in `common/Tests/ASC.Data.Backup.Core.Tests` (the row follows the restored room and creator, red with the room relation set to `RelationImportance.Low`) and `BackupCoverageTests` (the table is declared). `common/Tests/ASC.Data.Backup.Tests` runs no real restore (`RestoreGuard`: a restore replaces the data of the portal, with `dump` the whole database of the run), so no end-to-end restore test is written
 
 ## 7. Crawling flag in the AI chat service
 
