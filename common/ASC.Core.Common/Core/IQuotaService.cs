@@ -42,4 +42,10 @@ public interface IQuotaService
     Task<TenantQuota> SaveTenantQuotaAsync(TenantQuota quota);
     Task RemoveTenantQuotaAsync(int id);
     Task SetTenantQuotaRowAsync(TenantQuotaRow row, bool exchange);
+
+    /// <summary>
+    /// Adds the counter of each row to its stored row, all of them in one transaction. Answers the rows that are not
+    /// stored yet: nothing was written for them.
+    /// </summary>
+    Task<List<TenantQuotaRow>> AddToTenantQuotaRowsAsync(IReadOnlyList<TenantQuotaRow> rows);
 }

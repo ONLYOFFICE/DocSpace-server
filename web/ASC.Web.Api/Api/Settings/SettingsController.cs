@@ -1166,7 +1166,7 @@ public partial class SettingsController(
             return [];
         }
 
-        var statData = await webitem.Context.SpaceUsageStatManager.GetStatDataAsync();
+        var statData = await webitem.Context.GetSpaceUsageStatManager(HttpContext.RequestServices).GetStatDataAsync();
 
         return statData.ConvertAll(it => new UsageSpaceStatItemDto
         {

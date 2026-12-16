@@ -52,7 +52,7 @@ public class TariffService(
     ITenantService tenantService,
     CoreBaseSettings coreBaseSettings,
     CoreSettings coreSettings,
-    IConfiguration configuration,
+    TariffPaymentSettings paymentSettings,
     IDbContextFactory<CoreDbContext> coreDbContextManager,
     ICache cache,
     IFusionCache hybridCache,
@@ -94,10 +94,8 @@ public class TariffService(
     //private readonly int _activeUsersMin;
     //private readonly int _activeUsersMax;
 
-    private int PaymentDelay => PaymentConfiguration.Delay;
-    private bool TrialEnabled => PaymentConfiguration.TrialEnabled;
-
-    private PaymentConfiguration PaymentConfiguration => field ??= configuration.GetSection("core:payment").Get<PaymentConfiguration>() ?? new PaymentConfiguration();
+    private int PaymentDelay => paymentSettings.Delay;
+    private bool TrialEnabled => paymentSettings.TrialEnabled;
 
     public async Task<Tariff> GetTariffAsync(int tenantId, bool withRequestToPaymentSystem = true, bool refresh = false)
     {
@@ -944,10 +942,12 @@ public class TariffService(
 
     // A price lives an hour in Redis but only minutes in process memory, so a price key deleted in Redis reaches
     // every service without a restart. Reads pass the same options: a value read from Redis with the defaults
-    // would be copied into memory for the whole hour.
-    private static void SetProductPriceCacheOptions(FusionCacheEntryOptions options)
+    // would be copied into memory for the whole hour. A cache without a distributed level (a host without Redis) has
+    // only that memory: there the price stays in it for the hour, or the payment system would be asked every few
+    // minutes.
+    private void SetProductPriceCacheOptions(FusionCacheEntryOptions options)
     {
-        options.SetDuration(_productPriceCacheDuration).SetMemoryCacheDuration(_productPriceMemoryCacheDuration);
+        PriceCacheOptions.Apply(options, hybridCache.HasDistributedCache, _productPriceCacheDuration, _productPriceMemoryCacheDuration);
     }
 
     // Prices depend on the payment system, not on the portal: the key carries no tenant id, and one entry serves
@@ -1360,9 +1360,9 @@ public class TariffService(
         TenantQuota defaultQuota;
         var allQuotas = await quotaService.GetTenantQuotasAsync();
 
-        if (PaymentConfiguration.DefaultQuota.HasValue)
+        if (paymentSettings.DefaultQuota.HasValue)
         {
-            defaultQuota = allQuotas.FirstOrDefault(r => r.TenantId == PaymentConfiguration.DefaultQuota.Value);
+            defaultQuota = allQuotas.FirstOrDefault(r => r.TenantId == paymentSettings.DefaultQuota.Value);
             if (defaultQuota != null)
             {
                 return defaultQuota;

@@ -254,7 +254,7 @@ the `statistic` feature (402); a hosted portal SHALL be refused (415). The chang
 its localized title: `myDocumentsUsedSpace`, `trashUsedSpace`, `roomsUsedSpace` and `archiveUsedSpace`
 always and, when the root exists, `formsUsedSpace`, `aiAgentsUsedSpace` (AI rooms), the room templates and the
 default templates. It SHALL require the portal-settings right (403; 401 for anonymous). The counters are incremental
-and can lag the operation by a moment.
+and can lag or run ahead of the operation by a moment.
 
 #### Scenario: Sections are present with titles and non-negative values
 
@@ -339,6 +339,12 @@ usage SHALL answer 200 with an empty list; an `id` that is not a GUID SHALL answ
 
 - **WHEN** the owner or a DocSpace admin calls `getSpaceUsageStatistics` with the id of the Documents module
 - **THEN** the system answers 200 with a list
+
+#### Scenario: The list belongs to the caller's portal
+
+- **WHEN** the owner of a portal whose only file is in their My documents calls `getSpaceUsageStatistics` with the id of the Documents module on a host that has the module (the single-process host)
+- **THEN** the system answers 200 with one row, named after the owner
+- **AND** the Web.Api service of a multi-service installation, which has no Documents module, answers 200 with an empty list
 
 #### Scenario: Unknown or malformed module id
 

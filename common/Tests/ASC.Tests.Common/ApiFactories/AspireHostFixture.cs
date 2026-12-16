@@ -129,7 +129,37 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// graph than <c>integration-test</c> gets a profile of its own there rather than pruning the graph
     /// here — one mechanism for "what starts", not two.
     /// </summary>
-    protected virtual string LaunchProfile => "integration-test";
+    protected virtual string LaunchProfile => Monolith ? MonolithProfile : "integration-test";
+
+    /// <summary>
+    /// Whether this run asks for the Monolith stack: the environment variable <c>DOCSPACE_TEST_MONOLITH=true</c> of
+    /// the test process. The stack runs the single-process host in place of the services and gives it no Redis and
+    /// no RabbitMQ, as a single-server installation runs it; a suite with a profile of its own is not affected. A
+    /// test that reads the services' Redis or their bus itself, or the router's CSP block, has nothing to talk to there.
+    /// </summary>
+    public static bool Monolith =>
+        string.Equals(Environment.GetEnvironmentVariable(ServiceLogs.MonolithVariable), "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether this suite runs on the Monolith stack: false for a suite with a profile of its own, whatever the variable says.</summary>
+    public bool OnMonolithStack => LaunchProfile == MonolithProfile;
+
+    private const string MonolithProfile = "integration-test-monolith";
+
+    // The services the Monolith runs in its one process.
+    private static readonly HashSet<string> _monolithServices =
+    [
+        ResourceNames.ApiSystem, ResourceNames.WebApi, ResourceNames.Files, ResourceNames.People, ResourceNames.Ai,
+        ResourceNames.AiWorker, ResourceNames.Backup, ResourceNames.BackupWorker, ResourceNames.WebStudio
+    ];
+
+    /// <summary>
+    /// The resource that runs <paramref name="resource"/> in this suite's stack: the Monolith for a service it hosts
+    /// when the suite runs on the Monolith stack, the resource itself otherwise.
+    /// </summary>
+    private string HostOf(string resource)
+    {
+        return OnMonolithStack && _monolithServices.Contains(resource) ? ResourceNames.Monolith : resource;
+    }
 
     /// <summary>
     /// Whether the stack runs as a standalone installation (the default) or as SaaS. Standalone resolves the current
@@ -274,7 +304,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         try
         {
-            await Task.WhenAll(resources.Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
+            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
         }
         catch (OperationCanceledException) when (startUp.IsCancellationRequested)
         {
@@ -481,6 +511,14 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         configure?.Invoke(model);
 
+        // The suite's own password goes as its hash, the way a client sends it: the server otherwise derives the same
+        // hash for every portal of the run. A registration whose password the test changed or dropped goes as it is.
+        if (model.Password == Initializer.OwnerPassword && model.PasswordHash is null)
+        {
+            model.PasswordHash = Initializer.GetClientPassword(Initializer.OwnerPassword);
+            model.Password = null;
+        }
+
         var registration = await Timing.Measure("portal.register", () => RegisterPortalAsync(model, cancellationToken));
 
         // A SaaS ApiSystem ignores the requested name and picks one of its own.
@@ -558,6 +596,17 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         Initializer.InitializePasswordHasher(settings.PasswordHash);
     }
 
+    // The Monolith does not use the stack's broker: its event bus is in-process, so a test cannot listen to it or
+    // publish on it.
+    private void SkipWithoutBroker()
+    {
+        if (OnMonolithStack)
+        {
+            // xUnit's contract of a dynamic skip; Assert.Skip is in xunit.v3.assert, which this library does not reference
+            throw new InvalidOperationException(DynamicSkipToken.Value + "the event bus of the Monolith stack is in-process: no broker to listen to or publish on");
+        }
+    }
+
     /// <summary>
     /// Starts listening on the stack's event bus for events of one type, named as the services name it (the type's
     /// name, e.g. <c>NotifyItemIntegrationEvent</c>). Start it before the call under test: it sees only what is
@@ -565,6 +614,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     public async Task<EventBusProbe> ListenToEventBusAsync(string eventName, CancellationToken cancellationToken = default)
     {
+        SkipWithoutBroker();
+
         return await EventBusProbe.StartAsync(await GetConnectionStringAsync(ResourceNames.Messaging, cancellationToken), eventName, cancellationToken);
     }
 
@@ -575,6 +626,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     public async Task PublishToEventBusAsync(IntegrationEvent @event, CancellationToken cancellationToken = default)
     {
+        SkipWithoutBroker();
+
         await EventBusProbe.PublishAsync(await GetConnectionStringAsync(ResourceNames.Messaging, cancellationToken), @event, cancellationToken);
     }
 
@@ -897,7 +950,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         try
         {
-            await Task.WhenAll(resources.Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
+            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
         }
         catch (OperationCanceledException) when (startUp.IsCancellationRequested)
         {
@@ -909,7 +962,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     private Uri ResolveBaseAddress(string resourceName)
     {
-        using var baseClient = _app.CreateHttpClient(resourceName);
+        using var baseClient = _app.CreateHttpClient(HostOf(resourceName));
         return baseClient.BaseAddress!;
     }
 

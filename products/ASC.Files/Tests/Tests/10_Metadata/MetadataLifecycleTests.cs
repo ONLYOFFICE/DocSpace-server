@@ -224,6 +224,41 @@ public class MetadataLifecycleTests(AspireAppFixture fixture) : BaseTest(fixture
     }
 
     [Fact]
+    public async Task CopiedFile_WithCustomFieldsSetAfterACopyWithoutMetadata_CarriesThem()
+    {
+        await _filesClient.Authenticate(Owner);
+        var suffix = Suffix();
+        var sourceRoom = await CreateCustomRoom($"Custom copy source {suffix}");
+        var targetRoom = await CreateCustomRoom($"Custom copy target {suffix}");
+        var file = await CreateFile($"custom-{suffix}.docx", sourceRoom.Id);
+
+        // the portal has no template yet, not even the hidden one of the custom fields: this copy has nothing to carry
+        await CopyFileAsync(file.Id, targetRoom.Id);
+        var firstCopy = await FindAsync(targetRoom.Id, c => c.Files.FirstOrDefault());
+
+        await _metadataApi.SetFileCustomFieldsAsync(file.Id, new SetCustomFields([new CustomFieldRequest("Reference", "R-1")]), TestContext.Current.CancellationToken);
+
+        await CopyFileAsync(file.Id, targetRoom.Id);
+        var secondCopy = await FindAsync(targetRoom.Id, c => c.Files.FirstOrDefault(f => f.Id != firstCopy.Id));
+
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        List<CustomFieldValueDto> carried;
+        do
+        {
+            carried = (await _metadataApi.GetFileMetadataAsync(secondCopy.Id, TestContext.Current.CancellationToken)).Response.CustomFields;
+            if (carried.Count == 0)
+            {
+                await Task.Delay(300, TestContext.Current.CancellationToken);
+            }
+        } while (carried.Count == 0 && DateTime.UtcNow < deadline);
+
+        carried.Should().ContainSingle("the copy made after the first custom field carries it").Which.Should().BeEquivalentTo(new { Name = "Reference", Value = "R-1" });
+
+        var early = (await _metadataApi.GetFileMetadataAsync(firstCopy.Id, TestContext.Current.CancellationToken)).Response.CustomFields;
+        early.Should().BeEmpty("the copy made before the field was set has nothing to carry");
+    }
+
+    [Fact]
     public async Task DeletedRoom_IsGoneWithItsMetadata()
     {
         await _filesClient.Authenticate(Owner);
@@ -264,6 +299,20 @@ public class MetadataLifecycleTests(AspireAppFixture fixture) : BaseTest(fixture
 
         var results = (await _filesOperationsApi.DeleteBatchItemsAsync(request, TestContext.Current.CancellationToken)).Response;
 
+        await WaitAsync(results);
+    }
+
+    // a copy that keeps both files when the title is taken, so two copies of one file land side by side
+    private async Task CopyFileAsync(int fileId, int toFolderId)
+    {
+        var results = (await _filesOperationsApi.CopyBatchItemsAsync(new BatchRequestDto
+        {
+            ReturnSingleOperation = true,
+            DestFolderId = new BatchRequestDtoAllOfDestFolderId(toFolderId),
+            ConflictResolveType = FileConflictResolveType.Duplicate,
+            FileIds = [new BatchRequestDtoAllOfFileIds(fileId)],
+            FolderIds = []
+        }, TestContext.Current.CancellationToken)).Response;
         await WaitAsync(results);
     }
 

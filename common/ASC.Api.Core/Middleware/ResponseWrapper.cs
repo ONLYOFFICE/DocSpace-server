@@ -240,7 +240,10 @@ public class CustomResponseFilterAttribute : ResultFilterAttribute
             result.DeclaredType = typeof(SuccessApiResponse);
             result.Value = new SuccessApiResponse(context.HttpContext, await AsyncEnumerableBuffer.MaterializeAsync(result.Value, context.HttpContext.RequestAborted));
         }
-        if (context.Result is EmptyResult)
+        // An action that has sent its answer itself (a download copied to Response.Body) returns nothing to wrap, and
+        // the envelope cannot follow that answer. When the filter wrapped it all the same, the server closed the
+        // connection after the answer (GetMigrationLogs_AfterAParse_KeepsTheConnectionForTheNextRequest).
+        if (context.Result is EmptyResult && !context.HttpContext.Response.HasStarted)
         {
             context.Result = new ObjectResult(new SuccessApiResponse(context.HttpContext, null));
         }

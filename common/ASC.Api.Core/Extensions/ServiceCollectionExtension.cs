@@ -45,6 +45,34 @@ namespace ASC.Api.Core.Extensions;
 
 public static class ServiceCollectionExtension
 {
+    /// <summary>
+    /// The options of the cache <c>AddHybridCache</c> registers, a new object per call. Public for the tests that
+    /// show how the cache behaves: they build theirs with these options instead of a copy of them.
+    /// </summary>
+    public static FusionCacheOptions CreateHybridCacheOptions()
+    {
+        return new FusionCacheOptions
+        {
+            DistributedCacheKeyModifierMode = CacheKeyModifierMode.None,
+            DefaultEntryOptions = new FusionCacheEntryOptions
+            {
+                Duration = TimeSpan.MaxValue,
+                LockTimeout = TimeSpan.FromSeconds(5),
+                FactoryHardTimeout = TimeSpan.FromSeconds(5)
+            }
+        };
+    }
+
+    /// <summary>The JSON options of the values the cache of <c>AddHybridCache</c> writes to its distributed level.</summary>
+    public static JsonSerializerOptions CreateHybridCacheJsonOptions()
+    {
+        return new JsonSerializerOptions
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            WriteIndented = true
+        };
+    }
+
     public static bool IsRedisEnabled(IConfiguration configuration)
     {
         // Redis is the only dependency the service graph connects to before the host is built
@@ -104,21 +132,8 @@ public static class ServiceCollectionExtension
         {
             var cacheBuilder = services
                 .AddFusionCache()
-                .WithSystemTextJsonSerializer(new JsonSerializerOptions
-                {
-                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-                    WriteIndented = true
-                })
-                .WithOptions(new FusionCacheOptions
-                {
-                    DistributedCacheKeyModifierMode = CacheKeyModifierMode.None,
-                    DefaultEntryOptions = new FusionCacheEntryOptions
-                    {
-                        Duration = TimeSpan.MaxValue,
-                        LockTimeout = TimeSpan.FromSeconds(5),
-                        FactoryHardTimeout = TimeSpan.FromSeconds(5)
-                    }
-                })
+                .WithSystemTextJsonSerializer(CreateHybridCacheJsonOptions())
+                .WithOptions(CreateHybridCacheOptions())
 #pragma warning disable CA2000 // MemoryCache is owned and disposed by FusionCache
                 .WithMemoryCache(new MemoryCache(new MemoryCacheOptions { ExpirationScanFrequency = TimeSpan.FromSeconds(10) }))
 #pragma warning restore CA2000
@@ -136,10 +151,13 @@ public static class ServiceCollectionExtension
             }
             else
             {
+                // For the services that take IDistributedCache themselves; the cache below does not use it.
                 services.AddDistributedMemoryCache();
             }
 
-            cacheBuilder.WithRegisteredDistributedCache(false);
+            // A distributed cache kept in the memory of this process is no level of the cache: no other process reads
+            // it, and it cost a JSON copy of every value written and a parse of every value read past the memory level.
+            cacheBuilder.TryWithRegisteredDistributedCache(ignoreMemoryDistributedCache: true);
 
             return services;
         }

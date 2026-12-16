@@ -159,7 +159,9 @@ internal static class PaymentStubs
             tenantService: null!,
             coreBaseSettings: coreBaseSettings!,
             coreSettings: coreSettings!,
-            configuration: configuration!,
+            // the payment section is read when the settings are built, so a test that gives no configuration
+            // leaves them unset like its other dependencies
+            paymentSettings: configuration == null ? null! : new TariffPaymentSettings(configuration, NullLogger<TariffPaymentSettings>.Instance),
             coreDbContextManager: null!,
             cache: cache!,
             hybridCache: hybridCache!,
