@@ -1386,6 +1386,15 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Nouvelle tentative de livraison du webhook : {0}</value>
   </data>
+  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
+    <value>Source de paiement de l’IA après le portefeuille IA mise à jour : {0}</value>
+  </data>
+  <data name="CustomerAiWalletReturned" xml:space="preserve">
+    <value>Retour depuis le portefeuille IA : {0}</value>
+  </data>
+  <data name="CustomerAiWalletToppedUp" xml:space="preserve">
+    <value>Rechargement du portefeuille IA : {0}</value>
+  </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Code promo appliqué : {0}</value>
   </data>

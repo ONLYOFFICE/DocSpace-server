@@ -1386,6 +1386,15 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Đã thử gửi lại webhook: {0}</value>
   </data>
+  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
+    <value>Đã cập nhật nguồn thanh toán cho AI sau ví AI: {0}</value>
+  </data>
+  <data name="CustomerAiWalletReturned" xml:space="preserve">
+    <value>Hoàn tiền từ ví AI: {0}</value>
+  </data>
+  <data name="CustomerAiWalletToppedUp" xml:space="preserve">
+    <value>Nạp tiền vào ví AI: {0}</value>
+  </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Đã áp dụng mã khuyến mãi: {0}</value>
   </data>

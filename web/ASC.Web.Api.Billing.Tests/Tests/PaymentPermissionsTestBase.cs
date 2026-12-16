@@ -151,6 +151,15 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
         "GET payment/customer/goodwill"
     ];
 
+    /// <summary>The AI wallet: its balance, the transfers to it and back, and what pays after it.</summary>
+    protected static string[] AiWalletAdministratorOperations =>
+    [
+        "GET payment/customer/aiBalance",
+        "POST payment/customer/aiBalance/topUp",
+        "POST payment/customer/aiBalance/return",
+        "PUT payment/customer/aiBalance/fallback"
+    ];
+
     /// <summary>Redeeming a promo code for a bonus, which the payer does in the top-up dialog of the wallet.</summary>
     protected static string[] BonusPayerOperations =>
     [
@@ -188,7 +197,7 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
     [
         .. SubscriptionPayerOperations, .. WalletPayerOperations, .. CheckoutAdministratorOperations,
         .. CustomerAdministratorOperations, .. UsageOperations, .. UsageReportOperations, .. WalletAdministratorOperations,
-        .. BonusAdministratorOperations, .. BonusPayerOperations, .. AccountingAdministratorOperations, .. ServiceLimitReadOperations,
+        .. BonusAdministratorOperations, .. AiWalletAdministratorOperations, .. BonusPayerOperations, .. AccountingAdministratorOperations, .. ServiceLimitReadOperations,
         .. ServiceLimitWriteOperations
     ];
 
@@ -245,7 +254,12 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
         ["GET payment/customer/goodwill"] = (t, ct) => t._paymentApi.GetCustomerGoodwillAsync(ct),
         ["POST payment/promoCode"] = (t, ct) => t._paymentApi.ApplyPromoCodeAsync(new ApplyPromoCodeRequestDto(PromoCode), ct),
 
-        ["GET payment/accounting/currencies"] = (t, ct) => t.GetAccountingCurrenciesAsync(ct),
+        ["GET payment/customer/aiBalance"] = (t, ct) => t.SendRawAsync(HttpMethod.Get, "payment/customer/aiBalance", null, ct),
+        ["POST payment/customer/aiBalance/topUp"] = (t, ct) => t.SendRawAsync(HttpMethod.Post, "payment/customer/aiBalance/topUp", """{"amount":5}""", ct),
+        ["POST payment/customer/aiBalance/return"] = (t, ct) => t.SendRawAsync(HttpMethod.Post, "payment/customer/aiBalance/return", """{"amount":5}""", ct),
+        ["PUT payment/customer/aiBalance/fallback"] = (t, ct) => t.SendRawAsync(HttpMethod.Put, "payment/customer/aiBalance/fallback", """{"fallback":"Stop"}""", ct),
+
+        ["GET payment/accounting/currencies"] = (t, ct) => t.SendRawAsync(HttpMethod.Get, "payment/accounting/currencies", null, ct),
         ["GET payment/accounting/prices/{serviceName}"] = (t, ct) =>
             t._paymentApi.GetAccountingServicePricesAsync(PaymentServiceStub.CatalogueServiceName, true, ct),
 
@@ -427,17 +441,25 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
         PaymentServices.ServiceLimitsOf(Payments.AccountNumber).Should().Be(limitsBefore, "a refused request writes nothing");
     }
 
-    // GET payment/accounting/currencies is hidden from the OpenAPI document and so from the SDK: it is sent over raw HTTP
-    // and fails as the SDK fails, so it runs through the same assertions as the other operations.
-    private async Task GetAccountingCurrenciesAsync(CancellationToken cancellationToken)
+    // GET payment/accounting/currencies is hidden from the OpenAPI document and so from the SDK, and the SDK package the
+    // suite pins was generated before the AI wallet: they are sent over raw HTTP and fail as the SDK fails, so they run
+    // through the same assertions as the other operations.
+    private async Task SendRawAsync(HttpMethod method, string path, string? body, CancellationToken cancellationToken)
     {
-        using var response = await _webApiClient.GetAsync("api/2.0/portal/payment/accounting/currencies", cancellationToken);
+        using var request = new HttpRequestMessage(method, $"api/2.0/portal/{path}");
+
+        if (body != null)
+        {
+            request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        }
+
+        using var response = await _webApiClient.SendAsync(request, cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var answer = await response.Content.ReadAsStringAsync(cancellationToken);
 
-            throw new ApiException((int)response.StatusCode, $"GET payment/accounting/currencies failed with {(int)response.StatusCode}", body);
+            throw new ApiException((int)response.StatusCode, $"{method} {path} failed with {(int)response.StatusCode}", answer);
         }
     }
 }

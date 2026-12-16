@@ -1386,6 +1386,15 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook çatdırılması yenidən cəhd edildi: {0}</value>
   </data>
+  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
+    <value>Sİ pul kisəsindən sonra Sİ üçün ödəniş mənbəyi yeniləndi: {0}</value>
+  </data>
+  <data name="CustomerAiWalletReturned" xml:space="preserve">
+    <value>Sİ pul kisəsindən qaytarma: {0}</value>
+  </data>
+  <data name="CustomerAiWalletToppedUp" xml:space="preserve">
+    <value>Sİ pul kisəsinin artırılması: {0}</value>
+  </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Promo kod tətbiq edildi: {0}</value>
   </data>

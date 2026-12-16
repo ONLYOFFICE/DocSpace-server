@@ -231,6 +231,33 @@ public class TopUpDepositRequestDto
 }
 
 /// <summary>
+/// How much money moves between the wallet of the portal and its AI wallet.
+/// </summary>
+public class AiWalletTransferRequestDto
+{
+    /// <summary>
+    /// The amount to move, in the `currency` of `GET api/2.0/portal/payment/customer/aiBalance`. It has at most 10
+    /// digits after the point, the precision the balances have.
+    /// </summary>
+    /// <example>20.5</example>
+    [Range(0.0000000001, 999999)]
+    public decimal Amount { get; set; }
+}
+
+/// <summary>
+/// What pays for AI after the AI wallet of the portal is spent.
+/// </summary>
+public class UpdateAiFallbackRequestDto
+{
+    /// <summary>
+    /// The setting to apply.
+    /// </summary>
+    /// <example>Stop</example>
+    [EnumDataType(typeof(AiFallback))]
+    public AiFallback Fallback { get; set; }
+}
+
+/// <summary>
 /// The promo code to redeem for the portal.
 /// </summary>
 public class ApplyPromoCodeRequestDto

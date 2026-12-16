@@ -110,6 +110,7 @@ internal class ProductsActionMapper : ILocationActionMapper
                     MessageAction.CustomerServiceLimitUpdated, MessageAction.CustomerServiceLimitsSet, MessageAction.CustomerServiceLimitsDisabled,
                     MessageAction.SubscriptionBalanceMovedToWallet,
                     MessageAction.CustomerPromoCodeApplied,
+                    MessageAction.CustomerAiWalletToppedUp, MessageAction.CustomerAiWalletReturned, MessageAction.CustomerAiFallbackUpdated,
                     MessageAction.AIProviderUpdated,
                     MessageAction.AIDefaultProviderSet,
                     MessageAction.ServerUpdated,

@@ -60,6 +60,9 @@ public class PaymentHelper(
     // The page size the usage totals are read with when they are merged; a portal has far fewer services than this.
     private const int UsageReadPageSize = 1000;
 
+    // The digits after the point the accounting service keeps; it refuses a transfer with more.
+    private const int AiTransferPrecision = 10;
+
     public void DemandConfigured()
     {
         if (!tariffService.IsConfigured())
@@ -154,6 +157,21 @@ public class PaymentHelper(
         await GetCustomerInfoRequiredAsync(tenantId, refresh);
 
         return tenantId;
+    }
+
+    /// <summary>
+    /// Ensures that the tariff service is configured and the current user has administrator rights. The customer is not
+    /// asked for: the accounting service, which keeps the AI money, says itself when it does not know the portal, and
+    /// <see cref="ITariffService.GetCustomerInfoAsync"/> takes a failure of the billing service for "not a customer".
+    /// </summary>
+    /// <returns>The tenant ID of the current portal.</returns>
+    public async Task<int> EnsureAiMoneyRightsAsync()
+    {
+        DemandConfigured();
+
+        await DemandAdminAsync();
+
+        return tenantManager.GetCurrentTenantId();
     }
 
     public async Task<string> GetCurrentSubscriptionProductIdAsync(int tenantId)
@@ -548,6 +566,107 @@ public class PaymentHelper(
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Moves money of the portal from the wallet to the AI wallet, or back when <paramref name="back"/> is true, records
+    /// it in the audit trail and tells the portal clients that the balance changed.
+    /// </summary>
+    /// <exception cref="ItemNotFoundException">The portal has no AI wallet, or lost it before the transfer.</exception>
+    public async Task<AiTransferResult> TransferAiWalletAsync(int tenantId, decimal amount, string customerParticipantName, bool back)
+    {
+        if (decimal.Round(amount, AiTransferPrecision) != amount)
+        {
+            throw new ArgumentException("Invalid amount");
+        }
+
+        await GetAiBalanceRequiredAsync(tenantId);
+
+        var result = await ChangeAiMoneyAsync(tenantId, () => back
+            ? tariffService.WithdrawFromAiWalletAsync(tenantId, amount, customerParticipantName)
+            : tariffService.TopUpAiWalletAsync(tenantId, amount, customerParticipantName));
+
+        messageService.Send(back ? MessageAction.CustomerAiWalletReturned : MessageAction.CustomerAiWalletToppedUp,
+            BillingAudit.Amount(result.Amount, result.Currency));
+
+        await NotifyWalletChangedAsync(tenantId);
+
+        return result;
+    }
+
+    /// <summary>
+    /// Sets what pays for AI after the AI wallet of the portal is spent. A setting the portal already has is neither
+    /// sent nor recorded.
+    /// </summary>
+    /// <exception cref="ItemNotFoundException">The portal has no AI wallet.</exception>
+    public async Task<AiBalance> UpdateAiFallbackAsync(int tenantId, AiFallback fallback)
+    {
+        var balance = await GetAiBalanceRequiredAsync(tenantId);
+
+        if (balance.Fallback == fallback)
+        {
+            return balance;
+        }
+
+        balance = await ChangeAiMoneyAsync(tenantId, () => tariffService.UpdateCustomerAiFallbackAsync(tenantId, fallback));
+
+        messageService.Send(MessageAction.CustomerAiFallbackUpdated, fallback.ToString());
+
+        // The setting is a part of the AI balance the clients read, so they are told to read the money again.
+        await NotifyWalletChangedAsync(tenantId);
+
+        return balance;
+    }
+
+    /// <summary>
+    /// The money of the portal for AI, or null when the portal has no AI wallet.
+    /// </summary>
+    public async Task<AiBalance> GetAiBalanceAsync(int tenantId)
+    {
+        return await ReadAiAnswerAsync(() => tariffService.GetCustomerAiBalanceAsync(tenantId));
+    }
+
+    private async Task<AiBalance> GetAiBalanceRequiredAsync(int tenantId)
+    {
+        return await GetAiBalanceAsync(tenantId) ?? throw AiWalletNotFound();
+    }
+
+    private async Task<T> ChangeAiMoneyAsync<T>(int tenantId, Func<Task<T>> change) where T : class
+    {
+        try
+        {
+            return await ReadAiAnswerAsync(change)
+                ?? throw new AccountingException("The accounting service gave an empty answer") { ServiceFailed = true };
+        }
+        catch (Exception e) when (e is AccountingCustomerNotFoundException or AccountingNotFoundException)
+        {
+            throw AiWalletNotFound();
+        }
+        catch (AccountingException e) when (e.RequestRefused)
+        {
+            // The AI money may have been switched off since it was read above: then the answer is 404, as before the call.
+            await GetAiBalanceRequiredAsync(tenantId);
+
+            throw;
+        }
+    }
+
+    // An answer that cannot be read is a failure of the accounting service here: 502, as when it does not answer.
+    private static async Task<T> ReadAiAnswerAsync<T>(Func<Task<T>> request)
+    {
+        try
+        {
+            return await request();
+        }
+        catch (PaymentServiceContractException e)
+        {
+            throw new AccountingException(e.Message, e) { ServiceFailed = true };
+        }
+    }
+
+    private static ItemNotFoundException AiWalletNotFound()
+    {
+        return new ItemNotFoundException("AI wallet could not be found");
     }
 
     // Tells the portal clients that the wallet changed. The money has moved by then, so a failure to tell them must not
