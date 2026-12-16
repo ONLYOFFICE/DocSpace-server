@@ -158,7 +158,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
 
 ## 4. The list of recovery administrators
 
-- [ ] 4.1 Write "who is a recovery administrator now" as a pure function of the owner id, the stored list and a
+- [x] 4.1 Write "who is a recovery administrator now" as a pure function of the owner id, the stored list and a
   predicate "active DocSpace admin", and the normalisation of a sent list (once each, without the owner, at most
   100). Unit tests: `RecoveryAdminsTests.cs` (the owner; listed and active; listed and demoted; listed and disabled;
   not listed; 100 and 101 ids; an id twice; the owner in the list). Verify: `UT RecoveryAdminsTests`, proven red with
