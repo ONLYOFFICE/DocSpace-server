@@ -408,7 +408,7 @@ public class PaymentController(
     /// confirms the purchase. The call returns 400 if `productQuantityType` is not `Add` or the quantity is not above
     /// zero. It also returns 400 if the product is not a wallet service. The call returns 404 without a billing
     /// customer. The call needs a wallet sub-account or a bonus in the accounting currency. A bonus counts only until it
-    /// ends. Without either, the call returns 404. If the bonus cannot be read, the call goes on. If the wallet
+    /// ends, and only for a purchase it can pay for. Without either, the call returns 404. If the bonus cannot be read, the call goes on. If the wallet
     /// balance cannot be read, the call returns 404, also for up to 10 minutes after that. Requires a DocSpace
     /// admin. Other callers get 403. The call also returns 403 if the installation has no billing service. The call is read-only and buys
     /// nothing, so you can repeat it. To make the purchase, use `PUT api/2.0/portal/payment/updatewallet`. The price
@@ -423,7 +423,7 @@ public class PaymentController(
     [SwaggerResponse(200, "The amount the purchase would cost, its currency and the quantity it was calculated for, or an empty body when the billing service failed", typeof(PaymentCalculationDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `quantity`, `quantity` does not hold exactly one product, the quantity type is not `Add`, the quantity is not greater than zero, or the product is not a wallet service")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
-    [SwaggerResponse(404, "This portal has no billing customer, the wallet balance cannot be read, or the portal is known to have neither a wallet sub-account nor a bonus that has not ended in the accounting currency")]
+    [SwaggerResponse(404, "This portal has no billing customer, the wallet balance cannot be read, or the portal is known to have neither a wallet sub-account nor a bonus that has not ended and can pay for this purchase in the accounting currency")]
     [HttpPut("calculatewallet")]
     public async Task<PaymentCalculationDto> CalculateWalletPayment(WalletQuantityRequestDto inDto)
     {
@@ -455,6 +455,12 @@ public class PaymentController(
         var quantity = new Dictionary<string, int> { { productName, productQty.Value } };
 
         var result = await tariffService.PaymentCalculateAsync(tenantId, quantity, inDto.ProductQuantityType, defaultCurrency);
+
+        // The bonus let the request through above, but it does not pay for this purchase.
+        if (result?.GoodwillNotApplied > 0)
+        {
+            await paymentHelper.DemandWalletOrBonusAsync(tenantId, defaultCurrency, bonusPays: false);
+        }
 
         return result?.Map();
     }
