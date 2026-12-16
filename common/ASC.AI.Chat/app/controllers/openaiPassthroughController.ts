@@ -149,6 +149,40 @@ function spliceMetadata(
   return Buffer.from(`${text.slice(0, open + 1)}${field}${rest}`, "utf8");
 }
 
+// A multipart request has no JSON object to put `metadata` into: it goes in
+// as one more text field of the form, a JSON string, placed ahead of the
+// closing delimiter so the bytes of the files stay as they came. Returned
+// unchanged when there is no source, no boundary to find, or the form
+// already names a `metadata` field of its own.
+function spliceMultipartMetadata(
+  body: Buffer,
+  contentType: string | undefined,
+  source: SourceMeta | undefined,
+): Buffer {
+  const metadata = sourceMetadataFields(source);
+  if (!metadata) {
+    return body;
+  }
+  const boundary = /boundary[ \t]*=[ \t]*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType ?? "");
+  const delimiter = boundary?.[1] ?? boundary?.[2];
+  if (!delimiter) {
+    return body;
+  }
+  const closing = body.lastIndexOf(`--${delimiter}--`);
+  if (closing < 2 || body.indexOf('name="metadata"') !== -1) {
+    return body;
+  }
+  // The delimiter starts a line: what precedes it ends in CRLF.
+  if (body[closing - 2] !== 0x0d || body[closing - 1] !== 0x0a) {
+    return body;
+  }
+  const field = Buffer.from(
+    `--${delimiter}\r\nContent-Disposition: form-data; name="metadata"\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+    "utf8",
+  );
+  return Buffer.concat([body.subarray(0, closing), field, body.subarray(closing)]);
+}
+
 // Add everything the ONLYOFFICE route expects on top of the plugin's own
 // request: the `metadata` object describing the source, and (streaming chat
 // only) the prompt-caching breakpoints. Parsing is the accurate path — it can
@@ -649,6 +683,13 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
         cacheBreakpoints,
         `openai passthrough ${subPath}`,
       );
+    }
+
+    // An image edit is billed to the same entry as the rest, through the
+    // same field of the ONLYOFFICE route, carried as a form field.
+    if (imageEdit && profile.providerType === "onlyoffice") {
+      const source = await safeResolveSource(entityIdParam, entityKind);
+      body = spliceMultipartMetadata(body, requestContentType, source);
     }
 
     const streaming = imageEdit ? editStreaming : expectsSse(body, req.headers["accept"]);

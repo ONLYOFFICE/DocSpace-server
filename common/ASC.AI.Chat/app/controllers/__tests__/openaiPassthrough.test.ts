@@ -1153,6 +1153,81 @@ describe("images/edits", () => {
     expect(calls[0]).toMatchObject({ headers: { "content-type": contentType }, body });
   });
 
+  describe("the source of the edit", () => {
+    const form =
+      '--test-boundary\r\nContent-Disposition: form-data; name="model"\r\n\r\ngpt-image-1\r\n';
+    const field = (name: string, value: string) =>
+      `--test-boundary\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+    const source = '{"source_id":"17","source_type":"File","source_title":"Offer.docx"}';
+    const bridge = (body: string) =>
+      JSON.stringify({ contentType, multipartBase64: Buffer.from(body).toString("base64") });
+
+    it("adds it to the form the ONLYOFFICE gateway gets, files untouched", async () => {
+      useProfile(profileDto({ providerType: "onlyoffice" }));
+      useFile(upstream, "17", "Offer.docx");
+      const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+
+      const reply = await post(
+        `${route}?entityId=17&entityKind=file`,
+        bridge(`${form}--test-boundary--\r\n`),
+      );
+
+      expect(reply.status).toBe(200);
+      expect(calls[0]?.body).toBe(
+        `${form}${field("metadata", source)}--test-boundary--\r\n`,
+      );
+    });
+
+    it("adds it to a raw multipart request too", async () => {
+      useProfile(profileDto({ providerType: "onlyoffice" }));
+      useFile(upstream, "17", "Offer.docx");
+      const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+
+      const reply = await post(`${route}?entityId=17&entityKind=file`, `${form}--test-boundary--\r\n`, {
+        ...CALLER,
+        "Content-Type": contentType,
+      });
+
+      expect(reply.status).toBe(200);
+      expect(calls[0]?.body).toBe(`${form}${field("metadata", source)}--test-boundary--\r\n`);
+    });
+
+    it("finds the boundary when it is quoted", async () => {
+      useProfile(profileDto({ providerType: "onlyoffice" }));
+      useFile(upstream, "17", "Offer.docx");
+      const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+
+      await post(`${route}?entityId=17&entityKind=file`, `${form}--test-boundary--\r\n`, {
+        ...CALLER,
+        "Content-Type": 'multipart/form-data; boundary="test-boundary"',
+      });
+
+      expect(calls[0]?.body).toContain('name="metadata"');
+    });
+
+    it.each([
+      ["names no entry", "", form],
+      ["already has a metadata field", "?entityId=17&entityKind=file", form + field("metadata", "{}")],
+    ])("leaves the form alone when it %s", async (_what, query, body) => {
+      useProfile(profileDto({ providerType: "onlyoffice" }));
+      useFile(upstream, "17", "Offer.docx");
+      const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+
+      await post(`${route}${query}`, bridge(`${body}--test-boundary--\r\n`));
+
+      expect(calls[0]?.body).toBe(`${body}--test-boundary--\r\n`);
+    });
+
+    it("sends nothing of it to a third-party provider", async () => {
+      useProfile();
+      const calls = useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
+
+      await post(`${route}?entityId=17&entityKind=file`, bridge(`${form}--test-boundary--\r\n`));
+
+      expect(calls[0]?.body).toBe(`${form}--test-boundary--\r\n`);
+    });
+  });
+
   it("rejects a decoded body that exceeds the ONLYOFFICE multipart limit", async () => {
     useProfile(profileDto({ providerType: "onlyoffice" }));
     const reply = await post(
