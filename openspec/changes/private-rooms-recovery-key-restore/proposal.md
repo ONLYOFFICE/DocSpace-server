@@ -25,7 +25,7 @@ the same name (`../client/openspec/changes/private-rooms-recovery-key-restore`).
   history of a file or a room.
 - **BREAKING** for the routes of stages 1 and 2: `POST` and `PUT privacyroom/recoveryKey` take the owner's
   `passwordHash` next to `publicKey` and check it as the sign-in does, behind the same guard against repeated
-  attempts. A wrong password answers 403, an owner whose account has no password 422, and nothing changes.
+  attempts. A wrong password answers 403, and nothing changes.
 - `recoveryKey` of `getFilesSettings` carries `isRecoveryAdmin` for a caller who is a recovery administrator, so a
   client learns it without a call of its own.
 - **BREAKING** on every portal, SaaS included: `setEncryptionInfo` and `PUT files/access` replace the stored file key
@@ -136,7 +136,7 @@ Read and left as they are:
   this stage sends none of the new requests.
 - The OpenAPI document and the published SDKs get seven operations, `refusedUserIds` in two answers, `passwordHash`
   in two requests and `isRecoveryAdmin` in the settings with the next regeneration. No existing operation loses a
-  field; `POST` and `PUT privacyroom/recoveryKey` gain the status 422.
+  field.
 - Webhooks: not affected.
 - Socket events: `s:change-recovery-key-admins` is new, sent to the connections of the portal owner and of each user
   the list gained or lost. The existing events keep their payloads.

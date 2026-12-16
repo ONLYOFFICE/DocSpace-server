@@ -226,18 +226,21 @@ under a new id.
     account (`EFUserService.GetUserByPasswordHashAsync`), and its outcome goes through
     `BruteForceLoginManager.AttemptAsync` under the owner's id as the login, so the attempts are counted and blocked
     as those of a sign-in. Order of refusals: 401 not signed in; 403 not self-hosted or not the portal owner; 400
-    `publicKey` of another shape or exchange, or `passwordHash` missing or empty; 422 the owner's account has no
-    password; 403 too many attempts, then 403 a wrong password; then the answers the routes had: 409 for a second
+    `publicKey` of another shape or exchange, or `passwordHash` missing or empty; 403 too many attempts, then 403 a wrong password; then the answers the routes had: 409 for a second
     key; 404, 200 for the current `publicKey` and 409 for the replacement. The password is checked before the store
     is read, so the answer for the current `publicKey` needs it too.
     - `AttemptAsync` throws `AuthenticationException` for no user, which the API answers as 401
       (`ResponseWrapper`); the routes turn it into a 403 of their own, since the caller is signed in and stays so.
       `BruteForceCredentialException` keeps its 403.
-    - No symbol tells whether an account holds a password. Task 3.1 adds that read next to
-      `UserQueries.LastModifiedAsync`, which reads the same record, and confirms through CodeGraph what that record
-      holds for an account that signs in through a directory or a single sign-on. 422 is answered with
-      `CustomHttpException`; such an owner sets a password in the profile first.
-    - Task 3.1 also confirms how `AttemptAsync` behaves for a call that carries no captcha answer.
+    - Confirmed in task 3.1 (2026-12-16): every account holds a password in its security record. One created
+      through a directory gets a generated one (`LdapUserManager.TryAddLDAPUser`, `LdapUtils.GeneratePassword`),
+      one created through a single sign-on as well (`SsoHandlerService.AddUserAsync`,
+      `UserManagerWrapper.GeneratePassword`). So no read tells an owner without a password apart, and the 422 of the
+      first draft is dropped (decided by the developer on 2026-12-16). Such an owner gets 403 for a wrong password
+      until they set a password of the portal (`PUT people/{userId}/password`, which refuses no such account).
+    - `AttemptAsync` without a captcha answer counts the attempt and refuses with `BruteForceCredentialException`
+      once the attempts of `LoginSettings` are spent; an accepted attempt is taken off the count
+      (`BruteForceLoginManager.AttemptAsync`, `CheckRecaptchaAsync`).
 
 ### The recovery routes
 

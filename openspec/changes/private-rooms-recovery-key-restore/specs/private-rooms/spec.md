@@ -501,9 +501,9 @@ nothing there.
 ### Requirement: Creating and replacing the recovery key need the owner's password
 
 `POST` and `PUT privacyroom/recoveryKey` SHALL take `passwordHash`, the portal owner's password in the form the
-sign-in takes it, and check it as the sign-in does. A missing or empty value answers 400, a wrong one 403, and an
-owner whose account has no password 422. Wrong attempts are counted with those of the sign-in; while they are blocked
-the answer is 403. A refused call changes, records and announces nothing.
+sign-in takes it, and check it as the sign-in does. A missing or empty value answers 400 and a wrong one 403, also
+for an owner who signs in through a directory or a single sign-on and has set no password of the portal. Wrong
+attempts are counted with those of the sign-in; while they are blocked the answer is 403. A refused call changes, records and announces nothing.
 
 #### Scenario: Right password
 
@@ -519,11 +519,6 @@ the answer is 403. A refused call changes, records and announces nothing.
 
 - **WHEN** the body has no `passwordHash`, or an empty one
 - **THEN** the answer is 400 and nothing changes
-
-#### Scenario: Owner without a password
-
-- **WHEN** the portal owner's account has no password and the call carries any `passwordHash`
-- **THEN** the answer is 422 and nothing changes
 
 #### Scenario: The current public key
 

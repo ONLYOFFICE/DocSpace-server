@@ -137,10 +137,11 @@ not expose").
 
 The plan owner decided on 2026-12-14: the owner's password hash in the request (design.md, decision 14).
 
-- [ ] 3.1 Confirm through CodeGraph and write into decision 14: what the security record of an account holds when it
+- [x] 3.1 Confirm through CodeGraph and write into decision 14: what the security record of an account holds when it
   signs in through a directory or a single sign-on, how `BruteForceLoginManager.AttemptAsync` treats a call without a
-  captcha answer, and that `CustomHttpException` answers 422. Add the read "the account holds a password". When one
-  of the three does not hold, stop and put it to the developer. Verify: `VALIDATE`
+  captcha answer, and that `CustomHttpException` answers 422. When one
+  of the three does not hold, stop and put it to the developer. Verify: `VALIDATE`. Done 2026-12-16: the first did
+  not hold (every account holds a password); the developer dropped the 422, see decision 14
 - [ ] 3.2 Check `passwordHash` in `POST` and `PUT privacyroom/recoveryKey` in the order of decision 14, through
   `UserManager.GetUsersByPasswordHashAsync` and `BruteForceLoginManager.AttemptAsync` under the owner's id, a wrong
   password answered 403 and never 401. Integration tests for "Creating and replacing the recovery key need the
@@ -232,7 +233,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   classes this change names needed an edit; the totals and the date are written into design.md
 - [ ] 6.2 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is the
   seven operations, their schemas, `refusedUserIds` in two answers, `passwordHash` in two requests, `isRecoveryAdmin`
-  and the status 422, and nothing removed. Verify: the diff of
+  and nothing removed. Verify: the diff of
   `files_2.0.json` filtered to these names, written into design.md; the documents are not committed
 - [ ] 6.3 Fill "Hand-over" of design.md: the commits, the limits as they are in the code, the refusals of each route
   in their order, and what a mock has to mirror; write one log entry on the stage page that points to it. Verify:
