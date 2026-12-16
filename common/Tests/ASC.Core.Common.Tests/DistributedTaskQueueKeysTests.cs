@@ -88,16 +88,35 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
         (await queue.IsCancelRequested(running)).Should().BeFalse();
     }
 
-    [Theory]
-    [InlineData(0, 60)]
-    [InlineData(120, 180)]
-    [InlineData(660, 720)]
-    public void CancelRequestedDuration_IsAMinuteLongerThanTheCleanerKeepsARecord(int untilUnregister, int expectedSeconds)
+    [Fact]
+    public async Task LockAndCheckRunning_OperationCancelledByAProcessThatDoesNotRegisterTheQueue_LetsANewOneStart()
     {
-        var queue = CreateQueue();
-        queue.TimeUntilUnregisterInSeconds = untilUnregister;
+        // Arrange - the worker keeps the record of the operation; the API process cancels it and starts the next one,
+        // and its queue comes from the factory without a registration, as that of a download or a builder script does
+        var owner = Guid.NewGuid();
+        var distributed = new SwitchableDistributedCache();
+        using var cacheOfWorker = CreateCacheOver(distributed);
+        using var cacheOfApi = CreateCacheOver(distributed);
+        var operation = new FileDownloadOperation { Owner = owner, Status = DistributedTaskStatus.Running };
+        await CreateFactory(cacheOfWorker).CreateQueue<FileDownloadOperation>().PublishTask(operation);
 
-        queue.CancelRequestedDuration.Should().Be(TimeSpan.FromSeconds(expectedSeconds));
+        var factoryOfApi = CreateFactory(cacheOfApi);
+        factoryOfApi.CreateQueue<FileDownloadOperation>().TimeUntilUnregisterInSeconds.Should().Be(0, "the queue is registered in the worker only");
+        var holder = CreateHolder(factoryOfApi);
+        var start = async () =>
+        {
+            await using var _ = await holder.LockAndCheckRunning(owner, FileOperationType.Download, "too many downloads");
+        };
+
+        await start.Should().ThrowAsync<InvalidOperationException>("the operation still runs");
+
+        // Act
+        await holder.CancelOperations(owner, operation.Id);
+
+        // Assert
+        await start.Should().NotThrowAsync("the owner cancelled it, though its record still says that it runs");
+        distributed.ExpirationOf("cancelrequested" + operation.Id).Should().BeOnOrAfter(distributed.ExpirationOf("_v2_" + typeof(FileDownloadOperation).FullName + operation.Id),
+            "a mark gone before the record would make the cancelled operation stand in the way again");
     }
 
     [Theory]
@@ -110,7 +129,7 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
     [InlineData(DistributedTaskStatus.Failted, false, false)]
     public void CountsAsRunning_AnOperationThatHasNotEnded_UnlessItsOwnerCancelledIt(DistributedTaskStatus status, bool cancelRequested, bool counted)
     {
-        ASC.Web.Files.Services.WCFService.FileOperations.FileOperationsManagerHolder<ASC.Web.Files.Services.WCFService.FileOperations.FileDownloadOperation>.CountsAsRunning(status, cancelRequested).Should().Be(counted);
+        FileDownloadOperationsHolder.CountsAsRunning(status, cancelRequested).Should().Be(counted);
     }
 
     [Fact]
@@ -136,20 +155,20 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
     [InlineData(DistributedTaskStatus.Failted, false)]
     public void KeepsRecordWhenCancelled_OnlyAnOperationThatHasNotEnded(DistributedTaskStatus status, bool kept)
     {
-        ASC.Web.Files.Services.WCFService.FileOperations.FileOperationsManagerHolder<ASC.Web.Files.Services.WCFService.FileOperations.FileDownloadOperation>.KeepsRecordWhenCancelled(status).Should().Be(kept);
+        FileDownloadOperationsHolder.KeepsRecordWhenCancelled(status).Should().Be(kept);
     }
 
     [Fact]
     public void LeftAfterCancel_OperationToldToStopAndNotEnded_IsNotInTheAnswer()
     {
-        List<ASC.Web.Files.Services.WCFService.FileOperations.FileOperationResult> results =
+        List<FileOperationResult> results =
         [
             new() { Id = "stopping", Status = DistributedTaskStatus.Running },
             new() { Id = "ended", Status = DistributedTaskStatus.Canceled },
             new() { Id = "other", Status = DistributedTaskStatus.Running }
         ];
 
-        var left = ASC.Web.Files.Services.WCFService.FileOperations.FileOperationsManagerHolder<ASC.Web.Files.Services.WCFService.FileOperations.FileDownloadOperation>
+        var left = FileDownloadOperationsHolder
             .LeftAfterCancel(results, new HashSet<string> { "stopping", "ended" });
 
         left.Select(r => r.Id).Should().Equal("ended", "other");
@@ -236,6 +255,38 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
         (await queue.LoadKeysFromCache()).Should().Equal([first, second]);
     }
 
+    private static DefaultDistributedTaskQueueFactory CreateFactory(FusionCache cache)
+    {
+        var services = new ServiceCollection();
+        services.AddOptions();
+        services.AddTransient(_ => new ASC.Common.Threading.DistributedTaskQueue<FileDownloadOperation>(
+            System.Threading.Channels.Channel.CreateUnbounded<FileDownloadOperation>().Writer,
+            new MemoryCacheNotify<DistributedTaskCancelation>(),
+            cache,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<ASC.Common.Threading.DistributedTaskQueue<FileDownloadOperation>>.Instance,
+            new InMemoryLockProvider()));
+        var provider = services.BuildServiceProvider();
+
+        return new DefaultDistributedTaskQueueFactory(provider, provider.GetRequiredService<IOptionsMonitor<DistributedTaskQueueFactoryOptions>>());
+    }
+
+    /// <summary>
+    /// The holder without its constructor, which registers the notification engine of the whole process.
+    /// </summary>
+    private static FileDownloadOperationsHolder CreateHolder(DefaultDistributedTaskQueueFactory factory)
+    {
+        var holder = (FileDownloadOperationsHolder)RuntimeHelpers.GetUninitializedObject(typeof(FileDownloadOperationsHolder));
+        Set("_tasks", factory.CreateQueue<FileDownloadOperation>());
+        Set("_distributedLockProvider", new InMemoryLockProvider());
+
+        return holder;
+
+        void Set(string field, object value)
+        {
+            typeof(FileDownloadOperationsHolder).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(holder, value);
+        }
+    }
+
     private static FusionCache CreateCacheOver(IDistributedCache distributed)
     {
         return ServiceHybridCache.Create(distributed);
@@ -261,7 +312,14 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
     {
         private readonly MemoryDistributedCache _inner = new(Options.Create(new MemoryDistributedCacheOptions()));
 
+        private readonly ConcurrentDictionary<string, DateTimeOffset> _expirations = new();
+
         public bool FailReads { get; set; }
+
+        public DateTimeOffset ExpirationOf(string keyEnd)
+        {
+            return _expirations.Single(e => e.Key.EndsWith(keyEnd, StringComparison.Ordinal)).Value;
+        }
 
         public byte[]? Get(string key)
         {
@@ -280,6 +338,8 @@ public sealed class DistributedTaskQueueKeysTests : IDisposable
 
         public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)
         {
+            _expirations[key] = options.AbsoluteExpiration ?? DateTimeOffset.UtcNow + options.AbsoluteExpirationRelativeToNow!.Value;
+
             return _inner.SetAsync(key, value, options, token);
         }
 

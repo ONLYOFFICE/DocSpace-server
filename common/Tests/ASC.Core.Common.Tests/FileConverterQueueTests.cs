@@ -81,13 +81,15 @@ public class FileConverterQueueTests
         (await ReadStoredAsync(distributed)).Select(FileId).Should().Equal(2);
     }
 
-    [Fact]
-    public async Task SaveChangesAsync_LockOfTheQueueIsNotGiven_SavesTheStateOfThePassAllTheSame()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SaveChangesAsync_LockOfTheQueueIsNotGiven_SavesTheStateOfThePassAllTheSame(bool redisIsGone)
     {
         // Arrange - the pass has stored its converted files by now; losing its state would run it again
         var distributed = CreateDistributedLevel();
         await AddAsync(CreateQueue(distributed), 1);
-        var converter = CreateQueue(distributed, new RefusingLockProvider());
+        var converter = CreateQueue(distributed, new RefusingLockProvider { RedisIsGone = redisIsGone });
         var loaded = (await converter.GetAllTaskAsync<int>()).ToList();
         loaded[0].Progress = 100;
 
@@ -260,6 +262,8 @@ public class FileConverterQueueTests
     {
         public bool Refuse { get; set; } = true;
 
+        public bool RedisIsGone { get; init; }
+
         public Task<IDistributedLockHandle> TryAcquireFairLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
         {
             return TryAcquireLockAsync(resource, timeout, throwIfNotAcquired, cancellationToken);
@@ -268,7 +272,9 @@ public class FileConverterQueueTests
         public Task<IDistributedLockHandle> TryAcquireLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
         {
             return Refuse || given == null
-                ? Task.FromException<IDistributedLockHandle>(new DistributedLockException(LockStatus.NotAcquired, resource, 0))
+                ? Task.FromException<IDistributedLockHandle>(RedisIsGone
+                    ? new StackExchange.Redis.RedisConnectionException(StackExchange.Redis.ConnectionFailureType.UnableToConnect, "no connection")
+                    : new DistributedLockException(LockStatus.NotAcquired, resource, 0))
                 : given.TryAcquireLockAsync(resource, timeout, throwIfNotAcquired, cancellationToken);
         }
     }

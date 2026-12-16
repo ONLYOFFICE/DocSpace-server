@@ -163,7 +163,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
     private int _lockRefused;
 
     /// <summary>
-    /// The lock of the queue, or none when it is not given: the pass of the converter, the read of a finished
+    /// The lock of the queue, or none when it is not given or cannot be asked for (Redis does not answer): the pass of the converter, the read of a finished
     /// status and the removal of finished entries nobody read then write the queue without it rather than fail, as they
     /// did before the queue had a lock. The refusal is logged as a warning when it starts and at debug level after
     /// that, until a lock is given again: the converter passes once a second.
@@ -177,7 +177,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
 
             return handle;
         }
-        catch (DistributedLockException e)
+        catch (Exception e)
         {
             if (Interlocked.Exchange(ref _lockRefused, 1) == 0)
             {

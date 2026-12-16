@@ -46,6 +46,9 @@ public class DistributedTaskQueue<T>(
     public const string QUEUE_DEFAULT_PREFIX = "asc_distributed_task_queue_v2_";
     public static readonly int INSTANCE_ID = Environment.ProcessId;
 
+    // how long the cache keeps the record of a task after its last change, and the mark of its cancel
+    private static readonly TimeSpan _recordDuration = TimeSpan.FromDays(1);
+
     private string _name;
     public string LockKey => $"{Name}_lock";
     public int TimeUntilUnregisterInSeconds { get; set; }
@@ -140,20 +143,19 @@ public class DistributedTaskQueue<T>(
     /// </summary>
     public async Task CancelTask(string id)
     {
-        await hybridCache.SetAsync(GetCancelRequestedKey(id), true, CancelRequestedDuration);
+        await hybridCache.SetAsync(GetCancelRequestedKey(id), true, _recordDuration);
         await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id }, CacheNotifyAction.Remove);
     }
 
     /// <summary>
-    /// Whether <see cref="CancelTask"/> was called for the task. The mark outlives the record of a task whose worker
-    /// is gone: it is kept a minute longer than the cleaner keeps such a record.
+    /// Whether <see cref="CancelTask"/> was called for the task. The mark is kept as long as the cache keeps a record,
+    /// not by <see cref="TimeUntilUnregisterInSeconds"/>: the process that cancels may not be the one that registers
+    /// the queue, and then that value is 0 there, while the cleaner of the worker keeps the record for minutes.
     /// </summary>
     public async Task<bool> IsCancelRequested(string id)
     {
         return (await hybridCache.TryGetAsync<bool>(GetCancelRequestedKey(id))).HasValue;
     }
-
-    public TimeSpan CancelRequestedDuration => TimeSpan.FromSeconds(Math.Max(TimeUntilUnregisterInSeconds, 0)) + TimeSpan.FromMinutes(1);
 
     private string GetCancelRequestedKey(string id)
     {
@@ -205,7 +207,7 @@ public class DistributedTaskQueue<T>(
 
     private async Task SaveToCache(T queueTask)
     {
-        await hybridCache.SetAsync(_name + queueTask.Id, queueTask, TimeSpan.FromDays(1));
+        await hybridCache.SetAsync(_name + queueTask.Id, queueTask, _recordDuration);
     }
 
     public async Task SaveKeysToCache(List<string> queueTasks)
