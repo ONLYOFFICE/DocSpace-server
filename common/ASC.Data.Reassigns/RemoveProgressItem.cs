@@ -132,7 +132,7 @@ public class RemoveProgressItem : DistributedTaskProgress
             Percentage = 10;
             await PublishChanges();
 
-            var wrapper = await GetUsageSpace(webItemManagerSecurity);
+            var wrapper = await GetUsageSpace(webItemManagerSecurity, scope.ServiceProvider);
 
             await fileStorageService.MoveSharedEntriesAsync(UserId, _currentUserId);
 
@@ -200,7 +200,7 @@ public class RemoveProgressItem : DistributedTaskProgress
         return MemberwiseClone();
     }
 
-    private async Task<UsageSpaceWrapper> GetUsageSpace(WebItemManagerSecurity webItemManagerSecurity)
+    private async Task<UsageSpaceWrapper> GetUsageSpace(WebItemManagerSecurity webItemManagerSecurity, IServiceProvider serviceProvider)
     {
         var usageSpaceWrapper = new UsageSpaceWrapper();
 
@@ -212,7 +212,7 @@ public class RemoveProgressItem : DistributedTaskProgress
 
             if (item.ID == WebItemManager.DocumentsProductID)
             {
-                manager = item.Context.SpaceUsageStatManager as IUserSpaceUsage;
+                manager = item.Context.GetSpaceUsageStatManager(serviceProvider) as IUserSpaceUsage;
                 if (manager == null)
                 {
                     continue;
@@ -223,7 +223,7 @@ public class RemoveProgressItem : DistributedTaskProgress
 
             if (item.ID == WebItemManager.MailProductID)
             {
-                manager = item.Context.SpaceUsageStatManager as IUserSpaceUsage;
+                manager = item.Context.GetSpaceUsageStatManager(serviceProvider) as IUserSpaceUsage;
                 if (manager == null)
                 {
                     continue;
@@ -234,7 +234,7 @@ public class RemoveProgressItem : DistributedTaskProgress
 
             if (item.ID == WebItemManager.TalkProductID)
             {
-                manager = item.Context.SpaceUsageStatManager as IUserSpaceUsage;
+                manager = item.Context.GetSpaceUsageStatManager(serviceProvider) as IUserSpaceUsage;
                 if (manager == null)
                 {
                     continue;

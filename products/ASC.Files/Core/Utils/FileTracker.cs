@@ -40,8 +40,17 @@ public class FileTrackerHelper(IFusionCache cache, IServiceProvider serviceProvi
 {
     private const string Tracker = "filesTracker";
 
+    // The key of the copy a cache without a distributed level keeps, see SetTrackerAsync. It does not begin with
+    // Tracker, so MemoryOnEviction tells the two apart by the key.
+    private const string KeptTracker = "filesKeptTracker";
+
     private static readonly TimeSpan _trackTimeout = TimeSpan.FromSeconds(12);
-    private static readonly TimeSpan _cacheTimeout = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long a tracker stays in the memory of the process before the document server is asked about it again.
+    /// The copy the readers fall back on lives twice as long.
+    /// </summary>
+    internal TimeSpan CacheTimeout { get; init; } = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan _checkRightTimeout = TimeSpan.FromMinutes(1);
     private readonly Guid _instanceId = Guid.NewGuid();
 
@@ -293,17 +302,33 @@ public class FileTrackerHelper(IFusionCache cache, IServiceProvider serviceProvi
             return null;
         }
 
-        return (await cache.GetOrDefaultAsync<FileTrackerNotify>(GetCacheKey(fileId)))?.FileTracker;
+        var notify = await cache.GetOrDefaultAsync<FileTrackerNotify>(GetCacheKey(fileId));
+        if (notify == null && !cache.HasDistributedCache)
+        {
+            notify = await cache.GetOrDefaultAsync<FileTrackerNotify>(GetKeptCacheKey(fileId));
+        }
+
+        return notify?.FileTracker;
     }
 
     private async Task SetTrackerAsync<T>(T fileId, FileTracker tracker)
     {
-        await cache.SetAsync(GetCacheKey(fileId), new FileTrackerNotify { FileId = fileId.ToString(), FileTracker = tracker, InstanceId = _instanceId }, options =>
+        var notify = new FileTrackerNotify { FileId = fileId.ToString(), FileTracker = tracker, InstanceId = _instanceId };
+
+        await cache.SetAsync(GetCacheKey(fileId), notify, options =>
         {
-            options.Duration = _cacheTimeout;
-            options.DistributedCacheDuration = _cacheTimeout * 2;
+            options.Duration = CacheTimeout;
+            options.DistributedCacheDuration = CacheTimeout * 2;
         });
 
+        if (!cache.HasDistributedCache)
+        {
+            // The entry above leaves the memory after CacheTimeout, and MemoryOnEviction then asks the document server
+            // and writes it again. Until that answer the distributed level, which keeps the entry twice as long, is
+            // what a reader finds. A cache without that level (a host without Redis) has nothing there, and a reader
+            // would take a file that is being edited for a free one: a second entry stands in for the level.
+            await cache.SetAsync(GetKeptCacheKey(fileId), notify, options => options.Duration = CacheTimeout * 2);
+        }
     }
 
     private async Task RemoveTrackerAsync<T>(T fileId)
@@ -311,6 +336,11 @@ public class FileTrackerHelper(IFusionCache cache, IServiceProvider serviceProvi
         if (!EqualityComparer<T>.Default.Equals(fileId, default))
         {
             await cache.RemoveAsync(GetCacheKey(fileId));
+
+            if (!cache.HasDistributedCache)
+            {
+                await cache.RemoveAsync(GetKeptCacheKey(fileId));
+            }
         }
     }
 
@@ -323,6 +353,12 @@ public class FileTrackerHelper(IFusionCache cache, IServiceProvider serviceProvi
 
         if (e.Value is not FileTrackerNotify trackerNotify || trackerNotify.InstanceId != _instanceId)
         {
+            return;
+        }
+
+        if (!e.Key.StartsWith(Tracker, StringComparison.Ordinal))
+        {
+            // the copy of SetTrackerAsync: it only ends, the entry under Tracker is the one that asks
             return;
         }
 
@@ -385,6 +421,13 @@ public class FileTrackerHelper(IFusionCache cache, IServiceProvider serviceProvi
     private static string GetCacheKey<T>(T fileId)
     {
         return Tracker + fileId;
+    }
+
+    // No tenant in the key, as in the key above it: the tracker is addressed by the file id alone, and a file id is
+    // one of the installation, not of a portal.
+    private static string GetKeptCacheKey<T>(T fileId)
+    {
+        return KeptTracker + fileId;
     }
 }
 

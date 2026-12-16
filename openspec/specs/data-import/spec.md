@@ -388,6 +388,11 @@ be deleted, so a new import needs a new upload and parse.
 - **WHEN** the import ends
 - **THEN** `isCompleted` is true, `progress` 100, `error` empty, `successedUsers` and `failedUsers` filled, and the upload folder is gone
 
+#### Scenario: More items than percents of a stage
+
+- **WHEN** an import of 38 users and 21 groups with their personal files runs
+- **THEN** `progress` grows with every user and every group by an equal part of the stage's share and reaches 30 after the last account, 50 after the last group and 80 after the last user's files
+
 #### Scenario: Webhooks raised by the import
 
 - **WHEN** the queued import creates a room or a folder, or hands an imported room over to its original owner

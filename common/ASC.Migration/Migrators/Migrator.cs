@@ -366,7 +366,7 @@ public abstract class Migrator(
 
         await MigrateGroupAsync();
 
-        var progressStep = _usersForImport.Count == 0 ? 30 : 30 / _usersForImport.Count;
+        var progressStep = _usersForImport.Count == 0 ? 30 : 30d / _usersForImport.Count;
         var i = 1;
         foreach (var kv in _usersForImport.Where(u => !_failedUsers.Contains(u.Value.Info.Email)))
         {
@@ -423,7 +423,7 @@ public abstract class Migrator(
     private async Task MigrateUsersAsync()
     {
         var i = 1;
-        var progressStep = _usersForImport.Count == 0 ? 30 : 30 / _usersForImport.Count;
+        var progressStep = _usersForImport.Count == 0 ? 30 : 30d / _usersForImport.Count;
         foreach (var (key, user) in MigrationInfo.Users)
         {
             try
@@ -510,7 +510,7 @@ public abstract class Migrator(
     private async Task MigrateGroupAsync()
     {
         var i = 1;
-        var progressStep = MigrationInfo.Groups.Count == 0 ? 20 : 20 / MigrationInfo.Groups.Count;
+        var progressStep = MigrationInfo.Groups.Count == 0 ? 20 : 20d / MigrationInfo.Groups.Count;
         foreach (var kv in MigrationInfo.Groups)
         {
             var group = kv.Value;

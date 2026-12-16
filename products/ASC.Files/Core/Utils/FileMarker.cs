@@ -86,6 +86,13 @@ public class FileMarker(
     private const string CacheKeyFormat = "MarkedAsNew/{0}/folder_{1}";
     private const string LockKey = "file_marker";
 
+    // The folder for which SetTagsNewAsync has just found nothing new for the account. That read covers the folder's
+    // own mark, so RemoveMarkAsNewAsync of the same folder object, which a listing calls next, does not look the mark
+    // up again. A mark made between the two calls stays until the next listing, the one that shows what it marks.
+    private ListedWithoutNew _listedWithoutNew;
+
+    private sealed record ListedWithoutNew(object Folder, Guid Account);
+
     internal async Task ExecMarkFileAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager)
     {
         await tenantManager.SetCurrentTenantAsync(obj.TenantId);
@@ -589,6 +596,14 @@ public class FileMarker(
         }
 
         userId = userId.Equals(Guid.Empty) ? authContext.CurrentAccount.ID : userId;
+
+        var listedWithoutNew = _listedWithoutNew;
+        if (listedWithoutNew != null && ReferenceEquals(listedWithoutNew.Folder, fileEntry) && listedWithoutNew.Account == userId)
+        {
+            _listedWithoutNew = null;
+
+            return;
+        }
 
         var tagDao = daoFactory.GetTagDao<T>();
         var internalFolderDao = daoFactory.GetFolderDao<int>();
@@ -1112,10 +1127,17 @@ public class FileMarker(
             ? await folderDao.GetFolderAsync(IdConverter.Convert<T>(await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)))
             : parent;
 
-        var totalTags = await tagDao.GetNewTagsAsync(authContext.CurrentAccount.ID, tagsSourceFolder, false).ToListAsync();
+        var account = authContext.CurrentAccount.ID;
+        var totalTags = await tagDao.GetNewTagsAsync(account, tagsSourceFolder, false).ToListAsync();
 
         if (totalTags.Count <= 0)
         {
+            // only a stored folder: the query of its "new" marks reads the mark of the folder itself too
+            if (parent is Folder<int> && ReferenceEquals(tagsSourceFolder, parent))
+            {
+                _listedWithoutNew = new ListedWithoutNew(parent, account);
+            }
+
             return;
         }
 

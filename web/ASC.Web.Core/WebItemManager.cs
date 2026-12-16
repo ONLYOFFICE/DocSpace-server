@@ -46,18 +46,7 @@ public class WebItemManager
 {
     private readonly ILogger _log;
 
-    private ConcurrentDictionary<Guid, IWebItem> Items
-    {
-        get
-        {
-            if (_lazyItems.IsValueCreated)
-            {
-                return field;
-            }
-
-            return field = _lazyItems.Value;
-        }
-    }
+    private ConcurrentDictionary<Guid, IWebItem> Items => _lazyItems.Value;
     private readonly Lazy<ConcurrentDictionary<Guid, IWebItem>> _lazyItems;
     private readonly List<string> _disableItem;
 

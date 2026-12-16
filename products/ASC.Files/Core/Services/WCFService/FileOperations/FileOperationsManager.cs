@@ -65,15 +65,7 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
     {
         List<FileOperationResult> results = [];
 
-        var operations = await _tasks.GetAllTasks();
-
-        var userOperations = operations.Where(t => t.Owner == userId);
-        if (!string.IsNullOrEmpty(id))
-        {
-            userOperations = userOperations.Where(t => t.Id == id);
-        }
-
-        foreach (var o in userOperations)
+        foreach (var o in await GetUserOperations(userId, id))
         {
             if (o.Status > DistributedTaskStatus.Running)
             {
@@ -104,15 +96,62 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
 
     public async Task<List<FileOperationResult>> CancelOperations(Guid userId, string id = null)
     {
-        var operations = (await _tasks.GetAllTasks())
-            .Where(t => (string.IsNullOrEmpty(id) || t.Id == id) && t.Owner == userId);
+        HashSet<string> stopping = [];
 
-        foreach (var o in operations)
+        foreach (var o in await GetUserOperations(userId, id))
         {
-            await _tasks.DequeueTask(o.Id);
+            if (KeepsRecordWhenCancelled(o.Status))
+            {
+                await _tasks.CancelTask(o.Id);
+                stopping.Add(o.Id);
+            }
+            else
+            {
+                await _tasks.DequeueTask(o.Id);
+            }
         }
 
-        return await GetOperationResults(userId);
+        return LeftAfterCancel(await GetOperationResults(userId), stopping);
+    }
+
+    /// <summary>
+    /// The answer of a cancel: the caller's operations without those just told to stop that their worker has not
+    /// ended yet. Their record stays until the worker ends them, and the answer did not list such an operation while
+    /// a cancel removed the record. One the worker has already ended is listed, as the read that hands it out.
+    /// </summary>
+    internal static List<FileOperationResult> LeftAfterCancel(List<FileOperationResult> results, IReadOnlySet<string> stopping)
+    {
+        results.RemoveAll(r => stopping.Contains(r.Id) && KeepsRecordWhenCancelled(r.Status));
+
+        return results;
+    }
+
+    /// <summary>
+    /// Whether a cancel leaves the record of an operation in this state for its worker to end. An operation that has
+    /// not ended keeps it: the worker that runs it writes the cancelled state over the record, and the read that hands
+    /// that state out removes it. An operation no worker thread has taken yet does not hear the cancel and runs when
+    /// it gets a thread (the open defect F16 of the file-operations spec). An operation that has ended has nothing left to write, and its record is removed by the cancel.
+    /// </summary>
+    internal static bool KeepsRecordWhenCancelled(DistributedTaskStatus status)
+    {
+        return status <= DistributedTaskStatus.Running;
+    }
+
+    /// <summary>
+    /// The operations of <paramref name="userId"/> in this queue: all of them, or the one named by <paramref name="id"/>.
+    /// A named operation is read by its own record: the listing reads the record of every task of the queue, of every
+    /// portal, and a client that waits for an operation asks for it by id on every poll.
+    /// </summary>
+    private async Task<IEnumerable<T>> GetUserOperations(Guid userId, string id)
+    {
+        if (string.IsNullOrEmpty(id))
+        {
+            return (await _tasks.GetAllTasks()).Where(t => t.Owner == userId);
+        }
+
+        var task = await _tasks.PeekTask(id);
+
+        return task != null && task.Id == id && task.Owner == userId ? [task] : [];
     }
 
     public async Task Enqueue(T task)
@@ -170,10 +209,24 @@ public class FileOperationsManagerHolder<T> : IDisposable where T : FileOperatio
             .Where(t => t.Owner == userId)
             .Where(t => t.FileOperationType == fileOperationType);
 
-        if (operations.Any(o => o.Status <= DistributedTaskStatus.Running))
+        foreach (var o in operations.Where(o => o.Status <= DistributedTaskStatus.Running))
         {
-            throw new InvalidOperationException(error);
+            if (CountsAsRunning(o.Status, await _tasks.IsCancelRequested(o.Id)))
+            {
+                throw new InvalidOperationException(error);
+            }
         }
+    }
+
+    /// <summary>
+    /// Whether an operation of the caller stands in the way of a new one of its type. One that has not ended does,
+    /// unless the caller cancelled it: a cancel leaves the record for the worker to end, the record says "running"
+    /// until then, and with a worker that is gone it says so until the cleaner removes it. Before the record was
+    /// left in place a cancel removed it, and the next start was let through.
+    /// </summary>
+    internal static bool CountsAsRunning(DistributedTaskStatus status, bool cancelRequested)
+    {
+        return status <= DistributedTaskStatus.Running && !cancelRequested;
     }
 
     public async Task<bool> IsTooBusy()

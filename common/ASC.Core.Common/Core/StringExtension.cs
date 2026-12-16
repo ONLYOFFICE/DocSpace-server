@@ -40,6 +40,171 @@ public static class StringExtension
                                                   + @"\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$");
 
 
+    /// <summary>
+    /// The comparison <see cref="CompareNaturalLegacy"/> makes, without its allocations: the legacy code built a
+    /// string of every character it compared and of every run of digits. A run of digits that holds a digit outside
+    /// ASCII goes to the legacy code as a whole, which decides what such a title does.
+    /// </summary>
+    internal static int CompareNatural(string x, string y)
+    {
+        var compareInfo = CultureInfo.InvariantCulture.CompareInfo;
+        var xIndex = 0;
+        var yIndex = 0;
+
+        while (xIndex < x.Length)
+        {
+            if (yIndex >= y.Length)
+            {
+                return 1;
+            }
+
+            var xChar = x[xIndex];
+            var yChar = y[yIndex];
+
+            if (char.IsDigit(xChar) && char.IsDigit(yChar))
+            {
+                if (!TryReadDigits(x, ref xIndex, out var xValue) || !TryReadDigits(y, ref yIndex, out var yValue))
+                {
+                    return CompareNaturalLegacy(x, y);
+                }
+
+                var difference = xValue.CompareTo(yValue);
+                if (difference != 0)
+                {
+                    return difference;
+                }
+            }
+            else
+            {
+                if (xChar != yChar)
+                {
+                    var difference = compareInfo.Compare(x.AsSpan(xIndex, 1), y.AsSpan(yIndex, 1), CompareOptions.IgnoreCase);
+                    if (difference != 0)
+                    {
+                        return difference;
+                    }
+                }
+
+                xIndex++;
+                yIndex++;
+            }
+        }
+
+        return yIndex < y.Length ? -1 : 0;
+    }
+
+    /// <summary>
+    /// Reads the run of digits at <paramref name="index"/> as a number, <see cref="long.MaxValue"/> when it does not
+    /// fit, and moves the index past the run. False when the run holds a digit outside ASCII.
+    /// </summary>
+    private static bool TryReadDigits(string value, ref int index, out long number)
+    {
+        number = 0;
+        var overflow = false;
+
+        while (index < value.Length && char.IsDigit(value[index]))
+        {
+            var c = value[index];
+            if (!char.IsAsciiDigit(c))
+            {
+                return false;
+            }
+
+            var digit = c - '0';
+            if (overflow || number > (long.MaxValue - digit) / 10)
+            {
+                overflow = true;
+            }
+            else
+            {
+                number = number * 10 + digit;
+            }
+
+            index++;
+        }
+
+        if (overflow)
+        {
+            number = long.MaxValue;
+        }
+
+        return true;
+    }
+
+    /// <summary>The comparison as it was written first; kept for the titles <see cref="CompareNatural"/> hands over.</summary>
+    internal static int CompareNaturalLegacy(string x, string y)
+    {
+        var xIndex = 0;
+        var yIndex = 0;
+
+        while (xIndex < x.Length)
+        {
+            if (yIndex >= y.Length)
+            {
+                return 1;
+            }
+
+            if (char.IsDigit(x[xIndex]) && char.IsDigit(y[yIndex]))
+            {
+                var xBuilder = new StringBuilder();
+                while (xIndex < x.Length && char.IsDigit(x[xIndex]))
+                {
+                    xBuilder.Append(x[xIndex++]);
+                }
+
+                var yBuilder = new StringBuilder();
+                while (yIndex < y.Length && char.IsDigit(y[yIndex]))
+                {
+                    yBuilder.Append(y[yIndex++]);
+                }
+
+                long xValue;
+                try
+                {
+                    xValue = Convert.ToInt64(xBuilder.ToString());
+                }
+                catch (OverflowException)
+                {
+                    xValue = long.MaxValue;
+                }
+
+                long yValue;
+                try
+                {
+                    yValue = Convert.ToInt64(yBuilder.ToString());
+                }
+                catch (OverflowException)
+                {
+                    yValue = long.MaxValue;
+                }
+
+                int difference;
+                if ((difference = xValue.CompareTo(yValue)) != 0)
+                {
+                    return difference;
+                }
+            }
+            else
+            {
+                int difference;
+                if ((difference = string.Compare(x[xIndex].ToString(CultureInfo.InvariantCulture), y[yIndex].ToString(CultureInfo.InvariantCulture), StringComparison.InvariantCultureIgnoreCase)) != 0)
+                {
+                    return difference;
+                }
+
+                xIndex++;
+                yIndex++;
+            }
+        }
+
+        if (yIndex < y.Length)
+        {
+            return -1;
+        }
+
+        return 0;
+    }
+
     /// <param name="str"></param>
     extension(string str)
     {
@@ -96,77 +261,13 @@ public static class StringExtension
             return false;
         }
 
+        /// <summary>
+        /// Compares two titles in natural order: runs of digits by their value, other characters one by one,
+        /// ignoring case, by the invariant culture.
+        /// </summary>
         public int EnumerableComparer(string y)
         {
-            var xIndex = 0;
-            var yIndex = 0;
-
-            while (xIndex < str.Length)
-            {
-                if (yIndex >= y.Length)
-                {
-                    return 1;
-                }
-
-                if (char.IsDigit(str[xIndex]) && char.IsDigit(y[yIndex]))
-                {
-                    var xBuilder = new StringBuilder();
-                    while (xIndex < str.Length && char.IsDigit(str[xIndex]))
-                    {
-                        xBuilder.Append(str[xIndex++]);
-                    }
-
-                    var yBuilder = new StringBuilder();
-                    while (yIndex < y.Length && char.IsDigit(y[yIndex]))
-                    {
-                        yBuilder.Append(y[yIndex++]);
-                    }
-
-                    long xValue;
-                    try
-                    {
-                        xValue = Convert.ToInt64(xBuilder.ToString());
-                    }
-                    catch (OverflowException)
-                    {
-                        xValue = long.MaxValue;
-                    }
-
-                    long yValue;
-                    try
-                    {
-                        yValue = Convert.ToInt64(yBuilder.ToString());
-                    }
-                    catch (OverflowException)
-                    {
-                        yValue = long.MaxValue;
-                    }
-
-                    int difference;
-                    if ((difference = xValue.CompareTo(yValue)) != 0)
-                    {
-                        return difference;
-                    }
-                }
-                else
-                {
-                    int difference;
-                    if ((difference = string.Compare(str[xIndex].ToString(CultureInfo.InvariantCulture), y[yIndex].ToString(CultureInfo.InvariantCulture), StringComparison.InvariantCultureIgnoreCase)) != 0)
-                    {
-                        return difference;
-                    }
-
-                    xIndex++;
-                    yIndex++;
-                }
-            }
-
-            if (yIndex < y.Length)
-            {
-                return -1;
-            }
-
-            return 0;
+            return CompareNatural(str, y);
         }
 
         /// <summary>

@@ -53,4 +53,7 @@ internal static partial class HostExtensionLogger
     [LoggerMessage(LogLevel.Warning, "{VariableName} is set: running in OpenAPI document generation mode - " +
         "background services, startup tasks and Redis are disabled. Never set this variable for a real service")]
     public static partial void WarnDocumentGenerationForced(this ILogger logger, string variableName);
+
+    [LoggerMessage(LogLevel.Information, "{ConfigurationKey} is off: the whole host is built on Autofac, not on the built-in container")]
+    public static partial void InfoAutofacContainer(this ILogger logger, string configurationKey);
 }

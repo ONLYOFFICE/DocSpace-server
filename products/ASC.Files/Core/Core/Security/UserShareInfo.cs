@@ -48,3 +48,14 @@ public class UserShareInfo
     /// </summary>
     public bool? Internal { get; set; }
 }
+
+/// <summary>
+/// A share record of a folder read for a list of folders: <see cref="UserShareInfo"/> with the folder it belongs to.
+/// </summary>
+public class FolderShareInfo : UserShareInfo
+{
+    /// <summary>
+    /// The identifier of the folder the share record belongs to.
+    /// </summary>
+    public int FolderId { get; set; }
+}

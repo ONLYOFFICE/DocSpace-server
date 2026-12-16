@@ -53,12 +53,26 @@ public class TenantLogoManager(
     private static readonly TimeSpan _defaultLogoFetchTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan _defaultLogoFailureDuration = TimeSpan.FromMinutes(5);
 
+    // Bound from the configuration once for the scope: binding the list walks the configuration providers, and a
+    // request asks more than once (the editor configuration takes three logos). An int, so that a reader running
+    // next to the first one never sees a half-written answer: 0 is not asked yet, 1 enabled, 2 hidden.
+    private int _whiteLabelEnabled;
+
     public bool WhiteLabelEnabled
     {
         get
         {
+            var known = _whiteLabelEnabled;
+            if (known != 0)
+            {
+                return known == 1;
+            }
+
             var hideSettings = configuration.GetSection("web:hide-settings").Get<string[]>() ?? [];
-            return !hideSettings.Contains("WhiteLabel", StringComparer.CurrentCultureIgnoreCase);
+            var enabled = !hideSettings.Contains("WhiteLabel", StringComparer.CurrentCultureIgnoreCase);
+            _whiteLabelEnabled = enabled ? 1 : 2;
+
+            return enabled;
         }
     }
 

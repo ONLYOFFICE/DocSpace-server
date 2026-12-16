@@ -157,8 +157,8 @@ public class RoomContentRequestDto
     /// <summary>
     /// The field to order the rooms by, named as in the file listings: `AZ` for the title, `DateAndTime` for the last
     /// change, `DateAndTimeCreation`, `Author`, `Size`, `Type`, `RoomType`, `Tags`, `UsedSpace`, `LastOpened`. The
-    /// name is matched ignoring case, an unknown one is rejected rather than ignored, and the accepted one also
-    /// becomes this account's stored order.
+    /// name is matched ignoring case, an unknown one is rejected rather than ignored, and the accepted one, other
+    /// than `CustomOrder`, also becomes this account's stored order.
     /// </summary>
     /// <example>DateAndTime</example>
     [FromQuery(Name = "sortBy")]

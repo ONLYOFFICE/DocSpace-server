@@ -613,7 +613,8 @@ public class DocumentServiceHelper(IDaoFactory daoFactory,
 
     public async Task<Folder<T>> GetRootFolderAsync<T>(File<T> fileEntry)
     {
-        var folderDao = daoFactory.GetFolderDao<T>();
+        // the DAO that keeps what the request has read: the configuration built next asks for the same parent folder
+        var folderDao = daoFactory.GetCacheFolderDao<T>();
         var folder = await folderDao.GetFolderAsync(fileEntry.ParentId);
         if (folder.IsRoom || folder.FolderType is FolderType.FormFillingFolderInProgress or FolderType.FormFillingFolderDone)
         {

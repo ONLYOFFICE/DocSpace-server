@@ -45,6 +45,12 @@ public static class ResourceNames
     /// <summary>Authentication and portal settings. Always started: every test signs in.</summary>
     public const string WebApi = "onlyoffice-web-api";
 
+    /// <summary>
+    /// The single-process host that runs every .NET service of the stack. Only the Monolith stack has it
+    /// (<see cref="AspireHostFixture{TClients}.Monolith"/>), where it stands for each of the services below.
+    /// </summary>
+    public const string Monolith = "onlyoffice-monolith";
+
     public const string Files = "onlyoffice-files";
     public const string People = "onlyoffice-people";
     public const string Ai = "onlyoffice-ai";
