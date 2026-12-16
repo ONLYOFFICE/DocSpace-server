@@ -968,8 +968,8 @@ reach the accounting service.
 `getCustomerDeposits` SHALL page the payments into the wallet for a DocSpace admin (403 otherwise and
 without billing, 401 anonymous), filtered by `startDate`/`endDate`, `status`, `initiator` and `metadata` pairs
 (all of them must match; a pair with an empty or blank value is ignored), with `offset` of 0 or more
-and `limit` 1–100 (400 otherwise) echoed with the totals. A portal without a customer or without a wallet
-gets an empty result, and so does one whose customer billing did not answer for.
+and `limit` 1–100 (400 otherwise) echoed with the totals. A portal without a customer or
+a wallet, or whose customer billing fails to read, gets an empty result.
 
 #### Scenario: Portal that never topped up
 
