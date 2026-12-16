@@ -276,6 +276,86 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         (await FileKeyRowsUnder(keyId)).Should().Be(0);
     }
 
+    /// <summary>
+    /// The rule for replacing a stored file key takes no edition: on SaaS too a Content creator keeps the current key of
+    /// another member, which is named in <c>refusedUserIds</c>, while the caller's own key is replaced. The room is made
+    /// private in the database, as above.
+    /// </summary>
+    [Fact]
+    public async Task AContentCreator_DoesNotReplaceACurrentKeyOfAnotherMember_OnSaas()
+    {
+        var creator = await KeyedMember();
+        var member = await KeyedMember();
+        var files = await FilesAsOwner();
+        await _privacyRoomApi.SetKeysAsync(new EncryptionKeyRequestDto(Guid.Empty, $"pk-{Guid.NewGuid():N}", $"prv-{Guid.NewGuid():N}"), TestContext.Current.CancellationToken);
+        var roomId = (await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto($"Autotest Private {Guid.NewGuid():N}", roomType: RoomType.CustomRoom), TestContext.Current.CancellationToken)).Response.Id;
+        await MarkRoomPrivate(roomId);
+        await _roomsApi.SetRoomSecurityAsync(roomId, new RoomInvitationRequest
+        {
+            Invitations = [new RoomInvitation { Id = creator.Id, Access = FileShare.ContentCreator }, new RoomInvitation { Id = member.Id, Access = FileShare.Read }],
+            Notify = false
+        }, cancellationToken: TestContext.Current.CancellationToken);
+        var content = new byte[1024];
+        var session = (await _filesOperationsApi.CreateUploadSessionInFolderAsync(roomId, new SessionRequest($"{Guid.NewGuid()}.docx", content.Length, encrypted: true), TestContext.Current.CancellationToken)).Response;
+        await _filesOperationsApi.UploadAsyncSessionAsync(roomId, session.Id, 1, new FileParameter(new MemoryStream(content)), TestContext.Current.CancellationToken);
+        var fileId = (await _filesOperationsApi.FinalizeSessionAsync(roomId, session.Id, TestContext.Current.CancellationToken)).Response.Id;
+        await files.Authenticate(creator);
+        (await WriteFileKeys(files, fileId, (member.Id, "earlier"), (creator.Id, "own-earlier"))).Status.Should().Be(200);
+
+        var (status, refused) = await WriteFileKeys(files, fileId, (member.Id, "later"), (creator.Id, "own-later"));
+
+        status.Should().Be(200);
+        refused.Should().Equal(member.Id);
+        (await StoredKeys(fileId, member.Id)).Should().Equal("earlier");
+        (await StoredKeys(fileId, creator.Id)).Should().Equal("own-later");
+    }
+
+    /// <summary>A User holding one key pair with the all-zero id, so a key written for that id is a current one.</summary>
+    private async Task<User> KeyedMember()
+    {
+        var user = await InviteMember(EmployeeType.User);
+        await (await FilesAsOwner()).Authenticate(user);
+        await _privacyRoomApi.SetKeysAsync(new EncryptionKeyRequestDto(Guid.Empty, $"pk-{Guid.NewGuid():N}", $"prv-{Guid.NewGuid():N}"), TestContext.Current.CancellationToken);
+
+        return user;
+    }
+
+    /// <summary><c>setEncryptionInfo</c> over raw HTTP: the SDK's answer model has no <c>refusedUserIds</c> yet.</summary>
+    private static async Task<(int Status, List<Guid> Refused)> WriteFileKeys(HttpClient files, int fileId, params (Guid UserId, string Wrap)[] entries)
+    {
+        var raw = new RawApiClient(files);
+        var body = entries.Select(e => new { userId = e.UserId, publicKeyId = Guid.Empty, privateKeyEnc = e.Wrap }).ToList();
+        using var response = await raw.PutAsync($"api/2.0/files/{fileId}/access", body, TestContext.Current.CancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ((int)response.StatusCode, []);
+        }
+
+        var answer = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return ((int)response.StatusCode, [.. answer.GetProperty("refusedUserIds").EnumerateArray().Select(e => e.GetGuid())]);
+    }
+
+    private async Task<List<string>> StoredKeys(int fileId, Guid userId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "SELECT private_key_enc FROM files_file_keys WHERE tenant_id = @tenant AND file_id = @file AND user_id = @user;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@file", fileId);
+        command.Parameters.AddWithValue("@user", userId.ToString());
+
+        var values = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            values.Add(reader.GetString(0));
+        }
+
+        return values;
+    }
+
     private async Task MarkRoomPrivate(int roomId)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);

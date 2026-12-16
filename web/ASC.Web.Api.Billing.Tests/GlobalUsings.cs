@@ -81,10 +81,14 @@ global using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
 global using AuditTrailDataApi = DocSpace.API.SDK.Api.Security.AuditTrailDataApi;
 global using CSPApi = DocSpace.API.SDK.Api.Security.CSPApi;
+global using FileShare = DocSpace.API.SDK.Model.FileShare;
+global using FilesOperationsApi = DocSpace.API.SDK.Api.Files.OperationsApi;
 global using HttpMethodAttribute = Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute;
 global using PaymentApi = DocSpace.API.SDK.Api.Portal.PaymentApi;
 global using PaymentController = ASCWebApi::ASC.Web.Api.Controllers.PaymentController;
 global using PortalQuotaApi = DocSpace.API.SDK.Api.Portal.QuotaApi;
 global using PortalUsersApi = DocSpace.API.SDK.Api.Portal.UsersApi;
+global using PrivacyRoomApi = DocSpace.API.SDK.Api.Rooms.PrivacyRoomApi;
+global using RoomsApi = DocSpace.API.SDK.Api.Rooms.RoomsApi;
 global using Task = System.Threading.Tasks.Task;
 global using User = ASC.Tests.Common.Data.User;

@@ -111,7 +111,7 @@ not expose").
   file key has a bounded size", `FileKeysSizeLimitTests.cs` (at and over the limit, empty and missing, in a batch);
   rewrite the row. Verify: `IT FileKeysBatchWriteLimitsTests`, `IT FileKeysSizeLimitTests`; both limits red under
   `--mutate` one step on each side
-- [ ] 1.12 Add the SaaS case of the rule:
+- [x] 1.12 Add the SaaS case of the rule:
   `RecoveryKeySaasTests.cs::AContentCreator_DoesNotReplaceACurrentKeyOfAnotherMember_OnSaas`, if the SaaS stack can
   hold a private room; if it cannot, the row of `verification.md` says that the rule has no branch by installation
   (CODE-ONLY) and this task says so. Then write the log entry of the group on the stage page. Verify:

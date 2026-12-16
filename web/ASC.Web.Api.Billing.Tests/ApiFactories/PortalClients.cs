@@ -43,6 +43,9 @@ public sealed class PortalClients : PortalClientsBase
 
     // Files service - started lazily, see AspireAppFixture.LazyResources
     public HttpClient FilesHttpClient { get; }
+    public RoomsApi RoomsApi { get; }
+    public FilesOperationsApi FilesOperationsApi { get; }
+    public PrivacyRoomApi PrivacyRoomApi { get; }
 
     // People service - members for the role tests, and disabling one
     public ProfilesApi ProfilesApi { get; }
@@ -63,6 +66,10 @@ public sealed class PortalClients : PortalClientsBase
     {
         PeopleHttpClient = CreateClient(ResourceNames.People);
         FilesHttpClient = CreateClient(ResourceNames.Files);
+        var filesConfig = new Configuration { BasePath = BasePathOf(ResourceNames.Files) };
+        RoomsApi = new RoomsApi(FilesHttpClient, filesConfig);
+        FilesOperationsApi = new FilesOperationsApi(FilesHttpClient, filesConfig);
+        PrivacyRoomApi = new PrivacyRoomApi(FilesHttpClient, filesConfig);
         var peopleConfig = new Configuration { BasePath = BasePathOf(ResourceNames.People) };
         ProfilesApi = new ProfilesApi(PeopleHttpClient, peopleConfig);
         UserStatusApi = new UserStatusApi(PeopleHttpClient, peopleConfig);

@@ -64,6 +64,9 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected UserDataApi _userDataApi = null!;
     protected AuditTrailDataApi _auditTrailDataApi = null!;
     protected CSPApi _cspApi = null!;
+    protected RoomsApi _roomsApi = null!;
+    protected FilesOperationsApi _filesOperationsApi = null!;
+    protected PrivacyRoomApi _privacyRoomApi = null!;
 
     /// <summary>The payment services of the whole run, for what belongs to no single portal.</summary>
     protected PaymentServiceStub PaymentServices => fixture.Payments;
@@ -120,6 +123,9 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         _settingsQuotaApi = _clients.SettingsQuotaApi;
         _auditTrailDataApi = _clients.AuditTrailDataApi;
         _cspApi = _clients.CspApi;
+        _roomsApi = _clients.RoomsApi;
+        _filesOperationsApi = _clients.FilesOperationsApi;
+        _privacyRoomApi = _clients.PrivacyRoomApi;
 
         await _webApiClient.Authenticate(Owner);
     }
