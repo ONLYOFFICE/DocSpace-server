@@ -83,6 +83,31 @@ public interface ITariffService
     Task<(GoodwillBalance Goodwill, bool Known)> ReadCustomerGoodwillAsync(int tenantId);
 
     /// <summary>
+    /// The money of the portal for AI, read from the accounting service on every call; null when the portal is not a
+    /// customer, the installation has no accounting service, or the accounting service does not keep the AI money of
+    /// its customers apart (<see cref="AiBalance.Enabled"/>, or an older one without the route). A request that fails or
+    /// an answer that cannot be read is thrown, so "off" is never confused with "unknown".
+    /// </summary>
+    Task<AiBalance> GetCustomerAiBalanceAsync(int tenantId);
+
+    /// <summary>
+    /// Sets what pays for AI after the AI wallet of the portal is spent, and returns the money for AI after the change.
+    /// </summary>
+    Task<AiBalance> UpdateCustomerAiFallbackAsync(int tenantId, AiFallback fallback);
+
+    /// <summary>
+    /// Moves the portal's own money from the wallet to the AI wallet. Every call is a new transfer: after a failure
+    /// whose outcome is unknown, read the balance before calling again.
+    /// </summary>
+    Task<AiTransferResult> TopUpAiWalletAsync(int tenantId, decimal amount, string customerParticipantName);
+
+    /// <summary>
+    /// Moves the portal's own money from the AI wallet back to the wallet, as <see cref="TopUpAiWalletAsync"/> does the
+    /// other way.
+    /// </summary>
+    Task<AiTransferResult> WithdrawFromAiWalletAsync(int tenantId, decimal amount, string customerParticipantName);
+
+    /// <summary>
     /// Whether money is left on the portal's wallet: true or false when the accounting service answered
     /// (a portal it does not know has no wallet, so false), null when it could not be asked or did not answer
     /// before <paramref name="cancellationToken"/> was cancelled. Only the money paid into the wallet counts, never

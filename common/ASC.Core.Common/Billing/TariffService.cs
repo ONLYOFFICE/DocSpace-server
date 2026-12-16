@@ -2127,6 +2127,50 @@ public class TariffService(
         }
     }
 
+    public async Task<AiBalance> GetCustomerAiBalanceAsync(int tenantId)
+    {
+        if (!accountingClient.Configured)
+        {
+            return null;
+        }
+
+        try
+        {
+            var portalId = await coreSettings.GetKeyAsync(tenantId);
+            var balance = await accountingClient.GetCustomerAiBalanceAsync(portalId);
+
+            return balance is { Enabled: true } ? balance : null;
+        }
+        catch (Exception exception) when (exception is AccountingCustomerNotFoundException or AccountingNotFoundException)
+        {
+            logger.DebugAccountingTenant(tenantId.ToString(), exception.Message);
+
+            return null;
+        }
+    }
+
+    public async Task<AiBalance> UpdateCustomerAiFallbackAsync(int tenantId, AiFallback fallback)
+    {
+        var portalId = await coreSettings.GetKeyAsync(tenantId);
+        return await accountingClient.UpdateCustomerAiFallbackAsync(portalId, fallback);
+    }
+
+    public async Task<AiTransferResult> TopUpAiWalletAsync(int tenantId, decimal amount, string customerParticipantName)
+    {
+        var portalId = await coreSettings.GetKeyAsync(tenantId);
+        var result = await accountingClient.TopUpAiWalletAsync(portalId, Guid.NewGuid().ToString(), amount, customerParticipantName);
+        await hybridCache.RemoveAsync(GetAccountingBalanceCacheKey(tenantId));
+        return result;
+    }
+
+    public async Task<AiTransferResult> WithdrawFromAiWalletAsync(int tenantId, decimal amount, string customerParticipantName)
+    {
+        var portalId = await coreSettings.GetKeyAsync(tenantId);
+        var result = await accountingClient.WithdrawFromAiWalletAsync(portalId, Guid.NewGuid().ToString(), amount, customerParticipantName);
+        await hybridCache.RemoveAsync(GetAccountingBalanceCacheKey(tenantId));
+        return result;
+    }
+
     public async Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration, string customerParticipantName)
     {
         var portalId = await coreSettings.GetKeyAsync(tenantId);

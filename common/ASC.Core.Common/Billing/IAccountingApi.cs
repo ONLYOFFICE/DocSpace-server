@@ -46,6 +46,18 @@ public interface IAccountingApi
     [Get("/customer/by-name/{portalId}/goodwill")]
     Task<GoodwillBalance> GetCustomerGoodwillAsync(string portalId, CancellationToken cancellationToken = default);
 
+    [Get("/customer/by-name/{portalId}/ai-balance")]
+    Task<AiBalance> GetCustomerAiBalanceAsync(string portalId, CancellationToken cancellationToken = default);
+
+    [Put("/customer/by-name/{portalId}/ai-fallback")]
+    Task<AiBalance> UpdateCustomerAiFallbackAsync(string portalId, [Body] AiFallbackUpdateOperation data);
+
+    [Post("/operation/ai-credit")]
+    Task<AiTransferResult> TopUpAiWalletAsync([Body] AiTransferOperation data);
+
+    [Post("/operation/ai-debit")]
+    Task<AiTransferResult> WithdrawFromAiWalletAsync([Body] AiTransferOperation data);
+
     [Post("/session/open")]
     Task<Session> OpenCustomerSessionAsync([Body] SessionOpenOperation data);
 

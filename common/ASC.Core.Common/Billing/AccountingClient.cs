@@ -62,6 +62,50 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
         return await accountingApi.GetCustomerGoodwillAsync(portalId, cancellationToken);
     }
 
+    /// <summary>
+    /// The money of a customer for AI. An accounting service without this route answers with a plain 404, which comes
+    /// as an <see cref="AccountingNotFoundException"/>, and a portal that is not a customer as an
+    /// <see cref="AccountingCustomerNotFoundException"/>.
+    /// </summary>
+    public async Task<AiBalance> GetCustomerAiBalanceAsync(string portalId, CancellationToken cancellationToken = default)
+    {
+        EnsureConfigured();
+
+        return await accountingApi.GetCustomerAiBalanceAsync(portalId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sets what pays for AI after the AI wallet of a customer is spent, and returns the money for AI after the change.
+    /// </summary>
+    public async Task<AiBalance> UpdateCustomerAiFallbackAsync(string portalId, AiFallback fallback)
+    {
+        EnsureConfigured();
+
+        return await accountingApi.UpdateCustomerAiFallbackAsync(portalId, new AiFallbackUpdateOperation(fallback));
+    }
+
+    /// <summary>
+    /// Moves money of a customer from the wallet to the AI wallet, in the currency of the account. Repeating the call
+    /// with the same <paramref name="externalRef"/> does not move it twice.
+    /// </summary>
+    public async Task<AiTransferResult> TopUpAiWalletAsync(string portalId, string externalRef, decimal amount, string customerParticipantName)
+    {
+        EnsureConfigured();
+
+        return await accountingApi.TopUpAiWalletAsync(new AiTransferOperation(portalId, externalRef, amount, customerParticipantName));
+    }
+
+    /// <summary>
+    /// Moves money of a customer from the AI wallet back to the wallet, as <see cref="TopUpAiWalletAsync"/> does the
+    /// other way.
+    /// </summary>
+    public async Task<AiTransferResult> WithdrawFromAiWalletAsync(string portalId, string externalRef, decimal amount, string customerParticipantName)
+    {
+        EnsureConfigured();
+
+        return await accountingApi.WithdrawFromAiWalletAsync(new AiTransferOperation(portalId, externalRef, amount, customerParticipantName));
+    }
+
     public async Task<Session> OpenCustomerSessionAsync(string portalId, string serviceName, string externalRef,
         int quantity, int duration, string customerParticipantName = null)
     {
@@ -429,15 +473,31 @@ public enum OperationType
     WriteOffProfit,
     [Description("WriteOffDifferenceCurrency")]
     WriteOffDifferenceCurrency,
-    [Description("AiDebit")]
+    /// <summary>
+    /// The portal's own money moved from the AI wallet back to the wallet.
+    /// </summary>
+    [Description("Money moved from the AI wallet to the wallet")]
     AiDebit,
-    [Description("AiCredit")]
+    /// <summary>
+    /// The portal's own money moved from the wallet to the AI wallet.
+    /// </summary>
+    [Description("Money moved from the wallet to the AI wallet")]
     AiCredit,
     /// <summary>
     /// The unspent rest of a bonus credit written off the goodwill account when the credit expires.
     /// </summary>
     [Description("The unspent rest of a bonus credit written off when the credit expires")]
-    GoodwillExpiration
+    GoodwillExpiration,
+    /// <summary>
+    /// An AI quota bought from the wallet: its money pays for AI until the paid period ends.
+    /// </summary>
+    [Description("An AI quota bought from the wallet")]
+    AiPurchase,
+    /// <summary>
+    /// The unspent rest of an AI quota written off when its paid period ends.
+    /// </summary>
+    [Description("The unspent rest of an AI quota written off when its paid period ends")]
+    AiQuotaExpiration
 }
 
 /// <summary>
@@ -1480,7 +1540,18 @@ public class OperationSource
     public const int BonusSubAccount = 53;
 
     /// <summary>
-    /// The sub-account of the customer: 0 for the money paid into the wallet, <see cref="BonusSubAccount"/> for bonuses.
+    /// The number of the sub-account the accounting service keeps the AI quotas of a customer on.
+    /// </summary>
+    public const int AiQuotaSubAccount = 56;
+
+    /// <summary>
+    /// The number of the sub-account of the AI wallet: the customer's own money set apart for AI.
+    /// </summary>
+    public const int AiWalletSubAccount = 60;
+
+    /// <summary>
+    /// The sub-account of the customer: 0 for the money paid into the wallet, <see cref="BonusSubAccount"/> for bonuses,
+    /// <see cref="AiQuotaSubAccount"/> for an AI quota, <see cref="AiWalletSubAccount"/> for the AI wallet.
     /// </summary>
     public int SubAccount { get; init; }
 
@@ -1902,6 +1973,14 @@ public record SessionCompleteOperation(
     string CustomerParticipantName,
     Dictionary<string, string> Metadata);
 
+public record AiTransferOperation(
+    string CustomerName,
+    string ExternalRef,
+    decimal Sum,
+    string CustomerParticipantName);
+
+public record AiFallbackUpdateOperation(AiFallback Fallback);
+
 public static class AccountingHttpClientExtension
 {
     /// <summary>How the service is named in the exceptions of its client.</summary>
@@ -1979,6 +2058,12 @@ public static class AccountingHttpClientExtension
                         // A 400 is the accounting service's answer about the request or the state it found, so asking
                         // again cannot change it.
                         if (response.StatusCode == HttpStatusCode.BadRequest)
+                        {
+                            return false;
+                        }
+
+                        // An accounting service without the AI balance has no such route; its 404 is an answer too.
+                        if (response.StatusCode == HttpStatusCode.NotFound && IsAiBalanceRequest(response.RequestMessage))
                         {
                             return false;
                         }
@@ -2186,6 +2271,11 @@ public static class AccountingHttpClientExtension
         return path != null &&
                (path.EndsWith("/serviceLimit", StringComparison.OrdinalIgnoreCase) ||
                 path.Contains("/serviceLimit/", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsAiBalanceRequest(HttpRequestMessage request)
+    {
+        return request?.RequestUri?.AbsolutePath.EndsWith("/ai-balance", StringComparison.OrdinalIgnoreCase) == true;
     }
 
     private static bool IsServiceLimitNotFound(string detail)
