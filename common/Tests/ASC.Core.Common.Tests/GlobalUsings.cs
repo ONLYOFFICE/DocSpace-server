@@ -58,6 +58,7 @@ global using ASC.Api.Core.Webhook.Payloads;
 global using ASC.AuditTrail.Models.Mappings;
 global using ASC.Common.Caching;
 global using ASC.Common.Notify.Patterns;
+global using ASC.Common.Security.Authentication;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
 global using ASC.Common.Threading.DistributedLock.Common;
 global using ASC.Common.Threading.DistributedLock.InMemoryLock;
@@ -195,6 +196,8 @@ global using EntryAssignedProfile = ASC.AI.Integration.Database.EntryAssignedPro
 global using DefaultDistributedTaskQueueFactory = ASC.Common.Threading.DefaultDistributedTaskQueueFactory;
 global using DistributedTaskQueueFactoryOptions = ASC.Common.Threading.DistributedTaskQueueFactoryOptions;
 global using EntryManager = ASC.Web.Files.Utils.EntryManager;
+global using EntryStatusManager = ASC.Web.Files.Utils.EntryStatusManager;
+global using FileMarker = ASC.Web.Files.Utils.FileMarker;
 global using ExampleTabs = ASC.Api.Documentation.ExampleTabs;
 global using FileConverterOperationResult = ASC.Web.Files.Utils.FileConverterOperationResult;
 global using FileConverterQueue = ASC.Web.Files.Utils.FileConverterQueue;

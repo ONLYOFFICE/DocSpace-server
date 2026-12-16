@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._02_Folders.Read;
 
 /// <summary>
 /// The marks a folder listing (<c>GET files/{folderId}</c>) shows on its files, by the account that asks: a lock is
-/// shown to every account that lists the file, a favorite and a "new" mark only to the account they belong to. The
+/// shown to every account that lists the file, and so is a custom filter, a favorite and a "new" mark only to the account they belong to. The
 /// listing reads the marks of all its files in one query; these cases pin whose marks that query has to return.
 /// </summary>
 [Trait("Category", "Folders")]
@@ -106,6 +106,43 @@ public class FolderListingFileMarksTests(
         // Assert
         HasFlag(seenByMember, file.Id, NewFlag).Should().BeTrue();
         HasFlag(seenByOwner, file.Id, NewFlag).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ListedSpreadsheet_CustomFilterOfAMember_IsShownToEveryoneAndNamesTheMemberToTheOthers()
+    {
+        // Arrange: the member switches the filter on for one of two spreadsheets
+        var room = await CreateCustomRoom("Autotest Listing Filter");
+        var filtered = await CreateFile("Autotest Listing Filter On.xlsx", room.Id);
+        var plain = await CreateFile("Autotest Listing Filter Off.xlsx", room.Id);
+
+        var member = await InviteMember(EmployeeType.User);
+        await InviteToRoom(room.Id, member, FileShare.Editing);
+
+        await _filesClient.Authenticate(member);
+        await _filesApi.SetCustomFilterTagAsync(filtered.Id, new CustomFilterRequest(true), TestContext.Current.CancellationToken);
+
+        // Act
+        var seenByMember = await ListedFiles(room.Id);
+
+        await _filesClient.Authenticate(Owner);
+        var seenByOwner = await ListedFiles(room.Id);
+        var memberName = (await _profilesApi.GetProfileByUserIdAsync(member.Id.ToString(), TestContext.Current.CancellationToken)).Response.DisplayName;
+
+        // Assert: the one who set the filter is not named to themselves
+        Filter(seenByMember, filtered.Id).Should().Be((true, null));
+        Filter(seenByMember, plain.Id).Should().Be((false, null));
+
+        memberName.Should().NotBeNullOrEmpty();
+        Filter(seenByOwner, filtered.Id).Should().Be((true, memberName));
+        Filter(seenByOwner, plain.Id).Should().Be((false, null));
+    }
+
+    private static (bool Enabled, string? By) Filter(List<FileDto> files, int fileId)
+    {
+        var file = files.Single(f => f.Id == fileId);
+
+        return (file.CustomFilterEnabled == true, file.CustomFilterEnabledBy);
     }
 
     private async Task<List<FileDto>> ListedFiles(int folderId)

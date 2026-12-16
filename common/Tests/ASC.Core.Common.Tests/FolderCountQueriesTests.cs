@@ -40,13 +40,10 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public class FolderCountQueriesTests
 {
-    private static readonly CommandRecorder _recorder = new();
-    private static readonly ClosedConnection _closedConnection = new();
-
     [Fact]
     public async Task CountChildFoldersAsync_TheCountOfAQuota_ReadsNoShareRecordAndTakesNoUser()
     {
-        var recorded = await RecordAsync(context => context.CountChildFoldersAsync(42));
+        var recorded = await RecordedFilesCommand.RecordAsync(context => context.CountChildFoldersAsync(42));
 
         recorded.Sql.Should().Contain("files_folder_tree").And.NotContain("files_security");
         recorded.Parameters.Should().Be(1);
@@ -55,7 +52,7 @@ public class FolderCountQueriesTests
     [Fact]
     public async Task CountListedFoldersAsync_TheTotalOfAListing_LeavesOutTheFoldersOfTheUsersRestrictRecords()
     {
-        var recorded = await RecordAsync(context => context.CountListedFoldersAsync(1, 42, Guid.NewGuid()));
+        var recorded = await RecordedFilesCommand.RecordAsync(context => context.CountListedFoldersAsync(1, 42, Guid.NewGuid()));
 
         recorded.Sql.Should().Contain("files_folder_tree").And.Contain("NOT EXISTS").And.Contain("files_security");
         recorded.Parameters.Should().Be(3);
@@ -69,7 +66,7 @@ public class FolderCountQueriesTests
     [Fact]
     public void MarkTenant_IsSeededAsATenantThatIsNotActive()
     {
-        using var context = new FilesDbContext(Options().Options);
+        using var context = new FilesDbContext(RecordedFilesCommand.Options().Options);
         var model = Microsoft.EntityFrameworkCore.Infrastructure.AccessorExtensions.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>(context).Model;
 
         var seeded = model.FindEntityType(typeof(ASC.Core.Common.EF.Model.DbTenant))!.GetSeedData()
@@ -84,59 +81,10 @@ public class FolderCountQueriesTests
     {
         var recorded = await Assert.ThrowsAsync<RecordedCommandException>(async () =>
         {
-            await using var context = new FilesDbContext(Options().Options);
+            await using var context = new FilesDbContext(RecordedFilesCommand.Options().Options);
             await context.DeleteFileIdMarksAsync(100);
         });
 
         recorded.Sql.Should().StartWith("DELETE").And.Contain("files_file").And.Contain("`tenant_id` = -1");
-    }
-
-    private static async Task<RecordedCommandException> RecordAsync(Func<FilesDbContext, Task> run)
-    {
-        await using var context = new FilesDbContext(Options().Options);
-
-        return await Assert.ThrowsAsync<RecordedCommandException>(() => run(context));
-    }
-
-    private static DbContextOptionsBuilder<FilesDbContext> Options()
-    {
-        return new DbContextOptionsBuilder<FilesDbContext>()
-            .EnableServiceProviderCaching(false)
-            .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
-            .UseMySql("Server=localhost;Database=none;User ID=none", ServerVersion.Parse("8.4.0-mysql"), providerOptions => providerOptions.UseMicrosoftJson())
-            .AddInterceptors(_recorder, _closedConnection);
-    }
-
-    /// <summary>Carries the command the provider was about to send; throwing it ends the query before any database is asked.</summary>
-    private sealed class RecordedCommandException(string sql, int parameters) : Exception
-    {
-        public string Sql => sql;
-        public int Parameters => parameters;
-    }
-
-    private sealed class CommandRecorder : DbCommandInterceptor
-    {
-        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
-        {
-            throw new RecordedCommandException(command.CommandText.ReplaceLineEndings(" "), command.Parameters.Count);
-        }
-
-        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
-        {
-            throw new RecordedCommandException(command.CommandText.ReplaceLineEndings(" "), command.Parameters.Count);
-        }
-    }
-
-    private sealed class ClosedConnection : DbConnectionInterceptor
-    {
-        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
-        {
-            return new ValueTask<InterceptionResult>(InterceptionResult.Suppress());
-        }
-
-        public override ValueTask<InterceptionResult> ConnectionClosingAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
-        {
-            return new ValueTask<InterceptionResult>(InterceptionResult.Suppress());
-        }
     }
 }
