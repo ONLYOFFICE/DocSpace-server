@@ -45,6 +45,9 @@ internal static partial class RecoveryKeyManagerLogger
     [LoggerMessage(LogLevel.Warning, "Could not tell the clients that the list of recovery administrators changed")]
     public static partial void WarningRecoveryKeyAdminsSocketFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "Could not store the file key of file {fileId} written for a recovery")]
+    public static partial void ErrorRecoveryWriteItem(this ILogger<RecoveryKeyManager> logger, int fileId, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "Could not release the lock of the recovery key; it expires by itself")]
     public static partial void WarningRecoveryKeyLockReleaseFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
 }

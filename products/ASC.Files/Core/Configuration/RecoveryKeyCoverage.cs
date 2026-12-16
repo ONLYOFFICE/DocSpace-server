@@ -77,6 +77,29 @@ public class RecoveryRoom
     public int RecoverableFiles { get; init; }
 }
 
+/// <summary>An encrypted current file of a room named in a recovery write, and whether it needs recovery.</summary>
+public class RecoveryTarget
+{
+    public int FileId { get; init; }
+
+    public bool NeedsRecovery { get; init; }
+}
+
+/// <summary>One file of a recovery write: why its key was not stored, or no error when it was.</summary>
+public class RecoveryWritten
+{
+    public int FileId { get; init; }
+
+    public RecoveryWriteError Error { get; init; }
+}
+
+public class RecoveryWriteError
+{
+    public int StatusCode { get; init; }
+
+    public string Message { get; init; }
+}
+
 /// <summary>The wrap for the recovery key of one file to recover.</summary>
 public class RecoveryWrap
 {

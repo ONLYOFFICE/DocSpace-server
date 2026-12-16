@@ -195,3 +195,9 @@ public class RecoveryAccessWrittenDto
     /// </summary>
     public FileKeysBatchErrorDto Error { get; set; }
 }
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryAccessWrittenDtoMapper
+{
+    public static partial RecoveryAccessWrittenDto Map(this RecoveryWritten source);
+}

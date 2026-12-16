@@ -212,7 +212,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   of the recovery key are handed out for recovery" and "The public keys of the user to recover":
   `RecoveryWrapsTests.cs` and `RecoveryUserKeysTests.cs`. Verify: `IT RecoveryWrapsTests`, `IT RecoveryUserKeysTests`;
   proven red with `AFileOfAnotherRoom_IsNotServed`; the limit of 200 red under `--mutate`
-- [ ] 5.4 Logic of `PUT .../rooms/{roomId}/access` (decision 18): the checks of an item, the write with `SetFileKey`,
+- [x] 5.4 Logic of `PUT .../rooms/{roomId}/access` (decision 18): the checks of an item, the write with `SetFileKey`,
   `error` per item, 500 for a failure of the store. Integration tests for "A recovery administrator writes file keys
   for the user" and "The recovery write is limited to 200 files": `RecoveryWriteTests.cs` and
   `RecoveryWriteLimitsTests.cs`. Verify: `IT RecoveryWriteTests`, `IT RecoveryWriteLimitsTests`; proven red with

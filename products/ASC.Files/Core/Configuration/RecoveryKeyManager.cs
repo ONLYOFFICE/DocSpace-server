@@ -398,6 +398,62 @@ public class RecoveryKeyManager(
         return string.IsNullOrEmpty(keys) ? [] : [.. EncryptionKeyPairDtoHelper.ParseKeys(keys, userId).Where(k => !string.IsNullOrEmpty(k.PublicKey))];
     }
 
+    /// <summary>
+    /// Stores each file key as the key of <paramref name="userId"/> of that file, after the checks of
+    /// <see cref="DemandRecoveryAsync"/>; one result per item in the order sent. A list <see cref="RecoveryWriteRule"/>
+    /// does not take is refused whole before any file is looked up. An item is refused with 404 when the file is no encrypted file of the room, 409 when it needs no recovery,
+    /// 400 for a key pair the user does not hold now or a key of the wrong size; a failure of the store is 500 for its
+    /// item alone. The replacement rule of other writes is not asked: this route has its own caller.
+    /// </summary>
+    public async Task<List<RecoveryWritten>> SetRecoveryAccessAsync(Guid userId, int roomId, List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items)
+    {
+        var (_, _, room) = await DemandRecoveryAsync(userId, roomId);
+
+        if (!RecoveryWriteRule.IsWellFormed(items?.Select(i => i?.FileId).ToList()))
+        {
+            throw new ArgumentException(null, nameof(items));
+        }
+
+        if (items!.Count == 0)
+        {
+            return [];
+        }
+
+        var fileDao = daoFactory.GetFileDao<int>();
+        var keyIds = await CurrentKeyIdsAsync(userId);
+        var targets = (await fileDao.GetRecoveryTargetsAsync(room.Id, userId, keyIds, items.Select(i => i!.Value.FileId))).ToDictionary(t => t.FileId, t => t.NeedsRecovery);
+
+        var result = new List<RecoveryWritten>(items.Count);
+        foreach (var (fileId, publicKeyId, privateKeyEnc) in items.Select(i => i!.Value))
+        {
+            RecoveryWriteError error =
+                !targets.TryGetValue(fileId, out var needsRecovery) ? new() { StatusCode = (int)HttpStatusCode.NotFound, Message = FilesCommonResource.ErrorMessage_FileNotFound }
+                : !needsRecovery ? new() { StatusCode = (int)HttpStatusCode.Conflict, Message = "The file needs no recovery for the user" }
+                : !keyIds.Contains(publicKeyId) ? new() { StatusCode = (int)HttpStatusCode.BadRequest, Message = "publicKeyId is not a key pair the user holds now" }
+                : string.IsNullOrEmpty(privateKeyEnc) || privateKeyEnc.Length > FileStorageService.MaxFileKeyLength
+                    ? new() { StatusCode = (int)HttpStatusCode.BadRequest, Message = $"privateKeyEnc must hold 1 to {FileStorageService.MaxFileKeyLength} characters" }
+                : null;
+
+            if (error == null)
+            {
+                try
+                {
+                    await fileDao.SetFileKey(fileId, [new FileKeyData { UserId = userId, PublicKeyId = publicKeyId, PrivateKeyEnc = privateKeyEnc }]);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    // A failure of the store is no refusal: the item says so without detail, and the other files go on.
+                    logger.ErrorRecoveryWriteItem(fileId, e);
+                    error = new() { StatusCode = (int)HttpStatusCode.InternalServerError, Message = "The file key could not be stored. Try again later." };
+                }
+            }
+
+            result.Add(new RecoveryWritten { FileId = fileId, Error = error });
+        }
+
+        return result;
+    }
+
     /// <summary>The ids of the key pairs the user holds now; none without a key set.</summary>
     private async Task<List<Guid>> CurrentKeyIdsAsync(Guid userId)
     {

@@ -357,10 +357,13 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     }
 
     /// <summary>A recovery route as the current caller: the status and, on success, the answer.</summary>
-    protected async Task<(int Status, JsonElement Answer)> RecoveryRoute(string path)
+    protected Task<(int Status, JsonElement Answer)> RecoveryRoute(string path) => RecoveryRouteOf($"api/2.0/privacyroom/recoveryKey/{path}");
+
+    /// <summary>A GET of any route as the current caller: the status and, on success, the answer.</summary>
+    protected async Task<(int Status, JsonElement Answer)> RecoveryRouteOf(string path)
     {
         var raw = new RawApiClient(_filesClient);
-        using var response = await raw.GetAsync($"api/2.0/privacyroom/recoveryKey/{path}", TestContext.Current.CancellationToken);
+        using var response = await raw.GetAsync(path, TestContext.Current.CancellationToken);
 
         return response.IsSuccessStatusCode
             ? ((int)response.StatusCode, await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken))
@@ -398,6 +401,34 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     /// <summary><c>getRecoveryWraps</c> for these ids.</summary>
     protected Task<(int Status, List<(int FileId, string Wrap)> Wraps)> RecoveryWraps(Guid userId, int roomId, params IEnumerable<int> fileIds) =>
         RecoveryWraps(userId, roomId, JsonSerializer.Serialize(new { fileIds }));
+
+    /// <summary><c>setRecoveryAccess</c> as the current caller with a raw body: the status and the error code of each item.</summary>
+    protected async Task<(int Status, List<(int FileId, int? Error)> Items)> RecoveryWrite(Guid userId, int roomId, string json)
+    {
+        using var response = await SendRawPrivacyRoomRequest(HttpMethod.Put, $"api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access", json);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ((int)response.StatusCode, []);
+        }
+
+        var answer = await new RawApiClient(_filesClient).ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return ((int)response.StatusCode, [.. answer.EnumerateArray().Select(i => (i.GetProperty("fileId").GetInt32(),
+            i.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.Object ? e.GetProperty("statusCode").GetInt32() : (int?)null))]);
+    }
+
+    /// <summary><c>setRecoveryAccess</c> for these items.</summary>
+    protected Task<(int Status, List<(int FileId, int? Error)> Items)> RecoveryWrite(Guid userId, int roomId, params IEnumerable<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)> items) =>
+        RecoveryWrite(userId, roomId, JsonSerializer.Serialize(items.Select(i => new { fileId = i.FileId, publicKeyId = i.PublicKeyId, privateKeyEnc = i.PrivateKeyEnc })));
+
+    /// <summary>The file keys the current caller reads for the file: <c>publicKeyId</c> and <c>privateKeyEnc</c> of each.</summary>
+    protected async Task<List<(Guid KeyId, string Key)>> OwnFileKeyPairs(int fileId)
+    {
+        var (status, answer) = await RecoveryRouteOf($"api/2.0/files/{fileId}/access");
+        status.Should().Be(200);
+
+        return [.. answer.GetProperty("fileKeys").EnumerateArray().Select(k => (k.GetProperty("publicKeyId").GetGuid(), k.GetProperty("privateKeyEnc").GetString()!))];
+    }
 
     /// <summary>An encrypted file of the room to recover, with this wrap for the recovery key.</summary>
     protected async Task<int> FileWithWrap(RecoveryScene scene, int folderId, string wrap)

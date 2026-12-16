@@ -597,6 +597,12 @@ public interface IFileDao<T>
     /// </summary>
     Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds);
 
+    /// <summary>
+    /// Those of <paramref name="fileIds"/> that are encrypted current files of the room, at any depth, each with
+    /// whether <paramref name="userId"/> holds no key of it under one of <paramref name="keyIds"/>.
+    /// </summary>
+    Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<int> fileIds);
+
     #endregion
 }
 public interface ICacheFileDao<T> : IFileDao<T>;

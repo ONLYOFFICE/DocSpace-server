@@ -333,9 +333,10 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/access")]
     public async Task<List<RecoveryAccessWrittenDto>> SetRecoveryAccess(SetRecoveryAccessRequestDto inDto)
     {
-        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId, inDto.RoomId);
+        var items = inDto.Items?.Select(i => i == null ? ((int, Guid, string)?)null : (i.FileId, i.PublicKeyId, i.PrivateKeyEnc)).ToList();
+        var written = await recoveryKeyManager.SetRecoveryAccessAsync(inDto.UserId, inDto.RoomId, items);
 
-        return [];
+        return [.. written.Select(w => w.Map())];
     }
 
     /// <remarks>
