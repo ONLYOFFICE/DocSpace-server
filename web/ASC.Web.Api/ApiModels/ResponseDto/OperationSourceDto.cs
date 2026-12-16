@@ -35,20 +35,20 @@ namespace ASC.Web.Api.ApiModels.ResponseDto;
 
 /// <summary>
 /// The part of an amount - of one wallet movement, or of a service's usage total - that fell on one sub-account of the
-/// portal: the money paid into the wallet, or the bonuses.
+/// portal: the money paid into the wallet, the bonuses, an AI quota, or the AI wallet.
 /// </summary>
 public class OperationSourceDto
 {
     /// <summary>
-    /// The sub-account the part fell on, by its number in the accounting service. To tell bonuses from the money paid
-    /// into the wallet, read `isBonus` rather than comparing this number.
+    /// The sub-account the part fell on, by its number in the accounting service: 0 is the wallet, 53 the bonuses, 56 an
+    /// AI quota, 60 the AI wallet. To tell bonuses from the rest, read `isBonus` rather than comparing this number.
     /// </summary>
     /// <example>53</example>
     public int SubAccount { get; init; }
 
     /// <summary>
-    /// Whether the part fell on the bonuses credited to the portal; `false` means it fell on the money paid into the
-    /// wallet.
+    /// Whether the part fell on the bonuses credited to the portal; `false` means it fell on money the portal paid: the
+    /// wallet, an AI quota, or the AI wallet.
     /// </summary>
     /// <example>true</example>
     public bool IsBonus { get; init; }

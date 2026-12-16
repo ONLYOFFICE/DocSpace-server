@@ -259,11 +259,47 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to AI quota.
+        /// </summary>
+        public static string AccountingCustomerOperationServiceDesc_ai_quota {
+            get {
+                return ResourceManager.GetString("AccountingCustomerOperationServiceDesc_ai-quota", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to AI quota expiration.
+        /// </summary>
+        public static string AccountingCustomerOperationServiceDesc_ai_quota_expiration {
+            get {
+                return ResourceManager.GetString("AccountingCustomerOperationServiceDesc_ai-quota-expiration", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to AI agents &amp; tools.
         /// </summary>
         public static string AccountingCustomerOperationServiceDesc_ai_tools {
             get {
                 return ResourceManager.GetString("AccountingCustomerOperationServiceDesc_ai-tools", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to AI wallet top-up.
+        /// </summary>
+        public static string AccountingCustomerOperationServiceDesc_ai_wallet_top_up {
+            get {
+                return ResourceManager.GetString("AccountingCustomerOperationServiceDesc_ai-wallet-top-up", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Return from the AI wallet.
+        /// </summary>
+        public static string AccountingCustomerOperationServiceDesc_ai_wallet_return {
+            get {
+                return ResourceManager.GetString("AccountingCustomerOperationServiceDesc_ai-wallet-return", resourceCulture);
             }
         }
         

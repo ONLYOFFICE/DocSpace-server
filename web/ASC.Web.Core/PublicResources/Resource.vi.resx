@@ -150,8 +150,20 @@
   <data name="AccountingCustomerOperationService" xml:space="preserve">
     <value>Dịch vụ</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-quota" xml:space="preserve">
+    <value>Hạn mức AI</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-quota-expiration" xml:space="preserve">
+    <value>Hạn mức AI hết hạn</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
     <value>Tác nhân và công cụ AI</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-wallet-top-up" xml:space="preserve">
+    <value>Nạp tiền vào ví AI</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-wallet-return" xml:space="preserve">
+    <value>Hoàn tiền từ ví AI</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Sao lưu</value>

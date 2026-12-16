@@ -80,6 +80,18 @@ public class WalletServiceDescriptionManager
             operation.Type = OperationType.Deposit;
         }
 
+        // An AI quota is sold under a service of its own, but in the history it is the quota that matters.
+        switch (operation.Type)
+        {
+            case OperationType.AiPurchase:
+                serviceName = "ai-quota";
+                break;
+            case OperationType.AiQuotaExpiration:
+                serviceName = "ai-quota-expiration";
+                quantity = 0;
+                break;
+        }
+
         if (serviceName == "ai-tools")
         {
             if (metadata != null && metadata.TryGetValue(BillingClient.MetadataType, out var type))
@@ -126,8 +138,12 @@ public class WalletServiceDescriptionManager
                     quantity = 0;
                     break;
                 case OperationType.AiCredit:
-                    serviceName = "ai-tools";
-                    quantity = (int)operation.Debit; // truncate
+                    serviceName = "ai-wallet-top-up";
+                    quantity = 0;
+                    break;
+                case OperationType.AiDebit:
+                    serviceName = "ai-wallet-return";
+                    quantity = 0;
                     break;
             }
         }
