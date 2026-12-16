@@ -140,18 +140,14 @@ public sealed class MigrationFolderCleanerTests : IDisposable
     [Fact]
     public async Task KeepMigrationFolder_JobEndsDuringAMark_WaitsForIt()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Skip("The access is denied with a Windows access rule");
-            return;
-        }
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "The owner of a folder sets its time here whatever its mode");
 
         var folder = CreateUpload(1, TimeSpan.Zero);
         using var logger = new BlockingLogger();
         var mark = MigrationOperation.KeepMigrationFolder(folder, TimeSpan.FromMilliseconds(50), logger);
         Task disposing;
 
-        using (new DeniedAccess(folder, FileSystemRights.WriteAttributes))
+        using (new DeniedAccess(folder, "WA"))
         {
             await WaitUntil(() => logger.Entered);
             disposing = mark.DisposeAsync().AsTask();
@@ -269,17 +265,13 @@ public sealed class MigrationFolderCleanerTests : IDisposable
     [InlineData(5)]
     public void Clean_AccessToAFolderIsDenied_IsLoggedAndTheOthersAreDeleted(int depth)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            Assert.Skip("The access is denied with a Windows access rule");
-            return;
-        }
+        Assert.SkipWhen(!OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess, "root reads a folder whatever its mode");
 
         string[] uploads = [.. new[] { 1, 10001, 10002, 10003, 10101, 20001 }.Select(id => CreateUpload(id, _old))];
         var storage = Path.Combine(_root, "Studio");
         var denied = Path.Combine([storage, .. Path.GetRelativePath(storage, uploads[2]).Split(Path.DirectorySeparatorChar).Take(depth)]);
 
-        using (new DeniedAccess(denied, FileSystemRights.ReadAndExecute))
+        using (new DeniedAccess(denied, "RX"))
         {
             Clean();
         }
@@ -299,33 +291,50 @@ public sealed class MigrationFolderCleanerTests : IDisposable
         Directory.Exists(folder).Should().BeTrue();
     }
 
-    /// <summary>Takes the rights on the folder and what it holds from the current user until this is disposed.</summary>
-    [SupportedOSPlatform("windows")]
+    /// <summary>
+    /// Denies access to the folder and what it holds until this is disposed: <paramref name="rights"/> of icacls on
+    /// Windows, every right by the mode of the folder elsewhere.
+    /// </summary>
     private sealed class DeniedAccess : IDisposable
     {
-        private readonly DirectoryInfo _folder;
-        private readonly DirectorySecurity _security;
-        private readonly FileSystemAccessRule _rule;
+        private const string Everyone = "*S-1-1-0";
 
-        public DeniedAccess(string path, FileSystemRights rights)
+        private readonly string _path;
+        private readonly UnixFileMode _mode;
+
+        public DeniedAccess(string path, string rights)
         {
-            _folder = new DirectoryInfo(path);
-            _rule = new FileSystemAccessRule(
-                WindowsIdentity.GetCurrent().User!,
-                rights,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-                PropagationFlags.None,
-                AccessControlType.Deny);
+            _path = path;
 
-            _security = _folder.GetAccessControl();
-            _security.AddAccessRule(_rule);
-            _folder.SetAccessControl(_security);
+            if (OperatingSystem.IsWindows())
+            {
+                Icacls("/deny", $"{Everyone}:(OI)(CI)({rights})");
+            }
+            else
+            {
+                _mode = File.GetUnixFileMode(path);
+                File.SetUnixFileMode(path, UnixFileMode.None);
+            }
         }
 
         public void Dispose()
         {
-            _security.RemoveAccessRuleSpecific(_rule);
-            _folder.SetAccessControl(_security);
+            if (OperatingSystem.IsWindows())
+            {
+                Icacls("/remove:d", Everyone);
+            }
+            else
+            {
+                File.SetUnixFileMode(_path, _mode);
+            }
+        }
+
+        private void Icacls(string command, string rule)
+        {
+            using var process = Process.Start(new ProcessStartInfo("icacls", [_path, command, rule, "/q"]) { RedirectStandardOutput = true })!;
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            process.ExitCode.Should().Be(0, output);
         }
     }
 
