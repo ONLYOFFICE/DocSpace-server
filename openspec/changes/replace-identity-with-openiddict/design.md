@@ -249,7 +249,7 @@ As built for the MySQL tables (`JavaDataMigrator`, `MySqlJavaDataSource` in `ASC
   (`DynamoApplicationStoreTests.cs::Migrator_MovesTheConsentsOnly_WhenTheClientsAreInTheTable`).
 - A second run creates nothing: a client whose client id is there, and a consent of the same user, portal and
   client, count as present (same test). A row moved or found present is recorded in `identity_oauth_java_moves`
-  (`MigrationContext_Upgrade121`) and not read again: a client deleted here and a consent revoked here stay gone,
+  (`MigrationContext_Upgrade116`) and not read again: a client deleted here and a consent revoked here stay gone,
   while a row the Java service adds later is moved by the next run
   (`JavaDataMigratorTests.cs::Migrate_DoesNotMoveAgainWhatWasDeletedHere_AndMovesWhatTheJavaServiceAddedLater`). A
   refused row is not recorded and is tried again at the next start; the rows are logged at Debug, their count at
@@ -356,7 +356,7 @@ A page is read with one row more than asked for; when that row exists, `last_cli
 are those of the page's last client, otherwise both are null. The order is `created_on`, then `client_id`,
 both descending, and the next page continues after both values. Java continues after `created_on` alone and
 ignores `last_client_id`. The moments are kept in microseconds, as the Java columns (`datetime(6)`,
-`MigrationContext_Upgrade118`), so clients made in one second are listed in the order they were made; until
+`MigrationContext_Upgrade116`), so clients made in one second are listed in the order they were made; until
 2026-12-14 they were kept in whole seconds and such clients went by their ids, which `08_OAuth2` found
 (`List_PagesByKeyset_NewestFirst_InTheOrderTheyWereMade`). `ClientService` cuts the moments it writes to
 microseconds, so the answer of a write is what a read returns. An
@@ -366,7 +366,7 @@ administrator lists the portal, a user their own, a guest gets 403
 **Consents.** A consent is a valid permanent authorization of the caller in the caller's portal, with the user
 id as subject. `getConsents` and `revokeUserClient` are open to every role, a guest included; the list pages
 by `last_modified_on` alone, as Java does (`Consents_AreTheCallersOwn_LastChangedFirst_InPages_ForAGuestToo`).
-The creation and change moments of an authorization are kept in microseconds as well (`Upgrade118`), and a
+The creation and change moments of an authorization are kept in microseconds as well (`MigrationContext_Upgrade116`), and a
 consent stores its moment so (`Consent_ToAPartOfTheScopes_StoresThatPart_AndASecondConsentWidensTheFirst`);
 the same cut on the authorization of a developer token is CODE-ONLY (`AuthorizeService.cs::CreateDeveloperAuthorizationAsync`).
 Revoking deletes every authorization the caller holds for the client, tokens by cascade, and answers 200
@@ -837,7 +837,7 @@ store (10.4), the API suites on this store (10.6) and the cleanup of a removed c
   `identity_oauth_tokens → identity_oauth_applications` are dropped. Deleting a client deletes its
   authorizations and tokens explicitly, which the cascade did. Built (10.3): `IdentityAuthorizationStore`,
   `IdentityTokenStore` and `IdentityApplicationStore` override every method of the OpenIddict EF stores that
-  reads the application; `MigrationContext_Upgrade119` drops the two keys. A grant is stored and found for an
+  reads the application; `MigrationContext_Upgrade116` creates neither key. A grant is stored and found for an
   application id no row holds (`IdentityStoresTests.cs::Authorization_ForAnApplicationKeptElsewhere_IsStoredWithItsId_AndFoundByIt`,
   `Token_ForAnApplicationKeptElsewhere_IsStoredWithItsId_AndFoundByIt`); deleting a client deletes its
   authorizations and tokens in one transaction, a token without an authorization included

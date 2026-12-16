@@ -27,25 +27,25 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
 - [x] 2.1 EF model: OpenIddict entities with the extended application entity; precompiled queries for the DAO
 - [x] 2.2 Migrations for MySQL, SaaS and Standalone (`db-migrations` skill); PostgreSQL left out
       Closed for MySQL on the product owner's decision of 2026-12-15: PostgreSQL is not migrated in this change and
-      follows the rest of the repository, whose PostgreSQL migrations stopped at 2025-02-12. MySQL has `_20261211124827_MigrationContext_Upgrade115` (the four `identity_oauth_*` tables), generated and
-      applied to the local stand's MySQL 8.0.30 on 2026-12-11; the Standalone project needs none, it holds only data of its own and runs
+      follows the rest of the repository, whose PostgreSQL migrations stopped at 2025-02-12. MySQL has one
+      migration, `MigrationContext_Upgrade116` (the six `identity_oauth_*` tables and the scope catalogue), after
+      the base's `MigrationContext_Upgrade115`. The seven migrations the change was built with
+      (`Upgrade115` to `Upgrade121` of 2026-12-11 to 2026-12-15) were folded into it on 2026-12-16; its model
+      snapshot is the one they left. The Standalone project needs none, it holds only data of its own and runs
       after the SaaS migrations. PostgreSQL has no migration: `migrations/postgre/SaaS` stops at the initial
       migration of 2025-02-12, so generating one now would carry every schema change since then, and
       `migrations/postgre/Standalone` has no migrations at all. The scope catalogue is seeded by the
-      model and `MigrationContext_Upgrade116`, generated and applied to the local stand's MySQL on 2026-12-11: the
+      model and `MigrationContext_Upgrade116`: the
       nine rows `identity_scopes` held after the Java migrations V1_3 and V1_10 (which name 13 and delete 4),
       with the groups of the .NET seed of that table, which the local stand has: `accounts`, not the Java
       `contacts`. The base later added `ai:read` and `ai:write` to `identity_scopes` (its own
-      `20261204160528_MigrationContext_Upgrade115`); `MigrationContext_Upgrade120` adds them to the new catalogue
+      `20261204160528_MigrationContext_Upgrade115`); `MigrationContext_Upgrade116` seeds them in the new catalogue
       (`IdentityDbContextModelTests.cs::ScopeCatalogue_IsSeededWithTheElevenScopesOfTheJavaService`), and
       `IdentityScopeCatalogueTests.cs::OAuthScopeCatalogue_HoldsTheScopesOfTheJavaCatalogue` fails when the two
       catalogues differ.
-      The keys table of 2.4 is `MigrationContext_Upgrade117`, generated and applied to the local stand's MySQL
-      on 2026-12-12. `MigrationContext_Upgrade118` keeps the moments of clients and authorizations in
-      microseconds, as the Java columns; applied to the local stand's MySQL on 2026-12-14.
-      `MigrationContext_Upgrade119` drops the two foreign keys to the applications (10.3); applied to the
-      local stand's MySQL on 2026-12-14. Two migrations are named `Upgrade115`, the base's and this change's;
-      their ids differ, and the change's were applied to the stand under those ids, so they keep them.
+      The same migration creates the keys table of 2.4 and the move record of 6.2 (`identity_oauth_java_moves`),
+      keeps the moments of clients and authorizations in microseconds, as the Java columns, and gives the
+      authorizations and tokens no foreign key to the applications (10.3).
 - [x] 2.3 Declare the new tables in the backup module next to the `identity_*` ones, which stay until the Java
       tables are dropped; update `BackupCoverageTests`
       `identity_oauth_applications` and `identity_oauth_authorizations` are declared (decision 23); tokens, keys and
@@ -54,8 +54,8 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       made before the switch-over restores as before. Tests: `IdentityModuleSpecificsTests.cs`; seven one-step
       mutations of the declaration turn them red. Not run: a backup and a restore of a real portal.
 - [x] 2.4 Signing keys stored encrypted in the database, the first set created under a distributed lock.
-      Design decision 22. Table `identity_oauth_keys`, MySQL SaaS migration `MigrationContext_Upgrade117`
-      (applied to the stand's database 2026-12-12); no PostgreSQL and no Standalone migration, as for the other
+      Design decision 22. Table `identity_oauth_keys`, MySQL SaaS migration `MigrationContext_Upgrade116`;
+      no PostgreSQL and no Standalone migration, as for the other
       tables (2.2). Tests in `ASC.Identity.Tests/Stores/ServerKeysTests.cs` and
       `Clients/ClientsApiTests.Endpoints.cs` (need `IDENTITY_TESTS_MYSQL`). The table is not declared in the
       backup module (2.3). The lock of the tests is the in-memory one.
@@ -244,7 +244,7 @@ are the comparison with the Java service through the router.
 - [x] 7.1 AppHost: the service as a project in place of the two containers; resource names of the test
       harness. Done (design decision 16): the .NET service is the default, `IDENTITY_JAVA=true` starts the Java
       containers. Run on 2026-12-14: with no variable the stack came up without a Java container; after
-      `Upgrade118` (two list-order tests had found clients of one second ordered by their ids) `08_OAuth2`
+      the migration that keeps the moments in microseconds (now part of `MigrationContext_Upgrade116`; two list-order tests had found clients of one second ordered by their ids) `08_OAuth2`
       passed 156 of 159. Failed: the OA3 test, and the two tests of a member's deletion, which failed the same
       with `IDENTITY_JAVA=true`: People got a refused connection to the test router (`core:oidc:authority`),
       whose container Docker never created in these runs (docker events of the 14:30 and 14:36 runs). Not a
@@ -312,7 +312,7 @@ are the comparison with the Java service through the router.
       keys dropped (a migration for MySQL and PostgreSQL), a client's authorizations and tokens deleted
       explicitly with it; the existing tests stay green on the EF store
       Done in `Stores/IdentityAuthorizationStore.cs`, `IdentityTokenStore.cs`, `IdentityApplicationStore.cs`
-      and `MigrationContext_Upgrade119` (MySQL SaaS; PostgreSQL waits on 2.2). The consents page reads the
+      and `MigrationContext_Upgrade116`, which creates no foreign key to the applications (MySQL SaaS; PostgreSQL waits on 2.2). The consents page reads the
       clients through the application manager and leaves out a consent whose client is gone; revoking a
       consent looks the client up by its id first. Tests: `IdentityStoresTests.cs` and the query tests of
       `IdentityQueriesTests.cs`. What a portal removal through the database no longer removes: design.md,
