@@ -217,7 +217,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   for the user" and "The recovery write is limited to 200 files": `RecoveryWriteTests.cs` and
   `RecoveryWriteLimitsTests.cs`. Verify: `IT RecoveryWriteTests`, `IT RecoveryWriteLimitsTests`; proven red with
   `AFormerPublicKeyId_RefusesItsItemAlone`; the limit red under `--mutate`
-- [ ] 5.5 Record `RecoveryKeyWrapsIssued` and `RecoveryKeyAccessRestored`, one per call that served something,
+- [x] 5.5 Record `RecoveryKeyWrapsIssued` and `RecoveryKeyAccessRestored`, one per call that served something,
   through the message service and not through the file messages. Integration tests for "Recovery is recorded in the
   audit trail and nowhere else": `RecoveryAuditTests.cs`, audit rows polled on a deadline, `getFileHistory` read for
   each file. Verify: `IT RecoveryAuditTests`

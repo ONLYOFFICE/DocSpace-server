@@ -369,7 +369,8 @@ public class RecoveryKeyManager(
     /// <summary>
     /// The wraps for the recovery key of those of <paramref name="fileIds"/> that are files of the room to recover for
     /// <paramref name="userId"/>, ascending; after the checks of <see cref="DemandRecoveryAsync"/>. No list, or more than
-    /// <see cref="MaxWraps"/> different ids, is refused before any of them is looked up.
+    /// <see cref="MaxWraps"/> different ids, is refused before any of them is looked up. A call that hands out a wrap
+    /// is recorded in the audit trail.
     /// </summary>
     public async Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(Guid userId, int roomId, List<int> fileIds)
     {
@@ -382,7 +383,31 @@ public class RecoveryKeyManager(
             throw new ArgumentException($"At most {MaxWraps} files are taken in one call");
         }
 
-        return ids.Count == 0 ? [] : await daoFactory.GetFileDao<int>().GetRecoveryWrapsAsync(room.Id, userId, await CurrentKeyIdsAsync(userId), key.Id, ids);
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+
+        var wraps = await daoFactory.GetFileDao<int>().GetRecoveryWrapsAsync(room.Id, userId, await CurrentKeyIdsAsync(userId), key.Id, ids);
+        RecordRecovery(MessageAction.RecoveryKeyWrapsIssued, userId, room.Id, wraps.Select(w => w.FileId));
+
+        return wraps;
+    }
+
+    /// <summary>
+    /// One audit record of a recovery call that served files, with the user as the target; through the message service
+    /// and not the file messages, so no history of a file or a room gets an entry. Nothing is recorded for no file.
+    /// </summary>
+    private void RecordRecovery(MessageAction action, Guid userId, int roomId, IEnumerable<int> fileIds)
+    {
+        var ids = fileIds.ToList();
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        var files = $"{ids.Count.ToString(CultureInfo.InvariantCulture)} ({string.Join(", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
+        messageService.Send(action, MessageTarget.Create(userId), [userId.ToString(), roomId.ToString(CultureInfo.InvariantCulture), files]);
     }
 
     /// <summary>
@@ -403,7 +428,8 @@ public class RecoveryKeyManager(
     /// <see cref="DemandRecoveryAsync"/>; one result per item in the order sent. A list <see cref="RecoveryWriteRule"/>
     /// does not take is refused whole before any file is looked up. An item is refused with 404 when the file is no encrypted file of the room, 409 when it needs no recovery,
     /// 400 for a key pair the user does not hold now or a key of the wrong size; a failure of the store is 500 for its
-    /// item alone. The replacement rule of other writes is not asked: this route has its own caller.
+    /// item alone. The replacement rule of other writes is not asked: this route has its own caller. A call that stores a
+    /// key is recorded in the audit trail, also when it stops after some files.
     /// </summary>
     public async Task<List<RecoveryWritten>> SetRecoveryAccessAsync(Guid userId, int roomId, List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items)
     {
@@ -424,6 +450,21 @@ public class RecoveryKeyManager(
         var targets = (await fileDao.GetRecoveryTargetsAsync(room.Id, userId, keyIds, items.Select(i => i!.Value.FileId))).ToDictionary(t => t.FileId, t => t.NeedsRecovery);
 
         var result = new List<RecoveryWritten>(items.Count);
+        try
+        {
+            await WriteRecoveryItemsAsync(fileDao, userId, keyIds, targets, items, result);
+        }
+        finally
+        {
+            RecordRecovery(MessageAction.RecoveryKeyAccessRestored, userId, room.Id, result.Where(r => r.Error == null).Select(r => r.FileId));
+        }
+
+        return result;
+    }
+
+    private async Task WriteRecoveryItemsAsync(IFileDao<int> fileDao, Guid userId, List<Guid> keyIds, Dictionary<int, bool> targets,
+        List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items, List<RecoveryWritten> result)
+    {
         foreach (var (fileId, publicKeyId, privateKeyEnc) in items.Select(i => i!.Value))
         {
             RecoveryWriteError error =
@@ -450,8 +491,6 @@ public class RecoveryKeyManager(
 
             result.Add(new RecoveryWritten { FileId = fileId, Error = error });
         }
-
-        return result;
     }
 
     /// <summary>The ids of the key pairs the user holds now; none without a key set.</summary>

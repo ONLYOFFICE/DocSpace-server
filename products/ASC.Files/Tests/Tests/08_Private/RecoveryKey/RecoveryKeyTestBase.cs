@@ -294,6 +294,26 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
 
     protected Task<(int Status, string? Value)> StorePinValue(string value) => StorePin(JsonSerializer.Serialize(new { value }));
 
+    /// <summary>The audit records of this portal with the action: who made it, its target and its description.</summary>
+    protected async Task<List<(Guid UserId, string Target, string Description)>> AuditRows(int action)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "SELECT user_id, target, description FROM audit_events WHERE tenant_id = @tenant AND action = @action;";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@action", action);
+
+        var rows = new List<(Guid, string, string)>();
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+        while (await reader.ReadAsync(TestContext.Current.CancellationToken))
+        {
+            rows.Add((Guid.Parse(reader.GetString(0)), reader.IsDBNull(1) ? "" : reader.GetString(1), reader.IsDBNull(2) ? "" : reader.GetString(2)));
+        }
+
+        return rows;
+    }
+
     /// <summary>The audit records of this portal with the action, of the user when one is named.</summary>
     protected async Task<long> AuditRecordsOf(int action, Guid? userId = null)
     {
