@@ -94,8 +94,8 @@ false with a `Message`.
 
 ### Requirement: Uploads left behind
 
-An upload SHALL be usable for one day from its `Init`; after that a parse or an import answers as if
-nothing had been uploaded. A background pass, run at the start of the service and then daily, SHALL
+An upload SHALL be usable for at most one day from its `Init`; after that a parse or an import answers as
+if nothing had been uploaded. A background pass, run at the start of the service and then daily, SHALL
 delete every upload folder last written to two days ago or earlier with all it holds, also of a portal
 that no longer exists. A parse or an import SHALL mark the folder it uses as written to when it starts and
 every hour while it runs.
@@ -173,7 +173,7 @@ without a file of the right extension SHALL fail the job and list the uploaded f
 answer 200 with no body. The job SHALL read the backup without changing the portal and report, through
 `getMigrationStatus`, `parseResult` with `operation` `parse`, then `progress` 100 and `isCompleted`
 true. An unknown name or a parse without an upload SHALL end the job with a non-empty `error`. A
-successful parse keeps the uploaded files; a failed one deletes them.
+successful parse keeps the uploaded files ("Uploads left behind"); a failed one deletes them.
 
 #### Scenario: Parse queued
 

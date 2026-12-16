@@ -124,26 +124,20 @@ public class MigrationFolderCleanerService(
         var tail = template[(placeholder + TenantPlaceholder.Length)..].Trim(Path.DirectorySeparatorChar);
 
         // the folder of a portal is three levels deep, 00/00/01 (TenantPath)
-        foreach (var first in GetDirectories(root))
+        foreach (var portal in GetDirectories(root).SelectMany(GetDirectories).SelectMany(GetDirectories))
         {
-            foreach (var second in GetDirectories(first))
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var tenantPath = Path.GetRelativePath(root, portal).Replace(Path.DirectorySeparatorChar, '/');
+
+            if (!TenantPath.TryGetTenant(tenantPath, out var tenantId) || TenantPath.CreatePath(tenantId) != tenantPath)
             {
-                foreach (var third in GetDirectories(second))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
+                continue;
+            }
 
-                    var tenantPath = Path.GetRelativePath(root, third).Replace(Path.DirectorySeparatorChar, '/');
-
-                    if (!TenantPath.TryGetTenant(tenantPath, out var tenantId) || TenantPath.CreatePath(tenantId) != tenantPath)
-                    {
-                        continue;
-                    }
-
-                    foreach (var folder in GetDirectories(Path.Combine(third, tail)))
-                    {
-                        yield return folder;
-                    }
-                }
+            foreach (var folder in GetDirectories(Path.Combine(portal, tail)))
+            {
+                yield return folder;
             }
         }
     }
@@ -167,13 +161,19 @@ public class MigrationFolderCleanerService(
     /// </summary>
     private string[] GetDirectories(string path)
     {
+        // most portals never imported anything, so a missing folder is told without an exception
+        if (!Path.Exists(path))
+        {
+            return [];
+        }
+
         try
         {
             return Directory.GetDirectories(path, "*", _enumerationOptions);
         }
         catch (DirectoryNotFoundException)
         {
-            // most portals never imported anything
+            // deleted in the meantime
             return [];
         }
         catch (Exception e)

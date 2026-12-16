@@ -96,8 +96,8 @@ public class MigrationUploadTests(
     }
 
     /// <summary>
-    /// A chunk sent before any <c>Init</c> has no upload folder; the handler reports the raw exception message
-    /// with <c>Success=false</c>, but with HTTP 200 (M1).
+    /// A chunk sent before any <c>Init</c> has no upload folder; the handler reports it with
+    /// <c>Success=false</c>, but with HTTP 200 (M1).
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]

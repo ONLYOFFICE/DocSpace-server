@@ -98,7 +98,7 @@ public sealed class MigrationFolderCleanerTests : IDisposable
     }
 
     /// <summary>
-    /// An import can outlive the age of its folder. The queue of the jobs does not show it then, so the job marks the
+    /// An import can outlive the age of its folder. The queue of the jobs may not show it then, so the job marks the
     /// folder itself.
     /// </summary>
     [Fact]
@@ -152,24 +152,27 @@ public sealed class MigrationFolderCleanerTests : IDisposable
     }
 
     /// <summary>
-    /// The cache of the services gives no path past its time, not even a stale one: a job that starts later than
-    /// <see cref="MigrationOperation.MigrationFolderLifetime"/> never takes a folder the pass is about to delete.
+    /// The cache of the services gives no path past its time, so a job that starts later than
+    /// <see cref="MigrationOperation.MigrationFolderLifetime"/> takes no folder. The upload writes the path in Web.Api
+    /// and the job reads it in Web.Studio: two processes over one distributed level, or one process without Redis. The
+    /// copy the reader keeps in its memory ends with the path, not with the longer default duration of the cache.
     /// </summary>
-    [Fact]
-    public async Task UploadPath_PastItsTimeInTheCache_IsNotReadAnyMore()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UploadPath_PastItsTimeInTheCache_IsNotReadAnyMore(bool twoProcesses)
     {
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddHybridCache(null);
-        await using var provider = services.BuildServiceProvider();
-        var cache = provider.GetRequiredService<IFusionCache>();
+        var distributed = twoProcesses ? new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())) : null;
+        using var upload = ServiceHybridCache.Create(distributed);
+        using var other = ServiceHybridCache.Create(distributed);
+        var job = twoProcesses ? other : upload;
         var key = MigrationOperation.GetMigrationFolderCacheKey(1);
 
-        await cache.SetAsync(key, "folder", TimeSpan.FromSeconds(1), token: TestContext.Current.CancellationToken);
+        await upload.SetAsync(key, "folder", TimeSpan.FromSeconds(5), token: TestContext.Current.CancellationToken);
 
-        (await cache.GetOrDefaultAsync<string>(key, token: TestContext.Current.CancellationToken)).Should().Be("folder");
-        await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken);
-        (await cache.GetOrDefaultAsync<string>(key, token: TestContext.Current.CancellationToken)).Should().BeNull();
+        (await job.GetOrDefaultAsync<string>(key, token: TestContext.Current.CancellationToken)).Should().Be("folder");
+        await Task.Delay(TimeSpan.FromSeconds(6), TestContext.Current.CancellationToken);
+        (await job.GetOrDefaultAsync<string>(key, token: TestContext.Current.CancellationToken)).Should().BeNull();
     }
 
     [Fact]
@@ -182,6 +185,7 @@ public sealed class MigrationFolderCleanerTests : IDisposable
             Path.Combine(portal, "log", "migration", "old"),
             Path.Combine(portal, "customnavigation", "old"),
             Path.Combine(_root, "Studio", "default", "a", "b", "migration", "old"),
+            Path.Combine(_root, "Studio", "1", "2", "3", "migration", "old"),
             Path.Combine(_root, "Products", "00", "00", "01", "migration", "old")
         ];
 

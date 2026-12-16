@@ -255,7 +255,7 @@ public class MigrationOperation : DistributedTaskProgress
     /// Marks the upload folder as used, at once and then every <paramref name="interval"/> until the result is
     /// disposed: sets its last write time, by which <see cref="MigrationFolderCleanerService"/> tells an abandoned
     /// folder. The mark is on the disk and not looked up in the queue of the jobs: the list of the queue is kept for a
-    /// day from its last change, so a job that runs longer is no longer in it.
+    /// day from its last change, so a job that runs longer may be missing from it.
     /// </summary>
     public static Timer KeepMigrationFolder(string folder, TimeSpan interval, ILogger logger)
     {
