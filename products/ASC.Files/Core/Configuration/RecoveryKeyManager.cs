@@ -217,7 +217,9 @@ public class RecoveryKeyManager(
         DemandStandalone();
 
         var ownerId = tenantManager.GetCurrentTenant().OwnerId;
-        var current = RecoveryAdmins.Current(await ReadAdminsAsync(), ownerId, (await ActiveAdminsAsync()).Contains);
+        var stored = await ReadAdminsAsync();
+        var isActiveAdmin = (await ActiveAdminsAsync()).Contains;
+        var current = RecoveryAdmins.Current(stored, ownerId, isActiveAdmin);
         var callerId = authContext.CurrentAccount.ID;
 
         if (callerId != ownerId && !current.Contains(callerId))
@@ -227,7 +229,39 @@ public class RecoveryKeyManager(
 
         _ = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
 
+        // Removal is final: an id that is no recovery administrator now leaves the stored list, so a later promotion
+        // does not bring it back.
+        if (current.Count != stored.Count)
+        {
+            await RunLockedAsync(async () =>
+            {
+                var latest = await ReadAdminsAsync();
+                var kept = RecoveryAdmins.Current(latest, ownerId, isActiveAdmin);
+
+                return (true, kept.Count != latest.Count && await SaveAdminsAsync(kept));
+            }, null);
+        }
+
         return current;
+    }
+
+    /// <summary>
+    /// Takes a user whose account was disabled or deleted out of the stored list, under the lock of the key. Does
+    /// nothing on an installation that is not self-hosted or when the list does not name the user.
+    /// </summary>
+    public async Task DropAdminAsync(Guid userId)
+    {
+        if (!coreBaseSettings.Standalone || !(await ReadAdminsAsync()).Contains(userId))
+        {
+            return;
+        }
+
+        await RunLockedAsync(async () =>
+        {
+            var latest = await ReadAdminsAsync();
+
+            return (true, latest.Contains(userId) && await SaveAdminsAsync([.. latest.Where(id => id != userId)]));
+        }, null);
     }
 
     /// <summary>
@@ -255,12 +289,7 @@ public class RecoveryKeyManager(
                 return (sent, false);
             }
 
-            if (!await settingsManager.SaveAsync(new RecoveryKeyAdminsSettings { UserIds = sent }))
-            {
-                throw new Exception("The recovery administrators could not be saved.");
-            }
-
-            return (sent, true);
+            return (sent, await SaveAdminsAsync(sent));
         }, null);
     }
 
@@ -390,6 +419,16 @@ public class RecoveryKeyManager(
     /// <summary>The stored list, read past the cache: a list saved through another instance is read at once.</summary>
     private async Task<List<Guid>> ReadAdminsAsync() =>
         (await settingsManager.LoadForUsersAsync<RecoveryKeyAdminsSettings>([Guid.Empty]))[Guid.Empty].UserIds ?? [];
+
+    private async Task<bool> SaveAdminsAsync(List<Guid> userIds)
+    {
+        if (!await settingsManager.SaveAsync(new RecoveryKeyAdminsSettings { UserIds = userIds }))
+        {
+            throw new Exception("The recovery administrators could not be saved.");
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// The active accounts that are DocSpace admins, as <see cref="FileSecurityCommon.IsDocSpaceAdministratorAsync"/>

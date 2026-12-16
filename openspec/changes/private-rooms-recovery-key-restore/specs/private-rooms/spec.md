@@ -215,11 +215,11 @@ portal without a recovery key in `state` `active` 404.
 A recovery administrator SHALL be the portal owner, or a listed user who is an active account and a DocSpace admin at
 the moment of the call. A listed user who is demoted, disabled or deleted MUST be refused by every recovery route and
 left out of `GET privacyroom/recoveryKey/admins` from the next call on. The stored list drops such an id no later than
-its next read or save. A later promotion does not bring the user back: the owner adds them again.
+its next read or save. A promotion after that does not bring the user back: the owner adds them again.
 
 #### Scenario: Demoted
 
-- **WHEN** a listed DocSpace admin is made a user and then calls `GET privacyroom/recoveryKey/users/{userId}/rooms`
+- **WHEN** a listed DocSpace admin is made a room admin and then calls `GET privacyroom/recoveryKey/users/{userId}/rooms`
 - **THEN** the answer is 403, and the portal owner's `GET privacyroom/recoveryKey/admins` no longer names them
 
 #### Scenario: Disabled
@@ -234,8 +234,8 @@ its next read or save. A later promotion does not bring the user back: the owner
 
 #### Scenario: Promoted again
 
-- **WHEN** a listed DocSpace admin is made a user, the portal owner reads the list, and the user is made a DocSpace
-  admin again
+- **WHEN** a listed DocSpace admin is made a room admin, the portal owner reads the list, and the user is made a
+  DocSpace admin again
 - **THEN** `GET privacyroom/recoveryKey/admins` does not name them and their recovery calls answer 403, until the
   portal owner sends a list that holds their id
 

@@ -41,8 +41,6 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 [Trait("Feature", "PrivacyRoom")]
 public class RecoveryAdminsListTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
-    private const string AdminsPath = "api/2.0/privacyroom/recoveryKey/admins";
-
     [Fact]
     public async Task TheOwner_SetsTheList_AndReadsItBack()
     {
@@ -187,8 +185,6 @@ public class RecoveryAdminsListTests(AspireAppFixture fixture) : RecoveryKeyTest
         (await SendAdmins(body)).Status.Should().Be(400);
     }
 
-    private sealed record Admins(int Status, Guid? OwnerId, List<Guid> UserIds);
-
     private async Task<Guid> IdOf(string who)
     {
         switch (who)
@@ -209,35 +205,5 @@ public class RecoveryAdminsListTests(AspireAppFixture fixture) : RecoveryKeyTest
             default:
                 return Guid.NewGuid();
         }
-    }
-
-    private Task<Admins> SetAdmins(params Guid[] userIds) => SendAdmins(JsonSerializer.Serialize(new { userIds }));
-
-    private async Task<Admins> SendAdmins(string json)
-    {
-        var raw = new RawApiClient(_filesClient);
-        using var response = await raw.PutRawAsync(AdminsPath, json, TestContext.Current.CancellationToken);
-
-        return await Answer(raw, response);
-    }
-
-    private async Task<Admins> ReadAdmins()
-    {
-        var raw = new RawApiClient(_filesClient);
-        using var response = await raw.GetAsync(AdminsPath, TestContext.Current.CancellationToken);
-
-        return await Answer(raw, response);
-    }
-
-    private static async Task<Admins> Answer(RawApiClient raw, HttpResponseMessage response)
-    {
-        if (!response.IsSuccessStatusCode)
-        {
-            return new Admins((int)response.StatusCode, null, []);
-        }
-
-        var json = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
-
-        return new Admins(200, json.GetProperty("ownerId").GetGuid(), [.. json.GetProperty("userIds").EnumerateArray().Select(e => e.GetGuid())]);
     }
 }

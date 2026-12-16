@@ -204,6 +204,63 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return (roomId, title, fileIds);
     }
 
+    protected const string AdminsPath = "api/2.0/privacyroom/recoveryKey/admins";
+
+    /// <summary>The answer of a route of the list: the status, and on success the owner and the listed ids.</summary>
+    protected sealed record Admins(int Status, Guid? OwnerId, List<Guid> UserIds);
+
+    /// <summary><c>setRecoveryKeyAdmins</c> as the current caller with these ids.</summary>
+    protected Task<Admins> SetAdmins(params Guid[] userIds) => SendAdmins(JsonSerializer.Serialize(new { userIds }));
+
+    /// <summary><c>setRecoveryKeyAdmins</c> as the current caller with the body as sent.</summary>
+    protected async Task<Admins> SendAdmins(string json)
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.PutRawAsync(AdminsPath, json, TestContext.Current.CancellationToken);
+
+        return await Answer(raw, response);
+    }
+
+    /// <summary><c>getRecoveryKeyAdmins</c> as the current caller.</summary>
+    protected async Task<Admins> ReadAdmins()
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync(AdminsPath, TestContext.Current.CancellationToken);
+
+        return await Answer(raw, response);
+    }
+
+    private static async Task<Admins> Answer(RawApiClient raw, HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode)
+        {
+            return new Admins((int)response.StatusCode, null, []);
+        }
+
+        var json = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return new Admins(200, json.GetProperty("ownerId").GetGuid(), [.. json.GetProperty("userIds").EnumerateArray().Select(e => e.GetGuid())]);
+    }
+
+    /// <summary>The ids of the stored record of the list, read from the database; none when the portal has no record.</summary>
+    protected async Task<List<Guid>> StoredAdmins()
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Data FROM webstudio_settings WHERE TenantID = @tenant AND ID = 'f2374c64-6b8c-48d8-b8ca-13936f959d13' AND UserID = '00000000-0000-0000-0000-000000000000';";
+        command.Parameters.AddWithValue("@tenant", TenantId);
+
+        if (await command.ExecuteScalarAsync(TestContext.Current.CancellationToken) is not string data)
+        {
+            return [];
+        }
+
+        var json = JsonDocument.Parse(data).RootElement;
+        var ids = json.EnumerateObject().FirstOrDefault(p => p.Name.Equals("UserIds", StringComparison.OrdinalIgnoreCase)).Value;
+
+        return ids.ValueKind == JsonValueKind.Array ? [.. ids.EnumerateArray().Select(e => e.GetGuid())] : [];
+    }
+
     protected const string PinPath = "api/2.0/privacyroom/recoveryKey/pin";
 
     /// <summary><c>getRecoveryKeyPin</c> as the current caller: the status and the stored value, null when there is none.</summary>

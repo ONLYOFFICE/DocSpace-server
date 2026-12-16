@@ -213,8 +213,18 @@ under a new id.
     account (`DeletePersonalDataAsync`) and its disabling (`PrivateRoomAccountHelper`, where the file keys of a
     disabled user are revoked). Removal is final: a user promoted again later is added again by the owner (decided by
     the plan owner on 2026-12-14). `getFilesSettings` reads the list too (decision 22), so the read that removes an
-    id is frequent; task 4.3 finds through CodeGraph the paths that take the DocSpace admin role away and removes the
-    id there where the files product sees the change.
+    id is frequent. The paths, found through CodeGraph (task 4.3):
+    - disabling: every way saves the account through `UserManager.UpdateUserInfoAsync`, which publishes
+      `UserDisabledIntegrationEvent`; the Files worker and the People actions (`UpdateUserStatus`, `UpdateMember`,
+      `DeleteProfile`) call `PrivateRoomAccountHelper.RevokeFileKeysOfDisabledAsync`, which drops the id
+      (`RecoveryKeyManager.DropAdminAsync`). The same call drops a user made a guest (`LeavePrivateRoomsAsync`);
+    - deletion: `FileStorageService.DeletePersonalDataAsync` drops the id; an account is disabled before it is
+      deleted, so it is usually gone by then;
+    - demotion, which the files product does not see: `UserManagerWrapper.UpdateUserTypeAsync` and
+      `UpdateUserTypeProgressItem` (a type change), `WebItemSecurity.SetProductAdministrator` (the administrator of
+      the files product), and the LDAP synchronization (`LdapOperationJob.TakeUsersRightsAsync`,
+      `LdapUserImporter.TrySyncUserGroupMembership`). The id is dropped at the next read or save of the list. Until
+      then it holds no right, since every call checks the role; a promotion before that read keeps the id listed.
 13. **The list is announced and recorded.** A change records `RecoveryKeyAdminsChanged` with the caller and the ids
     of the new list, and sends `s:change-recovery-key-admins` without a payload to the connections of the portal
     owner and of each user the list gained or lost (`QuotaSocketManager`, as the pin event), awaited, its failure

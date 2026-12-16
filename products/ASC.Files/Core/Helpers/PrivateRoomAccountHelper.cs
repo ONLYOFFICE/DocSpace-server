@@ -56,6 +56,7 @@ public class PrivateRoomAccountHelper(
     DocumentServiceHelper documentServiceHelper,
     PrivateRoomsGate privateRoomsGate,
     FilesMessageService filesMessageService,
+    RecoveryKeyManager recoveryKeyManager,
     ILogger<PrivateRoomAccountHelper> logger)
 {
     /// <summary>
@@ -228,10 +229,13 @@ public class PrivateRoomAccountHelper(
     /// <summary>
     /// Deletes every wrapped file key of a disabled account. Each private room it held keys in gets a revocation record
     /// in the audit trail. The wraps of link secrets made for the account go too, in every room, also where it held no
-    /// file key: such an account manages no link.
+    /// file key: such an account manages no link. The account also leaves the list of recovery administrators.
     /// </summary>
     public async Task RevokeFileKeysOfDisabledAsync(Guid userId)
     {
+        // A disabled account stops being a recovery administrator for good, also when it is enabled again.
+        await recoveryKeyManager.DropAdminAsync(userId);
+
         if (daoFactory.GetFolderDao<int>() is not FolderDao folderDao)
         {
             return;

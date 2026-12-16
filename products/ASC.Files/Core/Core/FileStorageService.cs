@@ -4083,6 +4083,7 @@ public class FileStorageService //: IFileStorageService
 
         await fileDao.DeleteFileKeysAsync(userFromId);
         await recoveryKeyManager.DeletePinAsync(userFromId);
+        await recoveryKeyManager.DropAdminAsync(userFromId);
 
         var folderIdMy = await folderDao.GetFolderIDUserAsync(false, userFromId);
         var folderIdTrash = await folderDao.GetFolderIDTrashAsync(false, userFromId);

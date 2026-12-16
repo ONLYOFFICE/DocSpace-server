@@ -166,13 +166,14 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   "The portal owner keeps the list of recovery administrators", "The list of recovery administrators is bounded" and
   "Reading the list of recovery administrators": `RecoveryAdminsListTests.cs`. Verify: `IT RecoveryAdminsListTests`,
   proven red with `SomebodyElse_CannotChangeTheList`
-- [ ] 4.3 Find through CodeGraph every path that deletes or disables an account or takes the DocSpace admin role
+- [x] 4.3 Find through CodeGraph every path that deletes or disables an account or takes the DocSpace admin role
   away, and write the list into decision 12. Drop the id from the stored list on deletion and disabling at the places
   the decision names, and on the next read otherwise; when a path the files product does not see leaves the window of
   decision 12 wider than a read or a save of the list, stop and put it to the plan owner. Integration tests for "A recovery administrator is an active
-  DocSpace admin": `RecoveryAdminsStandingTests.cs` (demoted, disabled and enabled again, deleted, promoted again
-  after the list was read: the list read by the owner, and the stored record read from the database). Verify: `IT RecoveryAdminsStandingTests`, proven red with
-  `ADemotedAdministrator_IsNotListedAnyMore`
+  DocSpace admin": `RecoveryAdminsStandingTests.cs` (demoted, disabled and enabled again, promoted again after
+  the list was read: the list read by the owner, and the stored record read from the database). Verify: `IT RecoveryAdminsStandingTests`, proven red with
+  `ADemotedAdministrator_IsNotListedAnyMore`. Deletion has no test of its own: the API deletes only a disabled account, and disabling
+  already drops the id.
 - [ ] 4.4 Record `RecoveryKeyAdminsChanged` and send `s:change-recovery-key-admins` to the connections of the owner
   and of each user gained or lost, awaited, its failure logged (the C# notifier, and the route and emit of the socket
   service). Integration tests for "Changing the list of recovery administrators is recorded and announced":
