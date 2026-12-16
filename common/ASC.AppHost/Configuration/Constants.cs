@@ -68,10 +68,10 @@ public static class Constants
     /// Whether the identity service is the .NET one, started under the name of the Java registration container so
     /// the tests and the router reach it where they reached the container. IDENTITY_DYNAMODB=true adds a DynamoDB local
     /// for its client table on a SaaS stack (ProjectConfigurator.AddIdentityDynamoDb). IDENTITY_JAVA=true starts the two Java
-    /// containers instead, for a run to compare with; the Docker mode always does.
+    /// containers instead, for a run to compare with.
     /// </summary>
-    public static bool IsDotNetIdentity(bool isDocker) =>
-        !isDocker && !string.Equals(Environment.GetEnvironmentVariable("IDENTITY_JAVA"), "true", StringComparison.OrdinalIgnoreCase);
+    public static bool IsDotNetIdentity() =>
+        !string.Equals(Environment.GetEnvironmentVariable("IDENTITY_JAVA"), "true", StringComparison.OrdinalIgnoreCase);
     public const int PeoplePort = 5004;
     public const int FilesPort = 5007;
     public const int WebApiPort = 5000;

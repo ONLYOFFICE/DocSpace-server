@@ -208,13 +208,13 @@ public class ProjectConfigurator(
         return project;
     }
 
-    private void AddProjectDocker<TProject>(int projectPort) where TProject : IProjectMetadata, new()
+    private IResourceBuilder<ContainerResource> AddProjectDocker<TProject>(int projectPort, string? resourceName = null) where TProject : IProjectMetadata, new()
     {
         var projectMetadata = new TProject();
         var projectBasePath = Path.GetDirectoryName(projectMetadata.ProjectPath) ?? basePath;
 
         var name = typeof(TProject).Name;
-        var resourceBuilder = builder.AddDockerfile(GetProjectName<TProject>(), projectBasePath, stage: "base");
+        var resourceBuilder = builder.AddDockerfile(resourceName ?? GetProjectName<TProject>(), projectBasePath, stage: "base");
 
         var netVersion = $"net{Environment.Version.Major}.{Environment.Version.Minor}";
         var dllPath = "/app/bin/Debug/";
@@ -295,6 +295,8 @@ public class ProjectConfigurator(
         resourceBuilder.WithOtlpExporter();
         ApplyServiceName(resourceBuilder);
         ApplyCustomOtlpEndpoint(resourceBuilder);
+
+        return resourceBuilder;
     }
 
     public ProjectConfigurator AddSocketIO()
@@ -585,11 +587,17 @@ public class ProjectConfigurator(
 
     public ProjectConfigurator AddIdentity()
     {
-        if (Constants.IsDotNetIdentity(isDocker))
+        if (Constants.IsDotNetIdentity())
         {
             // one service for both containers: the application API and the OAuth2 server
-            var identity = AddProjectWithDefaultConfiguration<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer);
-            AddIdentityDynamoDb(identity);
+            if (isDocker)
+            {
+                AddIdentityDynamoDb(AddProjectDocker<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer));
+            }
+            else
+            {
+                AddIdentityDynamoDb(AddProjectWithDefaultConfiguration<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer));
+            }
 
             return this;
         }
@@ -623,7 +631,7 @@ public class ProjectConfigurator(
     /// IDENTITY_DYNAMODB=true on a SaaS stack: a DynamoDB local in memory, where the service creates the Java client
     /// table at start (design decision 25). The stack keeps the database store: the switch to DynamoDB comes with its store.
     /// </summary>
-    private void AddIdentityDynamoDb(IResourceBuilder<ProjectResource> identity)
+    private void AddIdentityDynamoDb<T>(IResourceBuilder<T> identity) where T : IResourceWithEnvironment, IResourceWithWaitSupport
     {
         var isStandalone = string.Equals(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase);
         if (isStandalone || !string.Equals(builder.Configuration["IDENTITY_DYNAMODB"], "true", StringComparison.OrdinalIgnoreCase))

@@ -460,8 +460,9 @@ initiator.
 The AppHost starts `ASC.Identity` as a project under the resource name `onlyoffice-identity-registration`
 and sends both router variables, `SERVICE_IDENTITY_API` (`clients`, `scopes`) and `SERVICE_IDENTITY`
 (`oauth2/*`, `.well-known`), to its port (`Constants.IsDotNetIdentity`); no Java container starts.
-`IDENTITY_JAVA=true` starts the two Java containers instead, for a run to compare with, and the Docker mode
-always does. The `08_OAuth2` suite finds the service by the registration name, so it runs unchanged; the
+`IDENTITY_JAVA=true` starts the two Java containers instead, for a run to compare with. In the Docker mode
+(`Docker=true`) the service runs as a container of that name from its own `Dockerfile`, and the router reaches it
+by that name (`NginxConfiguration.IdentityUrl`); CODE-ONLY, the Docker mode has not run. The `08_OAuth2` suite finds the service by the registration name, so it runs unchanged; the
 Web.Api fixture waits for `onlyoffice-identity-authorization` only when the stack has it
 (`AspireAppFixture.Resources`). Until 2026-12-14 the switch went the other way: `IDENTITY_DOTNET=true`
 replaced the registration container alone and the Java authorization container still ran; the runs of 3.7

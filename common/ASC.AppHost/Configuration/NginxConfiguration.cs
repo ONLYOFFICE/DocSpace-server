@@ -296,6 +296,11 @@ public static class NginxConfiguration
         return $"http://{Constants.HostDockerInternal}:{(isDocker ? port : HostPorts.Of(port))}";
     }
 
+    /// <summary>The .NET identity service: a container under the registration container's name in docker mode.</summary>
+    private static string IdentityUrl(bool isDocker) => isDocker
+        ? $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityPort}"
+        : HostUrl(Constants.IdentityPort, isDocker: false);
+
     private static Dictionary<string, string> GetServiceUrls(bool isDocker, bool isPreview = false)
     {
         return new Dictionary<string, string>
@@ -317,13 +322,13 @@ public static class NginxConfiguration
             { "SERVICE_MIGRATION", BackendUrl<ASC_Web_Studio>(5034, isDocker, isPreview) },
             { "SERVICE_PLUGINS", HostUrl(5014, isDocker) },
             {
-                "SERVICE_IDENTITY_API", Constants.IsDotNetIdentity(isDocker)
-                    ? HostUrl(Constants.IdentityPort, isDocker: false)
+                "SERVICE_IDENTITY_API", Constants.IsDotNetIdentity()
+                    ? IdentityUrl(isDocker)
                     : $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}"
             },
             {
-                "SERVICE_IDENTITY", Constants.IsDotNetIdentity(isDocker)
-                    ? HostUrl(Constants.IdentityPort, isDocker: false)
+                "SERVICE_IDENTITY", Constants.IsDotNetIdentity()
+                    ? IdentityUrl(isDocker)
                     : $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}"
             },
             { "SERVICE_SSOAUTH", HostUrl(Constants.SsoAuthPort, isDocker) },
