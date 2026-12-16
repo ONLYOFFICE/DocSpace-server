@@ -38,6 +38,8 @@ use wasmtime::{Config, Engine, InstancePre, Linker, Module};
 
 pub const EPOCH_TICK: Duration = Duration::from_millis(10);
 
+const WINDOWS: bool = cfg!(target_os = "windows");
+
 static EMBEDDED_MODULE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/anydoc_guest.cwasm"));
 
 static GLOBAL: OnceLock<Result<Runtime, Failure>> = OnceLock::new();
@@ -49,7 +51,9 @@ pub struct Runtime {
 
 impl Runtime {
     pub fn global() -> Result<&'static Self, &'static Failure> {
-        GLOBAL.get_or_init(|| Self::new(&engine::config())).as_ref()
+        GLOBAL
+            .get_or_init(|| Self::new(&engine::config(WINDOWS)))
+            .as_ref()
     }
 
     fn new(config: &Config) -> Result<Self, Failure> {
@@ -110,12 +114,12 @@ mod tests {
 
     #[test]
     fn embedded_module_loads_with_the_engine_settings_it_was_built_with() {
-        assert!(Runtime::new(&engine::config()).is_ok());
+        assert!(Runtime::new(&engine::config(WINDOWS)).is_ok());
     }
 
     #[test]
     fn module_built_with_other_engine_settings_is_refused_with_a_message() {
-        let mut config = engine::config();
+        let mut config = engine::config(WINDOWS);
         config.epoch_interruption(false);
 
         let Err(failure) = Runtime::new(&config) else {
@@ -124,5 +128,32 @@ mod tests {
 
         assert_eq!(failure.status, Status::ModuleLoad);
         assert!(failure.message.contains("epoch"), "{}", failure.message);
+    }
+
+    #[test]
+    fn module_built_for_another_trap_mode_is_refused_with_a_message() {
+        let Err(failure) = Runtime::new(&engine::config(!WINDOWS)) else {
+            panic!("the module was accepted");
+        };
+
+        assert_eq!(failure.status, Status::ModuleLoad);
+        assert!(
+            failure.message.contains("Signals-based traps"),
+            "{}",
+            failure.message
+        );
+    }
+
+    #[test]
+    fn traps_are_raised_by_the_cpu_everywhere_but_on_windows() {
+        for windows in [true, false] {
+            let engine = Engine::new(&engine::config(windows)).unwrap();
+
+            assert_eq!(
+                engine.get_signals_based_traps(),
+                !windows,
+                "windows: {windows}"
+            );
+        }
     }
 }

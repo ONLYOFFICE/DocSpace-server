@@ -33,11 +33,13 @@
 
 use wasmtime::Config;
 
-pub fn config() -> Config {
+/// On Windows traps are checked in code: .NET's CET shadow stack kills the process on a hardware trap of the guest.
+pub fn config(windows: bool) -> Config {
     let mut config = Config::new();
 
     config
         .epoch_interruption(true)
+        .signals_based_traps(!windows)
         .memory_may_move(false)
         .wasm_simd(true)
         .wasm_relaxed_simd(false);

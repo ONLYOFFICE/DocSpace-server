@@ -126,7 +126,7 @@ fn build_guest(workspace: &Path, out_dir: &Path) -> PathBuf {
 }
 
 fn precompile(wasm: &Path, target: &str) -> Vec<u8> {
-    let mut config = engine::config();
+    let mut config = engine::config(env::var("CARGO_CFG_TARGET_OS").unwrap() == "windows");
 
     config
         .target(target)
