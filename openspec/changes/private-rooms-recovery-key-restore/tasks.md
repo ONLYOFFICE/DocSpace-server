@@ -154,7 +154,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   replacement; rewrite the row to cite them with `RecoveryKeyPasswordTests.cs::ARightPassword_CreatesTheKey`.
   Verify: `IT RecoveryKeyPasswordTests`, then `IT RecoveryKeyCreateTests` and `IT RecoveryKeyReplaceTests`; proven
   red with `AWrongPassword_Is403_AndChangesNothing`
-- [ ] 3.3 Write the log entry of the group on the stage page: the client of this branch must send the field
+- [x] 3.3 Write the log entry of the group on the stage page: the client of this branch must send the field
 
 ## 4. The list of recovery administrators
 
