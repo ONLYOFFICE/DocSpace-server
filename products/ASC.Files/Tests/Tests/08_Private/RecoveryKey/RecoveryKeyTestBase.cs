@@ -308,6 +308,14 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
     }
 
+    /// <summary>Turns the private rooms app (<c>e2e-rooms</c>) of the portal on or off, as the owner.</summary>
+    protected async Task SetApp(bool enabled)
+    {
+        await _webApiClient.Authenticate(Owner);
+        var apps = new DocSpace.API.SDK.Api.Apps.AppsApi(_webApiClient, new Configuration { BasePath = _webApiClient.BaseAddress!.ToString().TrimEnd('/') });
+        await apps.SetEnabledAsync("e2e-rooms", new SetAppEnabledRequest(enabled), TestContext.Current.CancellationToken);
+    }
+
     /// <summary>Runs <paramref name="sql"/> in the database of the stand: for triggers of the tests that make a store fail.</summary>
     protected async Task ExecuteSql(string sql)
     {

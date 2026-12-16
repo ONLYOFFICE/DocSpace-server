@@ -174,11 +174,4 @@ public class RecoveryKeyCoverageTests(AspireAppFixture fixture) : RecoveryKeyTes
         coverage.GetProperty("uncoveredFiles").GetInt32().Should().Be(1);
         coverage.GetProperty("rooms").EnumerateArray().Should().ContainSingle().Which.GetProperty("roomId").GetInt32().Should().Be(roomId);
     }
-
-    private async Task SetApp(bool enabled)
-    {
-        await _webApiClient.Authenticate(Owner);
-        var apps = new DocSpace.API.SDK.Api.Apps.AppsApi(_webApiClient, new Configuration { BasePath = _webApiClient.BaseAddress!.ToString().TrimEnd('/') });
-        await apps.SetEnabledAsync("e2e-rooms", new SetAppEnabledRequest(enabled), TestContext.Current.CancellationToken);
-    }
 }

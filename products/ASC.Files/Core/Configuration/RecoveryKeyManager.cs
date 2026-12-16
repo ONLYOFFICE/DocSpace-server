@@ -49,6 +49,7 @@ public class RecoveryKeyManager(
     QuotaSocketManager quotaSocketManager,
     MessageService messageService,
     PrivateRoomsGate privateRoomsGate,
+    FileSecurity fileSecurity,
     BruteForceLoginManager bruteForceLoginManager,
     ILogger<RecoveryKeyManager> logger)
 {
@@ -261,6 +262,67 @@ public class RecoveryKeyManager(
         var stored = (await settingsManager.LoadAsync<RecoveryKeyAdminsSettings>()).UserIds ?? [];
 
         return stored.Contains(callerId) && RecoveryAdmins.Is(callerId, ownerId, stored, (await ActiveAdminsAsync()).Contains);
+    }
+
+    /// <summary>
+    /// The checks of every recovery route, in this order: self-hosted (403), the caller a recovery administrator as
+    /// stored (403), the private rooms app on (404), an active recovery key (404), <paramref name="userId"/> an active
+    /// account (404). With <paramref name="roomId"/>: a room (404), a private one (400), not archived (403), and one
+    /// the user reads (403). The caller's own rights in the room are not asked.
+    /// </summary>
+    public async Task<(UserInfo User, RecoveryKeySettings Key, Folder<int> Room)> DemandRecoveryAsync(Guid userId, int? roomId = null)
+    {
+        DemandStandalone();
+
+        var callerId = authContext.CurrentAccount.ID;
+        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+        if (callerId != ownerId)
+        {
+            var stored = await ReadAdminsAsync();
+            if (!stored.Contains(callerId) || !RecoveryAdmins.Is(callerId, ownerId, stored, (await ActiveAdminsAsync()).Contains))
+            {
+                throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+            }
+        }
+
+        if (!await privateRoomsGate.IsEnabledAsync())
+        {
+            throw new ItemNotFoundException("The end-to-end encrypted rooms app is turned off");
+        }
+
+        if (await ReadAsync() is not { State: RecoveryKeyState.Active } key)
+        {
+            throw new ItemNotFoundException("The portal has no active recovery key");
+        }
+
+        var user = await userManager.GetUsersAsync(userId);
+        if (user.Id != userId || user.Removed || user.Status != EmployeeStatus.Active)
+        {
+            throw new ItemNotFoundException("The user is not an active user");
+        }
+
+        if (roomId == null)
+        {
+            return (user, key, null);
+        }
+
+        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId.Value);
+        if (room is not { IsRoom: true })
+        {
+            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
+        }
+
+        if (!room.SettingsPrivate)
+        {
+            throw new ArgumentException(null, nameof(roomId));
+        }
+
+        if (room.RootFolderType == FolderType.Archive || !await fileSecurity.CanReadAsync(room, userId))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        return (user, key, room);
     }
 
     /// <summary>

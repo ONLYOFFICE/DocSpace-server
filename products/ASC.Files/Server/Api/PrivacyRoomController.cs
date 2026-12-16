@@ -222,9 +222,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the user is not an active user")]
     [HttpGet("recoveryKey/users/{userId:guid}/rooms")]
-    public RecoveryRoomsDto GetRecoveryRooms(GetRecoveryRoomsRequestDto inDto)
+    public async Task<RecoveryRoomsDto> GetRecoveryRooms(GetRecoveryRoomsRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
+        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId);
 
         return new RecoveryRoomsDto { Rooms = [] };
     }
@@ -249,9 +249,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
     [HttpGet("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/files")]
-    public RecoveryFilesDto GetRecoveryFiles(GetRecoveryFilesRequestDto inDto)
+    public async Task<RecoveryFilesDto> GetRecoveryFiles(GetRecoveryFilesRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
+        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId, inDto.RoomId);
 
         return new RecoveryFilesDto { FileIds = [], HasMore = false };
     }
@@ -277,9 +277,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
     [HttpPost("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/wraps")]
-    public List<RecoveryWrapDto> GetRecoveryWraps(GetRecoveryWrapsRequestDto inDto)
+    public async Task<List<RecoveryWrapDto>> GetRecoveryWraps(GetRecoveryWrapsRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
+        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId, inDto.RoomId);
 
         return [];
     }
@@ -301,9 +301,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the user is not an active user")]
     [HttpGet("recoveryKey/users/{userId:guid}/keys")]
-    public List<RecoveryUserKeyDto> GetRecoveryUserKeys(GetRecoveryUserKeysRequestDto inDto)
+    public async Task<List<RecoveryUserKeyDto>> GetRecoveryUserKeys(GetRecoveryUserKeysRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
+        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId);
 
         return [];
     }
@@ -331,9 +331,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
     [HttpPut("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/access")]
-    public List<RecoveryAccessWrittenDto> SetRecoveryAccess(SetRecoveryAccessRequestDto inDto)
+    public async Task<List<RecoveryAccessWrittenDto>> SetRecoveryAccess(SetRecoveryAccessRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
+        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId, inDto.RoomId);
 
         return [];
     }

@@ -188,7 +188,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
 
 ## 5. The recovery routes
 
-- [ ] 5.1 Write the common checks of decision 15 in their order as one method of the recovery key manager that every
+- [x] 5.1 Write the common checks of decision 15 in their order as one method of the recovery key manager that every
   recovery route calls, with no call of `FileSecurity` for the caller. Integration tests for "The recovery routes
   admit recovery administrators only": `RecoveryAccessTests.cs` (the scenarios of the requirement on the route of
   5.2; `NothingElseOpens_ToARecoveryAdministratorOutsideTheRoom`). The check that a demoted administrator is refused
