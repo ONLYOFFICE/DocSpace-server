@@ -40,6 +40,8 @@ namespace ASC.Identity.Authorization;
 public sealed class AuthorizeSignatureHandler(
     OpenIddictApplicationManager<OAuthApplication> applicationManager,
     RemovedClientCleaner cleaner,
+    ConsentState consentState,
+    IFusionCacheProvider cacheProvider,
     ILogger<AuthorizeSignatureHandler> logger)
     : IOpenIddictServerHandler<ValidateAuthorizationRequestContext>
 {
@@ -70,7 +72,8 @@ public sealed class AuthorizeSignatureHandler(
             AuthorizeFlow.AppendCookie(
                 http.Response,
                 AuthorizeFlow.RedirectAuthorizationCookie,
-                Convert.ToBase64String(Encoding.UTF8.GetBytes(request.GetDisplayUrl())).Replace('+', '-').Replace('/', '_'));
+                Convert.ToBase64String(Encoding.UTF8.GetBytes(request.GetDisplayUrl())).Replace('+', '-').Replace('/', '_'),
+                AuthorizeFlow.CookieLifetime);
         }
 
         var signature = await http.AuthenticateAsync(SignatureDefaults.AuthenticationScheme);
@@ -99,7 +102,11 @@ public sealed class AuthorizeSignatureHandler(
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.ErrorAuthorizeClient(clientId, e);
+            // Every request writes it while the store is down: once a period per process, whatever client id it names.
+            if (cacheProvider.TakeWarning(WarningMarks.GetWarningCacheKey(-1, "authorizeclient", ""), WarningMarks.DependencyDown))
+            {
+                logger.ErrorAuthorizeClient(clientId, e);
+            }
             Refuse(context, http, clientId, AuthorizeFlow.SomethingWentWrongError);
 
             return;
@@ -116,6 +123,34 @@ public sealed class AuthorizeSignatureHandler(
             Refuse(context, http, clientId, AuthorizeFlow.ClientNotFoundError);
 
             return;
+        }
+
+        // Only a decision that passed the checks above spends the state.
+        if (decision != null)
+        {
+            ConsentRequest taken;
+            try
+            {
+                taken = await consentState.TakeAsync(decision.State, http.RequestAborted);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // Another decision holds the state, or the lock or the cache did not answer: the state is not known to be spent.
+                if (cacheProvider.TakeWarning(WarningMarks.GetWarningCacheKey(-1, "consentstatenottaken", ""), WarningMarks.DependencyDown))
+                {
+                    logger.WarningConsentStateNotTaken(clientId, e);
+                }
+                Refuse(context, http, clientId, Errors.TemporarilyUnavailable);
+
+                return;
+            }
+
+            if (taken == null)
+            {
+                Refuse(context, http, clientId, Errors.InvalidRequest);
+
+                return;
+            }
         }
 
         http.Items[AuthorizeFlow.CallerItem] = caller;

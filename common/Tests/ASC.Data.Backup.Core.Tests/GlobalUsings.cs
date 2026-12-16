@@ -31,6 +31,8 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Data;
+global using System.Data.Common;
 global using System.Text;
 
 global using ASC.Core.Billing;

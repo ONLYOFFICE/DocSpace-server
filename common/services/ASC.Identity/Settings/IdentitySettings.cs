@@ -101,7 +101,7 @@ public sealed class IdentitySettings
             TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10), TimeSpan.FromMinutes(10), logger);
 
         // identity:lifetime:refreshToken, d.hh:mm:ss, 1 day to 365 days, e.g. "60.00:00:00" for 60 days.
-        // The minimum is a day, the maximum of the access token, so a refresh token always outlives the token it renews.
+        // The minimum is a day, the maximum of the access token, so a refresh token lasts at least as long as the token it renews.
         var refreshToken = configuration.ReadInterval("identity:lifetime:refreshToken",
             TimeSpan.FromDays(60), TimeSpan.FromDays(1), TimeSpan.FromDays(365), logger);
 

@@ -34,57 +34,102 @@
 namespace ASC.Identity.Authorization;
 
 /// <summary>
-/// The authorization request a user is asked to consent to, as the value of the <c>client_state</c> cookie.
-/// Nothing is stored for it: the value itself carries the request, encrypted with AES-GCM under a key derived from the
-/// machine key, so any node with the same machine key can read it back when the consent arrives and a changed value
-/// is refused.
+/// The authorization requests users are asked to consent to. A request is kept on the server for
+/// <see cref="IdentitySettings.ConsentRequestLifetime"/>, in the distributed level of the default cache when there is one
+/// (Redis, or the process's own memory without it), so any node reads it; the <c>client_state</c> cookie carries only
+/// the portal and a random id. A request is taken once: the first decision that passes the checks removes it. The
+/// stored query is bounded by the request line the server accepts; a value never crosses the backplane.
 /// </summary>
-public sealed class ConsentState(MachinePseudoKeys machinePseudoKeys)
+public sealed class ConsentState(IFusionCache cache, IDistributedLockProvider lockProvider, IdentitySettings settings)
 {
-    private const int NonceSize = 12;
-    private const int TagSize = 16;
+    private const int IdSize = 32;
+    private const char Separator = '.';
 
-    private readonly byte[] _key = HKDF.DeriveKey(HashAlgorithmName.SHA256, machinePseudoKeys.GetMachineConstant(), 32, info: "ASC.Identity.ConsentState"u8.ToArray());
-
-    public string Protect(ConsentRequest request)
+    /// <summary>Keeps the request and returns the value of the <c>client_state</c> cookie that names it.</summary>
+    public async Task<string> SaveAsync(ConsentRequest request, CancellationToken cancellationToken)
     {
-        var plain = JsonSerializer.SerializeToUtf8Bytes(request);
-        var value = new byte[NonceSize + plain.Length + TagSize];
-        var nonce = value.AsSpan(0, NonceSize);
-        RandomNumberGenerator.Fill(nonce);
-
-        using var aes = new AesGcm(_key, TagSize);
-        aes.Encrypt(nonce, plain, value.AsSpan(NonceSize, plain.Length), value.AsSpan(NonceSize + plain.Length));
-
         // The login page copies the cookie into a form field: only characters that need no encoding in either.
-        return System.Buffers.Text.Base64Url.EncodeToString(value);
+        var id = System.Buffers.Text.Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(IdSize));
+        await cache.SetAsync(GetConsentCacheKey(request.TenantId, id), request, options => InDistributedLevel(options.SetDuration(settings.ConsentRequestLifetime)), cancellationToken);
+
+        return request.TenantId.ToString(CultureInfo.InvariantCulture) + Separator + id;
     }
 
-    /// <summary>The request of a value issued with the same machine key; null for anything else.</summary>
-    public ConsentRequest Unprotect(string state)
+    /// <summary>The request a state names, left in place; null for a state unknown, expired or taken.</summary>
+    /// <exception cref="Exception">The distributed cache did not answer.</exception>
+    public async Task<ConsentRequest> PeekAsync(string state, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrEmpty(state))
+        if (!TryParse(state, out var tenantId, out var id))
         {
             return null;
         }
 
-        try
+        var request = await cache.TryGetAsync<ConsentRequest>(GetConsentCacheKey(tenantId, id), Strictly, cancellationToken);
+
+        return request.HasValue && request.Value.TenantId == tenantId ? request.Value : null;
+    }
+
+    /// <summary>Takes the request a state names, so no second decision answers it; null for a state unknown, expired or taken.</summary>
+    /// <exception cref="DistributedLockException">Another decision for the same state holds it longer than the lock waits.</exception>
+    /// <exception cref="Exception">The lock or the distributed cache did not answer: the state is not known to be spent.</exception>
+    public async Task<ConsentRequest> TakeAsync(string state, CancellationToken cancellationToken)
+    {
+        if (!TryParse(state, out var tenantId, out var id))
         {
-            var value = System.Buffers.Text.Base64Url.DecodeFromChars(state);
-            if (value.Length < NonceSize + TagSize)
+            return null;
+        }
+
+        var key = GetConsentCacheKey(tenantId, id);
+
+        await using (await lockProvider.TryAcquireLockAsync("identity:oauth:consent-state:" + key, ServerKeys.LockTimeout, cancellationToken: cancellationToken))
+        {
+            var request = await cache.TryGetAsync<ConsentRequest>(key, Strictly, cancellationToken);
+            if (!request.HasValue)
             {
                 return null;
             }
 
-            var plain = new byte[value.Length - NonceSize - TagSize];
-            using var aes = new AesGcm(_key, TagSize);
-            aes.Decrypt(value.AsSpan(0, NonceSize), value.AsSpan(NonceSize, plain.Length), value.AsSpan(NonceSize + plain.Length), plain);
+            // A removal the cache did not make throws: the request is not answered while it may still be taken again.
+            await cache.RemoveAsync(key, Strictly, cancellationToken);
 
-            return JsonSerializer.Deserialize<ConsentRequest>(plain);
+            return request.Value.TenantId == tenantId ? request.Value : null;
         }
-        catch (Exception e) when (e is FormatException or CryptographicException or JsonException or ArgumentException)
+    }
+
+    public static string GetConsentCacheKey(int tenantId, string id)
+    {
+        return tenantId.ToString(CultureInfo.InvariantCulture) + "identityconsentstate" + id;
+    }
+
+    private void InDistributedLevel(FusionCacheEntryOptions options)
+    {
+        options.SetSkipMemoryCache(cache.HasDistributedCache).SetSkipBackplaneNotifications(true);
+    }
+
+    private void Strictly(FusionCacheEntryOptions options)
+    {
+        InDistributedLevel(options);
+        options.ReThrowDistributedCacheExceptions = true;
+    }
+
+    private static bool TryParse(string state, out int tenantId, out string id)
+    {
+        tenantId = 0;
+        id = null;
+        var separator = state?.IndexOf(Separator) ?? -1;
+        if (separator <= 0 || !int.TryParse(state.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out tenantId))
         {
-            return null;
+            return false;
+        }
+
+        id = state[(separator + 1)..];
+        try
+        {
+            return System.Buffers.Text.Base64Url.DecodeFromChars(id).Length == IdSize;
+        }
+        catch (FormatException)
+        {
+            return false;
         }
     }
 }

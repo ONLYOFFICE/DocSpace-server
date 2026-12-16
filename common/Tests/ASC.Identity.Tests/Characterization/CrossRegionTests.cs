@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using FluentAssertions;
-
 namespace ASC.Identity.Tests.Characterization;
 
 /// <summary>Two regions with their own keys: a token request that lands in the wrong region.</summary>

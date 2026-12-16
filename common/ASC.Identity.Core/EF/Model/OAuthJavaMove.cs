@@ -34,8 +34,11 @@
 namespace ASC.Identity.Core.EF.Model;
 
 /// <summary>
-/// A row of the Java service's tables that the migrator has moved: a client (<see cref="PrincipalId"/> empty) or a
-/// consent of a user to a client. A moved row is not moved again, so what was deleted here does not come back.
+/// A row of the Java service's tables that the migrator has moved, found here or refused for good, with no record of which: a client
+/// (<see cref="PrincipalId"/> empty) or a consent of a user to a client. A recorded row is not read again, so what was
+/// deleted here does not come back, and the backup leaves it out. One more row, with the client id and the principal
+/// empty, keeps when the first run that found Java rows started: the waiting rows are refused 30 days after it, and
+/// deleting it starts that count again (CODE-ONLY).
 /// </summary>
 public class OAuthJavaMove
 {

@@ -64,8 +64,8 @@ public sealed record JavaEncryption(bool Aes, string Secret)
 }
 
 /// <summary>
-/// What a run did: the clients and consents it created, found already there or moved by an earlier run (a consent of a
-/// client moved and then deleted here counts so), and refused.
+/// What a run did with the rows no earlier run decided on: the clients and consents it created, found already here, refused
+/// for good, the rows that failed and the rows that wait for something that may change; the next run reads those two again.
 /// </summary>
 public sealed record JavaMigrationResult(
     int ClientsCreated,
@@ -73,72 +73,108 @@ public sealed record JavaMigrationResult(
     int ClientsRefused,
     int ConsentsCreated,
     int ConsentsPresent,
-    int ConsentsRefused);
+    int ConsentsRefused,
+    int Failed,
+    int Waiting);
 
 /// <summary>
-/// Moves the clients and consents of the Java service into the tables of this one. A moved row is recorded and not moved
-/// again, so a client deleted or a consent revoked here stays gone; a row the Java service adds later is moved by the
-/// next run. What it cannot move is logged and counted, and the run goes on. With the clients in the DynamoDB table
-/// (decision 25) they are already where this service reads them: only the consents are moved.
+/// Moves the clients and consents of the Java service into the tables of this one. A row created, found already here or
+/// refused for a reason that cannot change is recorded in the same transaction, so a client deleted or a consent revoked here
+/// stays gone and a recorded row is not read again. A row that fails, or waits for what may change (the Java secret, its user
+/// on a portal here), is not recorded and the next run reads it again; a row still waiting <see cref="WaitLimit"/> after the
+/// first run that found Java rows is refused for good. The
+/// Java service is stopped before this one first starts: a change it makes to a row already moved is not carried over. With
+/// the clients in the DynamoDB table (decision 25) they are already where this service reads them: only the consents are
+/// moved.
 /// </summary>
 public sealed class JavaDataMigrator(
     IJavaDataSource source,
-    IDbContextFactory<IdentityDbContext> dbContextFactory,
-    OpenIddictApplicationManager<OAuthApplication> applicationManager,
-    OpenIddictAuthorizationManager<OAuthAuthorization> authorizationManager,
-    OpenIddictScopeManager<OAuthScope> scopeManager,
-    InstanceCrypto instanceCrypto,
+    IServiceScopeFactory scopeFactory,
     IdentitySettings settings,
+    TimeProvider timeProvider,
     ILogger<JavaDataMigrator> logger)
 {
     private const string NoneMethod = "none";
+
+    /// <summary>How long a waiting row is read again, counted from the first run that found Java rows.</summary>
+    public static readonly TimeSpan WaitLimit = TimeSpan.FromDays(30);
 
     public async Task<JavaMigrationResult> MigrateAsync(JavaEncryption encryption, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(encryption);
 
-        var catalogue = new HashSet<string>(StringComparer.Ordinal);
-        await foreach (var scope in scopeManager.ListAsync(cancellationToken: cancellationToken))
-        {
-            catalogue.Add(await scopeManager.GetNameAsync(scope, cancellationToken));
-        }
-
-        var moved = new HashSet<(string, string)>();
-        await using (var context = await dbContextFactory.CreateDbContextAsync(cancellationToken))
-        {
-            await foreach (var move in context.JavaMovesAsync().WithCancellation(cancellationToken))
-            {
-                moved.Add(Key(move.ClientId, move.PrincipalId));
-            }
-        }
-
-        int clientsCreated = 0, clientsPresent = 0, clientsRefused = 0;
         var clients = settings.ClientStore == ClientStoreKind.DynamoDb ? [] : await source.ReadClientsAsync(cancellationToken);
+        var consents = await source.ReadConsentsAsync(cancellationToken);
+        if (clients.Count == 0 && consents.Count == 0)
+        {
+            var nothing = new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 0);
+            logger.InformationJavaDataMigrated(nothing.ToString());
+
+            return nothing;
+        }
+
+        var catalogue = new HashSet<string>(StringComparer.Ordinal);
+        DateTime waitEnds;
+        bool waitEnded;
+        await using (var scope = scopeFactory.CreateAsyncScope())
+        {
+            var scopeManager = scope.ServiceProvider.GetRequiredService<OpenIddictScopeManager<OAuthScope>>();
+            await foreach (var item in scopeManager.ListAsync(cancellationToken: cancellationToken))
+            {
+                catalogue.Add(await scopeManager.GetNameAsync(item, cancellationToken));
+            }
+
+            var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            // Decided once for the run, so a client and its consents are not split by the limit passing during it.
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            waitEnds = await context.JavaMigrationStartedAsync(now, cancellationToken) + WaitLimit;
+            waitEnded = now >= waitEnds;
+        }
+
+        int clientsCreated = 0, clientsPresent = 0, clientsRefused = 0, failed = 0, waiting = 0, waitEndedRows = 0;
+
+        // A consent of a client that failed or waits in this run shares its outcome; any other consent of a missing client is refused.
+        var pendingClients = new Dictionary<string, Outcome>(StringComparer.OrdinalIgnoreCase);
         foreach (var client in clients)
         {
-            switch (await MoveOnceAsync(moved, client.Row.ClientId, OAuthJavaMove.Client, () => MigrateClientAsync(client, encryption, catalogue, cancellationToken), cancellationToken))
+            switch (await MoveOnceAsync(client.Row.ClientId, OAuthJavaMove.Client, waitEnded, s => MigrateClientAsync(s, client, encryption, catalogue, cancellationToken), cancellationToken))
             {
                 case Outcome.Created: clientsCreated++; break;
                 case Outcome.Present: clientsPresent++; break;
-                default: clientsRefused++; break;
+                case Outcome.Refused: clientsRefused++; break;
+                case Outcome.WaitEnded: clientsRefused++; waitEndedRows++; break;
+                case Outcome.Waiting: waiting++; pendingClients[client.Row.ClientId] = Outcome.Waiting; break;
+                default: failed++; pendingClients[client.Row.ClientId] = Outcome.Failed; break;
             }
         }
 
         int consentsCreated = 0, consentsPresent = 0, consentsRefused = 0;
-        foreach (var consent in await source.ReadConsentsAsync(cancellationToken))
+        foreach (var consent in consents)
         {
-            switch (await MoveOnceAsync(moved, consent.ClientId, consent.PrincipalId, () => MigrateConsentAsync(consent, catalogue, moved, cancellationToken), cancellationToken))
+            switch (await MoveOnceAsync(consent.ClientId, consent.PrincipalId, waitEnded, s => MigrateConsentAsync(s, consent, catalogue, pendingClients, cancellationToken), cancellationToken))
             {
                 case Outcome.Created: consentsCreated++; break;
                 case Outcome.Present: consentsPresent++; break;
-                default: consentsRefused++; break;
+                case Outcome.Refused: consentsRefused++; break;
+                case Outcome.WaitEnded: consentsRefused++; waitEndedRows++; break;
+                case Outcome.Waiting: waiting++; break;
+                default: failed++; break;
             }
         }
 
-        var result = new JavaMigrationResult(clientsCreated, clientsPresent, clientsRefused, consentsCreated, consentsPresent, consentsRefused);
-        if (clientsRefused + consentsRefused > 0)
+        var result = new JavaMigrationResult(clientsCreated, clientsPresent, clientsRefused, consentsCreated, consentsPresent, consentsRefused, failed, waiting);
+        if (waitEndedRows > 0)
         {
-            logger.WarningJavaDataRefused(result.ToString());
+            logger.WarningJavaWaitEnded(waitEndedRows, waitEnds);
+        }
+
+        if (waiting > 0)
+        {
+            logger.WarningJavaDataWaits(waitEnds, result.ToString());
+        }
+        else if (failed > 0)
+        {
+            logger.WarningJavaDataFailed(result.ToString());
         }
         else
         {
@@ -148,34 +184,56 @@ public sealed class JavaDataMigrator(
         return result;
     }
 
-    // The record is written after the row is created or found here: a run stopped in between finds the row and
-    // records it then.
-    private async Task<Outcome> MoveOnceAsync(HashSet<(string, string)> moved, string clientId, string principalId, Func<Task<Outcome>> move, CancellationToken cancellationToken)
+    /// <summary>
+    /// Decides one row in a transaction of its own: what it creates and the record of the decision are written together or
+    /// not at all (CODE-ONLY). A failure rolls both back and leaves the row to the next run; so does a wait before
+    /// the limit, and a wait once <paramref name="waitEnded"/> is recorded as a refusal.
+    /// </summary>
+    private async Task<Outcome> MoveOnceAsync(string clientId, string principalId, bool waitEnded, Func<IServiceProvider, Task<Outcome>> move, CancellationToken cancellationToken)
     {
-        if (moved.Contains(Key(clientId, principalId)))
+        try
         {
-            return Outcome.Present;
-        }
+            await using var strategyScope = scopeFactory.CreateAsyncScope();
+            var strategy = strategyScope.ServiceProvider.GetRequiredService<IdentityDbContext>().Database.CreateExecutionStrategy();
 
-        var outcome = await move();
-        if (outcome != Outcome.Refused)
+            return await strategy.ExecuteAsync(async () =>
+            {
+                // Each attempt in a scope of its own: the OpenIddict managers keep what they found or created in the scope,
+                // and an attempt rolled back must not find it there.
+                await using var scope = scopeFactory.CreateAsyncScope();
+                var context = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+                await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+                var outcome = await move(scope.ServiceProvider);
+                if (outcome == Outcome.Waiting && waitEnded)
+                {
+                    logger.DebugJavaRowWaitEnded(clientId, principalId);
+                    outcome = Outcome.WaitEnded;
+                }
+
+                if (outcome is Outcome.Failed or Outcome.Waiting)
+                {
+                    return outcome;
+                }
+
+                context.JavaMoves.Add(new OAuthJavaMove { ClientId = clientId, PrincipalId = principalId, MovedOn = timeProvider.GetUtcNow().UtcDateTime });
+                await context.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+
+                return outcome;
+            });
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
         {
-            await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-            context.JavaMoves.Add(new OAuthJavaMove { ClientId = clientId, PrincipalId = principalId, MovedOn = DateTime.UtcNow });
-            await context.SaveChangesAsync(cancellationToken);
-        }
+            logger.DebugJavaRowFailed(clientId, principalId, e);
 
-        return outcome;
+            return Outcome.Failed;
+        }
     }
 
-    // The columns compare without case, as the Java keys did.
-    private static (string, string) Key(string clientId, string principalId)
+    private async Task<Outcome> MigrateClientAsync(IServiceProvider services, JavaClient client, JavaEncryption encryption, HashSet<string> catalogue, CancellationToken cancellationToken)
     {
-        return (clientId.ToLowerInvariant(), principalId.ToLowerInvariant());
-    }
-
-    private async Task<Outcome> MigrateClientAsync(JavaClient client, JavaEncryption encryption, HashSet<string> catalogue, CancellationToken cancellationToken)
-    {
+        var applicationManager = services.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
         var row = client.Row;
 
         if (await applicationManager.FindByClientIdAsync(row.ClientId, cancellationToken) != null)
@@ -190,44 +248,56 @@ public sealed class JavaDataMigrator(
             return Outcome.Refused;
         }
 
-        // The owner decides who reaches the client; a client of a removed member was deleted with them in the Java service.
-        if (await UserTenantAsync(createdBy, cancellationToken) != row.TenantId)
+        // The owner decides who reaches the client. The portal or the user may come later (a restore, a portal move).
+        if (await UserTenantAsync(services, createdBy, cancellationToken) != row.TenantId)
         {
-            logger.DebugJavaClientRefused(row.ClientId, "its creator is not an active user of its portal here", null);
+            logger.DebugJavaClientWaits(row.ClientId, "its creator is not an active user of its portal here", null);
 
-            return Outcome.Refused;
+            return Outcome.Waiting;
         }
+
+        string secret;
+        try
+        {
+            secret = encryption.Decrypt(row.ClientSecret);
+        }
+        catch (CryptographicException e)
+        {
+            // A wrong identity:javaMigration secret is corrected and the service started again.
+            logger.DebugJavaClientWaits(row.ClientId, "its secret cannot be decrypted with the Java service's secret", e);
+
+            return Outcome.Waiting;
+        }
+
+        var scopes = client.Scopes.Where(catalogue.Contains).ToHashSet(StringComparer.Ordinal);
+        var dropped = client.Scopes.Where(s => !catalogue.Contains(s)).ToList();
+        if (dropped.Count > 0)
+        {
+            logger.WarningJavaClientScopesDropped(row.ClientId, string.Join(" ", dropped));
+        }
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var application = new OAuthApplication
+        {
+            TenantId = checked((int)row.TenantId),
+            Description = row.Description,
+            Logo = row.Logo,
+            WebsiteUrl = row.WebsiteUrl,
+            TermsUrl = row.TermsUrl,
+            PolicyUrl = row.PolicyUrl,
+            AllowedOrigins = ClientDtoHelper.WriteOrigins(client.AllowedOrigins),
+            EncryptedSecret = services.GetRequiredService<InstanceCrypto>().Encrypt(secret),
+            AllowPkce = client.AuthenticationMethods.Contains(NoneMethod, StringComparer.Ordinal),
+            IsPublic = row.IsPublic ?? false,
+            Enabled = row.IsEnabled ?? true,
+            CreatedOn = row.CreatedOn ?? now,
+            CreatedBy = createdBy,
+            ModifiedOn = row.ModifiedOn,
+            ModifiedBy = Guid.TryParse(row.ModifiedBy, out var modifiedBy) ? modifiedBy : null
+        };
 
         try
         {
-            var secret = encryption.Decrypt(row.ClientSecret);
-            var scopes = client.Scopes.Where(catalogue.Contains).ToHashSet(StringComparer.Ordinal);
-            var dropped = client.Scopes.Where(s => !catalogue.Contains(s)).ToList();
-            if (dropped.Count > 0)
-            {
-                logger.WarningJavaClientScopesDropped(row.ClientId, string.Join(" ", dropped));
-            }
-
-            var now = DateTime.UtcNow;
-            var application = new OAuthApplication
-            {
-                TenantId = checked((int)row.TenantId),
-                Description = row.Description,
-                Logo = row.Logo,
-                WebsiteUrl = row.WebsiteUrl,
-                TermsUrl = row.TermsUrl,
-                PolicyUrl = row.PolicyUrl,
-                AllowedOrigins = ClientDtoHelper.WriteOrigins(client.AllowedOrigins),
-                EncryptedSecret = instanceCrypto.Encrypt(secret),
-                AllowPkce = client.AuthenticationMethods.Contains(NoneMethod, StringComparer.Ordinal),
-                IsPublic = row.IsPublic ?? false,
-                Enabled = row.IsEnabled ?? true,
-                CreatedOn = row.CreatedOn ?? now,
-                CreatedBy = createdBy,
-                ModifiedOn = row.ModifiedOn,
-                ModifiedBy = Guid.TryParse(row.ModifiedBy, out var modifiedBy) ? modifiedBy : null
-            };
-
             var descriptor = ClientService.NewDescriptor(row.ClientId, row.Name);
             if (!string.IsNullOrEmpty(row.LogoutRedirectUri))
             {
@@ -238,28 +308,30 @@ public sealed class JavaDataMigrator(
 
             await applicationManager.PopulateAsync(application, descriptor, cancellationToken);
             await applicationManager.CreateAsync(application, secret, cancellationToken);
-
-            return Outcome.Created;
         }
-        catch (Exception e) when (e is not OperationCanceledException)
+        catch (Exception e) when (e is UriFormatException or OpenIddictExceptions.ValidationException)
         {
+            // A value the model does not take is the same at every run.
             logger.DebugJavaClientRefused(row.ClientId, e.GetType().Name, e);
 
             return Outcome.Refused;
         }
+
+        return Outcome.Created;
     }
 
-    private async Task<Outcome> MigrateConsentAsync(JavaConsent consent, HashSet<string> catalogue, HashSet<(string, string)> moved, CancellationToken cancellationToken)
+    private async Task<Outcome> MigrateConsentAsync(IServiceProvider services, JavaConsent consent, HashSet<string> catalogue, Dictionary<string, Outcome> pendingClients, CancellationToken cancellationToken)
     {
+        var applicationManager = services.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
         var application = await applicationManager.FindByClientIdAsync(consent.ClientId, cancellationToken);
         if (application == null)
         {
-            // A client this service moved and then deleted: its consents are recorded, not refused at every start.
-            if (moved.Contains(Key(consent.ClientId, OAuthJavaMove.Client)))
+            if (pendingClients.TryGetValue(consent.ClientId, out var pending))
             {
-                return Outcome.Present;
+                return pending;
             }
 
+            // A client refused, deleted here after it was moved, or gone from the Java tables: the consent has nothing to point at.
             logger.DebugJavaConsentRefused(consent.PrincipalId, consent.ClientId, "its client is not here", null);
 
             return Outcome.Refused;
@@ -273,28 +345,15 @@ public sealed class JavaDataMigrator(
         }
 
         // The Java consent does not name the user's portal; their user row does.
-        var tenantId = await UserTenantAsync(userId, cancellationToken);
+        var tenantId = await UserTenantAsync(services, userId, cancellationToken);
         if (tenantId == null)
         {
-            logger.DebugJavaConsentRefused(consent.PrincipalId, consent.ClientId, "its user is not an active user here", null);
+            logger.DebugJavaConsentWaits(consent.PrincipalId, consent.ClientId, "its user is not an active user here");
 
-            return Outcome.Refused;
+            return Outcome.Waiting;
         }
 
-        try
-        {
-            return await CreateConsentAsync(consent, application, userId, tenantId.Value, catalogue, cancellationToken);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            logger.DebugJavaConsentRefused(consent.PrincipalId, consent.ClientId, e.GetType().Name, e);
-
-            return Outcome.Refused;
-        }
-    }
-
-    private async Task<Outcome> CreateConsentAsync(JavaConsent consent, OAuthApplication application, Guid userId, int tenantId, HashSet<string> catalogue, CancellationToken cancellationToken)
-    {
+        var authorizationManager = services.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>();
         var applicationId = await applicationManager.GetIdAsync(application, cancellationToken);
         var subject = userId.ToString();
 
@@ -306,28 +365,29 @@ public sealed class JavaDataMigrator(
             }
         }
 
-        // The Java consent keeps only its last change; the pruning of unused consents reads the same moment.
-        var changed = DateTime.SpecifyKind(consent.ModifiedAt ?? DateTime.UtcNow, DateTimeKind.Utc);
+        // The pruning of unused consents reads the last change: a consent moved now counts as changed now, so its user has
+        // the pruning's whole period to use the client again, as the Java service kept a consent while it was used.
+        var now = timeProvider.GetUtcNow().UtcDateTime;
         var descriptor = new OpenIddictAuthorizationDescriptor
         {
             ApplicationId = applicationId,
             Subject = subject,
             Type = AuthorizationTypes.Permanent,
             Status = Statuses.Valid,
-            CreationDate = changed
+            CreationDate = DateTime.SpecifyKind(consent.ModifiedAt ?? now, DateTimeKind.Utc)
         };
         descriptor.Scopes.UnionWith(consent.Scopes.Where(catalogue.Contains));
 
-        var authorization = new OAuthAuthorization { TenantId = tenantId, ModifiedOn = changed };
+        var authorization = new OAuthAuthorization { TenantId = tenantId.Value, ModifiedOn = now };
         await authorizationManager.PopulateAsync(authorization, descriptor, cancellationToken);
         await authorizationManager.CreateAsync(authorization, cancellationToken);
 
         return Outcome.Created;
     }
 
-    private async Task<int?> UserTenantAsync(Guid userId, CancellationToken cancellationToken)
+    private static async Task<int?> UserTenantAsync(IServiceProvider services, Guid userId, CancellationToken cancellationToken)
     {
-        await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var context = services.GetRequiredService<IdentityDbContext>();
 
         var tenants = await context.ActiveUserTenant(userId.ToString()).ToListAsync(cancellationToken);
 
@@ -338,6 +398,11 @@ public sealed class JavaDataMigrator(
     {
         Created,
         Present,
-        Refused
+        Refused,
+        Failed,
+        Waiting,
+
+        /// <summary>Refused for good: it waited past the limit.</summary>
+        WaitEnded
     }
 }

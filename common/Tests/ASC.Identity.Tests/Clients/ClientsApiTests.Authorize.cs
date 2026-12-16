@@ -31,18 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
-using System.Net;
-using System.Text;
-
-using ASC.Identity.ApiModels.RequestDto;
-using ASC.Identity.Authorization;
-
-using FluentAssertions;
-
-using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.Extensions.DependencyInjection;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>The authorization request, <c>GET /oauth2/authorize</c>, on the same host as the client operations.</summary>
@@ -133,10 +121,10 @@ public partial class ClientsApiTests
         response.StatusCode.Should().Be(HttpStatusCode.Redirect);
         Location(response).Should().Be($"{Login}?type=oauth2&client_id={id}");
         var cookie = Cookie(response, "client_state");
-        cookie.Should().Contain("path=/").And.Contain("max-age=315360000").And.NotContainEquivalentOf("httponly");
+        cookie.Should().Contain("path=/").And.Contain("max-age=3600").And.NotContainEquivalentOf("httponly");
         var value = cookie.Split(';')[0].Split('=', 2)[1];
-        value.Should().MatchRegex("^[A-Za-z0-9_=-]+$");
-        var pending = _apps[0].Services.GetRequiredService<ConsentState>().Unprotect(value)!;
+        value.Should().MatchRegex($"^{_tenantId}\\.[A-Za-z0-9_-]{{43}}$");
+        var pending = (await _apps[0].Services.GetRequiredService<ConsentState>().TakeAsync(value, TestContext.Current.CancellationToken))!;
         pending.Query.Should().Be("?" + query);
         pending.UserId.Should().Be(user);
         pending.TenantId.Should().Be(_tenantId);
@@ -354,7 +342,7 @@ public partial class ClientsApiTests
 
         using var first = await Consent(id, state, user, _scope);
         using var stillAsks = await Authorize(both, user);
-        using var second = await Consent(id, state, user, _secondScope);
+        using var second = await Consent(id, Cookie(stillAsks, "client_state").Split(';')[0].Split('=', 2)[1], user, _secondScope);
         using var noLonger = await Authorize(both, user);
         using var listed = await Send(HttpMethod.Get, "api/2.0/clients/consents?limit=10", user);
 
@@ -414,19 +402,19 @@ public partial class ClientsApiTests
         var (id, _) = await CreateAsync(NewUser());
         var (otherId, _) = await CreateAsync(NewUser());
         var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}";
-        var state = await StateAsync(query, user);
 
-        using var byAnother = await Consent(id, state, other, _scope);
-        using var forAnotherClient = await Consent(otherId, state, user, _scope);
+        // Each case with a state of its own: the first decision sent for a state takes it.
+        using var byAnother = await Consent(id, await StateAsync(query, user), other, _scope);
+        using var forAnotherClient = await Consent(otherId, await StateAsync(query, user), user, _scope);
         using var notAState = await Consent(id, "not-a-state", user, _scope);
-        using var noSignature = await Consent(id, state, null, _scope);
+        using var noSignature = await Consent(id, await StateAsync(query, user), null, _scope);
         using var notAForm = await Authorize("", user, method: HttpMethod.Post);
         using var afterAll = await Authorize(query, user);
         using var afterAllOther = await Authorize(query, other);
 
         Location(byAnother).Should().Be($"{Login}?type=oauth2&client_id={id}&error=something_went_wrong_error");
-        Location(forAnotherClient).Should().Be($"{Login}?type=oauth2&error=invalid_request");
-        Location(notAState).Should().Be($"{Login}?type=oauth2&error=invalid_request");
+        Location(forAnotherClient).Should().Be($"{Login}?type=oauth2&client_id={otherId}&error=invalid_request");
+        Location(notAState).Should().Be($"{Login}?type=oauth2&client_id={id}&error=invalid_request");
         Location(noSignature).Should().Be($"{Login}?type=oauth2&client_id={id}&error=missing_asc_signature_error");
         Location(notAForm).Should().Be($"{Login}?type=oauth2&error=invalid_request");
         Location(afterAll).Should().Be($"{Login}?type=oauth2&client_id={id}");
@@ -442,15 +430,91 @@ public partial class ClientsApiTests
         var states = _apps[0].Services.GetRequiredService<ConsentState>();
         var lifetime = _apps[0].Services.GetRequiredService<ASC.Identity.Settings.IdentitySettings>().ConsentRequestLifetime;
         var query = $"?response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}";
-        var late = states.Protect(new ConsentRequest(query, user, _tenantId, DateTime.UtcNow - lifetime - TimeSpan.FromSeconds(5)));
-        var inTime = states.Protect(new ConsentRequest(query, user, _tenantId, DateTime.UtcNow - lifetime + TimeSpan.FromMinutes(1)));
+        var late = await states.SaveAsync(new ConsentRequest(query, user, _tenantId, DateTime.UtcNow - lifetime - TimeSpan.FromSeconds(5)), TestContext.Current.CancellationToken);
+        var inTime = await states.SaveAsync(new ConsentRequest(query, user, _tenantId, DateTime.UtcNow - lifetime + TimeSpan.FromMinutes(1)), TestContext.Current.CancellationToken);
 
         using var refused = await Consent(id, late, user, _scope);
         using var accepted = await Consent(id, inTime, user, _scope);
 
         lifetime.Should().Be(TimeSpan.FromHours(1));
-        Location(refused).Should().Be($"{Login}?type=oauth2&error=invalid_request");
+        Location(refused).Should().Be($"{Login}?type=oauth2&client_id={id}&error=invalid_request", "the login page still names the client of the form");
         Location(accepted).Should().StartWith($"{RedirectUri}?code=");
+    }
+
+    /// <summary>A consent request is answered once: a denial ends it, and so does the first of several decisions sent at once.</summary>
+    [Fact]
+    public async Task ConsentState_AnsweredOnce_RefusesTheNextDecision_AlsoOneSentAtTheSameMoment()
+    {
+        SkipWithoutStores();
+        var user = NewUser();
+        var (id, _) = await CreateAsync(NewUser());
+        var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}&state=abc";
+        var denied = await StateAsync(query, user);
+        var raced = await StateAsync(query, user);
+
+        using var deny = await Consent(id, denied, user);
+        using var allowAfterTheDenial = await Consent(id, denied, user, _scope);
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Consent(id, raced, user, _scope)));
+
+        try
+        {
+            Location(deny).Should().Be($"{RedirectUri}?error=access_denied&state=abc");
+            Location(allowAfterTheDenial).Should().Be($"{Login}?type=oauth2&client_id={id}&error=invalid_request");
+            responses.Select(Location).Count(l => l.StartsWith(RedirectUri + "?code=", StringComparison.Ordinal)).Should().Be(1);
+            responses.Select(Location).Where(l => !l.StartsWith(RedirectUri, StringComparison.Ordinal))
+                .Should().HaveCount(3).And.OnlyContain(l => l == $"{Login}?type=oauth2&client_id={id}&error=invalid_request");
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    /// <summary>A decision refused for another client or another user leaves the state to the user's own decision.</summary>
+    [Fact]
+    public async Task ConsentState_RefusedForAnotherClientOrUser_IsNotSpent()
+    {
+        SkipWithoutStores();
+        var user = NewUser();
+        var (id, _) = await CreateAsync(NewUser());
+        var (other, _) = await CreateAsync(NewUser());
+        var state = await StateAsync($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}&state=abc", user);
+
+        using var forAnotherClient = await Consent(other, state, user, _scope);
+        using var ofAnotherUser = await Consent(id, state, NewUser(), _scope);
+        using var own = await Consent(id, state, user, _scope);
+
+        Location(forAnotherClient).Should().Be($"{Login}?type=oauth2&client_id={other}&error=invalid_request");
+        Location(ofAnotherUser).Should().StartWith($"{Login}?type=oauth2&client_id={id}&error=");
+        Location(own).Should().StartWith($"{RedirectUri}?code=");
+    }
+
+    /// <summary>
+    /// As the Java service, <c>openid</c> needs no consent and the code always comes back in the query of the redirect,
+    /// whatever <c>response_mode</c> the request names.
+    /// </summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("&response_mode=form_post")]
+    [InlineData("&response_mode=fragment")]
+    public async Task Authorize_ForOpenIdAlone_GoesToTheClientWithoutAConsent_WithTheCodeInTheQuery(string responseMode)
+    {
+        SkipWithoutStores();
+        var user = NewUser();
+        var body = Body();
+        body.Scopes = [_scope, OpenIddictConstants.Scopes.OpenId];
+        using var created = await Send(HttpMethod.Post, Clients, NewUser(), body: body);
+        var id = (await Json(created)).GetProperty("client_id").GetString()!;
+
+        using var response = await Authorize($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={OpenIddictConstants.Scopes.OpenId}&state=abc{responseMode}", user);
+        using var withAnotherScope = await Authorize($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={OpenIddictConstants.Scopes.OpenId}%20{_scope}", user);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        Location(response).Should().StartWith($"{RedirectUri}?code=").And.EndWith("&state=abc");
+        Location(withAnotherScope).Should().Be($"{Login}?type=oauth2&client_id={id}", "the other scope still needs the user's consent");
     }
 
     private protected async Task<string> StateAsync(string query, Guid user)

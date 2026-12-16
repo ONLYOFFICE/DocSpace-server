@@ -35,10 +35,15 @@ namespace ASC.Identity.Authorization;
 
 /// <summary>
 /// The consent form, <c>POST /oauth2/authorize</c>. The form names only the client, the <c>client_state</c> value
-/// and the scopes the user agreed to; the handler puts the authorization request that value carries in its place,
-/// so OpenIddict checks that request again as it checked it when it first arrived.
+/// and the scopes the user agreed to; the handler reads the authorization request that value names and puts it in the
+/// form's place, so OpenIddict checks that request again as it checked it when it first arrived. A request is answered
+/// by one decision: <see cref="AuthorizeSignatureHandler"/> takes it once the user and the client are checked. As the Java service did, <c>openid</c> needs no consent: it is granted with any other scope.
 /// </summary>
-public sealed class ConsentSubmissionHandler(ConsentState consentState, IdentitySettings settings) : IOpenIddictServerHandler<ExtractAuthorizationRequestContext>
+public sealed class ConsentSubmissionHandler(
+    ConsentState consentState,
+    IdentitySettings settings,
+    IFusionCacheProvider cacheProvider,
+    ILogger<ConsentSubmissionHandler> logger) : IOpenIddictServerHandler<ExtractAuthorizationRequestContext>
 {
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } = OpenIddictServerHandlerDescriptor.CreateBuilder<ExtractAuthorizationRequestContext>()
         .UseSingletonHandler<ConsentSubmissionHandler>()
@@ -63,11 +68,27 @@ public sealed class ConsentSubmissionHandler(ConsentState consentState, Identity
         }
 
         var form = await request.ReadFormAsync(request.HttpContext.RequestAborted);
-        var pending = consentState.Unprotect(form[Parameters.State]);
+
+        ConsentRequest pending;
+        try
+        {
+            pending = await consentState.PeekAsync(form[Parameters.State], request.HttpContext.RequestAborted);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Each decision while the cache is down would write it: once a period per process.
+            if (cacheProvider.TakeWarning(WarningMarks.GetWarningCacheKey(-1, "consentstatenotread", ""), WarningMarks.DependencyDown))
+            {
+                logger.WarningConsentStateNotRead(form[Parameters.ClientId], e);
+            }
+            Refuse(context, form, Errors.TemporarilyUnavailable, "The state cannot be read now.");
+
+            return;
+        }
 
         if (pending == null || pending.IssuedOn + settings.ConsentRequestLifetime < DateTime.UtcNow)
         {
-            context.Reject(Errors.InvalidRequest, "The state is not one of a pending authorization request.");
+            Refuse(context, form, Errors.InvalidRequest, "The state is not one of a pending authorization request.");
 
             return;
         }
@@ -76,13 +97,18 @@ public sealed class ConsentSubmissionHandler(ConsentState consentState, Identity
 
         if (!string.Equals(form[Parameters.ClientId], parameters.GetValueOrDefault(Parameters.ClientId), StringComparison.Ordinal))
         {
-            context.Reject(Errors.InvalidRequest, "The state belongs to a request of another client.");
+            Refuse(context, form, Errors.InvalidRequest, "The state belongs to a request of another client.");
 
             return;
         }
 
         var granted = form[Parameters.Scope].SelectMany(s => (s ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.Ordinal).ToImmutableArray();
         var asked = parameters.GetValueOrDefault(Parameters.Scope).SelectMany(s => (s ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.Ordinal);
+
+        if (!granted.IsEmpty && asked.Contains(Scopes.OpenId) && !granted.Contains(Scopes.OpenId))
+        {
+            granted = granted.Add(Scopes.OpenId);
+        }
 
         // A request without a scope asked for every scope of the client; OpenIddict checks the granted ones against those.
         var withinTheRequest = asked.Count == 0 || asked.IsSupersetOf(granted);
@@ -94,12 +120,20 @@ public sealed class ConsentSubmissionHandler(ConsentState consentState, Identity
 
         request.Form = new FormCollection(parameters);
         request.ContentType = "application/x-www-form-urlencoded";
-        request.HttpContext.Items[AuthorizeFlow.ConsentItem] = new ConsentDecision(pending, granted, withinTheRequest);
+        request.HttpContext.Items[AuthorizeFlow.ConsentItem] = new ConsentDecision(form[Parameters.State], pending, granted, withinTheRequest);
+    }
+
+    // The request is not read yet: the refusal names the client of the form, so the login page can name it too.
+    private static void Refuse(ExtractAuthorizationRequestContext context, IFormCollection form, string error, string description)
+    {
+        context.Request = new OpenIddictRequest { ClientId = form[Parameters.ClientId] };
+        context.Reject(error, description);
     }
 }
 
 /// <summary>What the user decided on the consent page: the scopes they agreed to, none when they refused.</summary>
+/// <param name="State">The <c>client_state</c> value that names the request.</param>
 /// <param name="Request">The authorization request the decision answers.</param>
 /// <param name="Scopes">The scopes of the form.</param>
 /// <param name="WithinTheRequest">False when the form names a scope the request did not ask for.</param>
-public sealed record ConsentDecision(ConsentRequest Request, ImmutableArray<string> Scopes, bool WithinTheRequest);
+public sealed record ConsentDecision(string State, ConsentRequest Request, ImmutableArray<string> Scopes, bool WithinTheRequest);

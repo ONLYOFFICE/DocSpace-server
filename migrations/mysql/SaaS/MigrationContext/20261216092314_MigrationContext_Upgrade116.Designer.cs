@@ -12,13 +12,13 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace ASC.Migrations.MySql.SaaS.Migrations
 {
     [DbContext(typeof(MigrationContext))]
-    [Migration("20261216073019_MigrationContext_Upgrade116")]
+    [Migration("20261216092314_MigrationContext_Upgrade116")]
     partial class MigrationContext_Upgrade116
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
         {
-#pragma warning disable 612, 618
+    #pragma warning disable 612, 618
             modelBuilder
                 .HasAnnotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn)
                 .HasAnnotation("ProductVersion", "11.0.0")
@@ -6081,21 +6081,21 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description")
-                        .UseCollation("utf8_general_ci")
-                        .HasAnnotation("MySql:CharSet", "utf8");
+                        .UseCollation("utf8mb4_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8mb4");
 
                     b.Property<string>("DisplayName")
-                        .HasMaxLength(255)
+                        .HasMaxLength(256)
                         .HasColumnType("varchar")
                         .HasColumnName("display_name")
-                        .UseCollation("utf8_general_ci")
-                        .HasAnnotation("MySql:CharSet", "utf8");
+                        .UseCollation("utf8mb4_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8mb4");
 
                     b.Property<string>("DisplayNames")
                         .HasColumnType("text")
                         .HasColumnName("display_names")
-                        .UseCollation("utf8_general_ci")
-                        .HasAnnotation("MySql:CharSet", "utf8");
+                        .UseCollation("utf8mb4_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8mb4");
 
                     b.Property<bool>("Enabled")
                         .HasColumnType("tinyint(1)")
@@ -6278,6 +6278,12 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasKey("Id")
                         .HasName("PRIMARY");
+
+                    b.HasIndex("CreationDate")
+                        .HasDatabaseName("creation_date");
+
+                    b.HasIndex("Type", "ModifiedOn")
+                        .HasDatabaseName("type_modified_on");
 
                     b.HasIndex("TenantId", "Subject", "ModifiedOn")
                         .HasDatabaseName("tenant_id_subject_modified_on");
@@ -6624,12 +6630,15 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("AuthorizationId")
                         .HasDatabaseName("authorization_id");
 
+                    b.HasIndex("CreationDate")
+                        .HasDatabaseName("creation_date");
+
                     b.HasIndex("ReferenceId")
                         .IsUnique()
                         .HasDatabaseName("reference_id");
 
-                    b.HasIndex("ApplicationId", "Status", "Subject", "Type")
-                        .HasDatabaseName("application_id_status_subject_type");
+                    b.HasIndex("ApplicationId", "Subject", "Status", "Type")
+                        .HasDatabaseName("application_id_subject_status_type");
 
                     b.ToTable("identity_oauth_tokens");
 
@@ -8870,7 +8879,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                 {
                     b.Navigation("IdentityConsentScopes");
                 });
-#pragma warning restore 612, 618
+    #pragma warning restore 612, 618
         }
     }
 }

@@ -41,9 +41,10 @@ public sealed record ServerKeySet(ECDsaSecurityKey Signing, SymmetricSecurityKey
 
 /// <summary>
 /// The keys every node of the region works with, kept in the database encrypted with the instance key, so a code
-/// or a token of one node is read by another and after a restart. The oldest readable key of each use is the one in
-/// use, so nodes that wrote keys at the same moment still agree on it. There is no rotation; a key is replaced by
-/// removing its row and restarting every node.
+/// or a token of one node is read by another and after a restart. The oldest readable key of each use, then the lowest
+/// id, is the one in use. Keys are created under the distributed lock, so one node writes them and the others read
+/// them; nodes without a shared lock (the in-memory one) may each keep the key they wrote. There is no rotation; a
+/// key is replaced by removing its row and restarting every node.
 /// </summary>
 public sealed class ServerKeys(
     IDbContextFactory<IdentityDbContext> dbContextFactory,
@@ -118,7 +119,7 @@ public sealed class ServerKeys(
             }
         }
 
-        // Read back, not kept from above: without a real distributed lock another node may have written first.
+        // Read back, not kept from above: a node without a shared lock may have written its keys first.
         keys = await ReadAsync(cancellationToken);
 
         return keys.IsComplete ? keys : throw new InvalidOperationException("The keys of the identity service could not be read back after they were stored.");

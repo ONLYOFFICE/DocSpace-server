@@ -31,11 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Identity.ApiModels.ResponseDto;
-using ASC.Identity.Core.EF.Model;
-
-using FluentAssertions;
-
 namespace ASC.Identity.Tests.Clients;
 
 public class ConsentDtoMapperTests

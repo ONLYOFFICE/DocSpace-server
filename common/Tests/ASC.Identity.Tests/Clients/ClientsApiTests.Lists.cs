@@ -31,27 +31,30 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
-using System.Net;
-using System.Text.Json;
-
-using ASC.Identity.Clients;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Core.EF.Model;
-
-using FluentAssertions;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-
-using OpenIddict.Abstractions;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>Lists, consents, the scope catalogue and the public client information.</summary>
 public partial class ClientsApiTests
 {
     private const string Scopes = "api/2.0/oauth2/scopes";
+
+    /// <summary>A secret this instance cannot decrypt hides that secret only: the list still shows every client.</summary>
+    [Fact]
+    public async Task List_WithAClientWhoseSecretCannotBeRead_ShowsItWithoutTheSecret_AndTheOthersAsUsual()
+    {
+        SkipWithoutStores();
+        var user = NewUser();
+        var (unreadable, _) = await CreateAsync(user);
+        var (readable, secret) = await CreateAsync(user);
+        await SetStoredSecretBehindTheServiceAsync(unreadable, "not a secret of this instance");
+
+        using var response = await Send(HttpMethod.Get, $"{Clients}?limit=10", user);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var secrets = (await Json(response)).GetProperty("data").EnumerateArray()
+            .ToDictionary(c => c.GetProperty("client_id").GetString()!, c => c.TryGetProperty("client_secret", out var value) ? value.GetString() : null);
+        secrets.Should().Equal(new Dictionary<string, string?> { [readable] = secret, [unreadable] = null });
+    }
 
     [Theory]
     [InlineData("")]

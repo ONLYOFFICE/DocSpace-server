@@ -49,7 +49,7 @@ public interface IClientAudit
 /// Sends through <see cref="MessageService"/> with the portal and the user of the signature: this service has no
 /// portal session, so the current tenant and account are not the caller's.
 /// </summary>
-public sealed class ClientAudit(MessageService messageService, ILogger<ClientAudit> logger) : IClientAudit
+public sealed class ClientAudit(MessageService messageService, IFusionCacheProvider cacheProvider, ILogger<ClientAudit> logger) : IClientAudit
 {
     public async Task SendAsync(SignatureCaller caller, MessageAction action, string clientId = null)
     {
@@ -64,7 +64,7 @@ public sealed class ClientAudit(MessageService messageService, ILogger<ClientAud
         }
         catch (Exception e)
         {
-            logger.ErrorClientAudit(action, clientId, e);
+            Log(caller, action, clientId, e);
         }
     }
 
@@ -76,7 +76,16 @@ public sealed class ClientAudit(MessageService messageService, ILogger<ClientAud
         }
         catch (Exception e)
         {
-            logger.ErrorClientAudit(MessageAction.LoginSuccessViaOAuth, null, e);
+            Log(caller, MessageAction.LoginSuccessViaOAuth, null, e);
+        }
+    }
+
+    // Every action writes it while the audit is down: once a period per portal and process.
+    private void Log(SignatureCaller caller, MessageAction action, string clientId, Exception e)
+    {
+        if (cacheProvider.TakeWarning(WarningMarks.GetWarningCacheKey(caller.TenantId, "clientaudit", ""), WarningMarks.DependencyDown))
+        {
+            logger.ErrorClientAudit(action, clientId, e);
         }
     }
 }

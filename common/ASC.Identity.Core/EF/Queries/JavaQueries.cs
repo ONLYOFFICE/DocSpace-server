@@ -34,7 +34,8 @@
 namespace ASC.Identity.Core.EF;
 
 // Not precompiled on purpose: the tables of the Java service and core_user are not in this model; the migrator
-// reads them through SQL, once per start of the service.
+// reads them through SQL, once per start of the service. A row the migrator has recorded in identity_oauth_java_moves is
+// not read again.
 public partial class IdentityDbContext
 {
     /// <summary>How many of the two tables the Java service creates first, its clients and its consents, are here.</summary>
@@ -56,30 +57,31 @@ public partial class IdentityDbContext
                    policy_url AS PolicyUrl, logout_redirect_uri AS LogoutRedirectUri, is_public AS IsPublic,
                    is_enabled AS IsEnabled, created_on AS CreatedOn, created_by AS CreatedBy,
                    modified_on AS ModifiedOn, modified_by AS ModifiedBy
-            FROM identity_clients
-            WHERE COALESCE(is_invalidated, 0) = 0
+            FROM identity_clients c
+            WHERE COALESCE(c.is_invalidated, 0) = 0 AND NOT EXISTS (
+                SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = c.client_id AND m.principal_id = '')
             """);
     }
 
     public IQueryable<JavaClientValueRow> JavaClientRedirectUris()
     {
-        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, redirect_uri AS Value FROM identity_client_redirect_uris");
+        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, redirect_uri AS Value FROM identity_client_redirect_uris v WHERE " + NotMoved);
     }
 
     public IQueryable<JavaClientValueRow> JavaClientAllowedOrigins()
     {
-        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, allowed_origin AS Value FROM identity_client_allowed_origins");
+        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, allowed_origin AS Value FROM identity_client_allowed_origins v WHERE " + NotMoved);
     }
 
     public IQueryable<JavaClientValueRow> JavaClientScopes()
     {
-        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, scope_name AS Value FROM identity_client_scopes");
+        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, scope_name AS Value FROM identity_client_scopes v WHERE " + NotMoved);
     }
 
     public IQueryable<JavaClientValueRow> JavaClientAuthenticationMethods()
     {
         return Database.SqlQueryRaw<JavaClientValueRow>(
-            "SELECT client_id AS ClientId, CAST(authentication_method AS CHAR) AS Value FROM identity_client_authentication_methods");
+            "SELECT client_id AS ClientId, CAST(authentication_method AS CHAR) AS Value FROM identity_client_authentication_methods v WHERE " + NotMoved);
     }
 
     public IQueryable<JavaConsentRow> JavaConsents()
@@ -87,15 +89,33 @@ public partial class IdentityDbContext
         return Database.SqlQueryRaw<JavaConsentRow>(
             """
             SELECT registered_client_id AS ClientId, principal_id AS PrincipalId, modified_at AS ModifiedAt
-            FROM identity_consents
-            WHERE COALESCE(is_invalidated, 0) = 0
+            FROM identity_consents c
+            WHERE COALESCE(c.is_invalidated, 0) = 0 AND NOT EXISTS (
+                SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = c.registered_client_id AND m.principal_id = c.principal_id)
             """);
     }
 
     public IQueryable<JavaConsentScopeRow> JavaConsentScopes()
     {
         return Database.SqlQueryRaw<JavaConsentScopeRow>(
-            "SELECT registered_client_id AS ClientId, principal_id AS PrincipalId, scopes AS Scope FROM identity_consent_scopes");
+            """
+            SELECT registered_client_id AS ClientId, principal_id AS PrincipalId, scopes AS Scope FROM identity_consent_scopes s
+            WHERE NOT EXISTS (SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = s.registered_client_id AND m.principal_id = s.principal_id)
+            """);
+    }
+
+    private const string NotMoved = "NOT EXISTS (SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = v.client_id AND m.principal_id = '')";
+
+    /// <summary>
+    /// When the first run that found Java rows started: recorded by that run as a row with an empty client id, which no Java
+    /// row matches, and kept.
+    /// </summary>
+    public async Task<DateTime> JavaMigrationStartedAsync(DateTime now, CancellationToken cancellationToken)
+    {
+        await Database.ExecuteSqlAsync($"INSERT IGNORE INTO identity_oauth_java_moves (client_id, principal_id, moved_on) VALUES ('', '', {now})", cancellationToken);
+
+        return await Database.SqlQuery<DateTime>($"SELECT moved_on AS Value FROM identity_oauth_java_moves WHERE client_id = '' AND principal_id = ''")
+            .SingleAsync(cancellationToken);
     }
 
     /// <summary>The portal of a user who is not removed, when that portal exists; empty otherwise.</summary>

@@ -31,12 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Identity.Security;
-
-using FluentAssertions;
-
-using Microsoft.IdentityModel.Tokens;
-
 namespace ASC.Identity.Tests.Security;
 
 /// <summary>What <see cref="SignatureReader"/> accepts as a signature and whom it reads from it. No host.</summary>

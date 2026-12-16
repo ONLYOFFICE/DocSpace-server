@@ -31,9 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Data;
-using System.Data.Common;
-
 namespace ASC.Data.Backup.Core.Tests;
 
 [Trait("Category", "Backup")]
@@ -212,6 +209,27 @@ public class IdentityModuleSpecificsTests
         return table!;
     }
 
+    [Theory]
+    [InlineData("identity_clients", "m.client_id = t1.client_id and m.principal_id = ''")]
+    [InlineData("identity_client_redirect_uris", "m.client_id = t1.client_id and m.principal_id = ''")]
+    [InlineData("identity_client_allowed_origins", "m.client_id = t1.client_id and m.principal_id = ''")]
+    [InlineData("identity_client_scopes", "m.client_id = t1.client_id and m.principal_id = ''")]
+    [InlineData("identity_client_authentication_methods", "m.client_id = t1.client_id and m.principal_id = ''")]
+    [InlineData("identity_consents", "m.client_id = t.registered_client_id and m.principal_id = t.principal_id")]
+    [InlineData("identity_consent_scopes", "m.client_id = t.registered_client_id and m.principal_id = t.principal_id")]
+    [InlineData("identity_consents", "m.client_id = t1.client_id and m.principal_id = ''")]
+    [InlineData("identity_consent_scopes", "m.client_id = t1.client_id and m.principal_id = ''")]
+    [InlineData("identity_authorizations", "m.client_id = t1.client_id and m.principal_id = ''")]
+    public void JavaRow_TheServiceHasMoved_IsLeftOutOfTheArchive(string table, string moved)
+    {
+        var specifics = CreateSpecifics();
+
+        var condition = specifics.SelectCondition(OldTenantId, DeclaredTable(specifics, table));
+
+        condition.Should().MatchRegex(@"\bt1?\.tenant_id = " + OldTenantId)
+            .And.Contain("not exists (select 1 from identity_oauth_java_moves as m where " + moved + ")");
+    }
+
     private sealed class TestableIdentityModuleSpecifics(Helpers helpers, Func<string, bool> applicationExists)
         : IdentityModuleSpecifics(NullLogger<ModuleProvider>.Instance, helpers)
     {
@@ -223,6 +241,11 @@ public class IdentityModuleSpecificsTests
         public bool PrepareValue(ColumnMapper columnMapper, TableInfo table, string columnName, ref object value)
         {
             return TryPrepareValue(null!, columnMapper, table, columnName, ref value);
+        }
+
+        public string SelectCondition(int tenantId, TableInfo table)
+        {
+            return GetSelectCommandConditionText(tenantId, table);
         }
 
         protected override Task<bool> ApplicationExistsAsync(DbConnection connection, string applicationId)

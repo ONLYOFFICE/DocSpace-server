@@ -296,10 +296,21 @@ public static class NginxConfiguration
         return $"http://{Constants.HostDockerInternal}:{(isDocker ? port : HostPorts.Of(port))}";
     }
 
-    /// <summary>The .NET identity service: a container under the registration container's name in docker mode.</summary>
-    private static string IdentityUrl(bool isDocker) => isDocker
-        ? $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityPort}"
-        : HostUrl(Constants.IdentityPort, isDocker: false);
+    /// <summary>
+    /// The .NET identity service: a container under the registration container's name in docker mode; the monolith,
+    /// which hosts it, in preview.
+    /// </summary>
+    private static string IdentityUrl(bool isDocker, bool isPreview)
+    {
+        if (isPreview)
+        {
+            return BackendUrl<ASC_Monolith>(Constants.MonolithPort, isDocker, isPreview);
+        }
+
+        return isDocker
+            ? $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityPort}"
+            : HostUrl(Constants.IdentityPort, isDocker: false);
+    }
 
     private static Dictionary<string, string> GetServiceUrls(bool isDocker, bool isPreview = false)
     {
@@ -323,12 +334,12 @@ public static class NginxConfiguration
             { "SERVICE_PLUGINS", HostUrl(5014, isDocker) },
             {
                 "SERVICE_IDENTITY_API", Constants.IsDotNetIdentity()
-                    ? IdentityUrl(isDocker)
+                    ? IdentityUrl(isDocker, isPreview)
                     : $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}"
             },
             {
                 "SERVICE_IDENTITY", Constants.IsDotNetIdentity()
-                    ? IdentityUrl(isDocker)
+                    ? IdentityUrl(isDocker, isPreview)
                     : $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}"
             },
             { "SERVICE_SSOAUTH", HostUrl(Constants.SsoAuthPort, isDocker) },

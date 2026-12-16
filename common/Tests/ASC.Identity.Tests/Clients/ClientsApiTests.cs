@@ -31,38 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Net;
-using System.Text.Json;
-
-using ASC.Common.Logging;
-using ASC.Common.Threading.DistributedLock.Abstractions;
-using ASC.Common.Threading.DistributedLock.InMemoryLock;
-using ASC.Core.Common.EF.Model;
-using ASC.Identity.Api;
-using ASC.Identity.ApiModels.RequestDto;
-using ASC.Identity.Authorization;
-using ASC.Identity.Clients;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Core.EF.Model;
-using ASC.Identity.Extensions;
-using ASC.Identity.Migration;
-using ASC.Identity.Tests.Security;
-
-using FluentAssertions;
-
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.Mvc.Authorization;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-
-using OpenIddict.Abstractions;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>
@@ -82,6 +50,7 @@ public partial class ClientsApiTests : IAsyncLifetime
 
     // Clients a test put in the table by hand, whose creator is none of the users above.
     private protected readonly List<string> _foreignClientIds = [];
+    private readonly List<int> _ownPortals = [];
     private protected readonly string _scope = $"t{Guid.NewGuid():N}"[..12] + ":read";
     private readonly string _secondScope = $"t{Guid.NewGuid():N}"[..12] + ":write";
     private HttpClient _client = null!;
@@ -130,6 +99,17 @@ public partial class ClientsApiTests : IAsyncLifetime
                 await context.DeleteApplicationAuthorizationsAsync(ids);
                 await directory.DeleteAsync(_tenantId, ids);
             }
+
+            foreach (var portal in _ownPortals)
+            {
+                var ids = await directory.IdsAsync(portal, null);
+                await context.DeleteApplicationTokensAsync(ids);
+                await context.DeleteApplicationAuthorizationsAsync(ids);
+                await directory.DeleteAsync(portal, ids);
+                await context.DeleteTenantAuthorizationsAsync(portal);
+            }
+
+            await context.Set<DbTenant>().Where(t => _ownPortals.Contains(t.Id)).ExecuteDeleteAsync();
 
             string[] foreign = [.. _foreignClientIds];
             await context.DeleteApplicationTokensAsync(foreign);
@@ -189,6 +169,27 @@ public partial class ClientsApiTests : IAsyncLifetime
         _foreignClientIds.Add(applicationId);
 
         return applicationId;
+    }
+
+    /// <summary>
+    /// Asserts how the store keeps the secret: OpenIddict's PBKDF2 hash for the check, whose first byte names the format,
+    /// and apart from it the copy the API shows, encrypted with the instance key.
+    /// </summary>
+    private protected virtual void StoredSecretShouldBe(OAuthApplication application, string secret)
+    {
+        Convert.FromBase64String(application.ClientSecret!)[0].Should().Be(0x01);
+        application.ClientSecret.Should().NotBe(application.EncryptedSecret);
+        application.EncryptedSecret.Should().NotContain(secret);
+    }
+
+    /// <summary>Replaces the stored copy of the secret the API shows without the service, as a restore leaves it; null removes it.</summary>
+    private protected virtual async Task SetStoredSecretBehindTheServiceAsync(string clientId, string? value)
+    {
+        await using var scope = _apps[0].Services.CreateAsyncScope();
+        await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        (await context.Applications.Where(a => a.ClientId == clientId)
+            .ExecuteUpdateAsync(a => a.SetProperty(x => x.EncryptedSecret, value), TestContext.Current.CancellationToken))
+            .Should().Be(1);
     }
 
     /// <summary>Services the store needs that the host would give it; every node of a test shares them.</summary>
@@ -263,10 +264,7 @@ public partial class ClientsApiTests : IAsyncLifetime
         var application = (OAuthApplication)(await manager.FindByClientIdAsync(id, TestContext.Current.CancellationToken))!;
 
         application.ClientSecret.Should().NotBe(newSecret);
-        // OpenIddict's PBKDF2 hash: its first byte names the format, a secret encrypted for the API copy has no such marker.
-        Convert.FromBase64String(application.ClientSecret!)[0].Should().Be(0x01);
-        application.ClientSecret.Should().NotBe(application.EncryptedSecret);
-        application.EncryptedSecret.Should().NotContain(newSecret);
+        StoredSecretShouldBe(application, newSecret);
         (await manager.ValidateClientSecretAsync(application, newSecret, TestContext.Current.CancellationToken)).Should().BeTrue();
         (await manager.ValidateClientSecretAsync(application, secret, TestContext.Current.CancellationToken)).Should().BeFalse();
 
@@ -281,11 +279,7 @@ public partial class ClientsApiTests : IAsyncLifetime
         SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(user);
-        await using (var scope = _apps[0].Services.CreateAsyncScope())
-        {
-            await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
-            await context.Applications.Where(a => a.ClientId == id).ExecuteUpdateAsync(a => a.SetProperty(x => x.EncryptedSecret, (string?)null), TestContext.Current.CancellationToken);
-        }
+        await SetStoredSecretBehindTheServiceAsync(id, null);
 
         using var response = await Send(HttpMethod.Get, $"{Clients}/{id}", user);
 
@@ -543,13 +537,7 @@ public partial class ClientsApiTests : IAsyncLifetime
     public async Task DeleteTenantClients_IsForAdmins_AndDeletesEveryClientOfThePortal()
     {
         SkipWithoutStores();
-        await using (var scope = _apps[0].Services.CreateAsyncScope())
-        {
-            // The portal is the first one of the database; on a stand it holds clients people made by hand.
-            var clients = await scope.ServiceProvider.GetRequiredService<IClientDirectory>().PageAsync(_tenantId, null, null, null, 10_000);
-            Assert.SkipWhen(clients.Any(a => !_users.Contains(a.CreatedBy)), "the portal has clients this test did not create");
-        }
-
+        await UseOwnPortalAsync();
         var user = NewUser();
         var (id, _) = await CreateAsync(user);
 
@@ -571,18 +559,9 @@ public partial class ClientsApiTests : IAsyncLifetime
     public async Task DeleteTenantClients_AlsoDeletesWhatThePortalsUsersGrantedOtherPortals_AndNothingOfOtherPortals()
     {
         SkipWithoutStores();
+        var otherTenant = await UseOwnPortalAsync();
         await using var scope = _apps[0].Services.CreateAsyncScope();
         await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
-        var clients = await scope.ServiceProvider.GetRequiredService<IClientDirectory>().PageAsync(_tenantId, null, null, null, 10_000);
-        var subjects = await context.Authorizations.Where(a => a.TenantId == _tenantId).Select(a => a.Subject).Distinct().ToListAsync(TestContext.Current.CancellationToken);
-        // The portal is the first one of the database; on a stand it holds clients and grants people made by hand.
-        Assert.SkipWhen(clients.Any(a => !_users.Contains(a.CreatedBy)) || subjects.Any(s => !_users.Any(u => u.ToString() == s)),
-            "the portal has clients or grants this test did not create");
-
-        var otherTenant = await context.Database
-            .SqlQueryRaw<int>("SELECT id AS Value FROM tenants_tenants WHERE id <> {0} ORDER BY id LIMIT 1", _tenantId)
-            .FirstOrDefaultAsync(TestContext.Current.CancellationToken);
-        Assert.SkipWhen(otherTenant == 0, "the database has no second portal");
 
         var otherPortalsClient = Guid.NewGuid().ToString();
         var user = NewUser();
@@ -604,6 +583,31 @@ public partial class ClientsApiTests : IAsyncLifetime
             // The other portal is a real one of the database: its row goes whatever the assertions did.
             await context.Authorizations.Where(a => a.Id == mine.Id || a.Id == theirs.Id).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
         }
+    }
+
+    /// <summary>
+    /// Moves the test to a portal of its own, removed after it: a delete of the whole portal then meets only what the test
+    /// made. Returns the database's first portal, which is another portal from then on.
+    /// </summary>
+    private async Task<int> UseOwnPortalAsync()
+    {
+        await using var scope = _apps[0].Services.CreateAsyncScope();
+        await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var portal = new DbTenant
+        {
+            Name = "identity tests",
+            Alias = "idtests" + Guid.NewGuid().ToString("N")[..16],
+            CreationDateTime = DateTime.UtcNow,
+            LastModified = DateTime.UtcNow
+        };
+        context.Add(portal);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        _ownPortals.Add(portal.Id);
+
+        var first = _tenantId;
+        _tenantId = portal.Id;
+
+        return first;
     }
 
     private async Task<int> PermanentConsentsAsync(string clientId, Guid user)
@@ -721,8 +725,10 @@ public partial class ClientsApiTests : IAsyncLifetime
         builder.Services.AddAuthorization();
         builder.Services.AddSingleton<IClientAudit>(_audit);
         builder.Services.AddSingleton<IDistributedLockProvider, InMemoryLockProvider>();
-        // The service's BaseStartup registers it; RemovedClientCleaner keeps its marks there.
+        // The service's BaseStartup registers both: RemovedClientCleaner keeps its marks in the memory one, ConsentState its
+        // requests in the distributed level of the default one, here as without Redis.
         builder.Services.AddFusionCache("memory");
+        builder.Services.AddHybridCache(null);
         AddStoreServices(builder.Services);
         builder.Services.AddIdentityServices(builder.Configuration);
         // A pass would remove the dated rows other tests of the collection keep.

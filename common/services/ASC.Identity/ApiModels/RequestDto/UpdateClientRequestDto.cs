@@ -41,7 +41,7 @@ public class UpdateClientRequestDto
     [JsonPropertyName("name")]
     public string Name { get; set; }
 
-    /// <summary>The client description, up to 255 characters.</summary>
+    /// <summary>The client description, up to 65535 bytes in UTF-8.</summary>
     /// <example>Synchronizes documents with the CRM</example>
     [JsonPropertyName("description")]
     public string Description { get; set; }

@@ -33,7 +33,7 @@
 
 namespace ASC.Identity.ApiModels.ResponseDto;
 
-/// <summary>What an access token says about its user.</summary>
+/// <summary>The claims of an access token, as it was issued, but for the ones the server keeps for itself.</summary>
 public class UserInfoDto
 {
     /// <summary>The user's id.</summary>
@@ -46,10 +46,10 @@ public class UserInfoDto
     [JsonPropertyName("iss")]
     public string Issuer { get; set; }
 
-    /// <summary>The address of the user's portal.</summary>
-    /// <example>https://portal.example.com</example>
+    /// <summary>The audience of the token: the address of the user's portal.</summary>
+    /// <example>["https://portal.example.com"]</example>
     [JsonPropertyName("aud")]
-    public string Audience { get; set; }
+    public List<string> Audience { get; set; }
 
     /// <summary>The id of the user's portal.</summary>
     /// <example>1</example>
@@ -61,8 +61,33 @@ public class UserInfoDto
     [JsonPropertyName("cid")]
     public string ClientId { get; set; }
 
+    /// <summary>The client the token was issued for, under its OAuth name.</summary>
+    /// <example>5b1f3c2a-7d4e-4f0a-9c1b-2e6d8a9f0b13</example>
+    [JsonPropertyName("client_id")]
+    public string OAuthClientId { get; set; }
+
+    /// <summary>The region of the portal's data.</summary>
+    /// <example>eu</example>
+    [JsonPropertyName("region")]
+    public string Region { get; set; }
+
     /// <summary>The granted scopes.</summary>
-    /// <example>["files:read"]</example>
+    /// <example>["files:read", "openid"]</example>
     [JsonPropertyName("scope")]
     public List<string> Scope { get; set; }
+
+    /// <summary>When the token expires, in seconds since 1970-01-01 UTC.</summary>
+    /// <example>1781607600</example>
+    [JsonPropertyName("exp")]
+    public long? ExpiresAt { get; set; }
+
+    /// <summary>When the token was issued, in seconds since 1970-01-01 UTC.</summary>
+    /// <example>1781604000</example>
+    [JsonPropertyName("iat")]
+    public long? IssuedAt { get; set; }
+
+    /// <summary>The id of the token.</summary>
+    /// <example>8c1f3b52-1a7e-4c2d-9f4e-0b6a2d7e9c13</example>
+    [JsonPropertyName("jti")]
+    public string Id { get; set; }
 }

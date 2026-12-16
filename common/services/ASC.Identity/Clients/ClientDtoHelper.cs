@@ -34,8 +34,15 @@
 namespace ASC.Identity.Clients;
 
 /// <summary>Builds the client DTOs: what OpenIddict stores in its own format is read through its manager.</summary>
-public sealed class ClientDtoHelper(OpenIddictApplicationManager<OAuthApplication> manager, ClientSecrets secrets)
+public sealed class ClientDtoHelper(
+    OpenIddictApplicationManager<OAuthApplication> manager,
+    ClientSecrets secrets,
+    IFusionCacheProvider cacheProvider,
+    ILogger<ClientDtoHelper> logger)
 {
+    // Every listing reads the secret again: the warning is written once an hour per client and process (CODE-ONLY).
+    private static readonly TimeSpan _warnedFor = TimeSpan.FromHours(1);
+
     private const string SecretPost = "client_secret_post";
     private const string None = "none";
 
@@ -45,8 +52,7 @@ public sealed class ClientDtoHelper(OpenIddictApplicationManager<OAuthApplicatio
     {
         var dto = application.Map();
 
-        // A restore that could not convert the copy leaves it empty: the client still works, its secret is not shown.
-        dto.ClientSecret = secret ?? (application.EncryptedSecret == null ? null : secrets.Unprotect(application.EncryptedSecret));
+        dto.ClientSecret = secret ?? Secret(application);
         dto.AuthenticationMethods = Methods(application);
         dto.RedirectUris = [.. await manager.GetRedirectUrisAsync(application)];
         dto.LogoutRedirectUris = [.. await manager.GetPostLogoutRedirectUrisAsync(application)];
@@ -68,6 +74,30 @@ public sealed class ClientDtoHelper(OpenIddictApplicationManager<OAuthApplicatio
         dto.ModifiedBy = (application.ModifiedBy ?? application.CreatedBy).ToString();
 
         return dto;
+    }
+
+    // A restore that could not convert the copy leaves it empty, and a copy of another instance key cannot be read: the
+    // client still works, its secret is not shown, and the other clients of a list are shown as usual.
+    private string Secret(OAuthApplication application)
+    {
+        if (application.EncryptedSecret == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return secrets.Unprotect(application.EncryptedSecret);
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException)
+        {
+            if (cacheProvider.TakeWarning(WarningMarks.GetWarningCacheKey(-1, "secretunreadable", application.ClientId), _warnedFor))
+            {
+                logger.WarningClientSecretUnreadable(application.ClientId, e);
+            }
+
+            return null;
+        }
     }
 
     public static string WriteOrigins(IEnumerable<string> origins)

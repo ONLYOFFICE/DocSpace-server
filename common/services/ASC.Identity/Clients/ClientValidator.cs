@@ -46,6 +46,9 @@ public static class ClientValidator
     public const int MaxLogoLength = 2_000_000;
     public const int MaxLogoBytes = 25_600;
 
+    /// <summary>What the <c>text</c> column of the description holds.</summary>
+    public const int MaxDescriptionBytes = 65_535;
+
     private const string UrlPath = @"(/[a-zA-Z0-9\-._~:/?#\[\]@!$&'()*+,;=]*)?";
 
     // Non-backtracking: the input is the caller's and has no length limit of its own.
@@ -139,9 +142,9 @@ public static class ClientValidator
 
     private static void Description(List<FieldErrorDto> errors, string value)
     {
-        if (value is { Length: > 255 })
+        if (value is not null && Encoding.UTF8.GetByteCount(value) > MaxDescriptionBytes)
         {
-            Add(errors, "description", ErrorName, "client description length is expected to be less than 256 characters");
+            Add(errors, "description", ErrorPattern, "client description length is expected to be at most 65535 bytes");
         }
     }
 
@@ -203,7 +206,8 @@ public static class ClientValidator
 
     private static void StoredUrl(List<string> errors, string property, string label, string value)
     {
-        if (value is not null && !_storedUrl.IsMatch(value))
+        // The pattern lets through a port no address has.
+        if (value is not null && (!_storedUrl.IsMatch(value) || !Uri.TryCreate(value, UriKind.Absolute, out _)))
         {
             errors.Add($"{property}: {label} is expected to be passed as a valid url");
         }

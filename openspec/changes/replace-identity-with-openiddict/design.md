@@ -126,7 +126,7 @@ signature and the authenticated client and grants no `offline_access`
   cannot read the code (`CodeOfAnotherRegion_WithoutForwarding_IsRejected`).
 - A forwarded request is marked so that it is never forwarded twice. A timeout, a dropped connection or a 5xx
   of the home region is answered 502, not as a refusal of the grant; the code is validated only in the home
-  region, so a forward that never arrived does not spend it.
+  region, so a forward that never arrived does not spend it, while one that timed out after it arrived may have.
 - Each region keeps its own signing keys. Private keys and client secrets no longer cross regions.
 - A client of another region is read from the DynamoDB table every region shares (decision 25): every lookup
   by client id reads the shared item, so its public information, the consent, the code and token exchange, the
@@ -191,7 +191,8 @@ The cutoff is `identity:lifetime:unusedGrant` (30 days) before now. A pass delet
   client (same test). A consent whose refresh token is used keeps it, as the Java event's
   `GREATEST(modified_at, … expires_at)` did.
 
-Not as the Java event: it works in chunks of 1000 rows, the pass deletes in one statement each; and the grants
+Not as the Java event: it works in chunks of 1000 rows, the pass deletes in one statement each, over the indexes
+on the moments of creation and on the type and change moment of an authorization; and the grants
 of invalidated clients it removed do not exist here, a client is deleted with its authorizations. The period is
 CODE-ONLY: no test waits for a second pass.
 
@@ -235,25 +236,45 @@ As built for the MySQL tables (`JavaDataMigrator`, `MySqlJavaDataSource` in `ASC
   (`aes` with the secret, or `noop`), checked by OpenIddict's hash and kept encrypted with the instance key
   (`Migrate_MovesTheClientsWithTheirSecretsAndTheConsents_AndASecondRunChangesNothing`).
 - A deleted client (`is_invalidated`) is not read. A client whose creator is not an active user of its portal here,
-  or whose secret does not decrypt, is refused, logged and counted; the run goes on (same test).
+  or whose secret does not decrypt, waits: it is not recorded, and the next start reads it again, so a corrected
+  `identity:javaMigration` secret or a restored portal moves it
+  (`JavaDataMigratorTests.cs::Client_WhoseSecretDoesNotDecrypt_IsMovedWithItsConsents_OnceTheSecretIsRight`). A row
+  waits 30 days from the first run that found Java rows, which records its start as a row with an empty client id;
+  a row still waiting from that moment on is refused for good and recorded
+  (`WaitingRow_ThirtyDaysAfterTheFirstRun_IsRefusedForGood`), with one Warning per run that counts them (CODE-ONLY). A run decides once whether the limit has passed, so
+  a client and its consents are not split by it (CODE-ONLY). A run counts waiting rows apart from failed ones, and
+  the Warning of a run with waiting rows names the end of the wait (CODE-ONLY).
 - A scope out of the catalogue is dropped from the client and from its consents, with a warning
   (`Migrate_DropsAScopeOutOfTheCatalogue_AndWithTheNoopType_TakesTheSecretAsItIs`).
 - A consent becomes a permanent authorization of its user, in the portal of the user's row, since the Java consent
-  does not name it; its creation and change date are the Java `modified_at`, which the pruning of decision 8 reads
-  as well, so a consent unused for 30 days goes at the first pass
-  (`GrantPrunerTests.cs::Prune_RemovesWhatNoTokenUsedWithinThirtyDays_AndKeepsTheRest`). A consent whose client was not moved, or whose
-  user is not an active user here, is refused and counted; one of a client moved and then deleted here is recorded
-  and counted as present (`JavaDataMigratorTests.cs::Migrate_DoesNotMoveAgainWhatWasDeletedHere_AndMovesWhatTheJavaServiceAddedLater`).
+  does not name it. Its creation date is the Java `modified_at`; its change date, which the pruning of decision 8
+  reads, is the moment it moved, so the pruning gives it its whole period from then
+  (`JavaDataMigratorTests.cs::MovedConsent_LastChangedLongAgoInTheJavaService_OutlivesTheNextPruning`). A consent
+  whose client is not here (refused, deleted here after it moved, or not a Java client any more) is refused
+  (`JavaDataMigratorTests.cs::Migrate_DoesNotMoveAgainWhatWasDeletedHere_AndMovesWhatTheJavaServiceAddedLater`); one
+  whose client waits, or whose user is not an active user here, waits as well.
 - With `identity:clients:store` `dynamodb` the clients are not read: they are in the table already, and a consent
   refers to its client there by its client id
   (`DynamoApplicationStoreTests.cs::Migrator_MovesTheConsentsOnly_WhenTheClientsAreInTheTable`).
-- A second run creates nothing: a client whose client id is there, and a consent of the same user, portal and
-  client, count as present (same test). A row moved or found present is recorded in `identity_oauth_java_moves`
-  (`MigrationContext_Upgrade116`) and not read again: a client deleted here and a consent revoked here stay gone,
-  while a row the Java service adds later is moved by the next run
-  (`JavaDataMigratorTests.cs::Migrate_DoesNotMoveAgainWhatWasDeletedHere_AndMovesWhatTheJavaServiceAddedLater`). A
-  refused row is not recorded and is tried again at the next start; the rows are logged at Debug, their count at
-  Warning.
+- A row created, found present (a client whose client id is here, a consent of the same user, portal and client) or
+  refused for a reason that cannot change (a creator or user that is not a user id, a value the model does not take, a
+  consent without its client) is recorded in `identity_oauth_java_moves` (`MigrationContext_Upgrade116`), in the
+  transaction that creates the row (CODE-ONLY: no test fails the record), with the client and the user only. The queries read only rows not recorded,
+  so a second run reads nothing, a client deleted here and a consent revoked here stay gone, and a row added to
+  the Java tables later is moved by the next start
+  (`JavaDataMigratorTests.cs::Migrate_MovesTheClientsWithTheirSecretsAndTheConsents_AndASecondRunChangesNothing`,
+  `Migrate_DoesNotMoveAgainWhatWasDeletedHere_AndMovesWhatTheJavaServiceAddedLater`). A change to a row already
+  recorded is not carried over: the Java service is stopped before this one first starts (product owner's
+  decision of 2026-12-16). A row that fails, such as on an error of the database, or waits is not recorded and is
+  read again at the next start; the rows are logged at Debug, their count at Warning (CODE-ONLY). Each attempt of the
+  database's retry strategy runs in a scope of its own: after a transient error that follows the creation, the
+  retry creates and records the client, and the same test fails with one scope for all attempts
+  (`Row_WhoseAttemptFailsAfterTheCreation_IsCreatedAndRecordedByTheRetry`).
+- A backup leaves the recorded Java rows out, and with a moved client its Java consents and authorizations, so the
+  archive carries a moved client once, as its application, and a restore does not move it a second time
+  (`IdentityModuleSpecificsTests.cs::JavaRow_TheServiceHasMoved_IsLeftOutOfTheArchive`). A Java authorization is
+  still chosen by its user's portal, as before this change, so one may name a client of another portal that the
+  archive does not carry.
 - CODE-ONLY, with one portal and no removed user on the stand: that an existing consent of the user in another
   portal does not count as present, that a removed user is not active, and the separate refusal of a consent whose
   user is unknown (the creation refuses it as well, with a less precise reason in the log).
@@ -262,7 +283,9 @@ Where it runs (product owner's decision of 2026-12-15, 6.2): at every start of t
 applied its Flyway migrations at start (`JavaDataMigrationService`):
 
 - Off the start path, on one node at a time under the distributed lock `identity:oauth:java-migration`; a node that
-  waits finds the rows recorded as moved.
+  gets the lock after the other skips the rows it recorded and tries the waiting ones again, and one that waits for
+  the lock longer than its timeout (30 seconds, or the lock provider's minimum timeout when that is longer) skips
+  this start (CODE-ONLY).
 - Nothing is read when the tables `identity_clients` and `identity_consents` are not both there, as on a new
   installation (`JavaDataMigratorTests.cs::Start_WithoutTheJavaTables_ReadsNothing`).
 - The Java secret is `identity:javaMigration:encryptionSecret`, else `SPRING_APPLICATION_ENCRYPTION_SECRET`, which the
@@ -321,7 +344,12 @@ with nulls and UTC dates ending in `Z`; `client_secret` is left out when there i
 document with `detail`, `instance` and, for field errors, `errors[]`
 (`ClientsApiTests.cs::AnotherUsersClient_Is404ForAUser_ReachedByAnAdmin_AndClosedToAGuest`,
 `InvalidBody_UnknownScope_AndUrlWithoutScheme_Answer400`). The fields, codes and messages of the field checks
-are the Java ones (`ClientValidatorTests.cs`).
+are the Java ones (`ClientValidatorTests.cs`), but for two: a description is refused over 65 535 bytes in UTF-8,
+what its `text` column holds, with the field error `ErrorPattern` (`Description_IsUpTo65535BytesInUtf8`; product
+owner's decision of 2026-12-16, after the review showed that a longer one failed with 500; it replaces that day's
+earlier decision to accept any length, and a client that sends more now gets 400), and an address with a
+port no address has is refused (`LogoutAddress_WithAPortNoAddressHas_CannotBeStored`). The name and the description
+are kept in `utf8mb4`.
 
 **Who reaches a client.** An administrator reaches every client of the signature's portal, a user the ones
 they created; anything else, an unknown id included, is 404
@@ -513,10 +541,19 @@ tests have one portal). A request without a scope asks for every scope of the cl
 authorization of its own, with the portal, which holds the code and the tokens issued from it; without one the user goes to the login page with the client id, and the `client_state` cookie
 carries the request (`Authorize_WithoutAConsent_GoesToTheConsentPage_WithTheRequestInTheClientStateCookie`).
 
-`client_state` is not a key of stored state as in the Java service: it is the query of the request, the
-user, the portal and the moment, encrypted with AES-GCM under a key derived from the machine key, so any node
-with the same machine key reads it, a changed value is refused (`ConsentStateTests.cs`) and nothing is stored before the user decides. Both cookies are written without percent-encoding and without HttpOnly: the
-login page reads them raw in its script.
+`client_state` is a key of stored state, as in the Java service (product owner's decision of 2026-12-16): the
+portal and 32 random bytes. The query of the request, the user, the portal and the moment are kept under it in the
+default FusionCache, on its distributed level only, for `identity:lifetime:consentRequest`, so any node reads it
+and the first decision takes it (`ConsentStateTests.cs::Request_SavedOnOneNode_IsTakenOnAnother_OnceOnly_AndNotFromTheFirstNodesMemory`);
+a value that is not such a key, or names another portal, is no request (`Value_ThatIsNotAState_IsNoRequest`,
+`Value_WithAnotherPortal_IsNoRequest`). The cookie lives as long as the state. Both cookies are written without
+percent-encoding and without HttpOnly: the login page reads them raw in its script.
+
+`openid` needs no consent: a request that asks for it alone goes to the client with a code, and a consent to
+other scopes is looked for without it; a consent form that agrees to any scope grants `openid` with them when the
+request asked for it. The code comes in the query of the redirect whatever `response_mode` the request names, as
+in the Java service
+(`Authorize_ForOpenIdAlone_GoesToTheClientWithoutAConsent_WithTheCodeInTheQuery`).
 
 Library behaviour the handlers rest on, each seen in the tests above: `AttachIssuer` runs before the
 response is written and the redirect address and `iss` are set by then; a request without `redirect_uri`
@@ -544,12 +581,11 @@ in the form's place, with the agreed scopes as its scope. OpenIddict and `Author
 it as they checked the first request: the redirect address, the scopes against the client's own, the
 signature, the client. Tests in `ClientsApiTests.Authorize.cs`, named below without the file.
 
-- A state that this instance did not issue, one of another client, one older than
-  `identity:lifetime:consentRequest` (an hour by default, a minute to a day), and a body that is not a form go
-  to the login page with `invalid_request`, without a client id
+- A state that is not stored, one of another client and one older than `identity:lifetime:consentRequest` (an
+  hour by default, a minute to a day) go to the login page with `invalid_request` and the client id of the form;
+  a body that is not a form, without one
   (`Consent_WithAStateOfAnotherUser_OfAnotherClient_OrNotAState_GoesToTheLoginPage_AndStoresNothing`,
-  `Consent_AfterTheTimeTheSettingGives_IsRefused`). The Java service keeps the pending request in its store and
-  has no such time of its own.
+  `Consent_AfterTheTimeTheSettingGives_IsRefused`).
 - A state issued to another user goes to the login page with `something_went_wrong_error` (the same test). A
   state of another portal is refused by the same line, CODE-ONLY: the tests have one portal.
 - No scope is a denial: the client gets `access_denied` and the state, nothing is stored
@@ -561,11 +597,20 @@ signature, the client. Tests in `ClientsApiTests.Authorize.cs`, named below with
 - An agreement is one permanent authorization per user and client of a portal; a later agreement adds its
   scopes to it (`Consent_ToAPartOfTheScopes_StoresThatPart_AndASecondConsentWidensTheFirst`). The code is
   issued on an ad-hoc authorization of its own, as for a request that finds the consent. Two posts of the form
-  at once store one consent: the store runs under a distributed lock per portal, user and client
-  (`ConsentForm_SubmittedSeveralTimesAtTheSameMoment_StoresOneConsent`), waited for up to 30 seconds, after which the submission fails; each submission's code has an authorization of its
+  at once, each with a state of its own (several tabs), store one consent: the store runs under a distributed lock
+  per portal, user and client (`ConsentForms_SubmittedAtTheSameMoment_StoreOneConsent`), waited for 30 seconds, or the lock provider's minimum timeout when that is longer, after which the submission fails; each submission's code has an authorization of its
   own (`CodeOfTheConsentForm_UsedAgain_EndsItsOwnTokens_NotThoseOfASecondSubmission`).
-- The state stays usable until it is too old: a second post of the same form gives a second code. The Java
-  service removes the pending request with the first answer.
+- A state is answered once, as in the Java service: the first decision that passes the checks of the user and
+  the client takes it under a distributed lock per state, and a later or concurrent one goes to the login page
+  with `invalid_request` (`ConsentState_AnsweredOnce_RefusesTheNextDecision_AlsoOneSentAtTheSameMoment`). A
+  decision for another client or of another user is refused without spending it
+  (`ConsentState_RefusedForAnotherClientOrUser_IsNotSpent`). A decision that cannot get the lock within its timeout
+  (as above), or whose read or removal of the state the distributed cache fails, goes to the login page with
+  `temporarily_unavailable` (CODE-ONLY: no test drives the page) and leaves the state in place: the take throws and
+  takes nothing (`ConsentStateTests.cs::DistributedCache_ThatFails_FailsThePeekAndTheTake_AndARemovalItFails`), and
+  the auto-recovery of FusionCache does not remove it later (`RemovalThatFailed_IsNotRepeatedByTheAutoRecovery`).
+  The warning is written once a minute per process (CODE-ONLY). The stored request is bounded by the request line
+  the server accepts.
 - A consent form does not set the `x-redirect-authorization-uri` cookie
   (`Consent_ToTheScopes_IsStored_AnswersWithACode_AndTheNextRequestSkipsTheConsentPage`).
 
@@ -599,19 +644,22 @@ authentication method on the authorization.
 obtained it (`Code_IsExchangedForABearerAccessTokenAndARefreshToken_Once_AndUsedAgainEndsItsTokensButNotTheConsent`,
 `Code_WithAnotherRedirectAddress_OfAnotherClient_OrNotACode_IsInvalidGrant`). A refresh gives a new pair with
 the same `iss`, `aud`, `sub`, `tid`, `cid` and `scope` (`RefreshToken_GivesANewPairForTheSameUserPortalAndClient`).
-The reuse leeway of OpenIddict is set to zero. The store keeps the moment a token was used in whole seconds
-and MySQL rounds it (`EfStoreCharacterizationTests.cs::Token_RedemptionDate_IsRoundedToTheSecondOnMySql`), so where
-it rounds the moment up a used refresh token can still be accepted for less than half a second, and is refused
-after it; no test hits that window. A code or a refresh token used again is refused by `TokenReplayHandler`
-before OpenIddict sees it. The handler revokes the tokens of its authorization, which is the code's own: the tokens
-of another code of the same consent keep working, and the consent stays
-(`RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking_ButNotTheConsent`,
-`Code_UsedAgain_EndsItsOwnTokens_NotThoseOfAnotherCodeOfTheSameConsent`). OpenIddict authenticates the client
+The reuse leeway of OpenIddict is set to zero. A code or a refresh token used again is refused by
+`TokenReplayHandler` before OpenIddict sees it, whenever it was used: the handler does not compare the moment of
+use, which the store keeps in whole seconds rounded by MySQL
+(`EfStoreCharacterizationTests.cs::Token_RedemptionDate_IsRoundedToTheSecondOnMySql`), so OpenIddict's own check,
+which revokes the authorization, is not reached. A refresh token used again revokes nothing, as in the Java service (product owner's
+decision of 2026-12-16; `RefreshToken_UsedASecondTime_AtOnce_IsInvalidGrant_AndTheTokensItWasRenewedIntoKeepWorking`).
+A code used again revokes the tokens of its authorization, which is the code's own: the tokens of another code of
+the same consent keep working, and the consent stays
+(`Code_UsedAgain_EndsItsOwnTokens_NotThoseOfAnotherCodeOfTheSameConsent`). OpenIddict authenticates the client
 before the handler reads the token (`UsedCode_SentWithItsClientIdAndAWrongSecret_IsInvalidClient_AndRevokesNothing`).
-It revokes them only when the client that sends the token is the one it was issued to, so another client that obtained a used code ends nothing
-(`UsedCode_SentByAnotherClient_IsRefused_AndRevokesNothingOfItsClient`), and only at the token endpoint, so a used refresh token asked at introspection or revocation is
-inactive and nothing else changes
-(`UsedRefreshToken_AskedAtIntrospectionOrRevocation_IsInactive_AndTheTokensItWasRenewedIntoKeepWorking`). A
+It revokes them only when the client that sends the code is the one it was issued to, so another client that obtained a used code ends nothing
+(`UsedCode_SentByAnotherClient_IsRefused_AndRevokesNothingOfItsClient`); only with the client's secret or the
+verifier of the code's challenge, which the handler checks itself since OpenIddict checks it later
+(`UsedCode_SentByItsPkceClientWithAWrongVerifier_IsInvalidGrant_AndRevokesNothing_WithTheRightOneRevokes`); and only
+at the token endpoint, so a used refresh token asked at introspection or revocation is inactive and nothing else
+changes (`UsedRefreshToken_AskedAtIntrospectionOrRevocation_IsInactive_AndTheTokensItWasRenewedIntoKeepWorking`). A
 revoked consent ends its refresh tokens (`RefreshToken_ThatIsUnknown_OfAnotherClient_OrOfARevokedConsent_IsInvalidGrant`).
 Found on the stand by a manual pass on 2026-12-13.
 
@@ -635,7 +683,8 @@ refusal above).
 
 Not covered: client credentials in a Basic header (CODE-ONLY: OpenIddict reads them into the same request
 fields), an expired code or refresh token, two exchanges of one code at the same moment over HTTP
-(`EfStoreCharacterizationTests.cs` pins it at the managers), the `openid` scope and an id token.
+(`EfStoreCharacterizationTests.cs` pins it at the managers). The id token names the portal as its issuer, with
+`/oauth2`, and as its audience, as the access token does (`IdentityToken_NamesThePortalAsItsIssuerAndAudience`).
 
 ### 20. Introspection, revocation, userinfo, the key set and discovery
 
@@ -663,10 +712,10 @@ handler of the service refuses it first
 is inactive at introspection and refused at userinfo; so is the access token of a revoked consent
 (`RevokedConsent_MakesItsAccessTokenInactive`).
 
-**Userinfo** (`GET` and `POST /oauth2/userinfo`, the access token as a Bearer header): `sub`, `iss`, `aud`,
-`tid`, `cid` and `scope` as an array, which has no `offline_access` because the access token has none; anything but a valid access token answers
-401 (`UserInfo_NamesTheUserPortalClientAndScopesOfTheToken_AndRefusesAnythingElse`). The Java service
-returns every claim of the JWT; `exp`, `iat` and `jti` are left out here.
+**Userinfo** (`GET` and `POST /oauth2/userinfo`, the access token as a Bearer header): every claim of the access
+token, as the Java service returns them, but the `oi_*` claims OpenIddict keeps for itself; `aud` is an array and
+`scope` an array without `offline_access`. A token without `openid` answers 403 with `insufficient_scope`, anything
+but a valid access token 401 (`UserInfo_GivesEveryClaimOfAnOpenIdToken_AndRefusesAnythingElse`).
 
 **The key set** (`GET /oauth2/jwks`): the public part of the ES256 key, and a token validates against it
 with the portal's issuer and audience, the check `JwtBearerAuthHandler.cs::ValidateToken` makes
@@ -677,7 +726,9 @@ with the portal's issuer and audience, the check `JwtBearerAuthHandler.cs::Valid
 (`Discovery_AnswersForTheHostItWasAskedOn`): the issuer is the host of the request plus `/oauth2`, every
 endpoint is on that host, the grant types are the three of the service, the scopes are the catalogue, and
 the authentication methods are `client_secret_post` and `none` for the token and revocation endpoints and
-`client_secret_post` for introspection, as the Java service declares them.
+`client_secret_post` for introspection, as the Java service declares them. The scope list is kept for 10 minutes
+in each node's memory cache (CODE-ONLY). A bare `OPTIONS` of `/.well-known/oauth-authorization-server` answers 200,
+as in the Java service (`Options_OfTheAuthorizationServerMetadata_Is200`).
 
 Not covered: what the host of a request is behind the router (the forwarded headers, 7.2); an expired
 token; the introspection of a refresh token; `AccessTokenIssuerHandler.cs::IsPortalIssuer` refusing a
@@ -758,7 +809,12 @@ A portal's backup carries its applications and the consents of its users; the re
   installation that issued them; the keys; the scope catalogue, the same for every portal. A restored portal's
   users sign in to their applications again.
 - The `identity_*` declarations stay until those tables are dropped with the Java service, so a backup made
-  before the switch-over restores as it does today.
+  before the switch-over restores its Java rows, and the next start of the service moves them (decision 10). The
+  Java rows the migrator has recorded, and the Java consents and authorizations of a moved client, are left out of a
+  backup, so an archive carries a moved client once
+  (`IdentityModuleSpecificsTests.cs::JavaRow_TheServiceHasMoved_IsLeftOutOfTheArchive`).
+- In SaaS the clients are in the DynamoDB table, not in the archive: a restore carries no applications, and the
+  consents to them are dropped, as with the Java service (product owner's decision of 2026-12-16).
 
 Tests: `IdentityModuleSpecificsTests.cs`, each against one table row prepared for restore. Not run: a backup and a
 restore of a real portal.
@@ -858,8 +914,9 @@ store (10.4), the API suites on this store (10.6) and the cleanup of a removed c
   client and its grants in one transaction). The cleanup runs off the request, only when the last grant is at least
   `identity:removedClientGrace` old (1 minute by default, 10 seconds to 1 hour, as the Java
   `IDENTITY_REMOVED_CLIENT_GRACE`) and the client is still not found. Deleting a client runs it once more on the
-  same node after the grace, without the age check, for a grant written while the delete ran; a restart in between
-  loses that run. Grants no lookup reaches are left to the pruning pass. Built: `RemovedClientCleaner`,
+  same node after the grace, without the age check, for a grant written while the delete ran, as does deleting all of
+  a user's or a portal's clients (`DeleteUserClients_RemovesAGrantWrittenAfterIt_OnceTheGraceIsOver`); that run waits
+  for one of the cleanup slots, and a restart in between loses it. Grants no lookup reaches are left to the pruning pass. Built: `RemovedClientCleaner`,
   `RemovedClientLookupHandler`; tests in `ClientsApiTests.RemovedClients.cs`, on both stores, and
   `ClientsApiDynamoDbTests.cs::TokenRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace`,
   `AuthorizationRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace`. CODE-ONLY: a node runs at most four
@@ -903,10 +960,18 @@ events. It keeps the EF stores, but two copies of a client drift, and the copy n
 
 ## Known limitations
 
-- Identity data of a backup made before the switch-over is not restored after it.
+- A backup made before the switch-over brings a standalone portal's applications back only at the next start of
+  the service, under new client ids, as a restore gave them before; in SaaS it carries no applications (decision 23).
+- A restore gives an application a new client id, as the Java service did: a third-party application registered
+  with the old one has to be registered again (product owner's decision of 2026-12-16).
+- A consent to a client that is gone is not listed, as with the Java service (product owner's decision of
+  2026-12-16).
 - Until decision 25 is built, a client registered in one region cannot be authorized by a user of a portal in
   another.
 - The Java per-method rate limits are not kept.
+- The cursor of the consents listing is a `modified_on` alone, as the Java contract has it: consents changed at the
+  same moment across a page boundary, as moved consents can be, are skipped: the next page starts strictly before
+  the last date of the previous one.
 - Removing a portal through the database no longer removes the consents users of other portals gave its
   clients, nor its clients' tokens without an authorization: no foreign key runs to the application
   (decision 25). The client is gone, so they are refused, and the pruning pass deletes them once unused or
@@ -915,9 +980,11 @@ events. It keeps the EF stores, but two copies of a client drift, and the copy n
 
 ## Migration Plan
 
-1. Deploy the new service next to the Java one, not routed.
-2. Run the migrator per region: consents, and on a standalone installation the clients.
-3. Switch the nginx upstreams of a region to the new service; drop the Java MySQL events.
+1. Stop the Java service of a region before the new one first starts (product owner's decision of 2026-12-16):
+   the migrator does not carry over a change the Java service makes to a row it has already moved.
+2. Start the new service: at its start the migrator moves the consents, and on a standalone installation the
+   clients (decision 10).
+3. Switch the nginx upstreams of the region to the new service; drop the Java MySQL events.
 4. Rollback: switch the upstreams back. The old tables are untouched; in SaaS the clients created after the
    switch are in DynamoDB and the Java service reads them, on a standalone installation they are not in the
    old tables.

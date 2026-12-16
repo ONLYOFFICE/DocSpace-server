@@ -37,7 +37,7 @@ namespace ASC.Identity.Clients;
 /// The client table of DynamoDB in the Java format (decision 25). A client's portal is its <c>tenant_id</c> alone, as the
 /// Java service has it. Lookups by client id are cached for <see cref="CacheDuration"/> on each node.
 /// </summary>
-public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IFusionCache cache)
+public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IFusionCache cache, ILogger logger)
 {
     /// <summary>The Java service's IDENTITY_AUTHORIZATION_CLIENT_CACHE_TTL default.</summary>
     public static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
@@ -132,22 +132,33 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
             request.ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":read"] = new() { S = readModifiedOn } };
         }
 
-        await dynamoDb.PutItemAsync(request, cancellationToken);
-
-        await cache.RemoveAndNotifyAsync(GetClientCacheKey(item[JavaClientItem.ClientId].S), cancellationToken);
+        // A refused condition means the cached copy is stale as well: it goes either way.
+        try
+        {
+            await dynamoDb.PutItemAsync(request, cancellationToken);
+        }
+        finally
+        {
+            await ForgetAsync(item[JavaClientItem.ClientId].S);
+        }
     }
 
     /// <exception cref="ConditionalCheckFailedException">The client is gone.</exception>
     public async Task DeleteAsync(string clientId, CancellationToken cancellationToken = default)
     {
-        await dynamoDb.DeleteItemAsync(new DeleteItemRequest
+        try
         {
-            TableName = tableName,
-            Key = Key(clientId),
-            ConditionExpression = "attribute_exists(client_id)"
-        }, cancellationToken);
-
-        await cache.RemoveAndNotifyAsync(GetClientCacheKey(clientId), cancellationToken);
+            await dynamoDb.DeleteItemAsync(new DeleteItemRequest
+            {
+                TableName = tableName,
+                Key = Key(clientId),
+                ConditionExpression = "attribute_exists(client_id)"
+            }, cancellationToken);
+        }
+        finally
+        {
+            await ForgetAsync(clientId);
+        }
     }
 
     /// <summary>
@@ -232,31 +243,55 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
         {
             var requests = batch.Select(id => new WriteRequest { DeleteRequest = new DeleteRequest { Key = Key(id) } }).ToList();
 
-            // DynamoDB may leave part of a batch undone under load; what it leaves is sent again, a bounded number of times.
-            for (var attempt = 0; requests.Count > 0; attempt++)
+            try
             {
-                if (attempt == BatchAttempts)
+                await DeleteBatchAsync(requests, cancellationToken);
+            }
+            finally
+            {
+                // Some of a batch that failed may be deleted already.
+                foreach (var id in batch)
                 {
-                    throw new InvalidOperationException($"DynamoDB left {requests.Count} deletes of the client table undone after {BatchAttempts} sends.");
+                    await ForgetAsync(id);
                 }
+            }
+        }
+    }
 
-                if (attempt > 0)
-                {
-                    await Task.Delay(TimeSpan.FromMilliseconds(50 * Math.Min(attempt, 20)), cancellationToken);
-                }
+    // Runs in a finally: a failure here must not replace the answer of DynamoDB. The copy expires within CacheDuration.
+    private async Task ForgetAsync(string clientId)
+    {
+        try
+        {
+            await cache.RemoveAndNotifyAsync(GetClientCacheKey(clientId), CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            logger.WarningClientCacheNotDropped(clientId, e);
+        }
+    }
 
-                var response = await dynamoDb.BatchWriteItemAsync(new BatchWriteItemRequest
-                {
-                    RequestItems = new Dictionary<string, List<WriteRequest>> { [tableName] = requests }
-                }, cancellationToken);
-
-                requests = response.UnprocessedItems?.GetValueOrDefault(tableName) ?? [];
+    private async Task DeleteBatchAsync(List<WriteRequest> requests, CancellationToken cancellationToken)
+    {
+        // DynamoDB may leave part of a batch undone under load; what it leaves is sent again, a bounded number of times.
+        for (var attempt = 0; requests.Count > 0; attempt++)
+        {
+            if (attempt == BatchAttempts)
+            {
+                throw new InvalidOperationException($"DynamoDB left {requests.Count} deletes of the client table undone after {BatchAttempts} sends.");
             }
 
-            foreach (var id in batch)
+            if (attempt > 0)
             {
-                await cache.RemoveAndNotifyAsync(GetClientCacheKey(id), cancellationToken);
+                await Task.Delay(TimeSpan.FromMilliseconds(50 * Math.Min(attempt, 20)), cancellationToken);
             }
+
+            var response = await dynamoDb.BatchWriteItemAsync(new BatchWriteItemRequest
+            {
+                RequestItems = new Dictionary<string, List<WriteRequest>> { [tableName] = requests }
+            }, cancellationToken);
+
+            requests = response.UnprocessedItems?.GetValueOrDefault(tableName) ?? [];
         }
     }
 

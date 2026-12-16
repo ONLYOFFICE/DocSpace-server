@@ -56,8 +56,19 @@ public class AuthorizeService(
             .Select(p => p[Permissions.Prefixes.Scope.Length..])];
     }
 
+    /// <summary>
+    /// Whether the caller has consented to the scopes: a consent of theirs to the client covers every one of them but
+    /// <c>openid</c>, which needs none, as in the Java service.
+    /// </summary>
+    public async Task<bool> HasConsentedAsync(SignatureCaller caller, OAuthApplication application, ImmutableArray<string> scopes)
+    {
+        var needed = scopes.Remove(Scopes.OpenId);
+
+        return needed.IsEmpty || await FindConsentAsync(caller, application, needed) != null;
+    }
+
     /// <summary>The caller's consent to the client that covers every one of the scopes, or null.</summary>
-    public async Task<OAuthAuthorization> FindConsentAsync(SignatureCaller caller, OAuthApplication application, ImmutableArray<string> scopes)
+    private async Task<OAuthAuthorization> FindConsentAsync(SignatureCaller caller, OAuthApplication application, ImmutableArray<string> scopes)
     {
         var consents = authorizationManager.FindAsync(
             subject: caller.UserId.ToString(),
@@ -184,9 +195,9 @@ public class AuthorizeService(
         return new ClaimsPrincipal(identity);
     }
 
-    /// <summary>The value of the <c>client_state</c> cookie for a request that waits for the caller's consent.</summary>
-    public string ProtectRequest(HttpRequest request, SignatureCaller caller)
+    /// <summary>Keeps a request that waits for the caller's consent; the value of the <c>client_state</c> cookie names it.</summary>
+    public Task<string> SaveRequestAsync(HttpRequest request, SignatureCaller caller, CancellationToken cancellationToken)
     {
-        return consentState.Protect(new ConsentRequest(request.QueryString.Value, caller.UserId, caller.TenantId, DateTime.UtcNow));
+        return consentState.SaveAsync(new ConsentRequest(request.QueryString.Value, caller.UserId, caller.TenantId, DateTime.UtcNow), cancellationToken);
     }
 }

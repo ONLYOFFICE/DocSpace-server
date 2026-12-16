@@ -104,6 +104,31 @@ public static class ServiceCollectionExtensions
         return default;
     }
 
+    // The code always comes back in the query of the redirect, as from the Java service: a response_mode is not read.
+    private static ValueTask IgnoreResponseMode(ExtractAuthorizationRequestContext context)
+    {
+        if (context.Request != null)
+        {
+            context.Request.ResponseMode = null;
+        }
+
+        return default;
+    }
+
+    private const string AuthorizationServerMetadata = "/.well-known/oauth-authorization-server";
+
+    // As the Java service: a bare OPTIONS of the metadata document answers 200 with no body.
+    private static ValueTask AnswerMetadataOptions(ExtractConfigurationRequestContext context)
+    {
+        var request = context.Transaction.GetHttpRequest();
+        if (request != null && HttpMethods.IsOptions(request.Method) && request.Path.Equals(AuthorizationServerMetadata, StringComparison.OrdinalIgnoreCase))
+        {
+            context.HandleRequest();
+        }
+
+        return default;
+    }
+
     private static void ConfigureServer(OpenIddictServerBuilder options, IdentitySettings settings)
     {
         options.SetAuthorizationEndpointUris("oauth2/authorize")
@@ -166,6 +191,10 @@ public static class ServiceCollectionExtensions
         options.AddEventHandler(DiscoveryHandler.Descriptor);
 
         options.AddEventHandler(ConsentSubmissionHandler.Descriptor);
+        options.AddEventHandler<ExtractConfigurationRequestContext>(builder => builder.UseInlineHandler(AnswerMetadataOptions)
+            .SetOrder(OpenIddictServerAspNetCoreHandlers.ExtractGetRequest<ExtractConfigurationRequestContext>.Descriptor.Order - 1000));
+        options.AddEventHandler<ExtractAuthorizationRequestContext>(builder => builder.UseInlineHandler(IgnoreResponseMode)
+            .SetOrder(OpenIddictServerAspNetCoreHandlers.ExtractGetOrPostRequest<ExtractAuthorizationRequestContext>.Descriptor.Order + 1));
         options.AddEventHandler(AuthorizeSignatureHandler.Descriptor);
         options.AddEventHandler(AuthorizeResponseHandler.Descriptor);
     }
@@ -181,7 +210,8 @@ public static class ServiceCollectionExtensions
             services.TryAddSingleton(provider => new DynamoClients(
                 provider.GetRequiredService<IAmazonDynamoDB>(),
                 provider.GetRequiredService<IdentitySettings>().DynamoDb.TableName,
-                provider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache()));
+                provider.GetRequiredService<IFusionCacheProvider>().GetMemoryCache(),
+                provider.GetRequiredService<ILogger<DynamoClients>>()));
             services.TryAddScoped<IClientDirectory, DynamoClientDirectory>();
         }
         else

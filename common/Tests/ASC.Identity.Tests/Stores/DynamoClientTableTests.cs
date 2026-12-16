@@ -31,17 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Amazon.DynamoDBv2;
-using Amazon.DynamoDBv2.Model;
-
-using ASC.Identity.Clients;
-using ASC.Identity.Settings;
-
-using FluentAssertions;
-
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
-
 namespace ASC.Identity.Tests.Stores;
 
 /// <summary>

@@ -31,11 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Identity.ApiModels.ResponseDto;
-using ASC.Identity.Clients;
-
-using FluentAssertions;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>The paging parameters of the lists and the order of the scope catalogue. No host, no database.</summary>

@@ -258,7 +258,9 @@ are the comparison with the Java service through the router.
 - [x] 7.3 ASC.Monolith: add the service (design.md decision 24)
 - [x] 7.4 Emit the service's OpenAPI document; regenerate and compare with the operations of
       `sdk/docspace-api-spec/docspace-backend.yaml`. Compared (decision 24); the SDK spec still takes the
-      Java operations from `SDK/json/oauth.json` until the switch-over
+      Java operations from `SDK/json/oauth.json` until the switch-over. Emitted again on 2026-12-16 with the
+      bodies the service sends: no portal envelope on a success, `ProblemDto` as `application/problem+json` on a
+      failure of the application API (`ClientAccessTests.cs::Document_UnwrapsTheSuccessBodies_AndDeclaresTheProblemBodyForTheApplicationErrors`)
 
 ## 8. Web client
 
@@ -290,7 +292,7 @@ are the comparison with the Java service through the router.
 - [ ] 9.3 `openspec validate --specs --no-interactive` and
       `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec oauth2-applications`;
       the change adds the operationIds `getUserInfo` and `postUserInfo`, both called by
-      `ClientsApiTests.Endpoints.cs::UserInfo_NamesTheUserPortalClientAndScopesOfTheToken_AndRefusesAnythingElse`
+      `ClientsApiTests.Endpoints.cs::UserInfo_GivesEveryClaimOfAnOpenIdToken_AndRefusesAnythingElse`
 
 ## 10. Clients of SaaS in DynamoDB (design decision 25)
 

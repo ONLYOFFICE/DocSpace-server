@@ -120,8 +120,11 @@ public sealed class IntrospectionHandler : IOpenIddictServerHandler<HandleIntros
 /// The discovery document for the host it was asked on: the portal API of that host reads the key set and the
 /// introspection address from it and expects the issuer its tokens carry.
 /// </summary>
-public sealed class DiscoveryHandler(OpenIddictScopeManager<OAuthScope> scopeManager) : IOpenIddictServerHandler<HandleConfigurationRequestContext>
+public sealed class DiscoveryHandler(OpenIddictScopeManager<OAuthScope> scopeManager, IFusionCacheProvider cacheProvider) : IOpenIddictServerHandler<HandleConfigurationRequestContext>
 {
+    // The portal API asks for the document on each request with a token; the scopes change only with a release.
+    private static readonly TimeSpan _scopesDuration = TimeSpan.FromMinutes(10);
+
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } = OpenIddictServerHandlerDescriptor.CreateBuilder<HandleConfigurationRequestContext>()
         .UseScopedHandler<DiscoveryHandler>()
         .SetOrder(int.MaxValue - 1000)
@@ -136,15 +139,21 @@ public sealed class DiscoveryHandler(OpenIddictScopeManager<OAuthScope> scopeMan
         }
 
         context.Scopes.Clear();
-
-        await foreach (var scope in scopeManager.ListAsync(count: null, offset: null, context.CancellationToken))
-        {
-            context.Scopes.Add(scope.Name);
-        }
+        context.Scopes.UnionWith(await cacheProvider.GetMemoryCache().GetOrSetAsync<string[]>(
+            GetScopesCacheKey(),
+            async (_, cancellationToken) => await scopeManager.ListAsync(count: null, offset: null, cancellationToken).Select(scope => scope.Name).ToArrayAsync(cancellationToken),
+            options => options.SetDuration(_scopesDuration),
+            context.CancellationToken));
 
         Replace(context.TokenEndpointAuthenticationMethods, ClientAuthenticationMethods.ClientSecretPost, ClientAuthenticationMethods.None);
         Replace(context.IntrospectionEndpointAuthenticationMethods, ClientAuthenticationMethods.ClientSecretPost);
         Replace(context.RevocationEndpointAuthenticationMethods, ClientAuthenticationMethods.ClientSecretPost, ClientAuthenticationMethods.None);
+    }
+
+    // One value per installation, under the tenant -1 (caching.md).
+    public static string GetScopesCacheKey()
+    {
+        return "-1identityscopes";
     }
 
     private static void Replace(ISet<string> set, params string[] values)

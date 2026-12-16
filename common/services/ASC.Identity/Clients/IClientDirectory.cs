@@ -53,7 +53,10 @@ public interface IClientDirectory
     /// <summary>The application ids of a portal's clients, or of one creator's in it.</summary>
     Task<string[]> IdsAsync(int tenantId, Guid? createdBy);
 
-    /// <summary>Deletes the clients of a portal named by their application ids, and nothing else.</summary>
+    /// <summary>
+    /// Deletes the clients named by their application ids, as <see cref="IdsAsync"/> gave them for the portal: the database
+    /// store deletes only the portal's among them, the DynamoDB one each id it is given.
+    /// </summary>
     Task DeleteAsync(int tenantId, string[] ids);
 }
 

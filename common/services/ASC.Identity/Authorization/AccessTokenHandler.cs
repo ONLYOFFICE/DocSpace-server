@@ -57,7 +57,8 @@ public sealed class TokenPortalHandler : IOpenIddictServerHandler<ProcessSignInC
 
 /// <summary>
 /// The access token as the portal API reads it: issued in the name of the user's portal, whatever host the
-/// request came to, and with the scopes as an array.
+/// request came to, and with the scopes as an array. The identity token has the portal as its issuer and its audience,
+/// as in the Java service; it does not carry the portal, client and region claims of the access token.
 /// </summary>
 public sealed class AccessTokenHandler : IOpenIddictServerHandler<GenerateTokenContext>
 {
@@ -72,14 +73,27 @@ public sealed class AccessTokenHandler : IOpenIddictServerHandler<GenerateTokenC
 
     public ValueTask HandleAsync(GenerateTokenContext context)
     {
-        if (context.TokenType != TokenTypeIdentifiers.AccessToken)
+        if (context.TokenType is not (TokenTypeIdentifiers.AccessToken or TokenTypeIdentifiers.IdentityToken))
         {
             return default;
         }
 
-        if (context.Transaction.Properties.TryGetValue(AuthorizeFlow.PortalProperty, out var portal) && portal is string portalUrl)
+        var portalUrl = context.Transaction.Properties.TryGetValue(AuthorizeFlow.PortalProperty, out var portal) ? portal as string : null;
+        if (portalUrl != null)
         {
             context.SecurityTokenDescriptor.Issuer = portalUrl.TrimEnd('/') + IssuerPath;
+        }
+
+        if (context.TokenType == TokenTypeIdentifiers.IdentityToken)
+        {
+            if (portalUrl != null)
+            {
+                // In the descriptor's claims the audience wins over the client OpenIddict names.
+                context.SecurityTokenDescriptor.Claims ??= new Dictionary<string, object>();
+                context.SecurityTokenDescriptor.Claims[Claims.Audience] = portalUrl;
+            }
+
+            return default;
         }
 
         context.SecurityTokenDescriptor.Claims ??= new Dictionary<string, object>();

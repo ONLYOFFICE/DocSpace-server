@@ -153,21 +153,21 @@ public static class OAuthApplicationExtension
                 entity.Property(e => e.DisplayName)
                     .HasColumnName("display_name")
                     .HasColumnType("varchar")
-                    .HasMaxLength(255)
-                    .HasCharSet("utf8")
-                    .UseCollation("utf8_general_ci");
+                    .HasMaxLength(256)
+                    .HasCharSet("utf8mb4")
+                    .UseCollation("utf8mb4_general_ci");
 
                 entity.Property(e => e.DisplayNames)
                     .HasColumnName("display_names")
                     .HasColumnType("text")
-                    .HasCharSet("utf8")
-                    .UseCollation("utf8_general_ci");
+                    .HasCharSet("utf8mb4")
+                    .UseCollation("utf8mb4_general_ci");
 
                 entity.Property(e => e.Description)
                     .HasColumnName("description")
                     .HasColumnType("text")
-                    .HasCharSet("utf8")
-                    .UseCollation("utf8_general_ci");
+                    .HasCharSet("utf8mb4")
+                    .UseCollation("utf8mb4_general_ci");
 
                 entity.Property(e => e.Logo)
                     .HasColumnName("logo")
@@ -332,7 +332,7 @@ public static class OAuthApplicationExtension
                 entity.Property(e => e.DisplayName)
                     .HasColumnName("display_name")
                     .HasColumnType("varchar")
-                    .HasMaxLength(255);
+                    .HasMaxLength(256);
 
                 entity.Property(e => e.DisplayNames)
                     .HasColumnName("display_names")

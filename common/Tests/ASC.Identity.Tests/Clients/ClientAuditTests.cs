@@ -31,20 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Net;
-
-using ASC.Identity.Clients;
-using ASC.Identity.Security;
-using ASC.MessagingSystem.Core;
-using ASC.MessagingSystem.EF.Model;
-
-using FluentAssertions;
-
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Primitives;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>The audit message of a client action: whose it is and what a failed send does to the action.</summary>
@@ -96,7 +82,7 @@ public class ClientAuditTests
     public async Task Send_ThatFails_DoesNotFailTheAction()
     {
         var service = new MessageService(new FailingConfiguration(), null, null, null, null, NullLogger<MessageService>.Instance);
-        var audit = new ClientAudit(service, NullLogger<ClientAudit>.Instance);
+        var audit = new ClientAudit(service, WarningMarksTests.Caches(), NullLogger<ClientAudit>.Instance);
 
         var send = () => audit.SendAsync(_caller, MessageAction.DeleteClient, "client-1");
 
@@ -118,11 +104,45 @@ public class ClientAuditTests
         message.UserId.Should().Be(_caller.UserId);
     }
 
+    /// <summary>While the audit is down every action fails to write it: the error is logged once a period per portal.</summary>
+    [Fact]
+    public async Task Sends_ThatFail_AreLoggedOncePerPortal()
+    {
+        var service = new MessageService(new FailingConfiguration(), null, null, null, null, NullLogger<MessageService>.Instance);
+        var logger = new CountingLogger();
+        var audit = new ClientAudit(service, WarningMarksTests.Caches(), logger);
+        var otherPortal = _caller with { TenantId = _caller.TenantId + 1 };
+
+        await audit.SendAsync(_caller, MessageAction.DeleteClient, "client-1");
+        await audit.SendAsync(_caller, MessageAction.DeleteClient, "client-2");
+        await audit.SendLoginAsync(_caller);
+        await audit.SendAsync(otherPortal, MessageAction.DeleteClient, "client-1");
+
+        logger.Errors.Should().Be(2);
+    }
+
+    private sealed class CountingLogger : ILogger<ClientAudit>
+    {
+        public int Errors { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Error)
+            {
+                Errors++;
+            }
+        }
+    }
+
     [Fact]
     public async Task Login_ThatFails_DoesNotFailTheAction()
     {
         var service = new MessageService(new FailingConfiguration(), null, null, null, null, NullLogger<MessageService>.Instance);
-        var audit = new ClientAudit(service, NullLogger<ClientAudit>.Instance);
+        var audit = new ClientAudit(service, WarningMarksTests.Caches(), NullLogger<ClientAudit>.Instance);
 
         var send = () => audit.SendLoginAsync(_caller);
 

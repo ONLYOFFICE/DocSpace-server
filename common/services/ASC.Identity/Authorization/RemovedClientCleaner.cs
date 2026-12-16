@@ -41,7 +41,7 @@ namespace ASC.Identity.Authorization;
 /// least <see cref="IdentitySettings.RemovedClientGrace"/> ago and only while the client is still not found; a node runs
 /// at most <see cref="MaxConcurrent"/> at once, drops a report beyond them and takes a client again only after the grace.
 /// Deleting a client runs the cleanup once more after the grace, without the age check, for a grant written while the
-/// delete ran or soon after; a restart in between loses that run.
+/// delete ran or soon after; that run waits for a slot, and a restart in between loses it.
 /// </summary>
 public sealed class RemovedClientCleaner(
     IServiceScopeFactory scopeFactory,
@@ -120,13 +120,22 @@ public sealed class RemovedClientCleaner(
             try
             {
                 await Task.Delay(settings.RemovedClientGrace, timeProvider, _stopping.Token);
+                // A portal's delete schedules a run per client: they share the slots of the reports.
+                await _slots.WaitAsync(_stopping.Token);
             }
             catch (OperationCanceledException)
             {
                 return;
             }
 
-            await CleanAsync(applicationId, checkAge: false);
+            try
+            {
+                await CleanAsync(applicationId, checkAge: false);
+            }
+            finally
+            {
+                _slots.Release();
+            }
         });
     }
 

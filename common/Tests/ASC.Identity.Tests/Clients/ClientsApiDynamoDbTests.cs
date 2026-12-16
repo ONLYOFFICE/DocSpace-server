@@ -31,20 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Net;
-
-using Amazon.DynamoDBv2;
-
-using ASC.Identity.Clients;
-using ASC.Identity.Core.EF.Model;
-using ASC.Identity.Core.Migration;
-using ASC.Identity.Tests.Stores;
-
-using FluentAssertions;
-
-using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.Extensions.DependencyInjection;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>
@@ -166,6 +152,29 @@ public sealed class ClientsApiDynamoDbTests : ClientsApiTests
         (await GrantsRemovedAsync(applicationId)).Should().BeTrue();
     }
 
+    /// <summary>The table keeps the secret as the Java service did: one value, encrypted with its secret, for the check and the API.</summary>
+    private protected override void StoredSecretShouldBe(OAuthApplication application, string secret)
+    {
+        application.EncryptedSecret.Should().Be(application.ClientSecret);
+        JavaCiphertext.Decrypt(application.ClientSecret!, JavaSecret).Should().Be(secret);
+    }
+
+    /// <summary>The table has one secret attribute; the write goes through the service's own client, which drops its cached copy.</summary>
+    private protected override async Task SetStoredSecretBehindTheServiceAsync(string clientId, string? value)
+    {
+        var item = new Dictionary<string, AttributeValue>(await _clients!.GetAsync(clientId, TestContext.Current.CancellationToken));
+        if (value == null)
+        {
+            item.Remove(JavaClientItem.ClientSecret);
+        }
+        else
+        {
+            item[JavaClientItem.ClientSecret] = new AttributeValue { S = value };
+        }
+
+        await _clients.PutAsync(item, create: false, item.TryGetValue(JavaClientItem.ModifiedOn, out var modifiedOn) ? modifiedOn.S : null, TestContext.Current.CancellationToken);
+    }
+
     private protected override async Task<string> RemoveBehindTheServiceAsync(string clientId)
     {
         // The application id of a client in the table is its client id.
@@ -197,7 +206,7 @@ public sealed class ClientsApiDynamoDbTests : ClientsApiTests
     {
         _dynamoDb = IdentityDynamoDb.CreateClient();
         _tableName = await IdentityDynamoDb.CreateTableAsync(_dynamoDb, TestContext.Current.CancellationToken);
-        _clients = new DynamoClients(_dynamoDb, _tableName, IdentityDynamoDb.NewCache());
+        _clients = new DynamoClients(_dynamoDb, _tableName, IdentityDynamoDb.NewCache(), NullLogger.Instance);
     }
 
     protected override async ValueTask DisposeStoreAsync()

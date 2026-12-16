@@ -31,21 +31,43 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Identity.Core.EF;
 
-public partial class IdentityDbContext
+namespace ASC.Identity.Tests.Security;
+
+public class WarningMarksTests
 {
-    /// <summary>The rows of the Java service the migrator has moved.</summary>
-    [PreCompileQuery]
-    public IAsyncEnumerable<OAuthJavaMove> JavaMovesAsync()
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    /// <summary>The caches of the host, without Redis.</summary>
+    internal static IFusionCacheProvider Caches()
     {
-        return JavaMoveQueries.JavaMovesAsync(this);
-    }
-}
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDistributedMemoryCache();
+        services.AddHybridCache(null);
+        services.AddMemoryCache(default(StackExchange.Redis.IConnectionMultiplexer)!);
 
-static file class JavaMoveQueries
-{
-    public static readonly Func<IdentityDbContext, IAsyncEnumerable<OAuthJavaMove>> JavaMovesAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (IdentityDbContext ctx) => ctx.JavaMoves.AsNoTracking().Select(r => r));
+        return services.BuildServiceProvider().GetRequiredService<IFusionCacheProvider>();
+    }
+
+    /// <summary>Of concurrent first calls for one key, one writes the warning: the cache runs one factory per key at a time.</summary>
+    [Fact]
+    public async Task Warning_TakenAtTheSameMoment_IsTakenOnce_AndAnotherKeyHasItsOwn()
+    {
+        var caches = Caches();
+        var key = WarningMarks.GetWarningCacheKey(7, "test", Guid.NewGuid().ToString());
+        using var start = new ManualResetEventSlim();
+
+        var calls = Enumerable.Range(0, 32).Select(_ => Task.Run(() =>
+        {
+            start.Wait(Ct);
+
+            return caches.TakeWarning(key, WarningMarks.DependencyDown);
+        }, Ct)).ToList();
+        start.Set();
+        var taken = await Task.WhenAll(calls);
+
+        taken.Count(t => t).Should().Be(1);
+        caches.TakeWarning(WarningMarks.GetWarningCacheKey(8, "test", key), WarningMarks.DependencyDown).Should().BeTrue();
+    }
 }

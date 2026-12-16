@@ -31,30 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Amazon.DynamoDBv2;
-
-using ASC.Common.Logging;
-using ASC.Common.Threading.DistributedLock.Abstractions;
-using ASC.Common.Threading.DistributedLock.InMemoryLock;
-using ASC.Identity.Clients;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Core.EF.Model;
-using ASC.Identity.Core.Migration;
-using ASC.Identity.Extensions;
-using ASC.Identity.Migration;
-using ASC.Identity.Stores;
-
-using FluentAssertions;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-
-using OpenIddict.Abstractions;
-using OpenIddict.Core;
-
-using static OpenIddict.Abstractions.OpenIddictConstants;
-
 namespace ASC.Identity.Tests.Stores;
 
 /// <summary>
@@ -108,7 +84,7 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
             .AddLogging()
             .AddSingleton<EFLoggerFactory>()
             .AddSingleton<IDistributedLockProvider, InMemoryLockProvider>()
-            .AddSingleton(new DynamoClients(_client, _tableName, IdentityDynamoDb.NewCache()))
+            .AddSingleton(new DynamoClients(_client, _tableName, IdentityDynamoDb.NewCache(), NullLogger.Instance))
             .AddIdentityServices(configuration)
             .BuildServiceProvider();
 
@@ -241,6 +217,29 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
 
         await FluentActions.Awaiting(async () => await manager.UpdateAsync(application, Ct))
             .Should().ThrowAsync<OpenIddictExceptions.ConcurrencyException>();
+    }
+
+    /// <summary>A write the table refuses because the item changed meanwhile drops the cached copy: the next read sees the change.</summary>
+    [Fact]
+    public async Task RefusedWrite_OfAClientChangedMeanwhile_DropsTheCachedCopy()
+    {
+        SkipWithoutBoth();
+        var clientId = await CreateClientAsync("the secret");
+        var clients = Provider.GetRequiredService<DynamoClients>();
+        var cached = await clients.GetAsync(clientId, Ct);
+        var key = new Dictionary<string, AttributeValue> { ["client_id"] = new() { S = clientId } };
+        await _client!.UpdateItemAsync(new UpdateItemRequest
+        {
+            TableName = _tableName,
+            Key = key,
+            UpdateExpression = "SET modified_on = :changed",
+            ExpressionAttributeValues = new() { [":changed"] = new() { S = "2026-12-16 10:00:00.000000" } }
+        }, Ct);
+
+        await FluentActions.Awaiting(() => clients.PutAsync(new Dictionary<string, AttributeValue>(cached), create: false, cached.GetValueOrDefault("modified_on")?.S, Ct))
+            .Should().ThrowAsync<ConditionalCheckFailedException>();
+
+        (await clients.GetAsync(clientId, Ct))["modified_on"].S.Should().Be("2026-12-16 10:00:00.000000");
     }
 
     [Fact]

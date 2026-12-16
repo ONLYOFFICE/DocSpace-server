@@ -31,11 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text;
-using System.Text.Json;
-
-using Microsoft.AspNetCore.WebUtilities;
-
 namespace ASC.Identity.Tests.Characterization;
 
 /// <summary>The requests a third-party application and the consent page make, against one node.</summary>

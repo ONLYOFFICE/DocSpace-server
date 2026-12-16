@@ -31,22 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Net;
-
-using ASC.Identity.Authorization;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Tests.Security;
-
-using FluentAssertions;
-
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Hosting.Server.Features;
-using Microsoft.AspNetCore.Http;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>

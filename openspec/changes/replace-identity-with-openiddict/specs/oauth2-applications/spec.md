@@ -27,7 +27,7 @@ the caller's portal, `token_type` Bearer and `expires_in`, and no `refresh_token
 #### Scenario: Owner of a client asks for a developer token
 
 - **WHEN** a signed member sends the grant with the credentials of a client and scopes that client is registered for
-- **THEN** the call answers 200 with `access_token` and `expires_in` of at most 3600, and no `refresh_token`
+- **THEN** the call answers 200 with `access_token` and `expires_in` of the access token's lifetime (`identity:lifetime:accessToken`, 3600 by default), and no `refresh_token`
 
 #### Scenario: Wrong secret
 
@@ -87,19 +87,24 @@ be reached.
 #### Scenario: Issuing region cannot be reached
 
 - **WHEN** the issuing region does not answer
-- **THEN** the call answers 502 and the code is not spent
+- **THEN** the call answers 502; the issuing region may have spent the code all the same
 
 ### Requirement: Reading the user of a token
 
 `getUserInfo` (`GET /oauth2/userinfo`) and `postUserInfo` (`POST /oauth2/userinfo`) SHALL answer 200, to a
-request with a valid access token as `Authorization: Bearer`, with the user (`sub`), the portal (`aud`, `tid`),
-the issuer, the client (`cid`) and the granted scopes of the token. Without a token, or with one that is expired,
-revoked or not issued by the service, they SHALL answer 401.
+request with a valid access token granted `openid`, with the token's claims but the ones the server keeps for
+itself (`oi_*`). A token without `openid` SHALL get 403 `insufficient_scope`; no token, or one that is expired,
+revoked or not issued by the service, 401.
 
 #### Scenario: Token of the flow
 
-- **WHEN** a client sends an access token it obtained from a code exchange
-- **THEN** both operations answer 200 with the user, portal, client and scopes of that token
+- **WHEN** a client sends an access token granted `openid` that it obtained from a code exchange
+- **THEN** both operations answer 200 with every claim of that token but the `oi_*` ones
+
+#### Scenario: Token without `openid`
+
+- **WHEN** the access token was not granted `openid`
+- **THEN** the call answers 403 with `insufficient_scope` in `WWW-Authenticate`
 
 #### Scenario: Token that is not valid
 
@@ -110,16 +115,21 @@ revoked or not issued by the service, they SHALL answer 401.
 
 ### Requirement: Authorization request
 
-`authorizeOAuth` (`GET /oauth2/authorize`) SHALL start the authorization code flow for `response_type` code, a
-registered `client_id`, one of its `redirect_uri` values and a `scope`. It SHALL answer 302 to the login page
-without a valid signature, to the consent page without a consent, and otherwise to the redirect URI with a code.
-A refused request SHALL answer 302 to a registered redirect URI with `error` (200 with `X-Redirect-URI` under
+`authorizeOAuth` (`GET /oauth2/authorize`) SHALL start the code flow for `response_type` code, a registered
+`client_id`, one of its `redirect_uri` values and a `scope`. It SHALL answer 302 to the login page without a valid
+signature, to the consent page without a consent to the scopes but `openid`, else to the redirect URI with a code in
+the query. A refused request SHALL answer 302 to a registered redirect URI with `error` (200 under
 `X-Disable-Redirect`), else to the login page.
 
 #### Scenario: Consent already given
 
 - **WHEN** a signed user with a consent for the requested scopes sends a valid request
 - **THEN** the call answers 302 to the client's redirect URI with an authorization code and the original `state`, if one was sent
+
+#### Scenario: Only `openid` asked
+
+- **WHEN** a signed user without a consent asks for `openid` alone, with or without a `response_mode`
+- **THEN** the call answers 302 to the client's redirect URI with the code and `state` in the query
 
 #### Scenario: Signed-out user
 
@@ -141,10 +151,10 @@ A refused request SHALL answer 302 to a registered redirect URI with `error` (20
 
 ### Requirement: Submitting a consent
 
-`submitConsent` (`POST /oauth2/authorize`, multipart form `client_id`, `state`, `scope`) SHALL store the consent per
-user and client for the agreed scopes and answer 302 to the client's redirect URI with an authorization code. A later
-authorization request for the same scopes SHALL no longer stop at the consent page. A refused form SHALL store
-nothing and answer 302, to the client with an `error`, or to the login page for a `state` it cannot trust.
+`submitConsent` (`POST /oauth2/authorize`, form `client_id`, `state`, `scope`) SHALL store the consent per user and
+client for the agreed scopes and answer 302 to the client's redirect URI with a code in the query. A `state` SHALL
+be answered once. A refused form SHALL store nothing and answer 302, to the client with an `error`, or to the login
+page, with the `client_id`, for a `state` it cannot trust.
 
 #### Scenario: User agrees
 
@@ -160,6 +170,11 @@ nothing and answer 302, to the client with an `error`, or to the login page for 
 
 - **WHEN** the `state` was issued to another user or client, or is not a state
 - **THEN** the call answers 302 to the login page and stores nothing
+
+#### Scenario: State answered before
+
+- **WHEN** a second decision is sent for a `state` that was answered, or several are sent for one `state` at once
+- **THEN** only the first is answered with a code or an `error`, and each other one with 302 to the login page
 
 ### Requirement: Deleting all of a caller's clients
 
@@ -223,3 +238,30 @@ tenant's users gave, also to clients of other tenants; consents of other tenants
 
 - **WHEN** a user of the tenant gave a consent to a client of another tenant and an administrator calls `deleteTenantClients`
 - **THEN** that consent is gone, and a consent of another tenant's user to the same client stays
+
+### Requirement: Listing a user's consents
+
+`getConsents` (`GET /api/2.0/oauth2/clients/consents`) SHALL return one page of the caller's own consents,
+for every role including a Guest, with no parameter that widens it to another user, each with the scopes granted, the moment of
+the last change and the client's consent-facing details. `limit` is required, 1 to 50, and `last_modified_on` asks
+for the next page. A consent unchanged for 30 days whose tokens all expired SHALL be purged and no longer listed.
+
+#### Scenario: No consents yet
+
+- **WHEN** a Guest with their own signature calls `getConsents` with `limit` 50
+- **THEN** the call answers 200 with an empty `data` (bug 81729 asks for 403 instead)
+
+#### Scenario: Member without consents
+
+- **WHEN** a member who has authorized no client calls `getConsents` with `limit` 50
+- **THEN** the call answers 200 with an empty `data` and `limit` 50
+
+#### Scenario: Limit missing or out of range
+
+- **WHEN** `limit` is missing or outside 1 to 50
+- **THEN** the call answers 400
+
+#### Scenario: Authorization service unreachable
+
+- **WHEN** the authorization service's database or the DynamoDB table of the clients answers with an error
+- **THEN** the call answers 500 with a problem document

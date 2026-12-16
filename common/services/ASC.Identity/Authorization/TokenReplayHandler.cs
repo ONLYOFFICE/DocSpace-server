@@ -35,8 +35,10 @@ namespace ASC.Identity.Authorization;
 
 /// <summary>
 /// A code or a refresh token used again. OpenIddict refuses it and revokes its authorization with every token of it;
-/// this handler refuses it first. At the token endpoint, and only when the client that sends it is the one it was issued
-/// to, it revokes the tokens of its authorization: the one authorization of that code, never the user's consent.
+/// this handler refuses every used one first, as the Java service did, so OpenIddict's own check is not reached. A refresh
+/// token used again revokes nothing. A code used again
+/// at the token endpoint revokes the tokens of its authorization (the one authorization of that code, never the user's
+/// consent), and only when the client it was issued to sends it with its secret or with the verifier of the code's challenge.
 /// </summary>
 public sealed class TokenReplayHandler(
     OpenIddictTokenManager<OAuthToken> tokenManager,
@@ -63,15 +65,10 @@ public sealed class TokenReplayHandler(
             return;
         }
 
-        // OpenIddict takes a refresh token back within its leeway; the same moment decides here.
-        if (await tokenManager.HasTypeAsync(token, TokenTypeIdentifiers.RefreshToken, cancellationToken)
-            && await tokenManager.GetRedemptionDateAsync(token, cancellationToken) is { } redeemed
-            && redeemed + (context.Options.RefreshTokenReuseLeeway ?? TimeSpan.Zero) >= DateTimeOffset.UtcNow)
-        {
-            return;
-        }
-
-        if (context.EndpointType == OpenIddictServerEndpointType.Token
+        // A refresh token is refused whenever it was used, and revokes nothing: its redemption date is not compared.
+        if (!await tokenManager.HasTypeAsync(token, TokenTypeIdentifiers.RefreshToken, cancellationToken)
+            && context.EndpointType == OpenIddictServerEndpointType.Token
+            && (!string.IsNullOrEmpty(context.Request?.ClientSecret) || VerifierMatches(context.Principal, context.Request?.CodeVerifier))
             && await IsOfTheSenderAsync(context, token, cancellationToken)
             && await tokenManager.GetAuthorizationIdAsync(token, cancellationToken) is { Length: > 0 } authorizationId)
         {
@@ -82,7 +79,8 @@ public sealed class TokenReplayHandler(
         context.Reject(Errors.InvalidToken, "The token is no longer valid.");
     }
 
-    // The client is authenticated before the token is read: a code another client sends revokes nothing of its owner.
+    // The client is authenticated before the token is read (ClientAuthenticationHandler checks a secret it is sent):
+    // a code another client sends revokes nothing of its owner.
     private async Task<bool> IsOfTheSenderAsync(ValidateTokenContext context, OAuthToken token, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(context.Request?.ClientId)
@@ -95,5 +93,21 @@ public sealed class TokenReplayHandler(
             await tokenManager.GetApplicationIdAsync(token, cancellationToken),
             await applicationManager.GetIdAsync(sender, cancellationToken),
             StringComparison.Ordinal);
+    }
+
+    /// <summary>Whether <paramref name="verifier"/> answers the challenge the code was issued with, as OpenIddict checks it later.</summary>
+    internal static bool VerifierMatches(ClaimsPrincipal principal, string verifier)
+    {
+        var challenge = principal?.GetClaim(Claims.Private.CodeChallenge);
+        if (string.IsNullOrEmpty(challenge) || string.IsNullOrEmpty(verifier))
+        {
+            return false;
+        }
+
+        var expected = principal.GetClaim(Claims.Private.CodeChallengeMethod) == CodeChallengeMethods.Plain
+            ? verifier
+            : Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+
+        return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(challenge));
     }
 }

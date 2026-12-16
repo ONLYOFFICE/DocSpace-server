@@ -31,18 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Net;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
-
-using ASC.Identity.ApiModels.RequestDto;
-using ASC.Identity.Tests.Security;
-
-using FluentAssertions;
-
-using Microsoft.AspNetCore.WebUtilities;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>The token endpoint, <c>POST /oauth2/token</c>, on the same host as the client operations.</summary>
@@ -225,9 +213,11 @@ public partial class ClientsApiTests
         // Arrange
         var user = NewUser();
         var (id, secret) = await CreateAsync(NewUser());
-        var state = await StateAsync($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}", user);
-        var first = await FormCodeAsync(id, state, user);
-        var second = await FormCodeAsync(id, state, user);
+        var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}";
+        // Both forms are shown before the first is sent: after it the consent page is no longer shown.
+        var (firstState, secondState) = (await StateAsync(query, user), await StateAsync(query, user));
+        var first = await FormCodeAsync(id, firstState, user);
+        var second = await FormCodeAsync(id, secondState, user);
         using var firstTokens = await Token(CodeGrant(id, secret, first));
         using var secondTokens = await Token(CodeGrant(id, secret, second));
         var secondRefresh = (await Json(secondTokens)).GetProperty("refresh_token").GetString()!;
@@ -241,17 +231,22 @@ public partial class ClientsApiTests
         renew.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
-    /// <summary>Two submissions of one form at the same moment store one consent.</summary>
+    /// <summary>Consent forms of one user and client submitted at the same moment, in several tabs, store one consent.</summary>
     [Fact]
-    public async Task ConsentForm_SubmittedSeveralTimesAtTheSameMoment_StoresOneConsent()
+    public async Task ConsentForms_SubmittedAtTheSameMoment_StoreOneConsent()
     {
         SkipWithoutStores();
         var user = NewUser();
         var (id, _) = await CreateAsync(NewUser());
-        var state = await StateAsync($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}", user);
+        var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}";
+        var states = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            states.Add(await StateAsync(query, user));
+        }
 
         // Four at once: without the lock two of them find no consent and both store one on almost every run.
-        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Consent(id, state, user, _scope)));
+        var responses = await Task.WhenAll(states.Select(state => Consent(id, state, user, _scope)));
 
         try
         {
@@ -289,6 +284,40 @@ public partial class ClientsApiTests
         // Assert
         await ShouldBeError(wrongSecret, HttpStatusCode.Unauthorized, "invalid_client");
         renew.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>
+    /// A used code sent by its PKCE client without the secret revokes the tokens of its authorization only with the
+    /// verifier of the code's challenge: whoever saw the code in a redirect cannot end the user's tokens.
+    /// </summary>
+    [Fact]
+    public async Task UsedCode_SentByItsPkceClientWithAWrongVerifier_IsInvalidGrant_AndRevokesNothing_WithTheRightOneRevokes()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var user = NewUser();
+        var (id, _) = await CreatePkceAsync();
+        var verifier = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var challenge = WebEncoders.Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+        var code = await CodeAsync(id, user, $"&code_challenge={challenge}&code_challenge_method=S256");
+        Dictionary<string, string> Exchange(string codeVerifier) =>
+            new() { ["grant_type"] = "authorization_code", ["client_id"] = id, ["code"] = code, ["redirect_uri"] = RedirectUri, ["code_verifier"] = codeVerifier };
+        using var exchanged = await Token(Exchange(verifier));
+        var refreshToken = (await Json(exchanged)).GetProperty("refresh_token").GetString()!;
+        Dictionary<string, string> Renew(string token) => new() { ["grant_type"] = "refresh_token", ["client_id"] = id, ["refresh_token"] = token };
+
+        // Act
+        using var wrongVerifier = await Token(Exchange(new string('a', 64)));
+        using var renew = await Token(Renew(refreshToken));
+        var next = (await Json(renew)).GetProperty("refresh_token").GetString()!;
+        using var rightVerifier = await Token(Exchange(verifier));
+        using var renewAfter = await Token(Renew(next));
+
+        // Assert
+        await ShouldBeError(wrongVerifier, HttpStatusCode.BadRequest, "invalid_grant");
+        renew.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ShouldBeError(rightVerifier, HttpStatusCode.BadRequest, "invalid_grant");
+        await ShouldBeError(renewAfter, HttpStatusCode.BadRequest, "invalid_grant");
     }
 
     /// <summary>Another client that sends a used code is refused, and the tokens of the code's own client keep working.</summary>
@@ -340,11 +369,11 @@ public partial class ClientsApiTests
     }
 
     /// <summary>
-    /// The store keeps the moment a token was used in whole seconds, rounded: the used token is refused once that
-    /// second has passed. OpenIddict then takes a second use for a theft and revokes the tokens it was renewed into.
+    /// A used refresh token is refused at once. As in the Java service, the refusal revokes nothing: the tokens it was
+    /// renewed into keep working.
     /// </summary>
     [Fact]
-    public async Task RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking_ButNotTheConsent()
+    public async Task RefreshToken_UsedASecondTime_AtOnce_IsInvalidGrant_AndTheTokensItWasRenewedIntoKeepWorking()
     {
         SkipWithoutStores();
         var user = NewUser();
@@ -353,15 +382,44 @@ public partial class ClientsApiTests
         var refreshToken = (await Json(exchanged)).GetProperty("refresh_token").GetString()!;
         using var renewed = await Token(RefreshGrant(id, secret, refreshToken));
         var next = (await Json(renewed)).GetProperty("refresh_token").GetString()!;
-        await Task.Delay(TimeSpan.FromSeconds(1.6), TestContext.Current.CancellationToken);
 
         using var again = await Token(RefreshGrant(id, secret, refreshToken));
         using var withTheNext = await Token(RefreshGrant(id, secret, next));
 
         renewed.StatusCode.Should().Be(HttpStatusCode.OK);
         await ShouldBeError(again, HttpStatusCode.BadRequest, "invalid_grant");
-        await ShouldBeError(withTheNext, HttpStatusCode.BadRequest, "invalid_grant");
+        withTheNext.StatusCode.Should().Be(HttpStatusCode.OK);
         (await ConsentStandsAsync(id, user)).Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The moment of use is not compared: a token whose stored redemption date lies ahead, as MySQL's rounding up of it
+    /// can leave it, is refused all the same.
+    /// </summary>
+    [Fact]
+    public async Task RefreshToken_WhoseRedemptionDateLiesAhead_IsInvalidGrant()
+    {
+        SkipWithoutStores();
+        var user = NewUser();
+        var (id, secret) = await CreateAsync(NewUser());
+        using var exchanged = await Token(CodeGrant(id, secret, await CodeAsync(id, user)));
+        var refreshToken = (await Json(exchanged)).GetProperty("refresh_token").GetString()!;
+        using var renewed = await Token(RefreshGrant(id, secret, refreshToken));
+        await using (var scope = _apps[0].Services.CreateAsyncScope())
+        {
+            var applicationId = (await scope.ServiceProvider.GetRequiredService<IClientDirectory>().FindAsync(_tenantId, id))!.Id!;
+            await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+            var ahead = DateTime.UtcNow.AddHours(1);
+            (await context.Set<OAuthToken>()
+                .Where(t => t.ApplicationId == applicationId && t.RedemptionDate != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(t => t.RedemptionDate, ahead), TestContext.Current.CancellationToken))
+                .Should().BeGreaterThan(0);
+        }
+
+        using var again = await Token(RefreshGrant(id, secret, refreshToken));
+
+        renewed.StatusCode.Should().Be(HttpStatusCode.OK);
+        await ShouldBeError(again, HttpStatusCode.BadRequest, "invalid_grant");
     }
 
     [Fact]
@@ -558,7 +616,7 @@ public partial class ClientsApiTests
         body.GetProperty("error").GetString().Should().Be(error);
     }
 
-    private static JsonElement Part(string jwt, int index)
+    private protected static JsonElement Part(string jwt, int index)
     {
         return JsonDocument.Parse(WebEncoders.Base64UrlDecode(jwt.Split('.')[index])).RootElement;
     }

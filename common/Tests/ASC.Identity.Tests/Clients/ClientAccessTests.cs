@@ -31,29 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text.Json;
-
-using ASC.Identity.Api;
-using ASC.Identity.ApiModels.ResponseDto;
-using ASC.Identity.Clients;
-using ASC.Identity.Core.EF.Model;
-using ASC.Identity.Extensions;
-using ASC.Identity.Security;
-
-using FluentAssertions;
-
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Abstractions;
-using Microsoft.AspNetCore.Mvc.ApplicationParts;
-using Microsoft.AspNetCore.Mvc.Authorization;
-using Microsoft.AspNetCore.Mvc.Controllers;
-using Microsoft.AspNetCore.Mvc.Infrastructure;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.OpenApi;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>Who reaches a client, the JSON of the application API and the host filters the service drops. No host, no database.</summary>
@@ -215,6 +192,65 @@ public class ClientAccessTests
         userInfo[HttpMethod.Get].OperationId.Should().Be("getUserInfo");
         userInfo[HttpMethod.Post].OperationId.Should().Be("postUserInfo");
         userInfo[HttpMethod.Get].Responses!.Keys.Should().BeEquivalentTo("200", "401");
+    }
+
+    /// <summary>The service answers without the host's envelope, and the application API fails with its own problem body.</summary>
+    [Fact]
+    public void Document_UnwrapsTheSuccessBodies_AndDeclaresTheProblemBodyForTheApplicationErrors()
+    {
+        static OpenApiMediaType Json(string id) => new() { Schema = new OpenApiSchemaReference(id) };
+
+        static OpenApiOperation Operation() => new()
+        {
+            Responses = new OpenApiResponses
+            {
+                ["200"] = new OpenApiResponse { Content = new Dictionary<string, IOpenApiMediaType> { ["application/json"] = Json("ClientWrapper") } },
+                ["404"] = new OpenApiResponse { Content = new Dictionary<string, IOpenApiMediaType> { ["application/json"] = Json(nameof(ProblemDto)) } },
+                ["429"] = new OpenApiResponse { Content = new Dictionary<string, IOpenApiMediaType> { ["application/json"] = Json("ErrorApiResponse") } },
+                ["500"] = new OpenApiResponse { Content = new Dictionary<string, IOpenApiMediaType> { ["application/json"] = Json("ErrorApiResponse") } }
+            }
+        };
+
+        var document = new OpenApiDocument
+        {
+            Components = new OpenApiComponents
+            {
+                Schemas = new Dictionary<string, IOpenApiSchema>
+                {
+                    ["ClientWrapper"] = new OpenApiSchema
+                    {
+                        Properties = new Dictionary<string, IOpenApiSchema> { ["response"] = new OpenApiSchemaReference(nameof(ClientDto)), ["count"] = new OpenApiSchema() }
+                    },
+                    [nameof(ClientDto)] = new OpenApiSchema(),
+                    [nameof(ProblemDto)] = new OpenApiSchema(),
+                    ["ErrorApiResponse"] = new OpenApiSchema()
+                }
+            },
+            Paths = new OpenApiPaths
+            {
+                ["/api/2.0/oauth2/clients/{clientId}"] = new OpenApiPathItem { Operations = new() { [HttpMethod.Get] = Operation() } },
+                ["/oauth2/token"] = new OpenApiPathItem { Operations = new() { [HttpMethod.Post] = Operation() } }
+            }
+        };
+
+        new IdentityDocumentFilter().Apply(document, null!);
+
+        document.Components.Schemas.Keys.Should().BeEquivalentTo(nameof(ClientDto), nameof(ProblemDto), "ErrorApiResponse");
+        var application = document.Paths["/api/2.0/oauth2/clients/{clientId}"].Operations![HttpMethod.Get].Responses!;
+        var token = document.Paths["/oauth2/token"].Operations![HttpMethod.Post].Responses!;
+        foreach (var responses in new[] { application, token })
+        {
+            ((OpenApiSchemaReference)responses["200"].Content!["application/json"].Schema!).Reference.Id.Should().Be(nameof(ClientDto));
+            ((OpenApiSchemaReference)responses["429"].Content!["application/json"].Schema!).Reference.Id.Should().Be("ErrorApiResponse");
+        }
+
+        foreach (var code in new[] { "404", "500" })
+        {
+            application[code].Content!.Keys.Should().Equal(IdentityProblem.ContentType);
+            ((OpenApiSchemaReference)application[code].Content![IdentityProblem.ContentType].Schema!).Reference.Id.Should().Be(nameof(ProblemDto));
+        }
+
+        ((OpenApiSchemaReference)token["500"].Content!["application/json"].Schema!).Reference.Id.Should().Be("ErrorApiResponse");
     }
 
     private static List<Type> PortalFilterTypes(ControllerActionDescriptor action)

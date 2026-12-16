@@ -31,23 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Security.Cryptography;
-
-using ASC.Common.Logging;
-using ASC.Common.Threading.DistributedLock.Abstractions;
-using ASC.Common.Threading.DistributedLock.InMemoryLock;
-using ASC.Identity.Authorization;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Core.EF.Model;
-using ASC.Identity.Extensions;
-using ASC.Security.Cryptography;
-
-using FluentAssertions;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-
 namespace ASC.Identity.Tests.Stores;
 
 /// <summary>

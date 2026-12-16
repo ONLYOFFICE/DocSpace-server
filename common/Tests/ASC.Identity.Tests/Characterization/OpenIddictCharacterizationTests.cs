@@ -31,10 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Text.Json;
-
-using FluentAssertions;
-
 namespace ASC.Identity.Tests.Characterization;
 
 /// <summary>

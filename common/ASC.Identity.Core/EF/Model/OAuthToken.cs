@@ -73,8 +73,14 @@ public static class OAuthTokenExtension
                 entity.HasIndex(e => e.ReferenceId)
                     .HasDatabaseName("reference_id");
 
-                entity.HasIndex("ApplicationId", "Status", "Subject", "Type")
-                    .HasDatabaseName("application_id_status_subject_type");
+                // The subject before the status: the pruner's search for a consent's tokens names the client and the user.
+                // OpenIddict's index on the same columns in its own order would stay beside this one.
+                RemoveOpenIddictIndex(entity);
+                entity.HasIndex("ApplicationId", "Subject", "Status", "Type")
+                    .HasDatabaseName("application_id_subject_status_type");
+
+                entity.HasIndex(e => e.CreationDate)
+                    .HasDatabaseName("creation_date");
 
                 entity.HasIndex("AuthorizationId")
                     .HasDatabaseName("authorization_id");
@@ -168,8 +174,12 @@ public static class OAuthTokenExtension
                 entity.HasIndex(e => e.ReferenceId)
                     .HasDatabaseName("idx_identity_oauth_tokens_reference_id");
 
-                entity.HasIndex("ApplicationId", "Status", "Subject", "Type")
-                    .HasDatabaseName("idx_identity_oauth_tokens_app_status_subject_type");
+                RemoveOpenIddictIndex(entity);
+                entity.HasIndex("ApplicationId", "Subject", "Status", "Type")
+                    .HasDatabaseName("idx_identity_oauth_tokens_app_subject_status_type");
+
+                entity.HasIndex(e => e.CreationDate)
+                    .HasDatabaseName("idx_identity_oauth_tokens_creation_date");
 
                 entity.HasIndex("AuthorizationId")
                     .HasDatabaseName("idx_identity_oauth_tokens_authorization_id");
@@ -229,6 +239,15 @@ public static class OAuthTokenExtension
                     .HasColumnName("concurrency_token")
                     .HasColumnType("varchar");
             });
+        }
+    }
+
+    private static void RemoveOpenIddictIndex(EntityTypeBuilder<OAuthToken> entity)
+    {
+        var columns = new[] { "ApplicationId", "Status", "Subject", "Type" }.Select(name => (IReadOnlyProperty)entity.Metadata.FindProperty(name)).ToList();
+        if (entity.Metadata.FindIndex(columns) is { } index)
+        {
+            entity.Metadata.RemoveIndex(index);
         }
     }
 }

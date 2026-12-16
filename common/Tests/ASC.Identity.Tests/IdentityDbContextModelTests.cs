@@ -31,19 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Data.Common;
-using System.Reflection;
-using System.Text.RegularExpressions;
-
-using ASC.Core.Common.EF;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Core.EF.Model;
-
-using FluentAssertions;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-
 namespace ASC.Identity.Tests;
 
 /// <summary>
@@ -179,7 +166,7 @@ public partial class IdentityDbContextModelTests
             "DeleteAuthorizationsAsync", "DeleteApplicationAuthorizationsAsync", "AuthorizationAsync", "AuthorizationsAsync",
             "DeleteSubjectAuthorizationsAsync", "DeleteUnusedConsentsAsync", "DeleteUnusedTokensAsync", "DeleteApplicationTokensAsync",
             "TokenAsync", "TokenByReferenceIdAsync", "TokensAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync",
-            "LastApplicationAuthorizationWriteAsync", "LastApplicationTokenWriteAsync", "DeleteUnusedAuthorizationsAsync", "JavaMovesAsync", "ApplicationsByIdAsync", "DeleteTenantAuthorizationsAsync");
+            "LastApplicationAuthorizationWriteAsync", "LastApplicationTokenWriteAsync", "DeleteUnusedAuthorizationsAsync", "ApplicationsByIdAsync", "DeleteTenantAuthorizationsAsync");
     }
 
     /// <summary>

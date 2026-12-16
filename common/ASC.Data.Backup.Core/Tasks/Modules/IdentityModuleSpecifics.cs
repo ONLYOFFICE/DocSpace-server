@@ -176,18 +176,24 @@ public class IdentityModuleSpecifics(ILogger<ModuleProvider> logger, Helpers hel
         }
     }
 
+    // A Java row the .NET service has moved (or refused) is recorded in identity_oauth_java_moves and left out: the
+    // archive carries the client once, as its application, and a restore does not move it a second time.
     protected override string GetSelectCommandConditionText(int tenantId, TableInfo table)
     {
-        if (table.Name is "identity_client_allowed_origins" or "identity_client_authentication_methods" or "identity_client_redirect_uris" or "identity_client_scopes")
-        {
-            return "inner join identity_clients as t1 on t1.client_id = t.client_id where t1.tenant_id = " + tenantId;
-        }
+        const string notMovedClient = " and not exists (select 1 from identity_oauth_java_moves as m where m.client_id = t1.client_id and m.principal_id = '')";
 
-        if (table.Name is "identity_consents" or "identity_consent_scopes")
+        switch (table.Name)
         {
-            return "inner join identity_clients as t1 on t1.client_id = t.registered_client_id where t1.tenant_id = " + tenantId;
+            case "identity_clients" or "identity_client_allowed_origins" or "identity_client_authentication_methods" or "identity_client_redirect_uris" or "identity_client_scopes":
+                return "inner join identity_clients as t1 on t1.client_id = t.client_id where t1.tenant_id = " + tenantId + notMovedClient;
+            // A consent of a moved client goes with the client: restored without it, it would point at no client.
+            case "identity_consents" or "identity_consent_scopes":
+                return "inner join identity_clients as t1 on t1.client_id = t.registered_client_id where t1.tenant_id = " + tenantId + notMovedClient +
+                    " and not exists (select 1 from identity_oauth_java_moves as m where m.client_id = t.registered_client_id and m.principal_id = t.principal_id)";
+            case "identity_authorizations":
+                return "inner join identity_clients as t1 on t1.client_id = t.registered_client_id where t.tenant_id = " + tenantId + notMovedClient;
+            default:
+                return base.GetSelectCommandConditionText(tenantId, table);
         }
-
-        return base.GetSelectCommandConditionText(tenantId, table);
     }
 }

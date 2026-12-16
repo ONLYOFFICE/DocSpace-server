@@ -48,7 +48,7 @@ None.
   `deleteTenantClients`, `getScopes`. Requirements are added for behaviour the spec does not state today and
   the rewrite has to keep: refreshing a token, the developer token grant, the contents of an access token, a
   token request that arrives on a host other than the portal's or in another region, and reading the user of a
-  token (`getUserInfo`, `postUserInfo`). Four requirements are modified; see "Breaks current behaviour".
+  token (`getUserInfo`, `postUserInfo`). Five requirements are modified; see "Breaks current behaviour".
 
 ## Breaks current behaviour
 
@@ -56,6 +56,10 @@ Modified requirements of `oauth2-applications`, none removed:
 
 - **Authorization request** and **Submitting a consent**: a refused request or form answers 302, to the
   client's registered redirect URI with `error`, or to the login page, instead of 400, as OpenIddict answers it.
+  A consent request is answered once, and the code always comes in the query, as in the Java service (product
+  owner's decision of 2026-12-16).
+- **Listing a user's consents**: a failing database or DynamoDB table answers 500, not 503
+  (`ProblemFilterTests.cs::DatabaseException_Is500_WithTheDatabaseText`).
 - **Deleting all of a caller's clients**: it also revokes every consent the caller gave
   (`ClientsApiTests.cs::DeleteUserClients_AlsoDeletesTheConsentsTheCallerGave_AndNoOtherMembers`).
 - **Deleting all clients of a tenant**: it also revokes every consent the tenant's users gave, also to other
@@ -68,8 +72,9 @@ What existing callers see differently:
 - **Third-party applications, once, at the switch-over.** Access tokens and refresh tokens issued by the Java
   service stop working: a refresh answers 400, an API call with an old access token is refused. The
   application sends the user through `authorizeOAuth` again. Consents are carried over, so those users are not
-  shown the consent page; one unchanged for 30 days with no valid token is removed by the next cleanup, as the
-  Java service's own daily cleanup would have done.
+  shown the consent page. A moved consent shows the moment of the move as its `modified_on`, and the consents
+  listing orders it by that moment. A moved consent starts its 30 days at the move; one unchanged for 30 days with no
+  valid token is then removed by the next cleanup, as the Java service's own hourly cleanup would have done.
 - **Web client (`../client`).** None. It calls the same routes with the same fields, reads `client_secret`
   back from `getClient`, sends `page` (which the service ignores today and keeps ignoring) and `limit`, and
   matches the same error texts and codes.
@@ -109,7 +114,7 @@ Deviations:
   client secrets cannot be carried over. RabbitMQ RPC queues of the Java service are retired with it. Its
   DynamoDB table stays and becomes the new service's; in SaaS the service needs the Java encryption secret at
   run time, not only for the migration, since it reads and writes secrets in the Java format.
-- **Tests**: `08_OAuth2` (125 tests) and `05_Security/OAuth2` (6 tests) run unchanged against the new
+- **Tests**: `08_OAuth2` (159 tests) and `05_Security/OAuth2` (6 tests) run unchanged against the new
   service; the authorization flow, which no .NET test drives today, gets a suite.
 - **Evidence so far**: `common/Tests/ASC.Identity.Tests/Characterization` — 27 characterization tests of
   OpenIddict 7.10.1 without stores, green on net11.0 on 2026-12-11.

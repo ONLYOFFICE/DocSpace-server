@@ -248,7 +248,8 @@ public sealed class ClientService(
 
     /// <summary>
     /// Deletes the applications after their tokens and authorizations, which hold them by id: a failure in between leaves
-    /// applications without grants, and the call repeated deletes them.
+    /// applications without grants, and the call repeated deletes them. As for one client, a grant written while the
+    /// delete ran is deleted after the grace (<see cref="RemovedClientCleaner"/>).
     /// </summary>
     private async Task DeleteApplicationsAsync(int tenantId, Guid? createdBy)
     {
@@ -265,6 +266,11 @@ public sealed class ClientService(
         }
 
         await directory.DeleteAsync(tenantId, ids);
+
+        foreach (var id in ids)
+        {
+            cleaner.CleanLater(id);
+        }
     }
 
     private async Task<OAuthApplication> ReadAsync(SignatureCaller caller, string clientId)

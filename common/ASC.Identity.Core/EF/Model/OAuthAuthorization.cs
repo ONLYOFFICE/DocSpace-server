@@ -86,6 +86,13 @@ public static class OAuthAuthorizationExtension
                 entity.HasIndex(e => new { e.TenantId, e.Subject, e.ModifiedOn })
                     .HasDatabaseName("tenant_id_subject_modified_on");
 
+                // The pruner's searches.
+                entity.HasIndex(e => e.CreationDate)
+                    .HasDatabaseName("creation_date");
+
+                entity.HasIndex(e => new { e.Type, e.ModifiedOn })
+                    .HasDatabaseName("type_modified_on");
+
                 entity.Property(e => e.Id)
                     .HasColumnName("id")
                     .HasColumnType("varchar")
@@ -164,6 +171,12 @@ public static class OAuthAuthorizationExtension
 
                 entity.HasIndex(e => new { e.TenantId, e.Subject, e.ModifiedOn })
                     .HasDatabaseName("idx_identity_oauth_authorizations_tenant_id_subject_modified_on");
+
+                entity.HasIndex(e => e.CreationDate)
+                    .HasDatabaseName("idx_identity_oauth_authorizations_creation_date");
+
+                entity.HasIndex(e => new { e.Type, e.ModifiedOn })
+                    .HasDatabaseName("idx_identity_oauth_authorizations_type_modified_on");
 
                 entity.Property(e => e.Id)
                     .HasColumnName("id")

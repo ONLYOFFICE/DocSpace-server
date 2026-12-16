@@ -51,7 +51,7 @@ public static class AuthorizeFlow
     public const string ClientNotFoundError = "client_not_found_error";
     public const string SomethingWentWrongError = "something_went_wrong_error";
 
-    // The browser keeps both cookies as long as the Java service told it to.
+    // The browser keeps the page's copy of the authorization URL as long as the Java service told it to.
     public static readonly TimeSpan CookieLifetime = TimeSpan.FromDays(3650);
 
     /// <summary>The claims of a code besides the standard ones; the portal address is kept out of the access token.</summary>
@@ -72,9 +72,9 @@ public static class AuthorizeFlow
     /// Sets a cookie for the login page with the value as it is. The page's script reads both cookies raw, so the
     /// value must not be percent-encoded, and it cannot be HttpOnly.
     /// </summary>
-    public static void AppendCookie(HttpResponse response, string name, string value)
+    public static void AppendCookie(HttpResponse response, string name, string value, TimeSpan maxAge)
     {
-        response.Headers.Append(HeaderNames.SetCookie, new SetCookieHeaderValue(name, value) { Path = "/", MaxAge = CookieLifetime }.ToString());
+        response.Headers.Append(HeaderNames.SetCookie, new SetCookieHeaderValue(name, value) { Path = "/", MaxAge = maxAge }.ToString());
     }
 }
 

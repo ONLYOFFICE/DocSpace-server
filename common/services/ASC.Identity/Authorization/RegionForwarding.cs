@@ -55,7 +55,7 @@ public sealed class RegionForwardingMiddleware(
     public async Task InvokeAsync(HttpContext context)
     {
         var field = Field(context.Request);
-        if (field == null || context.Request.Headers.ContainsKey(ForwardedHeader) || !context.Request.HasFormContentType)
+        if (settings.Peers.Count == 0 || field == null || context.Request.Headers.ContainsKey(ForwardedHeader) || !context.Request.HasFormContentType)
         {
             await next(context);
 

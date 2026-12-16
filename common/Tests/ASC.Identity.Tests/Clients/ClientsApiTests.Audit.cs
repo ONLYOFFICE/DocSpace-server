@@ -31,18 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Collections.Concurrent;
-using System.Net;
-
-using ASC.Identity.ApiModels.RequestDto;
-using ASC.Identity.Clients;
-using ASC.Identity.Security;
-using ASC.MessagingSystem.Core;
-
-using FluentAssertions;
-
-using Microsoft.AspNetCore.WebUtilities;
-
 namespace ASC.Identity.Tests.Clients;
 
 public partial class ClientsApiTests
@@ -148,11 +136,10 @@ public partial class ClientsApiTests
         _audit.Clear();
 
         var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}";
-        var state = await StateAsync(query, user);
-        using var denied = await Consent(id, state, user);
+        using var denied = await Consent(id, await StateAsync(query, user), user);
         _audit.Records.Should().BeEmpty("the consent page and a denial let nobody in");
 
-        using var granted = await Consent(id, state, user, _scope);
+        using var granted = await Consent(id, await StateAsync(query, user), user, _scope);
         var afterConsent = _audit.Records;
         _audit.Clear();
         using var again = await Authorize(query, user);

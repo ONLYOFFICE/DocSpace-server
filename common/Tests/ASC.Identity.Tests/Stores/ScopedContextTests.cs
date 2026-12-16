@@ -31,16 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Common.Logging;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Extensions;
-
-using FluentAssertions;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-
 namespace ASC.Identity.Tests.Stores;
 
 /// <summary>The context the OpenIddict stores get from a scope, and what the pool does with it afterwards. No database.</summary>

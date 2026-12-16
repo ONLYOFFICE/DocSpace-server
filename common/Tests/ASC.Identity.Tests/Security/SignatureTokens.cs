@@ -31,14 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-
-using ASC.Security.Cryptography;
-
-using Microsoft.Extensions.Configuration;
-using Microsoft.IdentityModel.Tokens;
-
 namespace ASC.Identity.Tests.Security;
 
 /// <summary>Signatures built the way the portal API builds them (<c>IdentityClient.GenerateJwtTokenAsync</c>).</summary>

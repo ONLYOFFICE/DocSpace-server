@@ -31,12 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Security.Cryptography;
-
-using ASC.Identity.Core.Migration;
-
-using FluentAssertions;
-
 namespace ASC.Identity.Tests.Migration;
 
 /// <summary>

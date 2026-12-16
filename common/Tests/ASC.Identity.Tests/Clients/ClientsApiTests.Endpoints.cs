@@ -31,17 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.IdentityModel.Tokens.Jwt;
-using System.Net;
-using System.Net.Http.Headers;
-using System.Text.Json;
-
-using ASC.Identity.Tests.Security;
-
-using FluentAssertions;
-
-using Microsoft.IdentityModel.Tokens;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>Introspection, revocation, userinfo, the key set and the discovery document.</summary>
@@ -145,33 +134,100 @@ public partial class ClientsApiTests
         (await Json(after)).GetProperty("active").GetBoolean().Should().BeFalse();
     }
 
+    /// <summary>As the Java service: the claims of an access token granted <c>openid</c>, and 403 for one without it.</summary>
     [Fact]
-    public async Task UserInfo_NamesTheUserPortalClientAndScopesOfTheToken_AndRefusesAnythingElse()
+    public async Task UserInfo_GivesEveryClaimOfAnOpenIdToken_AndRefusesAnythingElse()
     {
         SkipWithoutStores();
         var user = NewUser();
-        var (id, secret) = await CreateAsync(NewUser());
-        var (accessToken, refreshToken) = await TokensAsync(id, secret, user);
+        var (id, secret) = await CreateOpenIdAsync();
+        var (accessToken, refreshToken, _) = await OpenIdTokensAsync(id, secret, user);
+        var (withoutOpenId, _) = await TokensAsync(id, secret, NewUser());
 
         using var response = await UserInfo(accessToken);
         using var posted = await UserInfo(accessToken, HttpMethod.Post);
+        using var notOpenId = await UserInfo(withoutOpenId);
         using var withoutAToken = await UserInfo(null);
         using var withARefreshToken = await UserInfo(refreshToken);
         using var withGarbage = await UserInfo("not-a-token");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var claims = await Json(response);
-        claims.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("sub", "iss", "aud", "tid", "cid", "scope");
+        var issued = Part(accessToken, 1);
+        claims.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(issued.EnumerateObject().Select(p => p.Name).Where(n => !n.StartsWith("oi_", StringComparison.Ordinal)));
+        claims.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("sub", "iss", "aud", "tid", "cid", "client_id", "region", "scope", "exp", "iat", "jti");
         claims.GetProperty("sub").GetString().Should().Be(user.ToString());
         claims.GetProperty("iss").GetString().Should().Be(SignatureTokens.TenantUrl + "/oauth2");
-        claims.GetProperty("aud").GetString().Should().Be(SignatureTokens.TenantUrl);
+        claims.GetProperty("aud").EnumerateArray().Select(a => a.GetString()).Should().Equal(SignatureTokens.TenantUrl);
         claims.GetProperty("tid").GetInt32().Should().Be(_tenantId);
         claims.GetProperty("cid").GetString().Should().Be(id);
-        claims.GetProperty("scope").EnumerateArray().Select(s => s.GetString()).Should().Equal(_scope);
+        claims.GetProperty("scope").EnumerateArray().Select(s => s.GetString()).Should().BeEquivalentTo(_scope, OpenIddictConstants.Scopes.OpenId);
+        claims.GetProperty("client_id").GetString().Should().Be(id);
+        foreach (var name in new[] { "exp", "iat" })
+        {
+            claims.GetProperty(name).GetInt64().Should().Be(issued.GetProperty(name).GetInt64(), name);
+        }
+
+        claims.GetProperty("jti").GetString().Should().Be(issued.GetProperty("jti").GetString());
+        claims.GetProperty("region").GetString().Should().Be(issued.GetProperty("region").GetString());
         posted.StatusCode.Should().Be(HttpStatusCode.OK);
+        notOpenId.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        notOpenId.Headers.WwwAuthenticate.ToString().Should().Contain("insufficient_scope");
         withoutAToken.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         withARefreshToken.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         withGarbage.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    /// <summary>As the Java service: the identity token is issued in the portal's name and for the portal.</summary>
+    [Fact]
+    public async Task IdentityToken_NamesThePortalAsItsIssuerAndAudience()
+    {
+        SkipWithoutStores();
+        var (id, secret) = await CreateOpenIdAsync();
+
+        var (_, _, identityToken) = await OpenIdTokensAsync(id, secret, NewUser());
+
+        var claims = Part(identityToken, 1);
+        claims.GetProperty("iss").GetString().Should().Be(SignatureTokens.TenantUrl + "/oauth2");
+        var audience = claims.GetProperty("aud");
+        (audience.ValueKind == JsonValueKind.Array ? audience.EnumerateArray().Select(a => a.GetString()).ToList() : [audience.GetString()])
+            .Should().Equal(SignatureTokens.TenantUrl);
+        claims.EnumerateObject().Select(c => c.Name).Should().NotContain(
+            [AuthorizeFlow.TenantClaim, AuthorizeFlow.ClientClaim, AuthorizeFlow.RegionClaim, AuthorizeFlow.PortalClaim],
+            "the portal, the client and the region are claims of the access token only");
+    }
+
+    /// <summary>As the Java service: a consent form that leaves out <c>openid</c> grants it along with the other scopes.</summary>
+    [Fact]
+    public async Task ConsentForm_WithoutOpenId_GrantsItAlong_WhenTheRequestAskedForIt()
+    {
+        SkipWithoutStores();
+        var (id, secret) = await CreateOpenIdAsync();
+        var user = NewUser();
+        var state = await StateAsync($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={OpenIddictConstants.Scopes.OpenId}%20{_scope}", user);
+
+        using var consented = await Consent(id, state, user, _scope);
+        var code = QueryHelpers.ParseQuery(new Uri(Location(consented)).Query)["code"].ToString();
+        using var response = await Token(CodeGrant(id, secret, code));
+
+        var tokens = await Json(response);
+        tokens.TryGetProperty("id_token", out _).Should().BeTrue();
+        Part(tokens.GetProperty("access_token").GetString()!, 1).GetProperty("scope").EnumerateArray().Select(s => s.GetString())
+            .Should().BeEquivalentTo(OpenIddictConstants.Scopes.OpenId, _scope);
+    }
+
+    /// <summary>The identity token the service issued is taken back as the hint of a later authorization.</summary>
+    [Fact]
+    public async Task Authorize_WithTheIdentityTokenAsAHint_GivesACode()
+    {
+        SkipWithoutStores();
+        var (id, secret) = await CreateOpenIdAsync();
+        var user = NewUser();
+        var (_, _, identityToken) = await OpenIdTokensAsync(id, secret, user);
+
+        using var response = await Authorize($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={OpenIddictConstants.Scopes.OpenId}%20{_scope}&id_token_hint={identityToken}", user);
+
+        Location(response).Should().StartWith($"{RedirectUri}?code=");
     }
 
     /// <summary>The check the portal API makes: the keys of the key set, the issuer and the audience of the portal.</summary>
@@ -234,6 +290,18 @@ public partial class ClientsApiTests
         Names(document, "id_token_signing_alg_values_supported").Should().Equal("ES256");
     }
 
+    /// <summary>As the Java service: a bare OPTIONS of the metadata document answers 200.</summary>
+    [Fact]
+    public async Task Options_OfTheAuthorizationServerMetadata_Is200()
+    {
+        SkipWithoutStores();
+        using var request = new HttpRequestMessage(HttpMethod.Options, ".well-known/oauth-authorization-server");
+
+        using var response = await _client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     /// <summary>The keys are the database's, not the process's: what one node issues another reads.</summary>
     [Fact]
     public async Task SecondNode_PublishesTheSameKey_ExchangesTheCodeOfTheFirst_AndKnowsItsTokens()
@@ -278,6 +346,28 @@ public partial class ClientsApiTests
         var tokens = await Json(response);
 
         return (tokens.GetProperty("access_token").GetString()!, tokens.GetProperty("refresh_token").GetString()!);
+    }
+
+    private async Task<(string Id, string Secret)> CreateOpenIdAsync()
+    {
+        var body = Body();
+        body.Scopes = [_scope, OpenIddictConstants.Scopes.OpenId];
+        using var created = await Send(HttpMethod.Post, Clients, NewUser(), body: body);
+        var json = await Json(created);
+
+        return (json.GetProperty("client_id").GetString()!, json.GetProperty("client_secret").GetString()!);
+    }
+
+    /// <summary>The tokens of a code for <c>openid</c> and the scope the user has consented to.</summary>
+    private async Task<(string AccessToken, string RefreshToken, string IdentityToken)> OpenIdTokensAsync(string clientId, string secret, Guid user)
+    {
+        await ConsentAsync(user, clientId, _consentedOn, _scope);
+        using var authorized = await Authorize($"response_type=code&client_id={clientId}&redirect_uri={RedirectUri}&scope={OpenIddictConstants.Scopes.OpenId}%20{_scope}", user);
+        var code = QueryHelpers.ParseQuery(new Uri(Location(authorized)).Query)["code"].ToString();
+        using var response = await Token(CodeGrant(clientId, secret, code));
+        var tokens = await Json(response);
+
+        return (tokens.GetProperty("access_token").GetString()!, tokens.GetProperty("refresh_token").GetString()!, tokens.GetProperty("id_token").GetString()!);
     }
 
     private async Task<HttpResponseMessage> Form(string path, Dictionary<string, string> fields)

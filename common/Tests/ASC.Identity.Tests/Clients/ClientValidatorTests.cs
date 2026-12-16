@@ -31,12 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Identity.ApiModels.RequestDto;
-using ASC.Identity.ApiModels.ResponseDto;
-using ASC.Identity.Clients;
-
-using FluentAssertions;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>The field checks of a client body: which field, which code, which message. No host, no database.</summary>
@@ -85,15 +79,32 @@ public class ClientValidatorTests
             Error("name", "EmptyFieldError", "client name must not be empty"));
     }
 
+    /// <summary>The description is bounded by its <c>text</c> column, counted in UTF-8 bytes (product owner's decision of 2026-12-16).</summary>
     [Theory]
-    [InlineData(255, false)]
-    [InlineData(256, true)]
-    public void Description_IsAtMost255Characters(int length, bool refused)
+    [InlineData(65_535, 0, false)]
+    [InlineData(65_536, 0, true)]
+    [InlineData(65_533, 1, true)]
+    [InlineData(65_532, 1, false)]
+    public void Description_IsUpTo65535BytesInUtf8(int ascii, int threeByteCharacters, bool refused)
     {
-        var request = Create();
-        request.Description = new string('d', length);
+        var description = new string('d', ascii) + new string('\u20ac', threeByteCharacters);
+        var create = Create();
+        create.Description = description;
+        var update = Update();
+        update.Description = description;
 
-        ClientValidator.Validate(request).Select(e => e.Field).Should().BeEquivalentTo(refused ? ["description"] : Array.Empty<string>());
+        foreach (var errors in new[] { ClientValidator.Validate(create), ClientValidator.Validate(update) })
+        {
+            if (refused)
+            {
+                errors.Should().ContainSingle().Which.Should().BeEquivalentTo(
+                    Error("description", "ErrorPattern", "client description length is expected to be at most 65535 bytes"));
+            }
+            else
+            {
+                errors.Should().BeEmpty();
+            }
+        }
     }
 
     [Fact]
@@ -196,6 +207,15 @@ public class ClientValidatorTests
 
         ClientValidator.Validate(request).Should().BeEmpty();
         ClientValidator.ValidateStoredUrls(request).Should().Equal("websiteUrl: website url is expected to be passed as a valid url");
+    }
+
+    [Fact]
+    public void LogoutAddress_WithAPortNoAddressHas_CannotBeStored()
+    {
+        var request = Create();
+        request.LogoutRedirectUri = "https://app.example.com:99999/logout";
+
+        ClientValidator.ValidateStoredUrls(request).Should().Equal("logoutRedirectUri: logout redirect uri is expected to be passed as a valid url");
     }
 
     [Theory]

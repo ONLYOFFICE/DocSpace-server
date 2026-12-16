@@ -31,14 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Amazon.DynamoDBv2;
-using Amazon.DynamoDBv2.Model;
-
-using ASC.Identity.Clients;
-using ASC.Identity.Core.EF.Model;
-
-using FluentAssertions;
-
 namespace ASC.Identity.Tests.Stores;
 
 /// <summary>The client table of DynamoDB local through <see cref="DynamoClients"/>: lists, counts, deletes and the cache.</summary>
@@ -240,7 +232,7 @@ public sealed class DynamoClientsTests : IAsyncLifetime
 
     private DynamoClients NewClients()
     {
-        return new DynamoClients(Client, _tableName, IdentityDynamoDb.NewCache());
+        return new DynamoClients(Client, _tableName, IdentityDynamoDb.NewCache(), NullLogger.Instance);
     }
 
     // Clients a second apart, in the order made.

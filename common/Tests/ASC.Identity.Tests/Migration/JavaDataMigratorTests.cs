@@ -31,28 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Common.Logging;
-using ASC.Common.Threading.DistributedLock.Abstractions;
-using ASC.Common.Threading.DistributedLock.Common;
-using ASC.Common.Threading.DistributedLock.InMemoryLock;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Core.EF.Model;
-using ASC.Identity.Extensions;
-using ASC.Identity.Migration;
-using ASC.Security.Cryptography;
-
-using FluentAssertions;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-
-using OpenIddict.Core;
-
-using static OpenIddict.Abstractions.OpenIddictConstants;
-
 namespace ASC.Identity.Tests.Migration;
 
 /// <summary>
@@ -87,6 +65,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         _provider = BuildProvider([]);
 
         await using var context = await ContextAsync();
+        await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = ''", Ct);
         var user = await context.Database
             .SqlQuery<string>($"SELECT CONCAT(u.tenant, ' ', u.id) AS Value FROM core_user u JOIN tenants_tenants t ON t.id = u.tenant WHERE u.removed = 0 ORDER BY u.tenant LIMIT 1")
             .SingleAsync(Ct);
@@ -114,6 +93,9 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
                 await context.Database.ExecuteSqlAsync($"DELETE FROM identity_clients WHERE client_id = {clientId}", Ct);
                 await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = {clientId}", Ct);
             }
+
+            // The start of the first run, which every test begins without.
+            await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = ''", Ct);
 
             var ids = await context.Applications.Where(a => _clientIds.Contains(a.ClientId!)).Select(a => a.Id!).ToArrayAsync(Ct);
             await context.DeleteApplicationTokensAsync(ids);
@@ -149,8 +131,9 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         var first = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
         var second = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
 
-        first.Should().Be(new JavaMigrationResult(1, 0, 2, 1, 0, 2));
-        second.Should().Be(new JavaMigrationResult(0, 1, 2, 0, 1, 2));
+        // The client of a stranger and the unreadable one wait, with the consent to the first and the stranger's consent.
+        first.Should().Be(new JavaMigrationResult(1, 0, 0, 1, 0, 0, 0, 4));
+        second.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 4), "what was moved is recorded, what waits is read again");
 
         await using var scope = Provider.CreateAsyncScope();
         var applications = scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
@@ -184,8 +167,90 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         consent.TenantId.Should().Be(_tenantId);
         consent.Type.Should().Be(AuthorizationTypes.Permanent);
         consent.Status.Should().Be(Statuses.Valid);
-        consent.ModifiedOn.Should().Be(consentedOn);
+        consent.CreationDate.Should().Be(consentedOn);
+        consent.ModifiedOn.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(1), "a moved consent counts as changed when it moved");
         (await authorizations.GetScopesAsync(consent, Ct)).Should().Equal("files:read");
+    }
+
+    [Fact]
+    public async Task Client_WhoseSecretDoesNotDecrypt_IsMovedWithItsConsents_OnceTheSecretIsRight()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var client = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        await InsertConsentAsync(client, _userId.ToString(), DateTime.UtcNow, false, "files:read");
+
+        var withAWrongSecret = await MigrateAsync(JavaEncryption.WithAes("not-the-java-secret"));
+        var withTheRightOne = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
+
+        withAWrongSecret.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 2));
+        withTheRightOne.Should().Be(new JavaMigrationResult(1, 0, 0, 1, 0, 0, 0, 0));
+        await using var scope = Provider.CreateAsyncScope();
+        var application = (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(client, Ct))!;
+        (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().ValidateClientSecretAsync(application, ClientSecret, Ct)).Should().BeTrue();
+        (await ListAsync(scope.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>().FindByApplicationIdAsync(application.Id!, Ct))).Should().ContainSingle();
+    }
+
+    /// <summary>A row waits 30 days from the first run that found Java rows: a second before the end it still waits, at the end it is refused.</summary>
+    [Fact]
+    public async Task WaitingRow_ThirtyDaysAfterTheFirstRun_IsRefusedForGood()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var notAMember = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(notAMember, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        var now = DateTime.UtcNow;
+        now = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, DateTimeKind.Utc);
+        await using var provider = BuildProvider([], services => services.AddSingleton<TimeProvider>(new FixedClock(now)));
+
+        async Task<JavaMigrationResult> MigrateStartedAsync(DateTime started)
+        {
+            await using (var context = await ContextAsync())
+            {
+                await context.Database.ExecuteSqlAsync($"UPDATE identity_oauth_java_moves SET moved_on = {started} WHERE client_id = ''", Ct);
+            }
+
+            await using var scope = provider.CreateAsyncScope();
+
+            return await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(JavaEncryption.WithAes(JavaSecret), Ct);
+        }
+
+        var first = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
+        var aSecondBefore = await MigrateStartedAsync(now.AddDays(-30).AddSeconds(1));
+        var atTheEnd = await MigrateStartedAsync(now.AddDays(-30));
+        var after = await MigrateStartedAsync(now.AddDays(-31));
+
+        first.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+        aSecondBefore.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+        atTheEnd.Should().Be(new JavaMigrationResult(0, 0, 1, 0, 0, 0, 0, 0));
+        after.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 0));
+    }
+
+    /// <summary>
+    /// A transient error after the client is created rolls the attempt back; the retry of the database's strategy creates
+    /// it again in a scope of its own and records it.
+    /// </summary>
+    [Fact]
+    public async Task Row_WhoseAttemptFailsAfterTheCreation_IsCreatedAndRecordedByTheRetry()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var client = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        // The third reading of the clock is the record's, after the creation: the run's start, the client's, the record's.
+        var clock = new FailingClock(failAt: 3);
+        await using var provider = BuildProvider([], services => services.AddSingleton<TimeProvider>(clock));
+
+        JavaMigrationResult result;
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            result = await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(JavaEncryption.WithAes(JavaSecret), Ct);
+        }
+
+        clock.Failed.Should().BeTrue();
+        result.Should().Be(new JavaMigrationResult(1, 0, 0, 0, 0, 0, 0, 0));
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 0));
+        await using var check = Provider.CreateAsyncScope();
+        var application = await check.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(client, Ct);
+        application.Should().NotBeNull();
     }
 
     [Fact]
@@ -206,7 +271,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
 
         var result = await MigrateAsync(JavaEncryption.None);
 
-        result.Should().Be(new JavaMigrationResult(1, 0, 0, 1, 0, 0));
+        result.Should().Be(new JavaMigrationResult(1, 0, 0, 1, 0, 0, 0, 0));
         await using var scope = Provider.CreateAsyncScope();
         var applications = scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
         var application = (await applications.FindByClientIdAsync(client, Ct))!;
@@ -232,7 +297,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         await InsertValuesAsync(revokedHere, "identity_client_scopes", "scope_name", "files:read");
         await InsertConsentAsync(revokedHere, _userId.ToString(), DateTime.UtcNow, false, "files:read");
 
-        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(2, 0, 0, 1, 0, 0));
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(2, 0, 0, 1, 0, 0, 0, 0));
 
         await using (var scope = Provider.CreateAsyncScope())
         {
@@ -248,11 +313,11 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
 
         var addedLater = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
         await InsertValuesAsync(addedLater, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
-        // A consent the Java service took for the client deleted here: recorded, not refused at every start.
+        // A consent the Java service took for the client deleted here: refused once and recorded.
         await InsertConsentAsync(deletedHere, _userId.ToString(), DateTime.UtcNow, false, "files:read");
 
-        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(1, 2, 0, 0, 2, 0));
-        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 3, 0, 0, 2, 0));
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(1, 0, 0, 0, 0, 1, 0, 0));
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 0));
 
         await using var check = Provider.CreateAsyncScope();
         var manager = check.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
@@ -261,6 +326,27 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         var stillRevoked = (await manager.FindByClientIdAsync(revokedHere, Ct))!;
         var grants = check.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>();
         (await ListAsync(grants.FindByApplicationIdAsync(stillRevoked.Id!, Ct))).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task MovedConsent_LastChangedLongAgoInTheJavaService_OutlivesTheNextPruning()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var client = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        var settings = Provider.GetRequiredService<IdentitySettings>();
+        await InsertConsentAsync(client, _userId.ToString(), DateTime.UtcNow - settings.UnusedGrantLifetime - TimeSpan.FromDays(10), false, "files:read");
+
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(1, 0, 0, 1, 0, 0, 0, 0));
+        await using (var pruneScope = Provider.CreateAsyncScope())
+        {
+            await pruneScope.ServiceProvider.GetRequiredService<GrantPruner>().PruneAsync(DateTime.UtcNow, Ct);
+        }
+
+        await using var scope = Provider.CreateAsyncScope();
+        var application = (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(client, Ct))!;
+        var authorizations = scope.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>();
+        (await ListAsync(authorizations.FindByApplicationIdAsync(application.Id!, Ct))).Should().ContainSingle();
     }
 
     [Fact]
@@ -423,6 +509,31 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         replace?.Invoke(services);
 
         return services.BuildServiceProvider();
+    }
+
+    private sealed class FixedClock(DateTime now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(now);
+    }
+
+    /// <summary>A clock that throws a transient error once, at the given reading.</summary>
+    private sealed class FailingClock(int failAt) : TimeProvider
+    {
+        private int _readings;
+
+        public bool Failed { get; private set; }
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            if (Interlocked.Increment(ref _readings) == failAt)
+            {
+                Failed = true;
+
+                throw new TimeoutException("A transient error after the creation.");
+            }
+
+            return base.GetUtcNow();
+        }
     }
 
     /// <summary>A new installation: the Java tables were never created.</summary>

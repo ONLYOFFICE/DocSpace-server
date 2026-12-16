@@ -31,22 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Data.Common;
-using System.Text.Json;
-
-using ASC.Identity.ApiModels.ResponseDto;
-using ASC.Identity.Clients;
-
-using FluentAssertions;
-
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Abstractions;
-using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.AspNetCore.Routing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>What the application API answers when an action throws. No host, no database.</summary>

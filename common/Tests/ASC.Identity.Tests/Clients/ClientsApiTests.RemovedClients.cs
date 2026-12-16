@@ -31,21 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-
-using System.Net;
-
-using ASC.Identity.Authorization;
-using ASC.Identity.Clients;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Core.EF.Model;
-
-using FluentAssertions;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-
-using OpenIddict.Abstractions;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>
@@ -159,6 +144,29 @@ public partial class ClientsApiTests
 
         // Act
         using var deleted = await Send(HttpMethod.Delete, $"{Clients}/{clientId}", owner, client: node);
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await AddConsentRowAsync(applicationId, NewUser(), DateTime.UtcNow);
+
+        // Assert
+        deleted.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await GrantCountAsync(applicationId)).Should().Be(1);
+        (await GrantsRemovedAsync(applicationId)).Should().BeTrue();
+    }
+
+    /// <summary>Deleting a member's clients at once runs the same cleanup after the grace for each of them.</summary>
+    [Fact]
+    public async Task DeleteUserClients_RemovesAGrantWrittenAfterIt_OnceTheGraceIsOver()
+    {
+        SkipWithoutStores();
+        // Arrange
+        using var node = await StartAsync(new() { ["identity:removedClientGrace"] = "0.00:00:10" });
+        var owner = NewUser();
+        var (clientId, _) = await CreateAsync(owner, node);
+        var applicationId = await ApplicationIdAsync(clientId);
+        _foreignClientIds.Add(applicationId);
+
+        // Act
+        using var deleted = await Send(HttpMethod.Delete, Clients, owner, client: node);
         await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         await AddConsentRowAsync(applicationId, NewUser(), DateTime.UtcNow);
 

@@ -20,8 +20,8 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     id = table.Column<string>(type: "varchar(36)", maxLength: 36, nullable: false, collation: "utf8_general_ci")
                         .Annotation("MySql:CharSet", "utf8"),
                     tenant_id = table.Column<int>(type: "int", nullable: false),
-                    description = table.Column<string>(type: "text", nullable: true, collation: "utf8_general_ci")
-                        .Annotation("MySql:CharSet", "utf8"),
+                    description = table.Column<string>(type: "text", nullable: true, collation: "utf8mb4_general_ci")
+                        .Annotation("MySql:CharSet", "utf8mb4"),
                     logo = table.Column<string>(type: "mediumtext", nullable: true, collation: "utf8_general_ci")
                         .Annotation("MySql:CharSet", "utf8"),
                     website_url = table.Column<string>(type: "text", nullable: true, collation: "utf8_general_ci")
@@ -55,10 +55,10 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .Annotation("MySql:CharSet", "utf8"),
                     consent_type = table.Column<string>(type: "varchar(50)", maxLength: 50, nullable: true, collation: "utf8_general_ci")
                         .Annotation("MySql:CharSet", "utf8"),
-                    display_name = table.Column<string>(type: "varchar(255)", maxLength: 255, nullable: true, collation: "utf8_general_ci")
-                        .Annotation("MySql:CharSet", "utf8"),
-                    display_names = table.Column<string>(type: "text", nullable: true, collation: "utf8_general_ci")
-                        .Annotation("MySql:CharSet", "utf8"),
+                    display_name = table.Column<string>(type: "varchar(256)", maxLength: 256, nullable: true, collation: "utf8mb4_general_ci")
+                        .Annotation("MySql:CharSet", "utf8mb4"),
+                    display_names = table.Column<string>(type: "text", nullable: true, collation: "utf8mb4_general_ci")
+                        .Annotation("MySql:CharSet", "utf8mb4"),
                     json_web_key_set = table.Column<string>(type: "text", nullable: true, collation: "utf8_general_ci")
                         .Annotation("MySql:CharSet", "utf8"),
                     permissions = table.Column<string>(type: "text", nullable: true, collation: "utf8_general_ci")
@@ -264,9 +264,19 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                 columns: new[] { "application_id", "status", "subject", "type" });
 
             migrationBuilder.CreateIndex(
+                name: "creation_date",
+                table: "identity_oauth_authorizations",
+                column: "creation_date");
+
+            migrationBuilder.CreateIndex(
                 name: "tenant_id_subject_modified_on",
                 table: "identity_oauth_authorizations",
                 columns: new[] { "tenant_id", "subject", "modified_on" });
+
+            migrationBuilder.CreateIndex(
+                name: "type_modified_on",
+                table: "identity_oauth_authorizations",
+                columns: new[] { "type", "modified_on" });
 
             migrationBuilder.CreateIndex(
                 name: "name",
@@ -275,14 +285,19 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
-                name: "application_id_status_subject_type",
+                name: "application_id_subject_status_type",
                 table: "identity_oauth_tokens",
-                columns: new[] { "application_id", "status", "subject", "type" });
+                columns: new[] { "application_id", "subject", "status", "type" });
 
             migrationBuilder.CreateIndex(
                 name: "authorization_id",
                 table: "identity_oauth_tokens",
                 column: "authorization_id");
+
+            migrationBuilder.CreateIndex(
+                name: "creation_date",
+                table: "identity_oauth_tokens",
+                column: "creation_date");
 
             migrationBuilder.CreateIndex(
                 name: "reference_id",

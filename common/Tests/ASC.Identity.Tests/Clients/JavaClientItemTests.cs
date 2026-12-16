@@ -31,13 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Amazon.DynamoDBv2.Model;
-
-using ASC.Identity.Clients;
-using ASC.Identity.Core.EF.Model;
-
-using FluentAssertions;
-
 namespace ASC.Identity.Tests.Clients;
 
 /// <summary>The client item of the DynamoDB table in the Java format (ClientDynamoEntity, CoreDynamoClientRepository).</summary>

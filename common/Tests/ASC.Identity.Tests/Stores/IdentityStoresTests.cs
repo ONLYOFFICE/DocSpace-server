@@ -31,24 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Common.Logging;
-using ASC.Common.Threading.DistributedLock.Abstractions;
-using ASC.Common.Threading.DistributedLock.InMemoryLock;
-using ASC.Core.Common.EF;
-using ASC.Identity.Core.EF;
-using ASC.Identity.Core.EF.Model;
-using ASC.Identity.Extensions;
-
-using FluentAssertions;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
-
-using OpenIddict.Abstractions;
-
-using static OpenIddict.Abstractions.OpenIddictConstants;
-
 namespace ASC.Identity.Tests.Stores;
 
 /// <summary>

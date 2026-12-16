@@ -74,7 +74,8 @@ public sealed class JavaDataMigrationService(
                 return;
             }
 
-            // A node that waits finds the rows recorded as moved once the other is done.
+            // A node that gets the lock after another skips the rows it recorded and tries the waiting ones again; one that
+            // waits longer than the lock timeout skips this start.
             await using (await lockProvider.TryAcquireLockAsync(LockName, ServerKeys.LockTimeout, cancellationToken: stoppingToken))
             {
                 await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(encryption, stoppingToken);
