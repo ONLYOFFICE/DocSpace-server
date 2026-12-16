@@ -388,6 +388,23 @@ and does not rerun these to confirm them; the closing runs of group 6 compare ag
 - `_08_Privacy.RoomAccessKeysTests`: `GetUserKeysForRoom_DeletedPrivateRoom_ReturnsNotFound`
 - `_08_Privacy.RoomCandidateKeysTests`: `ArchivedRoom_IsRefused`
 
+## Closing runs
+
+Task 6.1, run on 2026-12-16 at 5d162e5152, on portals that never create a recovery key unless the test does:
+
+- `dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj -- --filter-namespace "*_08_Privacy*"
+  --filter-namespace "*_07_Settings*"`: 1 450 tests, 1 434 passed, 16 failed. Fifteen failures are on the list above.
+  The other one, `_07_Settings.Storage.ThirdPartyAccessPermissionsTests.ChangeAccessToThirdparty_DeletedDocSpaceAdmin_Unauthorized`,
+  failed again alone: deleting the user gets 502 "The OAuth service failed", because the stand refused the connection
+  to the identity registration service (port 9090). The branch changes neither the AppHost nor People since
+  3a4b4c748d; the failure was not looked into further.
+- `dotnet test web/ASC.Web.Api.Billing.Tests/ASC.Web.Api.Billing.Tests.csproj -- --filter-class "*RecoveryKeySaasTests"`:
+  10 of 10 passed.
+- No existing test outside `08_Private/RecoveryKey` changed an assertion. Outside that folder the branch adds tests
+  to `PrivateLinkFileKeysTests.cs` and extends shared helpers: `PrivacyRoomTestBase` sends the owner's password with
+  a body that names none and reads `refusedUserIds`; `BaseTest` and `PortalClients` of both suites gain helpers and
+  clients.
+
 ## Migration Plan
 
 Nothing stored changes and nothing is migrated. The stage ends with the archive of this change; the branch is merged
