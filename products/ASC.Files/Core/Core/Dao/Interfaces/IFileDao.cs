@@ -576,6 +576,20 @@ public interface IFileDao<T>
     /// </summary>
     Task<List<RecoveryKeyRoomCoverage>> GetPrivateRoomsCoverageAsync(Guid recipientId);
 
+    /// <summary>
+    /// Every private room in Rooms, not archived, with its encrypted current files at any depth for which
+    /// <paramref name="userId"/> holds no key under one of <paramref name="keyIds"/>, and those of them with a key of
+    /// <paramref name="recoveryKeyId"/>; rooms without such files are included with zero.
+    /// </summary>
+    Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId);
+
+    /// <summary>
+    /// The encrypted current files of the room, at any depth, for which <paramref name="userId"/> holds no key under one
+    /// of <paramref name="keyIds"/> and that hold a key of <paramref name="recoveryKeyId"/>, with an id greater than
+    /// <paramref name="afterFileId"/>, ascending, at most <paramref name="count"/>.
+    /// </summary>
+    Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count);
+
     #endregion
 }
 public interface ICacheFileDao<T> : IFileDao<T>;

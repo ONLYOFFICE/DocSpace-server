@@ -842,6 +842,16 @@ internal class ProviderFileDao(
         return Task.FromResult(new List<RecoveryKeyRoomCoverage>());
     }
 
+    public Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId)
+    {
+        return Task.FromResult(new List<RecoveryRoom>());
+    }
+
+    public Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count)
+    {
+        return Task.FromResult(new List<int>());
+    }
+
     public IAsyncEnumerable<string> GetFileIdsWithKeyAsync(IEnumerable<string> fileIds, Guid userId)
     {
         return AsyncEnumerable.Empty<string>();

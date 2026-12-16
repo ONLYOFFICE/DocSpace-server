@@ -2881,6 +2881,22 @@ internal class FileDao(
         return await filesDbContext.PrivateRoomsCoverageAsync(tenantId, recipientId).ToListAsync();
     }
 
+    public async Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.RecoveryRoomsAsync(tenantId, userId, keyIds, recoveryKeyId).ToListAsync();
+    }
+
+    public async Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.RecoveryFilesAsync(tenantId, roomId, userId, keyIds, recoveryKeyId, afterFileId, count).ToListAsync();
+    }
+
     public async IAsyncEnumerable<int> GetFileIdsWithKeyAsync(IEnumerable<int> fileIds, Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();

@@ -108,6 +108,12 @@ public class RecoveryRoomDto
 /// <summary>
 /// One page of the files of a private room whose access can be restored for a user.
 /// </summary>
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryRoomDtoMapper
+{
+    public static partial RecoveryRoomDto Map(this RecoveryRoom source);
+}
+
 public class RecoveryFilesDto
 {
     /// <summary>

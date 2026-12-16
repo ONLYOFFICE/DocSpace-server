@@ -193,7 +193,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   admit recovery administrators only": `RecoveryAccessTests.cs` (the scenarios of the requirement on the route of
   5.2; `NothingElseOpens_ToARecoveryAdministratorOutsideTheRoom`). The check that a demoted administrator is refused
   is the test of 4.3. Verify: `IT RecoveryAccessTests`, proven red with `ADocSpaceAdminOutsideTheList_Is403`
-- [ ] 5.2 Add the precompiled query of files that need recovery (decision 16): the current key ids of the user as a
+- [x] 5.2 Add the precompiled query of files that need recovery (decision 16): the current key ids of the user as a
   parameter, both lookups by the key of the file keys table, paged after a file id. Logic of
   `GET .../users/{userId}/rooms` and `GET .../rooms/{roomId}/files`. Integration tests for "Files that need recovery
   for a user", "Private rooms of a user that have files to recover" and "Files of a room to recover are read in

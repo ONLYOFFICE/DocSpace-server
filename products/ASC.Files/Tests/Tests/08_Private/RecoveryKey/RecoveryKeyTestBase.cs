@@ -308,6 +308,89 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
     }
 
+    protected sealed record RecoveryScene(int RoomId, string Title, User RoomOwner, User Member, Guid MemberKeyId, Guid RecoveryKeyId);
+
+    /// <summary>
+    /// A private room of a room admin with a member who holds one key pair, and the portal's recovery key unless asked
+    /// otherwise. The portal owner is no member of the room.
+    /// </summary>
+    protected async Task<RecoveryScene> RecoveryRoomOfAnother(bool withRecoveryKey = true)
+    {
+        var member = await InviteContact(EmployeeType.User);
+        await _filesClient.Authenticate(member);
+        var memberKeyId = Guid.NewGuid();
+        await SetFakeKeys(memberKeyId, "member");
+        var roomOwner = await InviteWithKeys(EmployeeType.RoomAdmin);
+        var title = "Autotest Recovery " + Guid.NewGuid().ToString("N")[..6];
+        var roomId = (await CreatePrivateRoom(title, RoomType.CustomRoom)).Id;
+        await InviteToRoom(roomId, member, FileShare.ContentCreator);
+        var recoveryKeyId = withRecoveryKey ? (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid() : Guid.Empty;
+
+        return new RecoveryScene(roomId, title, roomOwner, member, memberKeyId, recoveryKeyId);
+    }
+
+    /// <summary>
+    /// An encrypted file the room admin uploads into <paramref name="folderId"/>, with a key of the member under
+    /// <paramref name="memberKeyId"/> when one is named and a wrap for the recovery key when asked.
+    /// </summary>
+    protected async Task<int> FileToRecover(RecoveryScene scene, int folderId, Guid? memberKeyId, bool wrapped)
+    {
+        await _filesClient.Authenticate(scene.RoomOwner);
+        var fileId = await UploadEncryptedFile(folderId, $"recover-{Guid.NewGuid():N}.docx");
+        var entries = new List<(Guid UserId, Guid KeyId, string Wrap)>();
+        if (memberKeyId is { } keyId)
+        {
+            entries.Add((scene.Member.Id, keyId, "member-key"));
+        }
+
+        if (wrapped)
+        {
+            entries.Add((scene.RecoveryKeyId, scene.RecoveryKeyId, Wrap(scene.RoomOwner.Id)));
+        }
+
+        if (entries.Count > 0)
+        {
+            (await WriteFileKeys(fileId, [.. entries])).Status.Should().Be(200);
+        }
+
+        return fileId;
+    }
+
+    /// <summary>A recovery route as the current caller: the status and, on success, the answer.</summary>
+    protected async Task<(int Status, JsonElement Answer)> RecoveryRoute(string path)
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync($"api/2.0/privacyroom/recoveryKey/{path}", TestContext.Current.CancellationToken);
+
+        return response.IsSuccessStatusCode
+            ? ((int)response.StatusCode, await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken))
+            : ((int)response.StatusCode, default);
+    }
+
+    protected sealed record RecoveryRoomRow(int RoomId, string? Title, int FilesToRecover, int RecoverableFiles);
+
+    /// <summary><c>getRecoveryRooms</c> as the current caller: the status and the rooms, empty when it refused.</summary>
+    protected async Task<(int Status, List<RecoveryRoomRow> Rooms)> RecoveryRooms(Guid userId, string query = "")
+    {
+        var (status, answer) = await RecoveryRoute($"users/{userId}/rooms{query}");
+
+        return status != 200
+            ? (status, [])
+            : (status, [.. answer.GetProperty("rooms").EnumerateArray().Select(r => new RecoveryRoomRow(
+                r.GetProperty("roomId").GetInt32(), r.GetProperty("title").GetString(),
+                r.GetProperty("filesToRecover").GetInt32(), r.GetProperty("recoverableFiles").GetInt32()))]);
+    }
+
+    /// <summary><c>getRecoveryFiles</c> as the current caller: the status, the ids and <c>hasMore</c>.</summary>
+    protected async Task<MissingPage> RecoveryFiles(Guid userId, int roomId, string query = "")
+    {
+        var (status, answer) = await RecoveryRoute($"users/{userId}/rooms/{roomId}/files{query}");
+
+        return status != 200
+            ? new MissingPage(status, [], false)
+            : new MissingPage(status, [.. answer.GetProperty("fileIds").EnumerateArray().Select(e => e.GetInt32())], answer.GetProperty("hasMore").GetBoolean());
+    }
+
     /// <summary>Turns the private rooms app (<c>e2e-rooms</c>) of the portal on or off, as the owner.</summary>
     protected async Task SetApp(bool enabled)
     {

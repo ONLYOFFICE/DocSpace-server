@@ -64,3 +64,15 @@ public class RecoveryKeyRoomCoverage
     /// <summary>Whether the account of <see cref="OwnerId"/> no longer exists; not read by the query.</summary>
     public bool OwnerRemoved { get; set; }
 }
+
+/// <summary>A private room in Rooms with the files that need recovery for a user, and those of them with a wrap.</summary>
+public class RecoveryRoom
+{
+    public int RoomId { get; init; }
+
+    public string Title { get; init; }
+
+    public int FilesToRecover { get; init; }
+
+    public int RecoverableFiles { get; init; }
+}

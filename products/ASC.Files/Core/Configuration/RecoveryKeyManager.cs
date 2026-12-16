@@ -50,6 +50,7 @@ public class RecoveryKeyManager(
     MessageService messageService,
     PrivateRoomsGate privateRoomsGate,
     FileSecurity fileSecurity,
+    EncryptionLoginProvider encryptionLoginProvider,
     BruteForceLoginManager bruteForceLoginManager,
     ILogger<RecoveryKeyManager> logger)
 {
@@ -323,6 +324,51 @@ public class RecoveryKeyManager(
         }
 
         return (user, key, room);
+    }
+
+    /// <summary>
+    /// One page of the private rooms in Rooms that <paramref name="userId"/> reads and that have files to recover for the
+    /// user, in ascending order of the room id; after the checks of <see cref="DemandRecoveryAsync"/>.
+    /// </summary>
+    public async Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, int startIndex, int count)
+    {
+        var (_, key, _) = await DemandRecoveryAsync(userId);
+
+        var fileDao = daoFactory.GetFileDao<int>();
+        // shortcut: every private room is read with its counts and paged here, as the coverage summary does; move the
+        // paging into the query when a portal has far more private rooms than the stand had.
+        var rooms = (await fileDao.GetRecoveryRoomsAsync(userId, await CurrentKeyIdsAsync(userId), key.Id)).Where(r => r.FilesToRecover > 0).ToList();
+        if (rooms.Count == 0)
+        {
+            return [];
+        }
+
+        var folders = daoFactory.GetFolderDao<int>().GetFoldersAsync(rooms.Select(r => r.RoomId));
+        var readable = await fileSecurity.CanReadAsync(folders, userId).Where(r => r.Item2).Select(r => r.Item1.Id).ToHashSetAsync();
+
+        return [.. rooms.Where(r => readable.Contains(r.RoomId)).Skip(startIndex).Take(count)];
+    }
+
+    /// <summary>
+    /// One page of the files of the room that need recovery for <paramref name="userId"/> and hold a wrap for the
+    /// recovery key, after <paramref name="afterFileId"/>, ascending, and whether more follow; after the checks of
+    /// <see cref="DemandRecoveryAsync"/>.
+    /// </summary>
+    public async Task<(List<int> FileIds, bool HasMore)> GetRecoveryFilesAsync(Guid userId, int roomId, int afterFileId, int count)
+    {
+        var (_, key, room) = await DemandRecoveryAsync(userId, roomId);
+
+        var ids = await daoFactory.GetFileDao<int>().GetRecoveryFilesAsync(room.Id, userId, await CurrentKeyIdsAsync(userId), key.Id, afterFileId, count + 1);
+
+        return (ids.Count > count ? ids[..count] : ids, ids.Count > count);
+    }
+
+    /// <summary>The ids of the key pairs the user holds now; none without a key set.</summary>
+    private async Task<List<Guid>> CurrentKeyIdsAsync(Guid userId)
+    {
+        var keys = await encryptionLoginProvider.GetKeysAsync(userId);
+
+        return string.IsNullOrEmpty(keys) ? [] : EncryptionKeyPairDtoHelper.ParseKeyIds(keys, userId);
     }
 
     /// <summary>

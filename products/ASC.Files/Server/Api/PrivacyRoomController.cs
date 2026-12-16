@@ -224,9 +224,9 @@ public class PrivacyRoomControllerCommon(
     [HttpGet("recoveryKey/users/{userId:guid}/rooms")]
     public async Task<RecoveryRoomsDto> GetRecoveryRooms(GetRecoveryRoomsRequestDto inDto)
     {
-        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId);
+        var rooms = await recoveryKeyManager.GetRecoveryRoomsAsync(inDto.UserId, inDto.StartIndex, inDto.Count);
 
-        return new RecoveryRoomsDto { Rooms = [] };
+        return new RecoveryRoomsDto { Rooms = [.. rooms.Select(r => r.Map())] };
     }
 
     /// <remarks>
@@ -251,9 +251,9 @@ public class PrivacyRoomControllerCommon(
     [HttpGet("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/files")]
     public async Task<RecoveryFilesDto> GetRecoveryFiles(GetRecoveryFilesRequestDto inDto)
     {
-        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId, inDto.RoomId);
+        var (fileIds, hasMore) = await recoveryKeyManager.GetRecoveryFilesAsync(inDto.UserId, inDto.RoomId, inDto.AfterFileId, inDto.Count);
 
-        return new RecoveryFilesDto { FileIds = [], HasMore = false };
+        return new RecoveryFilesDto { FileIds = fileIds, HasMore = hasMore };
     }
 
     /// <remarks>
