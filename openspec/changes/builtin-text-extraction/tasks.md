@@ -47,8 +47,10 @@ of group 6 is in `.nuget/packages`.
 
 ## 6. Package release
 
-- [ ] 6.1 Collect the four `runtimes/<rid>/native/` libraries from the three machines, run `dotnet pack`, and run 5.3 once more against the packed package on `linux-x64` (D4)
-- [ ] 6.2 Put `ASC.AnyDoc.1.0.0.nupkg` into `.nuget/packages`, add `ASC.AnyDoc` to the local source of `packageSourceMapping` in `nuget.config`, pin it in `Directory.Packages.props`; delete the prototype `FireCrawl.AnyDoc.*.nupkg` files from the working tree; verify `dotnet restore ASC.Web.slnx` resolves it from the local folder (D4)
+- [x] 6.1 Collect the four `runtimes/<rid>/native/` libraries from the three machines, run `dotnet pack`, and run 5.3 once more against the packed package on `linux-x64` (D4)
+  - Built with `cargo xtask build-native` from commit `08c0452ddd`: `win-x64` on Windows, `linux-x64` and `linux-arm64` in WSL Ubuntu (newest glibc symbol `GLIBC_2.25` in both), `osx-arm64` on the Mac. The package is 40.2 MB. 5.3 passes against it on `linux-x64`, 61 tests twice, with the test project's `ProjectReference` swapped for a `PackageReference` in a scratch copy; the `.so` in the test output has the sha256 of the packed one.
+- [x] 6.2 Put `ASC.AnyDoc.1.0.0.nupkg` into `.nuget/packages`, add `ASC.AnyDoc` to the local source of `packageSourceMapping` in `nuget.config`, pin it in `Directory.Packages.props`; delete the prototype `FireCrawl.AnyDoc.*.nupkg` files from the working tree; verify `dotnet restore ASC.Web.slnx` resolves it from the local folder (D4)
+  - No `FireCrawl.AnyDoc.*.nupkg` was left in the working tree (only in the global NuGet cache, outside the repository). No project of `ASC.Web.slnx` references `ASC.AnyDoc` before group 7, and central package management restores only referenced packages, so the resolution was checked with a scratch project under the repository root ("Installed ASC.AnyDoc 1.0.0 from …\.nuget\packages"); `dotnet restore ASC.Web.slnx` passes with the pin and no new warning.
 
 ## 7. Server: built-in extraction
 
