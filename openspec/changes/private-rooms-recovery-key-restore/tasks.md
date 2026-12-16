@@ -244,7 +244,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   encryption library: a member who is not a manager of the room opens, edits and saves a file that other members hold
   keys for, and every member opens it again; the same on a portal without a recovery key. This is an acceptance
   condition of the stage. Verify: the result with the date and the versions of the stand is in design.md
-- [ ] 6.6 Run `openspec validate --specs --no-interactive`,
+- [x] 6.6 Run `openspec validate --specs --no-interactive`,
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms` and
   `python .claude/skills/review-branch/scan.py --worktree` for the requirement lengths. The script does not know the
   new operations until the SDK is regenerated, so this task is checked against the list: `getRecoveryKeyAdmins` and
