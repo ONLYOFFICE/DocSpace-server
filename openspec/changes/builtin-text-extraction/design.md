@@ -93,9 +93,14 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 - `cargo xtask build-native --rid <rid>` builds the guest (`wasm32-wasip1`), precompiles it for the RID's target
   triple and CPU level (D6), builds the host and copies it to `runtimes/<rid>/native/`. One Rust tool instead of `.ps1` and `.sh`.
 - Machines: Windows amd64 → `win-x64`; Linux amd64 → `linux-x64` and `linux-arm64` with `cargo-zigbuild` and a
-  glibc version in the target (`x86_64-unknown-linux-gnu.2.28`); ARM Mac → `osx-arm64` (development only).
+  glibc version in the target (`x86_64-unknown-linux-gnu.2.27`); ARM Mac → `osx-arm64` (development only).
   zigbuild links against an old glibc and cross-compiles without a sysroot or docker; docker with an old base
-  image is the fallback if Wasmtime does not build under zig. The glibc baseline is settled in task 4.2.
+  image is the fallback if Wasmtime does not build under zig.
+- glibc baseline 2.27 (`GLIBC` in the xtask), for both Linux RIDs: .NET 11's own minimum on x64 and arm64
+  (supported-os.md, "Libc": glibc 2.27, Ubuntu 18.04). Every target of `../buildtools` runs a newer one: RHEL 8
+  (2.28) is the oldest the rpm installer accepts, Ubuntu 22.04 (2.35) and Debian 12 (2.36) the oldest the deb
+  installer accepts, arm64 only on those two, and the docker images run `aspnet:10.0-noble` (2.39). So the library
+  loads wherever .NET 11 does.
 - Not built: `win-arm64`, `osx-x64`, musl (nothing deploys them).
 
 ### D5. Guest
@@ -135,7 +140,8 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 - CPU level of the precompiled module: `Config::target` is always set, so Cranelift infers no feature of the build
   machine. x86-64 is compiled for x86-64-v2 (`has_sse3`, `has_ssse3`, `has_sse41`, `has_sse42`, `has_popcnt`):
   below SSE4.1 operations such as `f32.ceil` become calls into the host, and wasm SIMD is lowered to SSE2 only.
-  AVX2 is not enabled: some hypervisors hide it from guests. aarch64 uses its baseline, which includes NEON.
+  x86-64-v2 is also .NET 11's own minimum on x64, so it narrows nothing. AVX2 is not enabled: some hypervisors
+  hide it from guests. aarch64 uses its baseline, which includes NEON.
 - `Module::deserialize` checks every enabled feature against the CPU it runs on and refuses the module when one
   is missing, as it does for a module built with other engine settings. The host reports that as `ModuleLoad`
   with Wasmtime's message: `anydoc_init(&ptr, &len)` loads the module once per process, and
@@ -241,9 +247,10 @@ by the new path only when it is attached or vectorized again.
   package (D2).
 - [Wasm is too slow on large PDF or XLSX files] → task 3.8 benchmarks native against wasm on large samples,
   with and without `simd128` and the x86-64-v2 level, before the server work starts.
-- [A server CPU without x86-64-v2] → the library refuses the module with `ModuleLoad`, the built-in extraction
-  throws with a message naming the cause, and the rest of the service keeps running; the level is one build
-  setting of the host (D6).
+- [A server CPU without x86-64-v2] → none in practice: .NET 11 itself requires x86-64-v2 on x64 and does not
+  start without it ("Minimum hardware requirements updated", .NET 11 breaking changes), so the level cuts no host
+  that runs the server. `ModuleLoad` stays the guard if the level is ever raised above what .NET requires: the
+  built-in extraction throws with a message naming the cause and the rest of the service keeps running (D6).
 - [Wasmtime does not build under zigbuild] → task 1.3 checks it first; docker with an old base image is the
   fallback.
 - [Memory: N parallel parses] → worst case ≈ N × (`maxMemoryBytes` + the output string); the defaults give

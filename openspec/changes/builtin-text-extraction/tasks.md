@@ -32,8 +32,9 @@ of group 6 is in `.nuget/packages`.
 
 ## 4. Build tool and native builds
 
-- [ ] 4.1 `cargo xtask build-native --rid <rid>` for `win-x64`, `linux-x64`, `linux-arm64`, `osx-arm64`: builds the host for the RID's triple (zigbuild with the glibc suffix for Linux) and copies the library to `src/ASC.AnyDoc/runtimes/<rid>/native/`; verify it on each machine and that an unknown RID fails with a message (D4)
-- [ ] 4.2 Settle the glibc baseline: the lowest of what .NET 11 requires on Linux and what the deb/rpm targets and docker base images of `../buildtools` run; put it into the xtask's Linux triples; verify `objdump -T` of both Linux libraries shows no newer glibc symbol (D4)
+- [x] 4.1 `cargo xtask build-native --rid <rid>` for `win-x64`, `linux-x64`, `linux-arm64`, `osx-arm64`: builds the host for the RID's triple (zigbuild with the glibc suffix for Linux) and copies the library to `src/ASC.AnyDoc/runtimes/<rid>/native/`; verify it on each machine and that an unknown RID fails with a message (D4)
+- [x] 4.2 Settle the glibc baseline: the lowest of what .NET 11 requires on Linux and what the deb/rpm targets and docker base images of `../buildtools` run; put it into the xtask's Linux triples; verify `objdump -T` of both Linux libraries shows no newer glibc symbol (D4)
+  - Baseline 2.27, .NET 11's own minimum; every buildtools target runs a newer glibc (D4). The newest symbol in both libraries is `GLIBC_2.25`; both load on Ubuntu 18.04 (glibc 2.27), arm64 natively and x64 under Rosetta.
 
 ## 5. Managed binding (`ASC.AnyDoc`)
 

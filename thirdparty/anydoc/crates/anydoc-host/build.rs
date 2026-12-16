@@ -68,6 +68,10 @@ fn main() {
 
     rerun_if_changed(&workspace);
 
+    if target.ends_with("-apple-darwin") {
+        println!("cargo::rustc-cdylib-link-arg=-Wl,-install_name,@rpath/libanydoc_host.dylib");
+    }
+
     let wasm = build_guest(&workspace, &out_dir);
     let module = precompile(&wasm, &target);
 
