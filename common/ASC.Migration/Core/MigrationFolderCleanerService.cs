@@ -121,10 +121,10 @@ public class MigrationFolderCleanerService(
         var template = GetPathTemplate();
         var placeholder = template.IndexOf(TenantPlaceholder, StringComparison.Ordinal);
         var root = template[..placeholder];
-        var tail = template[(placeholder + TenantPlaceholder.Length)..].Trim(Path.DirectorySeparatorChar);
+        var tail = template[(placeholder + TenantPlaceholder.Length)..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
 
         // the folder of a portal is three levels deep, 00/00/01 (TenantPath)
-        foreach (var portal in GetDirectories(root).SelectMany(GetDirectories).SelectMany(GetDirectories))
+        foreach (var portal in GetDirectories(root).SelectMany(d => GetDirectories(d)).SelectMany(d => GetDirectories(d)))
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -135,7 +135,11 @@ public class MigrationFolderCleanerService(
                 continue;
             }
 
-            foreach (var folder in GetDirectories(Path.Combine(portal, tail)))
+            // looked up by name in the listing of its parent: a check that it exists also says no when the folder of the
+            // portal may not be read, and that is to be logged
+            var modules = tail.Aggregate((IEnumerable<string>)[portal], (parents, name) => parents.SelectMany(p => GetDirectories(p, name)));
+
+            foreach (var folder in modules.SelectMany(m => GetDirectories(m)))
             {
                 yield return folder;
             }
@@ -156,24 +160,18 @@ public class MigrationFolderCleanerService(
     }
 
     /// <summary>
-    /// The folders in <paramref name="path"/>; none when it is not there, or cannot be read, which is logged: one
-    /// portal's folder does not stop the pass over the others.
+    /// The folders in <paramref name="path"/>, or the one called <paramref name="name"/>; none when the path is not
+    /// there, or cannot be read, which is logged: one portal's folder does not stop the pass over the others.
     /// </summary>
-    private string[] GetDirectories(string path)
+    private string[] GetDirectories(string path, string name = "*")
     {
-        // most portals never imported anything, so a missing folder is told without an exception
-        if (!Path.Exists(path))
-        {
-            return [];
-        }
-
         try
         {
-            return Directory.GetDirectories(path, "*", _enumerationOptions);
+            return Directory.GetDirectories(path, name, _enumerationOptions);
         }
         catch (DirectoryNotFoundException)
         {
-            // deleted in the meantime
+            // nothing was ever stored here, or deleted in the meantime
             return [];
         }
         catch (Exception e)

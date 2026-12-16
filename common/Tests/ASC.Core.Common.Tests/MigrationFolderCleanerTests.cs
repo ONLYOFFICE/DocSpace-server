@@ -122,19 +122,46 @@ public sealed class MigrationFolderCleanerTests : IDisposable
         var folder = CreateUpload(1, TimeSpan.Zero);
         var interval = TimeSpan.FromMilliseconds(50);
 
-        using (MigrationOperation.KeepMigrationFolder(folder, interval, NullLogger.Instance))
+        await using (MigrationOperation.KeepMigrationFolder(folder, interval, NullLogger.Instance))
         {
             SetAge(folder, _old);
             await WaitUntil(() => GetAge(folder) < _margin);
         }
 
-        // a mark that was being set when the job ended may still land, so the age is put back until it stays
-        await WaitUntil(() =>
+        SetAge(folder, _old);
+        await Task.Delay(interval * 4, TestContext.Current.CancellationToken);
+        GetAge(folder).Should().BeGreaterThanOrEqualTo(_old);
+    }
+
+    /// <summary>
+    /// The job deletes its folder right after the mark is disposed, so that waits for a mark that is being set. The
+    /// mark is held in the warning it logs when the folder may not be written to.
+    /// </summary>
+    [Fact]
+    public async Task KeepMigrationFolder_JobEndsDuringAMark_WaitsForIt()
+    {
+        if (!OperatingSystem.IsWindows())
         {
-            SetAge(folder, _old);
-            Thread.Sleep(interval * 4);
-            return GetAge(folder) >= _old;
-        });
+            Assert.Skip("The access is denied with a Windows access rule");
+            return;
+        }
+
+        var folder = CreateUpload(1, TimeSpan.Zero);
+        using var logger = new BlockingLogger();
+        var mark = MigrationOperation.KeepMigrationFolder(folder, TimeSpan.FromMilliseconds(50), logger);
+        Task disposing;
+
+        using (new DeniedAccess(folder, FileSystemRights.WriteAttributes))
+        {
+            await WaitUntil(() => logger.Entered);
+            disposing = mark.DisposeAsync().AsTask();
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        disposing.IsCompleted.Should().BeFalse();
+
+        logger.Release();
+        await disposing.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
     }
 
     [Theory]
@@ -231,23 +258,34 @@ public sealed class MigrationFolderCleanerTests : IDisposable
     }
 
     /// <summary>
-    /// A file in the place of the folder stands for a folder that cannot be read; the error it gives was seen on
-    /// Windows only.
+    /// A folder the service may not read, at each level of the storage: its neighbours are still listed and cleaned,
+    /// and the warning names the folder itself. Listing a folder does not open the folders in it.
     /// </summary>
-    [Fact]
-    public void Clean_FolderOfAPortalCannotBeRead_IsLoggedAndTheOthersAreDeleted()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void Clean_AccessToAFolderIsDenied_IsLoggedAndTheOthersAreDeleted(int depth)
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows(), "Not checked which error a file in the place of a folder gives here");
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("The access is denied with a Windows access rule");
+            return;
+        }
 
-        var unreadable = Path.Combine(_root, "Studio", "00", "00", "01", "migration");
-        Directory.CreateDirectory(Path.GetDirectoryName(unreadable)!);
-        File.WriteAllText(unreadable, "not a folder");
-        var other = CreateUpload(2, _old);
+        string[] uploads = [.. new[] { 1, 10001, 10002, 10003, 10101, 20001 }.Select(id => CreateUpload(id, _old))];
+        var storage = Path.Combine(_root, "Studio");
+        var denied = Path.Combine([storage, .. Path.GetRelativePath(storage, uploads[2]).Split(Path.DirectorySeparatorChar).Take(depth)]);
 
-        Clean();
+        using (new DeniedAccess(denied, FileSystemRights.ReadAndExecute))
+        {
+            Clean();
+        }
 
-        Directory.Exists(other).Should().BeFalse();
-        _logger.Warnings.Should().ContainSingle().Which.Should().Contain(unreadable).And.Contain("was not searched");
+        uploads.Where(Directory.Exists).Should().BeEquivalentTo(uploads.Where(u => (u + Path.DirectorySeparatorChar).StartsWith(denied + Path.DirectorySeparatorChar, StringComparison.Ordinal)));
+        _logger.Warnings.Should().ContainSingle().Which.Should().Contain(denied + " ");
     }
 
     [Fact]
@@ -259,6 +297,62 @@ public sealed class MigrationFolderCleanerTests : IDisposable
 
         clean.Should().Throw<OperationCanceledException>();
         Directory.Exists(folder).Should().BeTrue();
+    }
+
+    /// <summary>Takes the rights on the folder and what it holds from the current user until this is disposed.</summary>
+    [SupportedOSPlatform("windows")]
+    private sealed class DeniedAccess : IDisposable
+    {
+        private readonly DirectoryInfo _folder;
+        private readonly DirectorySecurity _security;
+        private readonly FileSystemAccessRule _rule;
+
+        public DeniedAccess(string path, FileSystemRights rights)
+        {
+            _folder = new DirectoryInfo(path);
+            _rule = new FileSystemAccessRule(
+                WindowsIdentity.GetCurrent().User!,
+                rights,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None,
+                AccessControlType.Deny);
+
+            _security = _folder.GetAccessControl();
+            _security.AddAccessRule(_rule);
+            _folder.SetAccessControl(_security);
+        }
+
+        public void Dispose()
+        {
+            _security.RemoveAccessRuleSpecific(_rule);
+            _folder.SetAccessControl(_security);
+        }
+    }
+
+    /// <summary>Holds whoever logs to it until it is released.</summary>
+    private sealed class BlockingLogger : ILogger, IDisposable
+    {
+        private readonly ManualResetEventSlim _released = new();
+
+        public bool Entered { get; private set; }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Entered = true;
+            _released.Wait();
+        }
+
+        public void Release() => _released.Set();
+
+        public void Dispose()
+        {
+            _released.Set();
+            _released.Dispose();
+        }
     }
 
     /// <summary>What an upload and a successful parse leave: the archive and the tree unpacked next to it.</summary>
