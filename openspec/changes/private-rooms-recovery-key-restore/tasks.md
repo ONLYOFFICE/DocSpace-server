@@ -221,7 +221,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   through the message service and not through the file messages. Integration tests for "Recovery is recorded in the
   audit trail and nowhere else": `RecoveryAuditTests.cs`, audit rows polled on a deadline, `getFileHistory` read for
   each file. Verify: `IT RecoveryAuditTests`
-- [ ] 5.6 Run the folder of the recovery key once for the group
+- [x] 5.6 Run the folder of the recovery key once for the group
   (`--filter-namespace "*08_Private.RecoveryKey*"`, or the classes of this stage if the folder has no namespace of its
   own), then write the log entry of the group: logic landed and the commit
 

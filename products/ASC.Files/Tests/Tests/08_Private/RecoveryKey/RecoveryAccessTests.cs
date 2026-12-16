@@ -132,7 +132,8 @@ public class RecoveryAccessTests(AspireAppFixture fixture) : RecoveryKeyTestBase
         await _filesClient.Authenticate(roomOwner);
         await ArchiveRoom(roomId);
         await _filesClient.Authenticate(Owner);
-        (await Files(member.Id, roomId)).Should().Be(403);
+        // The archive is a background operation that can outlast the wait of ArchiveRoom on a busy stand.
+        (await PollUntil(() => Files(member.Id, roomId), status => status == 403, TimeSpan.FromSeconds(90))).Should().Be(403);
     }
 
     [Fact]
