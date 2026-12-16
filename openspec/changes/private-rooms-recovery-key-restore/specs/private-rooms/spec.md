@@ -639,29 +639,6 @@ write that stores a key of a user or a link is recorded in the file's history; a
 - **WHEN** a Content creator sends one entry, for a member who holds a key made for a current key pair
 - **THEN** the answer is 200 with the member in `refusedUserIds`, and `getFileHistory` has no entry for the write
 
-### Requirement: An item of the batch write holds at most 500 keys
-
-`keys` of one item of `PUT files/access` SHALL hold from 0 to 500 entries. An item with more MUST carry `error` with
-`statusCode` 400 and store nothing for its file; the other items are handled as they are. An item with no entry is
-answered without `error` and stores nothing. `setEncryptionInfo` has the same limit: more than 500 entries answer 400
-for the call and store nothing.
-
-#### Scenario: At and over the limit
-
-- **WHEN** one item holds 500 entries and another item of the same call 501
-- **THEN** the first item is answered without `error`, and the second carries `error` with `statusCode` 400 and no key
-  of it is stored
-
-#### Scenario: Item without entries
-
-- **WHEN** an item holds an empty `keys`, or no `keys`
-- **THEN** the item is answered with empty lists and without `error`
-
-#### Scenario: The single call at and over the limit
-
-- **WHEN** `setEncryptionInfo` is called with 500 entries, and then with 501
-- **THEN** the first answer is 200, and the second is 400 with no key of it stored
-
 ### Requirement: The portal owner replaces a recovery key that has no wraps
 
 On a self-hosted installation `PUT privacyroom/recoveryKey` SHALL replace the portal's recovery key with one made from

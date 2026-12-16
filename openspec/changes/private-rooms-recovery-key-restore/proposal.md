@@ -61,8 +61,6 @@ None.
 - `private-rooms`:
   - modifies "Issuing file keys" (`setEncryptionInfo`): an entry that would replace a stored key the caller may not
     replace is not stored and is answered in `refusedUserIds`;
-  - modifies "An item of the batch write holds at most 500 keys" (`PUT files/access`, `setEncryptionInfo`): the single
-    call has the same limit and answers 400;
   - modifies "The portal owner replaces a recovery key that has no wraps" (`PUT privacyroom/recoveryKey`): 409 for a
     wrap of a file the coverage summary counts;
   - modifies "Coverage of the portal by the recovery key" (`GET privacyroom/recoveryKey/coverage`): 404 while the
@@ -110,11 +108,10 @@ Read and left as they are:
   that write a key for somebody else"): upload, invitation, the retry of a pending access, link creation and owner
   change write first keys or run for a manager; the re-wrap for a member with a new key pair replaces a key of a
   former pair. A released client ignores the unknown list, and the recipient it names keeps a key that opens the file.
-- `setEncryptionInfo`: more than 500 entries in `keys`, a `privateKeyEnc` of more than 4096 characters, or a
+- `setEncryptionInfo`: a `privateKeyEnc` that is empty or of more than 4096 characters, or a
   recipient named twice answers 400 and stores nothing, on every portal. The web client sends one entry per recipient
   and wraps of a few hundred characters; the limit of the size is agreed with the client team before code (task 1.2).
   In `PUT files/access` the item carries `error` 400.
-- "An item of the batch write holds at most 500 keys": only its last sentence changes, with the line above.
 - "The portal owner replaces a recovery key that has no wraps": a wrap of a file that no private room holds any more
   does not answer 409; such wraps are deleted when the key is replaced. A caller that got 409 before may now get 200.
 - "Coverage of the portal by the recovery key": while the `e2e-rooms` app is off the portal owner gets 404 where the

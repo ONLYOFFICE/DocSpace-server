@@ -103,13 +103,11 @@ not expose").
   `FileKeysReplaceRuleTests.cs::EveryEntryRefused_Is200_AndRecordsNothing` and rewrite both rows. Verify:
   `IT FileKeysReplaceRuleTests`, then `IT PrivateRoomFileKeysTests` and `IT PrivateRoomFileKeysMembershipTests`;
   proven red with `AContentCreator_DoesNotReplaceACurrentKeyOfAnotherMember` and with the two first writes at once
-- [x] 1.11 Limit the single write to 500 entries and `privateKeyEnc` of a user or a link to the agreed size on both
-  routes. "An item of the batch write holds at most 500 keys" (modified): the tests its row cites stay as they are
-  (`FileKeysBatchWriteLimitsTests.cs::FiveHundredKeysInAnItem_AreAnswered_AndFiveHundredAndOne_RefuseTheItemAlone`,
-  `AnItemWithoutKeys_IsAnsweredWithEmptyLists`); add
-  `FileKeysBatchWriteLimitsTests.cs::TheSingleCall_TakesFiveHundredEntries_AndRefusesFiveHundredAndOne` and, for "A
+- [x] 1.11 Limit `privateKeyEnc` of a user or a link to the agreed size on both routes; the single write keeps no
+  limit of entries (decision 10, the limit of 500 dropped by the developer on 2026-12-16). Add
+  `FileKeysBatchWriteLimitsTests.cs::TheSingleCall_TakesFiveHundredAndOneEntries` and, for "A
   file key has a bounded size", `FileKeysSizeLimitTests.cs` (at and over the limit, empty and missing, in a batch);
-  rewrite the row. Verify: `IT FileKeysBatchWriteLimitsTests`, `IT FileKeysSizeLimitTests`; both limits red under
+  rewrite the row. Verify: `IT FileKeysBatchWriteLimitsTests`, `IT FileKeysSizeLimitTests`; the size limit red under
   `--mutate` one step on each side
 - [x] 1.12 Add the SaaS case of the rule:
   `RecoveryKeySaasTests.cs::AContentCreator_DoesNotReplaceACurrentKeyOfAnotherMember_OnSaas`, if the SaaS stack can

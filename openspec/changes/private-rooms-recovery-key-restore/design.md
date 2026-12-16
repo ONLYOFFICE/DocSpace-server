@@ -167,9 +167,10 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
    cannot read the file, and a released client then shows the member as waiting for access.
    `alreadyWrittenUserIds`, refused: it is the list of the recovery key, and it would hide a refusal.
    `FileKeysSet` names the recipients that were stored, as before.
-10. **Limits of the write.** `setEncryptionInfo` takes at most 500 entries
-    (`FilesControllerCommon.BatchItemKeysLimit`, now shared), and `privateKeyEnc` of an entry for a user or a link
-    holds at most 4096 characters on both routes. More answers 400 for the call, `error` 400 for an item. Agreed
+10. **Limits of the write.** `privateKeyEnc` of an entry for a user or a link holds at most 4096 characters on both
+    routes. `setEncryptionInfo` has no limit of entries: a released client writes every recipient of a room in one
+    call, and a limit would refuse its writes in a room of more recipients on every portal (dropped by the developer on
+    2026-12-16, after the client team found it). An item of the batch keeps its 500 entries. More answers 400 for the call, `error` 400 for an item. Agreed
     with the client team on 2026-12-15 (task 1.2): a released client writes every wrap at 102 bytes, 136 characters
     of base64, so 4096 holds more than four times the longest value. Nothing else of a member's value is checked.
     The rule of decision 7 and these limits apply on every installation, SaaS included; the developer decided so on
@@ -288,7 +289,6 @@ How the modified requirements stay consistent for existing data:
 
 - "Issuing file keys": no stored row is rewritten. A row written by a released client keeps the `publicKeyId` it was
   sent with; the rule reads it as it is.
-- "An item of the batch write holds at most 500 keys": no stored data is involved.
 - "The portal owner replaces a recovery key that has no wraps": wraps of files outside the private rooms are deleted
   only by a replacement that answers 200.
 - "Coverage of the portal by the recovery key", "The pin record is deleted with its user": no stored row changes its
@@ -402,7 +402,7 @@ are the code of bc77e10062.
    `RecoveryKeyAccessRestored`; socket event `s:change-recovery-key-admins`.
 2. Password confirmation: `passwordHash` in the request (decision 14). Decided by the plan owner on 2026-12-14.
 3. The replacement of the key and files outside the rooms: the first variant with the deletion of decision 4.
-4. The file key writes: 500 entries, 4096 characters (decision 10); a manager is whoever may change the room's
+4. The file key writes: 4096 characters, no limit of entries on the single call (decision 10); a manager is whoever may change the room's
    access (decision 7).
 5. The pin record format: the client team's.
 6. Handing wraps out: one call per room, up to 200 files (decision 17).
