@@ -1349,13 +1349,11 @@ describe("approveToolCall", () => {
 });
 
 describe("denyToolCall", () => {
-  it("streams the engine's answer without reading the thread or building a prompt", async () => {
+  it("streams the engine's answer without building a prompt", async () => {
     const reply = await h.call(aiController.denyToolCall, VALID.denyToolCall);
 
     expect(reply.status).toBe(200);
     expect(ndjsonFrames(reply.body)).toEqual([END]);
-    expect(h.storage.threads.readById).not.toHaveBeenCalled();
-    expect(h.storage.messages.readByThread).not.toHaveBeenCalled();
     expect(h.safeGetToolsPrompt).not.toHaveBeenCalled();
     expect(h.engineInput("denyToolCall")).toEqual({
       ...VALID.denyToolCall,
