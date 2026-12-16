@@ -150,8 +150,20 @@
   <data name="AccountingCustomerOperationService" xml:space="preserve">
     <value>Сервис</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-quota" xml:space="preserve">
+    <value>Квота ИИ</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-quota-expiration" xml:space="preserve">
+    <value>Сгорание квоты ИИ</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
     <value>ИИ-агенты и инструменты</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-wallet-top-up" xml:space="preserve">
+    <value>Пополнение кошелька ИИ</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-wallet-return" xml:space="preserve">
+    <value>Возврат из кошелька ИИ</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Резервное копирование</value>

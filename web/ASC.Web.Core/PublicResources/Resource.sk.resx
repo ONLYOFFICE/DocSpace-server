@@ -150,8 +150,20 @@
   <data name="AccountingCustomerOperationService" xml:space="preserve">
     <value>Služba</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-quota" xml:space="preserve">
+    <value>Kvóta AI</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-quota-expiration" xml:space="preserve">
+    <value>Vypršanie kvóty AI</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
     <value>AI agenti a nástroje</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-wallet-top-up" xml:space="preserve">
+    <value>Dobitie peňaženky AI</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-wallet-return" xml:space="preserve">
+    <value>Vrátenie z peňaženky AI</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Záloha</value>

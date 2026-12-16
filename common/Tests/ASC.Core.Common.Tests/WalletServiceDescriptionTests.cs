@@ -57,6 +57,24 @@ public class WalletServiceDescriptionTests
         quantity.Should().Be(0);
     }
 
+    // The accounting service sends the AI transfers with no service and the AI quota with the service it is sold under.
+    [Theory]
+    [InlineData(OperationType.AiCredit, null, "AI wallet top-up", 0)]
+    [InlineData(OperationType.AiDebit, null, "Return from the AI wallet", 0)]
+    [InlineData(OperationType.AiPurchase, "some-quota", "AI quota", 20)]
+    [InlineData(OperationType.AiQuotaExpiration, "some-quota", "AI quota expiration", 0)]
+    public void AiMoney_IsDescribedByItsKind(OperationType type, string? service, string expected, int expectedQuantity)
+    {
+        var operation = new Operation { Service = service, Quantity = 20, Debit = 20, Type = type };
+
+        var (description, unit, quantity) = WithCulture(CultureInfo.InvariantCulture,
+            () => ASC.Web.Core.WalletServiceDescriptionManager.GetServiceDescriptionAndUom(operation, null));
+
+        description.Should().Be(expected);
+        unit.Should().BeNull();
+        quantity.Should().Be(expectedQuantity);
+    }
+
     // A description added to the neutral texts only would reach the other languages in English.
     [Fact]
     public void EveryOperationDescription_IsTranslatedInEveryCulture()

@@ -150,8 +150,20 @@
   <data name="AccountingCustomerOperationService" xml:space="preserve">
     <value>Сервіс</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-quota" xml:space="preserve">
+    <value>Квота ШІ</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-quota-expiration" xml:space="preserve">
+    <value>Згоряння квоти ШІ</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
     <value>Агенти та інструменти AI</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-wallet-top-up" xml:space="preserve">
+    <value>Поповнення гаманця ШІ</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_ai-wallet-return" xml:space="preserve">
+    <value>Повернення з гаманця ШІ</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Резервна копія</value>
