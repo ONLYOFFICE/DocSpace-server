@@ -70,6 +70,7 @@ import { webSearchPassthroughController } from "./controllers/webSearchPassthrou
 import { registerDocumentAgentFiles } from "./tools/documentAgentFiles.js";
 import { registerPluginAgentRegistry } from "./pluginAgent/npmRegistry.js";
 import { pluginAgentController } from "./controllers/pluginAgentController.js";
+import { roundQueueController } from "./controllers/roundQueue.js";
 
 export { API_PREFIX };
 
@@ -259,6 +260,10 @@ export default function registerRoutes(app: Application): void {
   // here (see webSearchPassthroughController).
   router.post("/websearch/v1/search", webSearchPassthroughController.search);
   router.post("/websearch/v1/contents", webSearchPassthroughController.contents);
+
+  // A message the user queues while a reply runs, handed to that reply's round (see
+  // roundQueue.ts). Not an engine method: the round it feeds runs in another request.
+  router.post("/ai/queue-messages", roundQueueController.queueMessages);
 
   let total = 0;
   for (const binding of ENGINE_DOCS) {
