@@ -45,7 +45,7 @@ namespace ASC.Identity.Tests.Stores;
 public sealed class DynamoClientsTests : IAsyncLifetime
 {
     // With a fraction, as clients are made: a whole minute is written without its seconds and sorts as the later string.
-    private static readonly DateTime Start = new DateTime(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc).AddTicks(1_234_560);
+    private static readonly DateTime _start = new DateTime(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc).AddTicks(1_234_560);
 
     // A portal id no other class of the run writes.
     private readonly int _tenantId = Random.Shared.Next(1_000_000, int.MaxValue);
@@ -115,9 +115,9 @@ public sealed class DynamoClientsTests : IAsyncLifetime
         IdentityDynamoDb.SkipWithoutDynamoDb();
         var clients = NewClients();
         var older = await PutAsync(clients, 1, Guid.NewGuid());
-        var java = Item(Guid.NewGuid().ToString(), _tenantId, Guid.NewGuid(), Start.AddHours(1));
+        var java = Item(Guid.NewGuid().ToString(), _tenantId, Guid.NewGuid(), _start.AddHours(1));
         java["created_on"] = new AttributeValue { S = "2026-12-14T11:00:00.123456789Z[UTC]" };
-        await clients.PutAsync(java, create: true, Ct);
+        await clients.PutAsync(java, create: true, cancellationToken: Ct);
 
         var cursor = JavaClientItem.FromItem(java);
         var next = await clients.PageAsync(_tenantId, null, cursor.CreatedOn, cursor.ClientId, 10, Ct);
@@ -135,7 +135,7 @@ public sealed class DynamoClientsTests : IAsyncLifetime
         string[] ids = [Guid.NewGuid().ToString(), Guid.NewGuid().ToString()];
         foreach (var id in ids)
         {
-            await clients.PutAsync(Item(id, _tenantId, creator, Start), create: true, Ct);
+            await clients.PutAsync(Item(id, _tenantId, creator, _start), create: true, cancellationToken: Ct);
         }
 
         var first = JavaClientItem.FromItem((await clients.PageAsync(_tenantId, null, null, null, 1, Ct)).Single());
@@ -173,17 +173,31 @@ public sealed class DynamoClientsTests : IAsyncLifetime
         (await clients.GetAsync(kept[0], Ct)).Should().NotBeNull();
     }
 
+    /// <summary>DynamoDB reads at most 100 keys in one BatchGetItem: more ids go in more requests.</summary>
+    [Fact]
+    public async Task GetMany_ReadsMoreThanOneRequestHolds_AndLeavesOutTheIdsThatAreGone()
+    {
+        IdentityDynamoDb.SkipWithoutDynamoDb();
+        var clients = NewClients();
+        var ids = await PutAsync(clients, 101, Guid.NewGuid());
+        var gone = Guid.NewGuid().ToString();
+
+        var items = await clients.GetManyAsync([.. ids, gone, ids[0]], Ct);
+
+        items.Select(i => JavaClientItem.FromItem(i).ClientId).Should().BeEquivalentTo(ids);
+    }
+
     [Fact]
     public async Task Writes_AreRefused_ForAClientThatIsThere_OrGone()
     {
         IdentityDynamoDb.SkipWithoutDynamoDb();
         var clients = NewClients();
-        var item = Item(Guid.NewGuid().ToString(), _tenantId, Guid.NewGuid(), Start);
-        await clients.PutAsync(item, create: true, Ct);
+        var item = Item(Guid.NewGuid().ToString(), _tenantId, Guid.NewGuid(), _start);
+        await clients.PutAsync(item, create: true, cancellationToken: Ct);
 
-        await FluentActions.Awaiting(() => clients.PutAsync(item, create: true, Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
+        await FluentActions.Awaiting(() => clients.PutAsync(item, create: true, cancellationToken: Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
         await clients.DeleteAsync(item["client_id"].S, Ct);
-        await FluentActions.Awaiting(() => clients.PutAsync(item, create: false, Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
+        await FluentActions.Awaiting(() => clients.PutAsync(item, create: false, item["modified_on"].S, Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
         await FluentActions.Awaiting(() => clients.DeleteAsync(item["client_id"].S, Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
     }
 
@@ -192,8 +206,8 @@ public sealed class DynamoClientsTests : IAsyncLifetime
     {
         IdentityDynamoDb.SkipWithoutDynamoDb();
         var clients = NewClients();
-        var item = Item(Guid.NewGuid().ToString(), _tenantId, Guid.NewGuid(), Start);
-        await clients.PutAsync(item, create: true, Ct);
+        var item = Item(Guid.NewGuid().ToString(), _tenantId, Guid.NewGuid(), _start);
+        await clients.PutAsync(item, create: true, cancellationToken: Ct);
         (await clients.GetAsync(item["client_id"].S, Ct))!["name"].S.Should().Be("client");
 
         // Behind the cache's back: the cached item is still answered.
@@ -201,9 +215,27 @@ public sealed class DynamoClientsTests : IAsyncLifetime
         await Client.PutItemAsync(_tableName, item, Ct);
         (await clients.GetAsync(item["client_id"].S, Ct))!["name"].S.Should().Be("client");
 
+        var read = item["modified_on"].S;
         item["name"] = new AttributeValue { S = "renamed again" };
-        await clients.PutAsync(item, create: false, Ct);
+        await clients.PutAsync(item, create: false, read, Ct);
         (await clients.GetAsync(item["client_id"].S, Ct))!["name"].S.Should().Be("renamed again");
+    }
+
+    /// <summary>An update of an item read before another update changed it is refused, as a concurrency token is in the database.</summary>
+    [Fact]
+    public async Task Update_OfAnItemChangedSinceItWasRead_IsRefused()
+    {
+        IdentityDynamoDb.SkipWithoutDynamoDb();
+        var clients = NewClients();
+        var item = Item(Guid.NewGuid().ToString(), _tenantId, Guid.NewGuid(), _start);
+        await clients.PutAsync(item, create: true, cancellationToken: Ct);
+        var read = item["modified_on"].S;
+
+        item["modified_on"] = new AttributeValue { S = JavaClientItem.FormatDate(_start.AddSeconds(1)) };
+        await clients.PutAsync(item, create: false, read, Ct);
+
+        item["modified_on"] = new AttributeValue { S = JavaClientItem.FormatDate(_start.AddSeconds(2)) };
+        await FluentActions.Awaiting(() => clients.PutAsync(item, create: false, read, Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
     }
 
     private DynamoClients NewClients()
@@ -218,7 +250,7 @@ public sealed class DynamoClientsTests : IAsyncLifetime
         for (var i = 0; i < count; i++)
         {
             var id = Guid.NewGuid().ToString();
-            await clients.PutAsync(Item(id, tenantId ?? _tenantId, creator, Start.AddSeconds(i)), create: true, Ct);
+            await clients.PutAsync(Item(id, tenantId ?? _tenantId, creator, _start.AddSeconds(i)), create: true, cancellationToken: Ct);
             ids.Add(id);
         }
 

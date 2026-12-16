@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -246,8 +246,15 @@ public sealed class IdentitySettings
     private static Dictionary<string, Uri> ReadPeers(IConfiguration configuration, string region, ILogger logger)
     {
         var peers = new Dictionary<string, Uri>(StringComparer.OrdinalIgnoreCase);
+        var section = configuration.GetSection("identity:peers");
 
-        foreach (var child in configuration.GetSection("identity:peers").GetChildren())
+        // One value instead of one key per region names no region.
+        if (!string.IsNullOrEmpty(section.Value))
+        {
+            logger.WarningPeerInvalid(section.Path, section.Value);
+        }
+
+        foreach (var child in section.GetChildren())
         {
             var name = child.Key.ToLowerInvariant();
             if (name == region)

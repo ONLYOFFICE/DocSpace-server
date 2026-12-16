@@ -54,7 +54,7 @@ namespace ASC.Identity.Tests.Clients;
 /// </summary>
 public partial class ClientsApiTests
 {
-    private static readonly TimeSpan CleanupWait = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _cleanupWait = TimeSpan.FromSeconds(30);
 
     [Fact]
     public async Task ConsentsList_OfAClientGone_RemovesItsGrantsOlderThanTheGrace()
@@ -120,6 +120,23 @@ public partial class ClientsApiTests
 
         // Act
         await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, checkAge: true);
+
+        // Assert
+        (await GrantCountAsync(applicationId)).Should().Be(1);
+    }
+
+    /// <summary>The DynamoDB table finds no client by an id in upper case; the grants of the client under that id stay.</summary>
+    [Fact]
+    public async Task Cleanup_OfTheClientIdInUpperCase_KeepsTheGrantsOfTheClient()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var (clientId, _) = await CreateAsync(NewUser());
+        await ConsentAsync(NewUser(), clientId, DateTime.UtcNow.AddHours(-1), _scope);
+        var applicationId = await ApplicationIdAsync(clientId);
+
+        // Act
+        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId.ToUpperInvariant(), checkAge: true);
 
         // Assert
         (await GrantCountAsync(applicationId)).Should().Be(1);
@@ -204,10 +221,10 @@ public partial class ClientsApiTests
             + await context.Tokens.CountAsync(t => t.ApplicationId == applicationId);
     }
 
-    /// <summary>Whether the application's grants are gone within <see cref="CleanupWait"/>: the cleanup runs off the request.</summary>
+    /// <summary>Whether the application's grants are gone within <see cref="_cleanupWait"/>: the cleanup runs off the request.</summary>
     private protected async Task<bool> GrantsRemovedAsync(string applicationId)
     {
-        var until = DateTime.UtcNow + CleanupWait;
+        var until = DateTime.UtcNow + _cleanupWait;
         while (await GrantCountAsync(applicationId) > 0)
         {
             if (DateTime.UtcNow > until)

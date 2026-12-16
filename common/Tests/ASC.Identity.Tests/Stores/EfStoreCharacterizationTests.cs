@@ -115,6 +115,33 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
         await _provider.DisposeAsync();
     }
 
+    /// <summary>
+    /// The moment a token was used is kept in whole seconds, and MySQL rounds the fraction: a moment past the half is
+    /// stored as the next second, so a used refresh token is still within the zero leeway until that second.
+    /// </summary>
+    [Fact]
+    public async Task Token_RedemptionDate_IsRoundedToTheSecondOnMySql()
+    {
+        SkipWithoutDatabase();
+        var applicationId = await CreateApplicationAsync();
+        var authorizationId = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.Permanent, Statuses.Valid, DateTimeOffset.UtcNow);
+        var tokenId = await CreateTokenAsync(applicationId, authorizationId);
+        var factory = Provider.GetRequiredService<IDbContextFactory<IdentityDbContext>>();
+
+        await using (var context = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken))
+        {
+            var token = await context.Tokens.SingleAsync(t => t.Id == tokenId, TestContext.Current.CancellationToken);
+            token.RedemptionDate = new DateTime(2026, 12, 16, 10, 0, 0, 700, DateTimeKind.Utc);
+            context.Tokens.Update(token);
+            await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var check = await factory.CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var stored = await check.Tokens.Where(t => t.Id == tokenId).Select(t => t.RedemptionDate).SingleAsync(TestContext.Current.CancellationToken);
+
+        stored.Should().Be(new DateTime(2026, 12, 16, 10, 0, 1, DateTimeKind.Utc));
+    }
+
     [Fact]
     public async Task Token_RedeemedFromTwoScopesAtOnce_IsRedeemedOnce()
     {
@@ -215,6 +242,30 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
         (await checkManager.FindByIdAsync(adHocRecent, TestContext.Current.CancellationToken)).Should().NotBeNull();
     }
 
+    /// <summary>
+    /// Why the service prunes authorizations with a query of its own: OpenIddict removes an old ad-hoc authorization
+    /// with a token that is still valid, the refresh token of a code included.
+    /// </summary>
+    [Fact]
+    public async Task Prune_RemovesAnOldAdHocAuthorization_WithATokenThatIsStillValid()
+    {
+        SkipWithoutDatabase();
+
+        var applicationId = await CreateApplicationAsync();
+        var adHoc = await CreateAuthorizationAsync(applicationId, AuthorizationTypes.AdHoc, Statuses.Valid, DateTimeOffset.UtcNow.AddDays(-31));
+        var token = await CreateTokenAsync(applicationId, adHoc, TokenTypeIdentifiers.RefreshToken, DateTimeOffset.UtcNow.AddDays(30));
+
+        await using (var scope = Provider.CreateAsyncScope())
+        {
+            var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
+            await manager.PruneAsync(DateTimeOffset.UtcNow.AddDays(-30), TestContext.Current.CancellationToken);
+        }
+
+        await using var check = Provider.CreateAsyncScope();
+        (await check.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>().FindByIdAsync(adHoc, TestContext.Current.CancellationToken)).Should().BeNull();
+        (await check.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>().FindByIdAsync(token, TestContext.Current.CancellationToken)).Should().BeNull();
+    }
+
     private static void SkipWithoutDatabase()
     {
         Assert.SkipWhen(string.IsNullOrEmpty(_connectionString), "IDENTITY_TESTS_MYSQL is not set");
@@ -261,6 +312,11 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
 
     private async Task<string> CreateTokenAsync(string applicationId, string authorizationId)
     {
+        return await CreateTokenAsync(applicationId, authorizationId, TokenTypeIdentifiers.Private.AuthorizationCode, DateTimeOffset.UtcNow.AddMinutes(1));
+    }
+
+    private async Task<string> CreateTokenAsync(string applicationId, string authorizationId, string type, DateTimeOffset expires)
+    {
         await using var scope = Provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
 
@@ -269,10 +325,10 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
             ApplicationId = applicationId,
             AuthorizationId = authorizationId,
             Subject = Guid.NewGuid().ToString(),
-            Type = TokenTypeIdentifiers.Private.AuthorizationCode,
+            Type = type,
             Status = Statuses.Valid,
             CreationDate = DateTimeOffset.UtcNow,
-            ExpirationDate = DateTimeOffset.UtcNow.AddMinutes(1)
+            ExpirationDate = expires
         });
 
         return (await manager.GetIdAsync(token))!;

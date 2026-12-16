@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -58,11 +58,12 @@ public sealed class RemovedClientCleaner(
 
     /// <summary>
     /// A lookup by client id found no client. Only the DynamoDB store keeps a client's grants under its client id; the
-    /// database store deletes a client and its grants in one transaction.
+    /// database store deletes a client and its grants in one transaction. A client id in another form than the one the
+    /// service writes is not reported: the store does not look it up.
     /// </summary>
     public void ReportClientId(string clientId)
     {
-        if (settings.ClientStore == ClientStoreKind.DynamoDb)
+        if (settings.ClientStore == ClientStoreKind.DynamoDb && ClientService.IsCanonicalClientId(clientId))
         {
             Report(clientId, lastWrite: null);
         }
@@ -137,6 +138,12 @@ public sealed class RemovedClientCleaner(
     {
         var token = _stopping.Token;
 
+        // The delete compares the id without case; the DynamoDB store finds only the id it wrote.
+        if (!ClientService.IsCanonicalClientId(applicationId))
+        {
+            return;
+        }
+
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -202,6 +209,6 @@ public sealed class RemovedClientCleaner(
 
     private static string ReportedKey(string applicationId)
     {
-        return "identity:removed-client:" + applicationId;
+        return "-1identityremovedclient" + applicationId;
     }
 }

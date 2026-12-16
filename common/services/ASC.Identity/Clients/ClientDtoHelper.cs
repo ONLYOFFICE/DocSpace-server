@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -45,7 +45,8 @@ public sealed class ClientDtoHelper(OpenIddictApplicationManager<OAuthApplicatio
     {
         var dto = application.Map();
 
-        dto.ClientSecret = secret ?? secrets.Unprotect(application.EncryptedSecret);
+        // A restore that could not convert the copy leaves it empty: the client still works, its secret is not shown.
+        dto.ClientSecret = secret ?? (application.EncryptedSecret == null ? null : secrets.Unprotect(application.EncryptedSecret));
         dto.AuthenticationMethods = Methods(application);
         dto.RedirectUris = [.. await manager.GetRedirectUrisAsync(application)];
         dto.LogoutRedirectUris = [.. await manager.GetPostLogoutRedirectUrisAsync(application)];

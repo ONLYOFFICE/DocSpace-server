@@ -45,27 +45,39 @@ None.
 - `oauth2-applications` — found by the routes `/oauth2/authorize`, `/oauth2/token`,
   `/api/2.0/oauth2/clients`, `/api/2.0/oauth2/scopes` and the operationIds `authorizeOAuth`, `submitConsent`,
   `exchangeToken`, `createClient`, `getClients`, `getConsents`, `revokeUserClient`, `deleteUserClients`,
-  `deleteTenantClients`, `getScopes`. No existing requirement is modified or removed. Requirements are added
-  for behaviour the spec does not state today and the rewrite has to keep: refreshing a token, the developer
-  token grant, the contents of an access token, and a token request that arrives on a host other than the
-  portal's.
+  `deleteTenantClients`, `getScopes`. Requirements are added for behaviour the spec does not state today and
+  the rewrite has to keep: refreshing a token, the developer token grant, the contents of an access token, a
+  token request that arrives on a host other than the portal's or in another region, and reading the user of a
+  token (`getUserInfo`, `postUserInfo`). Four requirements are modified; see "Breaks current behaviour".
 
 ## Breaks current behaviour
 
-No requirement of `oauth2-applications` is modified or removed. What existing callers see differently:
+Modified requirements of `oauth2-applications`, none removed:
+
+- **Authorization request** and **Submitting a consent**: a refused request or form answers 302, to the
+  client's registered redirect URI with `error`, or to the login page, instead of 400, as OpenIddict answers it.
+- **Deleting all of a caller's clients**: it also revokes every consent the caller gave
+  (`ClientsApiTests.cs::DeleteUserClients_AlsoDeletesTheConsentsTheCallerGave_AndNoOtherMembers`).
+- **Deleting all clients of a tenant**: it also revokes every consent the tenant's users gave, also to other
+  tenants' clients, as the Java service did on its tenant-clients-removed event (product owner's decision of
+  2026-12-15;
+  `ClientsApiTests.cs::DeleteTenantClients_AlsoDeletesWhatThePortalsUsersGrantedOtherPortals_AndNothingOfOtherPortals`).
+
+What existing callers see differently:
 
 - **Third-party applications, once, at the switch-over.** Access tokens and refresh tokens issued by the Java
   service stop working: a refresh answers 400, an API call with an old access token is refused. The
-  application sends the user through `authorizeOAuth` again. Consents younger than 30 days are carried over,
-  so those users are not shown the consent page; older consents were already deleted by the Java service's
-  own daily cleanup.
+  application sends the user through `authorizeOAuth` again. Consents are carried over, so those users are not
+  shown the consent page; one unchanged for 30 days with no valid token is removed by the next cleanup, as the
+  Java service's own daily cleanup would have done.
 - **Web client (`../client`).** None. It calls the same routes with the same fields, reads `client_secret`
   back from `getClient`, sends `page` (which the service ignores today and keeps ignoring) and `limit`, and
   matches the same error texts and codes.
-- **Published SDKs and the OpenAPI document.** None intended: the operations keep their ids, routes and
-  schemas. The document is emitted by the Java service today and has to be emitted by the new one; a
+- **Published SDKs and the OpenAPI document.** The operations keep their ids, routes and schemas; the document gains
+  `getUserInfo` and `postUserInfo`, which the published one lacks. The document is emitted by the Java service today and has to be emitted by the new one; a
   difference found when it is regenerated is a defect of this change.
-- **Webhooks, socket events.** None: the service raises neither.
+- **Webhooks, socket events.** None: the service raises neither, as the Java service did not. An open client list
+  of apps or consents is not refreshed by a change made elsewhere (product owner's decision of 2026-12-15).
 - **Backup and restore.** A backup made before the switch-over holds `identity_*` rows; restoring it after
   the switch-over does not restore the portal's applications. A backup made after it holds the new tables.
 - **Portal migration between regions.** Not examined; listed under Open Questions in the design.

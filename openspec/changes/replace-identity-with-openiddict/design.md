@@ -180,12 +180,15 @@ The cutoff is `identity:lifetime:unusedGrant` (30 days) before now. A pass delet
 - tokens created before the cutoff that are redeemed, revoked or expired. A compiled query of the service, not
   the token manager's `PruneAsync`: its batched delete fails on MySQL
   (`GrantPrunerTests.cs::OpenIddictTokenPruning_FailsOnMySql`, which turns red once OpenIddict's works);
-- the authorization manager's `PruneAsync`: an old authorization that is ad-hoc without tokens or no longer
-  valid, with its tokens. A consent is a valid permanent one and stays
-  (`EfStoreCharacterizationTests.cs::Prune_RemovesOldAdHocAndRevokedAuthorizations_AndKeepsAValidPermanentOne`);
-- consents unchanged since the cutoff that no token valid since then, or without an end, keeps alive, with their
-  tokens. Only permanent authorizations: the service creates no other kind (decision 17), so a test cannot tell
-  the filter from its absence, CODE-ONLY. A consent whose refresh token is used keeps it, as the Java event's
+- authorizations created before the cutoff that are no longer valid, and the ad-hoc ones no token valid since
+  then keeps alive, with their tokens: the authorization of a code or a developer token goes once its tokens are
+  gone. A consent is a valid permanent one and stays. A query of its own, not the authorization manager's
+  `PruneAsync`, which removes an old ad-hoc authorization with a refresh token that is still valid
+  (`EfStoreCharacterizationTests.cs::Prune_RemovesAnOldAdHocAuthorization_WithATokenThatIsStillValid`;
+  `GrantPrunerTests.cs::Prune_RemovesWhatNoTokenUsedWithinThirtyDays_AndKeepsTheRest`);
+- consents unchanged since the cutoff for which the user holds no token of the client valid since then, or without
+  an end. The tokens rest on authorizations of their own (decision 17), so the query looks for them by user and
+  client (same test). A consent whose refresh token is used keeps it, as the Java event's
   `GREATEST(modified_at, … expires_at)` did.
 
 Not as the Java event: it works in chunks of 1000 rows, the pass deletes in one statement each; and the grants
@@ -196,7 +199,7 @@ The stores get their context from the scope with tracking switched on. DocSpace 
 default, and a store then inserts the application of a new authorization a second time
 (`ScopedContextTests.cs::ScopedContext_Tracks_AndThePoolHandsTheSameContextOutUntrackedAgain`). Not tested
 yet by a kept test: an authorization OpenIddict creates by itself (an ad-hoc one at sign-in) has no tenant,
-so the service signs in only with an authorization of its own, the consent (decision 17; with that line
+so the service signs in only with an authorization of its own with the portal (decision 17; with that line
 removed the tests that expect a code failed, in a mutation run on 2026-12-12). Client and scope lookups are cached through FusionCache with its backplane.
 
 ### 9. Audit
@@ -239,12 +242,18 @@ As built for the MySQL tables (`JavaDataMigrator`, `MySqlJavaDataSource` in `ASC
   does not name it; its creation and change date are the Java `modified_at`, which the pruning of decision 8 reads
   as well, so a consent unused for 30 days goes at the first pass
   (`GrantPrunerTests.cs::Prune_RemovesWhatNoTokenUsedWithinThirtyDays_AndKeepsTheRest`). A consent whose client was not moved, or whose
-  user is not an active user here, is refused and counted.
+  user is not an active user here, is refused and counted; one of a client moved and then deleted here is recorded
+  and counted as present (`JavaDataMigratorTests.cs::Migrate_DoesNotMoveAgainWhatWasDeletedHere_AndMovesWhatTheJavaServiceAddedLater`).
 - With `identity:clients:store` `dynamodb` the clients are not read: they are in the table already, and a consent
   refers to its client there by its client id
   (`DynamoApplicationStoreTests.cs::Migrator_MovesTheConsentsOnly_WhenTheClientsAreInTheTable`).
 - A second run creates nothing: a client whose client id is there, and a consent of the same user, portal and
-  client, count as present (same test).
+  client, count as present (same test). A row moved or found present is recorded in `identity_oauth_java_moves`
+  (`MigrationContext_Upgrade121`) and not read again: a client deleted here and a consent revoked here stay gone,
+  while a row the Java service adds later is moved by the next run
+  (`JavaDataMigratorTests.cs::Migrate_DoesNotMoveAgainWhatWasDeletedHere_AndMovesWhatTheJavaServiceAddedLater`). A
+  refused row is not recorded and is tried again at the next start; the rows are logged at Debug, their count at
+  Warning.
 - CODE-ONLY, with one portal and no removed user on the stand: that an existing consent of the user in another
   portal does not count as present, that a removed user is not active, and the separate refusal of a consent whose
   user is unknown (the creation refuses it as well, with a less precise reason in the log).
@@ -253,7 +262,7 @@ Where it runs (product owner's decision of 2026-12-15, 6.2): at every start of t
 applied its Flyway migrations at start (`JavaDataMigrationService`):
 
 - Off the start path, on one node at a time under the distributed lock `identity:oauth:java-migration`; a node that
-  waits finds the data present, since a run creates only what is not there.
+  waits finds the rows recorded as moved.
 - Nothing is read when the tables `identity_clients` and `identity_consents` are not both there, as on a new
   installation (`JavaDataMigratorTests.cs::Start_WithoutTheJavaTables_ReadsNothing`).
 - The Java secret is `identity:javaMigration:encryptionSecret`, else `SPRING_APPLICATION_ENCRYPTION_SECRET`, which the
@@ -499,13 +508,13 @@ Two handlers of the service stand around OpenIddict's own check of the request
 Between them the action looks for the caller's consent: a valid permanent authorization of the user for
 the client that covers every requested scope, in the caller's portal (the portal check is CODE-ONLY: the
 tests have one portal). A request without a scope asks for every scope of the client
-(`Authorize_ForMoreScopesThanConsentedTo_GoesToTheConsentPage`). With a consent the code is issued on that
-authorization; without one the user goes to the login page with the client id, and the `client_state` cookie
+(`Authorize_ForMoreScopesThanConsentedTo_GoesToTheConsentPage`). With a consent the code is issued on an ad-hoc
+authorization of its own, with the portal, which holds the code and the tokens issued from it; without one the user goes to the login page with the client id, and the `client_state` cookie
 carries the request (`Authorize_WithoutAConsent_GoesToTheConsentPage_WithTheRequestInTheClientStateCookie`).
 
 `client_state` is not a key of stored state as in the Java service: it is the query of the request, the
-user, the portal and the moment, encrypted with the instance key, so any node reads it and nothing is
-stored before the user decides. Both cookies are written without percent-encoding and without HttpOnly: the
+user, the portal and the moment, encrypted with AES-GCM under a key derived from the machine key, so any node
+with the same machine key reads it, a changed value is refused (`ConsentStateTests.cs`) and nothing is stored before the user decides. Both cookies are written without percent-encoding and without HttpOnly: the
 login page reads them raw in its script.
 
 Library behaviour the handlers rest on, each seen in the tests above: `AttachIssuer` runs before the
@@ -550,8 +559,10 @@ signature, the client. Tests in `ClientsApiTests.Authorize.cs`, named below with
   (`Consent_ToAScopeTheClientDoesNotHave_AfterARequestWithoutAScope_IsRefused_AndStoresNothing`).
 - An agreement is one permanent authorization per user and client of a portal; a later agreement adds its
   scopes to it (`Consent_ToAPartOfTheScopes_StoresThatPart_AndASecondConsentWidensTheFirst`). The code is
-  issued on that authorization. That the code carries only the agreed scopes is CODE-ONLY until the token
-  endpoint exists (4.3).
+  issued on an ad-hoc authorization of its own, as for a request that finds the consent. Two posts of the form
+  at once store one consent: the store runs under a distributed lock per portal, user and client
+  (`ConsentForm_SubmittedSeveralTimesAtTheSameMoment_StoresOneConsent`), waited for up to 30 seconds, after which the submission fails; each submission's code has an authorization of its
+  own (`CodeOfTheConsentForm_UsedAgain_EndsItsOwnTokens_NotThoseOfASecondSubmission`).
 - The state stays usable until it is too old: a second post of the same form gives a second code. The Java
   service removes the pending request with the first answer.
 - A consent form does not set the `x-redirect-authorization-uri` cookie
@@ -588,12 +599,16 @@ obtained it (`Code_IsExchangedForABearerAccessTokenAndARefreshToken_Once_AndUsed
 `Code_WithAnotherRedirectAddress_OfAnotherClient_OrNotACode_IsInvalidGrant`). A refresh gives a new pair with
 the same `iss`, `aud`, `sub`, `tid`, `cid` and `scope` (`RefreshToken_GivesANewPairForTheSameUserPortalAndClient`).
 The reuse leeway of OpenIddict is set to zero. The store keeps the moment a token was used in whole seconds
-and MySQL rounds it, so a used refresh token is still accepted until that second has passed (CODE-ONLY: no test
-hits that second) and refused after it. A code or a refresh token used again is refused by `TokenReplayHandler`
-before OpenIddict sees it: OpenIddict would revoke its authorization, which for a code is the user's consent, as
-the Java service never did. The handler revokes the tokens of that authorization and keeps the authorization
-(`RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking_ButNotTheConsent`);
-it revokes them only at the token endpoint, so a used refresh token asked at introspection or revocation is
+and MySQL rounds it (`EfStoreCharacterizationTests.cs::Token_RedemptionDate_IsRoundedToTheSecondOnMySql`), so where
+it rounds the moment up a used refresh token can still be accepted for less than half a second, and is refused
+after it; no test hits that window. A code or a refresh token used again is refused by `TokenReplayHandler`
+before OpenIddict sees it. The handler revokes the tokens of its authorization, which is the code's own: the tokens
+of another code of the same consent keep working, and the consent stays
+(`RefreshToken_UsedASecondTimeASecondLater_IsRefused_AndTheTokensItWasRenewedIntoStopWorking_ButNotTheConsent`,
+`Code_UsedAgain_EndsItsOwnTokens_NotThoseOfAnotherCodeOfTheSameConsent`). OpenIddict authenticates the client
+before the handler reads the token (`UsedCode_SentWithItsClientIdAndAWrongSecret_IsInvalidClient_AndRevokesNothing`).
+It revokes them only when the client that sends the token is the one it was issued to, so another client that obtained a used code ends nothing
+(`UsedCode_SentByAnotherClient_IsRefused_AndRevokesNothingOfItsClient`), and only at the token endpoint, so a used refresh token asked at introspection or revocation is
 inactive and nothing else changes
 (`UsedRefreshToken_AskedAtIntrospectionOrRevocation_IsInactive_AndTheTokensItWasRenewedIntoKeepWorking`). A
 revoked consent ends its refresh tokens (`RefreshToken_ThatIsUnknown_OfAnotherClient_OrOfARevokedConsent_IsInvalidGrant`).
@@ -733,7 +748,9 @@ A portal's backup carries its applications and the consents of its users; the re
 - `identity_oauth_applications`: a new id and a new client id on restore, as the Java declaration gave one, since
   the old client id may still be in use on the installation. The creator and the last editor are mapped where the
   user is restored and kept otherwise. The secret the application API shows is carried in the form another
-  installation reads and encrypted again on restore; the hash that checks the client is carried as it is.
+  installation reads and encrypted again on restore
+  (`IdentityModuleSpecificsTests.cs::Secret_IsCarriedInTheFormAnotherInstallationReads_AndEncryptedAgainOnRestore`); the
+  hash that checks the client is carried as it is (`ClientSecretHash_IsCarriedAndRestoredAsItIs`).
 - `identity_oauth_authorizations`: the user is mapped; the consent of a user who is not restored is dropped. A
   consent of a user of the portal to an application of another portal is kept only where that application exists.
 - Not carried (`BackupCoverageTests._intentionallySkipped`): the tokens, signed and encrypted with the keys of the

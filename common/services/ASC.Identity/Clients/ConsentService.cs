@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -38,6 +38,7 @@ public sealed class ConsentService(
     IDbContextFactory<IdentityDbContext> dbContextFactory,
     OpenIddictApplicationManager<OAuthApplication> applicationManager,
     OpenIddictAuthorizationManager<OAuthAuthorization> authorizationManager,
+    IClientDirectory directory,
     ClientDtoHelper dtoHelper,
     IClientAudit audit,
     RemovedClientCleaner cleaner)
@@ -48,32 +49,24 @@ public sealed class ConsentService(
 
         // One row more than the page tells whether another page follows.
         var rows = await context.ConsentsAsync(caller.TenantId, Subject(caller), lastModifiedOn, limit + 1).ToListAsync();
-        var data = new List<ConsentDto>();
-        var applications = new Dictionary<string, OAuthApplication>(StringComparer.Ordinal);
+        var page = rows.Take(limit).Where(r => !string.IsNullOrEmpty(r.ApplicationId)).ToList();
+        var data = new List<ConsentDto>(page.Count);
 
-        foreach (var consent in rows.Take(limit).Where(r => !string.IsNullOrEmpty(r.ApplicationId)))
+        // The clients of the whole page in one read.
+        var applications = await directory.FindManyAsync([.. page.Select(r => r.ApplicationId)]);
+
+        foreach (var consent in page)
         {
-            if (!applications.TryGetValue(consent.ApplicationId, out var application))
-            {
-                application = await applicationManager.FindByIdAsync(consent.ApplicationId);
-                applications[consent.ApplicationId] = application;
-            }
-
             // A consent to a client that is gone is left out of the page; RemovedClientCleaner decides whether its grants go.
-            if (application == null)
+            if (!applications.TryGetValue(consent.ApplicationId, out var application))
             {
                 cleaner.Report(consent.ApplicationId, consent.ModifiedOn);
 
                 continue;
             }
 
-            data.Add(new ConsentDto
-            {
-                RegisteredClientId = application.ClientId,
-                Scopes = string.Join(' ', await authorizationManager.GetScopesAsync(consent)),
-                ModifiedAt = consent.ModifiedOn,
-                Client = await dtoHelper.GetInfoAsync(application)
-            });
+            var scopes = string.Join(' ', await authorizationManager.GetScopesAsync(consent));
+            data.Add(consent.MapConsent(application.ClientId, scopes, await dtoHelper.GetInfoAsync(application)));
         }
 
         return new ConsentPageDto

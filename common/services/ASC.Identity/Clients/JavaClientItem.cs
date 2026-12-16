@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -141,6 +141,9 @@ public static partial class JavaClientItem
             CreatedOn = createdOn,
             CreatedBy = createdBy,
             ModifiedOn = modifiedOn == null ? null : ParseDate(modifiedOn),
+
+            // The modified_on read decides whether the item changed before an update writes it (DynamoClients.PutAsync).
+            ConcurrencyToken = modifiedOn,
             ModifiedBy = Guid.TryParse(modifiedBy, out var by) ? by : null
         };
     }

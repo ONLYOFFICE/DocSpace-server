@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -66,7 +66,7 @@ public static partial class SignatureLogger
     public static partial void DebugPruneSkipped(this ILogger logger, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "Forwarding {path} to region {region} failed: {error}; answered 502")]
-    public static partial void WarningForwardFailed(this ILogger logger, string path, string region, string error);
+    public static partial void WarningForwardFailed(this ILogger logger, string path, string region, string error, Exception exception);
 
     [LoggerMessage(LogLevel.Error, "Removing the unused authorizations failed; the next pass tries again")]
     public static partial void ErrorPrune(this ILogger logger, Exception exception);
@@ -74,14 +74,18 @@ public static partial class SignatureLogger
     [LoggerMessage(LogLevel.Information, "Java data migrated: {result}")]
     public static partial void InformationJavaDataMigrated(this ILogger logger, string result);
 
-    [LoggerMessage(LogLevel.Warning, "Java client {clientId} is not migrated: {reason}")]
-    public static partial void WarningJavaClientRefused(this ILogger logger, string clientId, string reason, Exception exception);
+    // A row that is not moved is tried again at every start: the rows at Debug, their count once per run at Warning.
+    [LoggerMessage(LogLevel.Warning, "Java data migrated, with rows that could not be moved and are tried again at the next start: {result}")]
+    public static partial void WarningJavaDataRefused(this ILogger logger, string result);
+
+    [LoggerMessage(LogLevel.Debug, "Java client {clientId} is not migrated: {reason}")]
+    public static partial void DebugJavaClientRefused(this ILogger logger, string clientId, string reason, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "Java client {clientId}: scopes {scopes} are not in the catalogue and are dropped")]
     public static partial void WarningJavaClientScopesDropped(this ILogger logger, string clientId, string scopes);
 
-    [LoggerMessage(LogLevel.Warning, "Consent of {userId} to Java client {clientId} is not migrated: {reason}")]
-    public static partial void WarningJavaConsentRefused(this ILogger logger, string userId, string clientId, string reason);
+    [LoggerMessage(LogLevel.Debug, "Consent of {userId} to Java client {clientId} is not migrated: {reason}")]
+    public static partial void DebugJavaConsentRefused(this ILogger logger, string userId, string clientId, string reason, Exception exception);
 
     [LoggerMessage(LogLevel.Debug, "The tables of the Java service are not here; there is nothing to migrate")]
     public static partial void DebugJavaTablesAbsent(this ILogger logger);

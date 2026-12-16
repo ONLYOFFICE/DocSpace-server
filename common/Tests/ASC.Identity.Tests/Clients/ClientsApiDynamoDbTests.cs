@@ -99,7 +99,7 @@ public sealed class ClientsApiDynamoDbTests : ClientsApiTests
             Permissions = $"[\"scp:{_scope}\"]",
             IsPublic = true,
             Enabled = true
-        }), create: true, TestContext.Current.CancellationToken);
+        }), create: true, cancellationToken: TestContext.Current.CancellationToken);
         var user = NewUser();
         var query = $"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}&state=abc";
 

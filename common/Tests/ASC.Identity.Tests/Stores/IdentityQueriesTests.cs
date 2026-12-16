@@ -405,7 +405,7 @@ public sealed class IdentityQueriesTests : IAsyncLifetime
         var names = await context.ScopeNamesAsync().ToListAsync(Ct);
         var scopes = await context.ScopesAsync().ToListAsync(Ct);
 
-        names.Should().Contain(["accounts:read", "accounts:write", "accounts.self:read", "accounts.self:write", "files:read", "files:write", "openid", "rooms:read", "rooms:write"]);
+        names.Should().Contain(["accounts:read", "accounts:write", "accounts.self:read", "accounts.self:write", "ai:read", "ai:write", "files:read", "files:write", "openid", "rooms:read", "rooms:write"]);
         scopes.Select(s => s.Name).Should().BeEquivalentTo(names);
         scopes.Single(s => s.Name == "files:read").Group.Should().Be("files");
     }

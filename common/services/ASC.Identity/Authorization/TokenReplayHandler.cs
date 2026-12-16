@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -35,10 +35,12 @@ namespace ASC.Identity.Authorization;
 
 /// <summary>
 /// A code or a refresh token used again. OpenIddict refuses it and revokes its authorization with every token of it;
-/// the authorization of a code is the user's consent, which the Java service kept. This handler refuses it first and
-/// revokes, at the token endpoint, the tokens of the authorization alone: the consent stays.
+/// this handler refuses it first. At the token endpoint, and only when the client that sends it is the one it was issued
+/// to, it revokes the tokens of its authorization: the one authorization of that code, never the user's consent.
 /// </summary>
-public sealed class TokenReplayHandler(OpenIddictTokenManager<OAuthToken> tokenManager) : IOpenIddictServerHandler<ValidateTokenContext>
+public sealed class TokenReplayHandler(
+    OpenIddictTokenManager<OAuthToken> tokenManager,
+    OpenIddictApplicationManager<OAuthApplication> applicationManager) : IOpenIddictServerHandler<ValidateTokenContext>
 {
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } = OpenIddictServerHandlerDescriptor.CreateBuilder<ValidateTokenContext>()
         .UseScopedHandler<TokenReplayHandler>()
@@ -70,6 +72,7 @@ public sealed class TokenReplayHandler(OpenIddictTokenManager<OAuthToken> tokenM
         }
 
         if (context.EndpointType == OpenIddictServerEndpointType.Token
+            && await IsOfTheSenderAsync(context, token, cancellationToken)
             && await tokenManager.GetAuthorizationIdAsync(token, cancellationToken) is { Length: > 0 } authorizationId)
         {
             await tokenManager.RevokeByAuthorizationIdAsync(authorizationId, cancellationToken);
@@ -77,5 +80,20 @@ public sealed class TokenReplayHandler(OpenIddictTokenManager<OAuthToken> tokenM
 
         // OpenIddict answers it as invalid_grant at the token endpoint.
         context.Reject(Errors.InvalidToken, "The token is no longer valid.");
+    }
+
+    // The client is authenticated before the token is read: a code another client sends revokes nothing of its owner.
+    private async Task<bool> IsOfTheSenderAsync(ValidateTokenContext context, OAuthToken token, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(context.Request?.ClientId)
+            || await applicationManager.FindByClientIdAsync(context.Request.ClientId, cancellationToken) is not { } sender)
+        {
+            return false;
+        }
+
+        return string.Equals(
+            await tokenManager.GetApplicationIdAsync(token, cancellationToken),
+            await applicationManager.GetIdAsync(sender, cancellationToken),
+            StringComparison.Ordinal);
     }
 }

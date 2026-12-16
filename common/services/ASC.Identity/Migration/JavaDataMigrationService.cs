@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -35,9 +35,9 @@ namespace ASC.Identity.Migration;
 
 /// <summary>
 /// Moves the Java service's data when the service starts (decision 10), as the Java service applied its own Flyway
-/// migrations at start: off the start path, once per start, on one node at a time. A run creates only what is not
-/// there yet, so every start may run it; a new installation, without the Java tables, has nothing to move. A failure is
-/// logged and the next start tries again; it never stops the host.
+/// migrations at start: off the start path, once per start, on one node at a time. A run moves only the rows no run has
+/// moved before, so every start may run it; a new installation, without the Java tables, has nothing to move. A failure
+/// is logged and the next start tries again; it never stops the host.
 /// </summary>
 public sealed class JavaDataMigrationService(
     IServiceScopeFactory scopeFactory,
@@ -74,7 +74,7 @@ public sealed class JavaDataMigrationService(
                 return;
             }
 
-            // A node that waits finds the clients and consents present once the other is done.
+            // A node that waits finds the rows recorded as moved once the other is done.
             await using (await lockProvider.TryAcquireLockAsync(LockName, ServerKeys.LockTimeout, cancellationToken: stoppingToken))
             {
                 await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(encryption, stoppingToken);

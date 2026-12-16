@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -43,16 +43,18 @@ public class AuthorizationController(
 {
     /// <summary>Start an authorization</summary>
     /// <remarks>
-    /// Starts the authorization code flow for a registered app. The user's browser calls it, not the app's server. A
-    /// user without a signature is redirected to the portal's login page. A signed-in user without a consent to the
-    /// scopes is redirected to the consent page. After a consent, the browser gets a code at the app's redirect
-    /// address. A request without a scope asks for every scope of the app. If the caller cannot follow redirects, send
-    /// the `X-Disable-Redirect` header. The call then returns 200 with the target in `X-Redirect-URI`.
+    /// Starts the authorization code flow for a registered app. The user's browser calls it, not the app's server.
+    /// Anyone can call it without signing in. A user without a signature is redirected to the portal's login page. A
+    /// signed-in user without a consent to the scopes is redirected to the consent page. After a consent, the browser
+    /// gets a code at the app's redirect address. A request without a scope asks for every scope of the app. The call
+    /// changes data. Each granted request issues a new code, so you can repeat it. With the `X-Disable-Redirect`
+    /// header, a redirect to the app's address comes as 200 with the target in `X-Redirect-URI`. The login page is
+    /// still reached by a 302.
     /// </remarks>
     /// <path>oauth2/authorize</path>
     /// <requiresAuthorization>false</requiresAuthorization>
     [HttpGet("authorize")]
-    [SwaggerResponse(200, "Only with the `X-Disable-Redirect` header: the target is in the `X-Redirect-URI` header, the body is empty")]
+    [SwaggerResponse(200, "Only with the `X-Disable-Redirect` header, instead of a redirect to the app's address: the target is in the `X-Redirect-URI` header, the body is empty")]
     [SwaggerResponse(302, "To the app's redirect address with `code` and `state`, or with `error`; to the login page for the sign-in, for the consent, or with an `error` key")]
     public async Task<IActionResult> AuthorizeOAuth()
     {
@@ -70,22 +72,27 @@ public class AuthorizationController(
             return Redirect(LoginPage.Url(Request, request.ClientId));
         }
 
-        return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, scopes, consent), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        var authorization = await authorizeService.CreateAdHocAuthorizationAsync(caller, application, scopes, HttpContext.RequestAborted);
+
+        return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, scopes, authorization), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
     /// <summary>Submit the consent decision</summary>
     /// <remarks>
-    /// Answers the consent page of an authorization request. The portal's consent page posts it, not the app. Send the
-    /// `client_state` cookie value as `state` and one `scope` field per agreed scope. A form without a scope refuses
-    /// the request. The app then gets `access_denied` on its redirect address. The portal stores an agreement per user
-    /// and app. Later requests for the same scopes skip the consent page. The call accepts a `state` only from the user
-    /// it was issued to. With the `X-Disable-Redirect` header, the target comes in `X-Redirect-URI`.
+    /// Answers the consent page of an authorization request. The portal's consent page posts it, not the app. Requires
+    /// the portal's signature of the user who made the request. Without it, the call redirects to the login page
+    /// instead of an error. Send the `client_state` cookie value as `state` and one `scope` field per agreed scope. A
+    /// form without a scope refuses the request. The app then gets `access_denied` on its redirect address. The call
+    /// changes data. It stores an agreement per user and app. Later requests for the same scopes skip the consent page.
+    /// You can repeat it while the consent request lasts, one hour by default. Each submission issues a new code. After
+    /// that, a repeat redirects to the login page. With the `X-Disable-Redirect` header, a redirect to the app's
+    /// address comes as 200 with the target in `X-Redirect-URI`.
     /// </remarks>
     /// <path>oauth2/authorize</path>
     /// <requiresAuthorization>false</requiresAuthorization>
     [HttpPost("authorize")]
     [Consumes("multipart/form-data", "application/x-www-form-urlencoded")]
-    [SwaggerResponse(200, "Only with the `X-Disable-Redirect` header: the target is in the `X-Redirect-URI` header, the body is empty")]
+    [SwaggerResponse(200, "Only with the `X-Disable-Redirect` header, instead of a redirect to the app's address: the target is in the `X-Redirect-URI` header, the body is empty")]
     [SwaggerResponse(302, "To the app's redirect address with `code` and `state`, or with `error`; to the login page with an `error` key")]
     public async Task<IActionResult> SubmitConsent([FromForm] SubmitConsentRequestDto inDto)
     {
@@ -100,19 +107,25 @@ public class AuthorizationController(
         }
 
         var application = await applicationManager.FindByClientIdAsync(request.ClientId, HttpContext.RequestAborted);
-        var consent = await authorizeService.StoreConsentAsync(caller, application, decision.Scopes, HttpContext.RequestAborted);
+        await authorizeService.StoreConsentAsync(caller, application, decision.Scopes, HttpContext.RequestAborted);
+        var authorization = await authorizeService.CreateAdHocAuthorizationAsync(caller, application, decision.Scopes, HttpContext.RequestAborted);
 
-        return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, decision.Scopes, consent), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, decision.Scopes, authorization), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
     /// <summary>Exchange a grant for tokens</summary>
     /// <remarks>
     /// Issues an access token for one of three grants. With `authorization_code`, send the code and the redirect
-    /// address that obtained it. With `refresh_token`, send the refresh token. The answer carries a new refresh token,
-    /// and the old one stops working. With `personal_access_token`, send the scopes and the portal's signature of a
-    /// user. That grant returns no refresh token. Send the app's secret with every grant. An app registered with PKCE
-    /// can send the code verifier instead of the secret. The call returns 400 for a grant that is unknown, expired,
-    /// used, or not allowed. For an unknown or disabled app or a wrong secret, the call returns 401.
+    /// address that obtained it. With `refresh_token`, send the refresh token. The answer carries a new refresh token.
+    /// By default, a refresh token lasts 60 days. With `personal_access_token`, send the scopes and the portal's
+    /// signature of a user. That grant returns no refresh token. Anyone can call it without signing in. Send the app's
+    /// secret with every grant. An app registered with PKCE can send the code verifier instead. Its tokens are then
+    /// renewed without the secret. Tokens obtained with the secret are renewed only with it. The call changes data. Do
+    /// not repeat it with the same code or refresh token. A repeated call returns 400. When the app that obtained them
+    /// repeats a code or a refresh token, every token of that grant ends. A refresh token sent again less than half a
+    /// second after its first use may still work. The call returns 400 for a grant that is unknown, expired, used, or
+    /// not allowed. For an unknown or disabled app or a wrong secret, the call returns 401. If the region that issued
+    /// the code does not answer, the call returns 502.
     /// </remarks>
     /// <path>oauth2/token</path>
     /// <requiresAuthorization>false</requiresAuthorization>
@@ -121,6 +134,7 @@ public class AuthorizationController(
     [SwaggerResponse(200, "The tokens", typeof(TokenResponseDto))]
     [SwaggerResponse(400, "The grant is not valid: `invalid_grant` for a code or refresh token that is unknown, expired or used; `invalid_request`, `invalid_scope`, `unauthorized_client`, `access_denied` otherwise")]
     [SwaggerResponse(401, "`invalid_client`: the app is unknown or disabled, or its secret does not match")]
+    [SwaggerResponse(502, "The region that issued the code or the refresh token did not answer, or failed; the code is not spent")]
     public async Task<IActionResult> ExchangeToken([FromForm] ExchangeTokenRequestDto inDto)
     {
         _ = inDto;
@@ -150,17 +164,39 @@ public class AuthorizationController(
 
     /// <summary>Read the user of a token</summary>
     /// <remarks>
-    /// Returns what an access token says about its user. Send the token as `Authorization: Bearer`. The answer names
-    /// the user, the portal, and the app the token was issued for. It also lists the granted scopes. If the token is
-    /// expired, revoked, or not issued here, the call returns 401.
+    /// Returns what an access token says about its user. Send the token as `Authorization: Bearer`. Anyone holding the
+    /// token can call it. The answer names the user, the portal, and the app the token was issued for. It also lists
+    /// the granted scopes. The call is read-only. If the token is expired, revoked, or not issued here, the call
+    /// returns 401. The call `POST oauth2/userinfo` gives the same answer.
     /// </remarks>
     /// <path>oauth2/userinfo</path>
     /// <requiresAuthorization>false</requiresAuthorization>
     [HttpGet("userinfo")]
+    [SwaggerResponse(200, "The claims of the token", typeof(UserInfoDto))]
+    [SwaggerResponse(401, "The access token is missing or not valid")]
+    public Task<IActionResult> GetUserInfo()
+    {
+        return UserInfo();
+    }
+
+    /// <summary>Read the user of a token by POST</summary>
+    /// <remarks>
+    /// Returns what an access token says about its user, for a caller that cannot send GET. Send the token as
+    /// `Authorization: Bearer`. Anyone holding the token can call it. The call is read-only. If the token is expired,
+    /// revoked, or not issued here, the call returns 401. The answer is the one of `GET oauth2/userinfo`.
+    /// </remarks>
+    /// <path>oauth2/userinfo</path>
+    /// <requiresAuthorization>false</requiresAuthorization>
     [HttpPost("userinfo")]
     [SwaggerResponse(200, "The claims of the token", typeof(UserInfoDto))]
     [SwaggerResponse(401, "The access token is missing or not valid")]
-    public async Task<IActionResult> GetUserInfo()
+    public Task<IActionResult> PostUserInfo()
+    {
+        return UserInfo();
+    }
+
+    // Every value comes from the claims of the token, so the answer is built here.
+    private async Task<IActionResult> UserInfo()
     {
         var granted = await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         var principal = granted.Principal ?? throw new InvalidOperationException("The access token carries no principal.");
@@ -202,7 +238,7 @@ public class AuthorizationController(
         HttpContext.Items[AuthorizeFlow.CallerItem] = caller;
 
         var application = await applicationManager.FindByClientIdAsync(request.ClientId, HttpContext.RequestAborted);
-        var authorization = await authorizeService.CreateDeveloperAuthorizationAsync(caller, application, scopes, HttpContext.RequestAborted);
+        var authorization = await authorizeService.CreateAdHocAuthorizationAsync(caller, application, scopes, HttpContext.RequestAborted);
 
         return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, scopes, authorization, renewable: false), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }

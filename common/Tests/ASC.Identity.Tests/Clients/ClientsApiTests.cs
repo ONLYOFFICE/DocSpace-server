@@ -32,13 +32,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.Net;
-using System.Net.Http.Json;
 using System.Text.Json;
 
 using ASC.Common.Logging;
-using ASC.Core.Common.EF.Model;
 using ASC.Common.Threading.DistributedLock.Abstractions;
 using ASC.Common.Threading.DistributedLock.InMemoryLock;
+using ASC.Core.Common.EF.Model;
 using ASC.Identity.Api;
 using ASC.Identity.ApiModels.RequestDto;
 using ASC.Identity.Authorization;
@@ -264,12 +263,34 @@ public partial class ClientsApiTests : IAsyncLifetime
         var application = (OAuthApplication)(await manager.FindByClientIdAsync(id, TestContext.Current.CancellationToken))!;
 
         application.ClientSecret.Should().NotBe(newSecret);
+        // OpenIddict's PBKDF2 hash: its first byte names the format, a secret encrypted for the API copy has no such marker.
+        Convert.FromBase64String(application.ClientSecret!)[0].Should().Be(0x01);
+        application.ClientSecret.Should().NotBe(application.EncryptedSecret);
         application.EncryptedSecret.Should().NotContain(newSecret);
         (await manager.ValidateClientSecretAsync(application, newSecret, TestContext.Current.CancellationToken)).Should().BeTrue();
         (await manager.ValidateClientSecretAsync(application, secret, TestContext.Current.CancellationToken)).Should().BeFalse();
 
         using var getResponse = await Send(HttpMethod.Get, $"{Clients}/{id}", user);
         (await Json(getResponse)).GetProperty("client_secret").GetString().Should().Be(newSecret);
+    }
+
+    /// <summary>A restore that could not convert the API copy of the secret leaves it empty; the client is still listed.</summary>
+    [Fact]
+    public async Task Client_WithoutTheApiCopyOfItsSecret_IsShownWithoutASecret()
+    {
+        SkipWithoutStores();
+        var user = NewUser();
+        var (id, _) = await CreateAsync(user);
+        await using (var scope = _apps[0].Services.CreateAsyncScope())
+        {
+            await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+            await context.Applications.Where(a => a.ClientId == id).ExecuteUpdateAsync(a => a.SetProperty(x => x.EncryptedSecret, (string?)null), TestContext.Current.CancellationToken);
+        }
+
+        using var response = await Send(HttpMethod.Get, $"{Clients}/{id}", user);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Json(response)).TryGetProperty("client_secret", out _).Should().BeFalse();
     }
 
     [Fact]
@@ -543,6 +564,74 @@ public partial class ClientsApiTests : IAsyncLifetime
         asAdmin.StatusCode.Should().Be(HttpStatusCode.OK);
         gone.StatusCode.Should().Be(HttpStatusCode.NotFound);
         again.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>As the Java service: the grants of the portal's users go too, also those to another portal's client.</summary>
+    [Fact]
+    public async Task DeleteTenantClients_AlsoDeletesWhatThePortalsUsersGrantedOtherPortals_AndNothingOfOtherPortals()
+    {
+        SkipWithoutStores();
+        await using var scope = _apps[0].Services.CreateAsyncScope();
+        await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+        var clients = await scope.ServiceProvider.GetRequiredService<IClientDirectory>().PageAsync(_tenantId, null, null, null, 10_000);
+        var subjects = await context.Authorizations.Where(a => a.TenantId == _tenantId).Select(a => a.Subject).Distinct().ToListAsync(TestContext.Current.CancellationToken);
+        // The portal is the first one of the database; on a stand it holds clients and grants people made by hand.
+        Assert.SkipWhen(clients.Any(a => !_users.Contains(a.CreatedBy)) || subjects.Any(s => !_users.Any(u => u.ToString() == s)),
+            "the portal has clients or grants this test did not create");
+
+        var otherTenant = await context.Database
+            .SqlQueryRaw<int>("SELECT id AS Value FROM tenants_tenants WHERE id <> {0} ORDER BY id LIMIT 1", _tenantId)
+            .FirstOrDefaultAsync(TestContext.Current.CancellationToken);
+        Assert.SkipWhen(otherTenant == 0, "the database has no second portal");
+
+        var otherPortalsClient = Guid.NewGuid().ToString();
+        var user = NewUser();
+        var mine = Grant(_tenantId, user, otherPortalsClient);
+        var theirs = Grant(otherTenant, Guid.NewGuid(), otherPortalsClient);
+        context.Authorizations.AddRange(mine, theirs);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        try
+        {
+            using var deleted = await Send(HttpMethod.Delete, $"{Clients}/tenant", NewUser(), isAdmin: true);
+
+            deleted.StatusCode.Should().Be(HttpStatusCode.OK);
+            var left = await context.Authorizations.Where(a => a.Id == mine.Id || a.Id == theirs.Id).Select(a => a.Id).ToListAsync(TestContext.Current.CancellationToken);
+            left.Should().Equal(theirs.Id);
+        }
+        finally
+        {
+            // The other portal is a real one of the database: its row goes whatever the assertions did.
+            await context.Authorizations.Where(a => a.Id == mine.Id || a.Id == theirs.Id).ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    private async Task<int> PermanentConsentsAsync(string clientId, Guid user)
+    {
+        await using var scope = _apps[0].Services.CreateAsyncScope();
+        var application = (OAuthApplication)(await scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>().FindByClientIdAsync(clientId))!;
+        await using var context = await scope.ServiceProvider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(TestContext.Current.CancellationToken);
+
+        return await context.Authorizations.CountAsync(a => a.ApplicationId == application.Id && a.Subject == user.ToString()
+            && a.Type == OpenIddictConstants.AuthorizationTypes.Permanent, TestContext.Current.CancellationToken);
+    }
+
+    private static OAuthAuthorization Grant(int tenantId, Guid user, string applicationId)
+    {
+        var moment = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+
+        return new OAuthAuthorization
+        {
+            Id = Guid.NewGuid().ToString(),
+            ApplicationId = applicationId,
+            Subject = user.ToString(),
+            Type = OpenIddictConstants.AuthorizationTypes.Permanent,
+            Status = OpenIddictConstants.Statuses.Valid,
+            CreationDate = moment,
+            ModifiedOn = moment,
+            TenantId = tenantId,
+            Scopes = "[\"files:read\"]"
+        };
     }
 
     private CreateClientRequestDto Body()

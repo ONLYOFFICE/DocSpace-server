@@ -300,9 +300,9 @@ public sealed class TestIdentityNode : IAsyncDisposable
             // OpenIddict returns a refresh token only for offline_access; the Java service always returns one.
             identity.SetScopes(identity.GetScopes().Add(Scopes.OfflineAccess));
 
-            // The code is tied to a consent of the portal, as the service ties it: an ad-hoc authorization of
-            // OpenIddict has no portal and is not stored.
-            identity.SetAuthorizationId(await ConsentAsync(http.RequestServices, identity));
+            // The code rests on a stored authorization of its own with the portal, as the service ties it: the one
+            // OpenIddict would create has no portal.
+            identity.SetAuthorizationId(await AuthorizationAsync(http.RequestServices, identity));
 
             return Results.SignIn(new ClaimsPrincipal(identity), authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         });
@@ -454,7 +454,7 @@ public sealed class TestIdentityNode : IAsyncDisposable
         }
     }
 
-    private static async Task<string> ConsentAsync(IServiceProvider services, ClaimsIdentity identity)
+    private static async Task<string> AuthorizationAsync(IServiceProvider services, ClaimsIdentity identity)
     {
         var applications = services.GetRequiredService<IOpenIddictApplicationManager>();
         var authorizations = services.GetRequiredService<IOpenIddictAuthorizationManager>();
@@ -465,7 +465,7 @@ public sealed class TestIdentityNode : IAsyncDisposable
         {
             ApplicationId = await applications.GetIdAsync(application),
             Subject = identity.GetClaim(Claims.Subject),
-            Type = AuthorizationTypes.Permanent,
+            Type = AuthorizationTypes.AdHoc,
             Status = Statuses.Valid,
             CreationDate = DateTimeOffset.UtcNow
         };

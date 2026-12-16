@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -44,8 +44,8 @@ public class PublicClientsController(ClientService clientService) : ControllerBa
     /// <summary>Get public app information</summary>
     /// <remarks>
     /// Returns what a consent page shows of an app. It carries no secret, redirect addresses, or origins. Anyone can
-    /// call it without signing in. The call checks neither the portal nor the creator. The call also returns a disabled
-    /// app. For an unknown app id, the call returns 404.
+    /// call it without signing in. The call checks neither the portal nor the creator. It also returns a disabled app.
+    /// The call is read-only. For an unknown app id, the call returns 404.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}/public/info</path>
     /// <requiresAuthorization>false</requiresAuthorization>

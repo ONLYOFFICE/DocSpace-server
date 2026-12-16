@@ -127,6 +127,7 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
                     await context.Database.ExecuteSqlAsync($"DELETE FROM identity_consent_scopes WHERE registered_client_id = {clientId}", Ct);
                     await context.Database.ExecuteSqlAsync($"DELETE FROM identity_consents WHERE registered_client_id = {clientId}", Ct);
                     await context.Database.ExecuteSqlAsync($"DELETE FROM identity_clients WHERE client_id = {clientId}", Ct);
+                    await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = {clientId}", Ct);
                 }
 
                 string[] ids = [.. _clientIds];
@@ -240,6 +241,22 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
 
         await FluentActions.Awaiting(async () => await manager.UpdateAsync(application, Ct))
             .Should().ThrowAsync<OpenIddictExceptions.ConcurrencyException>();
+    }
+
+    [Fact]
+    public async Task Updating_TheSameInstanceTwice_ComparesTheValueTheFirstUpdateWrote()
+    {
+        SkipWithoutBoth();
+        var clientId = await CreateClientAsync("the secret");
+
+        await using var scope = Provider.CreateAsyncScope();
+        var manager = scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
+        var application = (await manager.FindByClientIdAsync(clientId, Ct))!;
+        application.ModifiedOn = new DateTime(2026, 12, 16, 10, 0, 0, DateTimeKind.Utc);
+        await manager.UpdateAsync(application, Ct);
+        application.ModifiedOn = application.ModifiedOn.Value.AddMinutes(1);
+
+        await FluentActions.Awaiting(async () => await manager.UpdateAsync(application, Ct)).Should().NotThrowAsync();
     }
 
     [Fact]

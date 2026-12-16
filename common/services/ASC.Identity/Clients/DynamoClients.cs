@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -45,6 +45,12 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
     // DynamoDB takes at most 25 requests in one BatchWriteItem.
     private const int BatchSize = 25;
 
+    // DynamoDB reads at most 100 items in one BatchGetItem.
+    private const int BatchGetSize = 100;
+
+    // Sends of what a batch leaves undone before the delete fails: with the pauses below, about 10 seconds.
+    private const int BatchAttempts = 20;
+
     /// <summary>The item of the client, null when there is none.</summary>
     public async Task<IReadOnlyDictionary<string, AttributeValue>> GetAsync(string clientId, CancellationToken cancellationToken = default)
     {
@@ -65,16 +71,68 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
             cancellationToken);
     }
 
-    /// <summary>Writes the item: a new client when <paramref name="create"/>, else one that must still be there.</summary>
-    /// <exception cref="ConditionalCheckFailedException">The client is already there, or is gone.</exception>
-    public async Task PutAsync(Dictionary<string, AttributeValue> item, bool create, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// The items of the clients with these ids, those that are gone left out; read past the cache, in requests of at
+    /// most <see cref="BatchGetSize"/> ids.
+    /// </summary>
+    public async Task<List<IReadOnlyDictionary<string, AttributeValue>>> GetManyAsync(IReadOnlyCollection<string> clientIds, CancellationToken cancellationToken = default)
     {
-        await dynamoDb.PutItemAsync(new PutItemRequest
+        var items = new List<IReadOnlyDictionary<string, AttributeValue>>(clientIds.Count);
+
+        foreach (var batch in clientIds.Distinct(StringComparer.Ordinal).Chunk(BatchGetSize))
         {
-            TableName = tableName,
-            Item = item,
-            ConditionExpression = create ? "attribute_not_exists(client_id)" : "attribute_exists(client_id)"
-        }, cancellationToken);
+            var keys = new KeysAndAttributes { Keys = [.. batch.Select(Key)], ConsistentRead = true };
+
+            // What DynamoDB leaves unread under load is asked again, a bounded number of times.
+            for (var attempt = 0; keys?.Keys is { Count: > 0 }; attempt++)
+            {
+                if (attempt == BatchAttempts)
+                {
+                    throw new InvalidOperationException($"DynamoDB left {keys.Keys.Count} reads of the client table undone after {BatchAttempts} requests.");
+                }
+
+                if (attempt > 0)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(50 * Math.Min(attempt, 20)), cancellationToken);
+                }
+
+                var response = await dynamoDb.BatchGetItemAsync(new BatchGetItemRequest
+                {
+                    RequestItems = new Dictionary<string, KeysAndAttributes> { [tableName] = keys }
+                }, cancellationToken);
+
+                items.AddRange(response.Responses?.GetValueOrDefault(tableName) ?? []);
+                keys = response.UnprocessedKeys?.GetValueOrDefault(tableName);
+            }
+        }
+
+        return items;
+    }
+
+    /// <summary>
+    /// Writes the item: a new client when <paramref name="create"/>, else one that must still be there with the
+    /// <c>modified_on</c> it was read with (<paramref name="readModifiedOn"/>, null when the item had none).
+    /// </summary>
+    /// <exception cref="ConditionalCheckFailedException">The client is already there, is gone, or was changed since it was read.</exception>
+    public async Task PutAsync(Dictionary<string, AttributeValue> item, bool create, string readModifiedOn = null, CancellationToken cancellationToken = default)
+    {
+        var request = new PutItemRequest { TableName = tableName, Item = item };
+
+        if (create)
+        {
+            request.ConditionExpression = "attribute_not_exists(client_id)";
+        }
+        else if (readModifiedOn == null)
+        {
+            request.ConditionExpression = "attribute_exists(client_id) AND attribute_not_exists(modified_on)";
+        }
+        else
+        {
+            request.ConditionExpression = "attribute_exists(client_id) AND modified_on = :read";
+            request.ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":read"] = new() { S = readModifiedOn } };
+        }
+
+        await dynamoDb.PutItemAsync(request, cancellationToken);
 
         await cache.RemoveAndNotifyAsync(GetClientCacheKey(item[JavaClientItem.ClientId].S), cancellationToken);
     }
@@ -174,9 +232,14 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
         {
             var requests = batch.Select(id => new WriteRequest { DeleteRequest = new DeleteRequest { Key = Key(id) } }).ToList();
 
-            // DynamoDB may leave part of a batch undone under load; what it leaves is sent again.
+            // DynamoDB may leave part of a batch undone under load; what it leaves is sent again, a bounded number of times.
             for (var attempt = 0; requests.Count > 0; attempt++)
             {
+                if (attempt == BatchAttempts)
+                {
+                    throw new InvalidOperationException($"DynamoDB left {requests.Count} deletes of the client table undone after {BatchAttempts} sends.");
+                }
+
                 if (attempt > 0)
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(50 * Math.Min(attempt, 20)), cancellationToken);
@@ -197,10 +260,11 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
         }
     }
 
-    // A client id is unique across every portal, and a token request does not know the portal: the key holds no tenant.
+    // A client id is unique across every portal and region, and a token request does not know the portal: one value per
+    // installation, under the tenant -1 (caching.md).
     public static string GetClientCacheKey(string clientId)
     {
-        return "identityclient" + clientId;
+        return "-1identityclient" + clientId;
     }
 
     // The creator index for one member, as the Java service lists a member's clients; the portal index otherwise.
@@ -211,12 +275,20 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
             TableName = tableName,
             IndexName = createdBy.HasValue ? DynamoClientTable.CreatorIndex : DynamoClientTable.TenantIndex,
             KeyConditionExpression = createdBy.HasValue ? "created_by = :key" : "tenant_id = :key",
-            ExpressionAttributeValues = new Dictionary<string, AttributeValue>
-            {
-                [":key"] = createdBy.HasValue
-                    ? new AttributeValue { S = createdBy.Value.ToString() }
-                    : new AttributeValue { N = tenantId.ToString(CultureInfo.InvariantCulture) }
-            }
+
+            // The creator index holds the clients of a user id in every portal: those of this portal are kept.
+            FilterExpression = createdBy.HasValue ? "tenant_id = :tenant" : null,
+            // DynamoDB refuses a value that no expression uses: :tenant goes only with the filter.
+            ExpressionAttributeValues = createdBy.HasValue
+                ? new Dictionary<string, AttributeValue>
+                {
+                    [":key"] = new() { S = createdBy.Value.ToString() },
+                    [":tenant"] = new() { N = tenantId.ToString(CultureInfo.InvariantCulture) }
+                }
+                : new Dictionary<string, AttributeValue>
+                {
+                    [":key"] = new() { N = tenantId.ToString(CultureInfo.InvariantCulture) }
+                }
         };
     }
 

@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -62,12 +62,12 @@ global using ASC.Identity.ApiModels.RequestDto;
 global using ASC.Identity.ApiModels.ResponseDto;
 global using ASC.Identity.Authorization;
 global using ASC.Identity.Clients;
-global using ASC.Identity.Core.Migration;
-global using ASC.Identity.Migration;
 global using ASC.Identity.Core.EF;
 global using ASC.Identity.Core.EF.Model;
+global using ASC.Identity.Core.Migration;
 global using ASC.Identity.Extensions;
 global using ASC.Identity.Log;
+global using ASC.Identity.Migration;
 global using ASC.Identity.Security;
 global using ASC.Identity.Settings;
 global using ASC.Identity.Stores;
@@ -85,7 +85,6 @@ global using Microsoft.AspNetCore.Mvc;
 global using Microsoft.AspNetCore.Mvc.Abstractions;
 global using Microsoft.AspNetCore.Mvc.Controllers;
 global using Microsoft.AspNetCore.Mvc.Filters;
-global using Microsoft.OpenApi;
 global using Microsoft.AspNetCore.WebUtilities;
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.Caching.Memory;
@@ -97,6 +96,7 @@ global using Microsoft.Extensions.Options;
 global using Microsoft.IdentityModel.JsonWebTokens;
 global using Microsoft.IdentityModel.Tokens;
 global using Microsoft.Net.Http.Headers;
+global using Microsoft.OpenApi;
 
 global using OpenIddict.Abstractions;
 global using OpenIddict.Core;
@@ -111,6 +111,7 @@ global using Swashbuckle.AspNetCore.SwaggerGen;
 
 global using Yarp.ReverseProxy.Forwarder;
 
+global using ZiggyCreatures.Caching.Fusion;
+
 global using static OpenIddict.Abstractions.OpenIddictConstants;
 global using static OpenIddict.Server.OpenIddictServerEvents;
-global using ZiggyCreatures.Caching.Fusion;

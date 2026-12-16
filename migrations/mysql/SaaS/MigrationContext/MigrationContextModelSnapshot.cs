@@ -16,7 +16,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214141809_MigrationContext_Upgrade119";
+    public override string LastMigrationId => "20261215172158_MigrationContext_Upgrade121";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6292,6 +6292,34 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                 b.HasAnnotation("MySql:CharSet", "utf8");
             });
 
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthJavaMove", b =>
+            {
+                b.Property<string>("ClientId")
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("client_id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("PrincipalId")
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar")
+                    .HasColumnName("principal_id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<DateTime>("MovedOn")
+                    .HasColumnType("datetime")
+                    .HasColumnName("moved_on");
+
+                b.HasKey("ClientId", "PrincipalId")
+                    .HasName("PRIMARY");
+
+                b.ToTable("identity_oauth_java_moves");
+
+                b.HasAnnotation("MySql:CharSet", "utf8");
+            });
+
         modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthKey", b =>
             {
                 b.Property<string>("Id")
@@ -6448,6 +6476,22 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                         ConcurrencyToken = "13cea272-d814-4f16-a253-5a25e09ed985",
                         Group = "profiles",
                         Name = "accounts.self:write",
+                        Type = "write"
+                    },
+                    new
+                    {
+                        Id = "6b2af41d-78bc-45da-a325-6fe89ece7733",
+                        ConcurrencyToken = "6b2af41d-78bc-45da-a325-6fe89ece7733",
+                        Group = "ai",
+                        Name = "ai:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "5ed95d9c-d659-48b5-8497-e1aaa796d1cf",
+                        ConcurrencyToken = "5ed95d9c-d659-48b5-8497-e1aaa796d1cf",
+                        Group = "ai",
+                        Name = "ai:write",
                         Type = "write"
                     },
                     new

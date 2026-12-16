@@ -43,7 +43,6 @@ using FluentAssertions;
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Metadata;
 
 namespace ASC.Identity.Tests;
 
@@ -153,7 +152,7 @@ public partial class IdentityDbContextModelTests
     /// <summary>The catalogue of the Java service: the rows of identity_scopes after its migrations V1_3 and V1_10.</summary>
     [Theory]
     [MemberData(nameof(Providers))]
-    public void ScopeCatalogue_IsSeededWithTheNineScopesOfTheJavaService(Provider provider)
+    public void ScopeCatalogue_IsSeededWithTheElevenScopesOfTheJavaService(Provider provider)
     {
         using var context = Create(provider);
         var model = context.GetService<Microsoft.EntityFrameworkCore.Metadata.IDesignTimeModel>().Model;
@@ -164,6 +163,7 @@ public partial class IdentityDbContextModelTests
         seeded.Should().BeEquivalentTo(
             "accounts:read|accounts|read", "accounts:write|accounts|write",
             "accounts.self:read|profiles|read", "accounts.self:write|profiles|write",
+            "ai:read|ai|read", "ai:write|ai|write",
             "files:read|files|read", "files:write|files|write",
             "rooms:read|rooms|read", "rooms:write|rooms|write",
             "openid|openid|openid");
@@ -179,7 +179,7 @@ public partial class IdentityDbContextModelTests
             "DeleteAuthorizationsAsync", "DeleteApplicationAuthorizationsAsync", "AuthorizationAsync", "AuthorizationsAsync",
             "DeleteSubjectAuthorizationsAsync", "DeleteUnusedConsentsAsync", "DeleteUnusedTokensAsync", "DeleteApplicationTokensAsync",
             "TokenAsync", "TokenByReferenceIdAsync", "TokensAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync",
-            "LastApplicationAuthorizationWriteAsync", "LastApplicationTokenWriteAsync");
+            "LastApplicationAuthorizationWriteAsync", "LastApplicationTokenWriteAsync", "DeleteUnusedAuthorizationsAsync", "JavaMovesAsync", "ApplicationsByIdAsync", "DeleteTenantAuthorizationsAsync");
     }
 
     /// <summary>

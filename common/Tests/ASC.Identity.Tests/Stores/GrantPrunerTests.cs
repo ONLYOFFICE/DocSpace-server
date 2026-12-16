@@ -140,6 +140,10 @@ public sealed class GrantPrunerTests : IAsyncLifetime
         var revoked = await CreateAuthorizationAsync(application, AuthorizationTypes.Permanent, Statuses.Revoked, now.AddDays(-40));
         var tokenOfRevoked = await CreateTokenAsync(application, revoked, now.AddDays(-40), now.AddDays(20));
         var adHoc = await CreateAuthorizationAsync(application, AuthorizationTypes.AdHoc, Statuses.Valid, now.AddDays(-40));
+        var user = Guid.NewGuid().ToString();
+        var usedThroughACode = await CreateAuthorizationAsync(application, AuthorizationTypes.Permanent, Statuses.Valid, now.AddDays(-40), user);
+        var code = await CreateAuthorizationAsync(application, AuthorizationTypes.AdHoc, Statuses.Valid, now.AddDays(-40), user);
+        var tokenOfTheCode = await CreateTokenAsync(application, code, now.AddDays(-40), now.AddDays(20));
 
         await using (var scope = Provider.CreateAsyncScope())
         {
@@ -150,9 +154,9 @@ public sealed class GrantPrunerTests : IAsyncLifetime
         var authorizations = await context.Authorizations.Where(a => a.ApplicationId == application.Id).Select(a => a.Id).ToListAsync(Ct);
         var tokens = await context.Tokens.Where(t => t.ApplicationId == application.Id).Select(t => t.Id).ToListAsync(Ct);
 
-        authorizations.Should().BeEquivalentTo([youngConsent, refreshedRecently, usedRecently, neverExpiring, stillValidToken]);
+        authorizations.Should().BeEquivalentTo([youngConsent, refreshedRecently, usedRecently, neverExpiring, stillValidToken, usedThroughACode, code]);
         authorizations.Should().NotContain([oldConsent, expiredLongAgo, revoked, adHoc]);
-        tokens.Should().BeEquivalentTo([recentToken, recentlyExpiredToken, tokenWithoutExpiry, longToken]);
+        tokens.Should().BeEquivalentTo([recentToken, recentlyExpiredToken, tokenWithoutExpiry, longToken, tokenOfTheCode]);
         tokens.Should().NotContain([expiredToken, redeemedOldToken, expiredOldToken, tokenOfRevoked]);
     }
 
@@ -219,7 +223,7 @@ public sealed class GrantPrunerTests : IAsyncLifetime
         return application;
     }
 
-    private async Task<string> CreateAuthorizationAsync(OAuthApplication application, string type, string status, DateTime at)
+    private async Task<string> CreateAuthorizationAsync(OAuthApplication application, string type, string status, DateTime at, string? subject = null)
     {
         await using var scope = Provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
@@ -227,7 +231,7 @@ public sealed class GrantPrunerTests : IAsyncLifetime
         await manager.PopulateAsync(authorization, new OpenIddictAuthorizationDescriptor
         {
             ApplicationId = application.Id,
-            Subject = Guid.NewGuid().ToString(),
+            Subject = subject ?? Guid.NewGuid().ToString(),
             Type = type,
             Status = status,
             CreationDate = at
@@ -241,11 +245,15 @@ public sealed class GrantPrunerTests : IAsyncLifetime
     {
         await using var scope = Provider.CreateAsyncScope();
         var manager = scope.ServiceProvider.GetRequiredService<IOpenIddictTokenManager>();
+        var authorizations = scope.ServiceProvider.GetRequiredService<IOpenIddictAuthorizationManager>();
+
+        // A token is the user's, as the tokens of a code or a refresh are.
+        var subject = await authorizations.GetSubjectAsync((await authorizations.FindByIdAsync(authorizationId, Ct))!, Ct);
         var token = await manager.CreateAsync(new OpenIddictTokenDescriptor
         {
             ApplicationId = application.Id,
             AuthorizationId = authorizationId,
-            Subject = Guid.NewGuid().ToString(),
+            Subject = subject,
             Type = TokenTypeHints.RefreshToken,
             Status = status,
             CreationDate = createdAt,

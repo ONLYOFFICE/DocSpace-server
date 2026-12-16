@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -49,9 +49,11 @@ public class ClientsController(ClientService clientService) : ControllerBase
 
     /// <summary>Register an app</summary>
     /// <remarks>
-    /// Registers an OAuth 2.0 app in the caller's portal. The answer carries the generated app id and secret. A portal
-    /// and a user each hold a limited number of apps. The call returns 400 for an invalid field, an unknown scope, or a
-    /// reached limit. A guest or a request without a valid signature gets 403. Each call registers another app.
+    /// Registers an OAuth 2.0 app in the caller's portal. The answer carries the generated app id and secret. Any
+    /// signed-in user can call it, except a guest. A guest or a request without a valid signature gets 403. A room
+    /// admin or a user also gets 403 while the portal limits developer tools to admins. A portal and a user each hold a
+    /// limited number of apps. The call returns 400 for an invalid field, an unknown scope, or a reached limit. It
+    /// changes data. Do not repeat it. Each call registers another app.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients</path>
     [HttpPost]
@@ -65,10 +67,11 @@ public class ClientsController(ClientService clientService) : ControllerBase
 
     /// <summary>List apps</summary>
     /// <remarks>
-    /// Returns one page of whole app records, newest first. Each record carries its secret. A DocSpace admin gets the
-    /// apps of the portal, a user only their own. For the next page, pass the last id and creation moment of this one.
-    /// The call returns 400 if the limit is outside 1 to 50. A moment that is not a date-time also returns 400. A guest
-    /// or a request without a valid signature gets 403.
+    /// Returns one page of whole app records, newest first. Each record carries its secret. Any signed-in user can call
+    /// it, except a guest. A guest or a request without a valid signature gets 403. A room admin or a user also gets
+    /// 403 while the portal limits developer tools to admins. A DocSpace admin gets the apps of the portal, a user only
+    /// their own. The call is read-only. For the next page, pass the last id and creation moment of this one. The call
+    /// returns 400 if the limit is outside 1 to 50. A moment that is not a date-time also returns 400.
     /// </remarks>
     /// <param name="limit">The page size, 1 to 50; 30 when not sent.</param>
     /// <param name="lastClientId">The <c>last_client_id</c> of the previous page.</param>
@@ -90,10 +93,11 @@ public class ClientsController(ClientService clientService) : ControllerBase
 
     /// <summary>List app information</summary>
     /// <remarks>
-    /// Returns one page of what a consent page shows of each app, newest first. It carries no secrets. A DocSpace admin
-    /// gets the apps of the portal, a user only their own. The page size has to be sent. The call returns 400 if the
-    /// limit is missing or outside 1 to 50. A moment that is not a date-time also returns 400. A guest or a request
-    /// without a valid signature gets 403.
+    /// Returns one page of what a consent page shows of each app, newest first. It carries no secrets. Any signed-in
+    /// user can call it, except a guest. A guest or a request without a valid signature gets 403. A room admin or a
+    /// user also gets 403 while the portal limits developer tools to admins. A DocSpace admin gets the apps of the
+    /// portal, a user only their own. The call is read-only. The page size has to be sent. The call returns 400 if the
+    /// limit is missing or outside 1 to 50. A moment that is not a date-time also returns 400.
     /// </remarks>
     /// <param name="limit">The page size, 1 to 50.</param>
     /// <param name="lastClientId">The <c>last_client_id</c> of the previous page.</param>
@@ -115,9 +119,10 @@ public class ClientsController(ClientService clientService) : ControllerBase
 
     /// <summary>Get an app</summary>
     /// <remarks>
-    /// Returns the whole stored record of an app, including its secret. A DocSpace admin reads any app of the portal. A
-    /// user reads only the apps they registered. For any other app, the call returns 404. A guest or a request without
-    /// a valid signature gets 403.
+    /// Returns the whole stored record of an app, including its secret. Any signed-in user can call it, except a guest.
+    /// A guest or a request without a valid signature gets 403. A room admin or a user also gets 403 while the portal
+    /// limits developer tools to admins. A DocSpace admin reads any app of the portal. A user reads only the apps they
+    /// registered. For any other app, the call returns 404. The call is read-only.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}</path>
     [HttpGet("{clientId}")]
@@ -131,9 +136,11 @@ public class ClientsController(ClientService clientService) : ControllerBase
 
     /// <summary>Get app information</summary>
     /// <remarks>
-    /// Returns what a consent page shows of an app. It carries no secret, redirect addresses, or origins. A DocSpace
-    /// admin reads any app of the portal. A user reads only the apps they registered. For any other app, the call
-    /// returns 404. A guest or a request without a valid signature gets 403.
+    /// Returns what a consent page shows of an app. It carries no secret, redirect addresses, or origins. Any signed-in
+    /// user can call it, except a guest. A guest or a request without a valid signature gets 403. A room admin or a
+    /// user also gets 403 while the portal limits developer tools to admins. A DocSpace admin reads any app of the
+    /// portal. A user reads only the apps they registered. For any other app, the call returns 404. The call is
+    /// read-only.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}/info</path>
     [HttpGet("{clientId}/info")]
@@ -148,10 +155,11 @@ public class ClientsController(ClientService clientService) : ControllerBase
     /// <summary>Update an app</summary>
     /// <remarks>
     /// Replaces the name, description, logo, PKCE setting, redirect addresses, origins, and scopes of an app. The id
-    /// and the secret keep their values. The website, terms, policy, and logout addresses also keep theirs. A DocSpace
-    /// admin changes any app of the portal, a user only their own. For any other app, the call returns 404. The call
-    /// returns 400 for an invalid field, an unknown scope, or a concurrent change. A guest or a request without a valid
-    /// signature gets 403. The call can be repeated with the same result.
+    /// and the secret keep their values. The website, terms, policy, and logout addresses also keep theirs. Any
+    /// signed-in user can call it, except a guest. A guest or a request without a valid signature gets 403. A room
+    /// admin or a user also gets 403 while the portal limits developer tools to admins. A DocSpace admin changes any
+    /// app of the portal, a user only their own. For any other app, the call returns 404. The call returns 400 for an
+    /// invalid field, an unknown scope, or a concurrent change. It changes data. You can repeat it with the same body.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}</path>
     [HttpPut("{clientId}")]
@@ -168,10 +176,11 @@ public class ClientsController(ClientService clientService) : ControllerBase
 
     /// <summary>Regenerate an app secret</summary>
     /// <remarks>
-    /// Issues a new secret for an app and returns it. The previous secret stops working immediately. A DocSpace admin
-    /// does this for any app of the portal, a user only for their own. For any other app, the call returns 404. If
-    /// another request changes the app at the same time, the call returns 400. A guest or a request without a valid
-    /// signature gets 403. Each call issues another secret.
+    /// Issues a new secret for an app and returns it. The previous secret stops working immediately. Any signed-in user
+    /// can call it, except a guest. A guest or a request without a valid signature gets 403. A room admin or a user
+    /// also gets 403 while the portal limits developer tools to admins. A DocSpace admin does this for any app of the
+    /// portal, a user only for their own. For any other app, the call returns 404. If another request changes the app
+    /// at the same time, the call returns 400. It changes data. Do not repeat it. Each call issues another secret.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}/regenerate</path>
     [HttpPatch("{clientId}/regenerate")]
@@ -186,10 +195,11 @@ public class ClientsController(ClientService clientService) : ControllerBase
 
     /// <summary>Enable or disable an app</summary>
     /// <remarks>
-    /// Sets whether an app is enabled. A disabled app keeps its registration. A DocSpace admin does this for any app of
-    /// the portal, a user only for their own. For any other app, the call returns 404. The call returns 400 if the body
-    /// has no status or another request changes the app at the same time. A guest or a request without a valid
-    /// signature gets 403. The call can be repeated with the same result.
+    /// Sets whether an app is enabled. A disabled app keeps its registration. Any signed-in user can call it, except a
+    /// guest. A guest or a request without a valid signature gets 403. A room admin or a user also gets 403 while the
+    /// portal limits developer tools to admins. A DocSpace admin does this for any app of the portal, a user only for
+    /// their own. For any other app, the call returns 404. The call returns 400 if the body has no status or another
+    /// request changes the app at the same time. It changes data. You can repeat it with the same body.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}/activation</path>
     [HttpPatch("{clientId}/activation")]
@@ -206,10 +216,11 @@ public class ClientsController(ClientService clientService) : ControllerBase
 
     /// <summary>Delete an app</summary>
     /// <remarks>
-    /// Deletes an app permanently, with the authorizations and tokens issued for it. A DocSpace admin deletes any app
-    /// of the portal, a user only their own. For any other app, the call returns 404. A repeated call also returns 404.
-    /// If another request changes the app at the same time, the call returns 400. A guest or a request without a valid
-    /// signature gets 403.
+    /// Deletes an app with the authorizations and tokens issued for it. Any signed-in user can call it, except a guest.
+    /// A guest or a request without a valid signature gets 403. A room admin or a user also gets 403 while the portal
+    /// limits developer tools to admins. A DocSpace admin deletes any app of the portal, a user only their own. For any
+    /// other app, the call returns 404. If another request changes the app at the same time, the call returns 400. It
+    /// cannot be undone. A repeated call returns 404.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}</path>
     [HttpDelete("{clientId}")]
@@ -227,8 +238,10 @@ public class ClientsController(ClientService clientService) : ControllerBase
     /// <summary>Delete the caller's apps</summary>
     /// <remarks>
     /// Deletes every app the caller registered in the portal, with its authorizations and tokens. It also revokes the
-    /// consents the caller gave other apps, with their tokens. A DocSpace admin also loses only their own apps here.
-    /// The call returns 200 when there is nothing to delete. A guest or a request without a valid signature gets 403.
+    /// consents the caller gave other apps, with their tokens. Any signed-in user can call it, except a guest. A guest
+    /// or a request without a valid signature gets 403. A room admin or a user also gets 403 while the portal limits
+    /// developer tools to admins. A DocSpace admin also loses only their own apps here. It cannot be undone. A repeated
+    /// call returns 200 and deletes nothing more.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients</path>
     [HttpDelete]
@@ -244,7 +257,9 @@ public class ClientsController(ClientService clientService) : ControllerBase
     /// <summary>Delete the portal's apps</summary>
     /// <remarks>
     /// Deletes every app of the caller's portal, whoever registered it. The call also deletes their authorizations and
-    /// tokens. Requires a DocSpace admin. Other callers get 403. The call returns 200 when there is nothing to delete.
+    /// tokens. It also revokes every consent the portal's users gave, also to apps of other portals. Requires a
+    /// DocSpace admin. Other callers get 403. It cannot be undone. A repeated call returns 200 and deletes nothing
+    /// more.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/tenant</path>
     [HttpDelete("tenant")]

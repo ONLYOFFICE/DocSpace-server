@@ -49,7 +49,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-using OpenIddict.Abstractions;
 using OpenIddict.Core;
 
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -113,6 +112,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
                 await context.Database.ExecuteSqlAsync($"DELETE FROM identity_client_allowed_origins WHERE client_id = {clientId}", Ct);
                 await context.Database.ExecuteSqlAsync($"DELETE FROM identity_client_authentication_methods WHERE client_id = {clientId}", Ct);
                 await context.Database.ExecuteSqlAsync($"DELETE FROM identity_clients WHERE client_id = {clientId}", Ct);
+                await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = {clientId}", Ct);
             }
 
             var ids = await context.Applications.Where(a => _clientIds.Contains(a.ClientId!)).Select(a => a.Id!).ToArrayAsync(Ct);
@@ -219,6 +219,57 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         var authorizations = scope.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>();
         var consent = (await ListAsync(authorizations.FindByApplicationIdAsync(application.Id!, Ct))).Single();
         (await authorizations.GetScopesAsync(consent, Ct)).Should().Equal("files:read");
+    }
+
+    [Fact]
+    public async Task Migrate_DoesNotMoveAgainWhatWasDeletedHere_AndMovesWhatTheJavaServiceAddedLater()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var deletedHere = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(deletedHere, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        var revokedHere = await InsertClientAsync(_userId, AnotherEncryptionOfTheSecret, DateTime.UtcNow);
+        await InsertValuesAsync(revokedHere, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        await InsertValuesAsync(revokedHere, "identity_client_scopes", "scope_name", "files:read");
+        await InsertConsentAsync(revokedHere, _userId.ToString(), DateTime.UtcNow, false, "files:read");
+
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(2, 0, 0, 1, 0, 0));
+
+        await using (var scope = Provider.CreateAsyncScope())
+        {
+            var applications = scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
+            var authorizations = scope.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>();
+            await applications.DeleteAsync((await applications.FindByClientIdAsync(deletedHere, Ct))!, Ct);
+            var revoked = (await applications.FindByClientIdAsync(revokedHere, Ct))!;
+            foreach (var consent in await ListAsync(authorizations.FindByApplicationIdAsync(revoked.Id!, Ct)))
+            {
+                await authorizations.DeleteAsync(consent, Ct);
+            }
+        }
+
+        var addedLater = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(addedLater, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        // A consent the Java service took for the client deleted here: recorded, not refused at every start.
+        await InsertConsentAsync(deletedHere, _userId.ToString(), DateTime.UtcNow, false, "files:read");
+
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(1, 2, 0, 0, 2, 0));
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 3, 0, 0, 2, 0));
+
+        await using var check = Provider.CreateAsyncScope();
+        var manager = check.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
+        (await manager.FindByClientIdAsync(deletedHere, Ct)).Should().BeNull();
+        (await manager.FindByClientIdAsync(addedLater, Ct)).Should().NotBeNull();
+        var stillRevoked = (await manager.FindByClientIdAsync(revokedHere, Ct))!;
+        var grants = check.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>();
+        (await ListAsync(grants.FindByApplicationIdAsync(stillRevoked.Id!, Ct))).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void JavaEncryption_DoesNotPrintItsSecret()
+    {
+        var encryption = JavaEncryption.WithAes("the-java-secret");
+
+        encryption.ToString().Should().NotContain("the-java-secret");
+        $"{encryption}".Should().NotContain("the-java-secret");
     }
 
     [Fact]

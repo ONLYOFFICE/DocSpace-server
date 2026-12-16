@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -46,7 +46,10 @@ public class OAuthApplication : OpenIddictEntityFrameworkCoreApplication<string,
     /// <summary>A JSON array of origins, stored the way OpenIddict stores <c>RedirectUris</c>.</summary>
     public string AllowedOrigins { get; set; }
 
-    /// <summary>The secret as the application API returns it; <c>ClientSecret</c> holds only the hash OpenIddict checks.</summary>
+    /// <summary>
+    /// The secret as the application API returns it. <c>ClientSecret</c> holds the hash OpenIddict checks in the database,
+    /// and the Java service's ciphertext with the DynamoDB store.
+    /// </summary>
     public string EncryptedSecret { get; set; }
 
     public bool AllowPkce { get; set; }

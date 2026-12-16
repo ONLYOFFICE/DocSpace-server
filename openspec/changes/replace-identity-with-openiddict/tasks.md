@@ -17,32 +17,37 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       The tests are in `ASC.Identity.Tests/Characterization` and the spike project is deleted. `TestIdentityNode`
       takes the service's own stores (`ServiceCollectionExtensions.cs::AddIdentityStores`, which the service calls
       too) on the database of IDENTITY_TESTS_MYSQL, with the lifetimes of `IdentitySettings`: OpenIddict checks the
-      client, its redirect address, permissions and secret against a stored application, and a code is tied to a
-      stored consent of the portal, as the service ties it. They run in the identity database collection and are
+      client, its redirect address, permissions and secret against a stored application, and a code rests on a stored
+      authorization of its own with the portal, as the service ties it. They run in the identity database collection and are
       skipped without the database. Degraded mode put back turns 20 of the 27 red, a code without its consent 14.
       The node keeps its own key per region and the spike's region handlers; 5.1-5.4 replace them.
 
 ## 2. Storage
 
 - [x] 2.1 EF model: OpenIddict entities with the extended application entity; precompiled queries for the DAO
-- [x] 2.2 Migrations for MySQL and PostgreSQL, SaaS and Standalone (`db-migrations` skill)
+- [x] 2.2 Migrations for MySQL, SaaS and Standalone (`db-migrations` skill); PostgreSQL left out
       Closed for MySQL on the product owner's decision of 2026-12-15: PostgreSQL is not migrated in this change and
-      follows the rest of the repository, whose PostgreSQL migrations stopped at 2025-02-12. MySQL has `MigrationContext_Upgrade115` (the four `identity_oauth_*` tables), generated and
+      follows the rest of the repository, whose PostgreSQL migrations stopped at 2025-02-12. MySQL has `_20261211124827_MigrationContext_Upgrade115` (the four `identity_oauth_*` tables), generated and
       applied to the local stand's MySQL 8.0.30 on 2026-12-11; the Standalone project needs none, it holds only data of its own and runs
       after the SaaS migrations. PostgreSQL has no migration: `migrations/postgre/SaaS` stops at the initial
       migration of 2025-02-12, so generating one now would carry every schema change since then, and
       `migrations/postgre/Standalone` has no migrations at all. The scope catalogue is seeded by the
       model and `MigrationContext_Upgrade116`, generated and applied to the local stand's MySQL on 2026-12-11: the
-      nine rows `identity_scopes` holds after the Java migrations V1_3 and V1_10 (which name 13 and delete 4),
+      nine rows `identity_scopes` held after the Java migrations V1_3 and V1_10 (which name 13 and delete 4),
       with the groups of the .NET seed of that table, which the local stand has: `accounts`, not the Java
-      `contacts` (`IdentityDbContextModelTests.cs::ScopeCatalogue_IsSeededWithTheNineScopesOfTheJavaService`).
+      `contacts`. The base later added `ai:read` and `ai:write` to `identity_scopes` (its own
+      `20261204160528_MigrationContext_Upgrade115`); `MigrationContext_Upgrade120` adds them to the new catalogue
+      (`IdentityDbContextModelTests.cs::ScopeCatalogue_IsSeededWithTheElevenScopesOfTheJavaService`), and
+      `IdentityScopeCatalogueTests.cs::OAuthScopeCatalogue_HoldsTheScopesOfTheJavaCatalogue` fails when the two
+      catalogues differ.
       The keys table of 2.4 is `MigrationContext_Upgrade117`, generated and applied to the local stand's MySQL
       on 2026-12-12. `MigrationContext_Upgrade118` keeps the moments of clients and authorizations in
       microseconds, as the Java columns; applied to the local stand's MySQL on 2026-12-14.
       `MigrationContext_Upgrade119` drops the two foreign keys to the applications (10.3); applied to the
-      local stand's MySQL on 2026-12-14.
-- [x] 2.3 Declare the new tables in the backup module in place of the `identity_*` ones; update
-      `BackupCoverageTests`
+      local stand's MySQL on 2026-12-14. Two migrations are named `Upgrade115`, the base's and this change's;
+      their ids differ, and the change's were applied to the stand under those ids, so they keep them.
+- [x] 2.3 Declare the new tables in the backup module next to the `identity_*` ones, which stay until the Java
+      tables are dropped; update `BackupCoverageTests`
       `identity_oauth_applications` and `identity_oauth_authorizations` are declared (decision 23); tokens, keys and
       the scope catalogue are in `BackupCoverageTests._intentionallySkipped` with the reasons. The `identity_*`
       declarations stay until those tables are dropped with the Java service, which is not "in place of": a backup
@@ -78,7 +83,9 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       ("older consents were already deleted"). Period and age read with both bounds.
       Done as `GrantPruningService` and `GrantPruner` (decision 8): a pass at start and every
       `identity:prune:period` (an hour, 1 minute to 1 day), the age `identity:lifetime:unusedGrant` (30 days).
-      Tokens go by a compiled query of the service, OpenIddict's token pruning fails on MySQL. Tests:
+      Tokens go by a compiled query of the service, OpenIddict's token pruning fails on MySQL; authorizations too,
+      since OpenIddict's removes an old ad-hoc authorization with a valid refresh token
+      (`EfStoreCharacterizationTests.cs::Prune_RemovesAnOldAdHocAuthorization_WithATokenThatIsStillValid`). Tests:
       `GrantPrunerTests.cs`, `IdentitySettingsTests.cs::PrunePeriod_IsBroughtInto1MinuteTo1Day_AndAnUnreadableOneIsAnHour_WithAWarning`.
       Not run on the real host nor with a Redis or ZooKeeper lock; the period itself is CODE-ONLY.
 
@@ -190,9 +197,9 @@ are the comparison with the Java service through the router.
       `ExchangeCodeTests.cs`; `GetConsentsTests.cs::GetConsents_AfterAConsent_ListsTheClient`,
       `RevokeUserClientTests.cs::RevokeUserClient_AfterAConsent_RemovesIt_AndTheNextAuthorizationAsksAgain`. The
       "Invalid form answers 400" scenario is not tested: both services redirect (design.md decision 17)
-- [x] 4.11 End-to-end test: a token from the flow calls the portal API with token validation switched on —
+- [ ] 4.11 End-to-end test: a token from the flow calls the portal API with token validation switched on —
       accepted, limited by its scope, refused after revocation, CORS allows a registered origin
-      Closed without the test on the product owner's decision of 2026-12-15: the Java service had no such run
+      Not done, on the product owner's decision of 2026-12-15: the Java service had no such run
       either, the AppHost stacks read `core:oidc:disableValidateToken: true` from buildtools. Switching it on there
       would also need `JwtBearerAuthHandler` to stop taking an absolute `core:oidc:authority` (the router's
       `api/2.0/oauth2`, set for `IdentityClient`) as the issuer, while a token's issuer is the portal's address.
@@ -224,7 +231,8 @@ are the comparison with the Java service through the router.
 - [x] 6.1 Decryption of the Java ciphertext, with a unit test on a value the Java service encrypted
 - [x] 6.2 Migrator: the clients of a standalone installation with their child tables, secrets and scopes, and
       the consents of every installation; idempotent. Done for the MySQL tables (design.md decision 10, "As
-      built"). It runs at every start of the service, on one node at a time, with the Java secret the
+      built"). It records what it moved and does not move it again (`identity_oauth_java_moves`). It runs
+      at every start of the service, on one node at a time, with the Java secret the
       installations already have (product owner's decision of 2026-12-15; decision 10, "Where it runs"). In SaaS the clients stay in DynamoDB (decision 25), so no
       DynamoDB source is built; with `identity:clients:store` `dynamodb` the migrator moves the consents only
 - [ ] 6.3 Test on a copy of a database: client counts, every secret authenticates at the token endpoint, a
@@ -275,15 +283,14 @@ are the comparison with the Java service through the router.
 ## 9. Specs
 
 - [ ] 9.1 Sync the delta into `openspec/specs/oauth2-applications/spec.md` and add the `verification.md` rows,
-      each citing its test as `File.cs::Method`. The delta also takes: the requirement "Deleting all of a
-      caller's clients" modified by 3.8 (the caller's consents are revoked too), and the decision on the
-      requirements that say 400 for a wrong authorization request and a wrong consent form, where the Java
-      service and the new one redirect (4.1, 4.2); and, if the switch-over comes before decision 25 is built,
-      that a client of another region is answered as an unknown one (5.3), where the Java service served it
+      each citing its test as `File.cs::Method`. The delta adds six requirements and modifies four: the
+      authorization request and the consent form, which redirect where the current spec says 400 (4.1, 4.2),
+      and the deletion of a caller's clients and of a tenant's clients, which revoke consents too (3.8; the tenant's, product owner's decision of 2026-12-15)
 - [x] 9.2 Update `openspec/deviations.md` for OA4 from the run of 3.7
 - [ ] 9.3 `openspec validate --specs --no-interactive` and
       `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec oauth2-applications`;
-      the change adds no operationId
+      the change adds the operationIds `getUserInfo` and `postUserInfo`, both called by
+      `ClientsApiTests.Endpoints.cs::UserInfo_NamesTheUserPortalClientAndScopesOfTheToken_AndRefusesAnythingElse`
 
 ## 10. Clients of SaaS in DynamoDB (design decision 25)
 

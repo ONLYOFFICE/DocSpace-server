@@ -96,6 +96,24 @@ public class IdentityModuleSpecificsTests
         crypto.Decrypt((string)restored).Should().Be("the-secret");
     }
 
+    /// <summary>In the database the column OpenIddict checks holds its hash, which any installation checks as it is.</summary>
+    [Fact]
+    public void ClientSecretHash_IsCarriedAndRestoredAsItIs()
+    {
+        var specifics = CreateSpecifics();
+        var data = new DataTable("identity_oauth_applications");
+        data.Columns.Add("client_secret", typeof(string));
+        data.Columns.Add("encrypted_secret", typeof(string));
+        data.Rows.Add("AQAAAAEAACcQ-hash", Crypto().Encrypt("the-secret"));
+
+        specifics.PrepareData(data, new BackupCorrection());
+        var restored = data.Rows[0]["client_secret"];
+        specifics.PrepareValue(CreateColumnMapper(), DeclaredTable(specifics, "identity_oauth_applications"), "client_secret", ref restored);
+
+        data.Rows[0]["client_secret"].Should().Be("AQAAAAEAACcQ-hash");
+        restored.Should().Be("AQAAAAEAACcQ-hash");
+    }
+
     [Fact]
     public async Task Consent_GetsTheNewPortal_User_AndApplication()
     {

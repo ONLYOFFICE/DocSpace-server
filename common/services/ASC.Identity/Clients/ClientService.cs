@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -234,10 +234,16 @@ public sealed class ClientService(
         await context.DeleteSubjectAuthorizationsAsync(caller.TenantId, ConsentService.Subject(caller));
     }
 
-    /// <summary>Deletes every client of the caller's portal with their authorizations and tokens.</summary>
+    /// <summary>
+    /// Deletes every client of the caller's portal with their authorizations and tokens, and, as the Java service did, what
+    /// the portal's users granted the clients of other portals. The portal removal calls it.
+    /// </summary>
     public async Task DeleteTenantClientsAsync(SignatureCaller caller)
     {
         await DeleteApplicationsAsync(caller.TenantId, null);
+
+        await using var context = await dbContextFactory.CreateDbContextAsync();
+        await context.DeleteTenantAuthorizationsAsync(caller.TenantId);
     }
 
     /// <summary>
@@ -300,6 +306,12 @@ public sealed class ClientService(
 
         throw IdentityProblemException.NotFound(
             string.Create(CultureInfo.InvariantCulture, $"Client with id {clientId} for tenant {caller.TenantId} and user {caller.UserEmail} was not found"));
+    }
+
+    /// <summary>Whether the client id is written as the service writes one: a GUID in lower case with hyphens.</summary>
+    internal static bool IsCanonicalClientId(string clientId)
+    {
+        return Guid.TryParseExact(clientId, "D", out var id) && string.Equals(id.ToString("D"), clientId, StringComparison.Ordinal);
     }
 
     internal static string NormalizeClientId(string clientId)

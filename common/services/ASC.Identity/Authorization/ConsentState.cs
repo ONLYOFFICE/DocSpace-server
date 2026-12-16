@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -35,18 +35,32 @@ namespace ASC.Identity.Authorization;
 
 /// <summary>
 /// The authorization request a user is asked to consent to, as the value of the <c>client_state</c> cookie.
-/// Nothing is stored for it: the value itself carries the request, encrypted with the instance key, so any node
-/// can read it back when the consent arrives.
+/// Nothing is stored for it: the value itself carries the request, encrypted with AES-GCM under a key derived from the
+/// machine key, so any node with the same machine key can read it back when the consent arrives and a changed value
+/// is refused.
 /// </summary>
-public sealed class ConsentState(InstanceCrypto instanceCrypto)
+public sealed class ConsentState(MachinePseudoKeys machinePseudoKeys)
 {
+    private const int NonceSize = 12;
+    private const int TagSize = 16;
+
+    private readonly byte[] _key = HKDF.DeriveKey(HashAlgorithmName.SHA256, machinePseudoKeys.GetMachineConstant(), 32, info: "ASC.Identity.ConsentState"u8.ToArray());
+
     public string Protect(ConsentRequest request)
     {
+        var plain = JsonSerializer.SerializeToUtf8Bytes(request);
+        var value = new byte[NonceSize + plain.Length + TagSize];
+        var nonce = value.AsSpan(0, NonceSize);
+        RandomNumberGenerator.Fill(nonce);
+
+        using var aes = new AesGcm(_key, TagSize);
+        aes.Encrypt(nonce, plain, value.AsSpan(NonceSize, plain.Length), value.AsSpan(NonceSize + plain.Length));
+
         // The login page copies the cookie into a form field: only characters that need no encoding in either.
-        return instanceCrypto.Encrypt(JsonSerializer.Serialize(request)).Replace('+', '-').Replace('/', '_');
+        return System.Buffers.Text.Base64Url.EncodeToString(value);
     }
 
-    /// <summary>The request of a value this instance issued; null for anything else.</summary>
+    /// <summary>The request of a value issued with the same machine key; null for anything else.</summary>
     public ConsentRequest Unprotect(string state)
     {
         if (string.IsNullOrEmpty(state))
@@ -56,7 +70,17 @@ public sealed class ConsentState(InstanceCrypto instanceCrypto)
 
         try
         {
-            return JsonSerializer.Deserialize<ConsentRequest>(instanceCrypto.Decrypt(state.Replace('-', '+').Replace('_', '/')));
+            var value = System.Buffers.Text.Base64Url.DecodeFromChars(state);
+            if (value.Length < NonceSize + TagSize)
+            {
+                return null;
+            }
+
+            var plain = new byte[value.Length - NonceSize - TagSize];
+            using var aes = new AesGcm(_key, TagSize);
+            aes.Decrypt(value.AsSpan(0, NonceSize), value.AsSpan(NonceSize, plain.Length), value.AsSpan(NonceSize + plain.Length), plain);
+
+            return JsonSerializer.Deserialize<ConsentRequest>(plain);
         }
         catch (Exception e) when (e is FormatException or CryptographicException or JsonException or ArgumentException)
         {

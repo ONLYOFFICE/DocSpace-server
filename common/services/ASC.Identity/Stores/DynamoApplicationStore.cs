@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -50,14 +50,18 @@ public sealed class DynamoApplicationStore(
         ArgumentNullException.ThrowIfNull(application);
         application.Id = application.ClientId;
 
-        await WriteAsync(() => clients.PutAsync(JavaClientItem.ToItem(application), create: true, cancellationToken));
+        await WriteAsync(() => clients.PutAsync(JavaClientItem.ToItem(application), create: true, cancellationToken: cancellationToken));
     }
 
     public override async ValueTask UpdateAsync(OAuthApplication application, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(application);
 
-        await WriteAsync(() => clients.PutAsync(JavaClientItem.ToItem(application), create: false, cancellationToken));
+        var item = JavaClientItem.ToItem(application);
+        await WriteAsync(() => clients.PutAsync(item, create: false, application.ConcurrencyToken, cancellationToken));
+
+        // A second update of the same instance compares the value just written.
+        application.ConcurrencyToken = item[JavaClientItem.ModifiedOn].S;
     }
 
     /// <summary>
@@ -87,6 +91,13 @@ public sealed class DynamoApplicationStore(
     public override async ValueTask<OAuthApplication> FindByClientIdAsync(string identifier, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(identifier);
+
+        // The table compares keys by case and the grants' column does not: a client id in another form finds no item
+        // here, while a cleanup of its grants would reach those of the client written in the usual form.
+        if (!ClientService.IsCanonicalClientId(identifier))
+        {
+            return null;
+        }
 
         var item = await clients.GetAsync(identifier, cancellationToken);
 

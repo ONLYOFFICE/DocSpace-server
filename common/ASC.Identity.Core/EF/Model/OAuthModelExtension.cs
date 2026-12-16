@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -36,7 +36,7 @@ namespace ASC.Identity.Core.EF.Model;
 public static class OAuthModelExtension
 {
     /// <summary>
-    /// The OAuth tables and the table of the service's keys, the same for the service's context and for the migration context: the keys, lengths,
+    /// The OAuth tables, the table of the service's keys and the record of the moved Java rows, the same for the service's context and for the migration context: the keys, lengths,
     /// indexes and concurrency tokens of OpenIddict first, then the DocSpace columns and every table, column and
     /// index name.
     /// </summary>
@@ -49,7 +49,8 @@ public static class OAuthModelExtension
             .AddOAuthAuthorization()
             .AddOAuthScope()
             .AddOAuthToken()
-            .AddOAuthKey();
+            .AddOAuthKey()
+            .AddOAuthJavaMove();
     }
 
     private static void UseOpenIddict(ModelBuilder modelBuilder)

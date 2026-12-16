@@ -50,7 +50,7 @@ namespace ASC.Identity.Tests.Stores;
 /// </summary>
 public sealed class DynamoClientTableTests : IAsyncLifetime
 {
-    private static readonly string? ServiceUrl = Environment.GetEnvironmentVariable("IDENTITY_TESTS_DYNAMODB");
+    private static readonly string? _serviceUrl = Environment.GetEnvironmentVariable("IDENTITY_TESTS_DYNAMODB");
 
     private readonly string _tableName = "identity-tests-" + Guid.NewGuid().ToString("N");
     private IAmazonDynamoDB? _client;
@@ -61,12 +61,12 @@ public sealed class DynamoClientTableTests : IAsyncLifetime
 
     public ValueTask InitializeAsync()
     {
-        if (!string.IsNullOrEmpty(ServiceUrl))
+        if (!string.IsNullOrEmpty(_serviceUrl))
         {
             var configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["identity:dynamodb:serviceUrl"] = ServiceUrl,
+                    ["identity:dynamodb:serviceUrl"] = _serviceUrl,
                     ["identity:dynamodb:accessKey"] = "local",
                     ["identity:dynamodb:secretKey"] = "local"
                 })
@@ -137,6 +137,6 @@ public sealed class DynamoClientTableTests : IAsyncLifetime
 
     private static void SkipWithoutDynamoDb()
     {
-        Assert.SkipWhen(string.IsNullOrEmpty(ServiceUrl), "IDENTITY_TESTS_DYNAMODB is not set");
+        Assert.SkipWhen(string.IsNullOrEmpty(_serviceUrl), "IDENTITY_TESTS_DYNAMODB is not set");
     }
 }

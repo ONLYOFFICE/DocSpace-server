@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -39,6 +39,9 @@ public interface IClientDirectory
     /// <summary>The client of the portal, null when the portal has none with the id.</summary>
     Task<OAuthApplication> FindAsync(int tenantId, string clientId);
 
+    /// <summary>The clients with these application ids, of any portal, by application id; one that is gone is left out.</summary>
+    Task<Dictionary<string, OAuthApplication>> FindManyAsync(IReadOnlyCollection<string> ids);
+
     /// <summary>
     /// Up to <paramref name="count"/> clients of a portal, or of one creator in it, newest first, after the last client of
     /// the previous page.
@@ -62,6 +65,13 @@ public sealed class DatabaseClientDirectory(IDbContextFactory<IdentityDbContext>
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
         return await context.ApplicationAsync(tenantId, clientId);
+    }
+
+    public async Task<Dictionary<string, OAuthApplication>> FindManyAsync(IReadOnlyCollection<string> ids)
+    {
+        await using var context = await dbContextFactory.CreateDbContextAsync();
+
+        return await context.ApplicationsByIdAsync([.. ids]).ToDictionaryAsync(a => a.Id, StringComparer.Ordinal);
     }
 
     public async Task<List<OAuthApplication>> PageAsync(int tenantId, Guid? createdBy, DateTime? lastCreatedOn, string lastClientId, int count)
@@ -107,6 +117,13 @@ public sealed class DynamoClientDirectory(DynamoClients clients) : IClientDirect
         var application = JavaClientItem.FromItem(item);
 
         return application.TenantId == tenantId ? application : null;
+    }
+
+    public async Task<Dictionary<string, OAuthApplication>> FindManyAsync(IReadOnlyCollection<string> ids)
+    {
+        var items = await clients.GetManyAsync(ids);
+
+        return items.Select(JavaClientItem.FromItem).ToDictionary(a => a.ClientId, StringComparer.Ordinal);
     }
 
     public async Task<List<OAuthApplication>> PageAsync(int tenantId, Guid? createdBy, DateTime? lastCreatedOn, string lastClientId, int count)

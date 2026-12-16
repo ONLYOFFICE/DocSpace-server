@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -55,9 +55,18 @@ public sealed record JavaEncryption(bool Aes, string Secret)
     {
         return Aes ? JavaCiphertext.Encrypt(value, Secret) : value;
     }
+
+    /// <summary>Names the type only: the secret is never printed.</summary>
+    public override string ToString()
+    {
+        return $"JavaEncryption {{ Aes = {Aes} }}";
+    }
 }
 
-/// <summary>What a run did: the clients and consents it created, found already there, and refused.</summary>
+/// <summary>
+/// What a run did: the clients and consents it created, found already there or moved by an earlier run (a consent of a
+/// client moved and then deleted here counts so), and refused.
+/// </summary>
 public sealed record JavaMigrationResult(
     int ClientsCreated,
     int ClientsPresent,
@@ -67,9 +76,10 @@ public sealed record JavaMigrationResult(
     int ConsentsRefused);
 
 /// <summary>
-/// Moves the clients and consents of the Java service into the tables of this one. A run creates only what is not
-/// there yet, so it can be repeated; what it cannot move is logged and counted, and the run goes on. With the clients in
-/// the DynamoDB table (decision 25) they are already where this service reads them: only the consents are moved.
+/// Moves the clients and consents of the Java service into the tables of this one. A moved row is recorded and not moved
+/// again, so a client deleted or a consent revoked here stays gone; a row the Java service adds later is moved by the
+/// next run. What it cannot move is logged and counted, and the run goes on. With the clients in the DynamoDB table
+/// (decision 25) they are already where this service reads them: only the consents are moved.
 /// </summary>
 public sealed class JavaDataMigrator(
     IJavaDataSource source,
@@ -93,11 +103,20 @@ public sealed class JavaDataMigrator(
             catalogue.Add(await scopeManager.GetNameAsync(scope, cancellationToken));
         }
 
+        var moved = new HashSet<(string, string)>();
+        await using (var context = await dbContextFactory.CreateDbContextAsync(cancellationToken))
+        {
+            await foreach (var move in context.JavaMovesAsync().WithCancellation(cancellationToken))
+            {
+                moved.Add(Key(move.ClientId, move.PrincipalId));
+            }
+        }
+
         int clientsCreated = 0, clientsPresent = 0, clientsRefused = 0;
         var clients = settings.ClientStore == ClientStoreKind.DynamoDb ? [] : await source.ReadClientsAsync(cancellationToken);
         foreach (var client in clients)
         {
-            switch (await MigrateClientAsync(client, encryption, catalogue, cancellationToken))
+            switch (await MoveOnceAsync(moved, client.Row.ClientId, OAuthJavaMove.Client, () => MigrateClientAsync(client, encryption, catalogue, cancellationToken), cancellationToken))
             {
                 case Outcome.Created: clientsCreated++; break;
                 case Outcome.Present: clientsPresent++; break;
@@ -108,7 +127,7 @@ public sealed class JavaDataMigrator(
         int consentsCreated = 0, consentsPresent = 0, consentsRefused = 0;
         foreach (var consent in await source.ReadConsentsAsync(cancellationToken))
         {
-            switch (await MigrateConsentAsync(consent, catalogue, cancellationToken))
+            switch (await MoveOnceAsync(moved, consent.ClientId, consent.PrincipalId, () => MigrateConsentAsync(consent, catalogue, moved, cancellationToken), cancellationToken))
             {
                 case Outcome.Created: consentsCreated++; break;
                 case Outcome.Present: consentsPresent++; break;
@@ -117,9 +136,42 @@ public sealed class JavaDataMigrator(
         }
 
         var result = new JavaMigrationResult(clientsCreated, clientsPresent, clientsRefused, consentsCreated, consentsPresent, consentsRefused);
-        logger.InformationJavaDataMigrated(result.ToString());
+        if (clientsRefused + consentsRefused > 0)
+        {
+            logger.WarningJavaDataRefused(result.ToString());
+        }
+        else
+        {
+            logger.InformationJavaDataMigrated(result.ToString());
+        }
 
         return result;
+    }
+
+    // The record is written after the row is created or found here: a run stopped in between finds the row and
+    // records it then.
+    private async Task<Outcome> MoveOnceAsync(HashSet<(string, string)> moved, string clientId, string principalId, Func<Task<Outcome>> move, CancellationToken cancellationToken)
+    {
+        if (moved.Contains(Key(clientId, principalId)))
+        {
+            return Outcome.Present;
+        }
+
+        var outcome = await move();
+        if (outcome != Outcome.Refused)
+        {
+            await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+            context.JavaMoves.Add(new OAuthJavaMove { ClientId = clientId, PrincipalId = principalId, MovedOn = DateTime.UtcNow });
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return outcome;
+    }
+
+    // The columns compare without case, as the Java keys did.
+    private static (string, string) Key(string clientId, string principalId)
+    {
+        return (clientId.ToLowerInvariant(), principalId.ToLowerInvariant());
     }
 
     private async Task<Outcome> MigrateClientAsync(JavaClient client, JavaEncryption encryption, HashSet<string> catalogue, CancellationToken cancellationToken)
@@ -133,7 +185,7 @@ public sealed class JavaDataMigrator(
 
         if (!Guid.TryParse(row.CreatedBy, out var createdBy))
         {
-            logger.WarningJavaClientRefused(row.ClientId, "its creator is not a user id", null);
+            logger.DebugJavaClientRefused(row.ClientId, "its creator is not a user id", null);
 
             return Outcome.Refused;
         }
@@ -141,7 +193,7 @@ public sealed class JavaDataMigrator(
         // The owner decides who reaches the client; a client of a removed member was deleted with them in the Java service.
         if (await UserTenantAsync(createdBy, cancellationToken) != row.TenantId)
         {
-            logger.WarningJavaClientRefused(row.ClientId, "its creator is not an active user of its portal here", null);
+            logger.DebugJavaClientRefused(row.ClientId, "its creator is not an active user of its portal here", null);
 
             return Outcome.Refused;
         }
@@ -191,25 +243,31 @@ public sealed class JavaDataMigrator(
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.WarningJavaClientRefused(row.ClientId, e.GetType().Name, e);
+            logger.DebugJavaClientRefused(row.ClientId, e.GetType().Name, e);
 
             return Outcome.Refused;
         }
     }
 
-    private async Task<Outcome> MigrateConsentAsync(JavaConsent consent, HashSet<string> catalogue, CancellationToken cancellationToken)
+    private async Task<Outcome> MigrateConsentAsync(JavaConsent consent, HashSet<string> catalogue, HashSet<(string, string)> moved, CancellationToken cancellationToken)
     {
         var application = await applicationManager.FindByClientIdAsync(consent.ClientId, cancellationToken);
         if (application == null)
         {
-            logger.WarningJavaConsentRefused(consent.PrincipalId, consent.ClientId, "its client is not here");
+            // A client this service moved and then deleted: its consents are recorded, not refused at every start.
+            if (moved.Contains(Key(consent.ClientId, OAuthJavaMove.Client)))
+            {
+                return Outcome.Present;
+            }
+
+            logger.DebugJavaConsentRefused(consent.PrincipalId, consent.ClientId, "its client is not here", null);
 
             return Outcome.Refused;
         }
 
         if (!Guid.TryParse(consent.PrincipalId, out var userId))
         {
-            logger.WarningJavaConsentRefused(consent.PrincipalId, consent.ClientId, "its user is not a user id");
+            logger.DebugJavaConsentRefused(consent.PrincipalId, consent.ClientId, "its user is not a user id", null);
 
             return Outcome.Refused;
         }
@@ -218,7 +276,7 @@ public sealed class JavaDataMigrator(
         var tenantId = await UserTenantAsync(userId, cancellationToken);
         if (tenantId == null)
         {
-            logger.WarningJavaConsentRefused(consent.PrincipalId, consent.ClientId, "its user is not an active user here");
+            logger.DebugJavaConsentRefused(consent.PrincipalId, consent.ClientId, "its user is not an active user here", null);
 
             return Outcome.Refused;
         }
@@ -229,7 +287,7 @@ public sealed class JavaDataMigrator(
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            logger.WarningJavaConsentRefused(consent.PrincipalId, consent.ClientId, e.GetType().Name);
+            logger.DebugJavaConsentRefused(consent.PrincipalId, consent.ClientId, e.GetType().Name, e);
 
             return Outcome.Refused;
         }

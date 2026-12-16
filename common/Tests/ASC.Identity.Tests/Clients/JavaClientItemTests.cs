@@ -43,8 +43,8 @@ namespace ASC.Identity.Tests.Clients;
 /// <summary>The client item of the DynamoDB table in the Java format (ClientDynamoEntity, CoreDynamoClientRepository).</summary>
 public class JavaClientItemTests
 {
-    private static readonly Guid Creator = Guid.Parse("4a515a15-d4d6-4b8e-828e-e0586f18f3a3");
-    private static readonly Guid Editor = Guid.Parse("66faa6e4-f133-11ea-b126-00ffeec8b4ef");
+    private static readonly Guid _creator = Guid.Parse("4a515a15-d4d6-4b8e-828e-e0586f18f3a3");
+    private static readonly Guid _editor = Guid.Parse("66faa6e4-f133-11ea-b126-00ffeec8b4ef");
 
     /// <summary>An item as the Java mapper toDynamoEntity writes it: names, types, the Java date strings, the enum names.</summary>
     private static Dictionary<string, AttributeValue> JavaItem() => new()
@@ -66,9 +66,9 @@ public class JavaClientItemTests
         ["enabled"] = new() { BOOL = false },
         ["scopes"] = new() { SS = ["files:read", "accounts:read"] },
         ["created_on"] = new() { S = "2026-11-02T08:41:07.531912Z[UTC]" },
-        ["created_by"] = new() { S = Creator.ToString() },
+        ["created_by"] = new() { S = _creator.ToString() },
         ["modified_on"] = new() { S = "2026-11-03T09:00Z[UTC]" },
-        ["modified_by"] = new() { S = Editor.ToString() }
+        ["modified_by"] = new() { S = _editor.ToString() }
     };
 
     [Fact]
@@ -95,9 +95,9 @@ public class JavaClientItemTests
         application.IsPublic.Should().BeTrue();
         application.Enabled.Should().BeFalse();
         application.CreatedOn.Should().Be(new DateTime(2026, 11, 2, 8, 41, 7, DateTimeKind.Utc).AddTicks(5319120));
-        application.CreatedBy.Should().Be(Creator);
+        application.CreatedBy.Should().Be(_creator);
         application.ModifiedOn.Should().Be(new DateTime(2026, 11, 3, 9, 0, 0, DateTimeKind.Utc));
-        application.ModifiedBy.Should().Be(Editor);
+        application.ModifiedBy.Should().Be(_editor);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class JavaClientItemTests
             IsPublic = true,
             Enabled = true,
             CreatedOn = new DateTime(2026, 12, 14, 10, 15, 30, DateTimeKind.Utc).AddTicks(1234560),
-            CreatedBy = Creator
+            CreatedBy = _creator
         };
 
         var item = JavaClientItem.ToItem(application);
@@ -138,9 +138,9 @@ public class JavaClientItemTests
             ["accessible"] = "BOOL:True",
             ["enabled"] = "BOOL:True",
             ["created_on"] = "S:2026-12-14T10:15:30.123456Z[UTC]",
-            ["created_by"] = "S:" + Creator,
+            ["created_by"] = "S:" + _creator,
             ["modified_on"] = "S:2026-12-14T10:15:30.123456Z[UTC]",
-            ["modified_by"] = "S:" + Creator
+            ["modified_by"] = "S:" + _creator
         });
     }
 

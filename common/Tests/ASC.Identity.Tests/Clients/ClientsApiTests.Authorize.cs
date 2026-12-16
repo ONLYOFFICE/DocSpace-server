@@ -230,6 +230,22 @@ public partial class ClientsApiTests
         refused.Headers.GetValues("X-Redirect-URI").Should().Equal($"{RedirectUri}?error=invalid_scope&state=abc");
     }
 
+    /// <summary>The header turns only a redirect to the client into 200: the login page is still reached by a redirect.</summary>
+    [Fact]
+    public async Task Authorize_WithTheDisableRedirectHeader_StillRedirectsToTheLoginPage()
+    {
+        SkipWithoutStores();
+        var (id, _) = await CreateAsync(NewUser());
+
+        using var withoutConsent = await Authorize($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}", NewUser(), disableRedirect: true);
+        using var withoutSignature = await Authorize($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}", null, disableRedirect: true);
+
+        withoutConsent.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        Location(withoutConsent).Should().Be($"{Login}?type=oauth2&client_id={id}");
+        withoutSignature.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        Location(withoutSignature).Should().Be($"{Login}?type=oauth2&client_id={id}&error=missing_asc_signature_error");
+    }
+
     /// <summary>OpenIddict names a scope outside the client's own invalid_request and an unknown one invalid_scope.</summary>
     [Fact]
     public async Task Authorize_ForAScopeTheClientMayNotAsk_OrAnUnknownOne_GoesToTheClientWithTheErrorAndTheState()

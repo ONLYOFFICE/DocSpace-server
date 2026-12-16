@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -53,6 +53,8 @@ public static class OAuthScopeExtension
                 Scope("a01a636f-1f6b-4843-bdad-868f9d9d577a", "accounts:write", "accounts", "write"),
                 Scope("dd13ca0c-24d8-4c3b-879a-0f74db58ec19", "accounts.self:read", "profiles", "read"),
                 Scope("13cea272-d814-4f16-a253-5a25e09ed985", "accounts.self:write", "profiles", "write"),
+                Scope("6b2af41d-78bc-45da-a325-6fe89ece7733", "ai:read", "ai", "read"),
+                Scope("5ed95d9c-d659-48b5-8497-e1aaa796d1cf", "ai:write", "ai", "write"),
                 Scope("887bf87f-c9c9-40c2-8a57-d7574ba16ff3", "files:read", "files", "read"),
                 Scope("ce3f3a3f-e65a-4be8-9442-e9dcd73c03cc", "files:write", "files", "write"),
                 Scope("ae870418-7842-411e-a3be-8cbf5d64f000", "openid", "openid", "openid"),

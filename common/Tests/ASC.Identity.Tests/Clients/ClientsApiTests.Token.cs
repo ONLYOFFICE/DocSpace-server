@@ -194,6 +194,125 @@ public partial class ClientsApiTests
         await ShouldBeError(withoutSecret, HttpStatusCode.Unauthorized, "invalid_client");
     }
 
+    /// <summary>A code used again ends the tokens of that code alone: the tokens of another code of the same consent keep working.</summary>
+    [Fact]
+    public async Task Code_UsedAgain_EndsItsOwnTokens_NotThoseOfAnotherCodeOfTheSameConsent()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var user = NewUser();
+        var (id, secret) = await CreateAsync(NewUser());
+        var first = await CodeAsync(id, user);
+        var second = await CodeAsync(id, user);
+        using var firstTokens = await Token(CodeGrant(id, secret, first));
+        using var secondTokens = await Token(CodeGrant(id, secret, second));
+        var secondRefresh = (await Json(secondTokens)).GetProperty("refresh_token").GetString()!;
+
+        // Act
+        using var again = await Token(CodeGrant(id, secret, first));
+        using var renew = await Token(RefreshGrant(id, secret, secondRefresh));
+
+        // Assert
+        await ShouldBeError(again, HttpStatusCode.BadRequest, "invalid_grant");
+        renew.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>Each submission of the consent form issues its code on an authorization of its own.</summary>
+    [Fact]
+    public async Task CodeOfTheConsentForm_UsedAgain_EndsItsOwnTokens_NotThoseOfASecondSubmission()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var user = NewUser();
+        var (id, secret) = await CreateAsync(NewUser());
+        var state = await StateAsync($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}", user);
+        var first = await FormCodeAsync(id, state, user);
+        var second = await FormCodeAsync(id, state, user);
+        using var firstTokens = await Token(CodeGrant(id, secret, first));
+        using var secondTokens = await Token(CodeGrant(id, secret, second));
+        var secondRefresh = (await Json(secondTokens)).GetProperty("refresh_token").GetString()!;
+
+        // Act
+        using var again = await Token(CodeGrant(id, secret, first));
+        using var renew = await Token(RefreshGrant(id, secret, secondRefresh));
+
+        // Assert
+        await ShouldBeError(again, HttpStatusCode.BadRequest, "invalid_grant");
+        renew.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>Two submissions of one form at the same moment store one consent.</summary>
+    [Fact]
+    public async Task ConsentForm_SubmittedSeveralTimesAtTheSameMoment_StoresOneConsent()
+    {
+        SkipWithoutStores();
+        var user = NewUser();
+        var (id, _) = await CreateAsync(NewUser());
+        var state = await StateAsync($"response_type=code&client_id={id}&redirect_uri={RedirectUri}&scope={_scope}", user);
+
+        // Four at once: without the lock two of them find no consent and both store one on almost every run.
+        var responses = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Consent(id, state, user, _scope)));
+
+        try
+        {
+            responses.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.Redirect && Location(r).StartsWith(RedirectUri + "?code=", StringComparison.Ordinal));
+            (await PermanentConsentsAsync(id, user)).Should().Be(1);
+        }
+        finally
+        {
+            foreach (var response in responses)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The client is authenticated before the token is read: a used code sent with its own client id and a wrong secret
+    /// is refused as the client's, and revokes nothing.
+    /// </summary>
+    [Fact]
+    public async Task UsedCode_SentWithItsClientIdAndAWrongSecret_IsInvalidClient_AndRevokesNothing()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var user = NewUser();
+        var (id, secret) = await CreateAsync(NewUser());
+        var code = await CodeAsync(id, user);
+        using var exchanged = await Token(CodeGrant(id, secret, code));
+        var refreshToken = (await Json(exchanged)).GetProperty("refresh_token").GetString()!;
+
+        // Act
+        using var wrongSecret = await Token(CodeGrant(id, secret + "x", code));
+        using var renew = await Token(RefreshGrant(id, secret, refreshToken));
+
+        // Assert
+        await ShouldBeError(wrongSecret, HttpStatusCode.Unauthorized, "invalid_client");
+        renew.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    /// <summary>Another client that sends a used code is refused, and the tokens of the code's own client keep working.</summary>
+    [Fact]
+    public async Task UsedCode_SentByAnotherClient_IsRefused_AndRevokesNothingOfItsClient()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var user = NewUser();
+        var (id, secret) = await CreateAsync(NewUser());
+        var (otherId, otherSecret) = await CreateAsync(NewUser());
+        var code = await CodeAsync(id, user);
+        using var exchanged = await Token(CodeGrant(id, secret, code));
+        var refreshToken = (await Json(exchanged)).GetProperty("refresh_token").GetString()!;
+
+        // Act
+        using var stolen = await Token(CodeGrant(otherId, otherSecret, code));
+        using var renew = await Token(RefreshGrant(id, secret, refreshToken));
+
+        // Assert
+        await ShouldBeError(stolen, HttpStatusCode.BadRequest, "invalid_grant");
+        renew.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task RefreshToken_GivesANewPairForTheSameUserPortalAndClient()
     {
@@ -377,6 +496,13 @@ public partial class ClientsApiTests
     {
         await ConsentAsync(user, clientId, _consentedOn, _scope);
         using var response = await Authorize($"response_type=code&client_id={clientId}&redirect_uri={RedirectUri}&scope={_scope}{extraQuery}", user);
+
+        return QueryHelpers.ParseQuery(new Uri(Location(response)).Query)["code"].ToString();
+    }
+
+    private async Task<string> FormCodeAsync(string clientId, string state, Guid user)
+    {
+        using var response = await Consent(clientId, state, user, _scope);
 
         return QueryHelpers.ParseQuery(new Uri(Location(response)).Query)["code"].ToString();
     }

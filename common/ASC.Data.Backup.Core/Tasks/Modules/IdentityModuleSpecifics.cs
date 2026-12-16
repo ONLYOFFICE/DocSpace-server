@@ -90,7 +90,7 @@ public class IdentityModuleSpecifics(ILogger<ModuleProvider> logger, Helpers hel
 
     public override void PrepareData(DataTable data, BackupCorrection backupCorrection)
     {
-        if (data.TableName != Applications)
+        if (data.TableName != Applications || !data.Columns.Contains("encrypted_secret"))
         {
             return;
         }

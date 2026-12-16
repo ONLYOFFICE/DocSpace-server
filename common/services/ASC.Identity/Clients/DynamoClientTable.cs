@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -43,7 +43,7 @@ public static class DynamoClientTable
     public const string CreatorIndex = "creator-created-index";
 
     private const int ActiveChecks = 60;
-    private static readonly TimeSpan ActiveCheckDelay = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan _activeCheckDelay = TimeSpan.FromMilliseconds(500);
 
     /// <summary>Creates the table when it is missing and waits until it is active; another node creating it at the same time is fine.</summary>
     public static async Task EnsureAsync(IAmazonDynamoDB client, string tableName, CancellationToken cancellationToken)
@@ -70,7 +70,7 @@ public static class DynamoClientTable
                 throw new TimeoutException($"The DynamoDB table {tableName} is not active after {ActiveChecks} checks.");
             }
 
-            await Task.Delay(ActiveCheckDelay, cancellationToken);
+            await Task.Delay(_activeCheckDelay, cancellationToken);
         }
     }
 

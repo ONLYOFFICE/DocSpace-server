@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -37,6 +37,7 @@ namespace ASC.Identity.Authorization;
 public class AuthorizeService(
     OpenIddictApplicationManager<OAuthApplication> applicationManager,
     OpenIddictAuthorizationManager<OAuthAuthorization> authorizationManager,
+    IDistributedLockProvider lockProvider,
     IdentitySettings settings,
     ConsentState consentState)
 {
@@ -79,11 +80,20 @@ public class AuthorizeService(
 
     /// <summary>
     /// Stores the caller's consent to the scopes: one permanent authorization per user and client of a portal,
-    /// widened by the scopes when it exists.
+    /// widened by the scopes when it exists. Two submissions of one user and client are stored one after the other.
     /// </summary>
     public async Task<OAuthAuthorization> StoreConsentAsync(SignatureCaller caller, OAuthApplication application, ImmutableArray<string> scopes, CancellationToken cancellationToken)
     {
         var applicationId = await applicationManager.GetIdAsync(application, cancellationToken);
+
+        await using (await lockProvider.TryAcquireLockAsync($"identity:oauth:consent:{caller.TenantId}:{caller.UserId}:{applicationId}", ServerKeys.LockTimeout, cancellationToken: cancellationToken))
+        {
+            return await StoreConsentLockedAsync(caller, applicationId, scopes, cancellationToken);
+        }
+    }
+
+    private async Task<OAuthAuthorization> StoreConsentLockedAsync(SignatureCaller caller, string applicationId, ImmutableArray<string> scopes, CancellationToken cancellationToken)
+    {
         var now = DateTime.UtcNow;
         now = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
 
@@ -128,10 +138,11 @@ public class AuthorizeService(
     }
 
     /// <summary>
-    /// The authorization a developer token rests on. OpenIddict would create one itself, without the portal the
-    /// model requires. It is not a consent: no later authorization request is answered by it.
+    /// The authorization one code or one developer token rests on, with the tokens issued from it. OpenIddict would create
+    /// one itself, without the portal the model requires. It is not a consent: no later authorization request is answered
+    /// by it, and a code or refresh token used again revokes this authorization's tokens alone.
     /// </summary>
-    public async Task<OAuthAuthorization> CreateDeveloperAuthorizationAsync(SignatureCaller caller, OAuthApplication application, ImmutableArray<string> scopes, CancellationToken cancellationToken)
+    public async Task<OAuthAuthorization> CreateAdHocAuthorizationAsync(SignatureCaller caller, OAuthApplication application, ImmutableArray<string> scopes, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
         now = new DateTime(now.Ticks - now.Ticks % TimeSpan.TicksPerMicrosecond, DateTimeKind.Utc);
@@ -153,8 +164,8 @@ public class AuthorizeService(
         return authorization;
     }
 
-    /// <summary>The principal OpenIddict turns into a code: the user, their portal, the client and the consent the code rests on.</summary>
-    public ClaimsPrincipal CreatePrincipal(SignatureCaller caller, string clientId, ImmutableArray<string> scopes, OAuthAuthorization consent, bool renewable = true)
+    /// <summary>The principal OpenIddict turns into a code: the user, their portal, the client and the authorization the code rests on.</summary>
+    public ClaimsPrincipal CreatePrincipal(SignatureCaller caller, string clientId, ImmutableArray<string> scopes, OAuthAuthorization authorization, bool renewable = true)
     {
         var identity = new ClaimsIdentity(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Claims.Subject, Claims.Role);
 
@@ -167,7 +178,7 @@ public class AuthorizeService(
         // OpenIddict returns a refresh token only for offline_access; every code exchange returns one here.
         identity.SetScopes(renewable ? scopes.Add(Scopes.OfflineAccess) : scopes);
         identity.SetResources(caller.TenantUrl);
-        identity.SetAuthorizationId(consent.Id);
+        identity.SetAuthorizationId(authorization.Id);
         identity.SetDestinations(claim => claim.Type == AuthorizeFlow.PortalClaim ? [] : [Destinations.AccessToken]);
 
         return new ClaimsPrincipal(identity);

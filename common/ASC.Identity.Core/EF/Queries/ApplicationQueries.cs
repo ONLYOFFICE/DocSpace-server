@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -41,6 +41,13 @@ public partial class IdentityDbContext
         return ApplicationQueries.ApplicationAsync(this, tenantId, clientId);
     }
 
+    /// <summary>The applications with these ids, of any portal.</summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<OAuthApplication> ApplicationsByIdAsync(string[] ids)
+    {
+        return ApplicationQueries.ApplicationsByIdAsync(this, ids);
+    }
+
     /// <summary>
     /// One page of a portal's applications, newest first. <paramref name="createdBy"/> narrows it to one creator;
     /// <paramref name="lastCreatedOn"/> and <paramref name="lastClientId"/> are the last row of the previous page.
@@ -81,6 +88,11 @@ static file class ApplicationQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (IdentityDbContext ctx, int tenantId, string clientId) =>
                 ctx.Applications.FirstOrDefault(r => r.TenantId == tenantId && r.ClientId == clientId));
+
+    public static readonly Func<IdentityDbContext, string[], IAsyncEnumerable<OAuthApplication>> ApplicationsByIdAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string[] ids) =>
+                ctx.Applications.Where(r => ids.Contains(r.Id)));
 
     public static readonly Func<IdentityDbContext, int, Guid?, DateTime?, string, int, IAsyncEnumerable<OAuthApplication>> ApplicationsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

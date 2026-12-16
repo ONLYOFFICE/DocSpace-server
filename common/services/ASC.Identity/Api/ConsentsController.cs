@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -47,10 +47,10 @@ public class ConsentsController(ConsentService consentService) : ControllerBase
 
     /// <summary>List the caller's consents</summary>
     /// <remarks>
-    /// Returns one page of the consents the caller gave, last changed first. Each consent carries its app. Any signed-
-    /// in user can call it, including a guest. The caller sees only their own consents. The page size has to be sent.
-    /// The call returns 400 if the limit is missing or outside 1 to 50. A moment that is not a date-time also returns
-    /// 400. A request without a valid signature gets 403.
+    /// Returns one page of the consents the caller gave, last changed first. Each consent carries its app. Any
+    /// signed-in user can call it. A request without a valid signature gets 403. The caller sees only their own
+    /// consents. The call is read-only. The page size has to be sent. The call returns 400 if the limit is missing or
+    /// outside 1 to 50. A moment that is not a date-time also returns 400.
     /// </remarks>
     /// <param name="limit">The page size, 1 to 50.</param>
     /// <param name="lastModifiedOn">The <c>last_modified_on</c> of the previous page, an ISO 8601 date-time.</param>
@@ -71,8 +71,8 @@ public class ConsentsController(ConsentService consentService) : ControllerBase
     /// <summary>Revoke a consent</summary>
     /// <remarks>
     /// Deletes what the caller granted an app, with the tokens issued on it. The app and other users' consents stay.
-    /// Any signed-in user can call it. The call returns 200 even when the caller gave no consent or the app does not
-    /// exist. A request without a valid signature gets 403.
+    /// Any signed-in user can call it. A request without a valid signature gets 403. It cannot be undone. A repeated
+    /// call returns 200, as does a call for an app the caller gave no consent.
     /// </remarks>
     /// <path>api/2.0/oauth2/clients/{clientId}/revoke</path>
     [HttpDelete("{clientId}/revoke")]

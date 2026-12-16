@@ -88,3 +88,138 @@ be reached.
 
 - **WHEN** the issuing region does not answer
 - **THEN** the call answers 502 and the code is not spent
+
+### Requirement: Reading the user of a token
+
+`getUserInfo` (`GET /oauth2/userinfo`) and `postUserInfo` (`POST /oauth2/userinfo`) SHALL answer 200, to a
+request with a valid access token as `Authorization: Bearer`, with the user (`sub`), the portal (`aud`, `tid`),
+the issuer, the client (`cid`) and the granted scopes of the token. Without a token, or with one that is expired,
+revoked or not issued by the service, they SHALL answer 401.
+
+#### Scenario: Token of the flow
+
+- **WHEN** a client sends an access token it obtained from a code exchange
+- **THEN** both operations answer 200 with the user, portal, client and scopes of that token
+
+#### Scenario: Token that is not valid
+
+- **WHEN** the request has no token, or the token is malformed or revoked
+- **THEN** the call answers 401
+
+## MODIFIED Requirements
+
+### Requirement: Authorization request
+
+`authorizeOAuth` (`GET /oauth2/authorize`) SHALL start the authorization code flow for `response_type` code, a
+registered `client_id`, one of its `redirect_uri` values and a `scope`. It SHALL answer 302 to the login page
+without a valid signature, to the consent page without a consent, and otherwise to the redirect URI with a code.
+A refused request SHALL answer 302 to a registered redirect URI with `error` (200 with `X-Redirect-URI` under
+`X-Disable-Redirect`), else to the login page.
+
+#### Scenario: Consent already given
+
+- **WHEN** a signed user with a consent for the requested scopes sends a valid request
+- **THEN** the call answers 302 to the client's redirect URI with an authorization code and the original `state`, if one was sent
+
+#### Scenario: Signed-out user
+
+- **WHEN** a request carries no valid signature
+- **THEN** the call answers 302 to the portal login page, carrying the client id so the flow can resume
+- **AND** a `client_id` that is not a well-formed client id is left out of the redirect, which still reaches the login page instead of failing
+
+#### Scenario: Refused request
+
+- **WHEN** a signed user asks for an unknown scope, or for a scope the client does not have
+- **THEN** the call answers 302 to the client's redirect URI with `state` and `error` `invalid_scope`, or
+  `invalid_request` for a scope the client does not have
+
+#### Scenario: Client that cannot follow redirects
+
+- **WHEN** the request carries the `X-Disable-Redirect` header and would be redirected to the client
+- **THEN** the call answers 200 with an empty body and the target URL in the `X-Redirect-URI` response header
+- **AND** a redirect to the login page is still a 302
+
+### Requirement: Submitting a consent
+
+`submitConsent` (`POST /oauth2/authorize`, multipart form `client_id`, `state`, `scope`) SHALL store the consent per
+user and client for the agreed scopes and answer 302 to the client's redirect URI with an authorization code. A later
+authorization request for the same scopes SHALL no longer stop at the consent page. A refused form SHALL store
+nothing and answer 302, to the client with an `error`, or to the login page for a `state` it cannot trust.
+
+#### Scenario: User agrees
+
+- **WHEN** a signed user submits the consent form for the client of the authorization request
+- **THEN** the call answers 302 to the client's redirect URI with an authorization code
+
+#### Scenario: Invalid form
+
+- **WHEN** the form agrees to no scope
+- **THEN** the call answers 302 to the client's redirect URI with `error` `access_denied`
+
+#### Scenario: State of another user
+
+- **WHEN** the `state` was issued to another user or client, or is not a state
+- **THEN** the call answers 302 to the login page and stores nothing
+
+### Requirement: Deleting all of a caller's clients
+
+`deleteUserClients` (`DELETE /api/2.0/oauth2/clients`) SHALL delete every client the caller created and only those,
+also for an administrator, and answer 200 with an empty body, also when there is nothing to delete. It SHALL also
+revoke every consent the caller gave. Other members keep their consents, except those to the deleted clients.
+
+#### Scenario: Member wipes their clients
+
+- **WHEN** the DocSpace Owner, a DocSpace admin, a Room admin or a User calls `deleteUserClients`
+- **THEN** the call answers 200
+
+#### Scenario: The clients are gone
+
+- **WHEN** a member with clients calls `deleteUserClients` and then `getClients`
+- **THEN** the list is empty
+
+#### Scenario: Nothing to delete
+
+- **WHEN** a member with no clients calls `deleteUserClients`
+- **THEN** the call answers 200
+
+#### Scenario: Other members' clients stay
+
+- **WHEN** a User calls `deleteUserClients` while the DocSpace Owner has a client
+- **THEN** the Owner can still read that client
+
+#### Scenario: The caller's consents go
+
+- **WHEN** a member who gave a consent to another member's client calls `deleteUserClients`
+- **THEN** that consent is gone, and another member's consent to the same client stays
+
+### Requirement: Deleting all clients of a tenant
+
+`deleteTenantClients` (`DELETE /api/2.0/oauth2/clients/tenant`) SHALL let the DocSpace Owner and a DocSpace admin
+delete every client of the tenant, whoever created it, and answer 200 with an empty body, also when there is
+nothing to delete. A Room admin or a User SHALL be refused with 403. It SHALL also revoke every consent the
+tenant's users gave, also to clients of other tenants; consents of other tenants' users to clients of other tenants stay.
+
+#### Scenario: Administrator wipes the tenant
+
+- **WHEN** the DocSpace Owner or a DocSpace admin calls `deleteTenantClients`
+- **THEN** the call answers 200
+
+#### Scenario: The clients are gone
+
+- **WHEN** the DocSpace Owner has clients, calls `deleteTenantClients` and then `getClients`
+- **THEN** the list is empty
+
+#### Scenario: Empty tenant
+
+- **WHEN** no client exists and an administrator calls `deleteTenantClients`
+- **THEN** the call answers 200
+
+#### Scenario: Lesser role
+
+- **WHEN** a Room admin or a User with their own signature calls `deleteTenantClients`
+- **THEN** the call answers 403
+
+#### Scenario: The users' consents go
+
+- **WHEN** a user of the tenant gave a consent to a client of another tenant and an administrator calls `deleteTenantClients`
+- **THEN** that consent is gone, and a consent of another tenant's user to the same client stays

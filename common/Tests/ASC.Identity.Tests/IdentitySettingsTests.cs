@@ -143,11 +143,12 @@ public class IdentitySettingsTests
     }
 
     [Fact]
-    public void Peers_WrittenAsOneValue_AreNotAList()
+    public void Peers_WrittenAsOneValue_AreNotAList_AndWarn()
     {
-        var (settings, _) = Read(new() { ["identity:peers"] = "us=http://identity.us.internal" });
+        var (settings, warnings) = Read(new() { ["identity:peers"] = "us=http://identity.us.internal" });
 
         settings.Peers.Should().BeEmpty();
+        warnings.Should().ContainSingle();
     }
 
     [Fact]

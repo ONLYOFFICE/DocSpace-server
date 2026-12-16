@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -81,7 +81,7 @@ public sealed class RegionForwardingMiddleware(
 
         if (error != ForwarderError.None)
         {
-            logger.WarningForwardFailed(context.Request.Path, region, error.ToString());
+            logger.WarningForwardFailed(context.Request.Path, region, error.ToString(), context.GetForwarderErrorFeature()?.Exception);
 
             if (!context.Response.HasStarted)
             {

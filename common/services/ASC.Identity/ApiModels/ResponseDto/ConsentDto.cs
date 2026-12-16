@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -54,6 +54,13 @@ public class ConsentDto
     /// <summary>What a consent page shows of the client.</summary>
     [JsonPropertyName("client")]
     public ClientInfoDto Client { get; set; }
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class ConsentDtoMapper
+{
+    [MapProperty(nameof(OAuthAuthorization.ModifiedOn), nameof(ConsentDto.ModifiedAt))]
+    public static partial ConsentDto MapConsent(this OAuthAuthorization source, string registeredClientId, string scopes, ClientInfoDto client);
 }
 
 /// <summary>One page of the caller's consents, last changed first.</summary>

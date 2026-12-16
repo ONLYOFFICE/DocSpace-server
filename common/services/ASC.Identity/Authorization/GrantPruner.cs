@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -35,12 +35,11 @@ namespace ASC.Identity.Authorization;
 
 /// <summary>
 /// Removes what nobody uses any more, as the Java service's hourly job did: tokens and authorizations no longer of
-/// use (redeemed, revoked, expired, or ad-hoc without tokens), and consents unchanged for
-/// <see cref="IdentitySettings.UnusedGrantLifetime"/> that no token valid within that time keeps alive.
+/// use (redeemed, revoked, expired, or ad-hoc with no token valid within <see cref="IdentitySettings.UnusedGrantLifetime"/>),
+/// and consents unchanged for that time for which the user holds no token of the client valid within it.
 /// </summary>
 public sealed class GrantPruner(
     IDbContextFactory<IdentityDbContext> dbContextFactory,
-    IOpenIddictAuthorizationManager authorizationManager,
     IdentitySettings settings,
     ILogger<GrantPruner> logger)
 {
@@ -52,7 +51,7 @@ public sealed class GrantPruner(
 
         // Not the token manager's PruneAsync: its batched delete fails on MySQL.
         var tokens = await context.DeleteUnusedTokensAsync(cutoff, now);
-        var authorizations = await authorizationManager.PruneAsync(cutoff, cancellationToken);
+        var authorizations = await context.DeleteUnusedAuthorizationsAsync(cutoff);
         var consents = await context.DeleteUnusedConsentsAsync(cutoff);
 
         logger.InformationGrantsPruned(tokens, authorizations, consents, cutoff);

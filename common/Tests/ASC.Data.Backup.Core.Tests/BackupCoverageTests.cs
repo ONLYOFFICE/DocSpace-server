@@ -80,6 +80,7 @@ public class BackupCoverageTests
         ["identity_oauth_tokens"] = "Codes and tokens are signed and encrypted with the keys of the installation " +
                                     "that issued them; no tenant column.",
         ["identity_oauth_keys"] = "Key material of the installation; no tenant column.",
+        ["identity_oauth_java_moves"] = "What the move of the Java service's data did on this installation; no tenant column.",
         ["identity_oauth_scopes"] = "The scope catalogue, seeded by the migrations and the same for every portal.",
         ["dbip_lookup"] = "GeoIP reference data, rebuilt from its own source.",
         ["webstudio_index"] = "Search index bookkeeping, rebuilt on demand.",

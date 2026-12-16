@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -101,13 +101,34 @@ public partial class IdentityDbContext
     }
 
     /// <summary>
-    /// Deletes the consents unchanged since <paramref name="cutoff"/> that no token valid since then, or without an end,
-    /// keeps alive; their remaining tokens go by cascade.
+    /// Deletes every authorization the users of a portal hold, to the clients of any portal, consents included; their
+    /// tokens go by cascade.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<int> DeleteTenantAuthorizationsAsync(int tenantId)
+    {
+        return AuthorizationQueries.DeleteTenantAuthorizationsAsync(this, tenantId);
+    }
+
+    /// <summary>
+    /// Deletes the consents unchanged since <paramref name="cutoff"/> for which the user holds no token of the client valid
+    /// since then, or without an end. The tokens rest on authorizations of their own, one per code or developer token.
     /// </summary>
     [PreCompileQuery]
     public Task<int> DeleteUnusedConsentsAsync(DateTime cutoff)
     {
         return AuthorizationQueries.DeleteUnusedConsentsAsync(this, cutoff);
+    }
+
+    /// <summary>
+    /// Deletes the authorizations created before <paramref name="cutoff"/> that are no longer valid, and the ad-hoc ones
+    /// no token valid since then, or without an end, keeps alive; their tokens go by cascade. Not OpenIddict's PruneAsync:
+    /// it removes an old ad-hoc authorization with its refresh token still valid.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<int> DeleteUnusedAuthorizationsAsync(DateTime cutoff)
+    {
+        return AuthorizationQueries.DeleteUnusedAuthorizationsAsync(this, cutoff);
     }
 
     /// <summary>When an authorization of the application was last written, null when it has none.</summary>
@@ -129,6 +150,7 @@ static file class AuthorizationQueries
 
     // The values of OpenIddictConstants.AuthorizationTypes.Permanent and Statuses.Valid: a compiled query takes constants.
     private const string Permanent = "permanent";
+    private const string AdHoc = "ad-hoc";
     private const string Valid = "valid";
     public const string Revoked = "revoked";
 
@@ -181,12 +203,30 @@ static file class AuthorizationQueries
                     .Where(r => r.TenantId == tenantId && r.Subject == subject)
                     .ExecuteDelete());
 
+    public static readonly Func<IdentityDbContext, int, Task<int>> DeleteTenantAuthorizationsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, int tenantId) =>
+                ctx.Authorizations
+                    .Where(r => r.TenantId == tenantId)
+                    .ExecuteDelete());
+
+    public static readonly Func<IdentityDbContext, DateTime, Task<int>> DeleteUnusedAuthorizationsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, DateTime cutoff) =>
+                ctx.Authorizations
+                    .Where(r => r.CreationDate < cutoff
+                        && (r.Status != Valid
+                            || (r.Type == AdHoc && !r.Tokens.Any(t => t.ExpirationDate == null || t.ExpirationDate >= cutoff))))
+                    .ExecuteDelete());
+
     public static readonly Func<IdentityDbContext, DateTime, Task<int>> DeleteUnusedConsentsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (IdentityDbContext ctx, DateTime cutoff) =>
                 ctx.Authorizations
                     .Where(r => r.Type == Permanent
                         && r.ModifiedOn < cutoff
-                        && !r.Tokens.Any(t => t.ExpirationDate == null || t.ExpirationDate >= cutoff))
+                        && !ctx.Tokens.Any(t => t.ApplicationId == r.ApplicationId
+                            && t.Subject == r.Subject
+                            && (t.ExpirationDate == null || t.ExpirationDate >= cutoff)))
                     .ExecuteDelete());
 }

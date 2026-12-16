@@ -351,31 +351,31 @@ public partial class ClientsApiTests
     public async Task EveryOperation_AnswersTheSameWithoutTheOAuth2Segment()
     {
         SkipWithoutStores();
-        const string Short = "api/2.0/clients";
+        const string shortRoute = "api/2.0/clients";
         var user = NewUser();
         var admin = NewUser();
 
-        using var createResponse = await Send(HttpMethod.Post, Short, user, body: Body());
+        using var createResponse = await Send(HttpMethod.Post, shortRoute, user, body: Body());
         var id = (await Json(createResponse)).GetProperty("client_id").GetString()!;
         await ConsentAsync(user, id, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc), _scope);
 
         createResponse.StatusCode.Should().Be(HttpStatusCode.Created);
         var calls = new (HttpMethod Method, string Path, Guid? Caller, bool Admin, object? Body)[]
         {
-            (HttpMethod.Get, Short, user, false, null),
-            (HttpMethod.Get, $"{Short}/info?limit=50", user, false, null),
-            (HttpMethod.Get, $"{Short}/{id}", user, false, null),
-            (HttpMethod.Get, $"{Short}/{id}/info", user, false, null),
-            (HttpMethod.Get, $"{Short}/{id}/public/info", null, false, null),
-            (HttpMethod.Get, $"{Short}/consents?limit=50", user, false, null),
+            (HttpMethod.Get, shortRoute, user, false, null),
+            (HttpMethod.Get, $"{shortRoute}/info?limit=50", user, false, null),
+            (HttpMethod.Get, $"{shortRoute}/{id}", user, false, null),
+            (HttpMethod.Get, $"{shortRoute}/{id}/info", user, false, null),
+            (HttpMethod.Get, $"{shortRoute}/{id}/public/info", null, false, null),
+            (HttpMethod.Get, $"{shortRoute}/consents?limit=50", user, false, null),
             (HttpMethod.Get, "api/2.0/scopes", user, false, null),
-            (HttpMethod.Put, $"{Short}/{id}", user, false, Update()),
-            (HttpMethod.Patch, $"{Short}/{id}/activation", user, false, new ASC.Identity.ApiModels.RequestDto.ChangeClientActivationRequestDto { Status = true }),
-            (HttpMethod.Patch, $"{Short}/{id}/regenerate", user, false, null),
-            (HttpMethod.Delete, $"{Short}/{id}/revoke", user, false, null),
-            (HttpMethod.Delete, $"{Short}/{id}", user, false, null),
-            (HttpMethod.Delete, Short, user, false, null),
-            (HttpMethod.Delete, $"{Short}/tenant", admin, true, null)
+            (HttpMethod.Put, $"{shortRoute}/{id}", user, false, Update()),
+            (HttpMethod.Patch, $"{shortRoute}/{id}/activation", user, false, new ASC.Identity.ApiModels.RequestDto.ChangeClientActivationRequestDto { Status = true }),
+            (HttpMethod.Patch, $"{shortRoute}/{id}/regenerate", user, false, null),
+            (HttpMethod.Delete, $"{shortRoute}/{id}/revoke", user, false, null),
+            (HttpMethod.Delete, $"{shortRoute}/{id}", user, false, null),
+            (HttpMethod.Delete, shortRoute, user, false, null),
+            (HttpMethod.Delete, $"{shortRoute}/tenant", admin, true, null)
         };
 
         foreach (var (method, path, caller, isAdmin, body) in calls)
@@ -384,8 +384,8 @@ public partial class ClientsApiTests
             response.StatusCode.Should().Be(HttpStatusCode.OK, $"{method} {path}");
         }
 
-        using var missing = await Send(HttpMethod.Get, $"{Short}/{id}", user);
-        (await Json(missing)).GetProperty("instance").GetString().Should().Be($"/{Short}/{id}");
+        using var missing = await Send(HttpMethod.Get, $"{shortRoute}/{id}", user);
+        (await Json(missing)).GetProperty("instance").GetString().Should().Be($"/{shortRoute}/{id}");
     }
 
     private protected async Task ConsentAsync(Guid user, string clientId, DateTime modifiedOn, params string[] scopes)

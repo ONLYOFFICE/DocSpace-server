@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -34,7 +34,7 @@
 namespace ASC.Identity.Core.EF;
 
 // Not precompiled on purpose: the tables of the Java service and core_user are not in this model; the migrator
-// reads them once, through SQL.
+// reads them through SQL, once per start of the service.
 public partial class IdentityDbContext
 {
     /// <summary>How many of the two tables the Java service creates first, its clients and its consents, are here.</summary>

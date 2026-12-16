@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -44,8 +44,8 @@ public class ScopesController(ScopeService scopeService) : ControllerBase
     /// <summary>List scopes</summary>
     /// <remarks>
     /// Returns every scope an app can ask for. The order is alphabetical, with `openid` last. Any signed-in user can
-    /// call it, including a guest. The list does not depend on the caller or on the apps. A request without a valid
-    /// signature gets 403.
+    /// call it. A request without a valid signature gets 403. The list does not depend on the caller or on the apps.
+    /// The call is read-only.
     /// </remarks>
     /// <path>api/2.0/oauth2/scopes</path>
     [HttpGet]
