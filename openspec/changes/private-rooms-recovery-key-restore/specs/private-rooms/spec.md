@@ -503,7 +503,8 @@ nothing there.
 `POST` and `PUT privacyroom/recoveryKey` SHALL take `passwordHash`, the portal owner's password in the form the
 sign-in takes it, and check it as the sign-in does. A missing or empty value answers 400 and a wrong one 403, also
 for an owner who signs in through a directory or a single sign-on and has set no password of the portal. Wrong
-attempts are counted with those of the sign-in; while they are blocked the answer is 403. A refused call changes, records and announces nothing.
+attempts are limited as at the sign-in of the portal; while blocked, the answer is 403. A refused call changes,
+records and announces nothing.
 
 #### Scenario: Right password
 
@@ -527,13 +528,14 @@ attempts are counted with those of the sign-in; while they are blocked the answe
 
 #### Scenario: Too many wrong passwords
 
-- **WHEN** the portal owner sends wrong passwords until the sign-in of that account is blocked, and then the right one
+- **WHEN** the portal owner sends as many wrong passwords as the sign-in tolerates, and then the right one
 - **THEN** the last answer is 403 and the key is as before
 
 #### Scenario: Order of refusals
 
-- **WHEN** a DocSpace admin sends a wrong password, and the portal owner sends a `publicKey` of 31 bytes with one
-- **THEN** the answers are 403 and 400, and neither counts as a wrong attempt of a sign-in
+- **WHEN** a DocSpace admin sends the owner's password, and the portal owner sends a `publicKey` of 31 bytes with a
+  wrong password or a valid one with an empty `passwordHash`
+- **THEN** the answers are 403 and 400, and the owner's two refused calls are not counted as wrong attempts
 
 ## MODIFIED Requirements
 

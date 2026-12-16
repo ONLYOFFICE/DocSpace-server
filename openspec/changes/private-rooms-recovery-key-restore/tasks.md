@@ -142,7 +142,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   captcha answer, and that `CustomHttpException` answers 422. When one
   of the three does not hold, stop and put it to the developer. Verify: `VALIDATE`. Done 2026-12-16: the first did
   not hold (every account holds a password); the developer dropped the 422, see decision 14
-- [ ] 3.2 Check `passwordHash` in `POST` and `PUT privacyroom/recoveryKey` in the order of decision 14, through
+- [x] 3.2 Check `passwordHash` in `POST` and `PUT privacyroom/recoveryKey` in the order of decision 14, through
   `UserManager.GetUsersByPasswordHashAsync` and `BruteForceLoginManager.AttemptAsync` under the owner's id, a wrong
   password answered 403 and never 401. Integration tests for "Creating and replacing the recovery key need the
   owner's password": `RecoveryKeyPasswordTests.cs` (the scenarios of the requirement, each for the creation and for

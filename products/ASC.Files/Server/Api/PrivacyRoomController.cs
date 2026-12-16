@@ -54,21 +54,23 @@ public class PrivacyRoomControllerCommon(
     /// Clients then wrap the keys of files of private rooms for this key. Only the portal owner can call it. Other
     /// callers get 403. The key exists on a self-hosted installation only. On other installations, every caller gets
     /// 403. The call changes data. A portal holds one recovery key, so a repeated call returns 409. The call returns
-    /// 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small order also returns 400. To
-    /// read the key later, use the `recoveryKey` field of `GET api/2.0/files/settings`.
+    /// 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small order also returns 400. The
+    /// `passwordHash` field is the owner's password hashed as for the sign-in. A missing or empty one returns 400. A wrong one
+    /// returns 403. Wrong attempts are limited as at the sign-in; while they are blocked, the call returns 403. To read
+    /// the key later, use the `recoveryKey` field of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>
     /// Create the recovery key
     /// </summary>
     /// <path>api/2.0/privacyroom/recoveryKey</path>
     [SwaggerResponse(201, "The recovery key is created, with the id the server issued", typeof(RecoveryKeyDto))]
-    [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order")]
-    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
+    [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty")]
+    [SwaggerResponse(403, "The caller is not the portal owner, the installation is not self-hosted, the password is wrong, or wrong attempts are blocked")]
     [SwaggerResponse(409, "The portal already has a recovery key")]
     [HttpPost("recoveryKey")]
     public async Task<ActionResult<RecoveryKeyDto>> CreateRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CreateRecoveryKeyRequestDto inDto)
     {
-        var key = await recoveryKeyManager.CreateAsync(inDto?.PublicKey);
+        var key = await recoveryKeyManager.CreateAsync(inDto?.PublicKey, inDto?.PasswordHash);
 
         return Created(Request.Path.Value, key.Map());
     }
@@ -80,7 +82,9 @@ public class PrivacyRoomControllerCommon(
     /// changes data. If `publicKey` equals the current one, the call changes nothing and returns the current key. So
     /// you can repeat it with the same body. If a file of a private room has a wrap for the current key, the call
     /// returns 409. A portal without a recovery key returns 404. The call returns 400 if `publicKey` is missing or is
-    /// not 32 bytes in canonical base64. A point of small order also returns 400.
+    /// not 32 bytes in canonical base64. A point of small order also returns 400. The field `passwordHash` holds the owner's
+    /// password hashed as for the sign-in. A missing or empty one returns 400. A wrong one returns 403. Wrong attempts
+    /// are limited as at the sign-in; while they are blocked, the call returns 403.
     /// To create the first key, use `POST api/2.0/privacyroom/recoveryKey`.
     /// </remarks>
     /// <summary>
@@ -88,14 +92,14 @@ public class PrivacyRoomControllerCommon(
     /// </summary>
     /// <path>api/2.0/privacyroom/recoveryKey</path>
     [SwaggerResponse(200, "The recovery key is replaced and has a new id, or the current key when `publicKey` is unchanged", typeof(RecoveryKeyDto))]
-    [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order")]
-    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
+    [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty")]
+    [SwaggerResponse(403, "The caller is not the portal owner, the installation is not self-hosted, the password is wrong, or wrong attempts are blocked")]
     [SwaggerResponse(404, "The portal has no recovery key")]
     [SwaggerResponse(409, "A file of a private room has a wrap for the current recovery key")]
     [HttpPut("recoveryKey")]
     public async Task<RecoveryKeyDto> ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
     {
-        return (await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey)).Map();
+        return (await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey, inDto?.PasswordHash)).Map();
     }
 
     /// <remarks>

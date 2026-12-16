@@ -49,6 +49,7 @@ public class RecoveryKeyManager(
     QuotaSocketManager quotaSocketManager,
     MessageService messageService,
     PrivateRoomsGate privateRoomsGate,
+    BruteForceLoginManager bruteForceLoginManager,
     ILogger<RecoveryKeyManager> logger)
 {
     /// <summary>The size of the public key in bytes.</summary>
@@ -102,9 +103,9 @@ public class RecoveryKeyManager(
     /// </summary>
     public Task<RecoveryKeySettings> ReadAsync() => RecoveryKeySettings.ReadStoredAsync(settingsManager, coreBaseSettings);
 
-    public async Task<RecoveryKeySettings> CreateAsync(string publicKey)
+    public async Task<RecoveryKeySettings> CreateAsync(string publicKey, string passwordHash)
     {
-        DemandOwnerAndUsableKey(publicKey);
+        await DemandOwnerWithPasswordAsync(publicKey, passwordHash);
 
         return await RunLockedAsync(async () =>
         {
@@ -129,9 +130,9 @@ public class RecoveryKeyManager(
     /// returns the current key and changes nothing. The check, the deletion and the save hold the lock under which
     /// <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so no wrap stays under the former id.
     /// </summary>
-    public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey)
+    public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey, string passwordHash)
     {
-        DemandOwnerAndUsableKey(publicKey);
+        await DemandOwnerWithPasswordAsync(publicKey, passwordHash);
 
         RecoveryKeySettings former = null;
 
@@ -272,13 +273,35 @@ public class RecoveryKeyManager(
         }
     }
 
-    private void DemandOwnerAndUsableKey(string publicKey)
+    /// <summary>
+    /// The checks of a creation and a replacement before the store is read: the owner, a usable key, then the owner's
+    /// password as the sign-in checks it. The attempts are counted under the owner's id with the limits of the sign-in,
+    /// and only a call that reaches the password counts. A wrong password is a 403: the caller is signed in and stays so.
+    /// </summary>
+    private async Task DemandOwnerWithPasswordAsync(string publicKey, string passwordHash)
     {
         DemandOwner();
 
         if (!CanonicalBase64.Is(publicKey, PublicKeySize) || !GivesUsableExchange(publicKey))
         {
             throw new ArgumentException(null, nameof(publicKey));
+        }
+
+        if (string.IsNullOrEmpty(passwordHash))
+        {
+            throw new ArgumentException(null, nameof(passwordHash));
+        }
+
+        var login = authContext.CurrentAccount.ID.ToString();
+        var owner = await userManager.GetUsersByPasswordHashAsync(tenantManager.GetCurrentTenantId(), login, passwordHash);
+
+        try
+        {
+            await bruteForceLoginManager.AttemptAsync(login, RecaptchaType.Default, null, owner);
+        }
+        catch (AuthenticationException)
+        {
+            throw new SecurityException("The password is wrong");
         }
     }
 

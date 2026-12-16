@@ -225,7 +225,8 @@ under a new id.
     `UserManager.GetUsersByPasswordHashAsync(tenant, ownerId, passwordHash)`, whose login may be the id of the
     account (`EFUserService.GetUserByPasswordHashAsync`), and its outcome goes through
     `BruteForceLoginManager.AttemptAsync` under the owner's id as the login, so the attempts are counted and blocked
-    as those of a sign-in. Order of refusals: 401 not signed in; 403 not self-hosted or not the portal owner; 400
+    with the limits of the sign-in, on a count of their own: the owner's id and the caller's address, not the email
+    the sign-in counts under. Order of refusals: 401 not signed in; 403 not self-hosted or not the portal owner; 400
     `publicKey` of another shape or exchange, or `passwordHash` missing or empty; 403 too many attempts, then 403 a wrong password; then the answers the routes had: 409 for a second
     key; 404, 200 for the current `publicKey` and 409 for the replacement. The password is checked before the store
     is read, so the answer for the current `publicKey` needs it too.

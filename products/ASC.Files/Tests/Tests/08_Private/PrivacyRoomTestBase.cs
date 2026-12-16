@@ -85,7 +85,7 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         using var request = new HttpRequestMessage(method, CreatePath);
         if (body != null)
         {
-            request.Content = body is string json ? new StringContent(json, Encoding.UTF8, "application/json") : JsonContent.Create(body);
+            request.Content = body is string json ? new StringContent(json, Encoding.UTF8, "application/json") : JsonContent.Create(WithOwnerPassword(body));
         }
 
         using var response = await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
@@ -94,6 +94,21 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         var answer = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("response", out var inner) ? inner : root;
 
         return ((int)response.StatusCode, answer);
+    }
+
+    /// <summary>
+    /// The body with the owner's password added when it names no <c>passwordHash</c>, so the tests of other refusals pass
+    /// the password check. A body that names it, null included, is sent as it is; a raw string is never changed.
+    /// </summary>
+    private JsonObject WithOwnerPassword(object body)
+    {
+        var json = JsonSerializer.SerializeToNode(body)!.AsObject();
+        if (!json.ContainsKey("passwordHash"))
+        {
+            json["passwordHash"] = Initializer.GetClientPassword(Owner.Password);
+        }
+
+        return json;
     }
 
     /// <summary>The portal owner creates a key and the answer is returned.</summary>
