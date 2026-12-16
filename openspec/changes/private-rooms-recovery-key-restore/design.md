@@ -405,6 +405,23 @@ Task 6.1, run on 2026-12-16 at 5d162e5152, on portals that never create a recove
   a body that names none and reads `refusedUserIds`; `BaseTest` and `PortalClients` of both suites gain helpers and
   clients.
 
+Task 6.2, on 2026-12-16: `files_2.0.json` emitted by `dotnet build products/ASC.Files/Server/ASC.Files.csproj
+-p:GenerateApiDocs=true` at 3a4b4c748d and at 2d061647b9, compared by operation id and schema name. The documents are
+not committed.
+
+- Operations added: `getRecoveryKeyAdmins`, `setRecoveryKeyAdmins`, `getRecoveryRooms`, `getRecoveryFiles`,
+  `getRecoveryWraps`, `getRecoveryUserKeys`, `setRecoveryAccess`. None removed.
+- Operations changed, in their description and response texts only, with no new status code: `createRecoveryKey`,
+  `replaceRecoveryKey`, `getRecoveryKeyCoverage`, `setEncryptionInfo`, `setEncryptionInfoBatch`.
+- Schemas added: the request and answer schemas of the seven operations (`RecoveryKeyAdminsDto`,
+  `SetRecoveryKeyAdminsRequestDto`, `RecoveryRoomsDto`, `RecoveryRoomDto`, `RecoveryFilesDto`, `GetRecoveryWrapsRequest`,
+  `RecoveryWrapDto`, `RecoveryUserKeyDto`, `SetRecoveryAccessItemRequest`, `RecoveryAccessWrittenDto` and their wrappers).
+  None removed.
+- Properties added: `refusedUserIds` in `FileKeysWrittenDto` and `FileKeysBatchWrittenDto`, `passwordHash` in
+  `CreateRecoveryKeyRequestDto` and `ReplaceRecoveryKeyRequestDto`, `isRecoveryAdmin` in `RecoveryKeyDto`; members
+  `RecoveryKeyAdminsChanged` (5178), `RecoveryKeyWrapsIssued` (5179) and `RecoveryKeyAccessRestored` (5180) in
+  `MessageAction`. No property removed.
+
 ## Migration Plan
 
 Nothing stored changes and nothing is migrated. The stage ends with the archive of this change; the branch is merged

@@ -230,7 +230,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
 - [x] 6.1 Run once the suites of `08_Private` and `07_Settings` on a portal that never creates a recovery key, and
   the SaaS suite, and compare with the list of task 1.1. Verify: no test outside `08_Private/RecoveryKey` and the
   classes this change names needed an edit; the totals and the date are written into design.md
-- [ ] 6.2 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is the
+- [x] 6.2 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is the
   seven operations, their schemas, `refusedUserIds` in two answers, `passwordHash` in two requests, `isRecoveryAdmin`
   and nothing removed. Verify: the diff of
   `files_2.0.json` filtered to these names, written into design.md; the documents are not committed
