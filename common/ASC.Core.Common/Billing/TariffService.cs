@@ -2037,7 +2037,8 @@ public class TariffService(
             var portalId = await coreSettings.GetKeyAsync(tenantId);
             var balance = await accountingClient.GetCustomerBalanceAsync(portalId, cancellationToken);
 
-            return balance?.SubAccounts?.Any(s => s.Amount > 0) ?? false;
+            return balance?.SubAccounts?.Any(s => s.Amount > 0) == true
+                || await HasAiWalletMoneyAsync(portalId, cancellationToken);
         }
         catch (AccountingCustomerNotFoundException)
         {
@@ -2053,6 +2054,22 @@ public class TariffService(
             LogError(error, tenantId.ToString());
 
             return null;
+        }
+    }
+
+    // The wallet balance does not include the AI wallet, though it is the customer's own money as well.
+    private async Task<bool> HasAiWalletMoneyAsync(string portalId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var balance = await accountingClient.GetCustomerAiBalanceAsync(portalId, cancellationToken);
+
+            return balance?.Wallet is { Balance: > 0 };
+        }
+        catch (AccountingNotFoundException)
+        {
+            // An older accounting service has no such route, and so no AI wallets.
+            return false;
         }
     }
 

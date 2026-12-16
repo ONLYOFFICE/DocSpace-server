@@ -105,11 +105,14 @@ public class PortalRetentionJobTests
     /// <summary>
     /// An accounting service that answers the balance requests as the case scripts them, on the same
     /// <see cref="HttpStub"/> the payment client tests use. <see cref="Asked"/> counts a request the moment it arrives,
-    /// before it is answered; a request the case does not answer fails in transport, as when the service is down.
+    /// before it is answered; a request the case does not answer fails in transport, as when the service is down. It has no
+    /// AI balance route, so the request for it gets a 404 and is neither scripted nor counted.
     /// </summary>
     private sealed class AccountingStub : IDisposable
     {
         private const string EmptyBalance = """{"accountNumber":1,"accountCurrency":"USD","subAccounts":[]}""";
+
+        private const string AiBalanceRoute = "/ai-balance";
 
         private readonly CancellationTokenSource _released = new();
         private readonly HttpStub _stub;
@@ -117,15 +120,16 @@ public class PortalRetentionJobTests
 
         private AccountingStub(Func<int, CancellationToken, Task<bool>> answer)
         {
-            _stub = new HttpStub(async _ =>
-                await answer(Interlocked.Increment(ref _answering) - 1, _released.Token)
+            _stub = new HttpStub(async request => request.Path.EndsWith(AiBalanceRoute, StringComparison.Ordinal)
+                ? StubResponse.Json(HttpStatusCode.NotFound, "{}")
+                : await answer(Interlocked.Increment(ref _answering) - 1, _released.Token)
                     ? StubResponse.Json(HttpStatusCode.OK, EmptyBalance)
                     : StubResponse.TransportFault());
         }
 
         public string Url => _stub.Url + "/api";
 
-        public int Asked => _stub.CallCount;
+        public int Asked => _stub.Requests.Count(request => !request.Path.EndsWith(AiBalanceRoute, StringComparison.Ordinal));
 
         /// <summary>The n-th request gets an empty balance when <paramref name="answers"/>[n] is true, a dropped connection otherwise.</summary>
         public static AccountingStub Answering(params bool[] answers)
