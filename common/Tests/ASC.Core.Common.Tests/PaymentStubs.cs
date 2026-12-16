@@ -152,7 +152,8 @@ internal static class PaymentStubs
         IDistributedLockProvider? distributedLockProvider = null,
         DocsCloudClient? docsCloudClient = null,
         ResiliencePipelineProvider<string>? resiliencePipelineProvider = null,
-        CoreBaseSettings? coreBaseSettings = null)
+        CoreBaseSettings? coreBaseSettings = null,
+        ILogger<TariffService>? logger = null)
     {
         return new TariffService(
             quotaService: null!,
@@ -166,7 +167,7 @@ internal static class PaymentStubs
             cache: cache!,
             hybridCache: hybridCache!,
             distributedLockProvider: distributedLockProvider!,
-            logger: NullLogger<TariffService>.Instance,
+            logger: logger ?? NullLogger<TariffService>.Instance,
             billingClient: billingClient!,
             accountingClient: accountingClient!,
             docsCloudClient: docsCloudClient!,

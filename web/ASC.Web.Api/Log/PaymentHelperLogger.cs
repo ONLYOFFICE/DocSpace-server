@@ -41,6 +41,9 @@ internal static partial class PaymentHelperLogger
     [LoggerMessage(LogLevel.Warning, "The clients of tenant {tenantId} were not told that the wallet changed")]
     public static partial void WarningWalletChangeNotSent(this ILogger<PaymentHelper> logger, int tenantId, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "The top-up of tenant {tenantId} failed in billing; whether the customer was charged is unknown")]
+    public static partial void ErrorTopUpOutcomeUnknown(this ILogger<PaymentHelper> logger, int tenantId, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "The low-balance threshold of tenant {tenantId} was not saved after a top-up")]
     public static partial void WarningLowBalanceThresholdNotSaved(this ILogger<PaymentHelper> logger, int tenantId, Exception exception);
 }

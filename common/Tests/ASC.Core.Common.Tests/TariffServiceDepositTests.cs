@@ -188,12 +188,14 @@ public class TariffServiceDepositTests
             _ => Reply(HttpStatusCode.OK, "<html>Bad Gateway</html>")
         };
 
-        var (tariffService, billing, _) = CreateWalletService(balance: 10, depositAnswer: depositAnswer);
+        var logger = new RecordingLogger<TariffService>();
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, depositAnswer: depositAnswer, logger: logger);
 
         var exception = await Record.ExceptionAsync(() => tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true));
 
         exception.Should().BeOfType(expected);
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a deposit of unknown outcome is not sent again");
+        logger.Errors.Should().BeEmpty("the caller that gets the exception logs it");
     }
 
     [Fact]
@@ -239,6 +241,7 @@ public class TariffServiceDepositTests
     {
         // A proxy's page in place of billing's "ok" says nothing about the deposit: it may have been applied. Another
         // deposit for the same shortfall would then charge the customer twice, so the top-up stops instead.
+        var logger = new RecordingLogger<TariffService>();
         using var billing = new HttpStub(_ => Reply(HttpStatusCode.OK, "<html>Bad Gateway</html>"));
         var (billingClient, _) = CreateBillingClient(billing);
         // the portal has no bonus, so the wallet alone decides
@@ -249,12 +252,14 @@ public class TariffServiceDepositTests
         var tariffService = PaymentStubs.CreateTariffService(accountingClient, billingClient,
             hybridCache: new FusionCache(new FusionCacheOptions()),
             coreSettings: CreateCoreSettings(PaymentRegion),
-            distributedLockProvider: new InMemoryLockProvider());
+            distributedLockProvider: new InMemoryLockProvider(),
+            logger: logger);
 
         var covered = await tariffService.EnsureWalletBalanceAsync(TenantId, requiredAmount: 50, "USD", null, "portal.example.com", auto: true, cancellationToken: TestContext.Current.CancellationToken);
 
         covered.Should().BeFalse("the balance never reached the required amount");
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("one deposit of unknown outcome is the last");
+        logger.Errors.OfType<PaymentServiceContractException>().Should().ContainSingle("the failure does not reach the caller, so it is logged here");
     }
 
     // The deadline of a renewal's claim has passed before the top-up begins: no deposit is sent.
@@ -348,7 +353,7 @@ public class TariffServiceDepositTests
     // would receive, or a socket client that throws on them.
     private static (TariffService tariffService, HttpStub billing, RecordingQuotaSocketManager socket) CreateWalletService(decimal balance,
         Action? onDeposit = null, decimal? balanceAfterDeposit = null, bool socketFails = false, Action? onReadAfterDeposit = null,
-        StubResponse? depositAnswer = null, IDistributedLockProvider? lockProvider = null)
+        StubResponse? depositAnswer = null, IDistributedLockProvider? lockProvider = null, ILogger<TariffService>? logger = null)
     {
         var deposited = false;
 
@@ -397,7 +402,8 @@ public class TariffServiceDepositTests
             coreSettings: CreateCoreSettings(PaymentRegion),
             distributedLockProvider: lockProvider ?? new InMemoryLockProvider(),
             serviceProvider: services,
-            resiliencePipelineProvider: provider.GetRequiredService<ResiliencePipelineProvider<string>>());
+            resiliencePipelineProvider: provider.GetRequiredService<ResiliencePipelineProvider<string>>(),
+            logger: logger);
 
         return (tariffService, billing, socket);
     }

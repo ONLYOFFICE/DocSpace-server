@@ -1736,7 +1736,8 @@ public class TariffService(
     /// <summary>
     /// Deposits funds: true when billing accepted the charge, also when the balance did not show it in time or could not
     /// be read, and false when billing declined it. A failed request or an unreadable answer is thrown as it came: the deposit may have
-    /// been applied all the same, so the caller must not take it for a decline and charge again.
+    /// been applied all the same, so the caller must not take it for a decline and charge again. It is not logged here: the
+    /// caller reports it.
     /// </summary>
     public async Task<bool> TopUpDepositAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata = null, bool waitForChanges = false)
     {
@@ -1755,7 +1756,8 @@ public class TariffService(
     /// <see cref="TopUpOutcome.Unknown"/> means the billing response was lost (e.g. a timeout) or the
     /// balance did not reflect the change in time or could not be read - the deposit may or may not have been applied on the
     /// billing side, so callers must not blindly retry with a recomputed amount, or they risk depositing twice.
-    /// Failure is the exception of the billing request, null when billing gave a readable answer.
+    /// Failure is the exception of the billing request, null when billing gave a readable answer. It is not logged here, so
+    /// a caller that does not throw it on has to log it.
     /// </summary>
     private async Task<(TopUpOutcome Outcome, bool Result, Exception Failure)> TopUpDepositInternalAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata, bool waitForChanges, CancellationToken cancellationToken = default)
     {
@@ -1784,7 +1786,7 @@ public class TariffService(
         }
         catch (Exception error)
         {
-            logger.ErrorWithException(error);
+            // not logged here: the caller throws it on or logs it
             outcome = TopUpOutcome.Unknown;
             failure = error;
         }
@@ -1878,7 +1880,12 @@ public class TariffService(
 
             // waitForChanges must stay true: TopUpOutcome.Unknown is the only early exit that stops this loop
             // from firing a second real deposit, and it can only be reported when the balance is polled.
-            var (outcome, toppedUp, _) = await TopUpDepositInternalAsync(tenantId, topUpAmount, currency, customerParticipantName, siteName, metadata, true, cancellationToken);
+            var (outcome, toppedUp, failure) = await TopUpDepositInternalAsync(tenantId, topUpAmount, currency, customerParticipantName, siteName, metadata, true, cancellationToken);
+            if (failure != null)
+            {
+                logger.ErrorBillingWithException(tenantId.ToString(), failure);
+            }
+
             if (toppedUp)
             {
                 // The money has moved, so a failure to tell the clients must not fail the purchase that waits for it:

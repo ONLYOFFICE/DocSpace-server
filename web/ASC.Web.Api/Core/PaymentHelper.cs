@@ -420,7 +420,20 @@ public class PaymentHelper(
 
     public async Task<bool> TopUpDepositAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, bool waitForChanges)
     {
-        var result = await tariffService.TopUpDepositAsync(tenantId, amount, currency, customerParticipantName, siteName, null, waitForChanges);
+        bool result;
+
+        try
+        {
+            result = await tariffService.TopUpDepositAsync(tenantId, amount, currency, customerParticipantName, siteName, null, waitForChanges);
+        }
+        catch (BillingException e)
+        {
+            // The exception handler of the API logs a 402 as information, without the stack, and the customer may have been
+            // charged. Other failures of the charge are left to it: it logs them as critical.
+            logger.ErrorTopUpOutcomeUnknown(tenantId, e);
+
+            throw;
+        }
 
         if (result)
         {
