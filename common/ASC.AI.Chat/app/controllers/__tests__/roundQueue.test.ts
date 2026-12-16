@@ -115,7 +115,7 @@ vi.mock("../threadsController.js", async (original) => ({
 const { aiController } = await import("../aiController.js");
 const { createApp } = await import("../../createApp.js");
 const { roundQueueController, QUEUED_MESSAGES_PER_REQUEST } = await import("../roundQueue.js");
-const { getRoundAttachmentIds } = await import("../../requestContext.js");
+const { getRoundAttachmentIds, getRoundProfileId } = await import("../../requestContext.js");
 
 const queueMessages = roundQueueController.queueMessages;
 
@@ -428,12 +428,22 @@ describe("the queue a stream route hands the engine", () => {
     },
   );
 
-  it("approveToolCall hands the document agent the attachments of every user turn of the round it resumes", async () => {
-    let seen: string[] = [];
-    h.engine.approveToolCall.mockImplementation(() => {
-      seen = getRoundAttachmentIds();
-      return h.streamOf() as never;
-    });
+  // What a decision hands the document agent: before the engine's first read of the queue, where an
+  // approved tool runs, and after it, where the model goes on.
+  async function attachmentsOfDecision(
+    name: "approveToolCall" | "denyToolCall",
+    fields: Record<string, unknown>,
+  ): Promise<{ beforeRead: string[]; afterRead: string[] }> {
+    let beforeRead: string[] = [];
+    let afterRead: string[] = [];
+    h.engine[name].mockImplementation(((input: { queuedMessages: unknown }) =>
+      (async function* () {
+        beforeRead = getRoundAttachmentIds();
+        if (typeof input.queuedMessages === "function") {
+          await input.queuedMessages();
+        }
+        afterRead = getRoundAttachmentIds();
+      })()) as never);
     const user = (ref: string, queuedClientId?: string): Record<string, unknown> => ({
       role: "user",
       content: [{ type: "text", text: ref }, filePart(ref)],
@@ -449,20 +459,75 @@ describe("the queue a stream route hands the engine", () => {
       assistant,
     ]);
 
-    await h.call(
-      aiController.approveToolCall,
-      { ...VALID.approveToolCall, queuedMessages: [queuedWithFile("s", "snapshot")] },
+    const reply = await h.call(
+      aiController[name],
+      { ...VALID[name], queuedMessages: [queuedWithFile("s", "snapshot")], ...fields },
       ALICE,
     );
 
-    // Newest first; the earlier round's question is not one the resumed round answers.
-    expect(seen).toEqual(["queued", "question", "snapshot"]);
+    expect(reply.status).toBe(200);
+    return { beforeRead, afterRead };
+  }
+
+  it.each(
+    (["approveToolCall", "denyToolCall"] as const).flatMap((name) => [
+      [name, "a live queue", { queueId: "q1" }] as const,
+      [name, "no queueId", {}] as const,
+    ]),
+  )(
+    "%s with %s hands the document agent the stored turns of the round, and its queuedMessages once the engine reads them",
+    async (name, _case, fields) => {
+      const { beforeRead, afterRead } = await attachmentsOfDecision(name, fields);
+
+      // Newest first; the earlier round's question is not one the resumed round answers.
+      expect(beforeRead).toEqual(["queued", "question"]);
+      expect(afterRead).toEqual(["queued", "question", "snapshot"]);
+    },
+  );
+
+  it("approveToolCall with bare: true never hands the document agent its queuedMessages", async () => {
+    const { afterRead } = await attachmentsOfDecision("approveToolCall", { bare: true });
+
+    expect(afterRead).toEqual(["queued", "question"]);
   });
 
-  it.each(ROUTES)("%s hands the snapshot as sent when the body names no queueId", async (name) => {
+  it("denyToolCall hands the document agent the profile of the thread", async () => {
+    let profile: string | undefined;
+    h.storage.threads.readById.mockResolvedValue({ profileId: "thread-profile" } as never);
+    h.engine.denyToolCall.mockImplementation(() => {
+      profile = getRoundProfileId();
+      return h.streamOf() as never;
+    });
+
+    await h.call(aiController.denyToolCall, VALID.denyToolCall, ALICE);
+
+    expect(profile).toBe("thread-profile");
+  });
+
+  it("denyToolCall fails before the engine runs when the thread cannot be read", async () => {
+    h.storage.messages.readByThread.mockRejectedValue(new Error("upstream timeout"));
+
+    const reply = await h.call(
+      aiController.denyToolCall,
+      { ...VALID.denyToolCall, queueId: "q1" },
+      ALICE,
+    );
+
+    expect(reply.status).toBe(500);
+    expect(h.engine.denyToolCall).not.toHaveBeenCalled();
+    expect(queues.openCount()).toBe(0);
+  });
+
+  it.each(LIVE)("%s hands the snapshot alone when the body names no queueId", async (name) => {
     await h.call(aiController[name], { ...VALID[name], queuedMessages: [queued("a")] });
 
-    expect(h.engineInput(name)["queuedMessages"]).toEqual([queued("a")]);
+    expect(await readQueue(name)).toEqual([queued("a")]);
+  });
+
+  it.each(LIVE)("%s hands no queue when the body names none", async (name) => {
+    await h.call(aiController[name], VALID[name]);
+
+    expect(h.engineInput(name)["queuedMessages"]).toBeUndefined();
   });
 
   const BAD: ReadonlyArray<readonly [string, Record<string, unknown>, string]> = [
@@ -667,7 +732,7 @@ describe("POST ai/queue-messages", () => {
     );
 
     expect(reply.status).toBe(200);
-    expect(h.engineInput("sendWithStream")["queuedMessages"]).toEqual([queued("a")]);
+    expect(await readQueue("sendWithStream")).toEqual([queued("a")]);
     // It may have opened all the same, so it is closed.
     await until(() => upstream.seen.some((request) => request.method === "DELETE"));
   });

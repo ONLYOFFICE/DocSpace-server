@@ -130,16 +130,38 @@ export function roundQueueError(body: unknown): string | null {
 
 /** The queue of one round, as its request uses it. */
 export interface RoundQueue {
-  /** Hands the engine the live queue in place of the snapshot its body carries. */
+  /** Hands the engine the round's queue in place of the snapshot its body carries. */
   feed: <T extends object>(engineBody: T) => T;
   /** The events of `stream`; the queue is closed before they end, so before the response does. */
   closeAfter: <T>(stream: AsyncIterable<T>) => AsyncIterable<T>;
 }
 
+/** A round that reads no queued message: the engine gets its body as it is. */
 const NO_QUEUE: RoundQueue = {
   feed: (engineBody) => engineBody,
   closeAfter: (stream) => stream,
 };
+
+// What hands the engine the messages of `snapshot`, then those `readLater` answers. The engine
+// reads where it stores the messages it has not stored yet (`roundQueue.engine.test.ts`), so the
+// attachments of a queued message join the round's only then: a tool approved by this request, which
+// runs before that read, is not handed the files of a message the thread may never hold.
+function feedOf(
+  snapshot: readonly JsonObject[],
+  readLater: () => Promise<JsonObject[]>,
+): RoundQueue["feed"] {
+  const sentIds = new Set(snapshot.map((message) => message["id"]));
+  const recordAttachments = roundAttachmentRecorder();
+  return (engineBody) =>
+    Object.assign({}, engineBody, {
+      queuedMessages: async (): Promise<JsonObject[]> => {
+        const later = await readLater();
+        const read = [...snapshot, ...later.filter((message) => !sentIds.has(message["id"]))];
+        recordAttachments(read.flatMap(extractAttachmentRefIds));
+        return read;
+      },
+    });
+}
 
 /** The engine method a round's request runs. */
 export type RoundRoute = "sendWithStream" | "approveToolCall" | "denyToolCall";
@@ -163,26 +185,33 @@ function runsBare(route: RoundRoute, body: JsonObject): boolean {
  * Opens the queue of a round whose body names a `queueId`, and returns what hands it to the
  * engine: until the round's stream ends or `res` closes, the messages `ai/queue-messages` takes
  * for the round are read after the snapshot the body carries, and the attachments of each message
- * the engine reads join the round's (`roundAttachmentRecorder`). Called once every check this
+ * the engine reads join the round's (`feedOf`). Called once every check this
  * service makes of the round's request has passed, right before the engine runs the round, so that
  * none of them refuses a round whose queue has taken a message; the engine's own refusal of a
  * tool-call decision still comes after it, before the stream's first event, and leaves what was
  * taken unstored, as an answer without a tool call does. Throws 409 when a round of the caller
  * still holds that `queueId`: a message the caller queues for one of them could reach the other.
- * The round goes on without a live queue when its body names no `queueId`, when the engine runs it
- * bare (`runsBare`), when the client has gone already, or when the AI service did not open one.
+ * The round goes on with the snapshot alone when its body names no `queueId`, when the client has
+ * gone already, or when the AI service did not open a queue, and with none of it when the engine
+ * runs it bare (`runsBare`).
  */
 export async function openRoundQueue(
   res: Response,
   body: unknown,
   route: RoundRoute,
 ): Promise<RoundQueue> {
-  if (!isObject(body) || typeof body["queueId"] !== "string" || runsBare(route, body)) {
+  if (!isObject(body) || runsBare(route, body)) {
     return NO_QUEUE;
   }
+  const sent = body["queuedMessages"];
+  const snapshot: JsonObject[] = Array.isArray(sent) ? sent.filter(isObject) : [];
+  const snapshotOnly: RoundQueue =
+    snapshot.length === 0
+      ? NO_QUEUE
+      : { feed: feedOf(snapshot, () => Promise.resolve([])), closeAfter: NO_QUEUE.closeAfter };
   const isGone = (): boolean => res.destroyed || res.writableEnded;
-  if (isGone()) {
-    return NO_QUEUE;
+  if (typeof body["queueId"] !== "string" || isGone()) {
+    return snapshotOnly;
   }
   const queueId = body["queueId"];
   let closing: Promise<void> | undefined;
@@ -197,35 +226,20 @@ export async function openRoundQueue(
     // reply. An unknown answer may have opened it, so it is closed.
     logger.warn(`round queue: not opened, the round runs without one: ${String(err)}`);
     void close();
-    return NO_QUEUE;
+    return snapshotOnly;
   }
   if (!opened) {
     throw clientFault(409, "a reply of this queueId is already running");
   }
   if (isGone()) {
     await close();
-    return NO_QUEUE;
+    return snapshotOnly;
   }
   // For a client that goes away and for a refusal answered before the stream was read.
   res.once("close", () => void close());
 
-  const sent = body["queuedMessages"];
-  const snapshot: JsonObject[] = Array.isArray(sent) ? sent.filter(isObject) : [];
-  const sentIds = new Set(snapshot.map((message) => message["id"]));
-  const recordAttachments = roundAttachmentRecorder();
   return {
-    // The engine reads the queue where it stores the messages it has not stored yet
-    // (`roundQueue.engine.test.ts`), so the document agent is handed the attachments of the turns
-    // the round answers.
-    feed: (engineBody) =>
-      Object.assign({}, engineBody, {
-        queuedMessages: async (): Promise<JsonObject[]> => {
-          const later = await readQueue(queueId);
-          const read = [...snapshot, ...later.filter((message) => !sentIds.has(message["id"]))];
-          recordAttachments(read.flatMap(extractAttachmentRefIds));
-          return read;
-        },
-      }),
+    feed: feedOf(snapshot, () => readQueue(queueId)),
     closeAfter: async function* (stream) {
       try {
         yield* stream;

@@ -1278,6 +1278,12 @@ last read is not stored.
 - **WHEN** the queue of a round cannot be opened or read
 - **THEN** the round runs on with the `queuedMessages` of its request, and no reply fails for it
 
+#### Scenario: Attachments of a resumed round
+
+- **WHEN** the owner approves or denies a tool call with `queuedMessages` that carry attachments
+- **THEN** the document agent gets the attachments of the stored user turns of that round, and those of
+  `queuedMessages` only once the round reads its queue: an approved call runs without them
+
 #### Scenario: Same queueId for a second round
 
 - **WHEN** the owner starts a round with a `queueId` that a running round of theirs holds

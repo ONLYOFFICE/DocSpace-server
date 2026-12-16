@@ -344,9 +344,9 @@ function isThreadAbsent(err: unknown): err is AiServiceHttpError {
 
 // The attachments of the user turns a resumed round answers, newest first: the thread's last
 // user message and, back to the user message that opened the round, the queued messages the
-// engine stored in it (they carry `metadata.custom.queuedClientId`), then the `queuedMessages`
-// of the resuming request, which the engine stores before the model's next step.
-function resumedRoundAttachmentIds(history: readonly unknown[], queuedMessages: unknown): string[] {
+// engine stored in it (they carry `metadata.custom.queuedClientId`). Those of the `queuedMessages`
+// of the resuming request are added once the engine reads them (roundQueue.ts).
+function resumedRoundAttachmentIds(history: readonly unknown[]): string[] {
   const ids: string[] = [];
   for (let i = history.length - 1; i >= 0; i--) {
     const message: unknown = history[i];
@@ -358,7 +358,6 @@ function resumedRoundAttachmentIds(history: readonly unknown[], queuedMessages: 
       break;
     }
   }
-  ids.push(...queuedAttachmentIds(queuedMessages));
   return [...new Set(ids)];
 }
 
@@ -368,12 +367,12 @@ function queuedAttachmentIds(queuedMessages: unknown): string[] {
 }
 
 // The round's profile and attachments for a request that resumes a round
-// (tool-call approval): the profile the round runs on, ranked as
+// (a tool-call approval or denial): the profile the round runs on, ranked as
 // sendWithStream ranks it (the caller's explicit choice, then the thread's
 // own), and the attachments of the user turns the resumed round answers
 // (`resumedRoundAttachmentIds`). A thread that is not there leaves the document agent
 // tool to its own fallbacks; a read that failed otherwise fails the request
-// before the approved tool runs.
+// before the decision is stored or the approved tool runs.
 async function primeRoundFromThread(body: unknown): Promise<void> {
   const threadId = readProp(body, "threadId");
   if (typeof threadId !== "string" || threadId.length === 0) {
@@ -387,7 +386,7 @@ async function primeRoundFromThread(body: unknown): Promise<void> {
     const requestedProfileId = readProp(body, "profileId");
     const requested = typeof requestedProfileId === "string" ? requestedProfileId : undefined;
     setRoundProfileId(requested ?? thread?.profileId ?? undefined);
-    setRoundAttachmentIds(resumedRoundAttachmentIds(history, readProp(body, "queuedMessages")));
+    setRoundAttachmentIds(resumedRoundAttachmentIds(history));
   } catch (err) {
     if (!isThreadAbsent(err)) {
       throw err;
@@ -1381,6 +1380,9 @@ export const aiController = {
     // the engine's sync systemServerTypes callback sees their names
     // (approval gating) before the tools adapter fires.
     await primeCustomServers();
+    // The reply goes on after the denial, and a document agent it calls needs what it gets after
+    // an approval: the round's profile and attachments, resolved from the thread.
+    await primeRoundFromThread(req.body);
     const prepared = await withSourceMetadata(withRequestSignal(res, req.body));
     // Last, so that no check of this service refuses a round whose queue has taken a message
     // (see openRoundQueue).
