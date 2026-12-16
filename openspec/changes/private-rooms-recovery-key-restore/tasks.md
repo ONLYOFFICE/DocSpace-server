@@ -234,7 +234,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   seven operations, their schemas, `refusedUserIds` in two answers, `passwordHash` in two requests, `isRecoveryAdmin`
   and nothing removed. Verify: the diff of
   `files_2.0.json` filtered to these names, written into design.md; the documents are not committed
-- [ ] 6.3 Fill "Hand-over" of design.md: the commits, the limits as they are in the code, the refusals of each route
+- [x] 6.3 Fill "Hand-over" of design.md: the commits, the limits as they are in the code, the refusals of each route
   in their order, and what a mock has to mirror; write one log entry on the stage page that points to it. Verify:
   `VALIDATE`
 - [ ] 6.4 Run the client of `release/v4.1.0` against the branch together with the client team: upload, invitation,

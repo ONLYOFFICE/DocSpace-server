@@ -430,8 +430,62 @@ settings store unread.
 
 ## Hand-over
 
-Filled by task 6.3: the commits, the limits as they are in the code, and what a mock has to mirror. The log of the
-stage page gets one line that points here.
+Written by task 6.3 at e196c0b11d. The routes, field names and refusal texts are read from the code of that commit;
+this section names where they are decided.
+
+Commits of the stage, in their order after 3a4b4c748d, merges left out: `bc77e10062`, `ef6a2a504f`, `a9f96e3db2`,
+`6ad664a197`, `ba89a01ca0`, `6874dfdb7f`, `1ac148115b`, `41237d482d`, `94dd12bff4`, `e4981df9ca`, `10b4fbad2e`,
+`28cb03a001`, `f236aae45a`, `4c4aff677c`, `9d0f00b346`, `bba0618c8a`, `fe3e60fe5d`, `069c29735e`, `3c1a24a979`,
+`3e18e9b739`, `942309e0e2`, `c5dab23409`, `7977c80764`, `9b9177d862`, `81c4e22428`, `2117c805ce`, `b68c4fda6b`,
+`90c9163a0a`, `ae9cd6ceab`, `ff460a46cc`, `5d162e5152`, `2d061647b9`, `e196c0b11d`.
+
+Limits, as constants of the code:
+
+- the list of recovery administrators: 100 ids as sent (`RecoveryAdmins.Limit`);
+- a page of `GET .../users/{userId}/rooms`: 1 to 100 rooms (`GetRecoveryRoomsRequestDto.MaxCount`), 100 when left out;
+- a page of `GET .../rooms/{roomId}/files`: 1 to 1000 file ids (`GetRecoveryFilesRequestDto.MaxCount`), 1000 when left
+  out;
+- `POST .../wraps`: 200 different file ids (`RecoveryKeyManager.MaxWraps`), an id named twice counting once;
+- `PUT .../access`: 200 items (`RecoveryWriteRule.MaxItems`), each file named once;
+- `privateKeyEnc` of every file key write, the recovery write included: 1 to 4096 characters
+  (`FileStorageService.MaxFileKeyLength`);
+- `PUT files/access`: 200 files (`FilesControllerCommon.BatchLimit`), 500 entries of `keys` per item
+  (`FilesControllerCommon.BatchItemKeysLimit`); the single `setEncryptionInfo` has no limit of entries.
+
+Refusals in their order:
+
+- the five routes under `privacyroom/recoveryKey/users/{userId}` (`RecoveryKeyManager.DemandRecoveryAsync`): 403 on an
+  installation that is not self-hosted; 403 for a caller who is neither the portal owner nor a listed active DocSpace
+  admin; 404 while the end-to-end encrypted rooms app is off; 404 without an active recovery key; 404 when `userId` is
+  not an active user. The routes with a room go on: 404 when the room is not found or is no room, 400 when it is not
+  private, 403 when it is archived or the user cannot read it;
+- `POST .../wraps` then (`GetRecoveryWrapsAsync`): 400 without `fileIds`, 400 for more than 200 different ids; an empty
+  list answers `[]`;
+- `PUT .../access` then (`SetRecoveryAccessAsync`): 400 for the list as a whole (missing, over 200 items, an empty item,
+  a file named twice); an empty list answers `[]`. Each item then, in the order sent: `error` 404 when the file is no
+  encrypted file of the room, 409 when it needs no recovery, 400 for a `publicKeyId` the user does not hold now, 400
+  for a key outside 1 to 4096 characters, 500 when the store fails for that file alone;
+- `GET privacyroom/recoveryKey/admins` (`GetAdminsAsync`): 403 off a self-hosted installation, 403 for a caller who is
+  neither the owner nor a current recovery administrator, 404 without a recovery key;
+- `PUT privacyroom/recoveryKey/admins` (`SetAdminsAsync`): 403 for anyone but the owner or off a self-hosted
+  installation, 400 without `userIds` or with more than 100, 404 without a recovery key, 400 when an id is no active
+  DocSpace admin.
+
+A request the model binding cannot read, or a `count`, `startIndex` or `afterFileId` out of its range, is 400; its place
+in the order above is not pinned by a test.
+
+What a mock has to mirror besides the order:
+
+- `rooms` lists only rooms with files to recover that the user reads and that are not archived, ascending by room id;
+  `files` lists file ids ascending after `afterFileId`, with `hasMore`;
+- `wraps` answers only the files of the room that need recovery and hold a wrap, ascending by file id, and skips the
+  other ids without an error;
+- `keys` answers the user's current key pairs with their public halves only, `[]` for a user without one;
+- `access` answers one item per file in the order sent; a repeated write of the same file is 409 and stores nothing;
+- the audit trail gets one record per call that served a wrap or stored a key, with the user, the room and the file
+  ids; a refused call, an empty list and a write that stores nothing record nothing; no file history entry;
+- `PUT admins` sends `s:change-recovery-key-admins` without data to the owner and to each user it added or removed; the
+  same list sent again records and sends nothing; an admin dropped by being disabled or demoted sends nothing.
 
 ## Open Questions
 
