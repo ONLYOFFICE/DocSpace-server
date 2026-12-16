@@ -146,7 +146,7 @@ public class NextcloudWorkspaceMigrator : Migrator
                 if (reportProgress)
                 {
                     await ReportProgressAsync(progress, MigrationResource.DataProcessing);
-                    progress += 20 / users.Count;
+                    progress += 20d / users.Count;
                 }
                 if (!string.IsNullOrEmpty(user.Value.Info.FirstName))
                 {
