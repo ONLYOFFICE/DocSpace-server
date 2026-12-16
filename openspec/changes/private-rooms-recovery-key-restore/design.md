@@ -172,6 +172,8 @@ Capability `history-and-audit`: "What the audit trail records" covers the new ac
     holds at most 4096 characters on both routes. More answers 400 for the call, `error` 400 for an item. Agreed
     with the client team on 2026-12-15 (task 1.2): a released client writes every wrap at 102 bytes, 136 characters
     of base64, so 4096 holds more than four times the longest value. Nothing else of a member's value is checked.
+    The rule of decision 7 and these limits apply on every installation, SaaS included; the developer decided so on
+    2026-12-16, and a later change refines them for SaaS.
 
 #### Flows that write a key for somebody else
 

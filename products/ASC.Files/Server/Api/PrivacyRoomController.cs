@@ -151,10 +151,9 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Returns the recovery administrators of the portal: the portal owner and the DocSpace admins the owner listed
-    /// who are DocSpace admins now. A recovery administrator gives a user who lost their personal key access to the
-    /// files of their private rooms back, through the routes under
-    /// `api/2.0/privacyroom/recoveryKey/users/{userId}`. Only the portal owner and the recovery administrators can
+    /// Returns the portal owner and the listed recovery administrators who are active DocSpace admins now. A recovery
+    /// administrator restores access to private room files for a user who lost their personal key. The routes for this
+    /// are under `api/2.0/privacyroom/recoveryKey/users/{userId}`. Only the portal owner and the recovery administrators can
     /// call it. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. A portal
     /// without an active recovery key returns 404. The call is read-only. To change the list, use
     /// `PUT api/2.0/privacyroom/recoveryKey/admins`.
@@ -167,23 +166,21 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The portal has no active recovery key")]
     [HttpGet("recoveryKey/admins")]
-    public RecoveryKeyAdminsDto GetRecoveryKeyAdmins()
+    public async Task<RecoveryKeyAdminsDto> GetRecoveryKeyAdmins()
     {
-        recoveryKeyManager.DemandStandalone();
+        var userIds = await recoveryKeyManager.GetAdminsAsync();
 
-        return new RecoveryKeyAdminsDto { OwnerId = tenantManager.GetCurrentTenant().OwnerId, UserIds = [] };
+        return new RecoveryKeyAdminsDto { OwnerId = tenantManager.GetCurrentTenant().OwnerId, UserIds = userIds };
     }
 
     /// <remarks>
-    /// Replaces the list of recovery administrators with `userIds` and returns the stored list. Every id has to be a
-    /// DocSpace admin whose account is active; otherwise the call returns 400 and the list stays. The list holds
-    /// 0 to 100 ids; an id sent twice is stored once, and the portal owner, who is always a recovery administrator,
-    /// is left out. A listed user who stops being a DocSpace admin, is disabled or is deleted stops being a recovery
-    /// administrator and is dropped from the list; promoted again, they have to be added again. Only the portal owner
-    /// can call it. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. A portal
-    /// without an active recovery key returns 404. The call changes data: a change of the list is recorded in the
-    /// audit trail, and the clients of the portal owner and of each user added or removed are notified. A call that
-    /// changes nothing records nothing. To read the list, use `GET api/2.0/privacyroom/recoveryKey/admins`.
+    /// Replaces the list of recovery administrators with `userIds` and returns the stored list. Every id has to be an
+    /// active DocSpace admin. If one is not, the call returns 400 and the list stays. The list holds 0 to 100 ids. An
+    /// id sent twice is stored once. The portal owner is always a recovery administrator and is not stored. A listed
+    /// user who is no longer an active DocSpace admin is no longer a recovery administrator. Only the portal owner can
+    /// call it. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. A portal
+    /// without an active recovery key returns 404. The call changes data. You can repeat it with the same body. To
+    /// read the list, use `GET api/2.0/privacyroom/recoveryKey/admins`.
     /// </remarks>
     /// <summary>
     /// Set recovery administrators
@@ -194,11 +191,11 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The portal has no active recovery key")]
     [HttpPut("recoveryKey/admins")]
-    public RecoveryKeyAdminsDto SetRecoveryKeyAdmins([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyAdminsRequestDto inDto)
+    public async Task<RecoveryKeyAdminsDto> SetRecoveryKeyAdmins([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyAdminsRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
+        var userIds = await recoveryKeyManager.SetAdminsAsync(inDto?.UserIds);
 
-        return new RecoveryKeyAdminsDto { OwnerId = tenantManager.GetCurrentTenant().OwnerId, UserIds = [] };
+        return new RecoveryKeyAdminsDto { OwnerId = tenantManager.GetCurrentTenant().OwnerId, UserIds = userIds };
     }
 
     /// <remarks>

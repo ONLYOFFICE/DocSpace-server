@@ -208,6 +208,62 @@ public class RecoveryKeyManager(
         return new RecoveryKeyCoverage { TotalFiles = rooms.Sum(r => r.TotalFiles), UncoveredFiles = rooms.Sum(r => r.UncoveredFiles), Rooms = page };
     }
 
+    /// <summary>
+    /// The listed users who are recovery administrators now, read past the cache. For the portal owner and the
+    /// recovery administrators; not found without an active key.
+    /// </summary>
+    public async Task<List<Guid>> GetAdminsAsync()
+    {
+        DemandStandalone();
+
+        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+        var current = RecoveryAdmins.Current(await ReadAdminsAsync(), ownerId, (await ActiveAdminsAsync()).Contains);
+        var callerId = authContext.CurrentAccount.ID;
+
+        if (callerId != ownerId && !current.Contains(callerId))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        _ = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
+
+        return current;
+    }
+
+    /// <summary>
+    /// Stores <paramref name="userIds"/> as the whole list, under the lock of the key: each id once, without the owner,
+    /// every one an active DocSpace admin. For the portal owner; not found without an active key.
+    /// </summary>
+    public async Task<List<Guid>> SetAdminsAsync(IReadOnlyCollection<Guid> userIds)
+    {
+        DemandOwner();
+
+        var sent = RecoveryAdmins.Normalize(userIds, tenantManager.GetCurrentTenant().OwnerId);
+
+        return await RunLockedAsync(async () =>
+        {
+            _ = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
+
+            var active = await ActiveAdminsAsync();
+            if (!sent.All(active.Contains))
+            {
+                throw new ArgumentException(null, nameof(userIds));
+            }
+
+            if ((await ReadAdminsAsync()).ToHashSet().SetEquals(sent))
+            {
+                return (sent, false);
+            }
+
+            if (!await settingsManager.SaveAsync(new RecoveryKeyAdminsSettings { UserIds = sent }))
+            {
+                throw new Exception("The recovery administrators could not be saved.");
+            }
+
+            return (sent, true);
+        }, null);
+    }
+
     /// <summary>The caller's pin record read from the store, past the cache: a value saved through another instance is read at once.</summary>
     public async Task<RecoveryKeyPinSettings> GetPinAsync()
     {
@@ -330,6 +386,22 @@ public class RecoveryKeyManager(
     }
 
     private string LockKey() => $"{tenantManager.GetCurrentTenantId()}_recovery_key";
+
+    /// <summary>The stored list, read past the cache: a list saved through another instance is read at once.</summary>
+    private async Task<List<Guid>> ReadAdminsAsync() =>
+        (await settingsManager.LoadForUsersAsync<RecoveryKeyAdminsSettings>([Guid.Empty]))[Guid.Empty].UserIds ?? [];
+
+    /// <summary>
+    /// The active accounts that are DocSpace admins, as <see cref="FileSecurityCommon.IsDocSpaceAdministratorAsync"/>
+    /// decides it: in the admin group or administrators of the files product. Two reads for the whole list.
+    /// </summary>
+    private async Task<HashSet<Guid>> ActiveAdminsAsync()
+    {
+        var admins = await userManager.GetUsersByGroupAsync(Constants.GroupAdmin.ID, EmployeeStatus.Active);
+        var productAdmins = await userManager.GetUsersByGroupAsync(ProductEntryPoint.ID, EmployeeStatus.Active);
+
+        return admins.Concat(productAdmins).Select(u => u.Id).ToHashSet();
+    }
 
     private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey)
     {

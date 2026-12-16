@@ -163,7 +163,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   100). Unit tests: `RecoveryAdminsTests.cs` (the owner; listed and active; listed and demoted; listed and disabled;
   not listed; 100 and 101 ids; an id twice; the owner in the list). Verify: `UT RecoveryAdminsTests`, proven red with
   `AListedUserWhoIsNoAdminNow_IsNoRecoveryAdministrator`; the limit red under `--mutate` one step on each side
-- [ ] 4.2 Add the settings record and the logic of both routes (decision 11): read past the cache, saved under the
+- [x] 4.2 Add the settings record and the logic of both routes (decision 11): read past the cache, saved under the
   lock of the key, 404 without an active key, 400 for an id that is no active DocSpace admin. Integration tests for
   "The portal owner keeps the list of recovery administrators", "The list of recovery administrators is bounded" and
   "Reading the list of recovery administrators": `RecoveryAdminsListTests.cs`. Verify: `IT RecoveryAdminsListTests`,
