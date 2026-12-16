@@ -63,6 +63,8 @@ public class PromoCodeTests(AspireAppFixture fixture) : BaseTest(fixture)
         var call = PaymentCalls.Should().ContainSingle(c => c.Route == ApplyPromoCodeRoute).Subject;
         BillingValue(call, "Code").Should().Be(PromoCode);
         BillingValue(call, "Initiator").Should().Be(Owner.Id.ToString());
+        // The portal domain names the billing customer if the bonus creates it.
+        BillingValue(call, "SiteName").Should().Be(PortalDomain);
     }
 
     // The initiator is the id of the user who redeems the code, as a top-up sends its participant; until bug 85549 it was

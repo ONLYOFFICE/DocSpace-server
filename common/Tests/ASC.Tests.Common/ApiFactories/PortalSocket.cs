@@ -39,7 +39,7 @@ namespace ASC.Tests.Common.ApiFactories;
 public sealed record SocketEvent(string Name, JsonElement Payload);
 
 /// <summary>
-/// A real Socket.IO client connected to the socket hub of Web.Studio the way the browser is: it authenticates with
+/// A real Socket.IO client connected to the socket hub of Web.Studio (of the Monolith on its stack) the way the browser is: it authenticates with
 /// the <c>asc_auth_key</c> cookie, joins rooms through <c>subscribe</c> and records what it receives. A test therefore
 /// covers the whole way of an event: the API call, the C# notifier, the hub method, the room and the delivery.
 /// </summary>
@@ -82,7 +82,7 @@ public sealed class PortalSocket : IAsyncDisposable
         }
 
         _socket = new SocketIO(
-            new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), HostPorts.Of(AppHostConstants.WebstudioPort)).Uri,
+            new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), HostPorts.Of(ServiceLogs.MonolithRequested ? AppHostConstants.MonolithPort : AppHostConstants.WebstudioPort)).Uri,
             new SocketIOOptions
             {
                 // A browser cannot put a header on a WebSocket: with one, the client starts by polling.

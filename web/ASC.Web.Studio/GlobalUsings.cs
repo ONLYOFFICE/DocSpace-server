@@ -87,6 +87,7 @@ global using ASC.Web.Studio.Core.Notify;
 global using ASC.Web.Studio.IntegrationEvents;
 global using ASC.Web.Studio.IntegrationEvents.EventHandling;
 global using ASC.Web.Studio.Socket;
+global using ASC.Web.Studio.Utility;
 global using ASC.Webhooks;
 global using ASC.Webhooks.Core;
 global using ASC.Webhooks.Core.IntegrationEvents.Events;

@@ -339,11 +339,17 @@ public static class OpenApiExtension
 
             var assemblyName = entryAssembly.FullName.Split(',').First();
 
-            app.UseSwagger(options =>
-            {
-                options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
-                options.RouteTemplate = $"openapi/{assemblyName.ToLower()}/{{documentName}}.{{extension:regex(^(json|ya?ml)$)}}";
-            });
+            // The middleware of the documents takes the generator as an argument of its Invoke, so ASP.NET Core
+            // resolves the generator for every request that reaches the middleware, whatever its path, and the
+            // first of them runs its configuration (OpenApiDocumentRequestsTests). Only a path under the prefix of
+            // the route template below can be a document, so only those go there.
+            app.UseWhen(
+                context => context.Request.Path.StartsWithSegments(DocumentPathPrefix, StringComparison.OrdinalIgnoreCase),
+                documents => documents.UseSwagger(options =>
+                {
+                    options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_1;
+                    options.RouteTemplate = $"{DocumentRoutePrefix}/{assemblyName.ToLower()}/{{documentName}}.{{extension:regex(^(json|ya?ml)$)}}";
+                }));
 
             return app;
         }
@@ -402,6 +408,11 @@ public static class OpenApiExtension
             return app;
         }
     }
+
+    /// <summary>The first segment of the route every OpenAPI document of a service is served at.</summary>
+    private const string DocumentRoutePrefix = "openapi";
+
+    private const string DocumentPathPrefix = "/" + DocumentRoutePrefix;
 
     public static string CustomSchemaId(Type type)
     {

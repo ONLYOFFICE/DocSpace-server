@@ -491,7 +491,8 @@ public class InfoConfig<T>(
     BreadCrumbsManager breadCrumbsManager,
     FileSharing fileSharing,
     SecurityContext securityContext,
-    UserManager userManager)
+    UserManager userManager,
+    IDaoFactory daoFactory)
 {
     private string _breadCrumbs;
     private bool? _favorite;
@@ -533,7 +534,8 @@ public class InfoConfig<T>(
         {
             const string separator = " \\ ";
 
-            var breadCrumbsList = await breadCrumbsManager.GetBreadCrumbsAsync(file.ParentId);
+            // only the titles are taken, so the chain the request has already read for the access check serves here
+            var breadCrumbsList = await breadCrumbsManager.GetBreadCrumbsAsync(file.ParentId, daoFactory.GetCacheFolderDao<T>());
             _breadCrumbs = string.Join(separator, breadCrumbsList.Select(folder => folder.Title).ToArray());
         }
 

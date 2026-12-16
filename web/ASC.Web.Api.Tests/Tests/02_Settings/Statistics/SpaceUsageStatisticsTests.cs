@@ -37,9 +37,10 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Statistics;
 /// </summary>
 /// <remarks>
 /// <see cref="PortalClients"/> does not expose <c>StatisticsApi</c> yet, so the typed client is built here on the
-/// per-test Web.Api <see cref="HttpClient"/>. The TypeScript suite saw an empty list for the Documents module id
-/// because that build registered no products; whether this host's Web.Api registers any is not grounded in the
-/// repo, so the real module id is only asserted to succeed, and the empty list is asserted for a made-up id.
+/// per-test Web.Api <see cref="HttpClient"/>. The Web.Api service of the services stack has no Documents module, so
+/// there the real module id answers an empty list; the Monolith hosts the module and answers the portal's own usage
+/// (<see cref="GetSpaceUsageStatistics_OwnerWithAFileInMyDocuments_ReportsTheirOwnPortalOnly"/>). The tests that
+/// run the same on both stacks assert only that the real module id succeeds.
 /// </remarks>
 [Trait("Category", "Settings")]
 public class SpaceUsageStatisticsTests(AspireAppFixture fixture) : BaseTest(fixture)
@@ -61,6 +62,33 @@ public class SpaceUsageStatisticsTests(AspireAppFixture fixture) : BaseTest(fixt
         // Assert
         statistics.StatusCode.Should().Be(200);
         statistics.Response.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task GetSpaceUsageStatistics_OwnerWithAFileInMyDocuments_ReportsTheirOwnPortalOnly()
+    {
+        // Arrange
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await _filesClient.Authenticate(Owner);
+        var myDocuments = (await _foldersApi.GetMyFolderAsync(cancellationToken: cancellationToken)).Response.Current.Id;
+        await _filesApi.CreateFileAsync(myDocuments, new CreateFileRequest($"file-{Guid.NewGuid():N}.docx"), cancellationToken);
+        await _peopleClient.Authenticate(Owner);
+        var owner = (await _profilesApi.GetSelfProfileAsync(cancellationToken)).Response;
+
+        // Act
+        var statistics = await Statistics.GetSpaceUsageStatisticsAsync(_documentsModuleId, cancellationToken);
+
+        // Assert
+        var names = statistics.Response.Select(row => row.Name).ToList();
+
+        if (Fixture.OnMonolithStack)
+        {
+            names.Should().Equal([owner.DisplayName], "the only files of this portal are in the owner's My documents");
+        }
+        else
+        {
+            names.Should().BeEmpty("the Web.Api service has no Documents module");
+        }
     }
 
     [Fact]

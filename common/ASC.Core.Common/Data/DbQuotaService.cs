@@ -96,6 +96,13 @@ internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager,
         var dbTenantQuotaRow = row.Map();
         dbTenantQuotaRow.UserId = row.UserId;
 
+        // the update goes first; the lookup that decides between an insert and an update runs only when no row
+        // took it (a path that has no row yet)
+        if (exchange && await coreDbContext.UpdateCounterAsync(row.TenantId, row.UserId, row.Path, row.Counter) > 0)
+        {
+            return;
+        }
+
         var exist = await coreDbContext.QuotaRows.FindAsync(dbTenantQuotaRow.TenantId, dbTenantQuotaRow.UserId, dbTenantQuotaRow.Path);
 
         if (exist == null)
@@ -115,6 +122,35 @@ internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager,
                 await coreDbContext.SaveChangesAsync();
             }
         }
+    }
+
+    public async Task<List<TenantQuotaRow>> AddToTenantQuotaRowsAsync(IReadOnlyList<TenantQuotaRow> rows)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        await using var coreDbContext = await dbContextManager.CreateDbContextAsync();
+        var strategy = coreDbContext.Database.CreateExecutionStrategy();
+
+        return await strategy.ExecuteAsync(async () =>
+        {
+            List<TenantQuotaRow> notStored = [];
+
+            // one transaction: the rows of one change (the portal's and the owner's) cost one commit, and a failure
+            // between them leaves none of them written
+            await using var tx = await coreDbContext.Database.BeginTransactionAsync();
+
+            foreach (var row in rows)
+            {
+                if (await coreDbContext.UpdateCounterAsync(row.TenantId, row.UserId, row.Path, row.Counter) == 0)
+                {
+                    notStored.Add(row);
+                }
+            }
+
+            await tx.CommitAsync();
+
+            return notStored;
+        });
     }
 
     public async Task<IEnumerable<TenantQuotaRow>> FindTenantQuotaRowsAsync(int tenantId)

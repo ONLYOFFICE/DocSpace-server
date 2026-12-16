@@ -907,7 +907,8 @@ public class PaymentController(
             [],
             inDto.BackUrl,
             inDto.SuccessUrl,
-            true);
+            true,
+            tenant.GetTenantDomain(coreSettings));
     }
 
     /// <remarks>
@@ -1094,7 +1095,8 @@ public class PaymentController(
 
         // The user id, as a top-up sends its participant: the operations report shows the user of an id as the Contact
         // of an operation.
-        var result = await paymentHelper.ApplyPromoCodeAsync(tenant.Id, inDto.PromoCode, securityContext.CurrentAccount.ID.ToString());
+        var result = await paymentHelper.ApplyPromoCodeAsync(tenant.Id, inDto.PromoCode, securityContext.CurrentAccount.ID.ToString(),
+            tenant.GetTenantDomain(coreSettings));
 
         return promoCodeDtoMapper.Map(result);
     }

@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>{0} սենյակում ֆայլի բանալիները հեռացվել են՝ {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>Բացվել է {0}-ի արտաքին հղումը {1}</value>
+  </data>
 </root>

@@ -47,6 +47,7 @@ public interface IUserService
     IAsyncEnumerable<Group> GetGroupsAsync(int tenant, string text, Guid userId, bool manager, GroupSortType sortBy, bool sortOrderAsc, int offset = 0, int count = -1);
     Task<int> GetGroupsCountAsync(int tenant, string text, Guid userId, bool manager);
     Task<int> GetGroupMembersCountAsync(int tenant, Guid groupId);
+    Task<int> GetUsersOutsideGroupsCountAsync(int tenant, Guid firstGroupId, Guid secondGroupId);
     Task<IEnumerable<UserInfo>> GetUsersAllTenantsAsync(IEnumerable<Guid> userIds);
     Task<IEnumerable<UserInfo>> GetUsersAllTenantsAsync(string email, EmployeeActivationStatus? status);
     Task<UserGroupRef> GetUserGroupRefAsync(int tenant, Guid groupId, UserGroupRefType refType);

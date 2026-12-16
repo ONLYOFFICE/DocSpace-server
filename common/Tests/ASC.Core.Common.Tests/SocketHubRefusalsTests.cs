@@ -81,6 +81,18 @@ public class SocketHubRefusalsTests : IDisposable
     }
 
     [Fact]
+    public async Task The_log_of_the_monolith_is_read_too()
+    {
+        var message = await DropEventAsync("files", "create-nothing");
+        await WriteLogAsync($"2026-12-15 10:00:00,001|WARN|[5]|ASC.Core.Notify.Socket.SocketServiceClient - {message}|");
+        File.Move(Path.Combine(_directory, "web.studio.log"), Path.Combine(_directory, "monolith.log"));
+
+        var refusals = await SocketHubRefusals.FindAsync(_directory, _start);
+
+        refusals.Should().ContainKey("files/create-nothing");
+    }
+
+    [Fact]
     public async Task A_run_without_a_log_of_web_studio_is_an_error_and_not_a_run_without_refusals()
     {
         var find = () => SocketHubRefusals.FindAsync(_directory, _start);

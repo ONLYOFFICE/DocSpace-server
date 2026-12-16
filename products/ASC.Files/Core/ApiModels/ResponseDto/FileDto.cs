@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ImageMagick;
-
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
@@ -331,6 +329,7 @@ public class FileDtoHelper(
     FileTrackerHelper fileTracker,
     MetadataTemplatesCache metadataTemplatesCache,
     ShareLinkKeyDao shareLinkKeyDao,
+    ImageDimensionsReader imageDimensionsReader,
     ILogger<FileEntryDtoHelper> logger)
     : FileEntryDtoHelper(apiDateTimeHelper, employeeWrapperHelper, fileSharingHelper, fileSecurity, globalFolderHelper, filesSettingsHelper, fileDateTime, securityContext, userManager, daoFactory, externalShare, fileSharing, urlShortener, externalDatabaseClient, builtinFormsDatabaseClient, fusionCache, tenantManager, metadataTemplatesCache, shareLinkKeyDao, logger)
 {
@@ -465,18 +464,16 @@ public class FileDtoHelper(
         {
             try
             {
-                await using var stream = await _daoFactory.GetFileDao<T>().GetFileStreamAsync(file);
-                using var image = new MagickImage();
-                image.Ping(stream);
-                result.Dimensions = new ImageSizeDto
-                {
-                    Height = image.Height,
-                    Width = image.Width
-                };
+                result.Dimensions = await imageDimensionsReader.GetAsync(file);
             }
-            catch (Exception)
+            catch (Exception e)
             {
-                // ignored
+                // The file is answered without its dimensions. A cancellation is not a failure to report only when the
+                // caller gave the request up: the read takes no token, so any other one is a timeout of the storage.
+                if (e is not OperationCanceledException || !RequestAborted)
+                {
+                    await imageDimensionsReader.ReportReadFailureAsync(file, e);
+                }
             }
         }
 
@@ -497,7 +494,7 @@ public class FileDtoHelper(
         var folderDao = _daoFactory.GetCacheFolderDao<T>();
 
         var getFileTask = GetAsync<FileDto<T>, T>(file);
-        var badgesTask = badgesSettingsHelper.GetEnabledForCurrentUserAsync();
+        var badgesTask = BadgesEnabledAsync(badgesSettingsHelper).AsTask();
         var fileStateTask = fileHelper.GetFileState(file);
 
         var extension = FileUtility.GetFileExtension(file.Title);

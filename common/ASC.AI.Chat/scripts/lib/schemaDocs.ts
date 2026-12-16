@@ -399,7 +399,7 @@ const SCHEMA_DOCS: Readonly<Record<string, SchemaDoc>> = {
 
   AiBuiltinProviderType: {
     replaceDescription: {
-      replacing: "Union of all 17 built-in AI provider type identifiers.",
+      replacing: "Union of all 18 built-in AI provider type identifiers.",
       text: "The built-in AI provider types. `external` has no transport of its own: the requests go through a transport the embedding application supplies and are parsed with the provider named in `basedOn`.",
     },
   },

@@ -34,13 +34,13 @@
 namespace ASC.Tests.Common.ApiFactories;
 
 /// <summary>
-/// Finds the notifications the socket hub dropped during a run, by reading the log of Web.Studio, which serves the hub.
+/// Finds the notifications the socket hub dropped during a run, by reading the log of the process that serves the hub: Web.Studio, or the Monolith on its stack.
 /// </summary>
 /// <remarks>
 /// The notifiers build some of their method names at run time and send them in the background, and a dropped one fails
 /// nothing: the operation succeeds and the client just stays stale. So the contract between the C# notifiers and the
 /// methods of the hub (<c>DocSpaceEvents</c>) is checked on what the run really sent, whichever suite and whichever test
-/// caused it. Web.Studio logs each event its hub has no method for as a warning of <c>SocketServiceClient</c>.
+/// caused it. That process logs each event its hub has no method for as a warning of <c>SocketServiceClient</c>.
 /// </remarks>
 internal static partial class SocketHubRefusals
 {
@@ -51,12 +51,12 @@ internal static partial class SocketHubRefusals
     /// </summary>
     /// <param name="logsDirectory">The log folder of the run.</param>
     /// <param name="since">The start of the run, in local time, which is what the services write.</param>
-    /// <exception cref="FileNotFoundException">Web.Studio wrote no log since <paramref name="since"/>.</exception>
+    /// <exception cref="FileNotFoundException">Neither Web.Studio nor the Monolith wrote a log since <paramref name="since"/>.</exception>
     public static async Task<Dictionary<string, int>> FindAsync(string logsDirectory, DateTime since)
     {
         var refusals = new Dictionary<string, int>();
 
-        // web.studio.log and what NLog archived of it; its .sql and .asp logs hold no warnings of the hub.
+        // web.studio.log or monolith.log and what NLog archived of it; the .sql and .asp logs hold no warnings of the hub.
         var files = EnumerateLogs(logsDirectory, since)
             .Where(p => !Path.GetFileName(p).Contains(".sql", StringComparison.Ordinal) && !Path.GetFileName(p).Contains(".asp", StringComparison.Ordinal))
             .ToList();
@@ -64,7 +64,7 @@ internal static partial class SocketHubRefusals
         if (files.Count == 0)
         {
             // Not "no refusals": without the log nothing was checked.
-            throw new FileNotFoundException($"Web.Studio wrote no log of this run in {logsDirectory}, so the dropped notifications cannot be read.");
+            throw new FileNotFoundException($"Neither Web.Studio nor the Monolith wrote a log of this run in {logsDirectory}, so the dropped notifications cannot be read.");
         }
 
         foreach (var path in files)
@@ -93,11 +93,11 @@ internal static partial class SocketHubRefusals
         }
     }
 
-    /// <summary>The logs of Web.Studio written to since <paramref name="since"/>, the archived ones included.</summary>
+    /// <summary>The logs of the process that serves the hub, Web.Studio or the Monolith, written to since <paramref name="since"/>, the archived ones included.</summary>
     internal static IEnumerable<string> EnumerateLogs(string logsDirectory, DateTime since)
     {
         return Directory.Exists(logsDirectory)
-            ? Directory.EnumerateFiles(logsDirectory, "web.studio*").Where(p => File.GetLastWriteTime(p) >= since)
+            ? new[] { "web.studio*", "monolith.*" }.SelectMany(mask => Directory.EnumerateFiles(logsDirectory, mask)).Where(p => File.GetLastWriteTime(p) >= since)
             : [];
     }
 

@@ -658,4 +658,43 @@ Het beste geschikt voor docx, xlsx, pptx.</value>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Een versleutelde kamer kan niet worden gemaakt op opslag van derden</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Een groep kan niet worden uitgenodigd voor een versleutelde kamer: bestandssleutels worden per gebruiker uitgegeven</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>De kamer bevat geen bestand dat een kennisbank accepteert</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Geen enkel bestand van de kamer kon naar de kennisbank worden gekopieerd</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>De kamer beschermt de inhoud, maar een kennisbank behoudt die bescherming niet. Bevestig om door te gaan</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>De metadata kon niet op alle items worden toegepast. Probeer het later opnieuw.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>De link is ingetrokken terwijl deze werd gewijzigd</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Een versleutelde kamer kan niet worden gemaakt op basis van een sjabloon: de bestanden van een sjabloon zijn niet versleuteld</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} is eigenaar van een gearchiveerde versleutelde kamer. Herstel deze uit het archief en wijzig daarna het type</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} is eigenaar van versleutelde kamers ({1}). Voordat het account wordt uitgeschakeld, heeft elke kamer een andere eigenaar nodig: de eigenaar of een Volledige beheerder die lid van de kamer is, kan de eigenaar wijzigen</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} is eigenaar van versleutelde kamers ({1}). Om het account een gast te maken, wijzigt u het type met een ontvanger die de kamers overneemt</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Versleutelde kamers zijn uitgeschakeld op dit portaal</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} kan de versleutelde kamers van dit account niet overnemen. De ontvanger heeft een versleutelingssleutel nodig en de sleutels van elk versleuteld bestand in die kamers</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Een openbare kamer, een formulierinvulkamer of een AI-agent kan niet worden versleuteld</value>
+  </data>
 </root>

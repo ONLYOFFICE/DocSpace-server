@@ -37,4 +37,7 @@ internal static partial class SuspiciousLoginIntegrationEventHandlerLogger
 {
     [LoggerMessage(LogLevel.Warning, "Suspicious login check skipped: tenant {tenantId} not found (user {userId}, login event {loginEventId})")]
     public static partial void WarningTenantNotFound(this ILogger<SuspiciousLoginIntegrationEventHandler> logger, int tenantId, Guid userId, int loginEventId);
+
+    [LoggerMessage(LogLevel.Warning, "Suspicious login letter: the address of the sign-in request is not an address of tenant {tenantId}, links use the stored domain (login event {loginEventId})")]
+    public static partial void WarningForeignAddressDropped(this ILogger<SuspiciousLoginIntegrationEventHandler> logger, int tenantId, int loginEventId);
 }

@@ -56,10 +56,20 @@ public class CspConfigSettingsTests
             .Build();
 
         // Act
-        var settings = new CspConfigSettings(configuration, logger);
+        var settings = new CspConfigSettings(configuration, logger, MemoryCacheProvider());
 
         // Assert
         settings.MaxSize.Should().Be(expected);
         logger.Warnings.Should().HaveCount(warned ? 1 : 0);
+    }
+    // The memory cache as AddMemoryCache registers it without Redis; one per call, so no test reads another's entry.
+    private static IFusionCacheProvider MemoryCacheProvider()
+    {
+        var services = new ServiceCollection();
+
+        services.AddLogging();
+        services.AddMemoryCache((IConnectionMultiplexer)null!);
+
+        return services.BuildServiceProvider().GetRequiredService<IFusionCacheProvider>();
     }
 }

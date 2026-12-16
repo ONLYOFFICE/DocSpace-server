@@ -89,6 +89,24 @@ public partial class FilesDbContext
         return FileQueries.FileMaxIdAsync(this);
     }
 
+    /// <summary>
+    /// Removes the rows that reserved blocks of file ids below <paramref name="belowId"/>. They belong to the tenant of
+    /// the installation-wide settings (<see cref="FileIdAllocator.MarkTenantId"/>), never to a portal.
+    /// </summary>
+    /// <remarks>
+    /// Who reads the files table without naming a tenant, and so meets these rows: <see cref="FileMaxIdAsync"/>,
+    /// which they exist for, and the dump of a whole installation (a backup with <c>Dump</c>), which copies them with
+    /// the table; after a restore of the dump the next reservation removes them. The search indexer joins the files to
+    /// the active portals, and the tenant of these rows is not one: its row is the suspended "settings" tenant. The other statements of the module on the table name a
+    /// portal's tenant or join the files to folders of one, and a row of a mark has no folder. Read from the queries;
+    /// no test pins the list.
+    /// </remarks>
+    [PreCompileQuery]
+    public Task<int> DeleteFileIdMarksAsync(int belowId)
+    {
+        return FileQueries.DeleteFileIdMarksAsync(this, belowId);
+    }
+
     [PreCompileQuery]
     public Task<int> DisableCurrentVersionAsync(int tenantId, int fileId)
     {
@@ -736,6 +754,14 @@ static file class FileQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx) =>
                 ctx.Files.OrderByDescending(r => r.Id).Select(r => r.Id).FirstOrDefault());
+
+    // The tenant is a constant on purpose: these rows exist only under the tenant of the installation-wide settings.
+    public static readonly Func<FilesDbContext, int, Task<int>> DeleteFileIdMarksAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int belowId) =>
+                ctx.Files
+                    .Where(r => r.TenantId == FileIdAllocator.MarkTenantId && r.Id < belowId)
+                    .ExecuteDelete());
 
     public static readonly Func<FilesDbContext, int, int, Task<int>> DisableCurrentVersionAsync =
         (FilesDbContext ctx, int tenantId, int fileId) =>

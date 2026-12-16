@@ -52,7 +52,7 @@ public class TariffService(
     ITenantService tenantService,
     CoreBaseSettings coreBaseSettings,
     CoreSettings coreSettings,
-    IConfiguration configuration,
+    TariffPaymentSettings paymentSettings,
     IDbContextFactory<CoreDbContext> coreDbContextManager,
     ICache cache,
     IFusionCache hybridCache,
@@ -94,10 +94,8 @@ public class TariffService(
     //private readonly int _activeUsersMin;
     //private readonly int _activeUsersMax;
 
-    private int PaymentDelay => PaymentConfiguration.Delay;
-    private bool TrialEnabled => PaymentConfiguration.TrialEnabled;
-
-    private PaymentConfiguration PaymentConfiguration => field ??= configuration.GetSection("core:payment").Get<PaymentConfiguration>() ?? new PaymentConfiguration();
+    private int PaymentDelay => paymentSettings.Delay;
+    private bool TrialEnabled => paymentSettings.TrialEnabled;
 
     public async Task<Tariff> GetTariffAsync(int tenantId, bool withRequestToPaymentSystem = true, bool refresh = false)
     {
@@ -487,10 +485,10 @@ public class TariffService(
         return result;
     }
 
-    public async Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator)
+    public async Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator, string siteName = null)
     {
         var portalId = await coreSettings.GetKeyAsync(tenantId);
-        var result = await billingClient.ApplyPromoCodeAsync(portalId, promoCode, initiator);
+        var result = await billingClient.ApplyPromoCodeAsync(portalId, promoCode, initiator, siteName);
         // The bonus lands on the goodwill account, which is never cached. Only a failed read of the wallet balance is,
         // and it must not outlive a call that has just reached the portal's customer - as after every other write.
         await hybridCache.RemoveAsync(GetAccountingBalanceCacheKey(tenantId));
@@ -700,7 +698,7 @@ public class TariffService(
         return payments;
     }
 
-    public async Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false)
+    public async Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false, string siteName = null)
     {
         List<TenantQuota> newQuotas = [];
 
@@ -735,6 +733,13 @@ public class TariffService(
             keyBuilder.Append($"_{affiliateId}");
         }
 
+        // The portal domain names the billing customer created when the payment method is saved
+        var withSiteName = checkoutSetup && !string.IsNullOrEmpty(siteName);
+        if (checkoutSetup)
+        {
+            keyBuilder.Append(withSiteName ? "_setup_site" : "_setup");
+        }
+
         var key = keyBuilder.ToString();
         var url = cache.Get<string>(key);
         if (url == null)
@@ -757,7 +762,8 @@ public class TariffService(
                             !string.IsNullOrEmpty(customerEmail) ? "__CustomerEmail__" : null,
                             hasQuantity ? "__Quantity__" : null,
                             !string.IsNullOrEmpty(backUrl) ? "__BackUrl__" : null,
-                            !string.IsNullOrEmpty(successUrl) ? "__SuccessUrl__" : null
+                            !string.IsNullOrEmpty(successUrl) ? "__SuccessUrl__" : null,
+                            withSiteName ? "__SiteName__" : null
                             );
                 }
                 catch (Exception error)
@@ -782,7 +788,8 @@ public class TariffService(
                                .Replace("__CustomerEmail__", HttpUtility.UrlEncode(customerEmail ?? ""))
                                .Replace("__Quantity__", hasQuantity ? string.Join(',', quantity.Values) : "")
                                .Replace("__BackUrl__", HttpUtility.UrlEncode(backUrl ?? ""))
-                               .Replace("__SuccessUrl__", HttpUtility.UrlEncode(successUrl ?? "")))
+                               .Replace("__SuccessUrl__", HttpUtility.UrlEncode(successUrl ?? ""))
+                               .Replace("__SiteName__", HttpUtility.UrlEncode(siteName ?? "")))
             ;
         return result;
     }
@@ -935,10 +942,12 @@ public class TariffService(
 
     // A price lives an hour in Redis but only minutes in process memory, so a price key deleted in Redis reaches
     // every service without a restart. Reads pass the same options: a value read from Redis with the defaults
-    // would be copied into memory for the whole hour.
-    private static void SetProductPriceCacheOptions(FusionCacheEntryOptions options)
+    // would be copied into memory for the whole hour. A cache without a distributed level (a host without Redis) has
+    // only that memory: there the price stays in it for the hour, or the payment system would be asked every few
+    // minutes.
+    private void SetProductPriceCacheOptions(FusionCacheEntryOptions options)
     {
-        options.SetDuration(_productPriceCacheDuration).SetMemoryCacheDuration(_productPriceMemoryCacheDuration);
+        PriceCacheOptions.Apply(options, hybridCache.HasDistributedCache, _productPriceCacheDuration, _productPriceMemoryCacheDuration);
     }
 
     // Prices depend on the payment system, not on the portal: the key carries no tenant id, and one entry serves
@@ -1351,9 +1360,9 @@ public class TariffService(
         TenantQuota defaultQuota;
         var allQuotas = await quotaService.GetTenantQuotasAsync();
 
-        if (PaymentConfiguration.DefaultQuota.HasValue)
+        if (paymentSettings.DefaultQuota.HasValue)
         {
-            defaultQuota = allQuotas.FirstOrDefault(r => r.TenantId == PaymentConfiguration.DefaultQuota.Value);
+            defaultQuota = allQuotas.FirstOrDefault(r => r.TenantId == paymentSettings.DefaultQuota.Value);
             if (defaultQuota != null)
             {
                 return defaultQuota;

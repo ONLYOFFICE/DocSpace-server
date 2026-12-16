@@ -31,7 +31,7 @@ moved with the AI-project checks. Behaviour of the existing scenarios is unchang
 
 Revision 2026-11-20 (`ecb2d0849a`): an AI project's member role is Content creator instead of Read; its link's
 Room manager access is lowered to Content creator for a User, and Read is refused with 403
-(`AiProjectRolesTests.cs::Share_UserAtRead_Returns403AndUserIsNotAdded`). The AI-project guest check of FS is in `FS::SetAceObjectAsync`.
+(`AiProjectRolesTests.cs::Share_UserAtARoleAProjectDoesNotOffer_Returns403AndUserIsNotAdded`). The AI-project guest check of FS is in `FS::SetAceObjectAsync`.
 
 Revision 2026-11-25: an AI project has no invitation link (`FileSecurity.cs::AvailableRoomAccesses`, 403 asserted by
 `AiProjectInvitationLinkTests.cs::SetRoomLink_Invitation_Returns403AndNoLinkIsCreated`) and offers Content creator only; the scenario "Joining an AI project
@@ -130,7 +130,7 @@ through its link" is removed.
 | Room manager role for User / Guest → 403, not added | RoomSharePermissionsTests.cs::SetRoomSecurity_RoomManagerWithRevokedAccess_Forbidden | TEST-CONFIRMED [run: PASS] |
 | Room admin inviting a foreign guest → empty result — referenced from `room-role-permissions` | `RoomSharePermissionsTests.cs::SetRoomSecurity_Guest_Forbidden, SetRoomSecurity_DisabledUserWithNotify_SilentlySkipped` | TEST-CONFIRMED [run: PASS] |
 | Guest to an AI agent as Room manager / Content creator → 403 | FS::SetAceObjectAsync; release notes v3.6 | CODE-ONLY |
-| Guest to an AI project by id (any access) or by the email of a Guest → 403 "The role is not available for this user type", not added; the project accepts Content creator only | `FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs::DirectInvite_Guest_Returns403AndGuestIsNotAdded, EmailInvite_Returns403` (message asserted); FS::SetAceObjectAsync; `products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses` (`AvailableRoomAccesses`, AI project); Viewer refused (403, not added): FT/03_Rooms/AiHub/AiProjectRolesTests.cs::Share_UserAtRead_Returns403AndUserIsNotAdded | TEST-CONFIRMED [run: PASS] |
+| Guest to an AI project by id (any access) or by the email of a Guest → 403 "The role is not available for this user type", not added; the project accepts Content creator only | `FT/03_Rooms/AiHub/AiProjectGuestInviteTests.cs::DirectInvite_Guest_Returns403AndGuestIsNotAdded, EmailInvite_Returns403` (message asserted); FS::SetAceObjectAsync; `products/ASC.Files/Core/Core/Security/FileSecurity.cs::AvailableRoomAccesses` (`AvailableRoomAccesses`, AI project); Viewer refused (403, not added): FT/03_Rooms/AiHub/AiProjectRolesTests.cs::Share_UserAtARoleAProjectDoesNotOffer_Returns403AndUserIsNotAdded | TEST-CONFIRMED [run: PASS] |
 | Invisible subjects and notification: subject the caller cannot see is dropped | VRC `SetRoomSecurity` wrappers filter (`CanUserViewAnotherUserAsync`); yaml `setRoomSecurity` | CODE-ONLY |
 | Group as subject | `FS::SetAceObjectAsync` (subject type resolved to Group, group members); `products/ASC.People/Tests/Tests/BaseTest.cs::InviteToRoom` helper "user or a group"; release notes v2.5; an AI project refuses a group with any access (403): `FT/03_Rooms/AiHub/AiProjectRolesTests.cs::Share_Group_Returns403AndGroupIsNotAdded` | CODE-ONLY (the AI project refusal: TEST-CONFIRMED, not run yet) |
 | `notify` emails existing accounts that gained access, with `message` | FS::SetAceObjectAsync (`SendEmailRoomInviteExistingUserAsync`); yaml `RoomInvitationRequest.notify/message` | CODE-ONLY |

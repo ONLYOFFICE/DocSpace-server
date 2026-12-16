@@ -45,6 +45,13 @@ internal abstract class AbstractProviderInfo<TFile, TFolder, TItem, TProvider>(D
     public abstract ProviderFilter ProviderFilter { get; }
     public virtual bool MutableEntityId => false;
 
+    /// <summary>
+    /// True for a storage whose listing and writes return, for an entry, what a read of that entry's id returns.
+    /// The folders of a listing and the entry a write returns are then cached as that read's answer, so the read
+    /// that follows does not ask the storage for the same entry again.
+    /// </summary>
+    protected virtual bool ReturnsReadEntries => false;
+
     internal readonly ProviderInfoHelper ProviderInfoHelper = providerInfoHelper;
 
     public DateTime CreateOn { get; set; }
@@ -134,7 +141,35 @@ internal abstract class AbstractProviderInfo<TFile, TFolder, TItem, TProvider>(D
     {
         var storage = await StorageAsync;
 
-        return await ProviderInfoHelper.GetItemsAsync(storage, ProviderId, folderId, Selector.Id, idSelector, isFile);
+        return await ProviderInfoHelper.GetItemsAsync(storage, ProviderId, folderId, Selector.Id, idSelector, isFile,
+            onListed: ReturnsReadEntries ? items => CacheListedFoldersAsync(items, idSelector, isFile) : null);
+    }
+
+    public Task CacheFileAsync(TFile file, string fileId)
+    {
+        return ReturnsReadEntries && file != null
+            ? ProviderInfoHelper.SetFileAsync(ProviderId, fileId, Selector.Id, file)
+            : Task.CompletedTask;
+    }
+
+    public Task CacheFolderAsync(TFolder folder, string folderId)
+    {
+        return ReturnsReadEntries && folder != null
+            ? ProviderInfoHelper.SetFolderAsync(ProviderId, folderId, Selector.Id, folder)
+            : Task.CompletedTask;
+    }
+
+    // Building the answer of a listing reads each listed folder by its id (its parents are walked from the folder
+    // itself), which was one request to the storage per subfolder; the listing already holds those entries.
+    private async Task CacheListedFoldersAsync(List<TItem> items, Func<TItem, string> idSelector, Func<TItem, bool> isFile)
+    {
+        foreach (var item in items)
+        {
+            if (!isFile(item) && item is TFolder folder)
+            {
+                await ProviderInfoHelper.SetFolderAsync(ProviderId, idSelector(item), Selector.Id, folder);
+            }
+        }
     }
 }
 
@@ -146,6 +181,10 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
 
     internal async Task CacheResetAsync(string selector, int thirdId, string id = null, bool? isFile = null)
     {
+        // First, so that a listing that is waiting for the storage finds its mark gone before it could keep the
+        // folders it was answered: those may be the ones this reset is about.
+        await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetProviderListingTag(selector, thirdId));
+
         if (id == null)
         {
             await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetProviderTag(selector, thirdId));
@@ -172,8 +211,7 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
 
     internal async ValueTask<TFile> GetFileAsync<TFile>(IThirdPartyFileStorage<TFile> storage, int id, string fileId, string selector) where TFile : class
     {
-        var key = $"{selector}f-" + id + "-" + fileId;
-        var file = await _cache.GetOrSetAsync<TFile>(key, async (ctx, token) =>
+        var file = await _cache.GetOrSetAsync<TFile>(GetFileCacheKey(selector, id, fileId), async (ctx, token) =>
         {
             var file = await storage.GetFileAsync(fileId);
 
@@ -193,8 +231,7 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
             return null;
         }
 
-        var key = $"{selector}d-" + id + "-" + idSelector(folder);
-        await _cache.SetAsync(key, folder, _cacheExpiration,
+        await _cache.SetAsync(GetFolderCacheKey(selector, id, idSelector(folder)), folder, _cacheExpiration,
             [CacheExtention.GetProviderTag(selector, id), CacheExtention.GetProviderFolderTag(selector, id, idSelector(folder))]);
 
         return folder;
@@ -202,9 +239,7 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
 
     internal async Task<TFolder> GetFolderAsync<TFolder>(IThirdPartyFolderStorage<TFolder> storage, int id, string folderId, string selector) where TFolder : class
     {
-        var key = $"{selector}d-" + id + "-" + folderId;
-
-        var folder = await _cache.GetOrSetAsync<TFolder>(key, async (ctx, token) =>
+        var folder = await _cache.GetOrSetAsync<TFolder>(GetFolderCacheKey(selector, id, folderId), async (ctx, token) =>
         {
             var folder = await storage.GetFolderAsync(folderId);
 
@@ -216,7 +251,7 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
     }
 
     internal async Task<List<TItem>> GetItemsAsync<TItem>(IThirdPartyItemStorage<TItem> storage, int id, string folderId, string selector,
-        Func<TItem, string> idSelector, Func<TItem, bool> isFile, bool? folder = null) where TItem : class
+        Func<TItem, string> idSelector, Func<TItem, bool> isFile, bool? folder = null, Func<List<TItem>, Task> onListed = null) where TItem : class
     {
         var key = $"{selector}-" + id + "-" + folderId;
 
@@ -228,6 +263,16 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
         var items = await _cache.GetOrSetAsync<List<TItem>>(key, async (ctx, token) =>
         {
             List<TItem> items;
+
+            // The folders of the answer are kept as the answers of reads of their ids (onListed). A reset of an entry
+            // of this storage that comes while the storage is asked may be about one of them (it was deleted or
+            // renamed meanwhile), and the entry kept after it would answer until it expires. The mark is set before
+            // the request and every reset of the storage removes it: without it the folders are not kept.
+            var listingMark = onListed != null ? GetListingMarkKey(selector, id) : null;
+            if (listingMark != null)
+            {
+                await _cache.SetAsync(listingMark, true, _cacheExpiration, [CacheExtention.GetProviderListingTag(selector, id)]);
+            }
             if (folder != null && storage is IGoogleDriveItemStorage<TItem> googleStorage)
             {
                 items = await googleStorage.GetItemsAsync(folderId, folder);
@@ -257,10 +302,59 @@ public class ProviderInfoHelper(IFusionCacheProvider cacheProvider)
             }
 
             ctx.Tags = tags.ToArray();
+
+            if (listingMark != null)
+            {
+                var noResetMeanwhile = (await _cache.TryGetAsync<bool>(listingMark)).HasValue;
+                await _cache.RemoveAsync(listingMark);
+
+                if (noResetMeanwhile)
+                {
+                    await onListed(items);
+                }
+            }
             return ctx.Modified(items);
         }, SetupOptions);
 
         return items;
+    }
+
+    /// <summary>
+    /// Keeps a file entry the storage has just returned as the cached answer of a read of its id, with the options
+    /// and the tags that read gives it. Like a factory fill, it stays in this process: the entry options of the
+    /// "memory" cache skip the distributed level and the backplane notifications
+    /// (`ProviderInfoEntryCacheTests::MemoryCache_EntryOptionsOfAFill_SkipTheDistributedLevelAndTheBackplane`).
+    /// </summary>
+    internal async Task SetFileAsync<TFile>(int id, string fileId, string selector, TFile file) where TFile : class
+    {
+        await _cache.SetAsync(GetFileCacheKey(selector, id, fileId), file, SetupOptions,
+            [CacheExtention.GetProviderTag(selector, id), CacheExtention.GetProviderFileTag(selector, id, fileId)]);
+    }
+
+    /// <summary>
+    /// Keeps a folder entry the storage has just returned as the cached answer of a read of its id, with the
+    /// options and the tags that read gives it. Like a factory fill, it stays in this process (see
+    /// <see cref="SetFileAsync"/>).
+    /// </summary>
+    internal async Task SetFolderAsync<TFolder>(int id, string folderId, string selector, TFolder folder) where TFolder : class
+    {
+        await _cache.SetAsync(GetFolderCacheKey(selector, id, folderId), folder, SetupOptions,
+            [CacheExtention.GetProviderTag(selector, id), CacheExtention.GetProviderFolderTag(selector, id, folderId)]);
+    }
+
+    private static string GetFileCacheKey(string selector, int id, string fileId)
+    {
+        return $"{selector}f-" + id + "-" + fileId;
+    }
+
+    private static string GetListingMarkKey(string selector, int id)
+    {
+        return $"{selector}listing-" + id + "-" + Guid.NewGuid().ToString("N");
+    }
+
+    private static string GetFolderCacheKey(string selector, int id, string folderId)
+    {
+        return $"{selector}d-" + id + "-" + folderId;
     }
 
     private void SetupOptions(FusionCacheEntryOptions options)
