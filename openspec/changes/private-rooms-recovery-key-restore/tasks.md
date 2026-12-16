@@ -178,7 +178,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   and of each user gained or lost, awaited, its failure logged (the C# notifier, and the route and emit of the socket
   service). Integration tests for "Changing the list of recovery administrators is recorded and announced":
   `RecoveryAdminsEventTests.cs`, events and audit rows polled on a deadline. Verify: `IT RecoveryAdminsEventTests`
-- [ ] 4.5 Set `isRecoveryAdmin` in `recoveryKey` of `getFilesSettings` for the caller (decision 22), from the function
+- [x] 4.5 Set `isRecoveryAdmin` in `recoveryKey` of `getFilesSettings` for the caller (decision 22), from the function
   of 4.1. "The recovery key is reported with the file settings" (modified): the tests its row of `verification.md`
   cites stay as they are (`RecoveryKeySettingsTests.cs::PortalWithoutAKey_HasNoField`,
   `ACreatedKey_IsReportedToEverySignedInCaller`, `AVisitorOfALink_WhoIsNotSignedIn_GetsNoField`,

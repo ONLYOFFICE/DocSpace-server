@@ -36,7 +36,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// <c>getFilesSettings</c> reports the recovery key as <c>recoveryKey</c> to every signed-in caller, and to nobody
-/// while the portal has none.
+/// while the portal has none. <c>isRecoveryAdmin</c> is true for a recovery administrator and absent for anybody else.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
@@ -101,5 +101,28 @@ public class RecoveryKeySettingsTests(AspireAppFixture fixture) : RecoveryKeyTes
         after.Remove("recoveryKey").Should().BeTrue();
 
         JsonNode.DeepEquals(JsonNode.Parse(before), after).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OnlyARecoveryAdministrator_ReadsIsRecoveryAdminTrue()
+    {
+        var (listed, unlisted) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        var user = await InviteMember(EmployeeType.User);
+        var created = await CreateRecoveryKeyAsOwner();
+        (await SetAdmins(listed.Id)).Status.Should().Be(200);
+
+        created.GetProperty("isRecoveryAdmin").GetBoolean().Should().BeTrue("only the portal owner creates the key");
+        (await IsRecoveryAdminInSettings(Owner)).Should().BeTrue();
+        (await IsRecoveryAdminInSettings(listed)).Should().BeTrue();
+        (await IsRecoveryAdminInSettings(unlisted)).Should().BeNull("the field is absent for anybody else");
+        (await IsRecoveryAdminInSettings(user)).Should().BeNull();
+    }
+
+    private async Task<bool?> IsRecoveryAdminInSettings(User caller)
+    {
+        await _filesClient.Authenticate(caller);
+        var key = (await RecoveryKeyInSettings())!.Value;
+
+        return key.TryGetProperty("isRecoveryAdmin", out var value) && value.ValueKind != JsonValueKind.Null ? value.GetBoolean() : null;
     }
 }

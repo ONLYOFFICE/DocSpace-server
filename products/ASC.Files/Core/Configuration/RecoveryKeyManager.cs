@@ -246,6 +246,24 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
+    /// Whether the caller is a recovery administrator: the portal owner, or a listed active DocSpace admin. The list is
+    /// read from the cache, as the key is read for the file settings.
+    /// </summary>
+    public async Task<bool> IsRecoveryAdminAsync()
+    {
+        var callerId = authContext.CurrentAccount.ID;
+        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+        if (callerId == ownerId)
+        {
+            return true;
+        }
+
+        var stored = (await settingsManager.LoadAsync<RecoveryKeyAdminsSettings>()).UserIds ?? [];
+
+        return stored.Contains(callerId) && RecoveryAdmins.Is(callerId, ownerId, stored, (await ActiveAdminsAsync()).Contains);
+    }
+
+    /// <summary>
     /// Takes a user whose account was disabled or deleted out of the stored list, under the lock of the key. Does
     /// nothing on an installation that is not self-hosted or when the list does not name the user.
     /// </summary>

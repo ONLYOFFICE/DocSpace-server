@@ -517,6 +517,18 @@ public class FilesSettingsDtoConverter(
     AuthContext authContext,
     RecoveryKeyManager recoveryKeyManager)
 {
+    /// <summary>The recovery key for a signed-in caller, with <c>isRecoveryAdmin</c> set for a recovery administrator.</summary>
+    private async Task<RecoveryKeyDto> GetRecoveryKeyAsync()
+    {
+        var key = authContext.IsAuthenticated ? (await recoveryKeyManager.GetAsync())?.Map() : null;
+        if (key != null && await recoveryKeyManager.IsRecoveryAdminAsync())
+        {
+            key.IsRecoveryAdmin = true;
+        }
+
+        return key;
+    }
+
     public async Task<FilesSettingsDto> Get()
     {
         return new FilesSettingsDto
@@ -558,7 +570,7 @@ public class FilesSettingsDtoConverter(
             EnableThirdParty = await filesSettingsHelper.GetEnableThirdParty(),
             ExternalShare = await filesSettingsHelper.GetExternalShare(),
             PrivateRoomLinks = await filesSettingsHelper.GetPrivateRoomLinks(),
-            RecoveryKey = authContext.IsAuthenticated ? (await recoveryKeyManager.GetAsync())?.Map() : null,
+            RecoveryKey = await GetRecoveryKeyAsync(),
             ExternalShareSocialMedia = await filesSettingsHelper.GetExternalShareSocialMedia(),
             StoreOriginalFiles = await filesSettingsHelper.GetStoreOriginalFiles(),
             KeepNewFileName = await filesSettingsHelper.GetKeepNewFileName(),

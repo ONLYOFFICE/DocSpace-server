@@ -70,9 +70,10 @@ public class PrivacyRoomControllerCommon(
     [HttpPost("recoveryKey")]
     public async Task<ActionResult<RecoveryKeyDto>> CreateRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CreateRecoveryKeyRequestDto inDto)
     {
-        var key = await recoveryKeyManager.CreateAsync(inDto?.PublicKey, inDto?.PasswordHash);
+        var key = (await recoveryKeyManager.CreateAsync(inDto?.PublicKey, inDto?.PasswordHash)).Map();
+        key.IsRecoveryAdmin = true;
 
-        return Created(Request.Path.Value, key.Map());
+        return Created(Request.Path.Value, key);
     }
 
     /// <remarks>
@@ -99,7 +100,10 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey")]
     public async Task<RecoveryKeyDto> ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
     {
-        return (await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey, inDto?.PasswordHash)).Map();
+        var key = (await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey, inDto?.PasswordHash)).Map();
+        key.IsRecoveryAdmin = true;
+
+        return key;
     }
 
     /// <remarks>
