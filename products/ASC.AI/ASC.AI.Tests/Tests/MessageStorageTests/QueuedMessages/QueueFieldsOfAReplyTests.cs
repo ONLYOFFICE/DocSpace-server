@@ -28,8 +28,10 @@
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.AI.Tests.Tests.QueuedMessageTests;
+namespace ASC.AI.Tests.Tests.MessageStorageTests.QueuedMessages;
 
 /// <summary>
 /// The queue fields of the routes that run a reply: a malformed <c>queueId</c> or <c>queuedMessages</c> is refused with
@@ -116,6 +118,44 @@ public class QueueFieldsOfAReplyTests(AspireAppFixture fixture) : QueuedMessageT
 
         // Its stream reports no stored user message, so the caller could not tell which queued message the round took.
         status.Should().Be(HttpStatusCode.Conflict, error);
-        ErrorOf(error).Should().Be("no reply of this queue is running in this process");
+        ErrorOf(error).Should().Be(NoRound);
+    }
+
+    [Fact]
+    public async Task SendWithStream_BareRound_OpensNoQueue()
+    {
+        var (profile, threadId) = await CreateScriptedThreadAsync();
+        var queueId = Guid.NewGuid().ToString("N");
+        await using var round = await OpenHeldRoundAsync(threadId, profile.Id, queueId, fields: ("bare", true));
+
+        var (status, error) = await QueueAsync(queueId, "Not for a bare round.");
+
+        // A bare round reads no queue, so it opens none: the message stays the caller's.
+        status.Should().Be(HttpStatusCode.Conflict, error);
+        ErrorOf(error).Should().Be(NoRound);
+    }
+
+    [Fact]
+    public async Task SendWithStream_QueueIdARunningRoundHolds_Returns409AndStoresNothing()
+    {
+        var (profile, threadId) = await CreateScriptedThreadAsync();
+        var queueId = Guid.NewGuid().ToString("N");
+        await using var round = await OpenHeldRoundAsync(threadId, profile.Id, queueId);
+        var question = $"Second question {Guid.NewGuid():N}";
+        var body = new AiSendStreamBody(threadId: threadId, userMessage: BuildUserMessage(question), profileId: profile.Id);
+
+        using var response = await new RawApiClient(_aiChatClient).PostRawAsync(
+            SendWithStreamPath, With(body.ToJson(), ("queueId", queueId)), TestContext.Current.CancellationToken);
+        var answer = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var (status, queueBody) = await QueueAsync(queueId, "For the round that runs.");
+
+        // Watched for a while: a round that had started would land its question within it.
+        await Task.Delay(SettleTime, TestContext.Current.CancellationToken);
+        var after = await ReadMessagesAsync(threadId);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict, answer);
+        ErrorOf(answer).Should().Be("a reply of this queueId is already running");
+        Questions(after).Select(TextOf).Should().NotContain(question, "the refused round stored nothing");
+        status.Should().Be(HttpStatusCode.OK, "the running round keeps its queue: " + queueBody);
     }
 }

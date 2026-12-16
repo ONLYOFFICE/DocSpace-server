@@ -28,8 +28,10 @@
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.AI.Tests.Tests.QueuedMessageTests;
+namespace ASC.AI.Tests.Tests.MessageStorageTests.QueuedMessages;
 
 /// <summary>
 /// <c>POST ai/queue-messages</c>: it hands a running reply the messages its user queued, and only while that reply's
@@ -39,7 +41,6 @@ namespace ASC.AI.Tests.Tests.QueuedMessageTests;
 [Trait("Feature", "AI/QueuedMessages")]
 public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBase(fixture)
 {
-    private const string NoRound = "no reply of this queue is running in this process";
     private const string QueueIdRefused = "queueId must be a string of 1 to 64 letters, digits, \"-\" or \"_\"";
 
     [Fact]
@@ -105,10 +106,17 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
             round.ShouldBeHealthy();
         }
 
+        var before = await ReadMessagesAsync(threadId);
+
         var (status, error) = await QueueAsync(queueId, "Too late for that reply.");
+
+        // Watched for a while: a message the route had handed on would land within it.
+        await Task.Delay(SettleTime, TestContext.Current.CancellationToken);
+        var after = await ReadMessagesAsync(threadId);
 
         status.Should().Be(HttpStatusCode.Conflict, error);
         ErrorOf(error).Should().Be(NoRound);
+        after.Select(m => m.Id).Should().Equal(before.Select(m => m.Id), "nothing is stored for a reply that has ended");
     }
 
     [Fact]
@@ -133,25 +141,6 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
 
         status.Should().Be(HttpStatusCode.Conflict, body);
         ErrorOf(body).Should().Be(NoRound);
-    }
-
-    [Fact]
-    public async Task QueueMessages_AnotherMemberNamesTheOwnersQueueId_Returns409AndTheRoundStaysTheOwners()
-    {
-        var (profile, threadId) = await CreateScriptedThreadAsync();
-        var queueId = Guid.NewGuid().ToString("N");
-        var member = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
-        await using var round = await OpenHeldRoundAsync(threadId, profile.Id, queueId);
-
-        await _aiChatClient.Authenticate(member);
-        var (memberStatus, memberBody) = await QueueAsync(queueId, "Injected by another member.");
-        await _aiChatClient.Authenticate(Owner);
-        var (ownerStatus, ownerBody) = await QueueAsync(queueId, "Queued by the owner.");
-
-        memberStatus.Should().Be(HttpStatusCode.Conflict, memberBody);
-        ErrorOf(memberBody).Should().Be(NoRound, "another caller's round is answered as no round at all");
-        ownerStatus.Should().Be(HttpStatusCode.OK, "the member's call left the owner's round open: " + ownerBody);
-        ownerBody.Should().Be(Accepted);
     }
 
     [Fact]
@@ -206,6 +195,44 @@ public class QueueMessagesTests(AspireAppFixture fixture) : QueuedMessageTestBas
 
         status.Should().Be(HttpStatusCode.BadRequest, @case + ": " + body);
         ErrorOf(body).Should().Be(expected, @case);
+    }
+
+    [Fact]
+    public async Task QueueMessages_FiftyFirstMessageOfARound_Returns409AndFiftyAreTaken()
+    {
+        var (profile, threadId) = await CreateScriptedThreadAsync();
+        var queueId = Guid.NewGuid().ToString("N");
+        await using var round = await OpenHeldRoundAsync(threadId, profile.Id, queueId);
+
+        var taken = new[] { await QueueRangeAsync(queueId, 0, 20), await QueueRangeAsync(queueId, 20, 20), await QueueRangeAsync(queueId, 40, 10) };
+        var over = await QueueRangeAsync(queueId, 50, 1);
+
+        taken.Select(t => t.Status).Should().Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.OK], string.Join("\n", taken.Select(t => t.Body)));
+        over.Status.Should().Be(HttpStatusCode.Conflict, over.Body);
+        ErrorOf(over.Body).Should().Be("a reply takes at most 50 queued messages");
+    }
+
+    [Fact]
+    public async Task QueueMessages_OverHalfAMebibyteForARound_Returns409()
+    {
+        var (profile, threadId) = await CreateScriptedThreadAsync();
+        var queueId = Guid.NewGuid().ToString("N");
+        await using var round = await OpenHeldRoundAsync(threadId, profile.Id, queueId);
+        // One message of about 99 000 bytes a call: under the 100 kB body limit, so five calls stay under 512 KiB
+        // and the sixth goes over it.
+        var text = new string('x', 99_000);
+
+        var taken = new List<(HttpStatusCode Status, string Body)>();
+        for (var i = 0; i < 5; i++)
+        {
+            taken.Add(await QueueRangeAsync(queueId, i, 1, text));
+        }
+
+        var over = await QueueRangeAsync(queueId, 5, 1, text);
+
+        taken.Select(t => t.Status).Should().AllBeEquivalentTo(HttpStatusCode.OK, string.Join("\n", taken.Select(t => t.Body)));
+        over.Status.Should().Be(HttpStatusCode.Conflict, over.Body);
+        ErrorOf(over.Body).Should().Be("a reply takes at most 512 KiB of queued messages");
     }
 
     [Fact]

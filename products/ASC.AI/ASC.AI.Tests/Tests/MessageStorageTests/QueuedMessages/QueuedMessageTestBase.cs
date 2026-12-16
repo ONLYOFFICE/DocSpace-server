@@ -28,8 +28,10 @@
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.AI.Tests.Tests.QueuedMessageTests;
+namespace ASC.AI.Tests.Tests.MessageStorageTests.QueuedMessages;
 
 /// <summary>
 /// Helpers for the messages a user queues while a reply runs: a round the provider holds open, its request carrying a
@@ -39,7 +41,7 @@ namespace ASC.AI.Tests.Tests.QueuedMessageTests;
 /// Raw on purpose: <c>ai/queue-messages</c> is newer than the pinned SDK, whose models of the stream routes carry
 /// neither <c>queueId</c> nor <c>queuedMessages</c> either. The bodies start from the SDK models where there is one.
 /// </remarks>
-public abstract class QueuedMessageTestBase(AspireAppFixture fixture) : MessageStorageTests.MessagePart1TestBase(fixture)
+public abstract class QueuedMessageTestBase(AspireAppFixture fixture) : MessagePart1TestBase(fixture)
 {
     protected const string QueueMessagesPath = "/api/2.0/ai/ai/queue-messages";
     protected const string ApproveToolCallPath = "/api/2.0/ai/ai/approve-tool-call";
@@ -48,12 +50,15 @@ public abstract class QueuedMessageTestBase(AspireAppFixture fixture) : MessageS
     /// <summary>What <c>ai/queue-messages</c> answers when the round took the messages.</summary>
     protected const string Accepted = """{"accepted":true}""";
 
+    /// <summary>The <c>error</c> of the 409 <c>ai/queue-messages</c> answers when it finds no round of the caller and queue.</summary>
+    protected const string NoRound = "no reply of this queue is running in this process";
+
     /// <summary>How long a round the client left is polled for until the service lets its queue go.</summary>
     protected static TimeSpan ReleaseTimeout { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// A reply whose stream is open, its model answer held by the provider: by <see cref="MessageStorageTests.MessagePart1TestBase.StallStreams"/>
-    /// for <see cref="MessageStorageTests.MessagePart1TestBase.StallTime"/>, after which the reply ends on its own, or by
+    /// A reply whose stream is open, its model answer held by the provider: by <see cref="MessagePart1TestBase.StallStreams"/>
+    /// for <see cref="MessagePart1TestBase.StallTime"/>, after which the reply ends on its own, or by
     /// <see cref="HoldNextStream"/> until the test opens its gate. A call of <c>ai/queue-messages</c> that has to find
     /// the round open is made within that window. Hanging up ends the round.
     /// </summary>
@@ -66,34 +71,54 @@ public abstract class QueuedMessageTestBase(AspireAppFixture fixture) : MessageS
 
         /// <summary>
         /// Reads the stream up to the first frame of <paramref name="type"/>, within
-        /// <see cref="MessageStorageTests.MessagePart1TestBase.ReplyTimeout"/>; false when it ended without one.
+        /// <see cref="MessagePart1TestBase.ReplyTimeout"/>; false when it ended, or the time ran out, without one.
         /// </summary>
         public async Task<bool> ReadUntilAsync(string type)
         {
-            hangUp.CancelAfter(ReplyTimeout);
-            _reader ??= new StreamReader(await response.Content.ReadAsStreamAsync(hangUp.Token));
+            var found = false;
+            await ReadLinesAsync(line => found = ChatRound.Parse(response.StatusCode, line).OfType(type).Any());
 
-            while (await _reader.ReadLineAsync(hangUp.Token) is { } line)
-            {
-                _read.Append(line).Append('\n');
-
-                if (ChatRound.Parse(response.StatusCode, line).OfType(type).Any())
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return found;
         }
 
-        /// <summary>The whole stream, what <see cref="ReadUntilAsync"/> read included, within <see cref="MessageStorageTests.MessagePart1TestBase.ReplyTimeout"/>.</summary>
+        /// <summary>
+        /// The whole stream, what <see cref="ReadUntilAsync"/> read included, within
+        /// <see cref="MessagePart1TestBase.ReplyTimeout"/>; what had come when the time ran out, if it did.
+        /// </summary>
         public async Task<ChatRound> ReadToEndAsync()
         {
-            hangUp.CancelAfter(ReplyTimeout);
-            _reader ??= new StreamReader(await response.Content.ReadAsStreamAsync(hangUp.Token));
-            _read.Append(await _reader.ReadToEndAsync(hangUp.Token));
+            await ReadLinesAsync(_ => false);
 
             return ChatRound.Parse(response.StatusCode, _read.ToString());
+        }
+
+        /// <summary>
+        /// Reads lines until <paramref name="stop"/> answers true, the stream ends or <see cref="MessagePart1TestBase.ReplyTimeout"/>
+        /// runs out. Running out ends the read like the end of the stream, so the test fails on an assertion that shows what
+        /// had come, not on the cancellation; the test's own cancellation is passed on.
+        /// </summary>
+        private async Task ReadLinesAsync(Func<string, bool> stop)
+        {
+            hangUp.CancelAfter(ReplyTimeout);
+
+            try
+            {
+                _reader ??= new StreamReader(await response.Content.ReadAsStreamAsync(hangUp.Token));
+
+                while (await _reader.ReadLineAsync(hangUp.Token) is { } line)
+                {
+                    _read.Append(line).Append('\n');
+
+                    if (stop(line))
+                    {
+                        return;
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (!TestContext.Current.CancellationToken.IsCancellationRequested)
+            {
+                _read.Append("(no further frame within ").Append(ReplyTimeout).Append(")\n");
+            }
         }
 
         /// <summary>The client goes away: the unread response is dropped with its connection.</summary>
@@ -110,11 +135,20 @@ public abstract class QueuedMessageTestBase(AspireAppFixture fixture) : MessageS
     /// <summary>
     /// Sends a question through <c>send-with-stream</c> with <paramref name="queueId"/> and returns once the stream has
     /// opened with 200. The service opens the round's queue before it answers. Unless <paramref name="held"/> is
-    /// false, the reply is held by <see cref="MessageStorageTests.MessagePart1TestBase.StallStreams"/>; pass false
+    /// false, the reply is held by <see cref="MessagePart1TestBase.StallStreams"/>; pass false
     /// after <see cref="HoldNextStream"/>.
     /// </summary>
-    /// <remarks>Call it after the profile is created: the stall answers the profile's tool probe as well.</remarks>
-    protected async Task<HeldRound> OpenHeldRoundAsync(string threadId, string profileId, string queueId, string question = "Write a long essay.", bool held = true)
+    /// <remarks>
+    /// Call it after the profile is created: the stall answers the profile's tool probe as well. <paramref name="fields"/>
+    /// are set on the body besides <c>queueId</c>.
+    /// </remarks>
+    protected async Task<HeldRound> OpenHeldRoundAsync(
+        string threadId,
+        string profileId,
+        string queueId,
+        string question = "Write a long essay.",
+        bool held = true,
+        params (string Name, System.Text.Json.Nodes.JsonNode? Value)[] fields)
     {
         if (held)
         {
@@ -125,7 +159,7 @@ public abstract class QueuedMessageTestBase(AspireAppFixture fixture) : MessageS
         var hangUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var request = new HttpRequestMessage(HttpMethod.Post, SendWithStreamPath)
         {
-            Content = new StringContent(With(body.ToJson(), ("queueId", queueId)), System.Text.Encoding.UTF8, "application/json")
+            Content = new StringContent(With(body.ToJson(), [("queueId", queueId), .. fields]), System.Text.Encoding.UTF8, "application/json")
         };
         var response = await _aiChatClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, hangUp.Token);
         var round = new HeldRound(request, response, hangUp);
@@ -141,8 +175,8 @@ public abstract class QueuedMessageTestBase(AspireAppFixture fixture) : MessageS
     }
 
     /// <summary>
-    /// Holds the next streamed chat request of <see cref="MessageStorageTests.MessagePart1TestBase.Provider"/> until
-    /// the returned gate is opened (at most <see cref="MessageStorageTests.MessagePart1TestBase.StallTime"/>), then
+    /// Holds the next streamed chat request of <see cref="MessagePart1TestBase.Provider"/> until
+    /// the returned gate is opened (at most <see cref="MessagePart1TestBase.StallTime"/>), then
     /// answers it with <paramref name="first"/>; every later streamed request gets <paramref name="then"/>.
     /// </summary>
     /// <remarks>Add it after the profile is created: the profile's tool probe is a streamed request as well.</remarks>
@@ -183,6 +217,14 @@ public abstract class QueuedMessageTestBase(AspireAppFixture fixture) : MessageS
         {
             ["queueId"] = queueId,
             ["messages"] = new System.Text.Json.Nodes.JsonArray([.. texts.Select((text, i) => (System.Text.Json.Nodes.JsonNode)Queued($"m{i}", text))])
+        }.ToJsonString());
+
+    /// <summary>Hands the round of <paramref name="queueId"/> the messages <c>m{from}</c> to <c>m{from + count - 1}</c>, each <paramref name="text"/>.</summary>
+    protected Task<(HttpStatusCode Status, string Body)> QueueRangeAsync(string queueId, int from, int count, string text = "queued") =>
+        QueueRawAsync(new System.Text.Json.Nodes.JsonObject
+        {
+            ["queueId"] = queueId,
+            ["messages"] = new System.Text.Json.Nodes.JsonArray([.. Enumerable.Range(from, count).Select(i => (System.Text.Json.Nodes.JsonNode)Queued($"m{i}", text))])
         }.ToJsonString());
 
     /// <summary>Posts <paramref name="rawJson"/> to <c>ai/queue-messages</c> as it is.</summary>

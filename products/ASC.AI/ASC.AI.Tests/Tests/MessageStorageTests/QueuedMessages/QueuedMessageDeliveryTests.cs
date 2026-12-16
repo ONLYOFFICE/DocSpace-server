@@ -28,9 +28,10 @@
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 
-
-namespace ASC.AI.Tests.Tests.QueuedMessageTests;
+namespace ASC.AI.Tests.Tests.MessageStorageTests.QueuedMessages;
 
 /// <summary>
 /// What a round does with a message <c>ai/queue-messages</c> handed it: the engine stores it once every tool call of
@@ -74,6 +75,60 @@ public class QueuedMessageDeliveryTests(AspireAppFixture fixture) : QueuedMessag
         stored.Select(m => m.Role).Should().Equal(
             [AiThreadMessageLike.RoleEnum.User, AiThreadMessageLike.RoleEnum.Assistant, AiThreadMessageLike.RoleEnum.User, AiThreadMessageLike.RoleEnum.Assistant],
             "the answer with the tool call, the queued turn, then the reply goes on in a new assistant message");
+    }
+
+    [Fact]
+    public async Task SendWithStream_QueuedMessages_AreStoredRightAfterTheQuestionAndTheModelReadsThem()
+    {
+        var (profile, threadId) = await CreateScriptedThreadAsync();
+        Provider.Enqueue(StubModelProvider.Text("Both answered."));
+        var requestsBefore = StreamedRequests(Provider);
+        var body = new AiSendStreamBody(threadId: threadId, userMessage: BuildUserMessage("Summarize the room."), profileId: profile.Id);
+        var snapshot = new System.Text.Json.Nodes.JsonArray(Queued("s0", QueuedText));
+
+        // No queueId: the messages queued before the request left come with it.
+        using var response = await new RawApiClient(_aiChatClient).PostRawAsync(
+            SendWithStreamPath, With(body.ToJson(), ("queuedMessages", snapshot)), TestContext.Current.CancellationToken);
+        var stream = ChatRound.Parse(response.StatusCode, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        stream.ShouldBeHealthy();
+        StoredClientIds(stream).Should().Equal([null, "s0"], "the question, then the queued message s0: " + stream);
+        StreamedRequests(Provider).Should().Be(requestsBefore + 1, "one answer for both\n" + Provider.Describe());
+        LastStreamedRequest(Provider).Should().Contain(QueuedText, "the model reads the queued message with the question");
+
+        var stored = await WaitForMessagesAsync(threadId, m => Replies(m).Any(r => TextOf(r) == "Both answered."));
+        Questions(stored).Select(TextOf).Should().Equal(["Summarize the room.", QueuedText], "the queued message is stored right after the question");
+        stored.Select(m => m.Role).Should().Equal(
+            [AiThreadMessageLike.RoleEnum.User, AiThreadMessageLike.RoleEnum.User, AiThreadMessageLike.RoleEnum.Assistant],
+            "both user turns come before the one reply");
+    }
+
+    [Fact]
+    public async Task QueueMessages_AnotherMemberNamesTheOwnersQueueId_Returns409AndTheRoundStoresOnlyTheOwners()
+    {
+        var (profile, threadId) = await CreateScriptedThreadAsync();
+        var queueId = Guid.NewGuid().ToString("N");
+        var member = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
+        var gate = HoldNextStream(StubModelProvider.ToolCall("lookup_unknown_tool"), StubModelProvider.Text("Here is the list."));
+        await using var round = await OpenHeldRoundAsync(threadId, profile.Id, queueId, "Summarize the room.", held: false);
+
+        (await round.ReadUntilAsync("user-message-stored")).Should().BeTrue("the stream reports the question stored");
+        await _aiChatClient.Authenticate(member);
+        var (memberStatus, memberBody) = await QueueAsync(queueId, "Injected by another member.");
+        await _aiChatClient.Authenticate(Owner);
+        var (ownerStatus, ownerBody) = await QueueAsync(queueId, QueuedText);
+        gate.SetResult();
+        var stream = await round.ReadToEndAsync();
+
+        memberStatus.Should().Be(HttpStatusCode.Conflict, memberBody);
+        ErrorOf(memberBody).Should().Be(NoRound, "another caller's round is answered as no round at all");
+        ownerStatus.Should().Be(HttpStatusCode.OK, "the member's call left the owner's round open: " + ownerBody);
+        // Both calls carry the id m0: had the round taken the member's message, the owner's would have been a repeat.
+        StoredClientIds(stream).Should().Equal([null, "m0"], "the question, then the owner's message: " + stream);
+        LastStreamedRequest(Provider).Should().NotContain("Injected by another member.");
+
+        var stored = await WaitForMessagesAsync(threadId, m => Replies(m).Any(r => TextOf(r) == "Here is the list."));
+        Questions(stored).Select(TextOf).Should().Equal(["Summarize the room.", QueuedText], "only the owner's message is stored");
     }
 
     [Fact]
