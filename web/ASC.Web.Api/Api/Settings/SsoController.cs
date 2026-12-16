@@ -159,8 +159,11 @@ public class SsoController(
     /// the JSON `null`, or not valid JSON. A value of the wrong type also returns 400. It also returns 400 if the
     /// JSON lacks `idpSettings` or `fieldMapping`. An empty entity ID, sign-in URL, first name, last name, or email
     /// mapping also returns 400. A sign-in or sign-out URL that is not an absolute http or https address also returns
-    /// 400. Then the call saves nothing. For the values of the SAML fields, use
-    /// `GET api/2.0/settings/ssov2/constants`.
+    /// 400. The call also returns 400 if the stored settings take more than 16,777,215 bytes. A character outside
+    /// ASCII takes 6 bytes or more there. A NUL character in any value also returns 400. Then the call saves nothing.
+    /// If another save or reset runs at the same moment, the call returns 409 and saves nothing. Load the settings
+    /// and repeat the call. If the database does not answer, the call returns 503. Repeat it later.
+    /// For the values of the SAML fields, use `GET api/2.0/settings/ssov2/constants`.
     /// </remarks>
     /// <summary>
     /// Save the SSO settings
@@ -168,9 +171,11 @@ public class SsoController(
     /// <path>api/2.0/settings/ssov2</path>
     [Tags("Settings / SSO")]
     [SwaggerResponse(200, "The SSO settings as they were stored, with the login label and the user type normalised", typeof(SsoSettingsDto))]
-    [SwaggerResponse(400, "The serialized settings are empty, not valid JSON, have a value of the wrong type or do not contain an SSO configuration object, the `idpSettings` object is missing or its entity ID is empty, the SSO URL is missing or the SSO or SLO URL is not an absolute HTTP or HTTPS address, or the `fieldMapping` object is missing or its first name, last name or email attribute is empty")]
+    [SwaggerResponse(400, "The serialized settings are empty, not valid JSON, have a value of the wrong type or do not contain an SSO configuration object, the `idpSettings` object is missing or its entity ID is empty, the SSO URL is missing or the SSO or SLO URL is not an absolute HTTP or HTTPS address, the `fieldMapping` object is missing or its first name, last name or email attribute is empty, the stored settings would take more than 16,777,215 bytes, or a value contains a NUL character")]
     [SwaggerResponse(402, "The portal is a cloud one, and its pricing plan has no single sign-on option or the SSO section is not enabled for it")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
+    [SwaggerResponse(409, "Another save or reset of the SSO settings ran at the same moment, and this call saved nothing")]
+    [SwaggerResponse(503, "The database did not answer")]
     [HttpPost("")]
     public async Task<SsoSettingsDto> SaveSsoSettingsV2(SsoSettingsRequestsDto inDto)
     {
@@ -242,10 +247,7 @@ public class SsoController(
             settings.SpLoginLabel = settings.SpLoginLabel[..100];
         }
 
-        if (!await settingsManager.SaveAsync(settings))
-        {
-            throw new Exception(Resource.SsoSettingsCantSaveSettings);
-        }
+        await SaveSsoSettingsAsync(settings);
 
         var enableSso = settings.EnableSso.GetValueOrDefault();
         if (!enableSso)
@@ -269,7 +271,8 @@ public class SsoController(
     /// mapping, and login label. It also unlinks every SSO account from the identity provider. These accounts
     /// become ordinary portal accounts and keep their data and contacts. To keep a copy, first save the result of
     /// `GET api/2.0/settings/ssov2`. To turn SSO off and keep the configuration, set `enableSso` to false in
-    /// `POST api/2.0/settings/ssov2`.
+    /// `POST api/2.0/settings/ssov2`. If another save or reset runs at the same moment, the call returns 409 and
+    /// changes nothing. If the database does not answer, the call returns 503. Repeat it later.
     /// </remarks>
     /// <summary>
     /// Reset the SSO settings
@@ -279,6 +282,8 @@ public class SsoController(
     [SwaggerResponse(200, "The default SSO configuration that is now in effect", typeof(SsoSettingsDto))]
     [SwaggerResponse(402, "The portal is a cloud one, and its pricing plan has no single sign-on option or the SSO section is not enabled for it")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
+    [SwaggerResponse(409, "Another save or reset of the SSO settings ran at the same moment, and this call changed nothing")]
+    [SwaggerResponse(503, "The database did not answer")]
     [HttpDelete("")]
     public async Task<SsoSettingsDto> ResetSsoSettingsV2()
     {
@@ -286,16 +291,42 @@ public class SsoController(
 
         var defaultSettings = settingsManager.GetDefault<SsoSettingsV2>();
 
-        if (!await settingsManager.SaveAsync(defaultSettings))
-        {
-            throw new Exception(Resource.SsoSettingsCantSaveSettings);
-        }
+        await SaveSsoSettingsAsync(defaultSettings);
 
         await ConverSsoUsersToOrdinaryAsync();
 
         messageService.Send(MessageAction.SSODisabled);
 
         return defaultSettings.Map();
+    }
+
+    /// <summary>
+    /// Saves the SSO settings, or refuses with the status of the cause: 400 for settings the database cannot store,
+    /// 409 for a save or reset that ran at the same moment, 503 for a database that did not answer. Any other failure
+    /// is thrown as it is (500). A refusal with 400 or 409 leaves the stored settings as they were.
+    /// </summary>
+    private async Task SaveSsoSettingsAsync(SsoSettingsV2 settings)
+    {
+        try
+        {
+            await settingsManager.SaveOrThrowAsync(settings);
+        }
+        catch (SettingsSaveException e)
+        {
+            switch (e.Failure)
+            {
+                case SettingsSaveFailure.TooLarge:
+                    throw new ArgumentException(string.Format(Resource.SsoSettingsTooLarge, SettingsSaveFailures.MaxStoredBytes), e);
+                case SettingsSaveFailure.UnstorableCharacter:
+                    throw new ArgumentException(Resource.SsoSettingsUnstorableCharacter, e);
+                case SettingsSaveFailure.Conflict:
+                    throw new CustomHttpException(HttpStatusCode.Conflict, Resource.SsoSettingsConcurrentChange, e);
+                case SettingsSaveFailure.Unavailable:
+                    throw new CustomHttpException(HttpStatusCode.ServiceUnavailable, Resource.SsoSettingsStorageUnavailable, e);
+                default:
+                    throw;
+            }
+        }
     }
 
     private async Task ConverSsoUsersToOrdinaryAsync()

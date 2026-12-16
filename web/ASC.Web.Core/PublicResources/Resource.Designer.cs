@@ -3931,6 +3931,15 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Another request saved or reset the SSO settings at the same moment, and this change was not saved. Load the settings and repeat the request.
+        /// </summary>
+        public static string SsoSettingsConcurrentChange {
+            get {
+                return ResourceManager.GetString("SsoSettingsConcurrentChange", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Settings could not be null.
         /// </summary>
         public static string SsoSettingsCouldNotBeNull {
@@ -3963,6 +3972,33 @@ namespace ASC.Web.Core.PublicResources {
         public static string SsoSettingsInvalidMapping {
             get {
                 return ResourceManager.GetString("SsoSettingsInvalidMapping", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The database did not answer. Repeat the request later.
+        /// </summary>
+        public static string SsoSettingsStorageUnavailable {
+            get {
+                return ResourceManager.GetString("SsoSettingsStorageUnavailable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The SSO settings are too large: in the form they are stored in, they take more than {0} bytes. Shorten the certificates or other long values.
+        /// </summary>
+        public static string SsoSettingsTooLarge {
+            get {
+                return ResourceManager.GetString("SsoSettingsTooLarge", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A value of the SSO settings contains a NUL character (\u0000), which cannot be stored. Remove it and save again.
+        /// </summary>
+        public static string SsoSettingsUnstorableCharacter {
+            get {
+                return ResourceManager.GetString("SsoSettingsUnstorableCharacter", resourceCulture);
             }
         }
         

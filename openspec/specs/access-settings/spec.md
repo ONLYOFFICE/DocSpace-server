@@ -485,6 +485,20 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 - **THEN** the answer is 400 and the stored settings do not change
 - **AND** a missing SSO URL, a malformed SLO URL, an incomplete or missing field mapping, missing IdP settings and settings that are not valid JSON answer 400 too
 
+### Requirement: Single sign-on settings the database cannot store
+
+`saveSsoSettingsV2` SHALL refuse with 400, without storing, settings whose stored form, the JSON the server writes with every character outside ASCII escaped, takes more than 16,777,215 bytes of UTF-8, and settings with a NUL character in any string.
+
+#### Scenario: Settings over the column limit
+
+- **WHEN** the stored form of the configuration would take more than 16,777,215 bytes
+- **THEN** the answer is 400 and the stored settings do not change
+
+#### Scenario: NUL character
+
+- **WHEN** a value of the configuration contains a NUL character
+- **THEN** the answer is 400 and the stored settings do not change
+
 ### Requirement: Switching single sign-on off
 
 `resetSsoSettingsV2` SHALL be available only to the owner and a DocSpace administrator (others 403, anonymous 401) and SHALL store and return the defaults. Both a reset and a save with single sign-on disabled SHALL convert the accounts created through single sign-on into ordinary accounts.
@@ -493,6 +507,20 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 
 - **WHEN** an administrator resets a saved configuration
 - **THEN** the answer is 200 and a later read has `enableSso` false and an empty entity ID
+
+### Requirement: Single sign-on writes that collide or find no database
+
+`saveSsoSettingsV2` and `resetSsoSettingsV2` SHALL answer 409, without storing anything of the call, when another save or reset of the same settings changes the stored row between the call's read and its write. They SHALL answer 503 when the database does not answer the write of the settings: on MySQL once the connection retries run out, on PostgreSQL when the connection fails.
+
+#### Scenario: Two first saves at the same moment
+
+- **WHEN** two saves both find no stored settings and both insert them
+- **THEN** one of them answers 200 and the other 409
+
+#### Scenario: Database down
+
+- **WHEN** the database does not answer the write of a save or a reset
+- **THEN** the answer is 503
 
 ### Requirement: Third-party service keys
 

@@ -205,6 +205,30 @@ public class SettingsManager(
     }
 
 
+    /// <summary>
+    /// Saves the portal-wide settings of the current portal like <see cref="SaveAsync{T}(T)"/>, but a failure is
+    /// thrown instead of returned as false. Settings that cannot be stored (<see cref="SettingsSaveFailures.CheckStorable"/>)
+    /// are refused before the write. A write that fails for a known cause throws <see cref="SettingsSaveException"/>
+    /// with that cause (<see cref="SettingsSaveFailures.Classify"/>); any other exception is thrown as it is.
+    /// </summary>
+    public async Task SaveOrThrowAsync<T>(T data) where T : class, ISettings<T>
+    {
+        ArgumentNullException.ThrowIfNull(data);
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        try
+        {
+            await using var context = await dbContextFactory.CreateDbContextAsync();
+
+            await WriteAsync(context, data, tenantId, Guid.Empty, refuseUnstorable: true);
+        }
+        catch (Exception ex) when (ex is not SettingsSaveException && SettingsSaveFailures.Classify(ex) is var failure && failure != SettingsSaveFailure.Unknown)
+        {
+            throw new SettingsSaveException(failure, ex);
+        }
+    }
+
     private async Task<bool> SaveAsync<T>(T settings, int tenantId, Guid userId) where T : class, ISettings<T>
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -213,38 +237,7 @@ public class SettingsManager(
 
         try
         {
-            var key = T.ID.ToString() + tenantId + userId;
-            var data = Serialize(settings);
-            var def = GetDefault<T>();
-
-            var defaultData = Serialize(def);
-
-            if (data.SequenceEqual(defaultData))
-            {
-                var s = await context.WebStudioSettingsAsync(tenantId, T.ID, userId);
-
-                if (s != null)
-                {
-                    context.WebstudioSettings.Remove(s);
-                }
-            }
-            else
-            {
-                var s = new DbWebstudioSettings
-                {
-                    Id = T.ID,
-                    UserId = userId,
-                    TenantId = tenantId,
-                    Data = data,
-                    LastModified = DateTime.UtcNow
-                };
-
-                await context.AddOrUpdateAsync(q => q.WebstudioSettings, s);
-            }
-
-            await context.SaveChangesAsync();
-
-            await fusionCache.RemoveAsync(key);
+            await WriteAsync(context, settings, tenantId, userId, refuseUnstorable: false);
 
             return true;
         }
@@ -254,6 +247,47 @@ public class SettingsManager(
 
             return false;
         }
+    }
+
+    private async Task WriteAsync<T>(WebstudioDbContext context, T settings, int tenantId, Guid userId, bool refuseUnstorable) where T : class, ISettings<T>
+    {
+        var key = T.ID.ToString() + tenantId + userId;
+        var data = Serialize(settings);
+        var def = GetDefault<T>();
+
+        var defaultData = Serialize(def);
+
+        if (data.SequenceEqual(defaultData))
+        {
+            var s = await context.WebStudioSettingsAsync(tenantId, T.ID, userId);
+
+            if (s != null)
+            {
+                context.WebstudioSettings.Remove(s);
+            }
+        }
+        else
+        {
+            if (refuseUnstorable && SettingsSaveFailures.CheckStorable(data) is { } failure)
+            {
+                throw new SettingsSaveException(failure);
+            }
+
+            var s = new DbWebstudioSettings
+            {
+                Id = T.ID,
+                UserId = userId,
+                TenantId = tenantId,
+                Data = data,
+                LastModified = DateTime.UtcNow
+            };
+
+            await context.AddOrUpdateAsync(q => q.WebstudioSettings, s);
+        }
+
+        await context.SaveChangesAsync();
+
+        await fusionCache.RemoveAsync(key);
     }
 
     /// <summary>
@@ -306,7 +340,7 @@ public class SettingsManager(
         return JsonSerializer.Deserialize<T>(data, _options);
     }
 
-    private string Serialize<T>(T settings) where T : class, ISettings<T>
+    internal static string Serialize<T>(T settings) where T : class, ISettings<T>
     {
         var temp = settings.LastModified;
         settings.LastModified = default;

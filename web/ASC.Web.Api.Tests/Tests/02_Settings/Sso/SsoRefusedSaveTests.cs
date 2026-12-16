@@ -1,4 +1,4 @@
-// Copyright (C) Ascensio System SIA, 2009-2026
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -40,6 +40,8 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Sso;
 [Trait("Category", "Settings")]
 public class SsoRefusedSaveTests(AspireAppFixture fixture) : SsoTestBase(fixture)
 {
+    private static readonly JsonSerializerOptions _relaxedJson = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     [Theory]
     [InlineData("entityId")]
     [InlineData("ssoUrl")]
@@ -83,5 +85,63 @@ public class SsoRefusedSaveTests(AspireAppFixture fixture) : SsoTestBase(fixture
         var settings = (await Sso.GetSsoSettingsV2Async(TestContext.Current.CancellationToken)).Response;
         settings.SpLoginLabel.Should().Be("Stored before");
         settings.FieldMapping.Email.Should().Be("mail");
+    }
+
+    // The server stores the settings with every character outside ASCII escaped as \uXXXX (6 bytes), so a value of
+    // 2 800 000 Cyrillic letters takes about 16.8 MB stored while the request carries 5.6 MB of it.
+    [Fact]
+    public async Task SaveSsoSettings_StoredFormOverTheColumnLimit_IsRefusedAndKeepsStoredSettings()
+    {
+        // Arrange
+        await SaveAsync(SettingsJson(s => s["spLoginLabel"] = "Stored before"));
+        var refused = SettingsWithLongEntityId(2_800_000);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await SaveAsync(refused));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+        var settings = (await Sso.GetSsoSettingsV2Async(TestContext.Current.CancellationToken)).Response;
+        settings.SpLoginLabel.Should().Be("Stored before");
+    }
+
+    // The nearest case that must keep working: about 12 MB stored, under the 16 777 215 bytes of the column.
+    [Fact]
+    public async Task SaveSsoSettings_StoredFormUnderTheColumnLimit_IsSaved()
+    {
+        // Act
+        var saved = await SaveAsync(SettingsWithLongEntityId(2_000_000));
+
+        // Assert
+        saved.IdpSettings.EntityId.Should().HaveLength("https://idp.example.com/".Length + 2_000_000);
+    }
+
+    [Fact]
+    public async Task SaveSsoSettings_NulCharacterInAValue_IsRefusedAndKeepsStoredSettings()
+    {
+        // Arrange
+        await SaveAsync(SettingsJson(s => s["spLoginLabel"] = "Stored before"));
+        var refused = SettingsJson(s =>
+        {
+            s["spLoginLabel"] = "Refused after";
+            ((Dictionary<string, object?>)s["idpSettings"]!)["entityId"] = "https://idp.example.com/a\0b";
+        });
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await SaveAsync(refused));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+        var settings = (await Sso.GetSsoSettingsV2Async(TestContext.Current.CancellationToken)).Response;
+        settings.SpLoginLabel.Should().Be("Stored before");
+    }
+
+    private static string SettingsWithLongEntityId(int cyrillicLetters)
+    {
+        var settings = SettingsJson(s =>
+            ((Dictionary<string, object?>)s["idpSettings"]!)["entityId"] = "https://idp.example.com/" + new string('\u0436', cyrillicLetters));
+
+        // Unescaped, so the request body carries each letter in 2 bytes of UTF-8.
+        return JsonNode.Parse(settings)!.ToJsonString(_relaxedJson);
     }
 }

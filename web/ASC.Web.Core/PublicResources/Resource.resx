@@ -1224,6 +1224,9 @@
   <data name="SsoSettingsCantSaveSettings" xml:space="preserve">
     <value>Could not save settings</value>
   </data>
+  <data name="SsoSettingsConcurrentChange" xml:space="preserve">
+    <value>Another request saved or reset the SSO settings at the same moment, and this change was not saved. Load the settings and repeat the request</value>
+  </data>
   <data name="SsoSettingsCouldNotBeNull" xml:space="preserve">
     <value>Settings could not be null</value>
   </data>
@@ -1235,6 +1238,15 @@
   </data>
   <data name="SsoSettingsInvalidMapping" xml:space="preserve">
     <value>Invalid fields mapping</value>
+  </data>
+  <data name="SsoSettingsStorageUnavailable" xml:space="preserve">
+    <value>The database did not answer. Repeat the request later</value>
+  </data>
+  <data name="SsoSettingsTooLarge" xml:space="preserve">
+    <value>The SSO settings are too large: in the form they are stored in, they take more than {0} bytes. Shorten the certificates or other long values</value>
+  </data>
+  <data name="SsoSettingsUnstorableCharacter" xml:space="preserve">
+    <value>A value of the SSO settings contains a NUL character (\u0000), which cannot be stored. Remove it and save again</value>
   </data>
   <data name="SuccessfullySaveGreetingSettingsMessage" xml:space="preserve">
     <value>Welcome Page settings have been successfully saved</value>
