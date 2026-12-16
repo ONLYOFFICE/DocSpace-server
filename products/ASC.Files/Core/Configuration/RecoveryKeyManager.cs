@@ -363,6 +363,41 @@ public class RecoveryKeyManager(
         return (ids.Count > count ? ids[..count] : ids, ids.Count > count);
     }
 
+    /// <summary>The most files one call for wraps takes, an id named twice counting once.</summary>
+    public const int MaxWraps = 200;
+
+    /// <summary>
+    /// The wraps for the recovery key of those of <paramref name="fileIds"/> that are files of the room to recover for
+    /// <paramref name="userId"/>, ascending; after the checks of <see cref="DemandRecoveryAsync"/>. No list, or more than
+    /// <see cref="MaxWraps"/> different ids, is refused before any of them is looked up.
+    /// </summary>
+    public async Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(Guid userId, int roomId, List<int> fileIds)
+    {
+        var (_, key, room) = await DemandRecoveryAsync(userId, roomId);
+
+        ArgumentNullException.ThrowIfNull(fileIds);
+        var ids = fileIds.Distinct().ToList();
+        if (ids.Count > MaxWraps)
+        {
+            throw new ArgumentException($"At most {MaxWraps} files are taken in one call");
+        }
+
+        return ids.Count == 0 ? [] : await daoFactory.GetFileDao<int>().GetRecoveryWrapsAsync(room.Id, userId, await CurrentKeyIdsAsync(userId), key.Id, ids);
+    }
+
+    /// <summary>
+    /// The key pairs <paramref name="userId"/> holds now that have a public half; after the checks of
+    /// <see cref="DemandRecoveryAsync"/>. The private halves are left to the caller to drop.
+    /// </summary>
+    public async Task<List<EncryptionKeyDto>> GetRecoveryUserKeysAsync(Guid userId)
+    {
+        await DemandRecoveryAsync(userId);
+
+        var keys = await encryptionLoginProvider.GetKeysAsync(userId);
+
+        return string.IsNullOrEmpty(keys) ? [] : [.. EncryptionKeyPairDtoHelper.ParseKeys(keys, userId).Where(k => !string.IsNullOrEmpty(k.PublicKey))];
+    }
+
     /// <summary>The ids of the key pairs the user holds now; none without a key set.</summary>
     private async Task<List<Guid>> CurrentKeyIdsAsync(Guid userId)
     {

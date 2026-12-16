@@ -381,6 +381,33 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
                 r.GetProperty("filesToRecover").GetInt32(), r.GetProperty("recoverableFiles").GetInt32()))]);
     }
 
+    /// <summary><c>getRecoveryWraps</c> as the current caller with a raw body: the status and the wraps by file id.</summary>
+    protected async Task<(int Status, List<(int FileId, string Wrap)> Wraps)> RecoveryWraps(Guid userId, int roomId, string json)
+    {
+        using var response = await SendRawPrivacyRoomRequest(HttpMethod.Post, $"api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/wraps", json);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ((int)response.StatusCode, []);
+        }
+
+        var answer = await new RawApiClient(_filesClient).ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return ((int)response.StatusCode, [.. answer.EnumerateArray().Select(w => (w.GetProperty("fileId").GetInt32(), w.GetProperty("privateKeyEnc").GetString()!))]);
+    }
+
+    /// <summary><c>getRecoveryWraps</c> for these ids.</summary>
+    protected Task<(int Status, List<(int FileId, string Wrap)> Wraps)> RecoveryWraps(Guid userId, int roomId, params IEnumerable<int> fileIds) =>
+        RecoveryWraps(userId, roomId, JsonSerializer.Serialize(new { fileIds }));
+
+    /// <summary>An encrypted file of the room to recover, with this wrap for the recovery key.</summary>
+    protected async Task<int> FileWithWrap(RecoveryScene scene, int folderId, string wrap)
+    {
+        var fileId = await FileToRecover(scene, folderId, memberKeyId: null, wrapped: false);
+        (await WriteFileKeys(fileId, (scene.RecoveryKeyId, scene.RecoveryKeyId, wrap))).Status.Should().Be(200);
+
+        return fileId;
+    }
+
     /// <summary><c>getRecoveryFiles</c> as the current caller: the status, the ids and <c>hasMore</c>.</summary>
     protected async Task<MissingPage> RecoveryFiles(Guid userId, int roomId, string query = "")
     {

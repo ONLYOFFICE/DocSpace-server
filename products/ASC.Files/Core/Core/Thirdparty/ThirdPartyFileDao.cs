@@ -948,6 +948,11 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         return Task.FromResult(new List<int>());
     }
 
+    public Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
+    {
+        return Task.FromResult(new List<RecoveryWrap>());
+    }
+
     public IAsyncEnumerable<string> GetFileIdsWithKeyAsync(IEnumerable<string> fileIds, Guid userId)
     {
         return AsyncEnumerable.Empty<string>();

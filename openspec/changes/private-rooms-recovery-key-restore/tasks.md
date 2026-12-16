@@ -208,7 +208,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   `RecoveryFilesTests.cs::AnAdministratorOutsideTheRoom_ReadsItsTitle_AndNothingElseOfIt` and rewrite the row to cite
   all seven. Verify: `IT RecoveryFilesTests`, `IT RecoveryFilesPagingTests`; both page limits red under `--mutate`
   one step on each side
-- [ ] 5.3 Logic of `POST .../rooms/{roomId}/wraps` and `GET .../users/{userId}/keys`. Integration tests for "Wraps
+- [x] 5.3 Logic of `POST .../rooms/{roomId}/wraps` and `GET .../users/{userId}/keys`. Integration tests for "Wraps
   of the recovery key are handed out for recovery" and "The public keys of the user to recover":
   `RecoveryWrapsTests.cs` and `RecoveryUserKeysTests.cs`. Verify: `IT RecoveryWrapsTests`, `IT RecoveryUserKeysTests`;
   proven red with `AFileOfAnotherRoom_IsNotServed`; the limit of 200 red under `--mutate`

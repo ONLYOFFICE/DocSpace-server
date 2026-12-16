@@ -148,6 +148,12 @@ public class RecoveryWrapDto
     public required string PrivateKeyEnc { get; set; }
 }
 
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryWrapDtoMapper
+{
+    public static partial RecoveryWrapDto Map(this RecoveryWrap source);
+}
+
 /// <summary>
 /// A key pair the user holds now, without its private half.
 /// </summary>
@@ -164,6 +170,12 @@ public class RecoveryUserKeyDto
     /// </summary>
     /// <example>MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...</example>
     public required string PublicKey { get; set; }
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryUserKeyDtoMapper
+{
+    public static partial RecoveryUserKeyDto Map(this EncryptionKeyDto source);
 }
 
 /// <summary>

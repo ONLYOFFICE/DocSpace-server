@@ -140,7 +140,7 @@ public class GetRecoveryWrapsRequest
 public class GetRecoveryWrapsRequestDto
 {
     /// <summary>The most files one call takes.</summary>
-    public const int MaxCount = 200;
+    public const int MaxCount = RecoveryKeyManager.MaxWraps;
 
     /// <summary>
     /// The user to restore access for. Take it from the `id` of a user returned by `GET api/2.0/people`.

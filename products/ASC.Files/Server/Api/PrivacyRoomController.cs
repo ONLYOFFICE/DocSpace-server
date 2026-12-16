@@ -279,9 +279,9 @@ public class PrivacyRoomControllerCommon(
     [HttpPost("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/wraps")]
     public async Task<List<RecoveryWrapDto>> GetRecoveryWraps(GetRecoveryWrapsRequestDto inDto)
     {
-        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId, inDto.RoomId);
+        var wraps = await recoveryKeyManager.GetRecoveryWrapsAsync(inDto.UserId, inDto.RoomId, inDto.Wraps?.FileIds);
 
-        return [];
+        return [.. wraps.Select(w => w.Map())];
     }
 
     /// <remarks>
@@ -303,9 +303,9 @@ public class PrivacyRoomControllerCommon(
     [HttpGet("recoveryKey/users/{userId:guid}/keys")]
     public async Task<List<RecoveryUserKeyDto>> GetRecoveryUserKeys(GetRecoveryUserKeysRequestDto inDto)
     {
-        await recoveryKeyManager.DemandRecoveryAsync(inDto.UserId);
+        var keys = await recoveryKeyManager.GetRecoveryUserKeysAsync(inDto.UserId);
 
-        return [];
+        return [.. keys.Select(k => k.Map())];
     }
 
     /// <remarks>

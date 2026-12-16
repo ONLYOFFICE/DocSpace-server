@@ -177,7 +177,7 @@ public class EncryptionKeyPairDtoHelper(
     /// read as a one-element set with the all-zero identifier and the minimal date, since it was
     /// stored without either, and ignored when it names another user, as the single-pair code did.
     /// </summary>
-    private static List<EncryptionKeyDto> ParseKeys(string json, Guid ownerId)
+    public static List<EncryptionKeyDto> ParseKeys(string json, Guid ownerId)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;

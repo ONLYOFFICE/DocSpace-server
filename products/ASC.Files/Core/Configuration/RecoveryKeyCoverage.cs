@@ -76,3 +76,11 @@ public class RecoveryRoom
 
     public int RecoverableFiles { get; init; }
 }
+
+/// <summary>The wrap for the recovery key of one file to recover.</summary>
+public class RecoveryWrap
+{
+    public int FileId { get; init; }
+
+    public string PrivateKeyEnc { get; init; }
+}
