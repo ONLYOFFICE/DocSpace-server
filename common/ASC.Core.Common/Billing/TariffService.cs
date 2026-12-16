@@ -139,9 +139,20 @@ public class TariffService(
                         string email = null;
                         var tenantQuotas = await quotaService.GetTenantQuotasAsync();
 
+                        // A product that is not in the catalogue is skipped only next to a known plan: alone, or next to
+                        // add-ons, it may be the plan itself, and reading on would take the portal for one without a plan.
+                        var planKnown = currentPayments.Any(payment =>
+                            tenantQuotas.Any(q => !q.Additional && q.ProductId == payment.ProductId.ToString()));
+
                         foreach (var currentPayment in currentPayments.OrderBy(r => r.EndDate))
                         {
                             var quota = tenantQuotas.SingleOrDefault(q => q.ProductId == currentPayment.ProductId.ToString());
+                            if (quota == null && planKnown)
+                            {
+                                logger.WarningPaidProductUnknown(tenantId, currentPayment.ProductId);
+                                continue;
+                            }
+
                             if (quota == null)
                             {
                                 throw new InvalidOperationException($"Quota with id {currentPayment.ProductId} not found for portal {await coreSettings.GetKeyAsync(tenantId)}.");

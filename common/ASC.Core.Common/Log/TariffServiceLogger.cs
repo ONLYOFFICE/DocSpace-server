@@ -55,6 +55,9 @@ internal static partial class TariffServiceLogger
     [LoggerMessage(LogLevel.Error, "Billing tenant {tenantId}: {message}")]
     public static partial void ErrorBilling(this ILogger<TariffService> logger, string tenantId, string message);
 
+    [LoggerMessage(LogLevel.Warning, "Tenant {tenantId} pays for the product {productId}, which is not in the quota catalogue; its tariff is read without it")]
+    public static partial void WarningPaidProductUnknown(this ILogger<TariffService> logger, int tenantId, int productId);
+
     [LoggerMessage(LogLevel.Warning, "Docs Connect trial for tenant {tenantId} is not requested: the billing service is not configured")]
     public static partial void WarningDocsCloudTrialBillingNotConfigured(this ILogger<TariffService> logger, int tenantId);
 

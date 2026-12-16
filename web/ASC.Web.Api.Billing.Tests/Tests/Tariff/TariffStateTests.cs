@@ -40,6 +40,8 @@ namespace ASC.Web.Api.Billing.Tests.Tests.Tariff;
 /// </summary>
 public class TariffStateTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
+    private const int UnknownProductId = 999999;
+
     [Fact]
     public async Task GetPortalTariff_DueDateTwoDaysAgo_IsInTheGracePeriodThatEndsAfterTheDueDate()
     {
@@ -68,6 +70,41 @@ public class TariffStateTests(AspireAppFixture fixture) : BaseTest(fixture)
 
         // Assert
         tariff.State.Should().Be(TariffState.NotPaid);
+    }
+
+    [Fact]
+    public async Task GetPortalTariff_ProductOutsideTheCatalogueNextToAPlan_FollowsThePlan()
+    {
+        // Arrange
+        var endDate = DateTime.UtcNow.Date.AddYears(1);
+        Payments.Paid(UnknownProductId, quantity: 20, DateTime.UtcNow.Date.AddDays(5))
+            .Paid(Plans.AdminProductId, quantity: 10, endDate);
+
+        // Act
+        var tariff = (await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        tariff.State.Should().Be(TariffState.Paid);
+        tariff.DueDate.UtcTime.Date.Should().Be(endDate);
+        tariff.Quotas.Should().ContainSingle().Which.Quantity.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task GetPortalTariff_OnlyAProductOutsideTheCatalogueIsLeft_KeepsTheStoredTariff()
+    {
+        // Arrange: a paid plan, read once, then billing lists only a product the catalogue does not have
+        var endDate = DateTime.UtcNow.Date.AddYears(1);
+        Payments.Paid(Plans.AdminProductId, quantity: 10, endDate);
+        (await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken)).Response.State.Should().Be(TariffState.Paid);
+        Payments.On(PaymentService.Billing, "POST", "/billing/GetActiveResources",
+            $$"""[{"EndDate":"2099-01-01T00:00:00Z","PaymentEmail":"owner@example.com","PaymentId":999999,"PaymentStatus":1,"ProductId":{{UnknownProductId}},"Quantity":20}]""");
+
+        // Act
+        var tariff = (await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        tariff.State.Should().Be(TariffState.Paid);
+        tariff.DueDate.UtcTime.Date.Should().Be(endDate);
     }
 
     [Theory]
