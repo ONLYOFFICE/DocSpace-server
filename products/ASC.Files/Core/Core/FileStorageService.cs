@@ -5769,6 +5769,12 @@ public class FileStorageService //: IFileStorageService
             throw new ArgumentException(null, nameof(keys));
         }
 
+        // Only the size of a member's value is checked: released clients write formats of their own.
+        if (entries.Any(k => k.PrivateKeyEnc is not { Length: > 0 and <= MaxFileKeyLength }))
+        {
+            throw new ArgumentException(null, "privateKeyEnc");
+        }
+
         // The recovery key is decided before the read check: it is no member and no link. Its wrap has a fixed format,
         // checked before anything is stored, for the other recipients too.
         // Only a file of the portal's own storage holds file keys; for any other the id is an unknown recipient.
@@ -5928,6 +5934,9 @@ public class FileStorageService //: IFileStorageService
     /// The outcome of issuing the keys of one file: who was skipped, whose key was kept because it is written once, whose
     /// stored key the caller may not replace, and the id of the recovery key when a wrap for it was stored.
     /// </summary>
+    /// <summary>The longest file key one entry of a write holds, in characters: a released client writes 136.</summary>
+    public const int MaxFileKeyLength = 4096;
+
     public record FileKeysWriteResult(List<Guid> SkippedUserIds, List<Guid> AlreadyWrittenUserIds, List<Guid> RefusedUserIds, Guid? StoredRecoveryKeyId);
 
     /// <summary>

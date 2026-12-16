@@ -1352,8 +1352,9 @@ public abstract class FilesController<T>(
     /// recipient may also be the recovery key, by the `id` in `recoveryKey` of `GET api/2.0/files/settings`. Its key is
     /// stored once per file. If the file already has one, the call keeps it and returns the `id` in
     /// `alreadyWrittenUserIds`. If the key is replaced during the call, its former `id` is in `skippedUserIds`. A body
-    /// that names one recipient twice, the recovery key included, returns 400, and so does a key of the recovery key
-    /// of the wrong size, version, maker, or `publicKeyId`. Then nothing is stored for any recipient. If the
+    /// that names one recipient twice, the recovery key included, returns 400. A body of more than 500 entries also
+    /// returns 400. An empty `privateKeyEnc` or one longer than 4096 characters also returns 400. A key of the recovery key
+    /// of the wrong size, version, maker, or `publicKeyId` also returns 400. Then nothing is stored for any recipient. If the
     /// data store fails, the call returns 500. Some keys may then be stored. To read the keys, use
     /// `GET api/2.0/files/{fileId}/access`.
     /// </remarks>
@@ -1363,13 +1364,18 @@ public abstract class FilesController<T>(
     /// <path>api/2.0/files/{fileId}/access</path>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The file keys of the recipients who can read the file were stored; the others are listed in `skippedUserIds`, a recovery key whose key the file already holds in `alreadyWrittenUserIds`, and a recipient whose stored key the caller may not replace in `refusedUserIds`", typeof(FileKeysWrittenDto))]
-    [SwaggerResponse(400, "The body names a recipient twice, or the key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller, or its `publicKeyId` is not the id of the recovery key")]
+    [SwaggerResponse(400, "The body has more than 500 entries, names a recipient twice, or has a `privateKeyEnc` that is empty or longer than 4096 characters; or the key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller, or its `publicKeyId` is not the id of the recovery key")]
     [SwaggerResponse(403, "The file does not exist, the caller may not issue keys for it, or the file is not in a private room")]
     [SwaggerResponse(404, "The file id is neither a number nor the id of a file in a known third-party storage")]
     [SwaggerResponse(500, "The data store failed while the keys were checked or stored; some keys may be stored, so repeat the call")]
     [HttpPut("{fileId}/access")]
     public async Task<FileKeysWrittenDto> SetEncryptionInfoAsync(AccessRequestDto<T> inDto)
     {
+        if (inDto.Keys?.Count() > FilesControllerCommon.BatchItemKeysLimit)
+        {
+            throw new ArgumentException(null, "keys");
+        }
+
         var result = await fileStorageService.SetEncryptionInfoAsync(inDto.FileId, inDto.Keys.Project());
 
         if (result.StoredRecoveryKeyId is { } keyId)
@@ -1395,7 +1401,7 @@ public class FilesControllerCommon(
     /// <summary>The most files one call of the batch routes takes.</summary>
     public const int BatchLimit = 200;
 
-    /// <summary>The most entries of <c>keys</c> one item of the batch write takes.</summary>
+    /// <summary>The most entries of <c>keys</c> one write of file keys takes: the single call or an item of the batch.</summary>
     public const int BatchItemKeysLimit = 500;
 
     /// <remarks>
@@ -1403,7 +1409,7 @@ public class FilesControllerCommon(
     /// api/2.0/files/{fileId}/access` does, with the same checks and rules. The answer has one item per file, in the
     /// order sent. A refused file gets `error` with the status code and message of that refusal. Nothing is stored for
     /// that file, and the other files are not affected. A stored key the caller may not replace is no refusal. Its
-    /// recipient is in the item's `refusedUserIds`, and the item has no `error`. Unlike the single call, an item with
+    /// recipient is in the item's `refusedUserIds`, and the item has no `error`. As in the single call, an item with
     /// more than 500 keys gets `error` with 400. If the data store fails for a file, its item gets `error` with 500.
     /// The other files go on. Some keys of that file may be stored, so repeat the item. Any signed-in user can call it.
     /// Each file requires read access and the right to create content in its room. The call exists on a self-hosted

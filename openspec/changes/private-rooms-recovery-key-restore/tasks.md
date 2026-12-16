@@ -103,7 +103,7 @@ not expose").
   `FileKeysReplaceRuleTests.cs::EveryEntryRefused_Is200_AndRecordsNothing` and rewrite both rows. Verify:
   `IT FileKeysReplaceRuleTests`, then `IT PrivateRoomFileKeysTests` and `IT PrivateRoomFileKeysMembershipTests`;
   proven red with `AContentCreator_DoesNotReplaceACurrentKeyOfAnotherMember` and with the two first writes at once
-- [ ] 1.11 Limit the single write to 500 entries and `privateKeyEnc` of a user or a link to the agreed size on both
+- [x] 1.11 Limit the single write to 500 entries and `privateKeyEnc` of a user or a link to the agreed size on both
   routes. "An item of the batch write holds at most 500 keys" (modified): the tests its row cites stay as they are
   (`FileKeysBatchWriteLimitsTests.cs::FiveHundredKeysInAnItem_AreAnswered_AndFiveHundredAndOne_RefuseTheItemAlone`,
   `AnItemWithoutKeys_IsAnsweredWithEmptyLists`); add

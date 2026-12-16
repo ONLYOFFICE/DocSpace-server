@@ -37,7 +37,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// <summary>
 /// <c>PUT files/access</c>: from 0 to 200 items, each with a numeric file id named once; anything else is 400 for the
 /// whole call, before any file is touched. An item holds from 0 to 500 keys; more refuses that item alone. Malformed
-/// bodies go raw: a typed model cannot carry them.
+/// bodies go raw: a typed model cannot carry them. The single call takes 500 entries too.
 /// </summary>
 [Trait("Category", "Validation")]
 [Trait("Feature", "PrivacyRoom")]
@@ -114,6 +114,23 @@ public class FileKeysBatchWriteLimitsTests(AspireAppFixture fixture) : RecoveryK
         Ids(items[0], "skippedUserIds").Should().HaveCount(499);
         (await FileKeyValues(atLimit)).Should().Equal("kept");
         ErrorStatus(items[1]).Should().Be(400);
+        (await FileKeyValues(overLimit)).Should().BeEmpty();
+    }
+
+    /// <summary><c>setEncryptionInfo</c> has the limit of an item: 500 entries are answered, 501 refuse the call.</summary>
+    [Fact]
+    public async Task TheSingleCall_TakesFiveHundredEntries_AndRefusesFiveHundredAndOne()
+    {
+        var (atLimit, _) = await FileAndFiller(0);
+        var overLimit = await UploadEncryptedFile(await OwnerRoom(), "over.docx");
+
+        var stored = await WriteFileKeys(atLimit, OwnKeyAndStrangers(500, "kept"));
+        var refused = await WriteFileKeys(overLimit, OwnKeyAndStrangers(501, "never"));
+
+        stored.Status.Should().Be(200);
+        stored.Skipped.Should().HaveCount(499);
+        (await FileKeyValues(atLimit)).Should().Equal("kept");
+        refused.Status.Should().Be(400);
         (await FileKeyValues(overLimit)).Should().BeEmpty();
     }
 
