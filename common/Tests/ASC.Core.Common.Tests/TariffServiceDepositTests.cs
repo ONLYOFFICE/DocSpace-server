@@ -170,6 +170,70 @@ public class TariffServiceDepositTests
         await act.Should().ThrowExactlyAsync<PaymentServiceContractException>();
     }
 
+    // A failed, lost or unreadable answer does not say whether the customer was charged. It used to come back as false, the
+    // answer of a decline, so a caller was invited to charge again.
+    [Theory]
+    [InlineData("failed", typeof(BillingException))]
+    [InlineData("refused", typeof(BillingException))]
+    [InlineData("no answer", typeof(BillingTransportException))]
+    [InlineData("unreadable", typeof(PaymentServiceContractException))]
+    [Trait("Bug", "86085")]
+    public async Task TopUpDeposit_OutcomeUnknown_ThrowsAfterTheOneDeposit(string answer, Type expected)
+    {
+        var depositAnswer = answer switch
+        {
+            "failed" => Reply(HttpStatusCode.InternalServerError, """{"title":"Internal Server Error","status":500}"""),
+            "refused" => Reply(HttpStatusCode.OK, """{"Message":"error: something went wrong"}"""),
+            "no answer" => TransportFault(),
+            _ => Reply(HttpStatusCode.OK, "<html>Bad Gateway</html>")
+        };
+
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, depositAnswer: depositAnswer);
+
+        var exception = await Record.ExceptionAsync(() => tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true));
+
+        exception.Should().BeOfType(expected);
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a deposit of unknown outcome is not sent again");
+    }
+
+    [Fact]
+    public async Task TopUpDeposit_BillingDeclines_ReturnsFalse()
+    {
+        var (tariffService, _, _) = CreateWalletService(balance: 10, depositAnswer: Reply(HttpStatusCode.OK, "\"declined\""));
+
+        var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
+
+        result.Should().BeFalse();
+    }
+
+    // Billing accepted the deposit and the balance does not show it within the poll: the customer is charged, so this is
+    // not an error and not a decline.
+    [Fact]
+    public async Task TopUpDeposit_BalanceNotUpdatedInTime_ReturnsTrue()
+    {
+        var (tariffService, billing, _) = CreateWalletService(balance: 10);
+
+        var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
+
+        result.Should().BeTrue();
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
+    }
+
+    // Billing accepted the deposit and the balance cannot be read after it, as another request holds its lock: the
+    // customer is charged, so the failed read is not reported as a failed deposit.
+    [Fact]
+    [Trait("Bug", "86085")]
+    public async Task TopUpDeposit_BalanceReadFailsAfterTheDeposit_ReturnsTrue()
+    {
+        var locks = new BreakableLockProvider();
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, onDeposit: () => locks.Broken = true, lockProvider: locks);
+
+        var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
+
+        result.Should().BeTrue();
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
+    }
+
     [Fact]
     public async Task EnsureWalletBalance_DepositAnswerUnreadable_StopsAfterThatDeposit()
     {
@@ -279,11 +343,12 @@ public class TariffServiceDepositTests
     }
 
     // A wallet that holds the given amount - and once a deposit is accepted, balanceAfterDeposit if given - with billing
-    // accepting every deposit (onDeposit runs as it does), the real balance poll of the accounting client
-    // (onReadAfterDeposit runs on each read after a deposit), and the top-up events the clients would receive, or a
-    // socket client that throws on them.
+    // accepting every deposit, or answering it with depositAnswer (onDeposit runs as it does), the real balance poll of
+    // the accounting client (onReadAfterDeposit runs on each read after a deposit), and the top-up events the clients
+    // would receive, or a socket client that throws on them.
     private static (TariffService tariffService, HttpStub billing, RecordingQuotaSocketManager socket) CreateWalletService(decimal balance,
-        Action? onDeposit = null, decimal? balanceAfterDeposit = null, bool socketFails = false, Action? onReadAfterDeposit = null)
+        Action? onDeposit = null, decimal? balanceAfterDeposit = null, bool socketFails = false, Action? onReadAfterDeposit = null,
+        StubResponse? depositAnswer = null, IDistributedLockProvider? lockProvider = null)
     {
         var deposited = false;
 
@@ -293,6 +358,11 @@ public class TariffServiceDepositTests
             {
                 deposited = true;
                 onDeposit?.Invoke();
+
+                if (depositAnswer is { } answer)
+                {
+                    return answer;
+                }
             }
 
             return Reply(HttpStatusCode.OK, "\"ok\"");
@@ -325,11 +395,34 @@ public class TariffServiceDepositTests
         var tariffService = PaymentStubs.CreateTariffService(provider.GetRequiredService<AccountingClient>(), provider.GetRequiredService<BillingClient>(),
             hybridCache: new FusionCache(new FusionCacheOptions()),
             coreSettings: CreateCoreSettings(PaymentRegion),
-            distributedLockProvider: new InMemoryLockProvider(),
+            distributedLockProvider: lockProvider ?? new InMemoryLockProvider(),
             serviceProvider: services,
             resiliencePipelineProvider: provider.GetRequiredService<ResiliencePipelineProvider<string>>());
 
         return (tariffService, billing, socket);
+    }
+
+    // Locks in memory until it is broken, then fails as a lock that is not released in time does.
+    private sealed class BreakableLockProvider : IDistributedLockProvider
+    {
+        private readonly InMemoryLockProvider _locks = new();
+
+        public bool Broken { get; set; }
+
+        public Task<IDistributedLockHandle> TryAcquireFairLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
+        {
+            return Broken ? Fail(resource) : _locks.TryAcquireFairLockAsync(resource, timeout, throwIfNotAcquired, cancellationToken);
+        }
+
+        public Task<IDistributedLockHandle> TryAcquireLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
+        {
+            return Broken ? Fail(resource) : _locks.TryAcquireLockAsync(resource, timeout, throwIfNotAcquired, cancellationToken);
+        }
+
+        private static Task<IDistributedLockHandle> Fail(string resource)
+        {
+            return Task.FromException<IDistributedLockHandle>(new DistributedLockException(LockStatus.Expired, resource, 30_000));
+        }
     }
 
     // The top-up events of a portal, recorded instead of sent, then failed when asked to; nothing else of the socket

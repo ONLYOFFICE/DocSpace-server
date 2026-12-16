@@ -1733,9 +1733,19 @@ public class TariffService(
         return (known ?? false) != delayed;
     }
 
+    /// <summary>
+    /// Deposits funds: true when billing accepted the charge, also when the balance did not show it in time or could not
+    /// be read, and false when billing declined it. A failed request or an unreadable answer is thrown as it came: the deposit may have
+    /// been applied all the same, so the caller must not take it for a decline and charge again.
+    /// </summary>
     public async Task<bool> TopUpDepositAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata = null, bool waitForChanges = false)
     {
-        var (_, result) = await TopUpDepositInternalAsync(tenantId, amount, currency, customerParticipantName, siteName, metadata, waitForChanges);
+        var (_, result, failure) = await TopUpDepositInternalAsync(tenantId, amount, currency, customerParticipantName, siteName, metadata, waitForChanges);
+
+        if (failure != null)
+        {
+            ExceptionDispatchInfo.Throw(failure);
+        }
 
         return result;
     }
@@ -1743,10 +1753,11 @@ public class TariffService(
     /// <summary>
     /// Deposits funds and reports whether the outcome could actually be confirmed.
     /// <see cref="TopUpOutcome.Unknown"/> means the billing response was lost (e.g. a timeout) or the
-    /// balance did not reflect the change in time - the deposit may or may not have been applied on the
+    /// balance did not reflect the change in time or could not be read - the deposit may or may not have been applied on the
     /// billing side, so callers must not blindly retry with a recomputed amount, or they risk depositing twice.
+    /// Failure is the exception of the billing request, null when billing gave a readable answer.
     /// </summary>
-    private async Task<(TopUpOutcome Outcome, bool Result)> TopUpDepositInternalAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata, bool waitForChanges, CancellationToken cancellationToken = default)
+    private async Task<(TopUpOutcome Outcome, bool Result, Exception Failure)> TopUpDepositInternalAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata, bool waitForChanges, CancellationToken cancellationToken = default)
     {
         var portalId = await coreSettings.GetKeyAsync(tenantId);
 
@@ -1761,6 +1772,7 @@ public class TariffService(
         var cacheKey = GetAccountingBalanceCacheKey(tenantId);
         var result = false;
         TopUpOutcome outcome;
+        Exception failure = null;
 
         // the last moment a cancelled caller sends nothing
         cancellationToken.ThrowIfCancellationRequested();
@@ -1774,12 +1786,13 @@ public class TariffService(
         {
             logger.ErrorWithException(error);
             outcome = TopUpOutcome.Unknown;
+            failure = error;
         }
 
         if (!result || !waitForChanges)
         {
             await hybridCache.RemoveAsync(cacheKey);
-            return (outcome, result);
+            return (outcome, result, failure);
         }
 
         // The deposit is sent. A cancelled caller does not wait to learn whether it was applied: the poll is skipped or
@@ -1805,6 +1818,12 @@ public class TariffService(
             {
                 // the caller's deadline fell during the poll: the deposit stays unconfirmed
             }
+            catch (Exception error)
+            {
+                // Billing has accepted the deposit, so a balance that cannot be read must not turn it into a failure:
+                // the caller would charge the customer again. The deposit stays unconfirmed.
+                logger.ErrorWithException(error);
+            }
         }
 
         if (!updated)
@@ -1817,7 +1836,7 @@ public class TariffService(
             outcome = TopUpOutcome.Unknown;
         }
 
-        return (outcome, result);
+        return (outcome, result, failure);
     }
 
     /// <summary>
@@ -1859,7 +1878,7 @@ public class TariffService(
 
             // waitForChanges must stay true: TopUpOutcome.Unknown is the only early exit that stops this loop
             // from firing a second real deposit, and it can only be reported when the balance is polled.
-            var (outcome, toppedUp) = await TopUpDepositInternalAsync(tenantId, topUpAmount, currency, customerParticipantName, siteName, metadata, true, cancellationToken);
+            var (outcome, toppedUp, _) = await TopUpDepositInternalAsync(tenantId, topUpAmount, currency, customerParticipantName, siteName, metadata, true, cancellationToken);
             if (toppedUp)
             {
                 // The money has moved, so a failure to tell the clients must not fail the purchase that waits for it:

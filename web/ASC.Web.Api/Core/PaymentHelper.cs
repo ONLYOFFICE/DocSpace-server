@@ -434,7 +434,16 @@ public class PaymentHelper(
                 await NotifyWalletChangedAsync(tenantId);
             }
 
-            await EnsureLowBalanceThresholdAsync(waitForChanges);
+            // The customer is charged by now: a failure to save the settings must not answer an error, or the caller would
+            // charge again.
+            try
+            {
+                await EnsureLowBalanceThresholdAsync(waitForChanges);
+            }
+            catch (Exception e)
+            {
+                logger.WarningLowBalanceThresholdNotSaved(tenantId, e);
+            }
         }
 
         return result;

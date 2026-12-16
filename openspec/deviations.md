@@ -117,7 +117,6 @@ Evidence column:
 
 | # | Spec | What the server does | Evidence | Status |
 |---|------|----------------------|----------|--------|
-| W13 | billing | `topUpDeposit` answers false for a failed or unreadable billing answer, the same as a decline, although the deposit may have gone through; a client that retries can charge the payer twice. | red test, run 2026-11-18 | OPEN (left open on purpose by `a4c952dda4`) |
 | SI1 | storage-and-integrations | `updateStorage` and `resetStorageToDefault` put the portal into Migrating and publish a request nothing in this repository subscribes to, so the portal looks stuck and the settings are never saved; a consumer outside the repository cannot be excluded. | red by code reading | OPEN |
 | SI2 | storage-and-integrations | `updateCdnStorage` answers with the new `module` and `props` but never saves them, and nothing subscribes to the message it publishes. | red by code reading | OPEN |
 | PR4 | private-rooms | Backup skips key pairs and file keys and a module restore assigns new user and file ids, so a restored private room's content cannot be opened, and nothing read warns about it. | red by code reading | OPEN |
@@ -267,6 +266,7 @@ Evidence column:
 | W7 | billing | `setParticipantServiceLimits` does up to 1000 sequential user lookups per call. | static | OPEN |
 | W11 | billing | `getDepositInvoice` walks every top-up of the portal, 1000 a page, until the id turns up; an id that does not exist costs the whole walk. | static (unit test) | OPEN |
 | W16 | billing | A failed billing read of the customer is cached as "no customer" for 10 minutes: `getCustomerDeposits` then answers an empty result and `topUpDeposit` 404, with nothing charged. | by code reading | OPEN |
+| W17 | billing | The automatic top-up reports a charge of unknown outcome as failed: the letter asks the payer to update the balance by hand, and the top-up is switched off, although the customer may have been charged. | by code reading | OPEN |
 | AP5 | apps | A bindable body without the `settings` member drops the stored document with 200, indistinguishable from an explicit reset. | test pins | OPEN |
 | AP4 | apps | The JSON re-parse and its 400 in the settings write are unreachable; the real 400 comes from model binding. | static | OPEN |
 | AP6 | apps | A socket event is sent on switching an application, none on saving its settings; the controller text documents it as intended. | static | OPEN |
@@ -395,3 +395,4 @@ green, run 2026-11-18" were confirmed by that run, "run 2026-11-20" by the run o
 | PS-5 | portal-settings | `saveDnsSettings` answered 500 through plain exceptions for a malformed or taken name and a hidden section; it now answers 400 for the name and 402 for the hidden section, as the sibling settings do. | test of the name (`DnsSettingsValidationTests.cs`); prove-red 2026-11-24; the hidden section not tested | FIXED `488d081cbc` |
 | FW6 | form-filling-workflow | `PUT files/file/{id}/manageformfilling` with `Resume` on a form that was never started answered 500 (no filling properties); it now answers 403 "The form filling has not been set up for this form". Spec number F6. | tests (`ManageFormFillingWithoutPropertiesTests.cs`, prove-red 2026-11-24; `FormFillingStateTests.cs`) | FIXED `99da66e1ea` |
 | W12 | billing | `getCustomerDeposits` answered an empty result when the accounting service failed, so "no top-ups" looked like "service down"; it now answers 402, as `getDepositInvoice` does. | tests (`CustomerDepositsFailureTests.cs`, `TariffServiceDepositTests.cs`) | FIXED (uncommitted) |
+| W13 | billing | `topUpDeposit` answered false for a failed or unreadable billing answer, the same as a decline, although the deposit may have gone through; it now answers 402, or 500 for an unreadable answer. | tests (`TopUpDepositOutcomeTests.cs`, `TariffServiceDepositTests.cs`) | FIXED (uncommitted) |
