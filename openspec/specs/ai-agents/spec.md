@@ -1229,8 +1229,8 @@ anonymous, 403 to a non-member of the thread and 403 while AI is off.
 
 `aiSendWithStream`, `aiSendWithStreamOpenAI`, `aiApproveToolCall` and `aiDenyToolCall` SHALL refuse a malformed
 `queuedMessages` or `queueId` with 400, storing nothing. Once the service's checks of a round have passed, `aiQueueMessages`
-SHALL hand it the messages of its `queueId` and caller, each `id` once, while it runs in the instance of the service
-that serves the call, else answer 409. The round SHALL store them where it next reads its queue; one taken after its
+SHALL hand it the messages of its `queueId` and caller, each `id` once, while it runs, whichever instance of the
+service serves the call, else answer 409. The round SHALL store them where it next reads its queue; one taken after its
 last read is not stored.
 
 #### Scenario: Message queued during a tool call
@@ -1257,15 +1257,30 @@ last read is not stored.
 - **THEN** the answer is 200 with `accepted` true, but no `user-message-stored` carries that `id` and the
   message is not stored
 
-#### Scenario: Round not open in the serving instance
+#### Scenario: Round not open yet
 
 - **WHEN** `aiQueueMessages` names the `queueId` of a round whose request the service is still checking or has
-  refused, or that runs in another instance of the service
+  refused
 - **THEN** the system answers 409 and takes nothing
+
+#### Scenario: Call served by another instance
+
+- **WHEN** one instance of the service runs the round and another serves `aiQueueMessages` for its `queueId`
+- **THEN** the answer is 200 and the round stores the message where it next reads its queue
+
+#### Scenario: Queue left open
+
+- **WHEN** an hour has passed since the queue of a round was opened or last took a message
+- **THEN** `aiQueueMessages` for that `queueId` answers 409
+
+#### Scenario: Queue storage unavailable
+
+- **WHEN** the queue of a round cannot be opened or read
+- **THEN** the round runs on with the `queuedMessages` of its request, and no reply fails for it
 
 #### Scenario: Same queueId for a second round
 
-- **WHEN** the owner starts a round with a `queueId` that a running round of theirs holds in the same instance
+- **WHEN** the owner starts a round with a `queueId` that a running round of theirs holds
 - **THEN** that round answers 409 and stores nothing, and the running round keeps its queue
 
 #### Scenario: Another caller's round
@@ -1311,8 +1326,7 @@ last read is not stored.
 #### Scenario: Rounds that open no queue
 
 - **WHEN** the owner sends `aiSendWithStreamOpenAI` with a `queueId`, sends a bare round or one with a
-  `seedCall`, resumes `aiApproveToolCall` with `bare` set, or opens a round while 8 of the owner's rounds
-  with a queue are open in the serving instance
+  `seedCall`, or resumes `aiApproveToolCall` with `bare` set
 - **THEN** `aiQueueMessages` for that `queueId` answers 409
 
 ### Requirement: Deep mode and reasoning level

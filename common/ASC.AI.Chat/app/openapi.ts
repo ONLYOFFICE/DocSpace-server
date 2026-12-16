@@ -298,7 +298,7 @@ const OPERATION_DOCS: Readonly<Record<string, string>> = {
   aiDenyToolCall:
     'Refuses the tool call a chat round is paused on and resumes it immediately, streaming the continuation as newline-delimited `ChatEvent` objects. The literal `"User deny tool call"` is persisted in place of the tool result, so the model sees an explicit refusal rather than a missing answer and may reply without the tool or ask for something else. Nothing is executed and no result is accepted from the caller. Use `POST api/2.0/ai/ai/approve-tool-call` to supply a result instead. The project context is applied again on resume: when `entityId` names an AI project, the project\'s own linked rooms replace `actionArgs.contextRooms` and `actionArgs.knowledgeRooms`, and its model replaces `profileId`. A `queueId` lets `POST api/2.0/ai/ai/queue-messages` hand the round messages the user writes while it runs; `queuedMessages` carries those queued before the request left, stored once every tool call of the answer has its result. A `queueId` that a running round of the caller still holds is refused with 409.',
   aiQueueMessages:
-    "Hands messages the user wrote while a reply runs to the round of that reply. The round is the one whose request carried the same `queueId` - `POST api/2.0/ai/ai/send-with-stream`, `approve-tool-call` or `deny-tool-call` - with the same credentials, and it takes messages from the moment the service's checks of its request have passed until its response ends. Each message is a user message like the round's own `userMessage`, with text or an attachment, and carries a client `id`: a message whose `id` the round already holds - from the `queuedMessages` of its request, from an earlier call or from an earlier message of this call - is taken once. The round stores a message where it next reads its queue: right after its user message when a send has not got past that yet, else once every tool call of an answer has its result. Its stream then yields `user-message-stored` with that `id` as `clientMessageId`, and the model answers the message in the same reply. A round that reads no more - its answer ends without a tool call, pauses for approval or is stopped - ends without storing what it took, so a message with no such event is the caller's to send again, in a later round. The answer is 409 when no round of this `queueId` and caller is open in the instance of the service that serves the call - the round's request is still being checked, the round has ended, runs in another instance, or opened no queue - and when taking the messages would give the round more than 50 messages or more than 512 KiB of JSON from this route (the `queuedMessages` of its request not counted), in which case none of them is taken.",
+    "Hands messages the user wrote while a reply runs to the round of that reply. The round is the one whose request carried the same `queueId` - `POST api/2.0/ai/ai/send-with-stream`, `approve-tool-call` or `deny-tool-call` - sent by the same user, and it takes messages from the moment the service's checks of its request have passed until its response ends. Each message is a user message like the round's own `userMessage`, with text or an attachment, and carries a client `id`: a message whose `id` the round already holds - from the `queuedMessages` of its request, from an earlier call or from an earlier message of this call - is taken once. The round stores a message where it next reads its queue: right after its user message when a send has not got past that yet, else once every tool call of an answer has its result. Its stream then yields `user-message-stored` with that `id` as `clientMessageId`, and the model answers the message in the same reply. A round that reads no more - its answer ends without a tool call, pauses for approval or is stopped - ends without storing what it took, so a message with no such event is the caller's to send again, in a later round. The answer is 409 when no round of this `queueId` and caller is open - the round's request is still being checked, the round has ended, opened no queue, or took its last message more than an hour ago - and when taking the messages would give the round more than 50 messages or more than 512 KiB of JSON from this route (the `queuedMessages` of its request not counted), in which case none of them is taken.",
 
   // Context - the rooms a chat can be connected to and the skills inside them.
   aiContextGetContextFolders:
@@ -670,7 +670,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "404":
       "The `entityId` names a room the caller cannot open, no live profile is bound to it, or `threadId` names no thread of the caller.",
     "409":
-      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`), or `queueId` names a reply of the caller that is still running in this instance of the service (`a reply of this queueId is already running`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`), or `queueId` names a reply of the caller that is still running (`a reply of this queueId is already running`).",
   },
   aiSendWithStreamOpenAI: {
     "400":
@@ -698,7 +698,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`), or `queueId` names a reply of the caller that is still running in this instance of the service (`a reply of this queueId is already running`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`), or `queueId` names a reply of the caller that is still running (`a reply of this queueId is already running`).",
   },
   aiDenyToolCall: {
     "400":
@@ -707,7 +707,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
       "AI is disabled for this portal, the caller is a guest, the thread belongs to another member, or the room named by `entityId` is one the caller cannot open.",
     "404": "The thread does not exist.",
     "409":
-      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`), or `queueId` names a reply of the caller that is still running in this instance of the service (`a reply of this queueId is already running`).",
+      "`entityId` names an AI project with no model configured, or whose model cannot chat (`code: projectModelUnavailable`), or `queueId` names a reply of the caller that is still running (`a reply of this queueId is already running`).",
   },
   aiQueueMessages: {
     "400":
@@ -715,7 +715,7 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "403":
       "AI is disabled for this portal, or the caller is a guest. Relayed from the DocSpace AI service.",
     "409":
-      "No round of this `queueId` and caller is open in the instance that serves the call: its request is still being checked, it has ended, it runs in another instance, or it opened no queue (an OpenAI-framed round, or one the caller opened while holding 8 there). Or taking the messages would give the round more than 50 messages or more than 512 KiB from this route; none of them is taken then.",
+      "No round of this `queueId` and caller is open: its request is still being checked, it has ended, it opened no queue (an OpenAI-framed round, for instance), or its queue ran out an hour after it opened or last took a message. Or taking the messages would give the round more than 50 messages or more than 512 KiB from this route; none of them is taken then.",
     "502":
       "The DocSpace AI service answered the access check with a body this service cannot read.",
     "503": "The DocSpace AI service is unavailable; its status is relayed as it came.",

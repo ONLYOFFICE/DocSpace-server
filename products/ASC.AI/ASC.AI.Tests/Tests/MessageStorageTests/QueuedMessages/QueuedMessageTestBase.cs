@@ -51,7 +51,7 @@ public abstract class QueuedMessageTestBase(AspireAppFixture fixture) : MessageP
     protected const string Accepted = """{"accepted":true}""";
 
     /// <summary>The <c>error</c> of the 409 <c>ai/queue-messages</c> answers when it finds no round of the caller and queue.</summary>
-    protected const string NoRound = "no reply of this queue is running in this process";
+    protected const string NoRound = "no reply of this queue is running";
 
     /// <summary>How long a round the client left is polled for until the service lets its queue go.</summary>
     protected static TimeSpan ReleaseTimeout { get; } = TimeSpan.FromSeconds(10);

@@ -36,7 +36,15 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listen, send, until } from "../../__tests__/helpers/rawHttp.js";
+import { fakeMessageQueues } from "../../__tests__/helpers/messageQueues.js";
+import type { FakeMessageQueues } from "../../__tests__/helpers/messageQueues.js";
 import { requestViolations, responseViolations } from "../../__tests__/helpers/schema.js";
+import {
+  docspaceError,
+  http,
+  HttpResponse,
+  useUpstream,
+} from "../../__tests__/helpers/upstream.js";
 import * as h from "./aiController.harness.js";
 
 // The same boundary as the other aiController suites: the engine class, the storage (the
@@ -106,16 +114,14 @@ vi.mock("../threadsController.js", async (original) => ({
 
 const { aiController } = await import("../aiController.js");
 const { createApp } = await import("../../createApp.js");
-const {
-  roundQueueController,
-  openRoundCount,
-  QUEUED_BYTES_PER_ROUND,
-  QUEUED_MESSAGES_PER_REQUEST,
-  QUEUED_MESSAGES_PER_ROUND,
-} = await import("../roundQueue.js");
+const { roundQueueController, QUEUED_MESSAGES_PER_REQUEST } = await import("../roundQueue.js");
 const { getRoundAttachmentIds } = await import("../../requestContext.js");
 
 const queueMessages = roundQueueController.queueMessages;
+
+// The AI service, which keeps the queues; the application under test is reached over 127.0.0.1.
+const upstream = useUpstream({ localApp: true });
+let queues: FakeMessageQueues;
 
 const queued = (id: string, value = `message ${id}`): Record<string, unknown> => ({
   id,
@@ -138,13 +144,6 @@ const queuedWithFile = (id: string, ref: string): Record<string, unknown> => ({
   role: "user",
   content: [{ type: "text", text: `message ${id}` }, filePart(ref)],
 });
-
-/** A queued message whose JSON is exactly `bytes` long. */
-function queuedOfSize(id: string, bytes: number): Record<string, unknown> {
-  const message = queued(id, "");
-  const padding = bytes - Buffer.byteLength(JSON.stringify(message));
-  return queued(id, "x".repeat(padding));
-}
 
 type Route = "sendWithStream" | "sendWithStreamOpenAI" | "approveToolCall" | "denyToolCall";
 
@@ -177,8 +176,7 @@ const BOB = { host: "portal.example.com", authorization: "Bearer bob" };
 const SEND_PATH = "/api/2.0/ai/ai/send-with-stream";
 const QUEUE_PATH = "/api/2.0/ai/ai/queue-messages";
 
-// Every round a test holds open, released after it whether the test passed or not: the open
-// rounds live in the module, and one left open would hand its queue to the next test's round.
+// Every round a test holds open, released after it whether the test passed or not.
 const held: Array<{ release: () => void; done: Promise<unknown> }> = [];
 
 /** A stream for the engine method that waits until the test, or `afterEach`, releases it. */
@@ -201,20 +199,30 @@ function holdStep(step: {
   return release;
 }
 
-// Lets the stream run up to its next wait.
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 10; i++) {
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-};
+/** Waits until `spy` has been called `times` times: the round got that far. */
+const reached = (spy: unknown, times = 1): Promise<void> =>
+  until(() => (spy as { mock: { calls: unknown[] } }).mock.calls.length >= times);
 
-/** The queue the engine method `name` was handed, read as the engine reads it. */
-function readQueue(name: Route): unknown[] {
+/**
+ * The queue the engine method `name` was handed, read as the engine reads it: inside the request
+ * of `headers`, whose credentials the read carries.
+ */
+async function readQueue(name: Route, headers: Record<string, string> = ALICE): Promise<unknown[]> {
   const queue = h.engineInput(name)["queuedMessages"];
   if (typeof queue !== "function") {
     throw new Error(`engine.${name} was handed no live queue`);
   }
-  return queue() as unknown[];
+  let read: Promise<unknown[]> = Promise.resolve([]);
+  await h.call(
+    (async (_req: unknown, res: { end: () => void }) => {
+      read = queue() as Promise<unknown[]>;
+      await read;
+      res.end();
+    }) as never,
+    {},
+    headers,
+  );
+  return read;
 }
 
 /** Starts a `sendWithStream` round of `headers` that waits until `release()`. */
@@ -223,6 +231,7 @@ async function openRound(
   headers: Record<string, string> = ALICE,
 ): Promise<{ release: () => void; done: Promise<h.Reply> }> {
   const stream = holdStream();
+  const before = h.engine.sendWithStream.mock.calls.length;
   h.engine.sendWithStream.mockReturnValue(stream.stream as never);
   const started = h.start(
     aiController.sendWithStream,
@@ -230,13 +239,15 @@ async function openRound(
     headers,
   );
   held.push({ release: stream.release, done: started.done });
-  await settle();
+  await reached(h.engine.sendWithStream, before + 1);
   return { release: stream.release, done: started.done };
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   h.resetHarness();
+  queues = fakeMessageQueues();
+  upstream.use(...queues.handlers);
   h.engine.sendWithStream.mockImplementation(() => h.streamOf() as never);
   h.engine.sendWithStreamOpenAI.mockImplementation(() => h.streamOf() as never);
   h.engine.approveToolCall.mockImplementation(() => h.streamOf() as never);
@@ -248,9 +259,8 @@ afterEach(async () => {
     round.release();
     await round.done;
   }
-  // The open rounds live in the module, which the tests share: a round left open would hand its
-  // queue to a later test's round of the same caller and queueId.
-  expect(openRoundCount()).toBe(0);
+  // Every round closes its queue. Asserted before `useUpstream` takes the handlers away.
+  await until(() => queues.openCount() === 0);
 });
 
 /** The routes that open a live queue: not the OpenAI one, whose stream reports no stored message. */
@@ -264,7 +274,7 @@ describe("the queue a stream route hands the engine", () => {
       queuedMessages: [queued("a")],
     });
 
-    expect(readQueue(name)).toEqual([queued("a")]);
+    expect(await readQueue(name)).toEqual([queued("a")]);
   });
 
   it.each(ROUTES)("%s takes the queue fields its published schema declares", (name) => {
@@ -312,7 +322,7 @@ describe("the queue a stream route hands the engine", () => {
       ALICE,
     );
     held.push({ release: stream.release, done: started.done });
-    await settle();
+    await reached(h.engine[name]);
 
     const reply = await h.call(queueMessages, { queueId: "q1", messages: [queued("b")] }, ALICE);
 
@@ -321,7 +331,7 @@ describe("the queue a stream route hands the engine", () => {
     if (status === 409) {
       expect(sent).toEqual([queued("a")]);
     } else {
-      expect(readQueue(name)).toEqual([queued("a"), queued("b")]);
+      expect(await readQueue(name)).toEqual([queued("a"), queued("b")]);
     }
   });
 
@@ -333,16 +343,16 @@ describe("the queue a stream route hands the engine", () => {
       const release = holdStep(h.primeCustomServers);
       const started = h.start(aiController[name], { ...VALID[name], queueId: "q1" }, ALICE);
       held.push({ release: stream.release, done: started.done });
-      await settle();
+      await reached(h.primeCustomServers);
 
       const early = await h.call(queueMessages, { queueId: "q1", messages: [queued("a")] }, ALICE);
       release();
-      await settle();
+      await reached(h.engine[name]);
       const late = await h.call(queueMessages, { queueId: "q1", messages: [queued("b")] }, ALICE);
 
       expect(early.status).toBe(409);
       expect(late.status).toBe(200);
-      expect(readQueue(name)).toEqual([queued("b")]);
+      expect(await readQueue(name)).toEqual([queued("b")]);
     },
   );
 
@@ -364,7 +374,7 @@ describe("the queue a stream route hands the engine", () => {
       expect(reply.status).toBe(409);
       expect(h.engine[name]).not.toHaveBeenCalled();
       expect(queuedAfter.status).toBe(409);
-      expect(openRoundCount()).toBe(0);
+      expect(queues.openCount()).toBe(0);
     },
   );
 
@@ -398,16 +408,16 @@ describe("the queue a stream route hands the engine", () => {
       });
       let beforeRead: string[] = [];
       let afterRead: string[] = [];
-      h.engine[name].mockImplementation(((input: { queuedMessages: () => unknown[] }) =>
+      h.engine[name].mockImplementation(((input: { queuedMessages: () => Promise<unknown[]> }) =>
         (async function* () {
           await gate;
           beforeRead = getRoundAttachmentIds();
-          input.queuedMessages();
+          await input.queuedMessages();
           afterRead = getRoundAttachmentIds();
         })()) as never);
       const started = h.start(aiController[name], { ...VALID[name], queueId: "q1" }, ALICE);
       held.push({ release, done: started.done });
-      await settle();
+      await reached(h.engine[name]);
 
       await h.call(queueMessages, { queueId: "q1", messages: [queuedWithFile("b", "f1")] }, ALICE);
       release();
@@ -518,7 +528,7 @@ describe("POST ai/queue-messages", () => {
     expect(reply.status).toBe(200);
     expect(reply.body).toEqual({ accepted: true });
     expect(responseViolations("aiQueueMessages", 200, reply.body)).toEqual([]);
-    expect(readQueue("sendWithStream")).toEqual([queued("a"), queued("b"), queued("c")]);
+    expect(await readQueue("sendWithStream")).toEqual([queued("a"), queued("b"), queued("c")]);
     round.release();
     await round.done;
   });
@@ -529,7 +539,7 @@ describe("POST ai/queue-messages", () => {
     await h.call(queueMessages, { queueId: "q1", messages: [queued("a"), queued("b")] }, ALICE);
     await h.call(queueMessages, { queueId: "q1", messages: [queued("b"), queued("c")] }, ALICE);
 
-    expect(readQueue("sendWithStream")).toEqual([queued("a"), queued("b"), queued("c")]);
+    expect(await readQueue("sendWithStream")).toEqual([queued("a"), queued("b"), queued("c")]);
     round.release();
     await round.done;
   });
@@ -543,7 +553,7 @@ describe("POST ai/queue-messages", () => {
 
     expect(reply.status).toBe(409);
     expect(responseViolations("aiQueueMessages", 409, reply.body)).toEqual([]);
-    expect(readQueue("sendWithStream")).toEqual([]);
+    expect(await readQueue("sendWithStream")).toEqual([]);
   });
 
   it("answers 409 once the client has gone away from the round", async () => {
@@ -555,9 +565,10 @@ describe("POST ai/queue-messages", () => {
       ALICE,
     );
     held.push({ release: stream.release, done: started.done });
-    await settle();
+    await reached(h.engine.sendWithStream);
 
     started.res.emit("close");
+    await until(() => queues.openCount() === 0);
     const reply = await h.call(queueMessages, { queueId: "q1", messages: [queued("b")] }, ALICE);
 
     expect(reply.status).toBe(409);
@@ -569,7 +580,7 @@ describe("POST ai/queue-messages", () => {
     const reply = await h.call(queueMessages, { queueId: "q1", messages: [queued("b")] }, BOB);
 
     expect(reply.status).toBe(409);
-    expect(readQueue("sendWithStream")).toEqual([]);
+    expect(await readQueue("sendWithStream")).toEqual([]);
     round.release();
     await round.done;
   });
@@ -599,7 +610,7 @@ describe("POST ai/queue-messages", () => {
     expect(h.engine.sendWithStream).toHaveBeenCalledTimes(1);
     // The running round keeps its queue: a message for the queueId still reaches it.
     await h.call(queueMessages, { queueId: "q1", messages: [queued("b")] }, ALICE);
-    expect(readQueue("sendWithStream")).toEqual([queued("b")]);
+    expect(await readQueue("sendWithStream")).toEqual([queued("b")]);
     first.release();
     await first.done;
   });
@@ -614,149 +625,64 @@ describe("POST ai/queue-messages", () => {
     await Promise.all([alices.done, bobs.done]);
   });
 
-  // The published texts say 512 KiB; a round filled to exactly that is served and one byte more
-  // is not, so a limit one byte off either way turns this red.
-  it("takes 512 KiB of queued messages for a round and answers 409 for one byte more", async () => {
-    expect(QUEUED_BYTES_PER_ROUND).toBe(512 * 1024);
-    const atLimit = await openRound({ queueId: "q1" });
-    const over = await openRound({ queueId: "q2" });
-
-    const taken = await h.call(
-      queueMessages,
-      { queueId: "q1", messages: [queuedOfSize("a", 512 * 1024)] },
-      ALICE,
-    );
-    const refused = await h.call(
-      queueMessages,
-      { queueId: "q2", messages: [queuedOfSize("a", 512 * 1024 + 1)] },
-      ALICE,
-    );
-    const next = await h.call(queueMessages, { queueId: "q1", messages: [queued("b")] }, ALICE);
-
-    expect(taken.status).toBe(200);
-    expect(refused.status).toBe(409);
-    expect(refused.body).toEqual({ error: "a reply takes at most 512 KiB of queued messages" });
-    expect(responseViolations("aiQueueMessages", 409, refused.body)).toEqual([]);
-    expect(next.status).toBe(409);
-    atLimit.release();
-    over.release();
-    await Promise.all([atLimit.done, over.done]);
-  });
-
-  it("counts the bytes of a message once, whatever times its id is sent", async () => {
-    const round = await openRound({ queueId: "q1" });
-    const half = queuedOfSize("a", 256 * 1024);
-
-    const first = await h.call(queueMessages, { queueId: "q1", messages: [half, half] }, ALICE);
-    const again = await h.call(queueMessages, { queueId: "q1", messages: [half] }, ALICE);
-    const rest = await h.call(
-      queueMessages,
-      { queueId: "q1", messages: [queuedOfSize("b", 256 * 1024)] },
-      ALICE,
+  // The AI service holds a queue to its limits (`QueuedMessagesStorageTests`) and tells its
+  // refusals apart by status.
+  it.each([
+    [404, "no reply of this queue is running"],
+    [409, "a reply takes at most 50 queued messages"],
+    [413, "a reply takes at most 512 KiB of queued messages"],
+  ])("answers 409 when the AI service refuses the messages with %i", async (status, error) => {
+    upstream.use(
+      http.post("*/internal/ai/message-queues/:queueId/messages", () => docspaceError(status)),
     );
 
-    expect([first.status, again.status, rest.status]).toEqual([200, 200, 200]);
-    expect(readQueue("sendWithStream")).toHaveLength(2);
-    round.release();
-    await round.done;
-  });
-
-  // The published texts say 50; the literals pin it, so 49 or 51 in the code turns this red.
-  it("takes 50 messages for a round and answers 409 for the 51st", async () => {
-    const round = await openRound({ queueId: "q1" });
-    const batch = (from: number, count: number): Record<string, unknown>[] =>
-      Array.from({ length: count }, (_, i) => queued(`m${from + i}`));
-
-    for (const [from, count] of [
-      [0, 20],
-      [20, 20],
-      [40, 10],
-    ] as const) {
-      const reply = await h.call(
-        queueMessages,
-        { queueId: "q1", messages: batch(from, count) },
-        ALICE,
-      );
-      expect(reply.status).toBe(200);
-    }
-    const over = await h.call(queueMessages, { queueId: "q1", messages: batch(1000, 1) }, ALICE);
-
-    expect(over.status).toBe(409);
-    expect(String((over.body as { error?: unknown }).error)).toBe(
-      "a reply takes at most 50 queued messages",
-    );
-    expect(readQueue("sendWithStream")).toHaveLength(50);
-    round.release();
-    await round.done;
-  });
-
-  it("does not count the queuedMessages of the round's own request toward the 50", async () => {
-    const snapshot = Array.from({ length: 20 }, (_, i) => queued(`s${i}`));
-    const round = await openRound({ queueId: "q1", queuedMessages: snapshot });
-
-    for (const from of [0, 20, 40]) {
-      const count = from === 40 ? 10 : 20;
-      const messages = Array.from({ length: count }, (_, i) => queued(`m${from + i}`));
-      expect((await h.call(queueMessages, { queueId: "q1", messages }, ALICE)).status).toBe(200);
-    }
-
-    expect(readQueue("sendWithStream")).toHaveLength(70);
-    round.release();
-    await round.done;
-  });
-
-  it("opens a live queue for 8 rounds of one caller at once, not for a 9th", async () => {
-    const rounds = [];
-    for (let i = 1; i <= 8; i += 1) {
-      rounds.push(await openRound({ queueId: `q${i}` }));
-    }
-    const ninth = await openRound({ queueId: "q9" });
-    const bobs = await openRound({ queueId: "q9" }, BOB);
-
-    for (let i = 1; i <= 8; i += 1) {
-      const reply = await h.call(
-        queueMessages,
-        { queueId: `q${i}`, messages: [queued("b")] },
-        ALICE,
-      );
-      expect(reply.status).toBe(200);
-    }
-    const refused = await h.call(queueMessages, { queueId: "q9", messages: [queued("b")] }, ALICE);
-    expect(refused.status).toBe(409);
-    expect(responseViolations("aiQueueMessages", 409, refused.body)).toEqual([]);
-    // Another caller's rounds are counted apart.
-    expect(
-      (await h.call(queueMessages, { queueId: "q9", messages: [queued("b")] }, BOB)).status,
-    ).toBe(200);
-
-    // A round that ends frees its place for the caller's next one.
-    rounds[0]?.release();
-    await rounds[0]?.done;
-    const tenth = await openRound({ queueId: "q10" });
-    expect(
-      (await h.call(queueMessages, { queueId: "q10", messages: [queued("b")] }, ALICE)).status,
-    ).toBe(200);
-
-    for (const round of [...rounds.slice(1), ninth, bobs, tenth]) {
-      round.release();
-      await round.done;
-    }
-  });
-
-  it("takes none of a batch that would bring the round over its limit", async () => {
-    const round = await openRound({ queueId: "q1" });
-    const room = QUEUED_MESSAGES_PER_ROUND - 5;
-    for (let from = 0; from < room; from += QUEUED_MESSAGES_PER_REQUEST) {
-      const count = Math.min(QUEUED_MESSAGES_PER_REQUEST, room - from);
-      const messages = Array.from({ length: count }, (_, i) => queued(`m${from + i}`));
-      expect((await h.call(queueMessages, { queueId: "q1", messages }, ALICE)).status).toBe(200);
-    }
-    const messages = Array.from({ length: 10 }, (_, i) => queued(`n${i}`));
-
-    const reply = await h.call(queueMessages, { queueId: "q1", messages }, ALICE);
+    const reply = await h.call(queueMessages, { queueId: "q1", messages: [queued("b")] }, ALICE);
 
     expect(reply.status).toBe(409);
-    expect(readQueue("sendWithStream")).toHaveLength(room);
+    expect(reply.body).toEqual({ error });
+    expect(responseViolations("aiQueueMessages", 409, reply.body)).toEqual([]);
+  });
+
+  it("does not answer a failure of the AI service as a refusal", async () => {
+    upstream.use(
+      http.post("*/internal/ai/message-queues/:queueId/messages", () => docspaceError(500)),
+    );
+
+    const reply = await h.call(queueMessages, { queueId: "q1", messages: [queued("b")] }, ALICE);
+
+    // A 409 would make the widget stop following the queue for the rest of the round.
+    expect(reply.status).toBe(500);
+  });
+
+  it.each([
+    ["an error", () => docspaceError(500)],
+    ["a dropped connection", () => HttpResponse.error()],
+  ])("runs the round without a live queue when opening it ends in %s", async (_case, answer) => {
+    upstream.use(http.post("*/internal/ai/message-queues/:queueId", answer));
+
+    const reply = await h.call(
+      aiController.sendWithStream,
+      { ...VALID.sendWithStream, queueId: "q1", queuedMessages: [queued("a")] },
+      ALICE,
+    );
+
+    expect(reply.status).toBe(200);
+    expect(h.engineInput("sendWithStream")["queuedMessages"]).toEqual([queued("a")]);
+    // It may have opened all the same, so it is closed.
+    await until(() => upstream.seen.some((request) => request.method === "DELETE"));
+  });
+
+  it("goes on with the snapshot when a read of the queue fails, and reads the rest next time", async () => {
+    const round = await openRound({ queueId: "q1", queuedMessages: [queued("a")] });
+    await h.call(queueMessages, { queueId: "q1", messages: [queued("b")] }, ALICE);
+    upstream.use(
+      http.get("*/internal/ai/message-queues/:queueId/messages", () => docspaceError(500), {
+        once: true,
+      }),
+    );
+
+    expect(await readQueue("sendWithStream")).toEqual([queued("a")]);
+    expect(await readQueue("sendWithStream")).toEqual([queued("a"), queued("b")]);
     round.release();
     await round.done;
   });
@@ -772,7 +698,7 @@ describe("POST ai/queue-messages", () => {
     expect(over.status).toBe(400);
     expect(over.body).toEqual({ error: "messages may carry at most 20 messages" });
     expect(atLimit.status).toBe(200);
-    expect(readQueue("sendWithStream")).toHaveLength(20);
+    expect(await readQueue("sendWithStream")).toHaveLength(20);
     round.release();
     await round.done;
   });
@@ -788,7 +714,7 @@ describe("POST ai/queue-messages", () => {
     );
 
     expect(reply.status).toBe(200);
-    expect(readQueue("sendWithStream")).toEqual([queued("m".repeat(64))]);
+    expect(await readQueue("sendWithStream")).toEqual([queued("m".repeat(64))]);
     round.release();
     await round.done;
   });
@@ -875,7 +801,7 @@ describe("POST ai/queue-messages", () => {
     expect(reply.status).toBe(400);
     expect(String((reply.body as { error?: unknown }).error)).toContain(error);
     expect(responseViolations("aiQueueMessages", 400, reply.body)).toEqual([]);
-    expect(readQueue("sendWithStream")).toEqual([]);
+    expect(await readQueue("sendWithStream")).toEqual([]);
     round.release();
     await round.done;
   });
@@ -910,7 +836,9 @@ describe("POST ai/queue-messages through the application", () => {
 
       expect(bob.status).toBe(409);
       expect(alice.status).toBe(200);
-      expect(readQueue("sendWithStream")).toEqual([queued("b")]);
+      expect(await readQueue("sendWithStream", { cookie: "asc_auth_key=alice" })).toEqual([
+        queued("b"),
+      ]);
       stream.release();
       await round.done;
       expect((await queueOver(server.port, "alice")).status).toBe(409);

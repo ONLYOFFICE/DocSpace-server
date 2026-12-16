@@ -42,17 +42,19 @@
 // pauses for approval or is stopped) is not stored. `roundQueue.engine.test.ts` runs the real
 // engine on each case.
 //
-// The round runs inside the request that streams it, so what a later request adds lives in
-// this process's memory for as long as that request is open. A request that reaches another
-// process of the service finds no round and answers 409, and the message stays the caller's.
+// The round runs in one instance of this service and what is queued for it may reach another, so
+// the queue is kept by the AI service (storage/messageQueueStorage.ts): this process holds none of
+// it. It exists while the round's request is open; a message for a queue that is not there
+// answers 409 and stays the caller's.
 
-import { createHash } from "crypto";
-import type { Request, Response } from "express";
+import { AsyncResource } from "async_hooks";
+import type { Response } from "express";
 import logger from "../log.js";
 import { badRequest, clientFault } from "../httpErrors.js";
-import { isObject, readProp } from "../narrow.js";
+import { isObject } from "../narrow.js";
 import type { JsonObject } from "../narrow.js";
 import { roundAttachmentRecorder } from "../requestContext.js";
+import { messageQueueStorage } from "../storage/messageQueueStorage.js";
 import { extractAttachmentRefIds } from "../tools/httpToolsAdapter.js";
 import { assertAiAccess } from "./aiAccess.js";
 import { asyncHandler, attachmentLimitError, hasPromptContent } from "./_helpers.js";
@@ -62,66 +64,18 @@ export const QUEUED_MESSAGES_PER_REQUEST = 20;
 
 /**
  * The most messages a round takes from `ai/queue-messages`, the `queuedMessages` of its own
- * request not counted: it bounds the memory one open round can hold.
+ * request not counted. The AI service holds the queue to it (`QueuedMessagesStorage.MaxMessages`).
  */
-export const QUEUED_MESSAGES_PER_ROUND = 50;
+const QUEUED_MESSAGES_PER_ROUND = 50;
 
 /**
- * The most bytes of JSON a round takes from `ai/queue-messages`, counted as the messages are
- * serialized, the `queuedMessages` of its own request not counted: with
- * `QUEUED_ROUNDS_PER_CALLER` it bounds what one caller's open rounds hold, at most 4 MiB.
+ * The most KiB of JSON a round takes from `ai/queue-messages`, the `queuedMessages` of its own
+ * request not counted. The AI service holds the queue to it (`QueuedMessagesStorage.MaxBytes`).
  */
-export const QUEUED_BYTES_PER_ROUND = 512 * 1024;
-
-/**
- * The most rounds of one caller that hold a live queue at once in this process. A further round
- * runs without one, so `ai/queue-messages` answers it 409 as for a round of another process.
- */
-export const QUEUED_ROUNDS_PER_CALLER = 8;
+const QUEUED_KIB_PER_ROUND = 512;
 
 /** A client id: of a queue, or of a queued message. */
 const CLIENT_ID = /^[A-Za-z0-9_-]{1,64}$/;
-
-interface RoundQueue {
-  /** The messages taken from `ai/queue-messages`, in the order they came. */
-  readonly messages: JsonObject[];
-  /** The ids of the snapshot and of `messages`: a message sent twice to this round is taken once. */
-  readonly ids: Set<string>;
-  /** The bytes of JSON of `messages`, held against `QUEUED_BYTES_PER_ROUND`. */
-  bytes: number;
-}
-
-// The open rounds of this process by caller and queue id. An entry lives as long as the
-// response of its round: it is added once every check of the round's request has passed, right
-// before the engine runs the round, never for a response already closed, and removed when the
-// response closes, so the map holds no more entries than the process has open round requests,
-// and no more than `QUEUED_ROUNDS_PER_CALLER` of one caller. The caller part of the key keeps one
-// user's request away from another's round whatever queue id it names.
-const rounds = new Map<string, RoundQueue>();
-
-/** How many entries of `rounds` each caller holds; a caller with none has no entry. */
-const openPerCaller = new Map<string, number>();
-
-/** What of a request names its caller: any handler's request, whatever body it is typed with. */
-type CallerRequest = Pick<Request, "headers">;
-
-// The caller as the portal sees them: the portal's host and the credentials the request
-// carries, hashed so that no credential stays in memory. Both requests of one browser carry
-// the same session cookie; an API caller sends the same `Authorization` header.
-function callerOf(req: CallerRequest): string {
-  const authKey = readProp(readProp(req, "cookies"), "asc_auth_key");
-  return createHash("sha256")
-    .update(req.headers.host ?? "")
-    .update("\n")
-    .update(typeof authKey === "string" ? authKey : "")
-    .update("\n")
-    .update(req.headers.authorization ?? "")
-    .digest("hex");
-}
-
-function keyOf(caller: string, queueId: string): string {
-  return `${caller}:${queueId}`;
-}
 
 /**
  * Why a list of queued messages is refused, or `null`. Each message is judged as the round's
@@ -174,20 +128,18 @@ export function roundQueueError(body: unknown): string | null {
   );
 }
 
-/** How many rounds of this process hold a live queue: what the tests check is let go. */
-export function openRoundCount(): number {
-  return rounds.size;
+/** The queue of one round, as its request uses it. */
+export interface RoundQueue {
+  /** Hands the engine the live queue in place of the snapshot its body carries. */
+  feed: <T extends object>(engineBody: T) => T;
+  /** The events of `stream`; the queue is closed before they end, so before the response does. */
+  closeAfter: <T>(stream: AsyncIterable<T>) => AsyncIterable<T>;
 }
 
-/** The size of a message as a round holds it: its JSON, in bytes. */
-function sizeOf(message: JsonObject): number {
-  return Buffer.byteLength(JSON.stringify(message));
-}
-
-/** Hands the engine the round's live queue in place of the snapshot its body carries. */
-export type RoundQueueFeed = <T extends object>(engineBody: T) => T;
-
-const asSent: RoundQueueFeed = (engineBody) => engineBody;
+const NO_QUEUE: RoundQueue = {
+  feed: (engineBody) => engineBody,
+  closeAfter: (stream) => stream,
+};
 
 /** The engine method a round's request runs. */
 export type RoundRoute = "sendWithStream" | "approveToolCall" | "denyToolCall";
@@ -209,81 +161,101 @@ function runsBare(route: RoundRoute, body: JsonObject): boolean {
 
 /**
  * Opens the queue of a round whose body names a `queueId`, and returns what hands it to the
- * engine: until `res` closes, the messages `ai/queue-messages` takes for the round are read
- * after the snapshot the body carries, and the attachments of each message the engine reads join
- * the round's (`roundAttachmentRecorder`). Called once every check this service makes of the
- * round's request has passed, right before the engine runs the round, so that none of them
- * refuses a round whose queue has taken a message; the engine's own refusal of a tool-call
- * decision still comes after it, before the stream's first event, and leaves what was taken
- * unstored, as an answer without a tool call does. Throws 409 when a round of the caller
+ * engine: until the round's stream ends or `res` closes, the messages `ai/queue-messages` takes
+ * for the round are read after the snapshot the body carries, and the attachments of each message
+ * the engine reads join the round's (`roundAttachmentRecorder`). Called once every check this
+ * service makes of the round's request has passed, right before the engine runs the round, so that
+ * none of them refuses a round whose queue has taken a message; the engine's own refusal of a
+ * tool-call decision still comes after it, before the stream's first event, and leaves what was
+ * taken unstored, as an answer without a tool call does. Throws 409 when a round of the caller
  * still holds that `queueId`: a message the caller queues for one of them could reach the other.
- * The body goes to the engine as it came when it names no `queueId`, when the engine runs the
- * round bare (`runsBare`), when the client has gone already (its `close` has been emitted then,
- * and a listener added now would never release the entry), or when the caller already holds
- * `QUEUED_ROUNDS_PER_CALLER` rounds.
+ * The round goes on without a live queue when its body names no `queueId`, when the engine runs it
+ * bare (`runsBare`), when the client has gone already, or when the AI service did not open one.
  */
-export function openRoundQueue(
-  req: CallerRequest,
+export async function openRoundQueue(
   res: Response,
   body: unknown,
   route: RoundRoute,
-): RoundQueueFeed {
-  if (!isObject(body) || typeof body["queueId"] !== "string") {
-    return asSent;
+): Promise<RoundQueue> {
+  if (!isObject(body) || typeof body["queueId"] !== "string" || runsBare(route, body)) {
+    return NO_QUEUE;
   }
-  if (runsBare(route, body)) {
-    return asSent;
+  const isGone = (): boolean => res.destroyed || res.writableEnded;
+  if (isGone()) {
+    return NO_QUEUE;
   }
-  if (res.destroyed || res.writableEnded) {
-    return asSent;
+  const queueId = body["queueId"];
+  let closing: Promise<void> | undefined;
+  // Bound to the request: `close` of the response is emitted outside its context, and the call
+  // to the AI service is made with the caller's credentials.
+  const close = AsyncResource.bind((): Promise<void> => (closing ??= closeQueue(queueId)));
+  let opened: boolean;
+  try {
+    opened = await messageQueueStorage.open(queueId);
+  } catch (err) {
+    // The queue is an extra of the round: without one the client sends what is queued after the
+    // reply. An unknown answer may have opened it, so it is closed.
+    logger.warn(`round queue: not opened, the round runs without one: ${String(err)}`);
+    void close();
+    return NO_QUEUE;
   }
-  const caller = callerOf(req);
-  const key = keyOf(caller, body["queueId"]);
-  if (rounds.has(key)) {
+  if (!opened) {
     throw clientFault(409, "a reply of this queueId is already running");
   }
-  const open = openPerCaller.get(caller) ?? 0;
-  if (open >= QUEUED_ROUNDS_PER_CALLER) {
-    logger.info(`round queue: the caller holds ${open} open rounds; this round opens no queue`);
-    return asSent;
+  if (isGone()) {
+    await close();
+    return NO_QUEUE;
   }
+  // For a client that goes away and for a refusal answered before the stream was read.
+  res.once("close", () => void close());
+
   const sent = body["queuedMessages"];
   const snapshot: JsonObject[] = Array.isArray(sent) ? sent.filter(isObject) : [];
-  const queue: RoundQueue = {
-    messages: [],
-    ids: new Set(snapshot.map((message) => String(message["id"]))),
-    bytes: 0,
-  };
+  const sentIds = new Set(snapshot.map((message) => message["id"]));
   const recordAttachments = roundAttachmentRecorder();
-  rounds.set(key, queue);
-  openPerCaller.set(caller, open + 1);
-  // `close` comes on a normal end, on a refusal answered before the stream and on a client that
-  // goes away while the listener is on; `finish` is listened to as well, so that the entry goes
-  // with the last byte even where `close` comes late.
-  const release = (): void => {
-    if (rounds.get(key) === queue) {
-      rounds.delete(key);
-      const left = (openPerCaller.get(caller) ?? 1) - 1;
-      if (left > 0) {
-        openPerCaller.set(caller, left);
-      } else {
-        openPerCaller.delete(caller);
+  return {
+    // The engine reads the queue where it stores the messages it has not stored yet
+    // (`roundQueue.engine.test.ts`), so the document agent is handed the attachments of the turns
+    // the round answers.
+    feed: (engineBody) =>
+      Object.assign({}, engineBody, {
+        queuedMessages: async (): Promise<JsonObject[]> => {
+          const later = await readQueue(queueId);
+          const read = [...snapshot, ...later.filter((message) => !sentIds.has(message["id"]))];
+          recordAttachments(read.flatMap(extractAttachmentRefIds));
+          return read;
+        },
+      }),
+    closeAfter: async function* (stream) {
+      try {
+        yield* stream;
+      } finally {
+        await close();
       }
-    }
+    },
   };
-  res.once("finish", release);
-  res.once("close", release);
-  // The engine reads the queue where it stores the messages it has not stored yet
-  // (`roundQueue.engine.test.ts`), so the document agent is handed the attachments of the turns
-  // the round answers.
-  return (engineBody) =>
-    Object.assign({}, engineBody, {
-      queuedMessages: (): JsonObject[] => {
-        const read = [...snapshot, ...queue.messages];
-        recordAttachments(read.flatMap(extractAttachmentRefIds));
-        return read;
-      },
-    });
+}
+
+// A read that failed leaves the messages in the queue for the round's next read; one that never
+// comes leaves them to the client, which sends again what the reply has not stored. The reply
+// itself does not fail for it.
+async function readQueue(queueId: string): Promise<JsonObject[]> {
+  try {
+    return await messageQueueStorage.read(queueId);
+  } catch (err) {
+    logger.warn(`round queue: not read, the round goes on: ${String(err)}`);
+    return [];
+  }
+}
+
+// A queue that was not closed takes messages nobody reads until the AI service drops it; the
+// client sends again those the reply has not stored.
+async function closeQueue(queueId: string): Promise<void> {
+  try {
+    await messageQueueStorage.close(queueId);
+  } catch (err) {
+    logger.warn(`round queue: not closed, it goes when it expires: ${String(err)}`);
+  }
 }
 
 export const roundQueueController = {
@@ -291,7 +263,7 @@ export const roundQueueController = {
     // The gate comes first: a caller without AI access learns nothing of the body
     // (ts-ai-failure-paths.md §3). The scope check of a provider call is not asked here: the
     // messages reach the provider only through a round, which asked it before it called the
-    // provider, and only a caller with the same credentials reaches that round (`callerOf`).
+    // provider, and the AI service keeps a queue per user, so only theirs reaches that round.
     await assertAiAccess();
     const body: unknown = req.body;
     if (!isObject(body)) {
@@ -312,34 +284,26 @@ export const roundQueueController = {
     if (messagesError) {
       badRequest(messagesError);
     }
-    const queue = rounds.get(keyOf(callerOf(req), String(body["queueId"])));
-    if (!queue) {
-      throw clientFault(409, "no reply of this queue is running in this process");
+    const result = await messageQueueStorage.append(
+      String(body["queueId"]),
+      messages.filter(isObject),
+    );
+    switch (result) {
+      case "notOpen":
+        throw clientFault(409, "no reply of this queue is running");
+      case "tooMany":
+        throw clientFault(
+          409,
+          `a reply takes at most ${QUEUED_MESSAGES_PER_ROUND} queued messages`,
+        );
+      case "tooLarge":
+        throw clientFault(
+          409,
+          `a reply takes at most ${QUEUED_KIB_PER_ROUND} KiB of queued messages`,
+        );
+      case "taken":
+        break;
     }
-    // A message whose id the round holds, or an earlier message of this call carries, is taken once.
-    const fresh: JsonObject[] = [];
-    for (const message of messages.filter(isObject)) {
-      const id = String(message["id"]);
-      if (!queue.ids.has(id) && !fresh.some((taken) => taken["id"] === id)) {
-        fresh.push(message);
-      }
-    }
-    if (queue.messages.length + fresh.length > QUEUED_MESSAGES_PER_ROUND) {
-      throw clientFault(409, `a reply takes at most ${QUEUED_MESSAGES_PER_ROUND} queued messages`);
-    }
-    const bytes = fresh.reduce((sum, message) => sum + sizeOf(message), 0);
-    if (queue.bytes + bytes > QUEUED_BYTES_PER_ROUND) {
-      throw clientFault(
-        409,
-        `a reply takes at most ${QUEUED_BYTES_PER_ROUND / 1024} KiB of queued messages`,
-      );
-    }
-    queue.bytes += bytes;
-    for (const message of fresh) {
-      queue.ids.add(String(message["id"]));
-      queue.messages.push(message);
-    }
-    logger.info(`ai/queue-messages: took ${fresh.length} of ${messages.length} message(s)`);
     res.json({ accepted: true });
   }),
 };

@@ -39,6 +39,7 @@
 // `queuedMessages` every test here fails. Only the model and the storage are doubles.
 
 import { EventEmitter } from "events";
+import type { Response } from "express";
 import { createRequest, createResponse } from "node-mocks-http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -48,11 +49,12 @@ import {
   unregisterProvider,
 } from "@onlyoffice/ai-chat/core";
 import type { ChatEvent, ProviderConstructor, StorageAdapter } from "@onlyoffice/ai-chat/core";
-import { invoke } from "../../__tests__/helpers/http.js";
+import { inRequestContext, invoke } from "../../__tests__/helpers/http.js";
 import { responseViolations } from "../../__tests__/helpers/schema.js";
+import { fakeMessageQueues } from "../../__tests__/helpers/messageQueues.js";
 import { aiGate, useUpstream } from "../../__tests__/helpers/upstream.js";
 import { openRoundQueue, roundQueueController } from "../roundQueue.js";
-import type { RoundRoute } from "../roundQueue.js";
+import type { RoundQueue, RoundRoute } from "../roundQueue.js";
 
 type Message = Parameters<StorageAdapter["messages"]["create"]>[1];
 type Chunk = { isEnd: boolean; responseMessage: Message };
@@ -165,26 +167,29 @@ const queued = (id: string, value: string): Record<string, unknown> => ({
 const ALICE = { host: "portal.example.com", authorization: "Bearer alice" };
 
 /** Opens the queue of a round as the stream route `route` does, and what closes its response. */
-function openRound(
+async function openRound(
   body: Record<string, unknown>,
   route: RoundRoute = "sendWithStream",
-): {
-  feed: ReturnType<typeof openRoundQueue>;
-  close: () => void;
-} {
+): Promise<{ feed: RoundQueue["feed"]; close: () => void }> {
   const req = createRequest({ headers: ALICE });
-  const res = createResponse({ eventEmitter: EventEmitter, req });
-  const feed = openRoundQueue(req, res, body, route);
-  rounds.push(() => res.emit("close"));
+  const res = createResponse<Response>({ eventEmitter: EventEmitter, req });
+  const queue = await inRequestContext(ALICE, () => openRoundQueue(res, body, route));
+  // The engine runs inside the request: its reads of the queue carry the caller's credentials.
+  const feed: RoundQueue["feed"] = (engineBody) => {
+    const fed = queue.feed(engineBody);
+    const read: unknown = Reflect.get(fed, "queuedMessages");
+    return typeof read === "function"
+      ? { ...fed, queuedMessages: () => inRequestContext(ALICE, () => read() as unknown) }
+      : fed;
+  };
   return { feed, close: () => res.emit("close") };
 }
 
 /** `POST ai/queue-messages` of the same caller. */
 async function postQueue(queueId: string, messages: Record<string, unknown>[]) {
-  return invoke(roundQueueController.queueMessages, {
-    body: { queueId, messages },
-    headers: ALICE,
-  });
+  return inRequestContext(ALICE, () =>
+    invoke(roundQueueController.queueMessages, { body: { queueId, messages }, headers: ALICE }),
+  );
 }
 
 async function collect<T>(stream: AsyncGenerator<T>): Promise<T[]> {
@@ -220,17 +225,13 @@ function request(index = -1): string[] {
   });
 }
 
-const rounds: Array<() => void> = [];
-
 beforeEach(() => {
   registerProvider(STUB, StubProvider as unknown as ProviderConstructor);
   sendMessageMock.mockReset();
-  upstream.use(aiGate());
+  upstream.use(aiGate(), ...fakeMessageQueues().handlers);
 });
 
 afterEach(() => {
-  // An open round lives in the module: one left open would hand its queue to the next test.
-  rounds.splice(0).forEach((close) => close());
   unregisterProvider(STUB);
 });
 
@@ -242,7 +243,7 @@ describe("the engine of the pinned chat library and the round's queue", () => {
       userMessage: { role: "user", content: [{ type: "text", text: "go" }] },
       queueId: "queue-1",
     };
-    const round = openRound(body);
+    const round = await openRound(body);
     let queuedReply: Awaited<ReturnType<typeof postQueue>> | undefined;
     sendMessageMock
       .mockImplementationOnce(async function* () {
@@ -271,7 +272,7 @@ describe("the engine of the pinned chat library and the round's queue", () => {
       queueId: "queue-2",
       queuedMessages: [queued("q1", "one")],
     };
-    const round = openRound(body);
+    const round = await openRound(body);
     sendMessageMock
       .mockImplementationOnce(async function* () {
         // `q1` again is the widget resending what the snapshot already carries.
@@ -297,7 +298,7 @@ describe("the engine of the pinned chat library and the round's queue", () => {
       userMessage: { role: "user", content: [{ type: "text", text: "go" }] },
       queueId: "queue-early",
     };
-    const round = openRound(body);
+    const round = await openRound(body);
     // Taken once the queue is open and before the engine has stored the round's message.
     const queuedReply = await postQueue("queue-early", [queued("q1", "early")]);
     sendMessageMock.mockImplementationOnce(() => answer(text("answer")));
@@ -321,7 +322,7 @@ describe("the engine of the pinned chat library and the round's queue", () => {
       });
       const engine = new AIEngine({ storage, toolProgress: true });
       const body = { threadId: "t1", messageId: "m1", idx: 0, queueId: `queue-${method}` };
-      const round = openRound(body, method);
+      const round = await openRound(body, method);
       sendMessageMock.mockImplementationOnce(() => answer(text("answer")));
 
       const stream =
@@ -350,7 +351,7 @@ describe("what the engine of the pinned chat library leaves unread", () => {
     const { storage, messages } = memoryStorage();
     const engine = new AIEngine({ storage, toolProgress: true });
     const body = { userMessage: go, queueId: "queue-text" };
-    const round = openRound(body);
+    const round = await openRound(body);
     let queuedReply: Awaited<ReturnType<typeof postQueue>> | undefined;
     sendMessageMock.mockImplementationOnce(async function* () {
       queuedReply = await postQueue("queue-text", [queued("q1", "too late")]);
@@ -376,7 +377,7 @@ describe("what the engine of the pinned chat library leaves unread", () => {
     });
     const engine = new AIEngine({ storage, toolProgress: true });
     const body = { threadId: "t1", messageId: "m1", idx: 0, queueId: "queue-pause" };
-    const round = openRound(body, "approveToolCall");
+    const round = await openRound(body, "approveToolCall");
 
     // A tool the round offers: the engine leaves its call to the caller instead of answering it.
     const tools = [{ name: "search", description: "", inputSchema: {} }];
@@ -398,7 +399,7 @@ describe("what the engine of the pinned chat library leaves unread", () => {
     const engine = new AIEngine({ storage, toolProgress: true });
     const stop = new AbortController();
     const body = { userMessage: go, queueId: "queue-stop", actionArgs: { signal: stop.signal } };
-    const round = openRound(body);
+    const round = await openRound(body);
     let queuedReply: Awaited<ReturnType<typeof postQueue>> | undefined;
     sendMessageMock.mockImplementationOnce(async function* () {
       queuedReply = await postQueue("queue-stop", [queued("q1", "too late")]);
@@ -432,7 +433,7 @@ describe("what the engine of the pinned chat library leaves unread", () => {
         queueId: "queue-bare",
         queuedMessages: [queued("q1", "one")],
       };
-      const round = openRound(body);
+      const round = await openRound(body);
       sendMessageMock.mockImplementation(() => answer(text("answer")));
 
       const queuedReply = await postQueue("queue-bare", [queued("q2", "two")]);
@@ -464,7 +465,7 @@ describe("what the engine of the pinned chat library leaves unread", () => {
         queueId: "queue-bare",
         queuedMessages: [queued("q1", "one")],
       };
-      const round = openRound(body, "approveToolCall");
+      const round = await openRound(body, "approveToolCall");
       sendMessageMock.mockImplementation(() => answer(text("answer")));
 
       const queuedReply = await postQueue("queue-bare", [queued("q2", "two")]);
@@ -487,7 +488,7 @@ describe("what the engine of the pinned chat library leaves unread", () => {
     });
     const engine = new AIEngine({ storage, toolProgress: true });
     const body = { threadId: "t1", messageId: "m1", idx: 0, bare: true, queueId: "queue-deny" };
-    const round = openRound(body, "denyToolCall");
+    const round = await openRound(body, "denyToolCall");
     sendMessageMock.mockImplementationOnce(() => answer(text("answer")));
 
     const stream = engine.denyToolCall(round.feed(body));

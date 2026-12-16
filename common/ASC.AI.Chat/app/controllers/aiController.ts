@@ -1158,7 +1158,7 @@ export const aiController = {
     );
     // Last, so that no check of this service refuses a round whose queue has taken a message
     // (see openRoundQueue).
-    const body = openRoundQueue(req, res, req.body, "sendWithStream")(prompted);
+    const queue = await openRoundQueue(res, req.body, "sendWithStream");
     // The round's ids as the client sent them (see `toolsScopeOf`). An
     // in-engine tool upload (a generated image) targets
     // `contextEntityId ?? entityId`; with neither it goes to My documents.
@@ -1167,7 +1167,8 @@ export const aiController = {
         `entityId=${req.body.entityId ?? "-"} contextEntityId=${req.body.contextEntityId ?? "-"} ` +
         `profileId=${req.body.profileId ?? "-"}`,
     );
-    await streamNdjson(res, tapStream("ai/send-with-stream", engine.sendWithStream(body)));
+    const events = tapStream("ai/send-with-stream", engine.sendWithStream(queue.feed(prompted)));
+    await streamNdjson(res, queue.closeAfter(events));
   }),
 
   // OpenAI-compatible streaming chat: same input as sendWithStream, but the
@@ -1334,8 +1335,9 @@ export const aiController = {
     const prepared = await withSourceMetadata(withRequestSignal(res, req.body));
     // Last, so that no check of this service refuses a round whose queue has taken a message
     // (see openRoundQueue).
-    const body = openRoundQueue(req, res, req.body, "approveToolCall")(prepared);
-    await streamNdjson(res, tapStream("ai/approve-tool-call", engine.approveToolCall(body)));
+    const queue = await openRoundQueue(res, req.body, "approveToolCall");
+    const events = tapStream("ai/approve-tool-call", engine.approveToolCall(queue.feed(prepared)));
+    await streamNdjson(res, queue.closeAfter(events));
   }),
 
   denyToolCall: asyncHandler<DenyToolCallInput>(async (req, res) => {
@@ -1382,7 +1384,8 @@ export const aiController = {
     const prepared = await withSourceMetadata(withRequestSignal(res, req.body));
     // Last, so that no check of this service refuses a round whose queue has taken a message
     // (see openRoundQueue).
-    const body = openRoundQueue(req, res, req.body, "denyToolCall")(prepared);
-    await streamNdjson(res, tapStream("ai/deny-tool-call", engine.denyToolCall(body)));
+    const queue = await openRoundQueue(res, req.body, "denyToolCall");
+    const events = tapStream("ai/deny-tool-call", engine.denyToolCall(queue.feed(prepared)));
+    await streamNdjson(res, queue.closeAfter(events));
   }),
 };
