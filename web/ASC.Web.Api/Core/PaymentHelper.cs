@@ -213,10 +213,11 @@ public class PaymentHelper(
     /// Demands that a purchase from the wallet in the given currency (defaults to the first supported accounting
     /// currency) has something to be paid with: a wallet sub-account or a bonus that has not ended. The bonus is read
     /// only when the wallet has no sub-account in the currency. A bonus that could not be read lets the purchase go on,
-    /// and billing decides.
+    /// and billing decides. With <paramref name="bonusPays"/> false, for a purchase bonuses do not pay for, only a wallet
+    /// sub-account counts.
     /// </summary>
     /// <exception cref="ItemNotFoundException">Thrown when the balance cannot be read, or the portal is known to have neither.</exception>
-    public async Task DemandWalletOrBonusAsync(int tenantId, string currency = null, bool refresh = false)
+    public async Task DemandWalletOrBonusAsync(int tenantId, string currency = null, bool refresh = false, bool bonusPays = true)
     {
         var balance = await tariffService.GetCustomerBalanceAsync(tenantId, refresh);
         if (balance == null)
@@ -229,6 +230,11 @@ public class PaymentHelper(
         if (GoodwillBalance.CanPayFromWallet(balance, null, goodwillUnknown: false, currency, DateTime.UtcNow))
         {
             return;
+        }
+
+        if (!bonusPays)
+        {
+            throw new ItemNotFoundException("Subaccount could not be found");
         }
 
         var (goodwill, known) = await tariffService.ReadCustomerGoodwillAsync(tenantId);

@@ -61,4 +61,11 @@ public class PaymentCalculation
     /// </summary>
     /// <example>1</example>
     public int Quantity { get; set; }
+
+    /// <summary>
+    /// The bonuses of the portal that cannot pay for this purchase, in the currency of the wallet account. Null when the
+    /// bonuses can pay for it, when the portal has none, or when the billing service does not pass the figure on.
+    /// </summary>
+    /// <example>5.0</example>
+    public decimal? GoodwillNotApplied { get; set; }
 }

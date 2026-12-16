@@ -97,6 +97,26 @@ public class WalletPurchaseWithoutSubAccountTests(AspireAppFixture fixture) : Ba
         PaymentCalls.Should().NotContain(call => call.Route == "/billing/CalculateSubscription");
     }
 
+    // The billing service says the bonus cannot pay for the purchase, so it does not stand in for the wallet.
+    [Fact]
+    public async Task CalculateWalletPayment_NoWalletSubAccountAndTheBonusDoesNotPay_ThrowsNotFound()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email)
+            .On(PaymentService.Accounting, "GET", BalanceRoute, NeverToppedUpWallet())
+            .On(PaymentService.Accounting, "GET", GoodwillRoute, Goodwill(5m))
+            .On(PaymentService.Billing, "POST", "/billing/CalculateSubscription",
+                """{"OperationId":0,"Amount":14,"Currency":"USD","Quantity":100,"GoodwillNotApplied":5}""");
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _paymentApi.CalculateWalletPaymentAsync(
+            new WalletQuantityRequestDto(new Dictionary<string, int?> { ["storage"] = 100 }, ProductQuantityType.Add), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+        exception.ErrorContent!.ToString().Should().Contain("Subaccount could not be found");
+    }
+
     // What the accounting service answers for a customer with a linked card who has never topped up the wallet.
     private string NeverToppedUpWallet()
     {

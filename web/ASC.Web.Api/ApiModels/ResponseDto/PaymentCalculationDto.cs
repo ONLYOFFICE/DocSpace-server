@@ -61,6 +61,14 @@ public class PaymentCalculationDto
     /// </summary>
     /// <example>1</example>
     public int Quantity { get; init; }
+
+    /// <summary>
+    /// The bonuses of the portal that do not pay for this purchase, in the currency of the wallet account:
+    /// the wallet money alone has to cover `amount`. It is absent when the bonuses can pay, when the portal has none, or when the billing service does not
+    /// report it.
+    /// </summary>
+    /// <example>5.0</example>
+    public decimal? GoodwillNotApplied { get; init; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
