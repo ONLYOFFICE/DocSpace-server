@@ -99,9 +99,6 @@ public static class HostExtension
             // Load all tasks from DI
             var startupTasks = webHost.Services.GetServices<IStartupTask>();
 
-            // the tasks that are left running: the collection after the warm-up waits for them
-            var backgroundWarmups = new List<Task>();
-
             // Execute all the tasks
             foreach (var startupTask in startupTasks)
             {
@@ -114,7 +111,6 @@ public static class HostExtension
 
                     if (startupTask is IStartupTaskNotAwaitable)
                     {
-                        backgroundWarmups.Add(t);
                         _ = t.ContinueWith(
                             faulted => logger.ErrorStartupTaskFailed(taskName, faulted.Exception!),
                             TaskContinuationOptions.OnlyOnFaulted);
@@ -134,9 +130,6 @@ public static class HostExtension
             logger.InfoAllStartupTasksCompleted(TimeProvider.System.GetElapsedTime(totalStart).TotalMilliseconds);
 
             webHost.Services.GetService<WarmupState>()?.MarkReady();
-
-            _ = WarmupMemoryTrim.StartAsync(webHost.Services.GetRequiredService<IConfiguration>(), backgroundWarmups, logger);
-            _ = IdleMemoryTrim.StartAsync(webHost.Services.GetRequiredService<IConfiguration>(), logger, webHost.Lifetime.ApplicationStopping);
         }
     }
 }

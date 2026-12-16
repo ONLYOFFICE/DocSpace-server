@@ -54,24 +54,6 @@ internal static partial class HostExtensionLogger
         "background services, startup tasks and Redis are disabled. Never set this variable for a real service")]
     public static partial void WarnDocumentGenerationForced(this ILogger logger, string variableName);
 
-    [LoggerMessage(LogLevel.Information, "The collection after the warm-up took {ElapsedMs:F1} ms: {CommittedBeforeMb:F1} MiB committed before it, {CommittedAfterMb:F1} MiB after")]
-    public static partial void InfoWarmupMemoryTrimmed(this ILogger logger, double committedBeforeMb, double committedAfterMb, double elapsedMs);
-
-    [LoggerMessage(LogLevel.Error, "The collection after the warm-up failed")]
-    public static partial void ErrorWarmupMemoryTrimFailed(this ILogger logger, Exception error);
-
     [LoggerMessage(LogLevel.Information, "{ConfigurationKey} is off: the whole host is built on Autofac, not on the built-in container")]
     public static partial void InfoAutofacContainer(this ILogger logger, string configurationKey);
-
-    [LoggerMessage(LogLevel.Information, "{ConfigurationKey} is off: the memory of an idle process is not collected")]
-    public static partial void InfoIdleMemoryTrimOff(this ILogger logger, string configurationKey);
-
-    [LoggerMessage(LogLevel.Information, "The collection of the idle process took {ElapsedMs:F1} ms: {AllocatedMb:F1} MiB allocated since the previous one, {CommittedBeforeMb:F1} MiB committed before it, {CommittedAfterMb:F1} MiB after")]
-    public static partial void InfoIdleMemoryTrimmed(this ILogger logger, double allocatedMb, double committedBeforeMb, double committedAfterMb, double elapsedMs);
-
-    [LoggerMessage(LogLevel.Error, "The collection of the idle process failed")]
-    public static partial void ErrorIdleMemoryTrimFailed(this ILogger logger, Exception error);
-
-    [LoggerMessage(LogLevel.Warning, "Idle memory trim: {idleKey} = {configuredMb} MB is lowered to {usedMb} MB, half of {minKey} = {minMb} MB")]
-    public static partial void WarnIdleMemoryTrimIdleLimitLowered(this ILogger logger, string idleKey, int configuredMb, int usedMb, string minKey, int minMb);
 }
