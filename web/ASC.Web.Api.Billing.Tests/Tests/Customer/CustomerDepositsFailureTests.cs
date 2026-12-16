@@ -39,13 +39,16 @@ namespace ASC.Web.Api.Billing.Tests.Tests.Customer;
 /// (<c>GET payment/customer/deposits/{id}/invoice</c>) when accounting fails: both answer 402, so a client can tell a
 /// failure from a portal without top-ups.
 /// </summary>
-/// <remarks>Suspected defect W12 of the billing spec: the list answers an empty result instead.</remarks>
 public class CustomerDepositsFailureTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     private const string Failure = """{"title":"Internal Server Error","status":500}""";
 
+    /// <summary>
+    /// The list used to answer 200 with an empty result when the accounting service failed, as for a portal without
+    /// top-ups. It now answers 402, as the invoice of a top-up does.
+    /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
+    [Trait("Bug", "86086")]
     public async Task GetCustomerDeposits_AccountingFails_ThrowsPaymentRequired()
     {
         // Arrange
@@ -60,6 +63,24 @@ public class CustomerDepositsFailureTests(AspireAppFixture fixture) : BaseTest(f
         PaymentCalls.Should().Contain(call => call.Route == "/customer/by-name/{portalId}/deposits", "the list is read from accounting");
         exception.Should().BeOfType<ApiException>("a failed read is not a portal without top-ups")
             .Which.ErrorCode.Should().Be(402);
+    }
+
+    [Fact]
+    [Trait("Bug", "86086")]
+    public async Task GetCustomerDeposits_AnswerUnreadable_IsAServerError()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email).Balance(10m)
+            .On(PaymentService.Accounting, "GET", "/customer/by-name/{portalId}/deposits", "{not json");
+
+        // Act
+        var exception = await Record.ExceptionAsync(
+            async () => await _paymentApi.GetCustomerDepositsAsync(cancellationToken: TestContext.Current.CancellationToken));
+
+        // Assert
+        var error = exception.Should().BeOfType<ApiException>("an unreadable answer is not a portal without top-ups").Subject;
+        error.ErrorCode.Should().Be(500);
+        error.ErrorContent?.ToString().Should().Contain("could not be read");
     }
 
     [Fact]

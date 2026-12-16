@@ -963,13 +963,18 @@ reach the accounting service.
 `getCustomerDeposits` SHALL page the payments into the wallet for a DocSpace admin (403 otherwise and
 without billing, 401 anonymous), filtered by `startDate`/`endDate`, `status`, `initiator` and `metadata` pairs
 (all of them must match; a pair with an empty or blank value is ignored), with `offset` of 0 or more
-and `limit` 1–100 (400 otherwise) echoed with the totals. A portal without a customer or a readable wallet
-gets an empty result.
+and `limit` 1–100 (400 otherwise) echoed with the totals. A portal without a customer or without a wallet
+gets an empty result, and so does one whose customer billing did not answer for.
 
 #### Scenario: Portal that never topped up
 
 - **WHEN** the owner of a portal that is a billing customer but never paid into the wallet calls `getCustomerDeposits`
 - **THEN** the system answers 200 with an empty result
+
+#### Scenario: Top-ups that cannot be read
+
+- **WHEN** the accounting service fails or does not answer when `getCustomerDeposits` reads the top-ups
+- **THEN** the system answers 402, as `getDepositInvoice` does, and not an empty result; an answer that cannot be read is a 500
 
 #### Scenario: Paging window of the top-up list
 

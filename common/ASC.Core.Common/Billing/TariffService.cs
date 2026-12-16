@@ -2160,24 +2160,25 @@ public class TariffService(
         }
     }
 
+    /// <summary>
+    /// A page of the balance top-ups of the portal, or null when the accounting service does not know the portal, so it
+    /// has no wallet yet. Other failures are not caught: a page that could not be read must not be taken for a portal
+    /// without top-ups.
+    /// </summary>
     public async Task<DepositReport> GetCustomerDepositsAsync(int tenantId, DepositFilter filter)
     {
+        var portalId = await coreSettings.GetKeyAsync(tenantId);
+
         try
         {
-            var portalId = await coreSettings.GetKeyAsync(tenantId);
-
             return await accountingClient.GetCustomerDepositsAsync(portalId, filter);
         }
         catch (AccountingCustomerNotFoundException exception)
         {
             logger.DebugAccountingTenant(tenantId.ToString(), exception.Message);
-        }
-        catch (Exception error)
-        {
-            LogError(error, tenantId.ToString());
-        }
 
-        return null;
+            return null;
+        }
     }
 
     /// <summary>

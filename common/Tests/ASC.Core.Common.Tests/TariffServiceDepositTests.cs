@@ -35,8 +35,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// The balance top-ups of <see cref="TariffService"/> over a faked accounting service: the lookup of one top-up by
-/// its ID, which walks the pages of a period, the single page of the list, which swallows the failures, and the
-/// top-up of the wallet, which must not deposit twice when it cannot tell whether a deposit was applied, and stops at
+/// its ID, which walks the pages of a period, the single page of the list, which passes every failure on but an
+/// unknown customer, and the top-up of the wallet, which must not deposit twice when it cannot tell whether a deposit was applied, and stops at
 /// a caller's deadline.
 /// </summary>
 /// <remarks>
@@ -133,20 +133,41 @@ public class TariffServiceDepositTests
         handler.LastUri!.AbsolutePath.Should().Be($"/api/customer/by-name/{PaymentRegion}{TenantId}/deposits");
     }
 
-    // The list answers an empty result rather than an error, both for a portal without a wallet and for a failed read.
-    [Theory]
-    [InlineData(HttpStatusCode.NotFound, """{"title":"Resource not found","status":404,"detail":"Customer 'portal-1' not found","code":"not_found"}""")]
-    [InlineData(HttpStatusCode.BadRequest, "The limit is out of range")]
-    public async Task GetCustomerDeposits_AccountingError_ReturnsNull(HttpStatusCode status, string body)
+    // A portal the accounting service does not know has no wallet yet, so it has no top-ups to list.
+    [Fact]
+    public async Task GetCustomerDeposits_NoAccountingCustomer_ReturnsNull()
     {
-        var (tariffService, handler) = CreateService(_ => Reply(status, body));
+        var (tariffService, handler) = CreateService(_ => CustomerNotFound($"{PaymentRegion}{TenantId}"));
 
         var report = await tariffService.GetCustomerDepositsAsync(TenantId, new DepositFilter { Offset = 0, Limit = 25 });
 
         report.Should().BeNull();
-        // The null comes from the answer, not from a failure before the request: TariffService turns either into null.
-        // A failure that names no missing customer is asked again, so only the route of every request is pinned.
         handler.Requests.Should().NotBeEmpty().And.OnlyContain(request => request.Path == $"/api/customer/by-name/{PaymentRegion}{TenantId}/deposits");
+    }
+
+    // The list used to answer null for a failed read too, which the API showed as a portal without top-ups.
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "The limit is out of range")]
+    [InlineData(HttpStatusCode.InternalServerError, """{"title":"Internal Server Error","status":500}""")]
+    [Trait("Bug", "86086")]
+    public async Task GetCustomerDeposits_AccountingFailure_IsNotSwallowed(HttpStatusCode status, string body)
+    {
+        var (tariffService, _) = CreateService(_ => Reply(status, body));
+
+        var act = async () => await tariffService.GetCustomerDepositsAsync(TenantId, new DepositFilter { Offset = 0, Limit = 25 });
+
+        await act.Should().ThrowExactlyAsync<AccountingException>();
+    }
+
+    [Fact]
+    [Trait("Bug", "86086")]
+    public async Task GetCustomerDeposits_AnswerUnreadable_IsNotSwallowed()
+    {
+        var (tariffService, _) = CreateService(_ => Reply(HttpStatusCode.OK, "<html>Bad Gateway</html>"));
+
+        var act = async () => await tariffService.GetCustomerDepositsAsync(TenantId, new DepositFilter { Offset = 0, Limit = 25 });
+
+        await act.Should().ThrowExactlyAsync<PaymentServiceContractException>();
     }
 
     [Fact]

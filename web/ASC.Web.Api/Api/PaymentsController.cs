@@ -1248,23 +1248,27 @@ public class PaymentController(
     /// <remarks>
     /// Returns a page of the top-ups of the portal wallet. Requires a DocSpace admin. Other callers get 403. The call
     /// also returns 403 if the installation has no billing service. The caller does not have to be the payer. The
-    /// call is read-only. The call returns an empty result if the portal has no billing customer or no wallet yet. It
-    /// also returns an empty result if the accounting service cannot be read. The filters `status`, `initiator`, and
-    /// `metadata` are optional. A top-up must match all of them and the period. The call skips a `metadata` pair
-    /// whose value is empty or blank. If nothing matches, `collection` is empty. By default, `offset` is 0 and
-    /// `limit` is 25. The answer repeats them next to `totalQuantity`, `totalPage`, and `currentPage`. The call
-    /// returns 400 if `offset` or `limit` is out of range. A top-up with `hasInvoice` true has an invoice. To open
-    /// it, use `GET api/2.0/portal/payment/customer/deposits/{id}/invoice`. To get the full history with charges and refunds,
-    /// use `GET api/2.0/portal/payment/customer/operations`.
+    /// call is read-only. The call returns an empty result if the portal has no billing customer or no wallet yet. The
+    /// result is also empty if the billing service did not answer when the customer was read. The
+    /// filters `status`, `initiator`, and `metadata` are optional. A top-up must match all of them and the period.
+    /// The call skips a `metadata` pair whose value is empty or blank. If nothing matches, `collection` is empty. By
+    /// default, `offset` is 0 and `limit` is 25. The answer repeats them next to `totalQuantity`, `totalPage`, and
+    /// `currentPage`. The call returns 400 if `offset` or `limit` is out of range. If the accounting service rejects
+    /// the request or does not answer, the call returns 402. If its answer cannot be read, the call returns 500. A later
+    /// retry may succeed. A top-up with `hasInvoice`
+    /// true has an invoice. To open it, use `GET api/2.0/portal/payment/customer/deposits/{id}/invoice`. To get the
+    /// full history with charges and refunds, use `GET api/2.0/portal/payment/customer/operations`.
     /// </remarks>
     /// <summary>
     /// Get the wallet top-ups
     /// </summary>
     /// <path>api/2.0/portal/payment/customer/deposits</path>
     [Tags("Portal / Payment")]
-    [SwaggerResponse(200, "A page of wallet top-ups with its paging information, or an empty result when the portal is not a billing customer, has no wallet at the accounting service yet, or that service could not be read", typeof(DepositReportDto))]
+    [SwaggerResponse(200, "A page of wallet top-ups with its paging information, or an empty result when the portal is not a billing customer, has no wallet at the accounting service yet, or the billing service did not answer when the customer was read", typeof(DepositReportDto))]
     [SwaggerResponse(400, "`offset` is negative, `limit` is outside 1 to 100, or a parameter cannot be read, such as a `status` or an `initiator` that is not one of its values or a date that is not ISO 8601")]
+    [SwaggerResponse(402, "The accounting service rejected the request for the top-ups or did not answer")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
+    [SwaggerResponse(500, "The answer of the accounting service could not be read")]
     [HttpGet("customer/deposits")]
     public async Task<DepositReportDto> GetCustomerDeposits(GetCustomerDepositsRequestDto inDto)
     {
@@ -1294,7 +1298,19 @@ public class PaymentController(
             Limit = limit
         };
 
-        var report = await tariffService.GetCustomerDepositsAsync(tenant.Id, filter);
+        DepositReport report;
+
+        try
+        {
+            report = await tariffService.GetCustomerDepositsAsync(tenant.Id, filter);
+        }
+        catch (AccountingException exception)
+        {
+            // Answered as the invoice of a top-up answers it, with the retryable 402, rather than taken for a portal
+            // without top-ups.
+            throw new BillingException("The top-ups could not be read from the accounting service", exception);
+        }
+
         if (report == null)
         {
             return null;
