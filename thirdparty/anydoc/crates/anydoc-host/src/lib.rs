@@ -31,6 +31,25 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+//! Converts a document to Markdown inside a WebAssembly sandbox, through a C ABI.
+//!
+//! Every function returns an `anydoc_abi::Status` code except [`anydoc_abi_version`]. No function unwinds across
+//! the boundary: a panic of the host is `Internal`.
+//!
+//! A session converts one document: create, input, write the document into the returned buffer, convert, read the
+//! output or the error, free. A handle is never reused: a call with a null or freed handle is `InvalidArgument`, and
+//! so is a call out of this order.
+//!
+//! Pointer lifetimes:
+//! - the message of [`anydoc_init`] lives as long as the process;
+//! - the input buffer of [`anydoc_session_input`] is valid for writes of exactly `len` bytes until
+//!   [`anydoc_session_convert`] or [`anydoc_session_free`];
+//! - the output of [`anydoc_session_output`] and the message of [`anydoc_session_error`] stay valid and unchanged
+//!   until [`anydoc_session_free`].
+//!
+//! Threads: a session is used by one thread at a time, except [`anydoc_session_cancel`], which may be called from
+//! any thread while [`anydoc_session_convert`] runs. Different sessions run in parallel.
+
 mod engine;
 mod failure;
 mod runtime;
@@ -115,11 +134,15 @@ unsafe fn write_bytes(
     Ok(())
 }
 
+/// The ABI version this library implements.
 #[unsafe(no_mangle)]
 pub extern "C" fn anydoc_abi_version() -> u32 {
     ABI_VERSION
 }
 
+/// Loads the embedded module once per process: `ModuleLoad` when this CPU or build cannot run it, with the runtime's
+/// message in `message` and `message_len`; an empty message otherwise.
+///
 /// # Safety
 ///
 /// `message` and `message_len` are null or valid for writes.
@@ -136,6 +159,10 @@ pub unsafe extern "C" fn anydoc_init(message: *mut *const u8, message_len: *mut 
     })
 }
 
+/// Creates a session whose guest memory is capped at `max_memory_bytes` and whose every guest call ends after
+/// `timeout_millis`; both are positive. Loads the module first when [`anydoc_init`] has not run, and fails with its
+/// status when it cannot.
+///
 /// # Safety
 ///
 /// `handle` is null or valid for writes.
@@ -170,6 +197,10 @@ pub unsafe extern "C" fn anydoc_session_create(
     })
 }
 
+/// Allocates the input buffer of `len` bytes in guest memory and stores the file extension (at most
+/// `MAX_EXTENSION_LEN` bytes, with or without the dot) after it. The caller writes the document into `*input`.
+/// `MemoryLimit` when the buffer does not fit the session's memory limit.
+///
 /// # Safety
 ///
 /// `extension` is null with `extension_len` 0, or valid for `extension_len` reads;
@@ -200,11 +231,15 @@ pub unsafe extern "C" fn anydoc_session_input(
     })
 }
 
+/// Converts the input: `Ok`, a status of the document (unsupported, malformed, encrypted, ...), `MemoryLimit`,
+/// `Timeout`, `Cancelled`, or `Internal` for a trap of the guest.
 #[unsafe(no_mangle)]
 pub extern "C" fn anydoc_session_convert(handle: usize) -> i32 {
     with_session(handle, Session::convert)
 }
 
+/// The UTF-8 Markdown of a successful conversion.
+///
 /// # Safety
 ///
 /// `output` and `output_len` are null or valid for writes.
@@ -222,6 +257,8 @@ pub unsafe extern "C" fn anydoc_session_output(
     })
 }
 
+/// The UTF-8 message of the failed step; empty when nothing failed.
+///
 /// # Safety
 ///
 /// `message` and `message_len` are null or valid for writes.
@@ -239,6 +276,7 @@ pub unsafe extern "C" fn anydoc_session_error(
     })
 }
 
+/// Cancels the session from any thread: a running conversion ends `Cancelled`, a later one does not start.
 #[unsafe(no_mangle)]
 pub extern "C" fn anydoc_session_cancel(handle: usize) -> i32 {
     with_session(handle, |session| {
@@ -247,6 +285,7 @@ pub extern "C" fn anydoc_session_cancel(handle: usize) -> i32 {
     })
 }
 
+/// Releases the session and every pointer it returned.
 #[unsafe(no_mangle)]
 pub extern "C" fn anydoc_session_free(handle: usize) -> i32 {
     guard(|| {

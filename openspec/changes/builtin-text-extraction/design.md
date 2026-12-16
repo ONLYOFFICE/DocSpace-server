@@ -145,7 +145,7 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 - Session API: `anydoc_abi_version()`, `anydoc_init(&ptr, &len)`,
   `session_create(max_memory_bytes, timeout_millis, &h)`, `session_input(h, len, ext, &ptr)` (the host writes the
   extension after the input), `session_convert(h)`, `session_output(h, &ptr, &len)`, `session_error(h, &ptr, &len)`,
-  `session_cancel(h)` (thread-safe), `session_free(h)`; the C header is `crates/anydoc-host/include/anydoc.h`. Every
+  `session_cancel(h)` (thread-safe), `session_free(h)`; the contract is documented in the crate's doc comments. Every
   function but `anydoc_abi_version` returns a status, so an input the memory limit refuses (`MemoryLimit`) is told
   apart from a call out of order (`InvalidArgument`). A handle is an id in a process-wide table and is never reused:
   a null or freed handle is `InvalidArgument`, never a dangling pointer.
