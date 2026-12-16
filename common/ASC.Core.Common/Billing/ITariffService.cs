@@ -107,10 +107,10 @@ public interface ITariffService
     Task<AiTransferResult> WithdrawFromAiWalletAsync(int tenantId, decimal amount, string customerParticipantName);
 
     /// <summary>
-    /// Whether money is left on the portal's wallet: true or false when the accounting service answered
+    /// Whether money is left on the portal's wallet or its AI wallet: true or false when the accounting service answered
     /// (a portal it does not know has no wallet, so false), null when it could not be asked or did not answer
-    /// before <paramref name="cancellationToken"/> was cancelled. Only the money paid into the wallet counts, never
-    /// the bonus credits of the goodwill account: the answer decides whether the customer's own money would be lost
+    /// before <paramref name="cancellationToken"/> was cancelled. Only the customer's own money counts, never
+    /// an AI quota, which ends with its period, nor the bonus credits of the goodwill account: the answer decides whether the customer's own money would be lost
     /// with the portal, and a bonus is a gift, not money the customer paid in. To know whether the portal can pay, which
     /// counts the bonus, see <see cref="EnsureWalletBalanceAsync"/>.
     /// </summary>
