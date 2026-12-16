@@ -174,7 +174,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   the list was read: the list read by the owner, and the stored record read from the database). Verify: `IT RecoveryAdminsStandingTests`, proven red with
   `ADemotedAdministrator_IsNotListedAnyMore`. Deletion has no test of its own: the API deletes only a disabled account, and disabling
   already drops the id.
-- [ ] 4.4 Record `RecoveryKeyAdminsChanged` and send `s:change-recovery-key-admins` to the connections of the owner
+- [x] 4.4 Record `RecoveryKeyAdminsChanged` and send `s:change-recovery-key-admins` to the connections of the owner
   and of each user gained or lost, awaited, its failure logged (the C# notifier, and the route and emit of the socket
   service). Integration tests for "Changing the list of recovery administrators is recorded and announced":
   `RecoveryAdminsEventTests.cs`, events and audit rows polled on a deadline. Verify: `IT RecoveryAdminsEventTests`

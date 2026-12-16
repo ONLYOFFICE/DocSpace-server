@@ -201,6 +201,18 @@ public class QuotaSocketManager(
         await MakeRequest("change-recovery-key-pin", new { tenantId, userId }, tenantId);
     }
 
+    /// <summary>
+    /// The portal owner changed the list of recovery administrators (<c>PUT api/2.0/privacyroom/recoveryKey/admins</c>).
+    /// The event goes to all connections of each named user in their private room <c>{tenantId}-private-{userId}</c>. It
+    /// carries no value: a client re-reads the list or the file settings.
+    /// </summary>
+    public async Task ChangeRecoveryKeyAdminsAsync(IEnumerable<Guid> userIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        await MakeRequest("change-recovery-key-admins", new { tenantId, userIds }, tenantId);
+    }
+
     public async Task ChangeExternalSharingSettingsAsync(
         bool externalShare,
         bool defaultShareLinkInternal,

@@ -266,15 +266,17 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Stores <paramref name="userIds"/> as the whole list, under the lock of the key: each id once, without the owner,
-    /// every one an active DocSpace admin. For the portal owner; not found without an active key.
+    /// every one an active DocSpace admin. For the portal owner; not found without an active key. A change is recorded
+    /// and announced to the owner and to each user the list gained or lost.
     /// </summary>
     public async Task<List<Guid>> SetAdminsAsync(IReadOnlyCollection<Guid> userIds)
     {
         DemandOwner();
 
-        var sent = RecoveryAdmins.Normalize(userIds, tenantManager.GetCurrentTenant().OwnerId);
+        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+        var sent = RecoveryAdmins.Normalize(userIds, ownerId);
 
-        return await RunLockedAsync(async () =>
+        var (result, _) = await RunLockedAsync(async () =>
         {
             _ = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
 
@@ -284,13 +286,20 @@ public class RecoveryKeyManager(
                 throw new ArgumentException(null, nameof(userIds));
             }
 
-            if ((await ReadAdminsAsync()).ToHashSet().SetEquals(sent))
+            var stored = await ReadAdminsAsync();
+            if (stored.ToHashSet().SetEquals(sent))
             {
-                return (sent, false);
+                return ((sent, stored), false);
             }
 
-            return (sent, await SaveAdminsAsync(sent));
-        }, null);
+            return ((sent, stored), await SaveAdminsAsync(sent));
+        }, async change =>
+        {
+            messageService.Send(MessageAction.RecoveryKeyAdminsChanged, MessageTarget.Create(change.sent), string.Join(", ", change.sent));
+            await AnnounceAdminsAsync([ownerId, .. change.sent.Except(change.stored), .. change.stored.Except(change.sent)]);
+        });
+
+        return result;
     }
 
     /// <summary>The caller's pin record read from the store, past the cache: a value saved through another instance is read at once.</summary>
@@ -411,6 +420,18 @@ public class RecoveryKeyManager(
         catch (Exception exception)
         {
             logger.WarningRecoveryKeyPinSocketFailed(exception);
+        }
+    }
+
+    private async Task AnnounceAdminsAsync(List<Guid> userIds)
+    {
+        try
+        {
+            await quotaSocketManager.ChangeRecoveryKeyAdminsAsync(userIds);
+        }
+        catch (Exception exception)
+        {
+            logger.WarningRecoveryKeyAdminsSocketFailed(exception);
         }
     }
 

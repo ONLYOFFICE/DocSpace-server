@@ -722,6 +722,17 @@ module.exports = (io) => {
     filesIO.to(`${tenantId}-private-${userId}`).emit("s:change-recovery-key-pin");
   }
 
+  // The list of recovery administrators: the connections of each named user, and no value; the client re-reads it.
+  function changeRecoveryKeyAdmins({ tenantId, userIds } = {}) {
+    if (!Number.isInteger(tenantId) || tenantId <= 0 || !Array.isArray(userIds) || !userIds.every((id) => guid.test(id ?? ""))) {
+      logger.warn(`change-recovery-key-admins skipped: tenantId=${tenantId}`);
+      return;
+    }
+
+    logger.info(`change recovery key admins for ${userIds.length} users in tenant ${tenantId}`);
+    userIds.forEach((userId) => filesIO.to(`${tenantId}-private-${userId}`).emit("s:change-recovery-key-admins"));
+  }
+
   function changeExternalSharingSettings({
     room,
     externalShare,
@@ -855,6 +866,7 @@ module.exports = (io) => {
     changePrivateRoomLinksSettings,
     changeRecoveryKey,
     changeRecoveryKeyPin,
+    changeRecoveryKeyAdmins,
     changeExternalSharingSettings,
     externalDbSettings,
     formSuggestedQuestions,
