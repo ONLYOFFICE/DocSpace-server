@@ -15841,6 +15841,511 @@
         }
       }
     },
+    "/api/2.0/ai/openai/{profileId}/v1/images/edits": {
+      "post": {
+        "tags": [
+          "AI / OpenAI passthrough"
+        ],
+        "operationId": "aiOpenaiImagesEdits",
+        "summary": "OpenAI image editing passthrough",
+        "description": "Edits images using the provider and credentials of the selected profile. Send multipart form data or wrap the same bytes in a JSON bridge envelope. In the envelope, set `stream` to match the provider's multipart `stream` field. For raw multipart requests, send `Accept: text/event-stream` to enable the streaming keep-alive before the provider answers. A streaming request that waits more than 10 seconds for provider headers receives SSE comments. A non-streaming bridge request that waits more than 20 seconds receives JSON whitespace. After either keep-alive starts, the HTTP status is 200 and failures are reported in the response body. A client disconnect cancels the provider call.",
+        "responses": {
+          "200": {
+            "description": "The provider's image response or server-sent events. A failure after a keep-alive starts is delivered in the response body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Relayed from the provider unchanged. The shape is the provider's, not this service's, and it varies by provider and model.",
+                  "additionalProperties": true
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The bridge envelope is invalid, the provider refused the multipart request, or the AI service refused the profile identifier.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable description of the failure."
+                        },
+                        "type": {
+                          "type": "string",
+                          "description": "OpenAI error class, for example `invalid_request_error`.",
+                          "examples": [
+                            "invalid_request_error"
+                          ]
+                        },
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Machine-readable code, when the provider supplies one."
+                        },
+                        "param": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The request parameter at fault, when the failure names one."
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "type"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing `asc_auth_key` cookie or `Authorization` header.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller lacks permission to make a model call or read the profile.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable description of the failure."
+                        },
+                        "type": {
+                          "type": "string",
+                          "description": "OpenAI error class, for example `invalid_request_error`.",
+                          "examples": [
+                            "invalid_request_error"
+                          ]
+                        },
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Machine-readable code, when the provider supplies one."
+                        },
+                        "param": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The request parameter at fault, when the failure names one."
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "type"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No provider profile with this identifier is available to the caller.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable description of the failure."
+                        },
+                        "type": {
+                          "type": "string",
+                          "description": "OpenAI error class, for example `invalid_request_error`.",
+                          "examples": [
+                            "invalid_request_error"
+                          ]
+                        },
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Machine-readable code, when the provider supplies one."
+                        },
+                        "param": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The request parameter at fault, when the failure names one."
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "type"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Multipart requests are limited to 100 MiB, or 28 MiB for the ONLYOFFICE provider. The JSON bridge also allows base64 expansion and 4 KiB of envelope overhead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable description of the failure."
+                        },
+                        "type": {
+                          "type": "string",
+                          "description": "OpenAI error class, for example `invalid_request_error`.",
+                          "examples": [
+                            "invalid_request_error"
+                          ]
+                        },
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Machine-readable code, when the provider supplies one."
+                        },
+                        "param": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The request parameter at fault, when the failure names one."
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "type"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Relayed verbatim from the AI provider, which is rate-limiting this portal's key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable description of the failure."
+                        },
+                        "type": {
+                          "type": "string",
+                          "description": "OpenAI error class, for example `invalid_request_error`.",
+                          "examples": [
+                            "invalid_request_error"
+                          ]
+                        },
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Machine-readable code, when the provider supplies one."
+                        },
+                        "param": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The request parameter at fault, when the failure names one."
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "type"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled failure. The reason is logged server-side and never echoed back.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable description of the failure."
+                        },
+                        "type": {
+                          "type": "string",
+                          "description": "OpenAI error class, for example `invalid_request_error`.",
+                          "examples": [
+                            "invalid_request_error"
+                          ]
+                        },
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Machine-readable code, when the provider supplies one."
+                        },
+                        "param": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The request parameter at fault, when the failure names one."
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "type"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The provider could not be reached or returned a 5xx response before the keep-alive committed the status.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable description of the failure."
+                        },
+                        "type": {
+                          "type": "string",
+                          "description": "OpenAI error class, for example `invalid_request_error`.",
+                          "examples": [
+                            "invalid_request_error"
+                          ]
+                        },
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Machine-readable code, when the provider supplies one."
+                        },
+                        "param": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The request parameter at fault, when the failure names one."
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "type"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The DocSpace AI service or the Files API is unavailable; its status is relayed as it came.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "message": {
+                          "type": "string",
+                          "description": "Human-readable description of the failure."
+                        },
+                        "type": {
+                          "type": "string",
+                          "description": "OpenAI error class, for example `invalid_request_error`.",
+                          "examples": [
+                            "invalid_request_error"
+                          ]
+                        },
+                        "code": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Machine-readable code, when the provider supplies one."
+                        },
+                        "param": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The request parameter at fault, when the failure names one."
+                        }
+                      },
+                      "required": [
+                        "message",
+                        "type"
+                      ],
+                      "additionalProperties": true
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "profileId",
+            "in": "path",
+            "description": "The AI provider profile identifier.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "examples": [
+                "00000000-0000-0000-0000-000000000000"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The multipart fields follow the provider's image edit API. The bridge envelope carries the same multipart bytes and their original Content-Type header.",
+          "x-codegen-request-body-name": "AiOpenaiImagesEditsRequest",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "multipartBase64",
+                  "contentType"
+                ],
+                "properties": {
+                  "multipartBase64": {
+                    "type": "string",
+                    "contentEncoding": "base64",
+                    "minLength": 4
+                  },
+                  "contentType": {
+                    "type": "string",
+                    "examples": [
+                      "multipart/form-data; boundary=editor-upload"
+                    ]
+                  },
+                  "model": {
+                    "type": "string",
+                    "description": "Model used by the editor bridge to select the profile."
+                  },
+                  "stream": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Whether the multipart body requests a stream."
+                  }
+                }
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/2.0/ai/editor-tools/list": {
       "get": {
         "tags": [

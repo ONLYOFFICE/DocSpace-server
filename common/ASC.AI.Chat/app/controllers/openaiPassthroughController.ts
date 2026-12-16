@@ -50,7 +50,7 @@ import {
 } from "./_helpers.js";
 import { hasCacheBreakpoints, markCacheBreakpoints } from "./cacheBreakpoints.js";
 import { isObject } from "../narrow.js";
-import { errorBodyText, refusalForLog } from "../storage/errorBody.js";
+import { cancelReader, errorBodyText, refusalForLog } from "../storage/errorBody.js";
 import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { providerFetch } from "../storage/httpClient.js";
 
@@ -65,9 +65,8 @@ import { providerFetch } from "../storage/httpClient.js";
 // verbatim — the wire format is owned by the plugin's SDK on one end and
 // the provider on the other, so no translation happens here.
 //
-// The request body is intentionally NOT parsed: `app/createApp.ts` runs no
-// body parser for this path so the raw bytes (which can be megabytes for
-// vision/OCR data URLs) pass through untouched.
+// `app/createApp.ts` leaves the body to this controller so it can forward
+// raw payloads, including multipart image edits decoded from the editor bridge.
 
 // Only the endpoints the plugin actually reaches through the connector.
 // `models` / `embeddings` / `responses` never travel this way: model
@@ -223,12 +222,9 @@ function withOnlyofficeExtras(
 // provider error arriving after the window reaches the SDK as its envelope in
 // a 200 body instead of an `APIError`.
 //
-// Which is why padding is opt-in per route (`alwaysJson`), not a fallback for
-// every non-streaming request: `images/generations` can never answer with a
-// stream, so committing a JSON content type there is safe whatever comes back.
-// On `chat/completions` a mis-read `stream` flag would commit JSON over an SSE
-// body and break a round that works today, and its non-streaming variant is
-// not a path the plugin takes.
+// Image generation always uses JSON padding. Image edits use it when the
+// bridge specifies a non-streaming request. The chat route leaves a one-shot
+// response uncommitted until the provider answers.
 
 // How long the provider may stay silent before the response is committed and
 // the keep-alive takes over. Counted from the moment the request reached this
@@ -493,6 +489,37 @@ async function logUpstreamFailure(route: string, upstream: globalThis.Response):
   logger.error(`${route}: upstream answered ${await refusalForLog(upstream)}`);
 }
 
+// Multipart boundaries with MIME separators must be quoted in the header.
+const MULTIPART_CONTENT_TYPE =
+  /^multipart\/form-data;[ \t]*boundary[ \t]*=[ \t]*(?:[a-zA-Z0-9'+_.-]{1,70}|"[a-zA-Z0-9'()+_,.\/:=? -]{0,69}[a-zA-Z0-9'()+_,.\/:=?-]")$/i;
+
+type ImageEditEnvelope = { multipartBase64: string; contentType: string; stream: boolean };
+
+function parseImageEditEnvelope(body: Buffer): ImageEditEnvelope | undefined {
+  let envelope: unknown;
+  try {
+    envelope = JSON.parse(body.toString("utf8"));
+  } catch {
+    return;
+  }
+  if (!isObject(envelope)) {
+    return;
+  }
+  const { multipartBase64, contentType, stream } = envelope;
+  if (
+    typeof contentType !== "string" ||
+    !MULTIPART_CONTENT_TYPE.test(contentType) ||
+    typeof multipartBase64 !== "string" ||
+    multipartBase64.length === 0 ||
+    multipartBase64.length % 4 !== 0 ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(multipartBase64) ||
+    (stream !== undefined && typeof stream !== "boolean")
+  ) {
+    return;
+  }
+  return { multipartBase64, contentType, stream: stream === true };
+}
+
 function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = false) {
   return asyncHandler(async (req, res) => {
     const startedAt = Date.now();
@@ -533,7 +560,13 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     const search = remaining.length > 0 ? `?${remaining}` : "";
     const target = `${base}/${subPath}${search}`;
 
-    const bodyLimit = maxBodyBytes(profile.providerType);
+    const imageEdit = subPath === "images/edits";
+    let requestContentType = req.headers["content-type"];
+    const mediaType = requestContentType?.split(";", 1)[0]?.trim().toLowerCase();
+    const bridgeEdit = imageEdit && mediaType === "application/json";
+    const upstreamBodyLimit = maxBodyBytes(profile.providerType);
+    // The editor bridge carries binary multipart as base64 JSON.
+    const bodyLimit = bridgeEdit ? Math.ceil(upstreamBodyLimit / 3) * 4 + 4096 : upstreamBodyLimit;
     const declaredLength = Number(req.headers["content-length"]);
     if (Number.isFinite(declaredLength) && declaredLength > bodyLimit) {
       openAiError(res, 413, "Request body too large", "invalid_request_error");
@@ -561,7 +594,35 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       return;
     }
 
-    const shaped = shapeBody(body, req.headers["content-type"], subPath, profile.modelId);
+    let editStreaming = (req.headers["accept"] ?? "").toLowerCase().includes("text/event-stream");
+    if (bridgeEdit) {
+      const envelope = parseImageEditEnvelope(body);
+      if (!envelope) {
+        openAiError(res, 400, "Invalid image edit request", "invalid_request_error");
+        return;
+      }
+      const encoded = envelope.multipartBase64;
+      const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+      if ((encoded.length / 4) * 3 - padding > upstreamBodyLimit) {
+        openAiError(res, 413, "Request body too large", "invalid_request_error");
+        return;
+      }
+      body = Buffer.from(encoded, "base64");
+      requestContentType = envelope.contentType;
+      editStreaming = envelope.stream;
+    } else if (imageEdit && mediaType !== "multipart/form-data") {
+      openAiError(
+        res,
+        400,
+        "Expected a multipart image edit or a JSON bridge envelope",
+        "invalid_request_error",
+      );
+      return;
+    }
+
+    const shaped = imageEdit
+      ? { body }
+      : shapeBody(body, requestContentType, subPath, profile.modelId);
     if ("tooLarge" in shaped) {
       openAiError(res, 413, "Request body too large", "invalid_request_error");
       return;
@@ -579,18 +640,18 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     // title are resolved server-side from the Files API under the caller's
     // credentials, so the plugin can only name an entry, never describe one it
     // cannot see; an unresolvable entry yields no metadata.
-    if (profile.providerType === "onlyoffice") {
+    if (!imageEdit && profile.providerType === "onlyoffice") {
       const source = await safeResolveSource(entityIdParam, entityKind);
       body = withOnlyofficeExtras(
         body,
-        req.headers["content-type"],
+        requestContentType,
         source,
         cacheBreakpoints,
         `openai passthrough ${subPath}`,
       );
     }
 
-    const streaming = expectsSse(body, req.headers["accept"]);
+    const streaming = imageEdit ? editStreaming : expectsSse(body, req.headers["accept"]);
 
     // A keep-alive frame may only go out on a line boundary: the bytes here
     // are the provider's, and splicing a frame into a half-written `data:`
@@ -609,7 +670,7 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       target,
       {
         method: "POST",
-        headers: providerHeaders(req.headers["content-type"], profile, sessionIdParam),
+        headers: providerHeaders(requestContentType, profile, sessionIdParam),
         body,
         signal: upstreamAbortSignal(res),
       },
@@ -631,7 +692,7 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     // round, nothing otherwise. `alwaysJson` wins over the request's own flag:
     // on such a route a stream cannot come back, so a `stream` flag that only
     // looks set must not commit an SSE content type over a JSON reply.
-    const keepAlive = alwaysJson ? "json" : streaming ? "sse" : null;
+    const keepAlive = alwaysJson || (bridgeEdit && !streaming) ? "json" : streaming ? "sse" : null;
 
     if (keepAlive) {
       let graceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -697,6 +758,16 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       // The padding has to stop before the body starts: a pad byte spliced
       // into the JSON would break the parse.
       earlyHeartbeat?.stop();
+      if (bridgeEdit && upstream.status < 500 && !isJsonContentType(contentType ?? undefined)) {
+        logger.warn(
+          `openai passthrough ${subPath}: expected JSON after the keep-alive, received ${upstream.status} ${contentType ?? "no content-type"}`,
+        );
+        if (upstream.body) {
+          void cancelReader(upstream.body);
+        }
+        res.end(JSON.stringify(errorEnvelope("Upstream request failed", "server_error")));
+        return;
+      }
       if (upstreamIsSse) {
         // Unreachable on the routes that enable padding, and unrecoverable if
         // it ever happens: the JSON content type is already on the wire.
@@ -802,7 +873,8 @@ export const openaiPassthroughController = {
   // Prompt-cache breakpoints are chat-only: image generation carries no
   // message list, and the library marks them in `getStream` alone.
   chatCompletions: passthrough("chat/completions", true),
-  // Padding is enabled here alone: an image round is the one that reliably
-  // outlives a 30s proxy limit, and this route always answers with JSON.
+  // Image edits choose their keep-alive from the bridge's stream hint.
+  // Image generation always answers with JSON.
   imagesGenerations: passthrough("images/generations", false, true),
+  imagesEdits: passthrough("images/edits"),
 };

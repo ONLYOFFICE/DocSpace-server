@@ -51,6 +51,7 @@ public class AiGatewayProxyController(
         "models",
         "chat/completions",
         "images/generations",
+        "images/edits",
         "search",
         "contents"
     ];
@@ -146,8 +147,13 @@ public class AiGatewayProxyController(
 
         if (Request.ContentLength is > 0)
         {
+            if (!MediaTypeHeaderValue.TryParse(Request.ContentType ?? "application/json", out var contentType))
+            {
+                return BadRequest();
+            }
+
             request.Content = new StreamContent(Request.Body);
-            request.Content.Headers.ContentType = new MediaTypeHeaderValue(Request.Headers.ContentType.FirstOrDefault() ?? "application/json");
+            request.Content.Headers.ContentType = contentType;
         }
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Request.HttpContext.RequestAborted);

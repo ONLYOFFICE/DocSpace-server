@@ -221,6 +221,76 @@ describe("the SSE relay", () => {
   });
 });
 
+describe("image edit streaming", () => {
+  it("keeps a non-streaming edit alive with JSON whitespace", async () => {
+    useProfile(upstream);
+    const held = heldAnswer();
+    const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
+    const exchange = start(
+      CHAT.replace("/chat/completions", "/images/edits"),
+      JSON.stringify({
+        model: "dall-e-2",
+        stream: false,
+        contentType: "multipart/form-data; boundary=test",
+        multipartBase64: Buffer.from('test "stream":true bytes').toString("base64"),
+      }),
+    );
+    await until(() => calls.length === 1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await until(() => bodyOf(exchange) === " ");
+    expect(exchange.current()?.headers["content-type"]).toContain("application/json");
+    held.release(HttpResponse.json({ data: [{ b64_json: "image" }] }));
+    const reply = await exchange.done;
+    expect(JSON.parse(reply.body)).toEqual({ data: [{ b64_json: "image" }] });
+  });
+
+  it("returns a JSON error if an event stream arrives after JSON padding", async () => {
+    useProfile(upstream);
+    const held = heldAnswer();
+    const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
+    const exchange = start(
+      CHAT.replace("/chat/completions", "/images/edits"),
+      JSON.stringify({
+        stream: false,
+        contentType: "multipart/form-data; boundary=test",
+        multipartBase64: Buffer.from("test bytes").toString("base64"),
+      }),
+    );
+    await until(() => calls.length === 1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    await until(() => bodyOf(exchange) === " ");
+    const provider = controlledStream();
+    held.release(sse(provider.stream));
+    const reply = await exchange.done;
+    provider.close();
+    expect(JSON.parse(reply.body)).toMatchObject({ error: { type: "server_error" } });
+  });
+
+  it("keeps the bridge request alive as an SSE stream before upstream headers", async () => {
+    useProfile(upstream);
+    const held = heldAnswer();
+    const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
+    const exchange = start(
+      CHAT.replace("/chat/completions", "/images/edits"),
+      JSON.stringify({
+        model: "gpt-image-1",
+        stream: true,
+        contentType: "multipart/form-data; boundary=test",
+        multipartBase64: Buffer.from("test bytes").toString("base64"),
+      }),
+    );
+    await until(() => calls.length === 1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await until(() => bodyOf(exchange) === SSE_PING);
+    expect(exchange.current()?.headers["content-type"]).toContain("text/event-stream");
+    const provider = controlledStream();
+    held.release(sse(provider.stream));
+    provider.push("data: [DONE]\n\n");
+    provider.close();
+    expect((await exchange.done).body).toBe(SSE_PING + "data: [DONE]\n\n");
+  });
+});
+
 describe("the grace window of a streaming round", () => {
   async function graceCommitted(
     path = CHAT,

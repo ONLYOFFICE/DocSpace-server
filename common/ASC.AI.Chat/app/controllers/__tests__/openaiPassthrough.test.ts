@@ -1069,3 +1069,129 @@ describe("the scope check of a model call", () => {
     expect(upstream.seen).toHaveLength(1);
   });
 });
+
+describe("images/edits", () => {
+  const route = `/api/2.0/ai/openai/${PROFILE_ID}/v1/images/edits`;
+  const contentType = "multipart/form-data; boundary=test-boundary";
+
+  it("decodes and forwards the original multipart bytes with server credentials", async () => {
+    useProfile();
+    const contentType = 'multipart/form-data; boundary="test-json:boundary"';
+    let captured: Uint8Array | undefined;
+    let headers: Headers | undefined;
+    upstream.use(
+      http.post(`${PROVIDER}/images/edits`, async ({ request }) => {
+        captured = new Uint8Array(await request.arrayBuffer());
+        headers = request.headers;
+        return HttpResponse.json(imageResult);
+      }),
+    );
+    const bytes = Buffer.from([0, 255, 128, 13, 10, 45, 45, 1]);
+    const reply = await post(
+      route,
+      JSON.stringify({
+        model: "gpt-image-1",
+        stream: false,
+        contentType,
+        multipartBase64: bytes.toString("base64"),
+      }),
+    );
+
+    expect(reply.status).toBe(200);
+    expect(captured).toEqual(new Uint8Array(bytes));
+    expect(headers?.get("content-type")).toBe(contentType);
+    expect(headers?.get("authorization")).toBe("Bearer sk-profile-secret");
+  });
+
+  it("accepts a large image without overflowing the base64 validator", async () => {
+    useProfile();
+    let size = 0;
+    upstream.use(
+      http.post(`${PROVIDER}/images/edits`, async ({ request }) => {
+        size = (await request.arrayBuffer()).byteLength;
+        return HttpResponse.json(imageResult);
+      }),
+    );
+    const bytes = Buffer.alloc(12 * MB, 0xff);
+    const reply = await post(
+      route,
+      JSON.stringify({
+        model: "gpt-image-1",
+        contentType,
+        multipartBase64: bytes.toString("base64"),
+      }),
+    );
+    expect(reply.status).toBe(200);
+    expect(size).toBe(bytes.length);
+  }, 20_000);
+
+  it.each([
+    { multipartBase64: "", contentType },
+    { multipartBase64: "%%%%", contentType },
+    { multipartBase64: "AA==", contentType: "application/json" },
+    { multipartBase64: "AA==", contentType, stream: "true" },
+  ])("rejects a malformed bridge envelope before contacting the provider", async (body) => {
+    useProfile();
+    const calls = useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
+    const reply = await post(route, JSON.stringify(body));
+    expect(reply.status).toBe(400);
+    expect(calls).toHaveLength(0);
+    expect(responseViolations("aiOpenaiImagesEdits", 400, json(reply))).toEqual([]);
+  });
+
+  it("forwards the multipart request to the ONLYOFFICE gateway", async () => {
+    useProfile(profileDto({ providerType: "onlyoffice" }));
+    const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+    const body = "--test-boundary--\r\n";
+
+    const reply = await post(
+      route,
+      JSON.stringify({ contentType, multipartBase64: Buffer.from(body).toString("base64") }),
+    );
+
+    expect(reply.status).toBe(200);
+    expect(calls[0]).toMatchObject({ headers: { "content-type": contentType }, body });
+  });
+
+  it("rejects a decoded body that exceeds the ONLYOFFICE multipart limit", async () => {
+    useProfile(profileDto({ providerType: "onlyoffice" }));
+    const reply = await post(
+      route,
+      JSON.stringify({
+        contentType,
+        multipartBase64: Buffer.alloc(28 * MB + 1).toString("base64"),
+      }),
+    );
+    expect(reply.status).toBe(413);
+    expect(upstream.seen).toHaveLength(2);
+  }, 20_000);
+
+  it("applies the raw multipart limit before reading the body", async () => {
+    useProfile(profileDto({ providerType: "onlyoffice" }));
+    const reply = await post(route, undefined, {
+      ...CALLER,
+      "Content-Type": contentType,
+      "Content-Length": String(28 * MB + 1),
+    });
+    expect(reply.status).toBe(413);
+    expect(upstream.seen).toHaveLength(2);
+  });
+
+  it("passes raw multipart requests through without changing their bytes", async () => {
+    useProfile();
+    let captured: Uint8Array | undefined;
+    upstream.use(
+      http.post(`${PROVIDER}/images/edits`, async ({ request }) => {
+        captured = new Uint8Array(await request.arrayBuffer());
+        return HttpResponse.json(imageResult);
+      }),
+    );
+    const bytes = Buffer.from([0, 255, 128, 13, 10]);
+    const reply = await post(route, bytes, {
+      ...CALLER,
+      "Content-Type": "multipart/form-data; boundary=test-json",
+    });
+    expect(reply.status).toBe(200);
+    expect(captured).toEqual(new Uint8Array(bytes));
+  });
+});
