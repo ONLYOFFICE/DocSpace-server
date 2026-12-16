@@ -1386,6 +1386,15 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Испорука webhook-а је поново покушана: {0}</value>
   </data>
+  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
+    <value>Ажуриран је извор плаћања за AI после AI новчаника: {0}</value>
+  </data>
+  <data name="CustomerAiWalletReturned" xml:space="preserve">
+    <value>Повраћај из AI новчаника: {0}</value>
+  </data>
+  <data name="CustomerAiWalletToppedUp" xml:space="preserve">
+    <value>Допуна AI новчаника: {0}</value>
+  </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Промо код је примењен: {0}</value>
   </data>

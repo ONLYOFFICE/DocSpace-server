@@ -1386,6 +1386,15 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>تمت إعادة محاولة تسليم الخطاف التلقائي (Webhook): {0}</value>
   </data>
+  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
+    <value>تم تحديث ما يدفع مقابل الذكاء الاصطناعي بعد محفظة الذكاء الاصطناعي: {0}</value>
+  </data>
+  <data name="CustomerAiWalletReturned" xml:space="preserve">
+    <value>إرجاع من محفظة الذكاء الاصطناعي: {0}</value>
+  </data>
+  <data name="CustomerAiWalletToppedUp" xml:space="preserve">
+    <value>شحن محفظة الذكاء الاصطناعي: {0}</value>
+  </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>تم تطبيق رمز العرض الترويجي: {0}</value>
   </data>

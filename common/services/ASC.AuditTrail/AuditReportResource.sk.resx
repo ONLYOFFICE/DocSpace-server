@@ -1386,6 +1386,15 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Doručenie webhooku bolo zopakované: {0}</value>
   </data>
+  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
+    <value>Aktualizované, čo platí za AI po peňaženke AI: {0}</value>
+  </data>
+  <data name="CustomerAiWalletReturned" xml:space="preserve">
+    <value>Vrátenie z peňaženky AI: {0}</value>
+  </data>
+  <data name="CustomerAiWalletToppedUp" xml:space="preserve">
+    <value>Dobitie peňaženky AI: {0}</value>
+  </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Promo kód bol použitý: {0}</value>
   </data>

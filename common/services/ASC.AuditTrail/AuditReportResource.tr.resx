@@ -1386,6 +1386,15 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook teslimatı yeniden denendi: {0}</value>
   </data>
+  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
+    <value>Yapay zeka cüzdanından sonra yapay zeka için ödeme kaynağı güncellendi: {0}</value>
+  </data>
+  <data name="CustomerAiWalletReturned" xml:space="preserve">
+    <value>Yapay zeka cüzdanından iade: {0}</value>
+  </data>
+  <data name="CustomerAiWalletToppedUp" xml:space="preserve">
+    <value>Yapay zeka cüzdanına yükleme: {0}</value>
+  </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Promosyon kodu uygulandı: {0}</value>
   </data>

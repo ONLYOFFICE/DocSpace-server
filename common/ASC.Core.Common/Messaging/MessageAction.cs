@@ -1161,6 +1161,15 @@ public enum MessageAction
     [Description("Personal web plugin of a user deleted")]
     PersonalWebPluginDeleted = 6131,
 
+    [Description("AI wallet topped up")]
+    CustomerAiWalletToppedUp = 6134,
+
+    [Description("Money returned from the AI wallet")]
+    CustomerAiWalletReturned = 6135,
+
+    [Description("AI payment fallback updated")]
+    CustomerAiFallbackUpdated = 6136,
+
     #endregion
 
     #region others

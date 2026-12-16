@@ -1386,6 +1386,15 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Η παράδοση του webhook επαναλήφθηκε: {0}</value>
   </data>
+  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
+    <value>Ενημερώθηκε τι πληρώνει για το AI μετά το πορτοφόλι AI: {0}</value>
+  </data>
+  <data name="CustomerAiWalletReturned" xml:space="preserve">
+    <value>Επιστροφή από το πορτοφόλι AI: {0}</value>
+  </data>
+  <data name="CustomerAiWalletToppedUp" xml:space="preserve">
+    <value>Φόρτιση πορτοφολιού AI: {0}</value>
+  </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Ο κωδικός προσφοράς εφαρμόστηκε: {0}</value>
   </data>
