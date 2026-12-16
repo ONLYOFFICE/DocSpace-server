@@ -70,6 +70,48 @@ public static class CommonPhotoManager
         return thumbnail;
     }
 
+    /// <summary>
+    /// The size an image of <paramref name="width"/> x <paramref name="height"/> is scaled to so that it fits
+    /// <paramref name="maxWidth"/> x <paramref name="maxHeight"/> with its proportions kept. A side that is within
+    /// its bound keeps its length. A side that would round to 0 is 1: ImageMagick reads a 0 as "not given", and a
+    /// resize with <c>FillArea</c> then fails (a 1 x 5000 image fitted into 1280 x 1280 would be 0 x 1280).
+    /// </summary>
+    public static (uint Width, uint Height) FitSize(uint width, uint height, uint maxWidth, uint maxHeight)
+    {
+        if (width > maxWidth && height > maxHeight)
+        {
+            if (width > height)
+            {
+                height = Scale(height, maxWidth, width);
+                width = maxWidth;
+            }
+            else
+            {
+                width = Scale(width, maxHeight, height);
+                height = maxHeight;
+            }
+        }
+
+        if (width > maxWidth && height <= maxHeight)
+        {
+            height = Scale(height, maxWidth, width);
+            width = maxWidth;
+        }
+
+        if (width <= maxWidth && height > maxHeight)
+        {
+            width = Scale(width, maxHeight, height);
+            height = maxHeight;
+        }
+
+        return (width, height);
+
+        static uint Scale(uint side, uint bound, uint otherSide)
+        {
+            return Math.Max(1u, (uint)(side * (double)bound / otherSide + 0.5));
+        }
+    }
+
     public static async Task<byte[]> SaveToBytes(IMagickImage img, MagickFormat imageFormat = MagickFormat.Png)
     {
         using var memoryStream = new MemoryStream();

@@ -294,6 +294,11 @@ A deleted profile SHALL no longer appear in `getAllProfiles`, including when its
 - **WHEN** any user type uploads an image to their own ID
 - **THEN** the answer has `success` true
 
+#### Scenario: Image with extreme proportions
+
+- **WHEN** the caller uploads a PNG of 1 x 5000 or 5000 x 1 pixels with `autosave`
+- **THEN** the answer has `success` true and the image becomes the avatar
+
 ### Requirement: A refused upload answers 200
 
 `uploadMemberPhoto` SHALL report a refused file part in the body with `success` false rather than through the status code, except that a request with no file part at all SHALL answer 400 and an anonymous one 401.
@@ -334,12 +339,22 @@ A deleted profile SHALL no longer appear in `getAllProfiles`, including when its
 
 ### Requirement: Cropping a photo
 
-`createMemberPhotoThumbnails` SHALL work only on the caller's own profile. With `tmpFile` it SHALL make that temporary upload the avatar using the given area, and without it SHALL rebuild the sizes of the current avatar. Another ID SHALL answer 403, and an unknown ID or temporary file 404.
+`createMemberPhotoThumbnails` SHALL work only on the caller's own profile. With `tmpFile` it SHALL make that temporary upload the avatar using the given area, and without it SHALL rebuild the sizes of the current avatar. Another ID SHALL answer 403, and an unknown ID or temporary file 404. A `tmpFile` that is empty, not an image, or an image the portal cannot read, scale or that is too large SHALL answer 400 before the current avatar is removed, so the profile keeps it.
 
 #### Scenario: Temporary upload becomes the avatar
 
 - **WHEN** the caller sends `tmpFile` from an upload without `autosave`, with `width` and `height` zero
 - **THEN** the whole image becomes the avatar, the temporary file is removed and the URLs are returned
+
+#### Scenario: Temporary upload with extreme proportions
+
+- **WHEN** the caller sends `tmpFile` from an upload of a 1 x 5000 PNG without `autosave`
+- **THEN** that image becomes the avatar
+
+#### Scenario: Image that cannot be used
+
+- **WHEN** `tmpFile` names a file in the temporary folder that the portal cannot read or scale as an image
+- **THEN** the answer is 400 and the current avatar stays
 
 ### Requirement: Deleting a photo
 

@@ -50,6 +50,56 @@ public abstract class PhotosTestBase(
     protected static byte[] CreateTestImageBytes() => Convert.FromBase64String(TestImageBase64);
 
     /// <summary>
+    /// A black 8-bit grayscale PNG of the given size, encoded here because the suite has no image library: each row is
+    /// the filter byte 0 and one byte per pixel, compressed with zlib into one IDAT chunk.
+    /// </summary>
+    protected static byte[] CreatePngBytes(int width, int height)
+    {
+        using var pixels = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(pixels, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(new byte[(width + 1) * height]);
+        }
+
+        var header = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header, width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+        header[8] = 8;
+
+        using var png = new MemoryStream();
+        png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        WritePngChunk(png, "IHDR", header);
+        WritePngChunk(png, "IDAT", pixels.ToArray());
+        WritePngChunk(png, "IEND", []);
+
+        return png.ToArray();
+    }
+
+    private static void WritePngChunk(Stream png, string type, byte[] data)
+    {
+        var typeBytes = Encoding.ASCII.GetBytes(type);
+        var number = new byte[4];
+
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(number, data.Length);
+        png.Write(number);
+        png.Write(typeBytes);
+        png.Write(data);
+
+        var crc = 0xFFFFFFFFu;
+        foreach (var value in typeBytes.Concat(data))
+        {
+            crc ^= value;
+            for (var bit = 0; bit < 8; bit++)
+            {
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+            }
+        }
+
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(number, crc ^ 0xFFFFFFFFu);
+        png.Write(number);
+    }
+
+    /// <summary>
     /// The full set of portal roles a photo test cares about. <see cref="Role.Owner"/> is the fixed
     /// portal owner (never invited, see <see cref="BaseTest.Owner"/>); the rest are invited members
     /// of the matching <see cref="EmployeeType"/>.

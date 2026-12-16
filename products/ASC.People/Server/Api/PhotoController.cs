@@ -71,7 +71,8 @@ public class PhotoController(
     /// A repeated call with the same `tmpFile` returns 404.
     /// The call returns the URLs of every size, as `GET api/2.0/people/{userId}/photo` does.
     /// If no user has the ID or no temporary file has the name in `tmpFile`, the call returns 404. If `tmpFile` is
-    /// empty or not an image, the call returns 400. A too large image also returns 400.
+    /// empty, not an image or an image the portal cannot process, the call returns 400. A too large image also
+    /// returns 400. After a 400 the profile keeps its current avatar.
     /// </remarks>
     /// <summary>
     /// Create photo thumbnails
@@ -79,7 +80,7 @@ public class PhotoController(
     /// <path>api/2.0/people/{userId}/photo/thumbnails</path>
     [Tags("People / Photos")]
     [SwaggerResponse(200, "The URLs of the rebuilt photo sizes", typeof(ThumbnailsDataDto))]
-    [SwaggerResponse(400, "`tmpFile` names an empty file or a file that is not an image, or the image is too large to process")]
+    [SwaggerResponse(400, "`tmpFile` names an empty file, a file that is not an image, or an image the portal cannot process or that is too large; the current avatar stays")]
     [SwaggerResponse(403, "The ID in the route is not the calling account, the account may not edit its own profile, or `x` equals the width of the image or `y` its height")]
     [SwaggerResponse(404, "No user has the specified ID, or no temporary file has the name given in `tmpFile`")]
     [HttpPost("{userId}/photo/thumbnails")]
@@ -100,10 +101,10 @@ public class PhotoController(
             var data = await _userPhotoManager.GetTempPhotoData(fileName);
 
             // The temporary folder of photos also holds what the whitelabel logo upload stores as .svg or .ico without
-            // reading it, so tmpFile can name content ImageMagick cannot read. Its exceptions (and an empty file, which
-            // UserPhotoManager turns into UnknownImageFormatException) are mapped to nothing and left as a 500 - after
-            // the current photo had already been removed. It is the caller's input: 400 with the texts the photo
-            // upload gives, checked before anything is changed.
+            // reading it, so tmpFile can name content ImageMagick cannot read or process. That is the caller's input:
+            // 400 with the texts the photo upload gives. The image is read and prepared (scaled to the original photo
+            // size) before the crop is saved and the current photo is removed, so a failure of either leaves the
+            // profile as it was. The sizes of the photo are still cut from the prepared image after the removal.
             if (data is not { Length: > 0 })
             {
                 throw new ArgumentException(PeopleResource.ErrorUnknownFileImageType);
@@ -111,19 +112,32 @@ public class PhotoController(
 
             uint imageWidth;
             uint imageHeight;
+            PreparedUserPhoto photo;
             try
             {
-                using var img = new MagickImage(data);
-                imageWidth = img.Width;
-                imageHeight = img.Height;
+                using (var img = new MagickImage(data))
+                {
+                    imageWidth = img.Width;
+                    imageHeight = img.Height;
+                }
+
+                photo = await _userPhotoManager.PreparePhotoAsync(data);
             }
-            catch (MagickResourceLimitErrorException e)
+            catch (UnknownImageFormatException e)
             {
-                throw new ArgumentException(PeopleResource.ErrorImageSizetLimit, e);
+                throw PhotoImageErrors.BadRequest(e);
             }
-            catch (MagickException e)
+            catch (ImageWeightLimitException e)
             {
-                throw new ArgumentException(PeopleResource.ErrorUnknownFileImageType, e);
+                throw PhotoImageErrors.BadRequest(e);
+            }
+            catch (ImageSizeLimitException e)
+            {
+                throw PhotoImageErrors.BadRequest(e);
+            }
+            catch (ImageMagick.MagickException e)
+            {
+                throw PhotoImageErrors.BadRequest(e);
             }
 
             UserPhotoThumbnailSettings settings;
@@ -140,7 +154,7 @@ public class PhotoController(
             await settingsManager.SaveAsync(settings, user.Id);
 
             await _userPhotoManager.RemovePhotoAsync(user.Id);
-            await _userPhotoManager.SaveOrUpdatePhoto(user.Id, data);
+            await _userPhotoManager.SaveOrUpdatePhoto(user.Id, photo);
             await _userPhotoManager.RemoveTempPhotoAsync(fileName);
         }
         else

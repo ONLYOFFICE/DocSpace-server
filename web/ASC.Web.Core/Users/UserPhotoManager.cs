@@ -450,7 +450,73 @@ public class UserPhotoManager
 
     public async Task<(string, string)> SaveOrUpdatePhoto(Guid userID, byte[] data)
     {
-        return await SaveOrUpdatePhotoAsync(userID, data, -1, OriginalFotoSize, true);
+        return await SaveOrUpdatePhoto(userID, await PreparePhotoAsync(data));
+    }
+
+    /// <summary>
+    /// Decodes the image and scales it to the original photo size, as <see cref="SaveOrUpdatePhoto(Guid, byte[])"/>
+    /// does first. Nothing is stored, so a caller that has to change the profile only when the image can be used
+    /// prepares it before the change.
+    /// </summary>
+    public async Task<PreparedUserPhoto> PreparePhotoAsync(byte[] data)
+    {
+        var (prepared, format, width, height) = await TryParseImage(data, -1, OriginalFotoSize);
+
+        return new PreparedUserPhoto(prepared, format, width, height);
+    }
+
+    /// <summary>
+    /// Makes an image that <see cref="PreparePhotoAsync"/> returned the photo of the user and builds its sizes.
+    /// </summary>
+    public async Task<(string, string)> SaveOrUpdatePhoto(Guid userID, PreparedUserPhoto photo)
+    {
+        return await StorePhotoAsync(userID, photo, true);
+    }
+
+    private async Task<(string, string)> SaveOrUpdatePhotoAsync(Guid userID, byte[] data, long maxFileSize, IMagickGeometry size, bool saveInCoreContext)
+    {
+        var (prepared, format, width, height) = await TryParseImage(data, maxFileSize, size);
+
+        return await StorePhotoAsync(userID, new PreparedUserPhoto(prepared, format, width, height), saveInCoreContext);
+    }
+
+    private async Task<(string, string)> StorePhotoAsync(Guid userID, PreparedUserPhoto photo, bool saveInCoreContext)
+    {
+        var data = photo.Data;
+        var width = photo.Width;
+        var height = photo.Height;
+
+        var widening = CommonPhotoManager.GetImgFormatName(photo.Format);
+        var fileName = $"{userID}_orig_{width}-{height}.{widening}";
+
+        if (saveInCoreContext)
+        {
+            await _userManager.SaveUserPhotoAsync(userID, data);
+            await SetUserPhotoThumbnailSettingsAsync(userID, width, height);
+        }
+
+        var store = await GetDataStoreAsync();
+
+        var photoUrl = GetDefaultPhotoAbsoluteWebPath();
+        if (data is { Length: > 0 })
+        {
+            using (var stream = new MemoryStream(data))
+            {
+                photoUrl = (await store.SaveAsync(fileName, stream)).ToString();
+            }
+            //Queue resizing
+            var t1 = SizePhoto(userID, data, -1, SmallFotoSize, true);
+            var t2 = SizePhoto(userID, data, -1, MediumFotoSize, true);
+            var t3 = SizePhoto(userID, data, -1, BigFotoSize, true);
+            var t4 = SizePhoto(userID, data, -1, MaxFotoSize, true);
+            var t5 = SizePhoto(userID, data, -1, RetinaFotoSize, true);
+
+            await Task.WhenAll(t1, t2, t3, t4, t5);
+        }
+
+        await _userPhotoManagerCache.AddToCache(userID, SizeExtend.Empty, fileName, _tenantManager.GetCurrentTenantId());
+
+        return (photoUrl, fileName);
     }
 
     public async Task RemovePhotoAsync(Guid idUser)
@@ -492,44 +558,6 @@ public class UserPhotoManager
         //   _userPhotoManagerCache.ClearCache(userID, _tenantManager.GetCurrentTenant().Id);
     }
 
-
-    private async Task<(string, string)> SaveOrUpdatePhotoAsync(Guid userID, byte[] data, long maxFileSize, IMagickGeometry size, bool saveInCoreContext)
-    {
-        (data, var imgFormat, var width, var height) = await TryParseImage(data, maxFileSize, size);
-
-        var widening = CommonPhotoManager.GetImgFormatName(imgFormat);
-        var fileName = $"{userID}_orig_{width}-{height}.{widening}";
-
-        if (saveInCoreContext)
-        {
-            await _userManager.SaveUserPhotoAsync(userID, data);
-            await SetUserPhotoThumbnailSettingsAsync(userID, width, height);
-            // _userPhotoManagerCache.ClearCache(userID, _tenantManager.GetCurrentTenant().Id);
-        }
-
-        var store = await GetDataStoreAsync();
-
-        var photoUrl = GetDefaultPhotoAbsoluteWebPath();
-        if (data is { Length: > 0 })
-        {
-            using (var stream = new MemoryStream(data))
-            {
-                photoUrl = (await store.SaveAsync(fileName, stream)).ToString();
-            }
-            //Queue resizing
-            var t1 = SizePhoto(userID, data, -1, SmallFotoSize, true);
-            var t2 = SizePhoto(userID, data, -1, MediumFotoSize, true);
-            var t3 = SizePhoto(userID, data, -1, BigFotoSize, true);
-            var t4 = SizePhoto(userID, data, -1, MaxFotoSize, true);
-            var t5 = SizePhoto(userID, data, -1, RetinaFotoSize, true);
-
-            await Task.WhenAll(t1, t2, t3, t4, t5);
-        }
-
-        await _userPhotoManagerCache.AddToCache(userID, SizeExtend.Empty, fileName, _tenantManager.GetCurrentTenantId());
-
-        return (photoUrl, fileName);
-    }
 
     private async Task SetUserPhotoThumbnailSettingsAsync(Guid userId, uint width, uint height)
     {
@@ -573,36 +601,7 @@ public class UserPhotoManager
 
                 if (img.Height > maxHeight || img.Width > maxWidth)
                 {
-                    #region calulate height and width
-
-                    if (width > maxWidth && height > maxHeight)
-                    {
-
-                        if (width > height)
-                        {
-                            height = (uint)(height * (double)maxWidth / width + 0.5);
-                            width = maxWidth;
-                        }
-                        else
-                        {
-                            width = (uint)(width * (double)maxHeight / height + 0.5);
-                            height = maxHeight;
-                        }
-                    }
-
-                    if (width > maxWidth && height <= maxHeight)
-                    {
-                        height = (uint)(height * (double)maxWidth / width + 0.5);
-                        width = maxWidth;
-                    }
-
-                    if (width <= maxWidth && height > maxHeight)
-                    {
-                        width = (uint)(width * (double)maxHeight / height + 0.5);
-                        height = maxHeight;
-                    }
-
-                    #endregion
+                    (width, height) = CommonPhotoManager.FitSize(width, height, maxWidth, maxHeight);
 
                     var g = new MagickGeometry(width, height) { FillArea = true };
                     using var destRound = img.CloneAndMutate(x => x.Resize(g));
@@ -856,6 +855,12 @@ public class UserPhotoResizeManager(IDistributedTaskQueueFactory queueFactory)
         }
     }
 }
+
+/// <summary>
+/// An image made ready to become a profile photo by <see cref="UserPhotoManager.PreparePhotoAsync"/>: the bytes to
+/// store, the format of the uploaded image and the size the photo is recorded with.
+/// </summary>
+public sealed record PreparedUserPhoto(byte[] Data, MagickFormat Format, uint Width, uint Height);
 
 #region Exception Classes
 

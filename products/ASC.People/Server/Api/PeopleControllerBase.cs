@@ -211,29 +211,22 @@ public abstract class PeopleControllerBase(
         {
             await _userPhotoManager.SaveOrUpdatePhoto(user.Id, imageByteArray);
         }
+        // the exceptions of ImageMagick left as a 500 before; PhotoImageErrors gives the text of each
         catch (UnknownImageFormatException e)
         {
-            throw new ArgumentException(PeopleResource.ErrorUnknownFileImageType, e);
+            throw PhotoImageErrors.BadRequest(e);
         }
         catch (ImageWeightLimitException e)
         {
-            throw new ArgumentException(PeopleResource.ErrorImageWeightLimit, e);
+            throw PhotoImageErrors.BadRequest(e);
         }
         catch (ImageSizeLimitException e)
         {
-            throw new ArgumentException(PeopleResource.ErrorImageSizetLimit, e);
-        }
-        // UserPhotoManager turns only an ArgumentException of ImageMagick into UnknownImageFormatException, but
-        // ImageMagick reports content it cannot read with its own exceptions (a page that is not an image gives
-        // MagickMissingDelegateErrorException), which left as a 500. They are the caller's input too: a resource
-        // limit means the image is too large, anything else that it is not an image ImageMagick can read.
-        catch (ImageMagick.MagickResourceLimitErrorException e)
-        {
-            throw new ArgumentException(PeopleResource.ErrorImageSizetLimit, e);
+            throw PhotoImageErrors.BadRequest(e);
         }
         catch (ImageMagick.MagickException e)
         {
-            throw new ArgumentException(PeopleResource.ErrorUnknownFileImageType, e);
+            throw PhotoImageErrors.BadRequest(e);
         }
     }
 }

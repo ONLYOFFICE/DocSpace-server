@@ -140,38 +140,7 @@ public static class UserPhotoThumbnailManager
 
             if (img.Height > maxHeight || img.Width > maxWidth)
             {
-                #region calulate height and width
-
-                if (width > maxWidth && height > maxHeight)
-                {
-
-                    if (width > height)
-                    {
-                        height = (uint)(height * (double)maxWidth / width + 0.5);
-                        width = maxWidth;
-                    }
-                    else
-                    {
-                        width = (uint)(width * (double)maxHeight / height + 0.5);
-                        height = maxHeight;
-                    }
-                }
-
-                if (width > maxWidth && height <= maxHeight)
-                {
-                    height = (uint)(height * (double)maxWidth / width + 0.5);
-                    width = maxWidth;
-                }
-
-                if (width <= maxWidth && height > maxHeight)
-                {
-                    width = (uint)(width * (double)maxHeight / height + 0.5);
-                    height = maxHeight;
-                }
-
-                var tmpW = width;
-                var tmpH = height;
-                #endregion
+                var (tmpW, tmpH) = CommonPhotoManager.FitSize(width, height, maxWidth, maxHeight);
 
                 using var destRound = img.CloneAndMutate(x => x.Resize(tmpW, tmpH));
 
