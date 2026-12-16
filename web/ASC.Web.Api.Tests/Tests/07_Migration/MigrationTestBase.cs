@@ -127,6 +127,15 @@ public abstract class MigrationTestBase(
         }
     }
 
+    /// <summary>The only upload folder of the portal, on the disk the services of this run share.</summary>
+    protected string GetUploadFolder()
+    {
+        var storage = ASC.AppHost.Configuration.AppPaths.GetTestStorageRoot(Projects.ASC_AppHost.ProjectPath);
+        var portal = TenantId.ToString("00/00/00", CultureInfo.InvariantCulture).Split('/');
+
+        return Directory.GetDirectories(Path.Combine([storage, "Studio", .. portal, "migration"])).Should().ContainSingle().Subject;
+    }
+
     protected static string NewEmail() => $"mig.{Guid.NewGuid():N}@example.com";
 
     protected static MigratingApiUser Select(string key, string email, EmployeeType userType = EmployeeType.User) =>

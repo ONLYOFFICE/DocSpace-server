@@ -70,7 +70,7 @@ public class NextcloudWorkspaceMigrator : Migrator
 
         MigrationInfo.Operation = operation;
 
-        var files = Directory.GetFiles(path);
+        var files = GetUploadedFiles(path);
         _takeout = files.FirstOrDefault(IsSupportedArchive);
         if (_takeout == null)
         {

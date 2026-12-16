@@ -112,6 +112,34 @@ public class MigrationUploadTests(
         ((int)answer.Status).Should().BeInRange(400, 599);
     }
 
+    /// <summary>
+    /// A chunk with no upload folder to go to, none on record or one a failed parse has deleted, used to answer with the
+    /// text of the exception, such as "Value cannot be null. (Parameter 'path1')".
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Bug", "86188")]
+    public async Task Upload_ChunkWithoutAnUploadFolder_SaysToStartTheUpload(bool folderDeleted)
+    {
+        // Arrange
+        if (folderDeleted)
+        {
+            await UploadBackup("backup.txt", Encoding.UTF8.GetBytes("not an archive"));
+            (await Parse("Nextcloud"))!.Error.Should().Be("Archive must be .zip, .tar.gz or .tgz");
+
+            // the folder is deleted after the job has published its end
+            (await Parse("Nextcloud", s => s.Error == FileNotFoundMessage))!.Error.Should().Be(FileNotFoundMessage);
+        }
+
+        // Act
+        var answer = await PostChunk("nc.zip", [1, 2, 3]);
+
+        // Assert
+        answer.Success.Should().BeFalse();
+        answer.Message.Should().Be("The upload was not started or has expired. Start it again.");
+    }
+
     [Fact]
     public async Task Upload_BackupInThreeChunks_IsReassembledIntoOneArchive()
     {

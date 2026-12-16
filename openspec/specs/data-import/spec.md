@@ -87,6 +87,29 @@ false with a `Message`.
 - **WHEN** a User posts to `migrationFileUpload.ashx?Init=true`
 - **THEN** the answer is `Success` false with `Message` "Access denied." and nothing is created
 
+#### Scenario: Chunk without an upload folder
+
+- **WHEN** the owner posts a form file on a portal where no upload was started, or after a failed parse has deleted the upload
+- **THEN** the answer is `Success` false with `Message` "The upload was not started or has expired. Start it again."
+
+### Requirement: Uploads left behind
+
+An upload SHALL be usable for one day from its `Init`; after that a parse or an import answers as if
+nothing had been uploaded. A background pass, run at the start of the service and then daily, SHALL
+delete every upload folder last written to two days ago or earlier with all it holds, also of a portal
+that no longer exists. A parse or an import SHALL mark the folder it uses as written to when it starts and
+every hour while it runs.
+
+#### Scenario: Import never finished
+
+- **WHEN** a backup was uploaded and parsed, nobody started the import, and the pass runs two days after the parse or later
+- **THEN** the archive and the files unpacked from it are deleted from the storage
+
+#### Scenario: Import still running
+
+- **WHEN** the pass runs while an import that started more than two days ago still reads its folder
+- **THEN** the folder is kept
+
 ### Requirement: Archive requirements per source
 
 The parse SHALL pick the backup by extension: `Workspace` the first `.gz` or `.tar`; `Nextcloud` the first
@@ -165,7 +188,7 @@ successful parse keeps the uploaded files; a failed one deletes them.
 #### Scenario: Parse without an upload
 
 - **WHEN** the owner calls `uploadAndInitializeMigration` with `migratorName` `Nextcloud` on a portal where nothing was uploaded
-- **THEN** the system answers 200 and the job ends with `isCompleted` true and a non-empty `error`
+- **THEN** the system answers 200 and the job ends with `isCompleted` true, `error` "The required file was not found" in the portal language and `parseResult.operation` `parse`
 
 #### Scenario: Parse finished
 

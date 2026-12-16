@@ -118,6 +118,7 @@ public class MigrationOperation : DistributedTaskProgress
 
             var key = GetMigrationFolderCacheKey(TenantId);
             folder = await _hybridCache.GetOrDefaultAsync<string>(key);
+            using var folderMark = KeepMigrationFolder(folder, MigrationFolderMarkInterval, _logger);
             await migrator.InitAsync(folder, onlyParse ? OperationType.Parse : OperationType.Migration, CancellationToken);
 
             var tenantQuota = await tenantManager.GetTenantQuotaAsync(TenantId);
@@ -152,14 +153,9 @@ public class MigrationOperation : DistributedTaskProgress
                 clearMigrationFolder =  true;
             }
         }
-        catch (DirectoryNotFoundException)
-        {
-            Exception = new Exception(FilesCommonResource.ErrorMessage_FileNotFound);
-            clearMigrationFolder =  true;
-        }
         catch (Exception e)
         {
-            Exception = e;
+            Exception = e is DirectoryNotFoundException ? new Exception(FilesCommonResource.ErrorMessage_FileNotFound) : e;
             clearMigrationFolder =  true;
             _logger.ErrorWithException(e);
             if (migrator is { MigrationInfo: not null })
@@ -243,6 +239,47 @@ public class MigrationOperation : DistributedTaskProgress
         return configuration.ReadLong("migration:maxExtractedEntries", DefaultMaxExtractedEntries, 1, MaxMaxExtractedEntries, logger);
     }
 
+    /// <summary>The storage module, on the disk of the installation, that holds the upload folders.</summary>
+    public const string StorageModule = "migration";
+
+    /// <summary>
+    /// How long the path of an upload folder is kept, from the start of the upload. Nothing finds the folder by its
+    /// portal after that, so <see cref="MigrationFolderCleanerService"/> deletes it.
+    /// </summary>
+    public static readonly TimeSpan MigrationFolderLifetime = TimeSpan.FromDays(1);
+
+    /// <summary>How often a job marks its upload folder as used (<see cref="KeepMigrationFolder"/>).</summary>
+    public static readonly TimeSpan MigrationFolderMarkInterval = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Marks the upload folder as used, at once and then every <paramref name="interval"/> until the result is
+    /// disposed: sets its last write time, by which <see cref="MigrationFolderCleanerService"/> tells an abandoned
+    /// folder. The mark is on the disk and not looked up in the queue of the jobs: the list of the queue is kept for a
+    /// day from its last change, so a job that runs longer is no longer in it.
+    /// </summary>
+    public static Timer KeepMigrationFolder(string folder, TimeSpan interval, ILogger logger)
+    {
+        Mark();
+
+        return new Timer(_ => Mark(), null, interval, interval);
+
+        void Mark()
+        {
+            try
+            {
+                // not there: nothing was uploaded, or a cancel or a new upload has deleted it under the job
+                if (Directory.Exists(folder))
+                {
+                    Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow);
+                }
+            }
+            catch (Exception e)
+            {
+                logger.WarningFolderNotMarked(folder, e);
+            }
+        }
+    }
+
     public static string GetMigrationFolderCacheKey(int tenantId)
     {
         return $"migrationFolder_{tenantId}";
@@ -271,4 +308,10 @@ public class MigrationOperation : DistributedTaskProgress
             }
         });
     }
+}
+
+internal static partial class MigrationOperationLogger
+{
+    [LoggerMessage(LogLevel.Warning, "The upload folder {path} of the data import was not marked as used")]
+    public static partial void WarningFolderNotMarked(this ILogger logger, string path, Exception exception);
 }

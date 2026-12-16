@@ -167,6 +167,57 @@ public class MigrationParseTests(
         status.ParseResult.FailedArchives.Should().ContainSingle();
     }
 
+    /// <summary>
+    /// A portal with no upload folder on record: nothing was uploaded, or the upload is older than the day its
+    /// folder is remembered for. The job used to end with the text of the exception, "Value cannot be null.
+    /// (Parameter 'path')"; it now says what is missing, as for an upload that was already deleted.
+    /// </summary>
+    [Theory]
+    [InlineData("Nextcloud")]
+    [InlineData("Workspace")]
+    [InlineData("GoogleWorkspace")]
+    [Trait("Bug", "86188")]
+    public async Task Parse_NothingUploaded_SaysTheFileWasNotFound(string migratorName)
+    {
+        // Act
+        var status = await Parse(migratorName);
+
+        // Assert
+        status.Should().NotBeNull();
+        status!.IsCompleted.Should().BeTrue();
+        status.Error.Should().Be(FileNotFoundMessage);
+        status.ParseResult.Operation.Should().Be("parse");
+        status.ParseResult.MigratorName.Should().Be(migratorName);
+    }
+
+    /// <summary>
+    /// The pass that deletes abandoned uploads goes by the last write time of their folders, so a job marks the folder
+    /// it has taken. The second parse shows it: it reads the tree the first one unpacked and adds nothing to the folder.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "86188")]
+    public async Task ParseNextcloud_OldUpload_IsMarkedAsUsed()
+    {
+        // Arrange
+        await UploadBackup("nc.zip", new NextcloudBackup().Account("alice", "Alice Import", NewEmail()).ToZip());
+        (await Parse("Nextcloud"))!.Error.Should().BeEmpty();
+        var folder = GetUploadFolder();
+        var old = DateTime.UtcNow.AddDays(-3);
+        Directory.SetLastWriteTimeUtc(folder, old);
+
+        // Act
+        await _migrationApi.UploadAndInitializeMigrationAsync("Nextcloud", TestContext.Current.CancellationToken);
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+
+        while (Directory.GetLastWriteTimeUtc(folder) < old.AddDays(2) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        // Assert
+        Directory.GetLastWriteTimeUtc(folder).Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(5));
+    }
+
     [Fact]
     public async Task ParseNextcloud_AfterAFailedParse_UploadIsGone()
     {
