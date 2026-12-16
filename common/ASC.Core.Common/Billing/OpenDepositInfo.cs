@@ -56,18 +56,76 @@ public class OpenDepositInfo
     public string Status { get; init; }
 
     /// <summary>
+    /// The open top-ups themselves, oldest first; empty when none is open. <see cref="Status"/> is the roll-up of their
+    /// <see cref="OpenDeposit.Status"/> values.
+    /// </summary>
+    public List<OpenDeposit> Deposits { get; init; }
+
+    /// <summary>
     /// <see cref="Status"/> as one of the statuses this version knows, matched exactly; null for any other value, a
     /// status the billing service added later included.
     /// </summary>
     public OpenDepositStatus? GetKnownStatus()
     {
-        return Status switch
+        return ToKnownStatus(Status);
+    }
+
+    /// <summary>
+    /// <paramref name="status"/> as one of the statuses this version knows, matched exactly; null for any other value.
+    /// Shared by <see cref="GetKnownStatus"/> and by <see cref="OpenDeposit.GetKnownStatus"/>.
+    /// </summary>
+    internal static OpenDepositStatus? ToKnownStatus(string status)
+    {
+        return status switch
         {
             None => OpenDepositStatus.None,
             Processing => OpenDepositStatus.Processing,
             ActionRequired => OpenDepositStatus.ActionRequired,
             _ => null
         };
+    }
+}
+
+/// <summary>
+/// One wallet top-up the billing service has not closed yet, as answered by <c>billing/GetOpenDeposit</c>.
+/// </summary>
+public class OpenDeposit
+{
+    /// <summary>The Stripe invoice id of the top-up.</summary>
+    public string Id { get; init; }
+
+    /// <summary>
+    /// The status of this top-up, as the string the billing service sent: <see cref="OpenDepositInfo.Processing"/> or
+    /// <see cref="OpenDepositInfo.ActionRequired"/> (never <see cref="OpenDepositInfo.None"/> for a single top-up).
+    /// Kept as a string so a status added later reaches the caller instead of failing the call.
+    /// </summary>
+    public string Status { get; init; }
+
+    /// <summary>The top-up as the portal asked for it in <c>billing/Deposit</c>, before tax. This is what to show the payer.</summary>
+    public decimal Amount { get; init; }
+
+    /// <summary>The currency of <see cref="Amount"/>, an upper-case three-letter ISO 4217 code.</summary>
+    public string Currency { get; init; }
+
+    /// <summary>What the invoice actually charges: with tax, and in EUR for a SEPA transfer. For reconciliation with the bank statement.</summary>
+    public decimal ChargedAmount { get; init; }
+
+    /// <summary>The currency of <see cref="ChargedAmount"/>, an upper-case three-letter ISO 4217 code.</summary>
+    public string ChargedCurrency { get; init; }
+
+    /// <summary>When the invoice was created, in UTC.</summary>
+    public DateTime Created { get; init; }
+
+    /// <summary>The Stripe page of the invoice, where the payer can see or, when action is required, finish the payment.</summary>
+    public string Url { get; init; }
+
+    /// <summary>
+    /// <see cref="Status"/> as one of the statuses this version knows, matched exactly; null for any other value, a
+    /// status the billing service added later included.
+    /// </summary>
+    public OpenDepositStatus? GetKnownStatus()
+    {
+        return OpenDepositInfo.ToKnownStatus(Status);
     }
 }
 
