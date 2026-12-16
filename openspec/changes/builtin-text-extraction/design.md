@@ -58,6 +58,13 @@ Compared: xberg (heavy, painful to build on Linux), the ONLYOFFICE document serv
 content in Markdown) and anydoc (Rust, `Format::from_bytes` detection, Markdown output). anydoc has no .NET
 binding, so we write one; its API is small (`to_markdown_bytes(bytes, format)`, `Format`, `ConvertError`).
 
+Measured against the document server 10.0.0 (Docker, conversion to `md`) on 68 files: 61 everyday documents, the
+docx, xlsx, pptx and pdf samples of 3.7, and the generated large docx, xlsx and PDF of 3.8. Per conversion, the
+peak of `x2t` was 170 MB (median of the files under 5 MB) and up to 3.8 GB on the large ones; anydoc added 6 MB
+(median) and at most about 0.5 GB to its process, on Windows and Linux alike. The document server converted no xlsx,
+xltx or pptx to `md` (error `-7`) and failed two large files (error `-3`), both converted by anydoc. Idle, its
+container held 1.19 GB; a .NET process with anydoc loaded peaked at 75 MB on Linux and 99 MB on Windows.
+
 ### D2. Isolation: WebAssembly in-process (Wasmtime), not a child process
 
 | | Wasm in-process | Child process per call |
@@ -147,6 +154,13 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   with Wasmtime's message: `anydoc_init(&ptr, &len)` loads the module once per process, and
   `anydoc_session_create` fails with the same status after a failed init. The build script and the runtime take
   the engine settings (wasm features, epoch interruption) from one shared source file, so they cannot drift apart.
+- Traps on Windows are checked by the generated code (`signals_based_traps(false)`), not raised by the CPU. .NET on
+  Windows marks its executables compatible with the CET shadow stack, and Windows kills the process (`0xC0000409`)
+  when Wasmtime resumes the host from a hardware exception of the guest: the decompression bomb of the corpus did.
+  Linux and macOS keep CPU traps; the tests of 5.3 pass there in both modes. The shared engine settings take the target
+  OS (`cfg!` in the runtime, `CARGO_CFG_TARGET_OS` in the build script), so the module and the runtime agree, and a module of the other mode is refused with
+  `ModuleLoad` (`runtime.rs::traps_are_raised_by_the_cpu_everywhere_but_on_windows`,
+  `module_built_for_another_trap_mode_is_refused_with_a_message`). The cost on Windows is in the note of 3.8.
 - A new `Store` and instance per call (no pooling allocator unless profiling asks for it).
 - Session API: `anydoc_abi_version()`, `anydoc_init(&ptr, &len)`,
   `session_create(max_memory_bytes, timeout_millis, &h)`, `session_input(h, len, ext, &ptr)` (the host writes the
@@ -262,8 +276,12 @@ by the new path only when it is attached or vectorized again.
 - [A vectorization job waits in the extraction queue past its 3-minute heartbeat timeout
   (`VectorizationTask.Timeout`)] → task 7.7 checks whether the pulse runs while the job waits and fixes it if
   not.
+- [.NET turns the CET shadow stack on for Linux as well] → Linux would then crash on a guest trap as Windows did;
+  the bomb test of 5.3 crashes the test process when it happens, so 5.3 runs on `linux-x64` with each .NET update,
+  and the fix is the target condition of the trap mode in the engine settings (D6).
 - [A committed nupkg with four native libraries grows the repository] → one package per anydoc or ABI update;
-  size checked when it is built.
+  size checked when it is built. The CPU-trap libraries are 28.3 MB on `linux-x64` and 23.7 MB on `osx-arm64`;
+  the `win-x64` one with code-checked traps is 41.7 MB (26.8 MB with CPU traps; 14.0 and 9.5 MB deflated).
 
 ## Migration Plan
 
