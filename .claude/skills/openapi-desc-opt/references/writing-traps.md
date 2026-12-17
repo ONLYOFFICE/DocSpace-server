@@ -34,9 +34,10 @@ common identifier once improves every operation that binds it — that is the wh
 every one of them. Anything true of a single operation belongs in that operation's `<remarks>`.
 
 **Response texts come from `[SwaggerResponse(code, "text")]`, and the generator adds its own on top.**
-A filter prints the standard client- and server-error texts for every operation, so no controller
-edit changes them; the scan drops them before the checks run. If a finding ever names one, the filter
-has a hole — fix the filter, do not "fix" the controller.
+A filter prints the standard 400, 502 and 503 texts (400 only where the operation takes parameters
+or a body), so no controller edit changes them; the scan drops them before the checks run. If a
+finding ever names one, the filter has a hole — fix the filter, do not "fix" the controller. The
+filter adds no 500: an operation has one only when its action declares it.
 
 **A doubly-misspelled XML tag is silent in the whole C# toolchain.** `<ssummary>` compiles, warns
 about nothing, and simply never appears in the document. When an edit does not show up after a

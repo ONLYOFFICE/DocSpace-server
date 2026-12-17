@@ -76,12 +76,12 @@ public class ErrorResponseFilter : IDocumentFilter
                 continue;
             }
 
-            // Every operation can fail this way: an exception nothing maps ends up a 500 here.
-            operation.Responses.TryAdd("500", new OpenApiResponse { Description = "Internal Server Error." });
+            // No generic 500: an exception nothing maps is not a response the caller can act on, so
+            // only an action that declares its own [SwaggerResponse(500, ...)] documents one.
 
-            // 400, in contrast, is only reachable where there is something to reject - model binding
-            // and validation run against parameters and a request body. Declaring it on an operation
-            // that takes neither would document a response that cannot happen.
+            // 400 is only reachable where there is something to reject - model binding and validation
+            // run against parameters and a request body. Declaring it on an operation that takes
+            // neither would document a response that cannot happen.
             if (operation.Parameters is { Count: > 0 } || operation.RequestBody != null)
             {
                 operation.Responses.TryAdd("400", new OpenApiResponse { Description = "Bad Request." });

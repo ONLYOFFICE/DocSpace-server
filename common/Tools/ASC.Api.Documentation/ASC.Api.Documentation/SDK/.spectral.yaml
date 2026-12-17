@@ -52,7 +52,8 @@
 # findings, and that ruleset is deliberately NOT extended here - it would bury the population above.
 # Three of its checks were paid off in full and are restated below as local rules so they stay paid;
 # the rest is recorded as open debt (largest: per-schema string/integer/array bounds ~5.7k, missing
-# 500 and CORS response declarations ~2.5k, rate-limit headers on 2XX ~1.8k).
+# 500 and CORS response declarations ~2.5k, rate-limit headers on 2XX ~1.8k). The missing 500s stay
+# open on purpose: a document declares 500 only where an action describes its own.
 
 extends:
   - [spectral:oas, all]
