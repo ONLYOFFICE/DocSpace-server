@@ -438,8 +438,14 @@ by a room administrator, with two users invited as Editor; each of the three has
 line and saved it: the Document Server sent its `savefile` and the track callback with status 2; no file key write
 was sent, as the file key does not change on a save. The other Editor, after the session had closed, and the owner,
 then the first Editor, each opened the file again and saw the line. `files.log` holds no error of the Files code for
-that time. Not run yet: the same on a portal without a recovery key. The stand has no route that removes a key, so
-this half needs a second portal.
+that time.
+
+Task 6.5, second half, on 2026-12-17: the same stand recreated from scratch, the same versions, the client of the
+feature branch at 8dd66605c49, on a portal without a recovery key (`recoveryKey` absent from `files/settings` before
+and after the run). The same setup: a room administrator's encrypted room, two users invited as Editor, a key pair
+each. One Editor opened the file the owner of the room had created, typed a line and saved it: the track callbacks
+came with status 6 and 2. The other Editor, the owner of the room and the first Editor each opened the file again
+and saw the line. `files.log` holds no error of the Files code for that time.
 
 ## Migration Plan
 
