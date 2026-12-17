@@ -37,7 +37,8 @@ namespace ASC.Core.Common.Tests;
 /// The serialized form of <see cref="LoginProfile"/> (<c>ToString</c>, read back by the constructor): the server
 /// writes it into the value a sign-in through an external account carries between its requests and into the stored
 /// link of an account. A value of a field comes from outside (a name the provider gives, the text of an error), and
-/// the form reads back as the fields that were set and no others.
+/// the form reads back as the fields that were set and no others. The value carried between the requests has its
+/// own tests, <see cref="LoginProfileTransportTests"/>.
 /// </summary>
 public class LoginProfileSerializedFormTests
 {
@@ -70,22 +71,79 @@ public class LoginProfileSerializedFormTests
         read.ToString().Should().Be(profile.ToString());
     }
 
-    [Fact]
-    public async Task ErrorText_WithTheSeparatorsOfTheForm_CarriedBetweenRequests_ReadsBackAsTheErrorOnly()
-    {
-        // Arrange
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["core:machinekey"] = "test-machine-key" }).Build();
-        var transport = new LoginProfileTransport(new InstanceCrypto(new MachinePseudoKeys(configuration)), null!);
-        var profile = new LoginProfile(new InvalidOperationException("·E→other@example.com·APr→google·Id→1"));
+    /// <summary>The fields a value is set into: every property of the class with a setter, the id aside.</summary>
+    private static readonly PropertyInfo[] _valueFields = typeof(LoginProfile)
+        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(p => p.PropertyType == typeof(string) && p.SetMethod != null && p.Name is not (nameof(LoginProfile.Id) or nameof(LoginProfile.LinkId)))
+        .ToArray();
 
+    [Fact]
+    public void EveryField_ValueWithTheSeparatorsOfTheForm_ReadsBackAsThatFieldAndNoOther()
+    {
+        _valueFields.Should().HaveCount(17);
+
+        foreach (var field in _valueFields)
+        {
+            // Arrange
+            var profile = new LoginProfile();
+            field.SetValue(profile, "a·E→other@example.com·Id→1");
+
+            // Act
+            var read = new LoginProfile(profile.ToString());
+
+            // Assert
+            field.GetValue(read).Should().Be("a E other@example.com Id 1", field.Name);
+            _valueFields.Where(p => p != field).Select(p => (string)p.GetValue(read)!).Should().OnlyContain(v => v.Length == 0, field.Name);
+            read.Id.Should().BeEmpty(field.Name);
+        }
+    }
+
+    [Fact]
+    public void EveryField_ValueWithoutTheSeparators_ReadsBackAsItWasSet()
+    {
+        foreach (var field in _valueFields)
+        {
+            // Arrange
+            var profile = new LoginProfile();
+            field.SetValue(profile, "Jean-Luc O'Neil <1>");
+
+            // Act
+            var read = new LoginProfile(profile.ToString());
+
+            // Assert
+            field.GetValue(read).Should().Be("Jean-Luc O'Neil <1>", field.Name);
+        }
+    }
+
+    [Theory]
+    [InlineData("a·b")]
+    [InlineData("a→b")]
+    public void Id_WithASeparatorOfTheForm_IsRefused(string id)
+    {
         // Act
-        var read = await transport.FromPureTransport(await transport.ToString(profile, true));
+        var act = () => new LoginProfile { Id = id, Provider = "google" };
 
         // Assert
-        read.AuthorizationError.Should().Be(" E other@example.com APr google Id 1");
-        read.EMail.Should().BeEmpty();
-        read.Provider.Should().BeEmpty();
-        read.Id.Should().BeEmpty();
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Theory]
+    [InlineData("Id→1·APr→google·FN→Gal·la", "FN", "Gal la")]
+    [InlineData("Id→1·APr→google·D→a→b", "D", "a b")]
+    [InlineData("Id→1·APr→google·E→first@example.com·D→n·E→second@example.com", "E", "first@example.com")]
+    [InlineData("Id→1·APr→google·E→first@example.com·D→n·E→second@example.com", "D", "n E second@example.com")]
+    [InlineData("·Id→1·APr→google·D→n", "D", "n")]
+    public void TextWrittenWithASeparatorInAValue_IsReadWithItsOtherFieldsInPlace(string stored, string key, string expected)
+    {
+        // Act
+        var read = new LoginProfile(stored, "link");
+
+        // Assert
+        var fields = read.ToString().Split('·').ToDictionary(p => p.Split('→')[0], p => p.Split('→')[1]);
+        fields[key].Should().Be(expected);
+        read.Id.Should().Be("1");
+        read.Provider.Should().Be("google");
+        read.LinkId.Should().Be("link");
     }
 
     [Fact]

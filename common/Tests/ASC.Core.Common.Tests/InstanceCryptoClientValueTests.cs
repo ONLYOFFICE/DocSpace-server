@@ -131,9 +131,9 @@ public class InstanceCryptoClientValueTests
         var profile = new LoginProfile("Id→external-id·APr→google·E→user@example.com");
 
         // Act
-        var carried = await transport.ToString(profile, pureTransport: true);
+        var carried = await transport.ToStringAsync(profile, null);
         var read = await transport.FromPureTransport(carried);
-        var forged = WebEncoders.Base64UrlEncode(await crypto.EncryptAsync(Encoding.UTF8.GetBytes(profile.ToString())));
+        var forged = WebEncoders.Base64UrlEncode(await crypto.EncryptAsync(Encoding.UTF8.GetBytes(LoginProfileTransport.Compose(profile.ToString(), null))));
         var act = () => transport.FromPureTransport(forged);
 
         // Assert
