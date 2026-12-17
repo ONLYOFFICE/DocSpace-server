@@ -44,6 +44,13 @@ public class DarkThemeSettingsDto
     public DarkThemeSettingsType Theme { get; init; }
 
     /// <summary>
+    /// The plugin theme drawn over `theme`, as the web client writes it: the plugin name and the key of one of its
+    /// themes joined by a colon. Null when the account uses `theme` alone.
+    /// </summary>
+    /// <example>sepia-theme:sepia</example>
+    public string PluginTheme { get; init; }
+
+    /// <summary>
     /// The last modified date.
     /// </summary>
     /// <example>2020-01-15T00:00:00Z</example>

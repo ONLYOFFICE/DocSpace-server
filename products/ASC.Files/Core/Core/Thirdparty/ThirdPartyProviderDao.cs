@@ -292,6 +292,11 @@ internal abstract class ThirdPartyProviderDao
         return AsyncEnumerable.Empty<Folder<string>>();
     }
 
+    public Task<int> GetChildFoldersCountAsync(string parentId)
+    {
+        throw new NotImplementedException();
+    }
+
     public Task<int> GetFoldersCountAsync(string parentId, FilterType filterType, bool subjectGroup, Guid subjectId, string searchText, bool withSubfolders = false, bool excludeSubject = false,
         string roomId = null, FolderType parentType = FolderType.DEFAULT, AdditionalFilterOption additionalFilterOption = AdditionalFilterOption.All, List<FolderType> folderType = null,
         MetadataFilter metadataFilter = null)
@@ -308,8 +313,13 @@ internal abstract class ThirdPartyProviderDao
 
     public IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> parentsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
         bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null)
+        MetadataFilter metadataFilter = null, bool shareFlagsLater = false, FolderType? roomTypeOnly = null)
     {
+        // the parameters of IFolderDao<T>: a provider has no rooms to list here, with the share records or without,
+        // of one type or of any
+        _ = shareFlagsLater;
+        _ = roomTypeOnly;
+
         return AsyncEnumerable.Empty<Folder<string>>();
     }
 

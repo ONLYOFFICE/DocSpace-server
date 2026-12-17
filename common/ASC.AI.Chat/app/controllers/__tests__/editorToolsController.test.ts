@@ -243,18 +243,21 @@ describe("editorToolsController.list", () => {
       { knowledgeRoomIds: ["12", "9abc", "-3", "0", "13", "12"] },
       [12, 13],
     ],
-  ])("scopes the catalog to the knowledge bases when knowledgeRoomIds is %s", async (_what, query, ids) => {
-    let seen: number[] | undefined;
-    adapter.getTools.mockImplementation(() => {
-      seen = getKnowledgeRoomIds();
-      return Promise.resolve(offered as never);
-    });
+  ])(
+    "scopes the catalog to the knowledge bases when knowledgeRoomIds is %s",
+    async (_what, query, ids) => {
+      let seen: number[] | undefined;
+      adapter.getTools.mockImplementation(() => {
+        seen = getKnowledgeRoomIds();
+        return Promise.resolve(offered as never);
+      });
 
-    const reply = await invoke(inContext(editorToolsController.list), { method: "GET", query });
+      const reply = await invoke(inContext(editorToolsController.list), { method: "GET", query });
 
-    expect(reply.status).toBe(200);
-    expect(seen).toEqual(ids);
-  });
+      expect(reply.status).toBe(200);
+      expect(seen).toEqual(ids);
+    },
+  );
 
   it("reads the first 20 knowledge bases only", async () => {
     let seen: number[] | undefined;
@@ -274,7 +277,8 @@ describe("editorToolsController.list", () => {
 
   it("lists the knowledge search only for a request that names knowledge bases", async () => {
     offerKnowledgeSearchWhenScoped();
-    const names = (body: unknown) => (body as { tools: { name: string }[] }).tools.map((t) => t.name);
+    const names = (body: unknown) =>
+      (body as { tools: { name: string }[] }).tools.map((t) => t.name);
 
     const unscoped = await invoke(inContext(editorToolsController.list), { method: "GET" });
     const scoped = await invoke(inContext(editorToolsController.list), {

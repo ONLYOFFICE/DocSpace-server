@@ -1159,60 +1159,6 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Knowledge base copied: {0}.
-        /// </summary>
-        public static string KnowledgeBaseCopied {
-            get {
-                return ResourceManager.GetString("KnowledgeBaseCopied", resourceCulture);
-            }
-        }
-
-        /// <summary>
-        ///   Looks up a localized string similar to Knowledge base created.
-        /// </summary>
-        public static string KnowledgeBaseCreated {
-            get {
-                return ResourceManager.GetString("KnowledgeBaseCreated", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Knowledge base deleted.
-        /// </summary>
-        public static string KnowledgeBaseDeleted {
-            get {
-                return ResourceManager.GetString("KnowledgeBaseDeleted", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Knowledge base renamed: {0}.
-        /// </summary>
-        public static string KnowledgeBaseRenamed {
-            get {
-                return ResourceManager.GetString("KnowledgeBaseRenamed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Website added to knowledge base {0}: {1}.
-        /// </summary>
-        public static string KnowledgeWebsiteAdded {
-            get {
-                return ResourceManager.GetString("KnowledgeWebsiteAdded", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to Website deleted from knowledge base {0}: {1}.
-        /// </summary>
-        public static string KnowledgeWebsiteDeleted {
-            get {
-                return ResourceManager.GetString("KnowledgeWebsiteDeleted", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to File keys issued for {0} to: {1}.
         /// </summary>
         public static string FileKeysSet {
@@ -1879,6 +1825,60 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Knowledge base copied: {0}.
+        /// </summary>
+        public static string KnowledgeBaseCopied {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseCopied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Knowledge base created.
+        /// </summary>
+        public static string KnowledgeBaseCreated {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Knowledge base deleted.
+        /// </summary>
+        public static string KnowledgeBaseDeleted {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Knowledge base renamed: {0}.
+        /// </summary>
+        public static string KnowledgeBaseRenamed {
+            get {
+                return ResourceManager.GetString("KnowledgeBaseRenamed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Website added to knowledge base {0}: {1}.
+        /// </summary>
+        public static string KnowledgeWebsiteAdded {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteAdded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Website deleted from knowledge base {0}: {1}.
+        /// </summary>
+        public static string KnowledgeWebsiteDeleted {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Language Settings Updated.
         /// </summary>
         public static string LanguageSettingsUpdated {
@@ -2390,7 +2390,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("PasswordStrengthSettingsUpdated", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Personal plugin {0} of user {1} deleted.
         /// </summary>
@@ -2399,7 +2399,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("PersonalWebPluginDeleted", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Personal plugin {0} of user {1} updated.
         /// </summary>
@@ -2408,7 +2408,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("PersonalWebPluginUpdated", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Platform.
         /// </summary>
@@ -2496,6 +2496,15 @@ namespace ASC.AuditTrail {
         public static string PrivacyRoomKeyUpdated {
             get {
                 return ResourceManager.GetString("PrivacyRoomKeyUpdated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to External link {1} of {0} opened.
+        /// </summary>
+        public static string PrivateLinkOpened {
+            get {
+                return ResourceManager.GetString("PrivateLinkOpened", resourceCulture);
             }
         }
         
@@ -2832,15 +2841,6 @@ namespace ASC.AuditTrail {
             }
         }
         
-        /// <summary>
-        ///   Looks up a localized string similar to External link &quot;{1}&quot; of &quot;{0}&quot; opened.
-        /// </summary>
-        public static string PrivateLinkOpened {
-            get {
-                return ResourceManager.GetString("PrivateLinkOpened", resourceCulture);
-            }
-        }
-
         /// <summary>
         ///   Looks up a localized string similar to File keys in the room {0} removed for: {1}.
         /// </summary>
@@ -3218,7 +3218,7 @@ namespace ASC.AuditTrail {
                 return ResourceManager.GetString("SkillSetCopied", resourceCulture);
             }
         }
-
+        
         /// <summary>
         ///   Looks up a localized string similar to Skill set created.
         /// </summary>

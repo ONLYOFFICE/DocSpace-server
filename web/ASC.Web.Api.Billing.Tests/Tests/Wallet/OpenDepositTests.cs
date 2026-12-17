@@ -62,6 +62,58 @@ public class OpenDepositTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     [Fact]
+    public async Task GetOpenDeposit_BillingAnswersTopUps_ReturnsThemOldestFirstWithAnOffsetOnCreated()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email);
+        Payments.On(PaymentService.Billing, "POST", OpenDepositRoute, """
+            {
+              "Status": "action_required",
+              "Deposits": [
+                {"Id": "in_1QAbc", "Status": "action_required", "Amount": 50.0, "Currency": "USD", "ChargedAmount": 55.0, "ChargedCurrency": "USD", "Created": "2026-12-14T08:13:20Z", "Url": "https://invoice.stripe.com/i/abc"},
+                {"Id": "in_1QAbd", "Status": "processing", "Amount": 22.0, "Currency": "USD", "ChargedAmount": 20.0, "ChargedCurrency": "EUR", "Created": "2026-12-15T09:13:20Z", "Url": "https://invoice.stripe.com/i/abd"}
+              ]
+            }
+            """);
+
+        // Act
+        var response = await GetOpenDepositAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        response.GetProperty("status").GetString().Should().Be("ActionRequired");
+
+        var deposits = response.GetProperty("deposits").EnumerateArray().ToList();
+        deposits.Select(d => d.GetProperty("id").GetString()).Should().Equal("in_1QAbc", "in_1QAbd");
+
+        var first = deposits[0];
+        first.GetProperty("status").GetString().Should().Be("ActionRequired");
+        first.GetProperty("amount").GetDecimal().Should().Be(50.0m);
+        first.GetProperty("currency").GetString().Should().Be("USD");
+        first.GetProperty("chargedAmount").GetDecimal().Should().Be(55.0m);
+        first.GetProperty("chargedCurrency").GetString().Should().Be("USD");
+        first.GetProperty("url").GetString().Should().Be("https://invoice.stripe.com/i/abc");
+        ShouldCarryAnOffset(first.GetProperty("created"), new DateTime(2026, 12, 14, 8, 13, 20, DateTimeKind.Utc));
+
+        deposits[1].GetProperty("status").GetString().Should().Be("Processing");
+        deposits[1].GetProperty("chargedCurrency").GetString().Should().Be("EUR");
+    }
+
+    [Fact]
+    public async Task GetOpenDeposit_BillingOmitsTheList_ReturnsAnEmptyDepositsList()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email);
+        Payments.On(PaymentService.Billing, "POST", OpenDepositRoute, """{"Status":"none"}""");
+
+        // Act
+        var response = await GetOpenDepositAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        response.GetProperty("status").GetString().Should().Be("None");
+        response.GetProperty("deposits").EnumerateArray().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task GetOpenDeposit_CalledTwice_AsksBillingEachTime()
     {
         // Arrange

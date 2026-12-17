@@ -193,6 +193,21 @@ public static class WalletRenewalRules
     public static readonly TimeSpan ClaimWorkLimit = TimeSpan.FromMinutes(8);
 
     /// <summary>
+    /// Entry options of a read of what the instances share - the journal, the pending list and the window. With a
+    /// distributed level the memory of the process is not asked, and a level out of reach fails the read. A cache
+    /// without one (a host without Redis) keeps these entries in the memory of its one process, and a read past
+    /// that memory would find none of them: there the read asks the memory.
+    /// </summary>
+    public static FusionCacheEntryOptions SharedReadOptions(bool hasDistributedLevel)
+    {
+        return new FusionCacheEntryOptions
+        {
+            SkipMemoryCacheRead = hasDistributedLevel,
+            ReThrowDistributedCacheExceptions = true
+        };
+    }
+
+    /// <summary>
     /// How long the journal and the pending list are kept in the cache; every save starts it anew for the whole list.
     /// Far longer than the few runs it takes to resume an entry, so the entries outlive a restart of the service.
     /// </summary>

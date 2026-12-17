@@ -492,13 +492,13 @@ public class PaymentHelper(
     /// </summary>
     /// <exception cref="ArgumentException">The billing service refused the code; the message is its reason code, such
     /// as <c>promo_not_found</c>, for the client to show its own text.</exception>
-    public async Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator)
+    public async Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator, string siteName = null)
     {
         PromoCodeResult result;
 
         try
         {
-            result = await tariffService.ApplyPromoCodeAsync(tenantId, promoCode, initiator);
+            result = await tariffService.ApplyPromoCodeAsync(tenantId, promoCode, initiator, siteName);
         }
         catch (BillingPromoCodeException e)
         {
