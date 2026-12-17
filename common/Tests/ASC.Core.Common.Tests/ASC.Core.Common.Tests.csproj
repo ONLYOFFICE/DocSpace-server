@@ -53,6 +53,9 @@
     <ProjectReference Include="..\..\..\products\ASC.People\Server\ASC.People.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.AI\Worker\ASC.AI.Worker.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.Files\Server\ASC.Files.csproj" />
+    <!-- ASC.Migration.Core carries the data import: MigrationFolderCleanerTests runs the pass that deletes its
+         abandoned upload folders. -->
+    <ProjectReference Include="..\..\ASC.Migration\ASC.Migration.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

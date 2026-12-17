@@ -403,7 +403,8 @@ change nothing, write no audit event and answer 200 without a body.
 
 `deletePortal` with the PortalRemove link SHALL check the owner (403) and the last-space rule (400),
 rename the alias to `<alias>_deleted` (a number appended while taken), set the status Remove pending
-and queue the purge: every storage module, the database row and the search index of the portal. It
+and queue the purge: the portal's files in the storage (an uploaded import backup: data-import, "Uploads
+left behind"), the database row and the search index. It
 SHALL answer 200 with the address of the "registration cancelled" feedback page. Nothing can undo it.
 
 #### Scenario: What else the deletion does

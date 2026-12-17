@@ -55,11 +55,22 @@ public class MigrationLogger(
         }
     }
 
+    /// <summary>
+    /// Saves the log of a job that has ended. A failure is logged and does not stop the caller: the job still has to
+    /// publish its end and delete its upload.
+    /// </summary>
     public async Task SaveLogAsync()
     {
-        var store = await storageFactory.GetStorageAsync(tenantManager.GetCurrentTenantId(), "migration_log", (IQuotaController)null);
-        _migrationStream.Position = 0;
-        await store.SaveAsync("", _logName, _migrationStream);
+        try
+        {
+            var store = await GetStoreAsync();
+            _migrationStream.Position = 0;
+            await store.SaveAsync("", _logName, _migrationStream);
+        }
+        catch (Exception e)
+        {
+            logger.WarningLogNotSaved(_logName, e);
+        }
     }
 
     public void Log(string msg, Exception exception = null)
@@ -95,12 +106,52 @@ public class MigrationLogger(
     public async Task<Stream> GetStreamAsync()
     {
         logger.Debug($"try get log {_logName} - {tenantManager.GetCurrentTenantId()}");
-        var store = await storageFactory.GetStorageAsync(tenantManager.GetCurrentTenantId(), "migration_log", (IQuotaController)null);
+        var store = await GetStoreAsync();
         return await store.GetReadStreamAsync("", _logName);
+    }
+
+    /// <summary>
+    /// Deletes the logs of a portal: the given ones, or all of them without <paramref name="logNames"/>. A failure is
+    /// logged and does not stop the caller: what is left goes with the next job or with the portal.
+    /// </summary>
+    public async Task DeleteLogsAsync(int tenantId, List<string> logNames = null)
+    {
+        try
+        {
+            await tenantManager.SetCurrentTenantAsync(tenantId);
+            var store = await GetStoreAsync();
+
+            if (logNames == null)
+            {
+                await store.DeleteDirectoryAsync("", "");
+            }
+            else
+            {
+                await store.DeleteFilesAsync("", logNames);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.WarningLogsNotDeleted(tenantId, e);
+        }
     }
 
     public string GetLogName()
     {
         return _logName;
     }
+
+    private async Task<IDataStore> GetStoreAsync()
+    {
+        return await storageFactory.GetStorageAsync(tenantManager.GetCurrentTenantId(), StorageFactoryConfig.MigrationLogModule, (IQuotaController)null);
+    }
+}
+
+internal static partial class MigrationLoggerLogger
+{
+    [LoggerMessage(LogLevel.Warning, "The log {logName} of the data import was not saved")]
+    public static partial void WarningLogNotSaved(this ILogger<MigrationLogger> logger, string logName, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The logs of the data import of the portal {tenantId} were not deleted")]
+    public static partial void WarningLogsNotDeleted(this ILogger<MigrationLogger> logger, int tenantId, Exception exception);
 }
