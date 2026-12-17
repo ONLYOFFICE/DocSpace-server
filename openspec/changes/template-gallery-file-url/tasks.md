@@ -88,12 +88,19 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Re-check the touched specs with `openspec validate --specs --no-interactive` and run
+- [x] 5.1 Re-check the touched specs with `openspec validate --specs --no-interactive` and run
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec file-operations`; no operation
   of the change is left uncalled: `createFile` and `createFileInMyDocuments` by `FileCreateFromGalleryTests.cs`
   (raw HTTP until 4.2), `getTemplateGalleryAvailable` by `TemplateGalleryAvailableTests.cs`.
-- [ ] 5.2 Run the batch check of `.claude/rules/fixing-findings.md` §6 (`scan.py --worktree --gate --base <branch
-  point>`) and offer the `review-branch` hand-over check.
+  `TemplateGalleryAvailableTests` called the operation over raw HTTP although the SDK has it, so the script counted it
+  as not called; it now calls `GetTemplateGalleryAvailableWithHttpInfoAsync` and reads the raw `response` value, and
+  the anonymous case expects the `ApiException` 401. The script reports 0 operations not called.
+- [x] 5.2 Run the batch check of `.claude/rules/fixing-findings.md` §6 (`scan.py --worktree --gate --base <branch
+  point>`) and offer the `review-branch` hand-over check. `scan.py --worktree --gate --base 0438a299e4` exits 0; its
+  hints are not defects: the availability cache has explicit durations and is keyed by the gallery domain, one for the
+  installation; the two configuration reads are addresses, parsed and logged when invalid, not numbers; the download
+  body is read with the 50 MB limit, the deadline and the signature first; `FileCreateFromGalleryTests` sends `formUrl`
+  over raw HTTP because the SDK request has no such field until 4.2.
 
 ## Workflow follow-up
 
