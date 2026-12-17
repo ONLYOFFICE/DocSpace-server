@@ -92,9 +92,11 @@ total = websitesTotal + foldersTotal + filesTotal
   `count` of 0 reads no website and counts them; a negative `count` (an internal caller without paging) reads all
   of them from `from` on. A Knowledge room has no folders; the folder query stays and returns nothing.
 - Every other folder, room and section keeps its code path; the new part is behind the room type check.
-- **Filters.** `filterType` other than `None` leaves the websites part empty and uncounted. `filterValue`
+- **Filters.** `filterType` other than `None` and `ByUser` leaves the websites part empty and uncounted. `filterValue`
   (with or without `withSubFolders`, the room is flat) matches a substring of the address, case-insensitive,
-  in SQL. `subjectId`/`excludeSubject` filters websites by creator like files. `extension` and the metadata filter
+  in SQL. `subjectId`/`excludeSubject` filters websites by creator like files: a group (`ByUser` with a group id, the
+  only way the listing reads a subject as a group) keeps the websites of its members and ignores `excludeSubject`,
+  as the file query does. `extension` and the metadata filter
   leave websites out (they select files by type or by their values). `searchInContent` does not touch websites: it
   only widens the text search of files to their content, and `getFolderByFolderId` always passes it as true, so
   leaving websites out on it would leave them out of every listing (decided 2026-12-14). `applyFilterOption`

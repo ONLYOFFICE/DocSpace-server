@@ -36,13 +36,15 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 /// <summary>
 /// The filters of <c>getFolderByFolderId</c> (<c>GET files/{folderId}</c>) on the websites of a Knowledge room: a type
 /// filter, an extension and a metadata filter leave them out, the search text matches their address, and the creator
-/// filter selects them as it selects files. The listing is read as raw JSON, since the pinned SDK model drops the field.
+/// filter, of an account or of a group, selects them as it selects files. The listing is read as raw JSON, since the pinned SDK model drops the field.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]
 public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : KnowledgeWebsitesTestBase(fixture)
 {
     private const int DocumentsOnly = 3;
+
+    private const int ByUser = 8;
 
     private static readonly string[] _twoWebsites = ["https://a.example.com", "https://b.example.com"];
 
@@ -130,6 +132,30 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
 
         page.WebsiteUrls.Should().Equal("https://owner.example.com");
         page.Files.Should().Equal("owner.docx");
+        page.Total.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Listing_GroupFilter_TheWebsitesItsMembersAdded()
+    {
+        var roomId = await CreateKnowledgeRoomAsync(["https://owner.example.com"], []);
+        var first = await InviteContact(EmployeeType.User);
+        var second = await InviteContact(EmployeeType.User);
+        var other = await InviteContact(EmployeeType.User);
+        foreach (var (user, url) in new[] { (first, "https://first.example.com"), (second, "https://second.example.com"), (other, "https://other.example.com") })
+        {
+            await InviteToRoom(roomId, user, FileShare.ContentCreator);
+            await _filesClient.Authenticate(user);
+            await AddWebsiteAsync(roomId, url);
+            await _filesClient.Authenticate(Owner);
+        }
+
+        var group = (await _groupApi.AddGroupAsync(
+            new GroupRequestDto([first.Id, second.Id], first.Id, Guid.NewGuid().ToString("N")[..10]), TestContext.Current.CancellationToken)).Response;
+
+        var page = await GetListingAsync(roomId, $"?filterType={ByUser}&userIdOrGroupId={group.Id}");
+
+        page.WebsiteUrls.Should().BeEquivalentTo("https://first.example.com", "https://second.example.com");
         page.Total.Should().Be(2);
     }
 

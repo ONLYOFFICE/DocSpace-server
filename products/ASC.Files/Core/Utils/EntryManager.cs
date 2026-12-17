@@ -779,8 +779,8 @@ public class EntryManager(IDaoFactory daoFactory,
 
                 if (parent is Folder<int> { FolderType: FolderType.KnowledgeRoom } knowledgeRoom)
                 {
-                    (websites, websitesTotal) = await GetKnowledgeWebsitesPageAsync(knowledgeRoom.Id, from, count, filterType, searchText, extension, subjectId,
-                        excludeSubject, metadataFilter, orderBy);
+                    (websites, websitesTotal) = await GetKnowledgeWebsitesPageAsync(knowledgeRoom.Id, from, count, filterType, searchText, extension, subjectGroup,
+                        subjectId, excludeSubject, metadataFilter, orderBy);
                     from = websites.Count > 0 ? 0 : Math.Max(from - websitesTotal, 0);
                     count -= websites.Count;
                 }
@@ -1062,27 +1062,32 @@ public class EntryManager(IDaoFactory daoFactory,
     /// Returns the websites of the Knowledge room that a page of its listing starting at <paramref name="from"/> shows in front
     /// of its files, and how many websites match the filters. A type filter, an extension and a metadata filter select files
     /// only and leave the websites out; the search text matches their address, whether or not it searches the content of
-    /// the files. The websites are counted only when the page does not show where they end: a page that holds fewer than it
+    /// the files; the subject selects them by their creator as it selects files, a group by the creators among its members. The websites are counted only when the page does not show where they end: a page that holds fewer than it
     /// asked for, or none although it starts at the first, gives their number itself. A <paramref name="count"/> of 0 reads
     /// none and counts them.
     /// </summary>
     private async Task<(List<KnowledgeWebsite> Websites, int Total)> GetKnowledgeWebsitesPageAsync(int roomId, int from, int count, FilterType filterType,
-        string searchText, string[] extension, Guid subjectId, bool excludeSubject, MetadataFilter metadataFilter, OrderBy orderBy)
+        string searchText, string[] extension, bool subjectGroup, Guid subjectId, bool excludeSubject, MetadataFilter metadataFilter, OrderBy orderBy)
     {
-        if (filterType != FilterType.None || !extension.IsNullOrEmpty() || metadataFilter is { IsEmpty: false })
+        if (filterType is not (FilterType.None or FilterType.ByUser) || !extension.IsNullOrEmpty() || metadataFilter is { IsEmpty: false })
         {
             return ([], 0);
         }
 
         var tenantId = tenantManager.GetCurrentTenantId();
-        Guid? createBy = subjectId == Guid.Empty ? null : subjectId;
+        Guid[] creators = subjectId == Guid.Empty
+            ? null
+            : subjectGroup
+                ? [.. (await userManager.GetUsersByGroupAsync(subjectId)).Select(u => u.Id)]
+                : [subjectId];
+        var excludeCreators = excludeSubject && !subjectGroup;
 
-        var websites = await aiProjectRoomDao.GetKnowledgeWebsitesAsync(tenantId, roomId, searchText, createBy, excludeSubject, orderBy, from, count);
+        var websites = await aiProjectRoomDao.GetKnowledgeWebsitesAsync(tenantId, roomId, searchText, creators, excludeCreators, orderBy, from, count);
 
         var pageShowsTheEnd = count != 0 && (websites.Count > 0 ? count < 0 || websites.Count < count : from == 0);
         var total = pageShowsTheEnd
             ? from + websites.Count
-            : await aiProjectRoomDao.GetKnowledgeWebsitesTotalAsync(tenantId, roomId, searchText, createBy, excludeSubject);
+            : await aiProjectRoomDao.GetKnowledgeWebsitesTotalAsync(tenantId, roomId, searchText, creators, excludeCreators);
 
         return (websites, total);
     }

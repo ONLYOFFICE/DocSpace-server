@@ -17,7 +17,7 @@ Knowledge room, a public website, listed above the files and opened by the model
   may add a website, who may read the room reads its websites.
 - `getFolderByFolderId` of a Knowledge room lists the websites before the files in one paged list: a new
   `websites` field next to `files` and `folders`, with `total` and `count` counting websites too. Each part
-  keeps its own sort. A type filter (`filterType`) leaves the websites out; `filterValue` matches their
+  keeps its own sort. A type filter (`filterType` other than ByUser) leaves the websites out; `filterValue` matches their
   address. No other folder, room or section changes.
 - A new socket event tells the readers of the room that a website was added or deleted.
 - AI chat: a round that searches Knowledge rooms also gets their websites, when the round can open web pages
