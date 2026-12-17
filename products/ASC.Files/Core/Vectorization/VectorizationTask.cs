@@ -162,9 +162,7 @@ public class VectorizationTask : DistributedTaskProgress
 
             var fileExtension = FileUtility.GetFileExtension(file.Title);
             var textChunks = textProcessor.ProcessAsync(
-                stream,
-                file.ContentLength,
-                fileExtension,
+                new DocumentContent(stream, file.ContentLength, fileExtension),
                 chunkerSettings,
                 CancellationToken);
 

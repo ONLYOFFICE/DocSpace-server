@@ -48,13 +48,11 @@ public class CsvDocumentProcessingStrategy : IDocumentProcessingStrategy
     };
 
     public async IAsyncEnumerable<string> ProcessAsync(
-        Stream content,
-        long contentLength,
-        string fileExtension,
+        DocumentContent document,
         ChunkerSettings settings,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        using var reader = new StreamReader(content, Encoding.UTF8, leaveOpen: true);
+        using var reader = new StreamReader(document.Stream, Encoding.UTF8, leaveOpen: true);
         using var csv = new CsvReader(reader, _configuration);
 
         while (await csv.ReadAsync())

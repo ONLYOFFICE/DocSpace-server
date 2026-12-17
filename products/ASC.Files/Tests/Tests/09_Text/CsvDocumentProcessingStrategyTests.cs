@@ -42,9 +42,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream("alpha,beta\r\ngamma,delta\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".csv",
+            new DocumentContent(stream, stream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -60,9 +58,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream("one two three four five six seven eight nine\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".csv",
+            new DocumentContent(stream, stream.Length, ".csv"),
             CreateSettings(maxTokensPerChunk: 4, chunkOverlap: 0.25f),
             TestContext.Current.CancellationToken));
 
@@ -78,9 +74,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream(",,\r\nfirst,second\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".csv",
+            new DocumentContent(stream, stream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -94,9 +88,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream("name,age\r\nalice,30\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".csv",
+            new DocumentContent(stream, stream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -112,9 +104,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream("\"hello\r\nworld\",value\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".csv",
+            new DocumentContent(stream, stream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -125,8 +115,7 @@ public class CsvDocumentProcessingStrategyTests
     public async Task TextProcessor_ShouldRouteCsvToCsvStrategy_AndOthersToGenericStrategy()
     {
         var services = new ServiceCollection()
-            .AddSingleton<ITextExtractor, FakeTextExtractor>()
-            .AddSingleton<DocumentTextExtractor>()
+            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FakeTextExtractor()))
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<CsvDocumentProcessingStrategy>()
             .AddSingleton<TextProcessor>()
@@ -136,17 +125,14 @@ public class CsvDocumentProcessingStrategyTests
 
         await using var csvStream = CreateStream("first,second\r\n");
         var csvChunks = await ToListAsync(processor.ProcessAsync(
-            csvStream,
-            csvStream.Length,
-            ".csv",
+            new DocumentContent(csvStream, csvStream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
         await using var textStream = CreateStream("plain text document");
         var textChunks = await ToListAsync(processor.ProcessAsync(
-            textStream,
-            textStream.Length,
-            ".txt", CreateSettings(),
+            new DocumentContent(textStream, textStream.Length, ".txt"),
+            CreateSettings(),
             TestContext.Current.CancellationToken));
 
         csvChunks.Should().Equal("Column 1: first\nColumn 2: second");
@@ -197,7 +183,7 @@ public class CsvDocumentProcessingStrategyTests
 
     private sealed class FakeTextExtractor : ITextExtractor
     {
-        public Task<string?> ExtractAsync(Stream content, long contentLength)
+        public Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
         {
             return Task.FromResult<string?>(null);
         }

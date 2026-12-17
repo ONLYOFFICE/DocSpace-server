@@ -45,6 +45,7 @@ public static class AiWorkerServiceExtensions
         services.AddBaseDbContextPool<LegacyAiDbContext>();
         services.AddAiIntegrationServices();
         services.RegisterQuotaFeature();
+        services.AddTextExtractor();
 
         // MdTextToDocxTask converts through the document server
         services.AddDocumentServiceHttpClient(configuration);

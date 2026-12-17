@@ -41,13 +41,11 @@ public class TextProcessor(IServiceProvider serviceProvider)
     /// <see cref="InvalidDataException"/> for a document the extractor could not parse, a damaged one.
     /// </summary>
     public async IAsyncEnumerable<string> ProcessAsync(
-        Stream content,
-        long contentLength,
-        string fileExtension,
+        DocumentContent document,
         ChunkerSettings settings,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        IDocumentProcessingStrategy strategy = fileExtension.ToLowerInvariant() switch
+        IDocumentProcessingStrategy strategy = document.Extension.ToLowerInvariant() switch
         {
             ".csv" => serviceProvider.GetRequiredService<CsvDocumentProcessingStrategy>(),
             ".json" => serviceProvider.GetRequiredService<JsonDocumentProcessingStrategy>(),
@@ -55,7 +53,7 @@ public class TextProcessor(IServiceProvider serviceProvider)
             _ => serviceProvider.GetRequiredService<GenericDocumentProcessingStrategy>()
         };
 
-        await foreach (var chunk in strategy.ProcessAsync(content, contentLength, fileExtension, settings, cancellationToken))
+        await foreach (var chunk in strategy.ProcessAsync(document, settings, cancellationToken))
         {
             yield return chunk;
         }

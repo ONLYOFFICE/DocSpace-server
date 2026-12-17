@@ -1,0 +1,138 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// Which <see cref="ITextExtractor"/> <see cref="TextExtractorServiceExtensions.AddTextExtractor"/> gives a process under
+/// each <see cref="ExtractionPriority"/>: the one OpenSearch extractor when <c>elastic:Scheme</c>, <c>elastic:Host</c>
+/// and <c>elastic:Port</c> are all set, otherwise a built-in extractor per priority on the one pool. The container is
+/// built by Autofac, as in the hosts.
+/// </summary>
+public sealed class TextExtractorRegistrationTests
+{
+    [Fact]
+    public void AddTextExtractor_OpenSearchConfigured_GivesTheOpenSearchExtractorForBothPriorities()
+    {
+        var provider = BuildProvider(new()
+        {
+            ["elastic:Scheme"] = "http",
+            ["elastic:Host"] = "localhost",
+            ["elastic:Port"] = "9200"
+        });
+
+        var interactive = provider.GetRequiredKeyedService<ITextExtractor>(ExtractionPriority.Interactive);
+        var background = provider.GetRequiredKeyedService<ITextExtractor>(ExtractionPriority.Background);
+
+        interactive.Should().BeOfType<OpenSearchTextExtractor>();
+        background.Should().BeSameAs(interactive);
+    }
+
+    [Theory]
+    [InlineData(null, "localhost", "9200")]
+    [InlineData("http", null, "9200")]
+    [InlineData("http", "localhost", null)]
+    [InlineData(null, null, null)]
+    public void AddTextExtractor_OpenSearchNotFullyConfigured_GivesABuiltinExtractorPerPriority(string? scheme, string? host, string? port)
+    {
+        var provider = BuildProvider(new()
+        {
+            ["elastic:Scheme"] = scheme,
+            ["elastic:Host"] = host,
+            ["elastic:Port"] = port
+        });
+
+        provider.GetRequiredKeyedService<ITextExtractor>(ExtractionPriority.Interactive)
+            .Should().BeOfType<BuiltinTextExtractor>().Which.Priority.Should().Be(ExtractionPriority.Interactive);
+        provider.GetRequiredKeyedService<ITextExtractor>(ExtractionPriority.Background)
+            .Should().BeOfType<BuiltinTextExtractor>().Which.Priority.Should().Be(ExtractionPriority.Background);
+    }
+
+    [Fact]
+    public void AddTextExtractor_DocumentTextExtractor_IsRegisteredPerPriority()
+    {
+        var provider = BuildProvider([]);
+
+        var interactive = provider.GetRequiredKeyedService<DocumentTextExtractor>(ExtractionPriority.Interactive);
+        var background = provider.GetRequiredKeyedService<DocumentTextExtractor>(ExtractionPriority.Background);
+
+        background.Should().NotBeSameAs(interactive);
+    }
+
+    [Fact]
+    public void AddTextExtractor_VectorizationStrategies_ResolveWithTheBackgroundExtractor()
+    {
+        var provider = BuildProvider([]);
+
+        provider.GetRequiredService<GenericDocumentProcessingStrategy>().Should().NotBeNull();
+        provider.GetRequiredService<MarkdownDocumentProcessingStrategy>().Should().NotBeNull();
+    }
+
+    [Fact]
+    public void AddTextExtractor_CalledTwice_RegistersOneExtractorPerPriority()
+    {
+        var services = new ServiceCollection();
+
+        services.AddTextExtractor();
+        services.AddTextExtractor();
+
+        services.Where(descriptor => descriptor.ServiceType == typeof(ITextExtractor))
+            .Select(descriptor => descriptor.ServiceKey)
+            .Should().BeEquivalentTo(new object[] { ExtractionPriority.Interactive, ExtractionPriority.Background });
+    }
+
+    private static IServiceProvider BuildProvider(Dictionary<string, string?> values)
+    {
+        values["ConnectionStrings:0:name"] = "default";
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+
+        var services = new ServiceCollection()
+            .AddLogging()
+            .AddSingleton<IConfiguration>(configuration)
+            .AddSingleton<ConfigurationExtension>()
+            .AddSingleton<ElasticSettings>()
+            .AddSingleton<ElasticClient>()
+            .AddSingleton<OpenSearchTextExtractor>()
+            .AddSingleton<TextExtractionSettings>()
+            .AddSingleton<TextExtractionPool>()
+            .AddSingleton<GenericDocumentProcessingStrategy>()
+            .AddSingleton<MarkdownDocumentProcessingStrategy>();
+
+        services.AddTextExtractor();
+
+        var factory = new AutofacServiceProviderFactory();
+
+        return factory.CreateServiceProvider(factory.CreateBuilder(services));
+    }
+}

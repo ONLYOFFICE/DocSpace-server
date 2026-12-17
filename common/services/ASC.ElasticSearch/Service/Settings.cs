@@ -72,6 +72,11 @@ public class Settings
 
     public Authentication Authentication { get; set; }
 
+    /// <summary>
+    /// Whether an OpenSearch connection is configured: <see cref="Scheme"/>, <see cref="Host"/> and <see cref="Port"/> are set.
+    /// </summary>
+    public bool IsConfigured => !string.IsNullOrEmpty(Scheme) && !string.IsNullOrEmpty(Host) && Port.HasValue;
+
     public ApiKey ApiKey { get; set; }
 
     public Settings(ConfigurationExtension configuration)

@@ -39,7 +39,7 @@ using PostData = OpenSearch.Net.PostData;
 
 namespace ASC.Files.Core.Text;
 
-[Singleton(typeof(ITextExtractor))]
+[Singleton]
 public class OpenSearchTextExtractor(Client client, ILogger<OpenSearchTextExtractor> logger) : ITextExtractor
 {
     private const string PipelineId = "attachments";
@@ -50,10 +50,10 @@ public class OpenSearchTextExtractor(Client client, ILogger<OpenSearchTextExtrac
     private static readonly byte[] _jsonSuffix =
         "\"}}}]}"u8.ToArray();
 
-    public async Task<string?> ExtractAsync(Stream content, long contentLength)
+    public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
     {
         var postData = PostData.StreamHandler(
-            content,
+            document.Stream,
             static (_, _) => throw new NotSupportedException(),
             static async (source, stream, ct) =>
             {
@@ -66,7 +66,7 @@ public class OpenSearchTextExtractor(Client client, ILogger<OpenSearchTextExtrac
             .DoRequestAsync<SimulatePipelineResponse>(
                 HttpMethod.POST,
                 $"/_ingest/pipeline/{Uri.EscapeDataString(PipelineId)}/_simulate",
-                CancellationToken.None,
+                cancellationToken,
                 postData);
 
         if (!response.IsValid)

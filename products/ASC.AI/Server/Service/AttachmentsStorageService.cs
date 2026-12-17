@@ -57,7 +57,7 @@ public class AttachmentsStorageService(
     AiProjectThreadsService projectThreadsService,
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
-    ITextExtractor textExtractor,
+    [FromKeyedServices(ExtractionPriority.Interactive)] ITextExtractor textExtractor,
     VectorizationGlobalSettings vectorizationGlobalSettings,
     FormSchemaProvider formSchemaProvider,
     FormAnalyzeIntent formAnalyzeIntent,
@@ -77,7 +77,7 @@ public class AttachmentsStorageService(
 
     private static readonly EmployeeType[] _allowedTypes = [EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.User];
 
-    public async IAsyncEnumerable<AttachmentResult> CreateManyAsync(HashSet<string> entryIds, HashSet<string> analyzeEntryIds)
+    public async IAsyncEnumerable<AttachmentResult> CreateManyAsync(HashSet<string> entryIds, HashSet<string> analyzeEntryIds, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await AssertUserHasAccessAsync(_allowedTypes);
 
@@ -133,7 +133,7 @@ public class AttachmentsStorageService(
         {
             if (!uploaded.TryGetValue(file.Id, out var attachment))
             {
-                createParams.Add(await BuildParamAsync(intDao, file));
+                createParams.Add(await BuildParamAsync(intDao, file, cancellationToken));
                 continue;
             }
 
@@ -142,7 +142,7 @@ public class AttachmentsStorageService(
                 continue;
             }
 
-            var content = (await BuildParamAsync(intDao, file)).Content!;
+            var content = (await BuildParamAsync(intDao, file, cancellationToken)).Content!;
 
             await storage.SetContentAsync(tenantId, CurrentUserId, attachment.Id, content);
 
@@ -159,7 +159,7 @@ public class AttachmentsStorageService(
 
         foreach (var file in thirdpartyFiles)
         {
-            createParams.Add(await BuildParamAsync(strDao, file));
+            createParams.Add(await BuildParamAsync(strDao, file, cancellationToken));
         }
 
         var created = await storage.CreateManyAsync(tenantId, CurrentUserId, createParams);
@@ -484,7 +484,7 @@ public class AttachmentsStorageService(
         return files;
     }
 
-    private async Task<CreateAttachmentParams> BuildParamAsync<T>(IFileDao<T> fileDao, File<T> file)
+    private async Task<CreateAttachmentParams> BuildParamAsync<T>(IFileDao<T> fileDao, File<T> file, CancellationToken cancellationToken)
     {
         var extension = FileUtility.GetFileExtension(file.Title);
         var fileType = FileUtility.GetFileTypeByExtention(extension);
@@ -521,7 +521,7 @@ public class AttachmentsStorageService(
 
         await using var stream = await fileDao.GetFileStreamAsync(file);
 
-        var content = await textExtractor.ExtractAsync(stream, file.ContentLength);
+        var content = await textExtractor.ExtractAsync(new DocumentContent(stream, file.ContentLength, extension), cancellationToken);
         if (string.IsNullOrEmpty(content))
         {
             throw new ArgumentException($"Failed to extract content from file '{file.Title}'");

@@ -41,30 +41,28 @@ namespace ASC.Files.Core.Text;
 public class JsonDocumentProcessingStrategy : IDocumentProcessingStrategy
 {
     public async IAsyncEnumerable<string> ProcessAsync(
-        Stream content,
-        long contentLength,
-        string fileExtension,
+        DocumentContent document,
         ChunkerSettings settings,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        JsonDocument? document = null;
+        JsonDocument? json = null;
         try
         {
-            document = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken);
+            json = await JsonDocument.ParseAsync(document.Stream, cancellationToken: cancellationToken);
         }
         catch (JsonException)
         {
             // Stream may have been partially consumed by the failed parse — fall back to plain-text chunking.
         }
 
-        if (document is null)
+        if (json is null)
         {
-            if (content.CanSeek)
+            if (document.Stream.CanSeek)
             {
-                content.Position = 0;
+                document.Stream.Position = 0;
             }
 
-            using var reader = new StreamReader(content, Encoding.UTF8, leaveOpen: true);
+            using var reader = new StreamReader(document.Stream, Encoding.UTF8, leaveOpen: true);
             var text = await reader.ReadToEndAsync(cancellationToken);
 
             if (string.IsNullOrWhiteSpace(text))
@@ -81,9 +79,9 @@ public class JsonDocumentProcessingStrategy : IDocumentProcessingStrategy
             yield break;
         }
 
-        using (document)
+        using (json)
         {
-            var root = document.RootElement;
+            var root = json.RootElement;
             if (root.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array))
             {
                 yield return root.GetRawText();

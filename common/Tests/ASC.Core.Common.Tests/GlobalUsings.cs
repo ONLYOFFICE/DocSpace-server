@@ -35,6 +35,7 @@ global using System.Collections.Concurrent;
 global using System.ComponentModel.DataAnnotations;
 global using System.Diagnostics;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Net;
 global using System.Net.NetworkInformation;
 global using System.Net.Security;
@@ -51,6 +52,7 @@ global using System.Text.RegularExpressions;
 global using System.Xml.Linq;
 
 global using ASC.AI.Worker.Extensions;
+global using ASC.AnyDoc;
 global using ASC.Api.Core.Extensions;
 global using ASC.Api.Core.Middleware;
 global using ASC.Api.Core.Webhook.Payloads;
@@ -60,6 +62,7 @@ global using ASC.Common.Notify.Patterns;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
 global using ASC.Common.Threading.DistributedLock.Common;
 global using ASC.Common.Threading.DistributedLock.InMemoryLock;
+global using ASC.Common.Threading.HeartBeat.InMemoryHeartBeat;
 global using ASC.Common.Utils;
 global using ASC.Common.Web;
 global using ASC.Core.Billing;
@@ -95,6 +98,8 @@ global using ASC.Notify.Textile;
 global using ASC.People.Extensions;
 global using ASC.Webhooks.Contract;
 global using ASC.Webhooks.Core;
+
+global using Autofac.Extensions.DependencyInjection;
 
 global using FluentAssertions;
 

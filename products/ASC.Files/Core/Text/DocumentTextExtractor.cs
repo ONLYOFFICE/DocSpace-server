@@ -34,19 +34,18 @@
 #nullable enable
 namespace ASC.Files.Core.Text;
 
-[Singleton]
 public class DocumentTextExtractor(ITextExtractor extractor)
 {
     private static readonly HashSet<string> _plainTextExtensions = [".txt", ".csv", ".md"];
 
-    public async Task<string?> ExtractAsync(Stream content, long contentLength, string fileExtension)
+    public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
     {
-        if (!_plainTextExtensions.Contains(fileExtension))
+        if (!_plainTextExtensions.Contains(document.Extension))
         {
-            return await extractor.ExtractAsync(content, contentLength);
+            return await extractor.ExtractAsync(document, cancellationToken);
         }
 
-        using var reader = new StreamReader(content, Encoding.UTF8, leaveOpen: true);
-        return await reader.ReadToEndAsync();
+        using var reader = new StreamReader(document.Stream, Encoding.UTF8, leaveOpen: true);
+        return await reader.ReadToEndAsync(cancellationToken);
     }
 }

@@ -56,6 +56,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The corpus of the anydoc converter: BuiltinTextExtractorTests run the built-in extractor over it. -->
+    <None Include="..\..\..\thirdparty\anydoc\testdata\*" Exclude="..\..\..\thirdparty\anydoc\testdata\.gitattributes" CopyToOutputDirectory="PreserveNewest" LinkBase="anydoc-testdata" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

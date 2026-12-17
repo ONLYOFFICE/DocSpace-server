@@ -194,21 +194,30 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   threads and every request of the monolith, can exhaust it. Dedicated threads leave the pool to requests and are
   the concurrency cap themselves.
 - Priority: chat attachments are interactive, vectorization is background. Without it a chat attachment waits
-  behind up to 20 queued vectorization jobs.
+  behind up to 20 queued vectorization jobs. The priority is fixed when the extractor is built, not passed per
+  call: the built-in extractor is registered once per `ExtractionPriority` as a keyed service over the one pool,
+  and a consumer takes its own with `[FromKeyedServices]` (attachments the interactive one, the vectorization
+  strategies the background one). One pool keeps the cap of N sessions and lets each queue use the threads the
+  other leaves free; two pools would add their sizes and keep the interactive threads idle most of the time.
+- Strict priority: a background job waits as long as interactive jobs keep arriving. Accepted for now: chat
+  attachments come one request at a time.
 - No queue-wait timeout: a waiting request is cancelled by `RequestAborted`, a background job by its task's
-  token; cancellation removes a queued job and cancels a running one.
+  token; a cancelled queued job ends its task at once and is skipped by the thread that reaches it, a running one
+  gets its token cancelled and ends its task when the work returns.
 - N defaults to `max(1, ProcessorCount / 2)`.
 
 ### D8. Extractor interface
 
-`ITextExtractor.ExtractAsync(Stream content, long contentLength, string fileExtension, ExtractionPriority
-priority, CancellationToken cancellationToken)`. The OpenSearch extractor ignores the extension and the
-priority and passes the token to its request.
+`ITextExtractor.ExtractAsync(DocumentContent document, CancellationToken cancellationToken)`, where
+`DocumentContent(Stream Stream, long Length, string Extension)` holds the document's stream, its size and the
+extension of its file name. `ITextExtractor` and `DocumentTextExtractor` are keyed by `ExtractionPriority`
+(D7); with OpenSearch configured both keys give the one OpenSearch extractor, which ignores the extension and
+passes the token to its request.
 
 ### D9. Built-in extractor
 
-- `contentLength` over `maxInputBytes` → `null` before anything is read; a stream that yields more than
-  `contentLength` → `null`.
+- `Length` over `maxInputBytes` → `null` before anything is read; a stream that yields more or less than
+  `Length` → `null`.
 - Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`,
   `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with the code (the
   document is at fault); `InvalidArgument`, `Io`, `ModuleLoad` (the CPU or the build cannot run the
@@ -246,8 +255,8 @@ empty text still yields no chunks. Otherwise a binary `.md` would end `Completed
 
 Section `files:textExtraction`, read only by the built-in extractor through `ConfigurationValueExtensions` with
 bounds: `threads` (default `max(1, cores / 2)`, 1..cores), `maxMemoryBytes` (512 MiB, 64 MiB..4 GiB),
-`timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..1 GiB). An out-of-range value falls back to the default with a
-warning and never stops the host.
+`timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..1 GiB). An unreadable value falls back to the default and an
+out-of-range one to the nearest bound, each with a warning; neither stops the host.
 
 ### D13. Existing data
 
@@ -274,8 +283,11 @@ by the new path only when it is attached or vectorized again.
 - [Windows-1251 CSV attachments now come back garbled, SaaS included] → accepted (Non-Goals); a charset
   detector is a later change for both paths.
 - [A vectorization job waits in the extraction queue past its 3-minute heartbeat timeout
-  (`VectorizationTask.Timeout`)] → task 7.7 checks whether the pulse runs while the job waits and fixes it if
-  not.
+  (`VectorizationTask.Timeout`)] → the heartbeat pulses on a timer of its own and keeps running (task 7.7).
+- [The queue's cleaner cancels a running task not published for `TimeUntilUnregisterInSeconds` (60 s by default);
+  `VectorizationTask` publishes only after a batch of embeddings, so a wait in the extraction queue plus a parse
+  longer than that ends the task] → not handled here: it concerns every queue and is left to a separate change of
+  the queues, as decided for the knowledge base from a room.
 - [.NET turns the CET shadow stack on for Linux as well] → Linux would then crash on a guest trap as Windows did;
   the bomb test of 5.3 crashes the test process when it happens, so 5.3 runs on `linux-x64` with each .NET update,
   and the fix is the target condition of the trap mode in the engine settings (D6).
