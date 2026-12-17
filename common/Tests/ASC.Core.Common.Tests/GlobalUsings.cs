@@ -31,11 +31,14 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Buffers.Binary;
 global using System.Collections.Concurrent;
 global using System.ComponentModel.DataAnnotations;
 global using System.Data.Common;
 global using System.Diagnostics;
+global using System.Formats.Tar;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Net;
 global using System.Net.NetworkInformation;
 global using System.Net.Security;
@@ -56,6 +59,7 @@ global using ASC.Api.Core.Extensions;
 global using ASC.Api.Core.Middleware;
 global using ASC.Api.Core.Webhook.Payloads;
 global using ASC.AuditTrail.Models.Mappings;
+global using ASC.Common;
 global using ASC.Common.Caching;
 global using ASC.Common.Notify.Patterns;
 global using ASC.Common.Security.Authentication;
@@ -71,6 +75,8 @@ global using ASC.Core.Common.Security;
 global using ASC.Core.Data;
 global using ASC.Core.Tenants;
 global using ASC.Core.Users;
+global using ASC.Data.Storage.DataOperators;
+global using ASC.Data.Storage.Tar;
 global using ASC.FederatedLogin.Helpers;
 global using ASC.Files.Core;
 global using ASC.Files.Core.ApiModels.WebhookDto;
@@ -99,6 +105,7 @@ global using ASC.Notify.Recipients;
 global using ASC.Notify.Sinks;
 global using ASC.Notify.Textile;
 global using ASC.People.Extensions;
+global using ASC.Web.Files.Core.Compress;
 global using ASC.Webhooks.Contract;
 global using ASC.Webhooks.Core;
 

@@ -403,7 +403,7 @@ public class WebPluginManager(
 
         try
         {
-            using var zipFile = new ZipFile(file.OpenReadStream());
+            using var zipFile = new ZipArchive(file.OpenReadStream(), ZipArchiveMode.Read);
 
             long maxEntriesCount = webPluginConfigSettings.AssetMaxCount + 3; // asset files, config file, plugin file, asset folder
 
@@ -1278,18 +1278,18 @@ public class WebPluginManager(
     }
 
 
-    private static void AnalyzeZip(ZipFile zip, long maxFileSize, long maxEntriesCount, long maxCompressionRatio, int maxDirectoryDepth)
+    internal static void AnalyzeZip(ZipArchive zip, long maxFileSize, long maxEntriesCount, long maxCompressionRatio, int maxDirectoryDepth)
     {
-        if (zip.Count > maxEntriesCount)
+        if (zip.Entries.Count > maxEntriesCount)
         {
             throw new Exception("Too many entries in zip file.");
         }
 
-        foreach (ZipEntry entry in zip)
+        foreach (var entry in zip.Entries)
         {
-            var entryName = entry.Name;
+            var entryName = entry.FullName;
 
-            if (string.IsNullOrWhiteSpace(entry.Name))
+            if (string.IsNullOrWhiteSpace(entryName))
             {
                 throw new Exception("Invalid entry name");
             }
@@ -1299,24 +1299,24 @@ public class WebPluginManager(
                 throw new Exception($"Unsafe path detected: {entryName}");
             }
 
-            if (entry.IsDirectory)
+            if (IsDirectory(entry))
             {
                 continue;
             }
 
-            if (entry.Size <= 0)
+            if (entry.Length <= 0)
             {
                 throw new Exception($"The entry {entryName} has unknown size");
             }
 
-            if (entry.Size > maxFileSize)
+            if (entry.Length > maxFileSize)
             {
                 throw new Exception($"The entry {entryName} exceeds the maximum size.");
             }
 
-            if (entry.CompressedSize > 0)
+            if (entry.CompressedLength > 0)
             {
-                var ratio = entry.Size / entry.CompressedSize;
+                var ratio = entry.Length / entry.CompressedLength;
                 if (ratio > maxCompressionRatio)
                 {
                     throw new Exception($"The entry {entryName} exceeds the maximum compression ratio.");
@@ -1331,7 +1331,25 @@ public class WebPluginManager(
         }
     }
 
-    private async Task<(WebPlugin webPlugin, string tempPath)> SafeExtractPluginToTemp(ZipFile zipFile, int tenantId, bool system, Guid? owner)
+    /// <summary>
+    /// Whether the entry is a folder: its name ends with a slash, or it carries the folder attribute.
+    /// </summary>
+    internal static bool IsDirectory(ZipArchiveEntry entry)
+    {
+        const int directoryAttribute = 0x10;
+
+        return entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\') || (entry.ExternalAttributes & directoryAttribute) != 0;
+    }
+
+    /// <summary>
+    /// The entry of the archive with the given name, whatever the case of its letters, or null.
+    /// </summary>
+    internal static ZipArchiveEntry FindEntry(ZipArchive zipFile, string name)
+    {
+        return zipFile.Entries.FirstOrDefault(entry => string.Equals(entry.FullName, name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<(WebPlugin webPlugin, string tempPath)> SafeExtractPluginToTemp(ZipArchive zipFile, int tenantId, bool system, Guid? owner)
     {
         var rootTempDir = tempPath.GetTempPath();
 
@@ -1347,13 +1365,13 @@ public class WebPluginManager(
         try
         {
             // extract and change config file
-            var configFile = zipFile.GetEntry(ConfigFileName);
+            var configFile = FindEntry(zipFile, ConfigFileName);
             if (configFile == null)
             {
                 throw new Exception($"The required entry {ConfigFileName} not found.");
             }
 
-            var configFilePath = await ExtractEntry(zipFile, configFile, tempDir);
+            var configFilePath = await ExtractEntry(configFile, tempDir);
 
             var configFileContent = await File.ReadAllTextAsync(configFilePath);
 
@@ -1378,30 +1396,30 @@ public class WebPluginManager(
 
 
             // extract plugin file
-            var pluginFile = zipFile.GetEntry(PluginFileName);
+            var pluginFile = FindEntry(zipFile, PluginFileName);
             if (pluginFile == null)
             {
                 throw new Exception($"The required entry {PluginFileName} not found.");
             }
 
-            await ExtractEntry(zipFile, pluginFile, tempDir);
+            await ExtractEntry(pluginFile, tempDir);
 
 
             // extract plugin css file
-            var pluginCssFile = zipFile.GetEntry(PluginCssFileName);
+            var pluginCssFile = FindEntry(zipFile, PluginCssFileName);
             if (pluginCssFile != null)
             {
-                await ExtractEntry(zipFile, pluginCssFile, tempDir);
+                await ExtractEntry(pluginCssFile, tempDir);
             }
 
 
             // extract assets
             var assetsCount = 0;
-            foreach (ZipEntry zipEntry in zipFile)
+            foreach (var zipEntry in zipFile.Entries)
             {
-                if (zipEntry.IsFile && zipEntry.Name.StartsWith(AssetsFolderName))
+                if (!IsDirectory(zipEntry) && zipEntry.FullName.StartsWith(AssetsFolderName))
                 {
-                    var ext = Path.GetExtension(zipEntry.Name);
+                    var ext = Path.GetExtension(zipEntry.FullName);
 
                     if (!webPluginConfigSettings.AssetExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
                     {
@@ -1413,7 +1431,7 @@ public class WebPluginManager(
                         break;
                     }
 
-                    await ExtractEntry(zipFile, zipEntry, tempDir);
+                    await ExtractEntry(zipEntry, tempDir);
                 }
             }
 
@@ -1426,11 +1444,11 @@ public class WebPluginManager(
         }
     }
 
-    private async Task<string> ExtractEntry(ZipFile zipFile, ZipEntry entry, string outputPath)
+    private async Task<string> ExtractEntry(ZipArchiveEntry entry, string outputPath)
     {
-        var entryPath = CrossPlatform.PathCombine(outputPath, entry.Name);
+        var entryPath = CrossPlatform.PathCombine(outputPath, entry.FullName);
 
-        if (entry.IsDirectory)
+        if (IsDirectory(entry))
         {
             if (!Directory.Exists(entryPath))
             {
@@ -1446,7 +1464,7 @@ public class WebPluginManager(
             Directory.CreateDirectory(directory);
         }
 
-        await using var zipStream = zipFile.GetInputStream(entry);
+        await using var zipStream = await entry.OpenAsync();
         await using var outputStream = new FileStream(entryPath, FileMode.Create, FileAccess.Write);
 
         await ExtractWithSizeMonitoring(zipStream, outputStream, entry);
@@ -1454,7 +1472,7 @@ public class WebPluginManager(
         return entryPath;
     }
 
-    private async Task ExtractWithSizeMonitoring(Stream inputStream, Stream outputStream, ZipEntry entry)
+    private async Task ExtractWithSizeMonitoring(Stream inputStream, Stream outputStream, ZipArchiveEntry entry)
     {
         var buffer = new byte[4096];
         long totalBytesRead = 0;
@@ -1464,22 +1482,22 @@ public class WebPluginManager(
         {
             totalBytesRead += bytesRead;
 
-            if (totalBytesRead > entry.Size)
+            if (totalBytesRead > entry.Length)
             {
-                throw new Exception($"The entry {entry.Name} actual size exceeds declared size.");
+                throw new Exception($"The entry {entry.FullName} actual size exceeds declared size.");
             }
 
             if (totalBytesRead > webPluginConfigSettings.MaxSize)
             {
-                throw new Exception($"The entry {entry.Name} exceeds the maximum size.");
+                throw new Exception($"The entry {entry.FullName} exceeds the maximum size.");
             }
 
             await outputStream.WriteAsync(buffer.AsMemory(0, bytesRead));
         }
 
-        if (totalBytesRead != entry.Size)
+        if (totalBytesRead != entry.Length)
         {
-            throw new Exception($"The entry {entry.Name} size mismatch: expected {entry.Size}, got {totalBytesRead}.");
+            throw new Exception($"The entry {entry.FullName} size mismatch: expected {entry.Length}, got {totalBytesRead}.");
         }
     }
 

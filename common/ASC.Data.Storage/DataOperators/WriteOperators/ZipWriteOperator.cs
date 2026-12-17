@@ -36,7 +36,7 @@ namespace ASC.Data.Storage.DataOperators;
 
 public class ZipWriteOperator : IDataWriteOperator
 {
-    private readonly TarOutputStream _tarOutputStream;
+    private readonly TarWriter _tarWriter;
     private readonly TempStream _tempStream;
 
     public bool NeedUpload => true;
@@ -51,8 +51,8 @@ public class ZipWriteOperator : IDataWriteOperator
     {
         _tempStream = tempStream;
         var file = new FileStream(targetFile, FileMode.Create);
-        var gZipOutputStream = new GZipOutputStream(file);
-        _tarOutputStream = new TarOutputStream(gZipOutputStream, Encoding.UTF8);
+        var gzipStream = new GZipStream(file, CompressionLevel.Optimal);
+        _tarWriter = new TarWriter(gzipStream, TarEntryFormat.Gnu);
     }
 
     public async Task WriteEntryAsync(string tarKey, string domain, string path, IDataStore store, Func<Task> action)
@@ -74,12 +74,9 @@ public class ZipWriteOperator : IDataWriteOperator
         var (buffered, isNew) = await _tempStream.TryGetBufferedAsync(stream);
         try
         {
-            var entry = TarEntry.CreateTarEntry(tarKey);
-            entry.Size = buffered.Length;
-            await _tarOutputStream.PutNextEntryAsync(entry, CancellationToken.None);
             buffered.Position = 0;
-            await buffered.CopyToAsync(_tarOutputStream, CancellationToken);
-            await _tarOutputStream.CloseEntryAsync(CancellationToken).ContinueWith(async _ => await action(), CancellationToken);
+            await _tarWriter.WriteEntryAsync(new GnuTarEntry(TarEntryType.RegularFile, tarKey) { DataStream = buffered }, CancellationToken);
+            await action();
         }
         finally
         {
@@ -92,7 +89,7 @@ public class ZipWriteOperator : IDataWriteOperator
 
     public async ValueTask DisposeAsync()
     {
-        _tarOutputStream.Close();
-        await _tarOutputStream.DisposeAsync();
+        // the writer owns the gzip stream and, through it, the file: closing it ends the archive and the file
+        await _tarWriter.DisposeAsync();
     }
 }

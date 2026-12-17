@@ -35,8 +35,9 @@ namespace ASC.Data.Storage.DataOperators;
 
 public class S3ZipWriteOperator : IDataWriteOperator
 {
-    private readonly TarOutputStream _tarOutputStream;
-    private readonly GZipOutputStream _gZipOutputStream;
+    private readonly TarWriter _tarWriter;
+    private readonly GZipStream _gzipStream;
+    private readonly SwitchableWriteStream _output;
     private readonly CommonChunkedUploadSession _chunkedUploadSession;
     private readonly CommonChunkedUploadSessionHolder _sessionHolder;
     private readonly SHA256 _sha;
@@ -63,11 +64,9 @@ public class S3ZipWriteOperator : IDataWriteOperator
         _sessionHolder.MaxChunkUploadSize *= 5;
 
         _fileStream = _tempStream.Create();
-        _gZipOutputStream = new GZipOutputStream(_fileStream)
-        {
-            IsStreamOwner = false
-        };
-        _tarOutputStream = new TarOutputStream(_gZipOutputStream, Encoding.UTF8);
+        _output = new SwitchableWriteStream(_fileStream);
+        _gzipStream = new GZipStream(_output, CompressionLevel.Optimal, leaveOpen: true);
+        _tarWriter = new TarWriter(_gzipStream, TarEntryFormat.Gnu, leaveOpen: true);
         _sha = SHA256.Create();
     }
 
@@ -90,19 +89,17 @@ public class S3ZipWriteOperator : IDataWriteOperator
         if (_fileStream == null)
         {
             _fileStream = _tempStream.Create();
-            _gZipOutputStream.baseOutputStream_ = _fileStream;
+            _output.Target = _fileStream;
         }
 
         var (buffered, isNew) = await _tempStream.TryGetBufferedAsync(stream);
         try
         {
-            var entry = TarEntry.CreateTarEntry(tarKey);
-            entry.Size = buffered.Length;
-            await _tarOutputStream.PutNextEntryAsync(entry, CancellationToken);
             buffered.Position = 0;
-            await buffered.CopyToAsync(_tarOutputStream, CancellationToken);
-            await _tarOutputStream.FlushAsync(CancellationToken);
-            await _tarOutputStream.CloseEntryAsync(CancellationToken).ContinueWith(async _ => await action(), CancellationToken);
+            await _tarWriter.WriteEntryAsync(new GnuTarEntry(TarEntryType.RegularFile, tarKey) { DataStream = buffered }, CancellationToken);
+            // the compressed bytes of the entry have to be in the file before its length is compared with the chunk size
+            await _gzipStream.FlushAsync(CancellationToken);
+            await action();
         }
         finally
         {
@@ -163,7 +160,7 @@ public class S3ZipWriteOperator : IDataWriteOperator
                 {
                     tempStream.Position = tempStream.Length;
                     _fileStream = tempStream;
-                    _gZipOutputStream.baseOutputStream_ = _fileStream;
+                    _output.Target = _fileStream;
                 }
             }
         }
@@ -218,8 +215,8 @@ public class S3ZipWriteOperator : IDataWriteOperator
 
     public async ValueTask DisposeAsync()
     {
-        _tarOutputStream.Close();
-        await _tarOutputStream.DisposeAsync();
+        await _tarWriter.DisposeAsync();
+        await _gzipStream.DisposeAsync();
 
         try
         {
