@@ -41,6 +41,7 @@ public abstract class InstructionsRoomTestBase(AspireAppFixture fixture) : BaseT
     protected const string FrontmatterMissingError = "The skill file must start with a YAML frontmatter block";
     protected const string NameInvalidError = "The skill name must be 1 to 64 characters long";
     protected const string DescriptionInvalidError = "The skill description must be 1 to 1024 characters long";
+    protected const string NameTakenError = "already exists in this room";
 
     protected static byte[] Skill(string name, string description = "Reviews documents")
     {

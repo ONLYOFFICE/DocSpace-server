@@ -656,6 +656,17 @@ move leaves the file where it was. The room takes no folder (403).
 - **WHEN** the owner uploads a new version of a skill, moves it to another Instructions room, then to the trash, and restores it
 - **THEN** the catalogue shows the new version, then the other room, loses the skill in the trash and gets it back
 
+### Requirement: Skill names are unique in a room
+
+A skill SHALL NOT enter an Instructions room under a `name` another skill of that room carries: an upload, a
+new version, a copy and a move are refused as an invalid skill is. A new version that keeps the name its file
+already had SHALL NOT be checked. Two rooms MAY hold skills of one name.
+
+#### Scenario: Name taken in the room
+
+- **WHEN** the owner uploads a skill named `pdf-review` into a room that already holds a skill of that name, under another file title
+- **THEN** the system answers 400 and the room keeps the first file alone, while the same upload into another room is stored
+
 ### Requirement: Generating a skill for review
 
 `aiSkillsGenerate` SHALL write a skill from a title and a description and return it for the author to review, saving
