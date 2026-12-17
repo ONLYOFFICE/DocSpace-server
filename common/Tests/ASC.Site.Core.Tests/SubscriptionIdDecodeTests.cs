@@ -96,6 +96,19 @@ public class SubscriptionIdDecodeTests
     }
 
     [Fact]
+    public async Task DesktopMobileUpdatesRequest_ConfirmsTheDesktopMobileUpdatesList()
+    {
+        // The id the site gets from /key/generateunsubscribeid for the desktop and mobile apps form.
+        var id = await _provider.EncryptAndEncode("""{"email":"apps@example.com","firstname":"Apps","type":5}""");
+
+        var result = await _provider.DecodeSubscriptionIdAsync(id);
+        var type = SubscriptionRules.GetSubscribeType(result!);
+
+        type.Should().Be(SubscribeType.DesktopMobileUpdates);
+        ((sbyte)type!.Value).Should().Be(5);
+    }
+
+    [Fact]
     public async Task RequestId_IsTheSameStringForTheSameJson()
     {
         // Characterization of InstanceCrypto (AES with a fixed IV): the same JSON text gives the same id, in this
@@ -225,6 +238,8 @@ public class SubscriptionIdDecodeTests
     [InlineData("""{"email":"a@example.com","firstname":"A","type":"SecurityAlerts"}""", SubscribeType.SecurityAlerts)]
     [InlineData("""{"email":"a@example.com","firstname":"A","type":4}""", SubscribeType.SkillUpdates)]
     [InlineData("""{"email":"a@example.com","firstname":"A","type":"SkillUpdates"}""", SubscribeType.SkillUpdates)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":5}""", SubscribeType.DesktopMobileUpdates)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":"DesktopMobileUpdates"}""", SubscribeType.DesktopMobileUpdates)]
     public void JsonType_IsReadByNumberOrName(string text, SubscribeType expected)
     {
         ValidationKeyProvider.ParseSubscriptionId(text)!.Type.Should().Be(expected);
