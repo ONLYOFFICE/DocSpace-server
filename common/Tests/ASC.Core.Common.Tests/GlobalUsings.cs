@@ -86,6 +86,7 @@ global using ASC.Files.Core.Services.DocumentBuilderService;
 global using ASC.Files.Core.Services.OFormService;
 global using ASC.Files.Core.Text;
 global using ASC.Files.Extensions;
+global using ASC.Files.TextExtraction;
 global using ASC.Files.Thirdparty;
 global using ASC.Files.Thirdparty.SharePoint;
 global using ASC.MessagingSystem;

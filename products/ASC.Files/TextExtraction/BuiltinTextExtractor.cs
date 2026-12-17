@@ -33,7 +33,7 @@
 
 
 #nullable enable
-namespace ASC.Files.Core.Text;
+namespace ASC.Files.TextExtraction;
 
 /// <summary>
 /// Extracts the text of a document in-process, as Markdown, in a sandbox with a memory and a time limit

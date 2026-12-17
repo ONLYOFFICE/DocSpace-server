@@ -31,20 +31,19 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Collections.Concurrent;
+global using System.Collections.Frozen;
+global using System.Diagnostics;
+global using System.Text;
 
-namespace ASC.Files.Core.Log;
+global using ASC.AnyDoc;
+global using ASC.Common;
+global using ASC.Common.Utils;
+global using ASC.ElasticSearch.Service;
+global using ASC.Files.Core.Text;
+global using ASC.Files.TextExtraction.Log;
 
-internal static partial class BuiltinTextExtractorLogger
-{
-    [LoggerMessage(LogLevel.Warning, "Text could not be extracted from the file: {code}")]
-    public static partial void WarningTextNotExtracted(this ILogger<BuiltinTextExtractor> logger, AnyDocErrorCode code, Exception exception);
-
-    [LoggerMessage(LogLevel.Warning, "Text was not extracted from a file of {contentLength} bytes: the limit is {maxInputBytes} bytes")]
-    public static partial void WarningFileTooLarge(this ILogger<BuiltinTextExtractor> logger, long contentLength, long maxInputBytes);
-
-    [LoggerMessage(LogLevel.Warning, "Text was not extracted: the file's content is not of its recorded size of {contentLength} bytes")]
-    public static partial void WarningContentLengthMismatch(this ILogger<BuiltinTextExtractor> logger, long contentLength);
-
-    [LoggerMessage(LogLevel.Warning, "Text was not extracted from a file of unknown size: it is over the limit of {maxInputBytes} bytes")]
-    public static partial void WarningFileOfUnknownSizeTooLarge(this ILogger<BuiltinTextExtractor> logger, long maxInputBytes);
-}
+global using Microsoft.Extensions.Configuration;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.DependencyInjection.Extensions;
+global using Microsoft.Extensions.Logging;

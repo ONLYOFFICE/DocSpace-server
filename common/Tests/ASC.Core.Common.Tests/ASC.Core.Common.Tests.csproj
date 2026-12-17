@@ -36,6 +36,7 @@
          the template gallery client that OFormRequestManagerTests runs against a stub gallery. None of them start the
          Aspire host the ASC.Files.Tests assembly needs. -->
     <ProjectReference Include="..\..\..\products\ASC.Files\Core\ASC.Files.Core.csproj" />
+    <ProjectReference Include="..\..\..\products\ASC.Files\TextExtraction\ASC.Files.TextExtraction.csproj" />
     <!-- ASC.Webhooks.Contract generates docspace-webhooks.yaml: WebhookContractTests fails when the committed contract
          no longer matches the payload DTOs. -->
     <ProjectReference Include="..\..\Tools\ASC.Webhooks.Contract\ASC.Webhooks.Contract.csproj" />

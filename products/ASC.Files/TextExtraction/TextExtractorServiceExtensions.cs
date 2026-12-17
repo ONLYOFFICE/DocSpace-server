@@ -32,7 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 
-namespace ASC.Files.Core.Text;
+namespace ASC.Files.TextExtraction;
 
 public static class TextExtractorServiceExtensions
 {

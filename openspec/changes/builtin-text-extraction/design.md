@@ -96,6 +96,12 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 - Built by hand outside `ASC.Web.slnx`, `thirdparty.sln` and `ASC.Tests.slnx`; the resulting `ASC.AnyDoc.<ver>.nupkg`
   is committed to `.nuget/packages`, mapped in `nuget.config` and pinned in `Directory.Packages.props`.
 - The managed wrapper ships in the same package as the native libraries, so ABI and wrapper always match.
+- One project references the package: `products/ASC.Files/TextExtraction` (`ASC.Files.TextExtraction`), which holds
+  `BuiltinTextExtractor`, `TextExtractionPool`, `TextExtractionSettings` and `AddTextExtractor`. `ASC.Files.Core`
+  keeps `ITextExtractor`, `DocumentTextExtractor`, the strategies and `OpenSearchTextExtractor` and does not
+  reference it, so a project that references `ASC.Files.Core` without `ASC.Files.TextExtraction` does not get the
+  native library (`TextExtractionPackagingTests.cs::ProjectWithoutTextExtraction_DoesNotCarryTheAnyDocPackage, AiWorker_CarriesTheAnyDocPackage`).
+  The AI server and the AI worker reference the project, the Monolith through them.
 - Own version (`1.0.0`, `1.0.1`, ...); the anydoc version is recorded in `Cargo.lock`.
 - `cargo xtask build-native --rid <rid>` builds the guest (`wasm32-wasip1`), precompiles it for the RID's target
   triple and CPU level (D6), builds the host and copies it to `runtimes/<rid>/native/`. One Rust tool instead of `.ps1` and `.sh`.

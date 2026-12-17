@@ -32,7 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 
-namespace ASC.Files.Core.Text;
+namespace ASC.Files.TextExtraction;
 
 /// <summary>
 /// The limits of the built-in text extraction, section <c>files:textExtraction</c>. A missing value takes its default;

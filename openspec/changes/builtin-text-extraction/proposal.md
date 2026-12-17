@@ -64,9 +64,10 @@ None. Extraction is not an API of its own; what callers see is described under t
 
 ## Impact
 
-- Code: `products/ASC.Files/Core/Text/` (extractor interface, plain-text path, new built-in extractor, extraction
-  thread pool, the Markdown strategy), `products/ASC.AI/Server/Service/AttachmentsStorageService.cs`,
-  `products/ASC.Files/Core/Vectorization/VectorizationTask.cs` (cancellation), DI registration.
+- Code: `products/ASC.Files/Core/Text/` (extractor interface, plain-text path, the Markdown strategy), the new
+  project `products/ASC.Files/TextExtraction/` (built-in extractor, extraction thread pool, its settings, DI
+  registration), `products/ASC.AI/Server/Service/AttachmentsStorageService.cs`,
+  `products/ASC.Files/Core/Vectorization/VectorizationTask.cs` (cancellation).
 - New: `thirdparty/anydoc/` (Rust workspace, managed binding, build tool), package `ASC.AnyDoc` in
   `.nuget/packages` with `nuget.config` source mapping and a `Directory.Packages.props` pin.
 - Deployment: the package carries native libraries for `linux-x64`, `linux-arm64`, `win-x64` and, for

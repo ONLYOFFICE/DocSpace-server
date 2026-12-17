@@ -48,7 +48,7 @@ public interface ITextExtractor
 
 /// <summary>
 /// Who waits for an extraction: the key under which <see cref="ITextExtractor"/> and <see cref="DocumentTextExtractor"/>
-/// are registered, and the queue of <see cref="TextExtractionPool"/> the built-in extractor of that key uses.
+/// are registered, and the queue of <c>TextExtractionPool</c> the built-in extractor of that key uses.
 /// </summary>
 public enum ExtractionPriority
 {

@@ -32,7 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #nullable enable
-namespace ASC.Files.Core.Text;
+namespace ASC.Files.TextExtraction;
 
 /// <summary>
 /// Runs document parsing on dedicated threads, not on thread-pool threads, so that seconds of CPU per document
