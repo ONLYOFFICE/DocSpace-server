@@ -146,6 +146,12 @@ public class FileKeysBatchWriteTests(AspireAppFixture fixture) : RecoveryKeyTest
         var member = await KeyedMember(EmployeeType.User);
         var (roomId, fileId) = await RoomWithFile(member, FileShare.ContentCreator);
         await ArchiveRoom(roomId);
+        // The archive is a background operation that can outlast the wait of ArchiveRoom on a busy stand; a write
+        // sent before it lands would be stored, so the room is awaited in the archive first.
+        (await PollUntil(
+            async () => (await _roomsApi.GetRoomInfoAsync(roomId, TestContext.Current.CancellationToken)).Response.RootFolderType,
+            type => type == FolderType.Archive,
+            TimeSpan.FromSeconds(90))).Should().Be(FolderType.Archive);
 
         await _filesClient.Authenticate(member);
         var (status, items) = await WriteBatch(new[] { Item(fileId, (member.Id, "key")) });

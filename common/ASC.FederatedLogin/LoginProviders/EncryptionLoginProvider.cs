@@ -103,6 +103,29 @@ public class EncryptionLoginProvider(
         }
     }
 
+    /// <summary>
+    /// The key sets of the users that have one, in one read: null for a set that cannot be decrypted, which is no empty
+    /// set. A user without a set is not in the answer.
+    /// </summary>
+    public async Task<Dictionary<Guid, string>> GetKeysAsync(IReadOnlyCollection<Guid> userIds)
+    {
+        var result = new Dictionary<Guid, string>();
+        foreach (var (userId, profile) in await accountLinker.GetLinkedProfilesAsync(userIds, ProviderConstants.Encryption))
+        {
+            try
+            {
+                result[userId] = await instanceCrypto.DecryptAsync(profile.Name);
+            }
+            catch (Exception ex)
+            {
+                logger.ErrorDecrypt(ProviderConstants.Encryption, userId, ex);
+                result[userId] = null;
+            }
+        }
+
+        return result;
+    }
+
     public async Task ThrowIfKeysAreNotSetAsync(Guid userId)
     {
         if (!await HasKeysAsync(userId))

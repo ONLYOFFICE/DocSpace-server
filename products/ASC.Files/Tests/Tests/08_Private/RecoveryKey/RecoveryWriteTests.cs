@@ -68,10 +68,7 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         var second = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
 
         await _filesClient.Authenticate(scene.Member);
-        using (var deleted = await SendRawPrivacyRoomRequest(HttpMethod.Delete, $"api/2.0/privacyroom/keys/{scene.MemberKeyId}"))
-        {
-            deleted.IsSuccessStatusCode.Should().BeTrue();
-        }
+        await _privacyRoomApi.DeleteKeysAsync(scene.MemberKeyId, TestContext.Current.CancellationToken);
 
         var newKeyId = (await SetFakeKeys(Guid.NewGuid(), "member-new")).Id;
 

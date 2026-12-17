@@ -105,15 +105,17 @@ public class RecoveryRoomDto
     public required int RecoverableFiles { get; set; }
 }
 
-/// <summary>
-/// One page of the files of a private room whose access can be restored for a user.
-/// </summary>
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class RecoveryRoomDtoMapper
 {
     public static partial RecoveryRoomDto Map(this RecoveryRoom source);
+
+    public static partial RecoveryRoomsDto Map(this RecoveryRoomsPage source);
 }
 
+/// <summary>
+/// One page of the files of a private room whose access can be restored for a user.
+/// </summary>
 public class RecoveryFilesDto
 {
     /// <summary>
@@ -127,6 +129,12 @@ public class RecoveryFilesDto
     /// </summary>
     /// <example>true</example>
     public required bool HasMore { get; set; }
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryFilesDtoMapper
+{
+    public static partial RecoveryFilesDto Map(this RecoveryFilesPage source);
 }
 
 /// <summary>

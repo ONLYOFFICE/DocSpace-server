@@ -36,13 +36,14 @@ namespace ASC.Files.Core.Helpers;
 /// <summary>
 /// Whether a file key stored for one recipient of a private room may be replaced by a caller: always for the caller's
 /// own key and for a caller who manages the room, otherwise only when the stored key was made for a key pair the
-/// recipient no longer holds. For a link, the current set is the link's own id.
+/// recipient no longer holds. For a link, the current set is the link's own id. A set that cannot be read (null) is
+/// no empty set: the stored key is kept.
 /// </summary>
 public static class FileKeyReplaceRule
 {
     public static bool MayReplace(Guid callerId, Guid recipientId, Guid storedPublicKeyId,
         IReadOnlyCollection<Guid> recipientKeyIds, bool callerManagesRoom)
     {
-        return recipientId == callerId || callerManagesRoom || !recipientKeyIds.Contains(storedPublicKeyId);
+        return recipientId == callerId || callerManagesRoom || recipientKeyIds != null && !recipientKeyIds.Contains(storedPublicKeyId);
     }
 }

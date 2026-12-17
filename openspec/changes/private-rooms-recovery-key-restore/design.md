@@ -225,10 +225,12 @@ under a new id.
       the files product), and the LDAP synchronization (`LdapOperationJob.TakeUsersRightsAsync`,
       `LdapUserImporter.TrySyncUserGroupMembership`). The id is dropped at the next read or save of the list. Until
       then it holds no right, since every call checks the role; a promotion before that read keeps the id listed.
-13. **The list is announced and recorded.** A change records `RecoveryKeyAdminsChanged` with the caller and the ids
-    of the new list, and sends `s:change-recovery-key-admins` without a payload to the connections of the portal
-    owner and of each user the list gained or lost (`QuotaSocketManager`, as the pin event), awaited, its failure
-    logged. A `PUT` that changes nothing records and sends nothing.
+13. **The list is announced and recorded.** A change records `RecoveryKeyAdminsChanged` with the caller, the ids of
+    the new list and the removed ids, and sends `s:change-recovery-key-admins` without a payload to the connections
+    of the portal owner and of each user of the former or the new list, who all may read it (`QuotaSocketManager`, as
+    the pin event), awaited, its failure logged. A `PUT` that changes nothing records and sends nothing. The same
+    event, without a record, follows when a disabled account is taken off the list and when a read takes off ids
+    that are no recovery administrators now; that read logs a failure of the save and still answers.
 
 ### Password confirmation
 
@@ -326,7 +328,14 @@ How the modified requirements stay consistent for existing data:
   its outcome; the closing group runs the client of `release/v4.1.0` against the branch (task 6.4).
 - [The write reads the stored rows of the named recipients on every call] → one query by the key of the file keys
   table; the manager check and the key sets are read only when another recipient's row exists, which an upload never
-  meets.
+  meets. The key sets of all such recipients of a file are read in one query.
+- [A stored key is replaced by a delete and an insert, not on the condition that the row read before is still
+  there] → a key written for a current pair in the moment between the read and the write of another caller can be
+  replaced; the member's client issues it again. Kept so by the developer on 2026-12-17, for the member write and the
+  recovery write alike.
+- [A replacement of the recovery key deletes the wraps of files the coverage does not count, a file of a private
+  room in the trash included] → such a file restored from the trash has no wrap until a member issues its keys again.
+  Kept so by the developer on 2026-12-17.
 - [First keys of a caller who is not a manager are written by an insert of their own] → one statement for the call;
   measured with the upload of task 1.10.
 
@@ -484,8 +493,9 @@ What a mock has to mirror besides the order:
 - `access` answers one item per file in the order sent; a repeated write of the same file is 409 and stores nothing;
 - the audit trail gets one record per call that served a wrap or stored a key, with the user, the room and the file
   ids; a refused call, an empty list and a write that stores nothing record nothing; no file history entry;
-- `PUT admins` sends `s:change-recovery-key-admins` without data to the owner and to each user it added or removed; the
-  same list sent again records and sends nothing; an admin dropped by being disabled or demoted sends nothing.
+- `PUT admins` sends `s:change-recovery-key-admins` without data to the owner and to each user of the former or the
+  new list; the same list sent again records and sends nothing; an admin taken off the list because the account was
+  disabled, or by a read after a demotion, sends the same event to the owner and the former list.
 
 ## Open Questions
 

@@ -37,8 +37,9 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// A <c>PUT privacyroom/recoveryKey/admins</c> that changes the list records <c>RecoveryKeyAdminsChanged</c> and sends
-/// <c>s:change-recovery-key-admins</c>, without a value, to the portal owner and to each user the list gained or lost.
-/// A call that changes nothing and a refused call record and send nothing.
+/// <c>s:change-recovery-key-admins</c>, without a value, to the portal owner and to each user of the former or the new
+/// list. A call that changes nothing and a refused call record and send nothing. A disabled administrator leaves the
+/// list with the same event.
 /// </summary>
 [Trait("Category", "Socket")]
 [Trait("Feature", "PrivacyRoom")]
@@ -71,7 +72,7 @@ public class RecoveryAdminsEventTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     [Fact]
-    public async Task ARemovedAdministrator_GetsTheEvent()
+    public async Task ARemovedAdministrator_AndAKeptOne_GetTheEvent()
     {
         var (removed, kept) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
         await CreateRecoveryKeyAsOwner();
@@ -82,9 +83,26 @@ public class RecoveryAdminsEventTests(AspireAppFixture fixture) : RecoveryKeyTes
         (await SetAdmins(kept.Id)).Status.Should().Be(200);
 
         await removedSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
-        (await keptSocket.ArrivesWithinAsync(Event, _ => true, _noDeliveryWindow, TestContext.Current.CancellationToken))
-            .Should().BeFalse("the user stays on the list");
+        await keptSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
         (await PollUntil(() => AuditRecordsOf(RecoveryKeyAdminsChangedAction), count => count >= 2)).Should().Be(2);
+        (await PollUntil(() => AuditRecords(RecoveryKeyAdminsChangedAction, removed.Id), count => count >= 2)).Should().Be(2,
+            "the record of the removal names the removed user");
+    }
+
+    [Fact]
+    public async Task ADisabledAdministrator_LeavesTheList_AndTheOthersGetTheEvent()
+    {
+        var (disabled, kept) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        await CreateRecoveryKeyAsOwner();
+        (await SetAdmins(disabled.Id, kept.Id)).Status.Should().Be(200);
+        await using var ownerSocket = await ConnectSocket(Owner);
+        await using var keptSocket = await ConnectSocket(kept);
+
+        await _filesClient.Authenticate(Owner);
+        await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Terminated, new UpdateMembersRequestDto([disabled.Id], resendAll: false), TestContext.Current.CancellationToken);
+
+        await ownerSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+        await keptSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
     }
 
     [Fact]

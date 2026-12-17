@@ -77,6 +77,12 @@ public class RecoveryRoom
     public int RecoverableFiles { get; init; }
 }
 
+/// <summary>One page of the private rooms of a user with files that need recovery.</summary>
+public record RecoveryRoomsPage(List<RecoveryRoom> Rooms);
+
+/// <summary>One page of the ids of the files of a room to recover for a user, and whether more follow.</summary>
+public record RecoveryFilesPage(List<int> FileIds, bool HasMore);
+
 /// <summary>An encrypted current file of a room named in a recovery write, and whether it needs recovery.</summary>
 public class RecoveryTarget
 {

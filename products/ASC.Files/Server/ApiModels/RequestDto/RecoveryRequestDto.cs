@@ -38,8 +38,8 @@ namespace ASC.Files.ApiModels.RequestDto;
 /// </summary>
 public class SetRecoveryKeyAdminsRequestDto
 {
-    /// <summary>The most ids the list holds.</summary>
-    public const int MaxCount = 100;
+    /// <summary>The most ids the list holds, counted as sent.</summary>
+    public const int MaxCount = RecoveryAdmins.Limit;
 
     /// <summary>
     /// The DocSpace admins who may give users access to their files back with the recovery key, besides the portal

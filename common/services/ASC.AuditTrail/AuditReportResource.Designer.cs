@@ -2473,7 +2473,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Recovery administrators changed: {0}.
+        ///   Looks up a localized string similar to Recovery administrators changed. List: {0}. Removed: {1}.
         /// </summary>
         public static string RecoveryKeyAdminsChanged {
             get {
@@ -2482,7 +2482,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to File keys of the recovery key issued for {0} in the room {1}, files: {2}.
+        ///   Looks up a localized string similar to File keys for the recovery key issued to restore access of {0} in the room {1}, files: {2}.
         /// </summary>
         public static string RecoveryKeyWrapsIssued {
             get {

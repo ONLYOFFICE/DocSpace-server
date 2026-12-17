@@ -36,7 +36,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// Who may replace a file key stored for a recipient of a private room: the recipient, a manager of the room, or anyone
-/// when the stored key was made for a key pair the recipient no longer holds.
+/// when the stored key was made for a key pair the recipient no longer holds. A key set that cannot be read is no empty
+/// set.
 /// </summary>
 public class FileKeyReplaceRuleTests
 {
@@ -73,6 +74,14 @@ public class FileKeyReplaceRuleTests
     public void ARecipientWithoutKeyPairs_HasEveryStoredKeyReplaced()
     {
         FileKeyReplaceRule.MayReplace(_caller, _member, _currentPair, [], false).Should().BeTrue();
+    }
+
+    [Fact]
+    public void AKeySetThatCannotBeRead_KeepsTheStoredKey_ExceptForTheRecipientAndAManager()
+    {
+        FileKeyReplaceRule.MayReplace(_caller, _member, _currentPair, null, false).Should().BeFalse();
+        FileKeyReplaceRule.MayReplace(_caller, _member, _currentPair, null, true).Should().BeTrue();
+        FileKeyReplaceRule.MayReplace(_member, _member, _currentPair, null, false).Should().BeTrue();
     }
 
     /// <summary>A pair stored before key sets existed is read with the all-zero id, and is current while it is held.</summary>

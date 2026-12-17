@@ -37,7 +37,7 @@ of that file carries `error` with `statusCode` 400 and the other items are handl
 
 When `PUT privacyroom/recoveryKey` answers 200 with a new `id`, every wrap still stored under the former `id` SHALL be
 deleted with it. Such a wrap belongs to a file that `GET privacyroom/recoveryKey/coverage` does not count: one that is
-no longer inside a private room. A refused replacement deletes nothing.
+no longer inside a private room. A refused replacement deletes nothing; one whose save fails may have deleted them.
 
 #### Scenario: Wrap of a file removed from its room
 
@@ -52,10 +52,10 @@ no longer inside a private room. A refused replacement deletes nothing.
 
 ### Requirement: Replacing the stored file key of another recipient
 
-`setEncryptionInfo` SHALL replace a file key already stored for another user or link only when the caller may change
-the access of the room, or when the stored `publicKeyId` is not the id of a key pair the recipient holds now, for a
-link its own id. Otherwise the entry MUST NOT be stored: the stored key stays, the recipient is returned in
-`refusedUserIds`, and the other entries are handled as they are. A caller's own key is always replaced.
+`setEncryptionInfo` SHALL replace a file key stored for another user or link only when the caller may change the
+access of the room, or when the stored `publicKeyId` is no key pair the recipient holds now (for a link, its own id);
+an unreadable key set holds every id. Otherwise the entry MUST NOT be stored: the key stays and the recipient is
+returned in `refusedUserIds`; the other entries are handled. A caller's own key is always replaced.
 
 #### Scenario: Room manager replaces
 
@@ -170,13 +170,13 @@ answer is 404.
 
 ### Requirement: The list of recovery administrators is bounded
 
-`userIds` of `PUT privacyroom/recoveryKey/admins` SHALL hold from 0 to 100 ids. An id named twice is stored once, and
-the id of the portal owner is left out. More than 100 ids, an id that is not a GUID, or a body without `userIds` MUST
-answer 400. An empty list answers 200 and leaves the portal owner as the only recovery administrator.
+`userIds` of `PUT privacyroom/recoveryKey/admins` SHALL hold from 0 to 100 ids, counted as sent. An id named twice is
+stored once, and the id of the portal owner is left out. More than 100 ids as sent, an id that is not a GUID, or a body
+without `userIds` MUST answer 400. An empty list answers 200 and leaves the portal owner as the only recovery administrator.
 
 #### Scenario: At and over the limit
 
-- **WHEN** `userIds` holds 101 different ids
+- **WHEN** `userIds` holds 101 ids as sent, one id repeated
 - **THEN** the answer is 400 and the stored list is unchanged
 
 #### Scenario: Empty list
@@ -242,9 +242,9 @@ its next read or save. A promotion after that does not bring the user back: the 
 ### Requirement: Changing the list of recovery administrators is recorded and announced
 
 A `PUT privacyroom/recoveryKey/admins` that changes the list SHALL record the audit event `RecoveryKeyAdminsChanged`
-with the caller and the ids of the new list, and send `s:change-recovery-key-admins` without a payload to the
-connections of the portal owner and of each user the list gained or lost. While the socket service does not answer,
-the call still answers 200 and no event arrives. A refused call and one that changes nothing record and send nothing.
+with the caller, the ids of the new list and the removed ids, and send `s:change-recovery-key-admins` without a
+payload to the portal owner and to each user of the former or the new list. While the socket service does not
+answer, the call still answers 200. A refused call and one that changes nothing record and send nothing.
 
 #### Scenario: User added
 
@@ -256,6 +256,19 @@ the call still answers 200 and no event arrives. A refused call and one that cha
 
 - **WHEN** the portal owner sends the list that is stored
 - **THEN** the answer is 200, and no event is sent or recorded
+
+### Requirement: A list shortened without a call of the owner is announced
+
+When an id leaves the stored list of recovery administrators because its account was disabled, or because a read of
+the list found it no recovery administrator now, the server SHALL send `s:change-recovery-key-admins` without a payload
+to the portal owner and to each user of the former list, and record no audit event. A failed save of such a read is
+logged, and the read still answers 200.
+
+#### Scenario: Administrator disabled
+
+- **WHEN** the portal owner disables a listed recovery administrator while the owner's client and another listed
+  administrator's client listen
+- **THEN** both clients get `s:change-recovery-key-admins`
 
 ### Requirement: The recovery routes admit recovery administrators only
 
@@ -542,7 +555,7 @@ records and announces nothing.
 ### Requirement: The portal owner creates the recovery key
 
 On a self-hosted installation `POST privacyroom/recoveryKey` SHALL create the portal's recovery key from `publicKey`
-and answer 201 with `id`, `publicKey` and `state` `active`; the server issues the `id`. Only the portal owner may call
+and answer 201 with `id`, `publicKey`, `state` `active` and `isRecoveryAdmin` true; the server issues the `id`. Only the portal owner may call
 it: anybody else gets 403, anonymous 401. A portal holds one recovery key: a call on a portal that has one MUST answer
 409 and change nothing. The request carries the public half of the key and the owner's `passwordHash`.
 
@@ -642,7 +655,8 @@ write that stores a key of a user or a link is recorded in the file's history; a
 ### Requirement: The portal owner replaces a recovery key that has no wraps
 
 On a self-hosted installation `PUT privacyroom/recoveryKey` SHALL replace the portal's recovery key with one made from
-`publicKey` and answer 200 with a new `id`, the sent `publicKey` and `state` `active`. Only the portal owner may call
+`publicKey` and answer 200 with a new `id`, the sent `publicKey`, `state` `active` and `isRecoveryAdmin` true. Only the
+portal owner may call
 it: anybody else gets 403, anonymous 401. While a file that `GET privacyroom/recoveryKey/coverage` counts holds a wrap
 for the current key the call MUST answer 409 and change nothing. No key answers 404; the current `publicKey` 200.
 

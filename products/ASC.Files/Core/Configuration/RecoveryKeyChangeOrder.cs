@@ -36,8 +36,7 @@ namespace ASC.Web.Files.Classes;
 /// <summary>
 /// The order of a change of the recovery key made under its lock: the change, then the record and the announcement
 /// of a change that was stored, then the release of the lock. A release that fails is reported and not thrown: the
-/// change is stored and recorded by then, and the lock expires by itself (the Redis lock stops its extension before
-/// it asks for the release). A failure of the change keeps its exception and records nothing.
+/// change is stored and recorded by then. A failure of the change keeps its exception and records nothing.
 /// </summary>
 public static class RecoveryKeyChangeOrder
 {

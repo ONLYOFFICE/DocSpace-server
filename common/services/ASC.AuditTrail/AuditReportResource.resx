@@ -325,10 +325,10 @@
     <value>Recovery key {0} replaced by {1}</value>
   </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
-    <value>Recovery administrators changed: {0}</value>
+    <value>Recovery administrators changed. List: {0}. Removed: {1}</value>
   </data>
   <data name="RecoveryKeyWrapsIssued" xml:space="preserve">
-    <value>File keys of the recovery key issued for {0} in the room {1}, files: {2}</value>
+    <value>File keys for the recovery key issued to restore access of {0} in the room {1}, files: {2}</value>
   </data>
   <data name="RecoveryKeyAccessRestored" xml:space="preserve">
     <value>Access restored for {0} in the room {1}, files: {2}</value>

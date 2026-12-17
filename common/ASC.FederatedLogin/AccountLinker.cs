@@ -59,6 +59,25 @@ public class AccountLinker(
         return await GetFromCacheAsync(obj, GetLinkedProfilesFromDbAsync);
     }
 
+    /// <summary>The profile of <paramref name="provider"/> of each of the users that has one, in one read past the cache.</summary>
+    public async Task<Dictionary<Guid, LoginProfile>> GetLinkedProfilesAsync(IReadOnlyCollection<Guid> objs, string provider)
+    {
+        if (objs.Count == 0)
+        {
+            return [];
+        }
+
+        await using var accountLinkContext = await accountLinkContextManager.CreateDbContextAsync();
+
+        var result = new Dictionary<Guid, LoginProfile>();
+        await foreach (var link in Queries.LinkedProfilesOfAsync(accountLinkContext, objs.Select(o => o.ToString()), provider))
+        {
+            result.TryAdd(Guid.Parse(link.Id), new LoginProfile(link.Profile));
+        }
+
+        return result;
+    }
+
     public async Task<IEnumerable<LoginProfile>> GetLinkedProfilesAsync()
     {
         var tenant = tenantManager.GetCurrentTenantId();
@@ -178,6 +197,13 @@ static file class Queries
                 ctx.AccountLinks
                     .Where(r => r.Id == id)
                     .Select(r => r.Profile));
+
+    public static readonly Func<AccountLinkContext, IEnumerable<string>, string, IAsyncEnumerable<AccountLinks>> LinkedProfilesOfAsync =
+        EF.CompileAsyncQuery(
+            (AccountLinkContext ctx, IEnumerable<string> ids, string provider) =>
+                ctx.AccountLinks
+                    .Where(r => ids.Contains(r.Id))
+                    .Where(r => r.Provider == provider));
 
     public static readonly Func<AccountLinkContext, int, string, Task<bool>> ExistAccountAsync =
         EF.CompileAsyncQuery(

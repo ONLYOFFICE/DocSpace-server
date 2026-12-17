@@ -33,8 +33,8 @@ the same name (`../client/openspec/changes/private-rooms-recovery-key-restore`).
   recipient no longer holds. Any other such entry is not stored and its recipient is named in the new list
   `refusedUserIds` of the answer; the other entries of the call are stored. A recipient's first key is written as
   before by whoever may add content.
-- `setEncryptionInfo` takes at most 500 entries in `keys`, and a `privateKeyEnc` of at most 4096 characters; the same
-  size applies to an item of `PUT files/access`. A recipient named twice in one write answers 400.
+- An item of `PUT files/access` takes at most 500 entries, the single `setEncryptionInfo` has no limit of entries, and
+  a `privateKeyEnc` of either holds at most 4096 characters. A recipient named twice in one write answers 400.
 - The rules of stages 1 and 2 are completed:
   - a stored creation, replacement or wrap is recorded and announced also when the lock of the key cannot be released
     afterwards;

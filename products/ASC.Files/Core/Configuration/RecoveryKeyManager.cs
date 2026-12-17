@@ -231,20 +231,34 @@ public class RecoveryKeyManager(
 
         _ = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
 
-        // Removal is final: an id that is no recovery administrator now leaves the stored list, so a later promotion
-        // does not bring it back.
         if (current.Count != stored.Count)
+        {
+            await PruneAdminsAsync(ownerId);
+        }
+
+        return current;
+    }
+
+    /// <summary>
+    /// Removal is final: an id that is no recovery administrator now leaves the stored list, so a later promotion does not
+    /// bring it back. Decided under the lock on what is read there; a failure is logged and the next read tries again.
+    /// </summary>
+    private async Task PruneAdminsAsync(Guid ownerId)
+    {
+        try
         {
             await RunLockedAsync(async () =>
             {
                 var latest = await ReadAdminsAsync();
-                var kept = RecoveryAdmins.Current(latest, ownerId, isActiveAdmin);
+                var kept = RecoveryAdmins.Current(latest, ownerId, (await ActiveAdminsAsync()).Contains);
 
-                return (true, kept.Count != latest.Count && await SaveAdminsAsync(kept));
-            }, null);
+                return (latest, kept.Count != latest.Count && await SaveAdminsAsync(kept));
+            }, latest => AnnounceAdminsAsync([ownerId, .. latest]));
         }
-
-        return current;
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.WarningRecoveryAdminsPruneFailed(exception);
+        }
     }
 
     /// <summary>
@@ -330,7 +344,7 @@ public class RecoveryKeyManager(
     /// One page of the private rooms in Rooms that <paramref name="userId"/> reads and that have files to recover for the
     /// user, in ascending order of the room id; after the checks of <see cref="DemandRecoveryAsync"/>.
     /// </summary>
-    public async Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, int startIndex, int count)
+    public async Task<RecoveryRoomsPage> GetRecoveryRoomsAsync(Guid userId, int startIndex, int count)
     {
         var (_, key, _) = await DemandRecoveryAsync(userId);
 
@@ -340,13 +354,13 @@ public class RecoveryKeyManager(
         var rooms = (await fileDao.GetRecoveryRoomsAsync(userId, await CurrentKeyIdsAsync(userId), key.Id)).Where(r => r.FilesToRecover > 0).ToList();
         if (rooms.Count == 0)
         {
-            return [];
+            return new RecoveryRoomsPage([]);
         }
 
         var folders = daoFactory.GetFolderDao<int>().GetFoldersAsync(rooms.Select(r => r.RoomId));
         var readable = await fileSecurity.CanReadAsync(folders, userId).Where(r => r.Item2).Select(r => r.Item1.Id).ToHashSetAsync();
 
-        return [.. rooms.Where(r => readable.Contains(r.RoomId)).Skip(startIndex).Take(count)];
+        return new RecoveryRoomsPage([.. rooms.Where(r => readable.Contains(r.RoomId)).Skip(startIndex).Take(count)]);
     }
 
     /// <summary>
@@ -354,13 +368,13 @@ public class RecoveryKeyManager(
     /// recovery key, after <paramref name="afterFileId"/>, ascending, and whether more follow; after the checks of
     /// <see cref="DemandRecoveryAsync"/>.
     /// </summary>
-    public async Task<(List<int> FileIds, bool HasMore)> GetRecoveryFilesAsync(Guid userId, int roomId, int afterFileId, int count)
+    public async Task<RecoveryFilesPage> GetRecoveryFilesAsync(Guid userId, int roomId, int afterFileId, int count)
     {
         var (_, key, room) = await DemandRecoveryAsync(userId, roomId);
 
         var ids = await daoFactory.GetFileDao<int>().GetRecoveryFilesAsync(room.Id, userId, await CurrentKeyIdsAsync(userId), key.Id, afterFileId, count + 1);
 
-        return (ids.Count > count ? ids[..count] : ids, ids.Count > count);
+        return new RecoveryFilesPage(ids.Count > count ? ids[..count] : ids, ids.Count > count);
     }
 
     /// <summary>The most files one call for wraps takes, an id named twice counting once.</summary>
@@ -465,6 +479,7 @@ public class RecoveryKeyManager(
     private async Task WriteRecoveryItemsAsync(IFileDao<int> fileDao, Guid userId, List<Guid> keyIds, Dictionary<int, bool> targets,
         List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items, List<RecoveryWritten> result)
     {
+        var failureLogged = false;
         foreach (var (fileId, publicKeyId, privateKeyEnc) in items.Select(i => i!.Value))
         {
             RecoveryWriteError error =
@@ -484,7 +499,13 @@ public class RecoveryKeyManager(
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     // A failure of the store is no refusal: the item says so without detail, and the other files go on.
-                    logger.ErrorRecoveryWriteItem(fileId, e);
+                    // One log line per call: while the store is down, every item fails alike.
+                    if (!failureLogged)
+                    {
+                        logger.ErrorRecoveryWriteItem(fileId, e);
+                        failureLogged = true;
+                    }
+
                     error = new() { StatusCode = (int)HttpStatusCode.InternalServerError, Message = "The file key could not be stored. Try again later." };
                 }
             }
@@ -502,8 +523,9 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Takes a user whose account was disabled or deleted out of the stored list, under the lock of the key. Does
-    /// nothing on an installation that is not self-hosted or when the list does not name the user.
+    /// Takes a user whose account was disabled or deleted out of the stored list, under the lock of the key, and announces
+    /// the change to the owner and to the users of the former list. Does nothing on an installation that is not
+    /// self-hosted or when the list does not name the user.
     /// </summary>
     public async Task DropAdminAsync(Guid userId)
     {
@@ -516,14 +538,14 @@ public class RecoveryKeyManager(
         {
             var latest = await ReadAdminsAsync();
 
-            return (true, latest.Contains(userId) && await SaveAdminsAsync([.. latest.Where(id => id != userId)]));
-        }, null);
+            return (latest, latest.Contains(userId) && await SaveAdminsAsync([.. latest.Where(id => id != userId)]));
+        }, latest => AnnounceAdminsAsync([tenantManager.GetCurrentTenant().OwnerId, .. latest]));
     }
 
     /// <summary>
     /// Stores <paramref name="userIds"/> as the whole list, under the lock of the key: each id once, without the owner,
     /// every one an active DocSpace admin. For the portal owner; not found without an active key. A change is recorded
-    /// and announced to the owner and to each user the list gained or lost.
+    /// with the new list and the removed ids, and announced to the owner and to each user of the former or the new list.
     /// </summary>
     public async Task<List<Guid>> SetAdminsAsync(IReadOnlyCollection<Guid> userIds)
     {
@@ -551,8 +573,10 @@ public class RecoveryKeyManager(
             return ((sent, stored), await SaveAdminsAsync(sent));
         }, async change =>
         {
-            messageService.Send(MessageAction.RecoveryKeyAdminsChanged, MessageTarget.Create(change.sent), string.Join(", ", change.sent));
-            await AnnounceAdminsAsync([ownerId, .. change.sent.Except(change.stored), .. change.stored.Except(change.sent)]);
+            var removed = change.stored.Except(change.sent).ToList();
+            messageService.Send(MessageAction.RecoveryKeyAdminsChanged, MessageTarget.Create(change.sent.Concat(removed).ToList()),
+                AuditIds(change.sent), AuditIds(removed));
+            await AnnounceAdminsAsync([ownerId, .. change.sent, .. change.stored]);
         });
 
         return result;
@@ -679,11 +703,14 @@ public class RecoveryKeyManager(
         }
     }
 
+    private static string AuditIds(List<Guid> ids) => ids.Count == 0 ? "-" : string.Join(", ", ids);
+
+    /// <summary>Tells the clients of each user who can read the list, once per user, that it changed.</summary>
     private async Task AnnounceAdminsAsync(List<Guid> userIds)
     {
         try
         {
-            await quotaSocketManager.ChangeRecoveryKeyAdminsAsync(userIds);
+            await quotaSocketManager.ChangeRecoveryKeyAdminsAsync([.. userIds.Distinct()]);
         }
         catch (Exception exception)
         {

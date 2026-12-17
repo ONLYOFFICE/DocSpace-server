@@ -53,9 +53,10 @@ public class FileKeysWrittenDto
     public required List<Guid> AlreadyWrittenUserIds { get; set; }
 
     /// <summary>
-    /// The recipients whose stored key was kept because the caller may not replace it: it was made for a key pair the
-    /// recipient still holds, and the caller is neither that recipient nor a manager of the room. Empty when nothing was
-    /// refused.
+    /// The recipients whose key was not stored. Either the caller may not replace their stored key, or another write
+    /// stored their first key meanwhile. A stored key is kept when it was made for a key pair the recipient still
+    /// holds, or when their key pairs cannot be read, and the caller is neither that recipient nor a manager of the
+    /// room. Empty when nothing was refused.
     /// </summary>
     /// <example>["5b8e1f2a-3c4d-4e5f-8a9b-0c1d2e3f4a5b"]</example>
     public required List<Guid> RefusedUserIds { get; set; }

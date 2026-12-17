@@ -1342,7 +1342,9 @@ public abstract class FilesController<T>(
     /// keys. Your own stored key is always replaced. A caller who may change the room's access replaces any stored key.
     /// The room owner and room managers have this right. Anyone else replaces it
     /// only when it was made for a key pair the recipient no longer holds. Otherwise the call keeps the stored key. It
-    /// returns the recipient in `refusedUserIds`. For a link, the current key is the one made for the link's own `id`.
+    /// returns the recipient in `refusedUserIds`. A stored key is also kept if the recipient's key pairs cannot be read.
+    /// A first key that another call stored meanwhile is kept too, with its recipient in `refusedUserIds`. For a link,
+    /// the current key is the one made for the link's own `id`.
     /// Requires read access to the file and the right to create content in the room. Other callers get 403. The
     /// call changes data. You can repeat it with the same body. A missing file or one outside a private room also
     /// returns 403. If `fileId` is neither a number nor the id of a third-party file, the call returns 404. A recipient
@@ -1362,7 +1364,7 @@ public abstract class FilesController<T>(
     /// </summary>
     /// <path>api/2.0/files/{fileId}/access</path>
     [Tags("Files / Files")]
-    [SwaggerResponse(200, "The file keys of the recipients who can read the file were stored; the others are listed in `skippedUserIds`, a recovery key whose key the file already holds in `alreadyWrittenUserIds`, and a recipient whose stored key the caller may not replace in `refusedUserIds`", typeof(FileKeysWrittenDto))]
+    [SwaggerResponse(200, "The file keys of the recipients who can read the file were stored; the others are listed in `skippedUserIds`, a recovery key whose key the file already holds in `alreadyWrittenUserIds`, and a recipient whose key was kept in `refusedUserIds`", typeof(FileKeysWrittenDto))]
     [SwaggerResponse(400, "The body names a recipient twice, or has a `privateKeyEnc` that is empty or longer than 4096 characters; or the key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller, or its `publicKeyId` is not the id of the recovery key")]
     [SwaggerResponse(403, "The file does not exist, the caller may not issue keys for it, or the file is not in a private room")]
     [SwaggerResponse(404, "The file id is neither a number nor the id of a file in a known third-party storage")]

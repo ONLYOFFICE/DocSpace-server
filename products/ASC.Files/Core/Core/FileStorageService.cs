@@ -5828,13 +5828,8 @@ public class FileStorageService //: IFileStorageService
 
         if (accepted.Count != 0)
         {
-            var stored = await StoreAcceptedFileKeysAsync(fileDao, file, parentRoom, accepted, refused, async () =>
+            await StoreAcceptedFileKeysAsync(fileDao, file, parentRoom, accepted, refused, async () =>
                 coveringLinks ??= await FileKeysStoreException.RunAsync(() => GetCoveringLinksAsync(file, parentRoom)));
-
-            if (stored.Count != 0)
-            {
-                await filesMessageService.SendAsync(MessageAction.FileKeysSet, file, file.Title, string.Join(", ", stored));
-            }
         }
 
         if (recoveryEntry == null)
@@ -5869,6 +5864,7 @@ public class FileStorageService //: IFileStorageService
     /// Stores the accepted entries of a write and returns the recipients whose key was stored. An entry for a recipient
     /// the file holds no key for is a first key, kept out when a key appeared meanwhile; an entry over a stored key
     /// replaces it as <see cref="FileKeyReplaceRule"/> allows. Each entry not stored goes to <paramref name="refused"/>.
+    /// The stored ones are recorded as <see cref="MessageAction.FileKeysSet"/>, also when a later step fails.
     /// </summary>
     private async Task<List<Guid>> StoreAcceptedFileKeysAsync<T>(IFileDao<T> fileDao, File<T> file, Folder<T> room, List<FileKeyData> accepted,
         List<Guid> refused, Func<Task<HashSet<Guid>>> coveringLinks)
@@ -5880,6 +5876,10 @@ public class FileStorageService //: IFileStorageService
         // Read only when another recipient's key is stored: a write of first keys, an upload, does without it.
         var managesRoom = room != null && storedKeyIds.Keys.Any(id => id != callerId) &&
                           await FileKeysStoreException.RunAsync(() => fileSharing.CanSetAccessAsync(room));
+
+        var currentKeyIds = managesRoom
+            ? []
+            : await CurrentKeyIdsAsync([.. accepted.Select(k => k.UserId).Where(id => id != callerId && storedKeyIds.ContainsKey(id))], coveringLinks);
 
         var replacing = new List<FileKeyData>();
         var firstKeys = new List<FileKeyData>();
@@ -5893,8 +5893,7 @@ public class FileStorageService //: IFileStorageService
                 continue;
             }
 
-            IReadOnlyCollection<Guid> currentKeyIds = replacesAnyway ? [] : await CurrentKeyIdsAsync(entry.UserId, coveringLinks);
-            if (FileKeyReplaceRule.MayReplace(callerId, entry.UserId, storedKeyId, currentKeyIds, managesRoom))
+            if (FileKeyReplaceRule.MayReplace(callerId, entry.UserId, storedKeyId, replacesAnyway ? [] : currentKeyIds[entry.UserId], managesRoom))
             {
                 replacing.Add(entry);
             }
@@ -5904,40 +5903,60 @@ public class FileStorageService //: IFileStorageService
             }
         }
 
-        if (replacing.Count != 0)
+        var stored = new List<Guid>();
+        try
         {
-            await StoreFileKeysAsync(() => fileDao.SetFileKey(file.Id, replacing));
+            if (replacing.Count != 0)
+            {
+                await StoreFileKeysAsync(() => fileDao.SetFileKey(file.Id, replacing));
+                stored.AddRange(replacing.Select(k => k.UserId));
+            }
+
+            var kept = await FileKeysStoreException.RunAsync(() => fileDao.AddFileKeysIfAbsentAsync(file.Id, firstKeys));
+            refused.AddRange(kept);
+            stored.AddRange(firstKeys.Select(k => k.UserId).Except(kept));
+        }
+        finally
+        {
+            // Keys stored before a later step failed are recorded too.
+            if (stored.Count != 0)
+            {
+                await filesMessageService.SendAsync(MessageAction.FileKeysSet, file, file.Title, string.Join(", ", stored));
+            }
         }
 
-        var kept = await FileKeysStoreException.RunAsync(() => fileDao.AddFileKeysIfAbsentAsync(file.Id, firstKeys));
-        refused.AddRange(kept);
-
-        return [.. replacing.Concat(firstKeys).Select(k => k.UserId).Except(kept)];
+        return stored;
     }
 
     /// <summary>
-    /// The ids of the key pairs a recipient holds now: for a link that covers the file its own id, for a user the ids of
-    /// the user's key set.
+    /// The ids of the key pairs each recipient holds now, read at once: for a link that covers the file its own id, for a
+    /// user the ids of the user's key set, none without a set, and null for a set that cannot be read.
     /// </summary>
-    private async Task<List<Guid>> CurrentKeyIdsAsync(Guid recipientId, Func<Task<HashSet<Guid>>> coveringLinks)
+    private async Task<Dictionary<Guid, List<Guid>>> CurrentKeyIdsAsync(List<Guid> recipientIds, Func<Task<HashSet<Guid>>> coveringLinks)
     {
-        if ((await coveringLinks()).Contains(recipientId))
+        if (recipientIds.Count == 0)
         {
-            return [recipientId];
+            return [];
         }
 
-        var keys = await FileKeysStoreException.RunAsync(() => encryptionLoginProvider.GetKeysAsync(recipientId));
+        var links = await coveringLinks();
+        var userIds = recipientIds.Where(id => !links.Contains(id)).ToList();
+        var keySets = await FileKeysStoreException.RunAsync(() => encryptionLoginProvider.GetKeysAsync(userIds));
 
-        return string.IsNullOrEmpty(keys) ? [] : EncryptionKeyPairDtoHelper.ParseKeyIds(keys, recipientId);
+        return recipientIds.ToDictionary(id => id, id =>
+            links.Contains(id) ? [id]
+            : !keySets.TryGetValue(id, out var keys) ? []
+            : keys == null ? null
+            : EncryptionKeyPairDtoHelper.ParseKeyIds(keys, id));
     }
+
+    /// <summary>The longest file key one entry of a write holds, in characters.</summary>
+    public const int MaxFileKeyLength = 4096;
 
     /// <summary>
     /// The outcome of issuing the keys of one file: who was skipped, whose key was kept because it is written once, whose
-    /// stored key the caller may not replace, and the id of the recovery key when a wrap for it was stored.
+    /// stored key was kept, and the id of the recovery key when a wrap for it was stored.
     /// </summary>
-    /// <summary>The longest file key one entry of a write holds, in characters: a released client writes 136.</summary>
-    public const int MaxFileKeyLength = 4096;
-
     public record FileKeysWriteResult(List<Guid> SkippedUserIds, List<Guid> AlreadyWrittenUserIds, List<Guid> RefusedUserIds, Guid? StoredRecoveryKeyId);
 
     /// <summary>
