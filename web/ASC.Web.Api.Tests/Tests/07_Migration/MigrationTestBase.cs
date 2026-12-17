@@ -127,6 +127,49 @@ public abstract class MigrationTestBase(
         }
     }
 
+    /// <summary>
+    /// Reads the storage until <paramref name="until"/> holds or a minute has passed, and returns what was read last.
+    /// </summary>
+    protected static async Task<T> WaitFor<T>(Func<T> read, Func<T, bool> until)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+
+        while (true)
+        {
+            var value = read();
+
+            if (until(value) || DateTime.UtcNow >= deadline)
+            {
+                return value;
+            }
+
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>The only upload folder of the portal.</summary>
+    protected string GetUploadFolder()
+    {
+        return Directory.GetDirectories(GetPortalStorage("migration")).Should().ContainSingle().Subject;
+    }
+
+    /// <summary>The logs of the jobs of the portal.</summary>
+    protected string[] GetLogs()
+    {
+        var folder = GetPortalStorage("log", "migration");
+
+        return Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
+    }
+
+    /// <summary>A folder of the portal in the storage, on the disk the services of this run share.</summary>
+    protected string GetPortalStorage(params string[] folder)
+    {
+        var storage = ASC.AppHost.Configuration.AppPaths.GetTestStorageRoot(Projects.ASC_AppHost.ProjectPath);
+        var portal = TenantId.ToString("00/00/00", CultureInfo.InvariantCulture).Split('/');
+
+        return Path.Combine([storage, "Studio", .. portal, .. folder]);
+    }
+
     protected static string NewEmail() => $"mig.{Guid.NewGuid():N}@example.com";
 
     protected static MigratingApiUser Select(string key, string email, EmployeeType userType = EmployeeType.User) =>

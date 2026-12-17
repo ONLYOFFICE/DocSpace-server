@@ -57,6 +57,9 @@
     <!-- ASC.Web.Studio carries SocketHost, the hub of each Web.Studio process: SocketMultiNodeTests runs two of them on one
          transport. -->
     <ProjectReference Include="..\..\..\web\ASC.Web.Studio\ASC.Web.Studio.csproj" />
+    <!-- ASC.Migration.Core carries the data import: MigrationFolderCleanerTests runs the pass that deletes its
+         abandoned upload folders. -->
+    <ProjectReference Include="..\..\ASC.Migration\ASC.Migration.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
