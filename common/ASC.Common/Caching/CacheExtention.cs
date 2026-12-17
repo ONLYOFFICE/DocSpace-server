@@ -193,6 +193,20 @@ public static class CacheExtention
         return $"webItem-{tenant}";
     }
 
+    public static string GetTenantTag(int tenant)
+    {
+        return $"tenant-{tenant}";
+    }
+
+    /// <summary>
+    /// The tag of every cached tenant of a standalone installation, where a change of one portal drops them all: an
+    /// address without a portal name (an IP address) is answered with a portal chosen among all of them.
+    /// </summary>
+    public static string GetTenantsTag()
+    {
+        return "tenants";
+    }
+
     public static string GetTenantSettingsTag(int tenant, string key)
     {
         return $"settings-{tenant}-{key}";
