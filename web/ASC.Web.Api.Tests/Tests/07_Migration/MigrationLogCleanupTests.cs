@@ -204,13 +204,6 @@ public class MigrationLogCleanupTests(
         (await Import(info))!.Error.Should().BeEmpty();
     }
 
-    private string[] GetLogs()
-    {
-        var folder = GetPortalStorage("log", "migration");
-
-        return Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
-    }
-
     /// <summary>The SDK reads the plain text body as JSON and throws, so the log is read over raw HTTP.</summary>
     private async Task<string> DownloadLog()
     {

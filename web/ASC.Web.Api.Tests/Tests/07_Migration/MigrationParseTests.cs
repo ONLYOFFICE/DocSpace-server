@@ -269,6 +269,41 @@ public class MigrationParseTests(
         reparse!.Error.Should().Be(FileNotFoundMessage);
     }
 
+    /// <summary>
+    /// The queue writes the final state of a cancelled job back after the cancel has removed it. The portal used to
+    /// show that record as a job that had not ended, and no other parse or import started until a second cancel.
+    /// </summary>
+    [Fact]
+    public async Task CancelMigration_DuringAParse_LetsTheNextParseRun()
+    {
+        // Arrange: the parse reads the whole dump again for each user, so this many keep it busy for many seconds
+        var backup = new NextcloudBackup();
+        for (var i = 0; i < 2000; i++)
+        {
+            backup.Account($"user{i}", $"User{i} Import", NewEmail());
+        }
+
+        await UploadBackup("nc.zip", backup.ToZip());
+        await _migrationApi.UploadAndInitializeMigrationAsync("Nextcloud", TestContext.Current.CancellationToken);
+        var running = await WaitForStatus(s => s is { Progress: > 60 });
+        running!.IsCompleted.Should().BeFalse();
+
+        // Act
+        await _migrationApi.CancelMigrationAsync(TestContext.Current.CancellationToken);
+        (await WaitForStatus(s => s == null)).Should().BeNull();
+
+        // Assert: the parse stops after the user it reads, so its final state comes in these seconds
+        (await WaitForStatus(s => s != null, 5)).Should().BeNull();
+        GetLogs().Should().BeEmpty();
+
+        var email = NewEmail();
+        await UploadBackup("nc.zip", new NextcloudBackup().Account("bob", "Bob Import", email).ToZip());
+        var next = await Parse("Nextcloud");
+        next!.IsCompleted.Should().BeTrue();
+        next.Error.Should().BeEmpty();
+        next.ParseResult.Users.Should().ContainSingle(u => u.Email == email);
+    }
+
     [Fact]
     public async Task GetMigrationLogs_AfterAParse_ReturnsTimestampedPlainTextAttachment()
     {

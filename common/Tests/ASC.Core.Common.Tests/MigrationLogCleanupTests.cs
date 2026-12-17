@@ -34,7 +34,8 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The logs of the data import outside a job: whose jobs a clear removes and what the removal of a portal deletes.
+/// The logs of the data import outside a job: which jobs a cancel and a clear take and what the removal of a portal
+/// deletes.
 /// </summary>
 [Trait("Bug", "86188")]
 public sealed class MigrationLogCleanupTests
@@ -84,6 +85,35 @@ public sealed class MigrationLogCleanupTests
 
         MigrationWorker.GetJobs([queued, parse, import], 1, "parse").Should().Equal(parse);
         MigrationWorker.GetJobs([queued, parse, import], 1, "migration").Should().Equal(import);
+    }
+
+    /// <summary>
+    /// The queue writes the record of a cancelled job back once the job stops, and it can stand before that of the next
+    /// job. Taken for the job of the portal, it kept every other parse and import from starting.
+    /// </summary>
+    [Fact]
+    public void GetJob_CancelledJobIsBackInTheQueue_IsTheNextOneOrNone()
+    {
+        var cancelled = new MigrationOperation { TenantId = 1, Status = DistributedTaskStatus.Canceled };
+        var other = new MigrationOperation { TenantId = 2, Status = DistributedTaskStatus.Running };
+        var next = new MigrationOperation { TenantId = 1, Status = DistributedTaskStatus.Running };
+
+        MigrationWorker.GetJob([cancelled, other], 1).Should().BeNull();
+        MigrationWorker.GetJob([cancelled, other, next], 1).Should().Be(next);
+    }
+
+    /// <summary>
+    /// An import is started with the result of the parse, operation included, and a cancel took it for a parse until
+    /// its first progress.
+    /// </summary>
+    [Fact]
+    public void GetJobs_ImportThatHasNotReportedYet_IsNoParse()
+    {
+        var import = new MigrationOperation();
+        import.InitMigrate(1, Guid.Empty, new MigrationApiInfo { Operation = "parse" });
+
+        MigrationWorker.GetJobs([import], 1, "parse").Should().BeEmpty();
+        MigrationWorker.GetJobs([import], 1, "migration").Should().Equal(import);
     }
 
     private static StorageFactoryConfig GetConfig(Dictionary<string, string?> values)

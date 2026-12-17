@@ -452,6 +452,7 @@ already imported is undone.
 
 - **WHEN** the owner calls `cancelMigration` during a parse
 - **THEN** the system answers 200, the parse stops, `getMigrationStatus` soon returns an empty result and the upload folder is deleted
+- **AND** once the parse has stopped, the next parse or import runs without a second cancel
 
 #### Scenario: Stopped while unpacking
 
@@ -556,7 +557,7 @@ stays until the next parse or import or the removal of the portal.
 
 #### Scenario: Parse cancelled
 
-- **WHEN** the owner calls `cancelMigration` after a parse has ended
+- **WHEN** the owner calls `cancelMigration` during a parse or after it has ended
 - **THEN** the storage holds no log of the portal
 
 #### Scenario: Clear after a parse

@@ -57,7 +57,7 @@ public class MigrationWorker(
         try
         {
             await _semaphoreSlim.WaitAsync();
-            var item = (await _queue.GetAllTasks()).FirstOrDefault(t => t.TenantId == tenantId);
+            var item = GetJob(await _queue.GetAllTasks(), tenantId);
 
             if (item is { IsCompleted: true })
             {
@@ -97,6 +97,15 @@ public class MigrationWorker(
     }
 
     /// <summary>
+    /// The job the portal holds, if any. A cancelled one is not held: the cancel removes its record, and the queue
+    /// writes the record back when the job stops.
+    /// </summary>
+    public static MigrationOperation GetJob(IEnumerable<MigrationOperation> tasks, int tenantId)
+    {
+        return tasks.FirstOrDefault(t => t.TenantId == tenantId && t.Status != DistributedTaskStatus.Canceled);
+    }
+
+    /// <summary>
     /// The jobs of the portal with this operation. The queue holds the jobs of every portal, and a parse that has not
     /// started has no operation to read, so the portal is compared first.
     /// </summary>
@@ -132,6 +141,6 @@ public class MigrationWorker(
     public async Task<MigrationOperation> GetStatusAsync(int tenantId)
     {
         logger.Debug($"try get status {tenantId}");
-        return (await _queue.GetAllTasks()).FirstOrDefault(t => t.TenantId == tenantId);
+        return GetJob(await _queue.GetAllTasks(), tenantId);
     }
 }

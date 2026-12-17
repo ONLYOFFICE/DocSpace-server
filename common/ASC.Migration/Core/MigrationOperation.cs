@@ -79,6 +79,9 @@ public class MigrationOperation : DistributedTaskProgress
         MigrationApiInfo = migrationApiInfo;
         _migratorName = migrationApiInfo.MigratorName;
         _userId = userId;
+
+        // the caller sends the result of the parse back, and a cancel stops the jobs whose operation is a parse
+        MigrationApiInfo.Operation = OperationType.Migration.ToStringLowerFast();
     }
 
     protected override async Task DoJob()
@@ -172,8 +175,14 @@ public class MigrationOperation : DistributedTaskProgress
             if (migrator != null)
             {
                 ImportedUsers = migrator.GetGuidImportedUsers();
-                LogName = migrator.GetLogName();
-                await migrator.SaveLogAsync();
+
+                // the portal no longer holds a cancelled job (MigrationWorker.GetJob), so no call could read its log
+                if (!CancellationToken.IsCancellationRequested)
+                {
+                    LogName = migrator.GetLogName();
+                    await migrator.SaveLogAsync();
+                }
+
                 await migrator.DisposeAsync();
             }
             if (!CancellationToken.IsCancellationRequested)
@@ -194,7 +203,12 @@ public class MigrationOperation : DistributedTaskProgress
             {
                 MigrationApiInfo = migrator.MigrationInfo.ToApiInfo();
             }
-            await PublishChanges();
+
+            // the cancel has removed the record: a progress would put it back as that of a running job
+            if (!CancellationToken.IsCancellationRequested)
+            {
+                await PublishChanges();
+            }
         }
     }
 

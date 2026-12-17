@@ -153,6 +153,14 @@ public abstract class MigrationTestBase(
         return Directory.GetDirectories(GetPortalStorage("migration")).Should().ContainSingle().Subject;
     }
 
+    /// <summary>The logs of the jobs of the portal.</summary>
+    protected string[] GetLogs()
+    {
+        var folder = GetPortalStorage("log", "migration");
+
+        return Directory.Exists(folder) ? Directory.GetFiles(folder) : [];
+    }
+
     /// <summary>A folder of the portal in the storage, on the disk the services of this run share.</summary>
     protected string GetPortalStorage(params string[] folder)
     {
