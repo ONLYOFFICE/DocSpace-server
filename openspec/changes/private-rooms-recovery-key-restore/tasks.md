@@ -253,7 +253,7 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
   `RecoveryUserKeysTests.cs`, `setRecoveryAccess` by `RecoveryWriteTests.cs` (raw HTTP), and `setEncryptionInfo`,
   `setEncryptionInfoBatch`, `replaceRecoveryKey` and `getRecoveryKeyCoverage` by the tests of group 1, `createRecoveryKey`
   by `RecoveryKeyPasswordTests.cs` and `getFilesSettings` by `RecoveryKeySettingsTests.cs`
-- [ ] 6.7 Close the stage: every task above ticked or moved to the follow-up with its reason, 6.4 and 6.5 recorded as
+- [x] 6.7 Close the stage: every task above ticked or moved to the follow-up with its reason, 6.4 and 6.5 recorded as
   passed. Verify: `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.3.0 validate --all --strict`
 
 ## Workflow follow-up
