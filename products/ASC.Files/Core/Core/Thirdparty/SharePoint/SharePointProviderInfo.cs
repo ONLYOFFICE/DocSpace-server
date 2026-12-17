@@ -369,6 +369,16 @@ public class SharePointProviderInfo(ILogger<SharePointProviderInfo> logger,
 
     public Task<IThirdPartyStorage<File, Folder, ClientObject>> StorageAsync => throw new NotImplementedException();
 
+    public Task CacheFileAsync(File file, string fileId)
+    {
+        return Task.CompletedTask;
+    }
+
+    public Task CacheFolderAsync(Folder folder, string folderId)
+    {
+        return Task.CompletedTask;
+    }
+
     public async Task<Folder> GetFolderByIdAsync(object id)
     {
         var key = $"{Selectors.SharePoint.Id}d-" + MakeId(id);

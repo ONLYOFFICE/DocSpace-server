@@ -116,28 +116,6 @@ public class MessageSettings
         return headers.TryGetValue(XRemoteIpAddress, out var header) ? header.FirstOrDefault() : null;
     }
 
-    public static void AddInfoMessage(EventMessage message, Dictionary<string, ClientInfo> dict = null)
-    {
-        ClientInfo clientInfo;
-        if (dict != null)
-        {
-            if (!dict.TryGetValue(message.UaHeader, out clientInfo))
-            {
-                clientInfo = GetClientInfo(message.UaHeader);
-                dict.Add(message.UaHeader, clientInfo);
-            }
-        }
-        else
-        {
-            clientInfo = GetClientInfo(message.UaHeader);
-        }
-        if (clientInfo != null)
-        {
-            message.Browser = GetBrowser(clientInfo);
-            message.Platform = GetPlatformAndDevice(clientInfo);
-        }
-    }
-
     public static string GetBrowser(ClientInfo clientInfo)
     {
         if (clientInfo == null)

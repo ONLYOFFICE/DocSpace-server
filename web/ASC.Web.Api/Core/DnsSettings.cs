@@ -69,17 +69,29 @@ public class DnsSettings(PermissionContext permissionContext,
         if (dnsName == null || await CheckCustomDomainAsync(tenant.Alias, dnsName))
         {
             var oldDomain = tenant.GetTenantDomain(coreSettings);
+            var oldMappedDomain = tenant.MappedDomain;
 
+            // the current tenant is the cached object other requests read, and the save refuses a name another
+            // portal maps only after it got the new value: a save that did not go through puts the old value back
             tenant.MappedDomain = dnsName;
+            var saved = false;
 
             try
             {
                 await tenantManager.SaveTenantAsync(tenant);
+                saved = true;
             }
             catch (TenantAlreadyExistsException ex)
             {
                 // the save checks the domain again: another portal may have taken it since the check below
                 throw new ArgumentException(ex.Message, ex);
+            }
+            finally
+            {
+                if (!saved)
+                {
+                    tenant.MappedDomain = oldMappedDomain;
+                }
             }
 
             messageService.Send(MessageAction.DnsSettingsUpdated, oldDomain, [dnsName]);

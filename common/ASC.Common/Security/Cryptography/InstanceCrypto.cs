@@ -50,7 +50,9 @@ public class InstanceCrypto(MachinePseudoKeys machinePseudoKeys)
         hasher.IV = new byte[hasher.BlockSize >> 3];
 
         using var ms = new MemoryStream();
-        using var ss = new CryptoStream(ms, hasher.CreateEncryptor(), CryptoStreamMode.Write);
+        // the stream does not dispose the transform it is given (InstanceCryptoTransformTests), so it is disposed here
+        using var encryptor = hasher.CreateEncryptor();
+        using var ss = new CryptoStream(ms, encryptor, CryptoStreamMode.Write);
         using var plainTextStream = new MemoryStream(data);
 
         plainTextStream.CopyTo(ss);
@@ -72,7 +74,8 @@ public class InstanceCrypto(MachinePseudoKeys machinePseudoKeys)
         hasher.IV = new byte[hasher.BlockSize >> 3];
 
         using var ms = new MemoryStream();
-        await using (var ss = new CryptoStream(ms, hasher.CreateEncryptor(), CryptoStreamMode.Write))
+        using var encryptor = hasher.CreateEncryptor();
+        await using (var ss = new CryptoStream(ms, encryptor, CryptoStreamMode.Write))
         {
             using var plainTextStream = new MemoryStream(data);
 
@@ -94,7 +97,8 @@ public class InstanceCrypto(MachinePseudoKeys machinePseudoKeys)
         hasher.IV = new byte[hasher.BlockSize >> 3];
 
         using var msDecrypt = new MemoryStream(data);
-        using var csDecrypt = new CryptoStream(msDecrypt, hasher.CreateDecryptor(), CryptoStreamMode.Read);
+        using var decryptor = hasher.CreateDecryptor();
+        using var csDecrypt = new CryptoStream(msDecrypt, decryptor, CryptoStreamMode.Read);
         using var srDecrypt = new StreamReader(csDecrypt, encoding);
 
         // Read the decrypted bytes from the decrypting stream
@@ -111,7 +115,8 @@ public class InstanceCrypto(MachinePseudoKeys machinePseudoKeys)
         hasher.IV = new byte[hasher.BlockSize >> 3];
 
         using var msDecrypt = new MemoryStream(data);
-        await using var csDecrypt = new CryptoStream(msDecrypt, hasher.CreateDecryptor(), CryptoStreamMode.Read);
+        using var decryptor = hasher.CreateDecryptor();
+        await using var csDecrypt = new CryptoStream(msDecrypt, decryptor, CryptoStreamMode.Read);
         using var srDecrypt = new StreamReader(csDecrypt, encoding);
 
         // Read the decrypted bytes from the decrypting stream

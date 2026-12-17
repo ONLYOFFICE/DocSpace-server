@@ -76,4 +76,12 @@ public interface ISecurityDao<T>
     IAsyncEnumerable<GroupMemberSecurityRecord> GetGroupMembersWithSecurityAsync(FileEntry<T> entry, Guid groupId, string text, int offset, int count);
     Task<int> GetGroupMembersWithSecurityCountAsync(FileEntry<T> entry, Guid groupId, string text);
     Task<int> UpdateShareByFolderTypesAsync(Guid subject, IEnumerable<FolderType> folderTypes, FileShare share);
+
+    /// <summary>
+    /// Sets the share flags (<see cref="FileEntry.Shared"/>, <see cref="FileEntry.SharedForUser"/>,
+    /// <see cref="FileEntry.SharedExternal"/>) of folders a list read without the share records of each folder
+    /// (<c>shareFlagsLater</c> of <see cref="IFolderDao{T}"/>), with one read for all of them and by the rule a list
+    /// read with the records sets them. A provider folder gets its flag when it is read and is left as it is.
+    /// </summary>
+    Task SetFolderShareFlagsAsync(IReadOnlyCollection<Folder<T>> folders);
 }

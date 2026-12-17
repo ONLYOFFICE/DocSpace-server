@@ -43,4 +43,12 @@ public class DarkThemeSettingsRequestDto
     /// </summary>
     /// <example>Base</example>
     public required DarkThemeSettingsType Theme { get; set; }
+
+    /// <summary>
+    /// The plugin theme to draw over `theme`, as the web client writes it: the plugin name and the key of one of its
+    /// themes joined by a colon.
+    /// </summary>
+    /// <example>sepia-theme:sepia</example>
+    [StringLength(255)]
+    public string PluginTheme { get; set; }
 }

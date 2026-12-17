@@ -57,6 +57,7 @@ public class FileConverterService<T>(
             var fileConverterQueue = serviceScope.ServiceProvider.GetService<FileConverterQueue>();
 
             var conversionQueue = (await fileConverterQueue.GetAllTaskAsync<T>()).ToList();
+            var loaded = conversionQueue.ToList();
 
             if (conversionQueue.Count == 0)
             {
@@ -227,7 +228,7 @@ public class FileConverterService<T>(
                 logger.DebugCheckConvertFilesStatusIterationEnd();
             }
 
-            await fileConverterQueue.SetAllTask<T>(conversionQueue);
+            await fileConverterQueue.SaveChangesAsync<T>(loaded, conversionQueue);
 
         }
         catch (Exception exception)

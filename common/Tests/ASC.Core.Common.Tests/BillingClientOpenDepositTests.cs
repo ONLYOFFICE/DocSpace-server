@@ -77,6 +77,65 @@ public class BillingClientOpenDepositTests
         info.Status.Should().Be("refunding");
     }
 
+    [Fact]
+    public async Task GetOpenDeposit_ReadsTheDeposits_OldestFirst()
+    {
+        var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.OK, """
+            {
+              "Status": "action_required",
+              "Deposits": [
+                {
+                  "Id": "in_1QAbc",
+                  "Status": "action_required",
+                  "Amount": 50.0,
+                  "Currency": "USD",
+                  "ChargedAmount": 55.0,
+                  "ChargedCurrency": "USD",
+                  "Created": "2026-12-14T08:13:20Z",
+                  "Url": "https://invoice.stripe.com/i/abc"
+                },
+                {
+                  "Id": "in_1QAbd",
+                  "Status": "processing",
+                  "Amount": 22.0,
+                  "Currency": "USD",
+                  "ChargedAmount": 20.0,
+                  "ChargedCurrency": "EUR",
+                  "Created": "2026-12-15T09:13:20Z",
+                  "Url": "https://invoice.stripe.com/i/abd"
+                }
+              ]
+            }
+            """));
+
+        var info = await client.GetOpenDepositAsync("portal-1");
+
+        info.Status.Should().Be(OpenDepositInfo.ActionRequired);
+        info.Deposits.Select(d => d.Id).Should().Equal("in_1QAbc", "in_1QAbd");
+
+        var first = info.Deposits[0];
+        first.Status.Should().Be(OpenDepositInfo.ActionRequired);
+        first.Amount.Should().Be(50.0m);
+        first.Currency.Should().Be("USD");
+        first.ChargedAmount.Should().Be(55.0m);
+        first.ChargedCurrency.Should().Be("USD");
+        first.Created.Should().Be(new DateTime(2026, 12, 14, 8, 13, 20, DateTimeKind.Utc));
+        first.Url.Should().Be("https://invoice.stripe.com/i/abc");
+
+        info.Deposits[1].ChargedCurrency.Should().Be("EUR");
+    }
+
+    [Fact]
+    public async Task GetOpenDeposit_NoOpenTopUp_ReadsAnEmptyDepositsList()
+    {
+        var (client, _) = CreateBillingClient(_ => Reply(HttpStatusCode.OK, """{"Status":"none","Deposits":[]}"""));
+
+        var info = await client.GetOpenDepositAsync("portal-1");
+
+        info.Status.Should().Be(OpenDepositInfo.None);
+        info.Deposits.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("none", OpenDepositStatus.None)]
     [InlineData("processing", OpenDepositStatus.Processing)]
@@ -89,6 +148,7 @@ public class BillingClientOpenDepositTests
     public void GetKnownStatus_MatchesTheThreeStatusesExactly(string? status, OpenDepositStatus? expected)
     {
         new OpenDepositInfo { Status = status }.GetKnownStatus().Should().Be(expected);
+        new OpenDeposit { Status = status }.GetKnownStatus().Should().Be(expected);
     }
 
     [Fact]

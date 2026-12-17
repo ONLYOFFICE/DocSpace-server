@@ -42,6 +42,7 @@ public class AttachmentResult
     public string? DataUrl { get; init; }
     public int? EntryId { get; init; }
     public string? ThirdpartyEntryId { get; init; }
+    public Guid? MessageId { get; init; }
     public DateTime CreatedAt { get; init; }
     public bool CanAnalyze { get; init; }
 }
@@ -584,6 +585,7 @@ public class AttachmentsStorageService(
             DataUrl = dataUrl,
             EntryId = attachment.EntryId,
             ThirdpartyEntryId = thirdpartyEntryId,
+            MessageId = attachment.MessageId,
             CreatedAt = attachment.CreatedAt,
             CanAnalyze = analysis.CanAnalyze
         };

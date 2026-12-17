@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Ключи файлов в комнате {0} удалены для: {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>Открыта внешняя ссылка {1} объекта {0}</value>
+  </data>
 </root>

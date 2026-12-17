@@ -433,9 +433,7 @@ public partial class FileMapper(IServiceProvider serviceProvider, TenantDateTime
 
         if (dbFileQuery.UserShared != null)
         {
-            result.Shared = dbFileQuery.UserShared.Any(r => r.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink);
-            result.SharedForUser = dbFileQuery.UserShared.Any(r => r.SubjectType is SubjectType.Group or SubjectType.User);
-            result.SharedExternal = dbFileQuery.UserShared.Any(r => (r.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink) && r.Internal is false);
+            result.SetShareFlags(dbFileQuery.UserShared);
         }
 
         return result;
