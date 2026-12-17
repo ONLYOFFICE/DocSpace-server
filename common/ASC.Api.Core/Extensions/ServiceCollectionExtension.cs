@@ -551,8 +551,8 @@ public static class ServiceCollectionExtension
         }
     }
 
-    private static readonly List<string> _registeredActivePassiveHostedService = [];
-    private static readonly Lock _locker = new();
+    /// <summary>Marks a worker type name as taken in the service collection it is registered in.</summary>
+    private sealed record ActivePassiveHostedServiceName(string Name);
 
     extension(IServiceCollection services)
     {
@@ -565,15 +565,15 @@ public static class ServiceCollectionExtension
         {
             var typeName = workerTypeName ?? typeof(T).GetFormattedName();
 
-            lock (_locker)
+            // The name has to be unique within one host, so it is kept in the host's own collection: a list of the
+            // process refused the second host built in it.
+            var marker = new ActivePassiveHostedServiceName(typeName);
+            if (services.Any(d => !d.IsKeyedService && marker.Equals(d.ImplementationInstance)))
             {
-                if (_registeredActivePassiveHostedService.Contains(typeName))
-                {
-                    throw new Exception($"Service with name '{typeName}' already registered. Please, rename service name");
-                }
-
-                _registeredActivePassiveHostedService.Add(typeName);
+                throw new Exception($"Service with name '{typeName}' already registered. Please, rename service name");
             }
+
+            services.AddSingleton(marker);
 
             services.AddScoped<IRegisterInstanceDao<T>, RegisterInstanceDao<T>>();
             services.AddScoped<IRegisterInstanceManager<T>, RegisterInstanceManager<T>>();
@@ -581,7 +581,7 @@ public static class ServiceCollectionExtension
             services.Configure<InstanceWorkerOptions<T>>(x =>
             {
                 configuration.GetSection("core:hosting").Bind(x);
-                x.WorkerTypeName = workerTypeName ?? typeof(T).GetFormattedName();
+                x.WorkerTypeName = typeName;
             });
 
             services.AddHostedService<T>();
