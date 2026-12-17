@@ -109,6 +109,11 @@ internal class FileMarkAsReadOperation<T> : FileOperation<FileMarkAsReadOperatio
 
             await fileMarker.RemoveMarkAsNewAsync(entry, CurrentUserId);
 
+            if (entry is Folder<T> { IsRoom: true, RootFolderType: FolderType.VirtualRooms } room)
+            {
+                await fileMarker.RemoveNewRoomMarkAsync(room, CurrentUserId);
+            }
+
             if (entry.FileEntryType == FileEntryType.File)
             {
                 ProcessedFile(((File<T>)entry).Id);

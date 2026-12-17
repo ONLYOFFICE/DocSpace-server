@@ -74,6 +74,7 @@ public class BaseTest(
     protected DocSpace.API.SDK.Api.Security.AuditTrailDataApi _auditTrailDataApi = null!;
     protected DocSpace.API.SDK.Api.Security.CSPApi _cspApi = null!;
     protected DocSpace.API.SDK.Api.Settings.WebhooksApi _webhooksApi = null!;
+    protected DocSpace.API.SDK.Api.Settings.NotificationsApi _notificationsApi = null!;
     protected GroupsApi _roomGroupsApi = null!;
     protected SettingsApi _filesSettingsApi = null!;
     protected QuotaApi _quotaApi = null!;
@@ -140,6 +141,7 @@ public class BaseTest(
         _auditTrailDataApi = _clients.AuditTrailDataApi;
         _cspApi = _clients.CspApi;
         _webhooksApi = _clients.WebhooksApi;
+        _notificationsApi = _clients.NotificationsApi;
         _roomGroupsApi = _clients.RoomGroupsApi;
         _filesSettingsApi = _clients.SettingsApi;
         _quotaApi = _clients.QuotaApi;

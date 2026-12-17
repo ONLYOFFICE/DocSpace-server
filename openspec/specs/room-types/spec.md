@@ -697,6 +697,41 @@ page. A pin SHALL NOT survive archive and unarchive. Anybody who can read the ro
 - **WHEN** a room with an invited Editor is pinned and unpinned
 - **THEN** the room still exists and its member list is unchanged; unpinning a never-pinned room answers 200, and a second pin or unpin answers 200 with the room listed once
 
+### Requirement: New-room mark
+
+A room of the `Rooms`, `Forms` or private rooms section SHALL be reported with `newRoom: true` in the room list
+of an account that an invitation (`setRoomSecurity`) added to it and that has not opened it since. The mark is
+personal. It SHALL end when that account opens the room or leaves it, and ending it SHALL send `update-folder`
+for the room to that account's other clients.
+
+#### Scenario: An invited member finds the room marked
+
+- **WHEN** the Owner creates a room and invites a User into it
+- **THEN** the User's room list reports the room with `newRoom: true` and the Owner's reports `newRoom: false`
+
+#### Scenario: Opening the room ends the mark
+
+- **WHEN** the invited User reads the room (`getRoomInfo`), lists its contents (`getFolderByFolderId`) or marks it as read (`markAsRead`)
+- **THEN** the User's room list reports the room with `newRoom: false`
+- **AND** another invited member who has not opened it still finds it marked
+
+#### Scenario: Leaving the room ends the mark
+
+- **WHEN** a marked member leaves the room or is removed from it
+- **THEN** the mark is gone, so an invitation into the room later marks it anew
+
+#### Scenario: Groups and roles
+
+- **WHEN** a group is invited into a room
+- **THEN** its members find the room marked, except the owner of the room and a member who already held it personally or through a group
+- **AND** a change of a member's role does not mark the room again
+
+#### Scenario: Sections and settings
+
+- **WHEN** a User is invited into a Form filling room, into a room that is then archived, or turned the badges off
+- **THEN** the Form filling room is marked in the Forms section, the archived room is not marked, and with the badges off no room is marked
+- **AND** a folder that is not a room never carries the mark
+
 ### Requirement: Archiving and restoring a room
 
 `archiveRoom` and `unarchiveRoom` SHALL move a room between its active section and the Archive as background

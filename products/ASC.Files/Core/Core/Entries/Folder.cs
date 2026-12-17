@@ -262,6 +262,12 @@ public class Folder<T> : FileEntry<T>, IFolder
     public bool Pinned { get; set; }
 
     /// <summary>
+    /// Whether the reading account was added to the room and has not opened it since (a <see cref="TagType.NewRoom"/>
+    /// mark). Read for the rooms of a listing and for a room read alone, false everywhere else.
+    /// </summary>
+    public bool NewRoom { get; set; }
+
+    /// <summary>
     /// Specifies if the folder is private or not.
     /// </summary>
     public bool SettingsPrivate { get; set; }

@@ -42,12 +42,13 @@ public interface ITagDao<T>
 
     /// <summary>
     /// The marks of the entries in one read: the tags of <paramref name="commonTypes"/> whoever linked them, the tags
-    /// of <paramref name="ownTypes"/> that <paramref name="account"/> linked, and, with <paramref name="withNew"/>,
-    /// the "new" marks that belong to the account. An empty account stands for every account, as it does in
+    /// of <paramref name="ownTypes"/> that <paramref name="account"/> linked, and the tags of
+    /// <paramref name="heldTypes"/> that belong to the account whoever linked them - the "new" marks and the new-room
+    /// marks, which another account makes for it. An empty account stands for every account, as it does in
     /// <see cref="GetTagsAsync(Guid, IEnumerable{TagType}, IEnumerable{FileEntry{T}})"/> and
     /// <see cref="GetNewTagsAsync(Guid, IEnumerable{FileEntry{T}})"/>, which this read replaces for a list.
     /// </summary>
-    IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<FileEntry<T>> fileEntries);
+    IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<FileEntry<T>> fileEntries);
 
     /// <summary>
     /// Returns the ids of the given folders that the account pinned. The pins of the account are read once, without

@@ -768,6 +768,56 @@ public class FileMarker(
         }
     }
 
+    /// <summary>
+    /// Marks the room as new for the accounts just added to it, so that each of them finds it marked in the room list
+    /// until they open it. Best effort: the members are already in the room, so a failure is logged and the room is
+    /// left unmarked rather than failing the invitation.
+    /// </summary>
+    public async Task MarkRoomAsNewAsync<T>(Folder<T> room, IReadOnlyCollection<Guid> userIds)
+    {
+        if (userIds.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await daoFactory.GetTagDao<T>().SaveTagsAsync(userIds.Select(userId => Tag.NewRoom(userId, room)).ToList());
+        }
+        catch (Exception e)
+        {
+            logger.WarningMarkRoomAsNew(room.Id.ToString(), e);
+        }
+    }
+
+    /// <summary>
+    /// Clears the new-room mark the account holds on the room, when it holds one. With <paramref name="notify"/> the
+    /// other open clients of the account get <c>update-folder</c> for the room and read it again without the mark; a
+    /// member who has just left the room is not notified, since they can no longer read it.
+    /// </summary>
+    public async Task RemoveNewRoomMarkAsync<T>(Folder<T> room, Guid userId = default, bool notify = true)
+    {
+        userId = userId == Guid.Empty ? authContext.CurrentAccount.ID : userId;
+
+        var tagDao = daoFactory.GetTagDao<T>();
+        var marks = await tagDao.GetTagsAsync(room.Id, FileEntryType.Folder, TagType.NewRoom, userId).ToListAsync();
+
+        if (marks.Count == 0)
+        {
+            return;
+        }
+
+        await tagDao.RemoveTagLinksAsync(marks);
+
+        room.NewRoom = false;
+
+        if (notify)
+        {
+            var socketManager = serviceProvider.GetRequiredService<SocketManager>();
+            await socketManager.UpdateFolderAsync(room, [userId]);
+        }
+    }
+
     public async Task RemoveMarkAsNewForAllAsync<T>(FileEntry<T> fileEntry)
     {
         var tagDao = daoFactory.GetTagDao<T>();

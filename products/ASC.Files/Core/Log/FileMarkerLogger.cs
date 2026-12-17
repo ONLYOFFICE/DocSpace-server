@@ -39,4 +39,7 @@ internal static partial class FileMarkerLogger
 
     [LoggerMessage(LogLevel.Warning, "Could not notify the new-items badge of section {section} for user {userId}")]
     public static partial void WarningSectionNotice(this ILogger logger, FolderType section, Guid userId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Could not mark room {roomId} as new for the members added to it")]
+    public static partial void WarningMarkRoomAsNew(this ILogger logger, string roomId, Exception exception);
 }

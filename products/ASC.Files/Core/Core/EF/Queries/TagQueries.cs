@@ -109,9 +109,9 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<TagLinkData> EntryMarksAsync(int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<string> filesId, IEnumerable<string> foldersId)
+    public IAsyncEnumerable<TagLinkData> EntryMarksAsync(int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<string> filesId, IEnumerable<string> foldersId)
     {
-        return TagQueries.EntryMarksAsync(this, tenantId, account, commonTypes, ownTypes, withNew, filesId, foldersId);
+        return TagQueries.EntryMarksAsync(this, tenantId, account, commonTypes, ownTypes, heldTypes, filesId, foldersId);
     }
 
     [PreCompileQuery]
@@ -447,18 +447,19 @@ static file class TagQueries
 
     // The marks a list of entries shows, in one statement instead of one per kind of mark. The three kinds differ in
     // whose mark counts: a tag of commonTypes whoever linked it (TagsAsync without a subject), a tag of ownTypes by the
-    // account that made the link (TagsAsync with a subject), a "new" mark by the owner of the tag (TagLinkDataAsync).
+    // account that made the link (TagsAsync with a subject), a tag of heldTypes - a "new" mark, a new room - by the
+    // owner of the tag (TagLinkDataAsync), since another account makes those links for it.
     // account: null for every account, as the subject of those two queries.
-    public static readonly Func<FilesDbContext, int, Guid?, IEnumerable<TagType>, IEnumerable<TagType>, bool, IEnumerable<string>, IEnumerable<string>, IAsyncEnumerable<TagLinkData>> EntryMarksAsync =
+    public static readonly Func<FilesDbContext, int, Guid?, IEnumerable<TagType>, IEnumerable<TagType>, IEnumerable<TagType>, IEnumerable<string>, IEnumerable<string>, IAsyncEnumerable<TagLinkData>> EntryMarksAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<string> filesId, IEnumerable<string> foldersId) =>
+            (FilesDbContext ctx, int tenantId, Guid? account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<string> filesId, IEnumerable<string> foldersId) =>
                 ctx.Tag.Where(r => r.TenantId == tenantId)
                     .Join(ctx.TagLink, r => r.Id, l => l.TagId,
                         (tag, link) => new TagLinkData { Tag = tag, Link = link })
                     .Where(r => r.Link.TenantId == r.Tag.TenantId)
                     .Where(r => commonTypes.Contains(r.Tag.Type)
                                 || ownTypes.Contains(r.Tag.Type) && (account == null || r.Link.CreateBy == account)
-                                || withNew && r.Tag.Type == TagType.New && (account == null || r.Tag.Owner == account))
+                                || heldTypes.Contains(r.Tag.Type) && (account == null || r.Tag.Owner == account))
                     .Where(r => r.Link.EntryType == FileEntryType.File && filesId.Contains(r.Link.EntryId)
                                 || r.Link.EntryType == FileEntryType.Folder && foldersId.Contains(r.Link.EntryId)));
 

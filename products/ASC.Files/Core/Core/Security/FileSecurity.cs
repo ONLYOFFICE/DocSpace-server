@@ -363,6 +363,7 @@ public class FileSecurity(
 
     private static readonly TagType[] _roomTagTypes = [TagType.Custom];
     private static readonly TagType[] _roomMarksOfTheAccount = [TagType.Pin, TagType.Favorite];
+    private static readonly TagType[] _roomMarksHeldByTheAccount = [TagType.NewRoom];
 
     // The share records the listing of rooms has read for the subjects of the calling account. The DTO helper of that
     // listing asks for the records of the account's subjects right after (GetUserRecordsAsync) and gets them from
@@ -3533,9 +3534,9 @@ public class FileSecurity(
     }
 
     /// <summary>
-    /// Sets the tags of the rooms and the pins and favorite marks the calling account put on them, with one read of the
-    /// tag DAO for the list. The same read answers the favorite mark of the listed folder, when there is a room to
-    /// read for; without one the folder is left for the caller that shows it.
+    /// Sets the tags of the rooms, the pins and favorite marks the calling account put on them and the new-room marks
+    /// it holds, with one read of the tag DAO for the list. The same read answers the favorite mark of the listed
+    /// folder, when there is a room to read for; without one the folder is left for the caller that shows it.
     /// </summary>
     private async Task SetTagsAndPinAsync<T>(List<Folder<T>> entries, Folder<T> listedFolder = null)
     {
@@ -3548,11 +3549,12 @@ public class FileSecurity(
         var account = authContext.CurrentAccount.ID;
         var withListedFolder = listedFolder != null && listedFolder.NeedsFavoriteCheck(account);
 
-        var marks = await tagDao.GetMarksAsync(account, _roomTagTypes, _roomMarksOfTheAccount, false, withListedFolder ? [.. entries, listedFolder] : entries).ToListAsync();
+        var marks = await tagDao.GetMarksAsync(account, _roomTagTypes, _roomMarksOfTheAccount, _roomMarksHeldByTheAccount, withListedFolder ? [.. entries, listedFolder] : entries).ToListAsync();
 
         var tags = marks.Where(t => t.Type == TagType.Custom).ToLookup(t => (T)t.EntryId);
         var pinned = marks.Where(t => t.Type == TagType.Pin).Select(t => (T)t.EntryId).ToHashSet();
         var favorites = marks.Where(t => t.Type == TagType.Favorite).Select(t => (T)t.EntryId).ToHashSet();
+        var newRooms = marks.Where(t => t.Type == TagType.NewRoom).Select(t => (T)t.EntryId).ToHashSet();
 
         foreach (var room in entries)
         {
@@ -3561,6 +3563,11 @@ public class FileSecurity(
             if (pinned.Contains(room.Id))
             {
                 room.Pinned = true;
+            }
+
+            if (newRooms.Contains(room.Id))
+            {
+                room.NewRoom = true;
             }
 
             // The favorite mark the account put on the room comes with its pin, by the same rule: the account made

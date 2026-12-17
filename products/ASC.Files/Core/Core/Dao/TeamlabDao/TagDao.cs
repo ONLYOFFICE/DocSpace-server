@@ -96,7 +96,7 @@ internal abstract class BaseTagDao<T>(
         return GetTagsAsync(Guid.Empty, tagType, fileEntries);
     }
 
-    public async IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, bool withNew, IEnumerable<FileEntry<T>> fileEntries)
+    public async IAsyncEnumerable<Tag> GetMarksAsync(Guid account, IEnumerable<TagType> commonTypes, IEnumerable<TagType> ownTypes, IEnumerable<TagType> heldTypes, IEnumerable<FileEntry<T>> fileEntries)
     {
         var mapping = daoFactory.GetMapping<T>();
         var filesId = new HashSet<string>();
@@ -124,7 +124,7 @@ internal abstract class BaseTagDao<T>(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var fromDb = await filesDbContext.EntryMarksAsync(tenantId, account == Guid.Empty ? null : account, commonTypes, ownTypes, withNew, filesId, foldersId).ToListAsync();
+        var fromDb = await filesDbContext.EntryMarksAsync(tenantId, account == Guid.Empty ? null : account, commonTypes, ownTypes, heldTypes, filesId, foldersId).ToListAsync();
 
         foreach (var e in fromDb)
         {

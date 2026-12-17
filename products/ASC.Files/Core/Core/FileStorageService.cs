@@ -198,6 +198,7 @@ public class FileStorageService //: IFileStorageService
         var tags = await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, null, authContext.CurrentAccount.ID).ToListAsync();
         folder.Pinned = tags.Any(r => r.Type == TagType.Pin);
         folder.IsFavorite = tags.Any(r => r.Type == TagType.Favorite);
+        folder.NewRoom = tags.Any(r => r.Type == TagType.NewRoom);
         folder.Tags = await tagDao.GetTagsAsync(folder.Id, FileEntryType.Folder, TagType.Custom).ToListAsync();
 
         return folder;
@@ -226,6 +227,11 @@ public class FileStorageService //: IFileStorageService
         var room = await GetFolderAsync(roomId);
 
         await fileMarker.RemoveMarkAsNewAsync(room);
+
+        if (room.NewRoom)
+        {
+            await fileMarker.RemoveNewRoomMarkAsync(room);
+        }
 
         room.NewForMe = 0;
 
@@ -591,6 +597,12 @@ public class FileStorageService //: IFileStorageService
         if (parent.IsRoom || parent.FolderType is FolderType.DEFAULT or FolderType.Ai)
         {
             await fileMarker.RemoveMarkAsNewAsync(parent);
+        }
+
+        // Opening a room the caller was added to ends its new-room mark, as reading the room does
+        if (parent is { IsRoom: true, RootFolderType: FolderType.VirtualRooms })
+        {
+            await fileMarker.RemoveNewRoomMarkAsync(parent);
         }
 
         return result;

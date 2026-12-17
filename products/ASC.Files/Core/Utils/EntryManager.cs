@@ -144,6 +144,7 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 {
     private static readonly TagType[] _fileMarksOfAnyAccount = [TagType.Locked, TagType.CustomFilter];
     private static readonly TagType[] _fileMarksOfTheAccount = [TagType.Favorite];
+    private static readonly TagType[] _fileMarksHeldByTheAccount = [TagType.New];
 
     public async Task SetFileStatusAsync<T>(File<T> file)
     {
@@ -167,7 +168,7 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
         // One read for the page instead of one per kind of mark: the lock and the custom filter whoever set them, the
         // favorite mark the account set, and the "new" mark that belongs to the account
-        var marks = (await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, true, files).ToListAsync()).ToLookup(r => r.EntryId);
+        var marks = (await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, _fileMarksHeldByTheAccount, files).ToListAsync()).ToLookup(r => r.EntryId);
 
         await ApplyFileMarksAsync(files, marks, account);
     }
@@ -195,7 +196,7 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
         // The favorite mark of a folder counts by the same rule as the one of a file: the account made the link. The
         // other kinds of marks this read returns for a folder (a "new" mark) are not shown by this method.
-        var marks = await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, true, [.. files, .. toCheck]).ToListAsync();
+        var marks = await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, _fileMarksHeldByTheAccount, [.. files, .. toCheck]).ToListAsync();
 
         await ApplyFileMarksAsync(files, marks.Where(r => r.EntryType == FileEntryType.File).ToLookup(r => r.EntryId), account);
         ApplyFavoriteMarks(toCheck, marks.Where(r => r.EntryType == FileEntryType.Folder && r.Type == TagType.Favorite).ToList(), account);
