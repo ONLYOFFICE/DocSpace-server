@@ -62,11 +62,12 @@ public class CreateFileRequest<T>
     public bool EnableExternalExt { get; set; }
 
     /// <summary>
-    /// A template of the template gallery of the installation to copy, named by the identifier the gallery reports for
-    /// it; 0 means none.
+    /// The absolute address of a template file of the template gallery of the installation, as the gallery's catalog
+    /// names it when a template is picked there; empty means none.
     /// </summary>
-    /// <example>21</example>
-    public int FormId { get; set; }
+    /// <example>https://static-oforms.onlyoffice.com/files/en/pdf/83312.pdf?v=4.pdf</example>
+    [StringLength(2048)]
+    public string FormUrl { get; set; }
 }
 
 /// <summary>

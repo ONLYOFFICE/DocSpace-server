@@ -139,14 +139,14 @@ public class FilesControllerHelper(
         }
     }
 
-    public async Task<FileDto<T>> CreateFileAsync<T>(T folderId, string title, JsonElement templateId, int formId, bool enableExternalExt = false)
+    public async Task<FileDto<T>> CreateFileAsync<T>(T folderId, string title, JsonElement templateId, string formUrl, bool enableExternalExt = false)
     {
         // ReadInt32Id answers a templateId that is not a 32-bit integer with 400; GetInt32 threw a 500.
         var file = templateId.ValueKind switch
         {
             JsonValueKind.Number => await _fileStorageService.CreateNewFileAsync(new FileModel<T, int> { ParentId = folderId, Title = title, TemplateId = FileOperationsManager.ReadInt32Id(templateId) }, enableExternalExt),
             JsonValueKind.String => await _fileStorageService.CreateNewFileAsync(new FileModel<T, string> { ParentId = folderId, Title = title, TemplateId = templateId.GetString() }, enableExternalExt),
-            _ => await _fileStorageService.CreateNewFileAsync(new FileModel<T, int> { ParentId = folderId, Title = title, TemplateId = 0, FormId = formId }, enableExternalExt)
+            _ => await _fileStorageService.CreateNewFileAsync(new FileModel<T, int> { ParentId = folderId, Title = title, TemplateId = 0, FormUrl = formUrl }, enableExternalExt)
         };
 
         return await _fileDtoHelper.GetAsync(file);

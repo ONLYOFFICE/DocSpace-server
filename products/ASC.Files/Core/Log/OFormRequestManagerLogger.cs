@@ -36,12 +36,6 @@ namespace ASC.Files.Core.Log;
 
 internal static partial class OFormRequestManagerLogger
 {
-    [LoggerMessage(LogLevel.Warning, "The template gallery answered {status} to {uri}")]
-    public static partial void WarningOFormGalleryStatus(this ILogger<OFormRequestManager> logger, string uri, int status);
-
-    [LoggerMessage(LogLevel.Warning, "The template gallery answered {uri} without its template list")]
-    public static partial void WarningOFormGalleryNoList(this ILogger<OFormRequestManager> logger, string uri);
-
     [LoggerMessage(LogLevel.Warning, "The template gallery answered {status} for the file {url}")]
     public static partial void WarningOFormGalleryFileStatus(this ILogger<OFormRequestManager> logger, string url, int status);
 
@@ -51,14 +45,14 @@ internal static partial class OFormRequestManagerLogger
     [LoggerMessage(LogLevel.Warning, "The file from the template gallery is larger than {maxSize} bytes: {url}")]
     public static partial void WarningOFormGalleryFileTooLarge(this ILogger<OFormRequestManager> logger, string url, long maxSize);
 
-    [LoggerMessage(LogLevel.Warning, "The template gallery answered {uri} with more than {maxSize} bytes")]
-    public static partial void WarningOFormGalleryAnswerTooLarge(this ILogger<OFormRequestManager> logger, string uri, long maxSize);
-
     [LoggerMessage(LogLevel.Warning, "The address of the template gallery is not an http or https address: {domain}")]
     public static partial void WarningOFormGalleryAddress(this ILogger<OFormRequestManager> logger, string domain);
 
-    [LoggerMessage(LogLevel.Warning, "The template gallery gave a file address that cannot be read: {url}")]
-    public static partial void WarningOFormGalleryFileAddress(this ILogger<OFormRequestManager> logger, string url);
+    [LoggerMessage(LogLevel.Warning, "The trusted address of the template files is not an http or https address: {url}")]
+    public static partial void WarningOFormGalleryTrustedAddress(this ILogger<OFormRequestManager> logger, string url);
+
+    [LoggerMessage(LogLevel.Warning, "A template file address outside the trusted address of the template files was refused: {url}")]
+    public static partial void WarningOFormGalleryRefusedAddress(this ILogger<OFormRequestManager> logger, string url);
 
     [LoggerMessage(LogLevel.Warning, "The template gallery could not be reached or gave an unreadable answer")]
     public static partial void WarningOFormGalleryUnreachable(this ILogger<OFormRequestManager> logger, Exception exception);

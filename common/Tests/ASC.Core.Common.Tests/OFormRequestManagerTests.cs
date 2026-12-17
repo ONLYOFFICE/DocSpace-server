@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+﻿﻿// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -35,27 +35,34 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// How a template is downloaded from the template gallery when a file is created from it, and how the portal checks
-/// whether the gallery answers (bug 78009: in a closed network the editor page waited for the gallery and opened blank).
+/// How a template file is downloaded from the template gallery when a file is created from it, and how the portal
+/// checks whether the gallery answers (bug 78009: in a closed network the editor page waited for the gallery and opened
+/// blank).
 /// </summary>
 /// <remarks>
-/// The gallery is a WireMock stub that answers its list and its files under the stub's own path, so the request manager
-/// runs with its real HTTP client, its parsing and its error mapping, over a real FusionCache in memory with the default
-/// entry options the services register (common/ASC.Api.Core ServiceCollectionExtension: a 5-second lock timeout and
-/// factory hard timeout), without the distributed level and the backplane of the services; the test of two nodes
-/// shares a distributed cache in memory between two of them. The deadlines of the download and of the check come from
-/// the pipelines the manager registers (AddTemplateGalleryPipelines), which the tests register with shorter values and
-/// the HTTP client without its timeout: a test of a deadline fails when the manager stops using its pipeline. No test
-/// waits for the 30-second download deadline. The 4-second deadline of the check is waited for once, by the test of a
-/// host that registers no pipeline (IsAvailableAsync_DeadlineOfTheCheck_IsNotLoggedAsAnErrorByPolly): it pins only
-/// that this deadline ends the check before the 5-second hard timeout of the cache, not its exact value.
+/// The gallery is a WireMock stub that answers its catalog page and its files under the stub's own path, so the request
+/// manager runs with its real HTTP client, its address check and its error mapping, over a real FusionCache in memory
+/// with the default entry options the services register (common/ASC.Api.Core ServiceCollectionExtension: a 5-second
+/// lock timeout and factory hard timeout), without the distributed level and the backplane of the services; the test of
+/// two nodes shares a distributed cache in memory between two of them. Each manager trusts the files under the
+/// <c>/files/</c> path of its host and checks the <c>/catalog</c> page there. The deadlines of the download and of the
+/// check come from the pipelines the manager registers (AddTemplateGalleryPipelines), which the tests register with
+/// shorter values and the HTTP client without its timeout: a test of a deadline fails when the manager stops using its
+/// pipeline. No test waits for the 30-second download deadline. The 4-second deadline of the check is waited for once,
+/// by the test of a host that registers no pipeline (IsAvailableAsync_DeadlineOfTheCheck_IsNotLoggedAsAnErrorByPolly):
+/// it pins only that this deadline ends the check before the 5-second hard timeout of the cache, not its exact value.
+/// The tests of the circuit breaker fail requests on the host that answers the other ones, which only a raw server of
+/// the test can do (<see cref="ScriptedServer"/>).
 /// </remarks>
 [Trait("Bug", "78009")]
 public sealed class OFormRequestManagerTests : IDisposable
 {
     private const string Pdf = "%PDF-1.7\n%form\n";
-    private const string List = """{"data":[{"id":1}]}""";
-    private const string GalleryPath = "/dashboard/v2/api/oforms";
+    private const string Page = "<html>catalog</html>";
+    private const string CatalogPath = "/catalog";
+    private const string FilesPath = "/files/";
+    private const string TrustedUrlKey = "files:oform:trustedUrl";
+    private const string DomainKey = "files:oform:domain";
 
     private readonly List<ServiceProvider> _services = [];
     private readonly List<HttpStub> _stubs = [];
@@ -69,9 +76,6 @@ public sealed class OFormRequestManagerTests : IDisposable
             FactoryHardTimeout = TimeSpan.FromSeconds(5)
         }
     });
-
-    // The address of the file the list names; set when the gallery stub is made, read when the list is answered
-    private string _fileUrl = "";
 
     public void Dispose()
     {
@@ -96,78 +100,141 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task Get_GalleryAnswersWithThePdf_ReturnsIt()
     {
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, Pdf)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
 
-        await using var stream = await CreateManager(gallery.Url).Get(1, ".pdf");
+        await using var stream = await CreateManager(gallery.Url).Get(FileAt(gallery.Url), ".pdf");
 
         using var reader = new StreamReader(stream);
         (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(Pdf);
-    }
-
-    [Fact]
-    public async Task Get_GalleryNamesTheFileByAPathOnItsHost_ReturnsIt()
-    {
-        // The local upload provider of Strapi keeps the files on the gallery's host and names them by a path from its
-        // root: the stub answers at the root of a server of its own, so that path reaches it
-        var gallery = HttpStub.AtRoot(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, Pdf)
-            : StubResponse.Json(HttpStatusCode.OK, """{"data":[{"id":1,"file_oform":[{"url":"/uploads/file.pdf","name":"form","ext":".pdf"}]}]}"""));
-        _stubs.Add(gallery);
-
-        await using var stream = await CreateManager(gallery.Url).Get(1, ".pdf");
-
-        using var reader = new StreamReader(stream);
-        (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(Pdf);
-    }
-
-    [Fact]
-    public async Task Get_GalleryHasNoSuchForm_Returns404()
-    {
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, """{"data":[]}"""));
-
-        await Assert.ThrowsAsync<ItemNotFoundException>(() => CreateManager(gallery.Url).Get(1, ".pdf"));
+        gallery.Requests.Select(request => request.Path).Should().Equal("/files/en/pdf/1.pdf");
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Forbidden)]
-    [InlineData(HttpStatusCode.ServiceUnavailable)]
-    public async Task Get_ListAnswersWithAnError_Returns502(HttpStatusCode status)
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("files/")]
+    public async Task Get_NoTrustedAddress_Returns404WithoutAskingTheFile(string? trustedUrl)
     {
-        var gallery = Gallery(_ => StubResponse.Json(status, """{"error":{}}"""));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, settings: new() { [TrustedUrlKey] = trustedUrl });
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
-    }
+        await Assert.ThrowsAsync<ItemNotFoundException>(() => manager.Get(FileAt(gallery.Url), ".pdf"));
 
-    [Theory]
-    [InlineData("{}")]
-    [InlineData("""{"data":null}""")]
-    public async Task Get_ListAnswersWithoutItsForms_Returns502(string body)
-    {
-        // The probe reads the same answer as "unavailable": the download must not call it "no such form"
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, body));
-
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
+        gallery.CallCount.Should().Be(0);
     }
 
     [Fact]
-    public async Task Get_ListIsAPageOfAProxy_Returns502()
+    public async Task TrustedAddressCannotBeRequested_IsLoggedOnceWithoutItsUserInfo()
     {
-        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, "<html>Access denied</html>"));
+        // A bad trusted address in the configuration is logged when the manager is created, not on every creation and
+        // check, and without the password written into it
+        var logs = new RecordingLoggerProvider();
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs,
+            settings: new() { [TrustedUrlKey] = "ftp://user:secret@gallery.example/files?token=secret" });
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
+        await Assert.ThrowsAsync<ItemNotFoundException>(() => manager.Get(FileAt(gallery.Url), ".pdf"));
+        await Assert.ThrowsAsync<ItemNotFoundException>(() => manager.Get(FileAt(gallery.Url), ".pdf"));
+        (await manager.IsAvailableAsync()).Should().BeFalse();
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("ftp://gallery.example/files", StringComparison.Ordinal)).Should().Be(1);
+        logs.Entries.Should().NotContain(entry => entry.Message.Contains("secret", StringComparison.Ordinal));
+        gallery.CallCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("user info")]
+    [InlineData("another scheme")]
+    [InlineData("another host")]
+    [InlineData("another port")]
+    [InlineData("a sibling path")]
+    [InlineData("a dot segment")]
+    [InlineData("an escaped dot segment")]
+    [InlineData("a dot segment before an escaped slash")]
+    [InlineData("a relative address")]
+    [InlineData("another extension")]
+    public async Task Get_AddressOutsideTheTrustedAddress_Returns400WithoutAskingIt(string outside)
+    {
+        // The address comes from the caller: every way out of the trusted address is refused before a request. The
+        // stub answers every path under its own, so a request that left the trusted folder would still reach it
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var host = new Uri(gallery.Url);
+        var formUrl = outside switch
+        {
+            "user info" => $"http://user:secret@{host.Authority}{host.AbsolutePath}/files/1.pdf",
+            "another scheme" => $"https://{host.Authority}{host.AbsolutePath}/files/1.pdf",
+            "another host" => $"http://{(host.Host == "localhost" ? "127.0.0.1" : "localhost")}:{host.Port}{host.AbsolutePath}/files/1.pdf",
+            "another port" => $"http://{host.Host}:{host.Port + 1}{host.AbsolutePath}/files/1.pdf",
+            "a sibling path" => gallery.Url + "/filesX/1.pdf",
+            "a dot segment" => gallery.Url + "/files/../other/1.pdf",
+            "an escaped dot segment" => gallery.Url + "/files/%2e%2e/other/1.pdf",
+            // The parser keeps an escaped slash, so its path stays inside the folder; a host that unescapes it climbs out
+            "a dot segment before an escaped slash" => gallery.Url + "/files/..%2fother/1.pdf",
+            "a relative address" => "files/1.pdf",
+            _ => gallery.Url + "/files/1.docx"
+        };
+        var manager = CreateManager(gallery.Url);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() => manager.Get(formUrl, ".pdf"));
+
+        exception.ParamName.Should().Be("formUrl");
+        gallery.CallCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Get_AddressUnderTheTrustedAddress_ReachesItWithItsQuery(bool trailingSlash)
+    {
+        // The catalog names its files with a version in the query; the trusted address counts as a folder with or
+        // without its last slash
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, settings: new() { [TrustedUrlKey] = gallery.Url + (trailingSlash ? "/files/" : "/files") });
+
+        await using var stream = await manager.Get(gallery.Url + "/files/en/pdf/83312.pdf?v=4.pdf", ".pdf");
+
+        gallery.LastUri!.PathAndQuery.Should().Be("/files/en/pdf/83312.pdf?v=4.pdf");
+    }
+
+    [Fact]
+    public async Task Get_RefusedAddress_IsLoggedOnceWithoutItsQueryAndUserInfo()
+    {
+        // A refused address is what shows that the templates moved: it is logged, once per interval like a failure of
+        // the gallery, and without what the caller put into its user info and query
+        var logs = new RecordingLoggerProvider();
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs);
+        const string refused = "http://user:secret@templates.example/files/1.pdf?token=secret";
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.Get(refused, ".pdf"));
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.Get(refused, ".pdf"));
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning
+            && entry.Message.EndsWith("was refused: http://templates.example/files/1.pdf", StringComparison.Ordinal)).Should().Be(1);
+        logs.Entries.Should().NotContain(entry => entry.Message.Contains("secret", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Get_FileHostRedirects_Returns502WithoutFollowing()
+    {
+        // A host under the trusted address that redirects would lead the download to a host nobody checked: the
+        // redirect is an error status of the file, and the file it points to, a valid PDF, is never asked for
+        var elsewhere = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var host = Redirect(FileAt(elsewhere.Url));
+
+        await AssertGalleryUnavailableAsync(CreateManager(host.Url), FileAt(host.Url));
+
+        host.CallCount.Should().Be(1);
+        elsewhere.CallCount.Should().Be(0);
     }
 
     [Fact]
     public async Task Get_FileIsAPageOfAProxy_Returns502()
     {
-        // The list answers, the file host is cut off: a page saved as the form opened as a blank editor
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, "<html>Access denied</html>")
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        // The file host is cut off by a proxy: a page saved as the form opened as a blank editor
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, "<html>Access denied</html>"));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
+        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url), FileAt(gallery.Url));
     }
 
     // The gallery holds document, spreadsheet and presentation templates besides the PDF forms
@@ -177,11 +244,9 @@ public sealed class OFormRequestManagerTests : IDisposable
     [InlineData(".pptx")]
     public async Task Get_OfficeFileIsAPageOfAProxy_Returns502(string ext)
     {
-        var gallery = Gallery(request => request.Path.EndsWith("/file" + ext, StringComparison.Ordinal)
-            ? new StubResponse(HttpStatusCode.OK, "<html>Access denied</html>")
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile(ext)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, "<html>Access denied</html>"));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url), ext);
+        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url), FileAt(gallery.Url, ext), ext);
     }
 
     [Theory]
@@ -191,11 +256,9 @@ public sealed class OFormRequestManagerTests : IDisposable
     public async Task Get_GalleryAnswersWithTheOfficeFile_ReturnsIt(string ext, string part)
     {
         var file = "PK\u0003\u0004" + part;
-        var gallery = Gallery(request => request.Path.EndsWith("/file" + ext, StringComparison.Ordinal)
-            ? new StubResponse(HttpStatusCode.OK, file)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile(ext)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, file));
 
-        await using var stream = await CreateManager(gallery.Url).Get(1, ext);
+        await using var stream = await CreateManager(gallery.Url).Get(FileAt(gallery.Url, ext), ext);
 
         using var reader = new StreamReader(stream);
         (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(file);
@@ -204,32 +267,28 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task Get_FileAnswersWithAnError_Returns502()
     {
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.Forbidden)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.Forbidden));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
+        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url), FileAt(gallery.Url));
     }
 
     [Fact]
     public async Task Get_GalleryDoesNotAnswerInTime_Returns502()
     {
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List).After(TimeSpan.FromSeconds(5)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf).After(TimeSpan.FromSeconds(5)));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url, clientTimeout: TimeSpan.FromMilliseconds(500)));
+        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url, clientTimeout: TimeSpan.FromMilliseconds(500)), FileAt(gallery.Url));
     }
 
     [Fact]
-    public async Task Get_ListDoesNotAnswerBeforeTheDownloadDeadline_Returns502()
+    public async Task Get_FileDoesNotAnswerBeforeTheDownloadDeadline_Returns502()
     {
-        // The client waits forever: only the download deadline ends the request, before the stub answers with a list
+        // The client waits forever: only the download deadline ends the request, before the stub answers with a file
         // that would make the download succeed
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, Pdf)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()).After(TimeSpan.FromSeconds(5)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf).After(TimeSpan.FromSeconds(5)));
 
         await AssertGalleryUnavailableAsync(CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan,
-            downloadTimeout: TimeSpan.FromMilliseconds(500)));
+            downloadTimeout: TimeSpan.FromMilliseconds(500)), FileAt(gallery.Url));
     }
 
     [Fact]
@@ -238,12 +297,10 @@ public sealed class OFormRequestManagerTests : IDisposable
         // The headers of the file come at once and the body never ends: the client's own timeout does not cover the body
         // of a response read by its headers, so only the download deadline ends the copy
         var file = Truncating(stall: true);
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK,
-            $$"""{"data":[{"id":1,"file_oform":[{"url":"{{file.Url}}/file.pdf","name":"form","ext":".pdf"}]}]}"""));
-        var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan, downloadTimeout: TimeSpan.FromMilliseconds(500));
+        var manager = CreateManager(file.Url, clientTimeout: Timeout.InfiniteTimeSpan, downloadTimeout: TimeSpan.FromMilliseconds(500));
 
         var exception = await Assert.ThrowsAsync<CustomHttpException>(
-            () => manager.Get(1, ".pdf").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+            () => manager.Get(FileAt(file.Url), ".pdf").WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
 
         exception.StatusCode.Should().Be((int)HttpStatusCode.BadGateway);
         file.CallCount.Should().Be(1);
@@ -255,11 +312,10 @@ public sealed class OFormRequestManagerTests : IDisposable
         // The headers announce a file over the limit and the body never comes: the download refuses it by the headers
         // instead of waiting for the body until the deadline
         var file = RawFile(head: "", contentLength: OFormRequestManager.MaxTemplateSize + 1, padding: 0, stall: true);
-        var manager = CreateManager(GalleryWithFileAt(file.Url), clientTimeout: Timeout.InfiniteTimeSpan,
-            downloadTimeout: TimeSpan.FromSeconds(10));
+        var manager = CreateManager(file.Url, clientTimeout: Timeout.InfiniteTimeSpan, downloadTimeout: TimeSpan.FromSeconds(10));
 
         var watch = Stopwatch.StartNew();
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(file.Url));
 
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
         file.CallCount.Should().Be(1);
@@ -271,7 +327,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         // A PDF with no Content-Length that goes past the limit: the copy stops at the limit
         var file = RawFile(head: Pdf, contentLength: null, padding: OFormRequestManager.MaxTemplateSize, stall: false);
 
-        await AssertGalleryUnavailableAsync(CreateManager(GalleryWithFileAt(file.Url), downloadTimeout: TimeSpan.FromSeconds(20)));
+        await AssertGalleryUnavailableAsync(CreateManager(file.Url, downloadTimeout: TimeSpan.FromSeconds(20)), FileAt(file.Url));
 
         file.CallCount.Should().Be(1);
     }
@@ -281,35 +337,12 @@ public sealed class OFormRequestManagerTests : IDisposable
     {
         // The start of the file is not a PDF and the rest never comes: the signature is checked before the rest is read
         var file = RawFile(head: "<html>" + new string(' ', 2048), contentLength: null, padding: 0, stall: true);
-        var manager = CreateManager(GalleryWithFileAt(file.Url), clientTimeout: Timeout.InfiniteTimeSpan,
-            downloadTimeout: TimeSpan.FromSeconds(10));
+        var manager = CreateManager(file.Url, clientTimeout: Timeout.InfiniteTimeSpan, downloadTimeout: TimeSpan.FromSeconds(10));
 
         var watch = Stopwatch.StartNew();
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(file.Url));
 
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
-    }
-
-    [Fact]
-    public async Task Get_TemplateHasNoFileOfTheFormat_Returns404()
-    {
-        // The gallery filters the files of the template by the extension, so a template without that format comes
-        // with no files
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, """{"data":[{"id":1,"file_oform":[]}]}"""));
-
-        await Assert.ThrowsAsync<ItemNotFoundException>(() => CreateManager(gallery.Url).Get(1, ".pdf"));
-    }
-
-    [Fact]
-    public async Task Get_ExtensionWithQueryCharacters_ReachesTheGalleryAsOneValue()
-    {
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, """{"data":[{"id":1,"file_oform":[]}]}"""));
-
-        await Assert.ThrowsAsync<ItemNotFoundException>(() => CreateManager(gallery.Url).Get(1, ".a&b=c"));
-
-        var query = QueryHelpers.ParseQuery(gallery.LastUri!.Query);
-        query["populate[file_oform][filters][url][$endsWith]"].ToString().Should().Be(".a&b=c");
-        query.Should().NotContainKey("b");
     }
 
     [Fact]
@@ -317,11 +350,9 @@ public sealed class OFormRequestManagerTests : IDisposable
     {
         // Readers look for the header in the first 1024 bytes, not only at the start
         var pdf = new string(' ', 1000) + Pdf;
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, pdf)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, pdf));
 
-        await using var stream = await CreateManager(gallery.Url).Get(1, ".pdf");
+        await using var stream = await CreateManager(gallery.Url).Get(FileAt(gallery.Url), ".pdf");
 
         using var reader = new StreamReader(stream);
         (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(pdf);
@@ -330,34 +361,17 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task Get_PdfHeaderPastTheFirst1024Bytes_Returns502()
     {
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, new string(' ', 1024) + Pdf)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, new string(' ', 1024) + Pdf));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
-    }
-
-    [Theory]
-    [InlineData("http://exa mple:x/file.pdf")]
-    [InlineData("ftp://gallery.example/file.pdf")]
-    public async Task Get_FileAddressCannotBeRequested_Returns502(string fileUrl)
-    {
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK,
-            $$"""{"data":[{"id":1,"file_oform":[{"url":"{{fileUrl}}","name":"form","ext":".pdf"}]}]}"""));
-
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
+        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url), FileAt(gallery.Url));
     }
 
     [Fact]
     public async Task Get_GalleryIsUnreachable_Returns502()
     {
-        await AssertGalleryUnavailableAsync(CreateManager(Unreachable().Url));
-    }
+        var host = Unreachable().Url;
 
-    [Fact]
-    public async Task Get_ListConnectionDropsMidBody_Returns502()
-    {
-        await AssertGalleryUnavailableAsync(CreateManager(Truncating().Url));
+        await AssertGalleryUnavailableAsync(CreateManager(host), FileAt(host));
     }
 
     [Theory]
@@ -366,55 +380,10 @@ public sealed class OFormRequestManagerTests : IDisposable
     public async Task Get_FileConnectionDropsMidBody_Returns502(string ext)
     {
         var file = Truncating();
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK,
-            $$"""{"data":[{"id":1,"file_oform":[{"url":"{{file.Url}}/file{{ext}}","name":"form","ext":"{{ext}}"}]}]}"""));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url), ext);
+        await AssertGalleryUnavailableAsync(CreateManager(file.Url), FileAt(file.Url, ext), ext);
 
         file.CallCount.Should().BeGreaterThan(0);
-    }
-
-    [Fact]
-    public async Task Get_NoGalleryConfigured_Returns404()
-    {
-        await Assert.ThrowsAsync<ItemNotFoundException>(() => CreateManager(null).Get(1, ".pdf"));
-    }
-
-    [Theory]
-    [InlineData("http://exa mple:x")]
-    [InlineData("ftp://gallery.example")]
-    public async Task Get_GalleryAddressCannotBeRequested_Returns502(string domain)
-    {
-        await AssertGalleryUnavailableAsync(CreateManager(domain));
-    }
-
-    [Fact]
-    public async Task Get_ListLargerThanItsLimitWithoutItsLength_Returns502()
-    {
-        // An answer that goes on past the limit of the list is refused although it is a valid list naming a valid file:
-        // the read stops at that limit instead of holding the answer in memory until the deadline
-        var files = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, Pdf)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
-        var gallery = RawFile(head: ListWithFile(), contentLength: null, padding: OFormRequestManager.MaxListSize, stall: false,
-            paddingByte: (byte)' ');
-
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
-
-        gallery.CallCount.Should().Be(1);
-        files.CallCount.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task Get_ListAnnouncedLargerThanItsLimit_Returns502WithoutReadingIt()
-    {
-        var gallery = RawFile(head: "", contentLength: OFormRequestManager.MaxListSize + 1, padding: 0, stall: true);
-        var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan, downloadTimeout: TimeSpan.FromSeconds(10));
-
-        var watch = Stopwatch.StartNew();
-        await AssertGalleryUnavailableAsync(manager);
-
-        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
     }
 
     [Theory]
@@ -423,13 +392,13 @@ public sealed class OFormRequestManagerTests : IDisposable
     [InlineData(typeof(ObjectDisposedException))]
     public async Task Get_FailureOfThisCode_IsNotCalledAnUnavailableGallery(Type exceptionType)
     {
-        // A serializer that cannot read a changed DTO, or a disposed handler, is a fault of the portal: it must reach
-        // the error log, not answer every creation from a template with "the gallery is temporarily unavailable"
+        // A disposed handler or a broken change of this code is a fault of the portal: it must reach the error log, not
+        // answer every creation from a template with "the gallery is temporarily unavailable"
         var exception = (Exception)Activator.CreateInstance(exceptionType, "fault")!;
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
         var manager = CreateManager(gallery.Url, primaryHandler: () => new ThrowingHandler(exception));
 
-        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => manager.Get(1, ".pdf"));
+        var thrown = await Assert.ThrowsAnyAsync<Exception>(() => manager.Get(FileAt(gallery.Url), ".pdf"));
 
         thrown.Should().BeSameAs(exception);
     }
@@ -439,7 +408,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     {
         var gallery = Gallery(_ => new StubResponse(HttpStatusCode.ServiceUnavailable));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
+        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url), FileAt(gallery.Url));
 
         gallery.CallCount.Should().Be(3);
     }
@@ -448,13 +417,11 @@ public sealed class OFormRequestManagerTests : IDisposable
     public async Task Get_GalleryAnswers5xxOnce_ReturnsTheFile()
     {
         var failedOnce = 0;
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, Pdf)
-            : Interlocked.Exchange(ref failedOnce, 1) == 0
-                ? new StubResponse(HttpStatusCode.BadGateway)
-                : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        var gallery = Gallery(_ => Interlocked.Exchange(ref failedOnce, 1) == 0
+            ? new StubResponse(HttpStatusCode.BadGateway)
+            : new StubResponse(HttpStatusCode.OK, Pdf));
 
-        await using var stream = await CreateManager(gallery.Url).Get(1, ".pdf");
+        await using var stream = await CreateManager(gallery.Url).Get(FileAt(gallery.Url), ".pdf");
 
         using var reader = new StreamReader(stream);
         (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(Pdf);
@@ -463,223 +430,222 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task Get_GalleryKeepsFailing_OpensTheCircuitAndAnswers502WithoutAskingIt()
     {
-        // While the gallery keeps failing, a creation from a template answers 502 at once instead of waiting for it
-        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.ServiceUnavailable));
-        var manager = CreateManager(gallery.Url);
+        // While every request to the file host fails, a creation from a template answers 502 at once instead of
+        // waiting for it
+        var host = Scripted(() => null);
+        var manager = CreateManager(host.Url);
 
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
-        var asked = gallery.CallCount;
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        var asked = host.CallCount;
 
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
 
-        gallery.CallCount.Should().Be(asked);
+        host.CallCount.Should().Be(asked);
     }
 
     [Fact]
     public async Task Get_FewerThanFiveFailedRequests_LeaveTheCircuitClosed()
     {
         // One failed creation makes 3 requests, fewer than the 5 the breaker needs: the next creation asks again
-        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.ServiceUnavailable));
-        var manager = CreateManager(gallery.Url);
+        var host = Scripted(() => null);
+        var manager = CreateManager(host.Url);
 
-        await AssertGalleryUnavailableAsync(manager);
-        var asked = gallery.CallCount;
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        var asked = host.CallCount;
 
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
 
         asked.Should().Be(3);
-        gallery.CallCount.Should().BeGreaterThan(asked);
+        host.CallCount.Should().BeGreaterThan(asked);
     }
 
     [Theory]
-    [InlineData(1, true)]
-    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(4, false)]
     public async Task Get_AtLeastHalfOfFiveRequestsFailed_OpensTheCircuit(int creations, bool opens)
     {
-        // Each creation asks the host twice, for the list and the file; then one creation fails with 3 requests.
-        // After one creation 3 of 5 requests failed and the circuit opens; after two, 3 of 7, and it stays closed
+        // Each creation asks the host once for its file; then one creation fails with 3 failed requests. After two
+        // creations 3 of 5 requests failed and the circuit opens; after four, 3 of 7, and it stays closed
         var failing = false;
-        var gallery = Gallery(request => Volatile.Read(ref failing)
-            ? new StubResponse(HttpStatusCode.ServiceUnavailable)
-            : IsFile(request)
-                ? new StubResponse(HttpStatusCode.OK, Pdf)
-                : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
-        var manager = CreateManager(gallery.Url);
+        var host = Scripted(() => Volatile.Read(ref failing) ? null : HttpStatusCode.OK);
+        var manager = CreateManager(host.Url);
 
         for (var i = 0; i < creations; i++)
         {
-            await using var stream = await manager.Get(1, ".pdf");
+            await using var stream = await manager.Get(FileAt(host.Url), ".pdf");
         }
 
         Volatile.Write(ref failing, true);
-        await AssertGalleryUnavailableAsync(manager);
-        var asked = gallery.CallCount;
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        var asked = host.CallCount;
 
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
 
         if (opens)
         {
-            gallery.CallCount.Should().Be(asked);
+            host.CallCount.Should().Be(asked);
         }
         else
         {
-            gallery.CallCount.Should().BeGreaterThan(asked);
+            host.CallCount.Should().BeGreaterThan(asked);
         }
-    }
-
-    [Fact]
-    public async Task Get_ListAnswers4xxEveryTime_LeavesTheCircuitClosed()
-    {
-        // Only a request that cannot connect, times out or gets 5xx, 408 or 429 counts as failed: a 403 of a proxy is
-        // an answer of the host, not retried, and the breaker takes it as an answered request
-        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.Forbidden));
-        var manager = CreateManager(gallery.Url);
-
-        for (var i = 0; i < 6; i++)
-        {
-            await AssertGalleryUnavailableAsync(manager);
-        }
-
-        gallery.CallCount.Should().Be(6);
-    }
-
-    [Fact]
-    public async Task Get_ListAnswersAfterRetriesAndTheFileKeepsFailing_AsksSixTimes()
-    {
-        // A failed creation can make up to 3 list requests and 3 file requests: the list answers on its third
-        // attempt, and the file of the same host fails all three
-        var lists = 0;
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.ServiceUnavailable)
-            : Interlocked.Increment(ref lists) <= 2
-                ? new StubResponse(HttpStatusCode.ServiceUnavailable)
-                : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
-
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url));
-
-        gallery.CallCount.Should().Be(6);
     }
 
     [Fact]
     public async Task Get_FourFailedRequests_LeaveTheCircuitClosed()
     {
-        // The breaker needs 5 requests: after 4 failed ones the next attempt still reaches the gallery and the
-        // creation gets its file. Then 4 of 6 requests have failed, yet the circuit stays closed: it opens only on a
-        // failed request, so the next creation asks the gallery and gets its file too
+        // The breaker needs 5 requests: after 4 failed ones the next attempt still reaches the host and the creation
+        // gets its file. Then 4 of 5 requests have failed, yet the circuit stays closed: it opens only on a failed
+        // request, so the next creation asks the host and gets its file too
         var failures = 0;
-        var gallery = Gallery(request => !IsFile(request) && Interlocked.Increment(ref failures) <= 4
-            ? new StubResponse(HttpStatusCode.ServiceUnavailable)
-            : IsFile(request)
-                ? new StubResponse(HttpStatusCode.OK, Pdf)
-                : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
-        var manager = CreateManager(gallery.Url);
+        var host = Scripted(() => Interlocked.Increment(ref failures) <= 4 ? null : HttpStatusCode.OK);
+        var manager = CreateManager(host.Url);
 
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
 
-        await using (var stream = await manager.Get(1, ".pdf"))
+        await using (var stream = await manager.Get(FileAt(host.Url), ".pdf"))
         {
             stream.Length.Should().BeGreaterThan(0);
         }
 
-        var asked = gallery.CallCount;
-        await using (var again = await manager.Get(1, ".pdf"))
+        var asked = host.CallCount;
+        await using (var again = await manager.Get(FileAt(host.Url), ".pdf"))
         {
             again.Length.Should().BeGreaterThan(0);
         }
 
-        gallery.CallCount.Should().Be(asked + 2);
+        host.CallCount.Should().Be(asked + 1);
     }
 
     [Fact]
     public async Task Get_ExactlyHalfOfSixRequestsFailed_OpensTheCircuit()
     {
-        // 3 answered requests (a creation with its file, a list answering 403), then a creation whose 3 requests
+        // 3 answered requests (two creations with their files, a file answering 403), then a creation whose 3 requests
         // fail: 3 of 6 is half, the circuit opens, and the next creation answers 502 without asking
         var phase = 0;
-        var gallery = Gallery(request => Volatile.Read(ref phase) switch
+        var host = Scripted(() => Volatile.Read(ref phase) switch
         {
-            0 => IsFile(request) ? new StubResponse(HttpStatusCode.OK, Pdf) : StubResponse.Json(HttpStatusCode.OK, ListWithFile()),
-            1 => new StubResponse(HttpStatusCode.Forbidden),
-            _ => new StubResponse(HttpStatusCode.ServiceUnavailable)
+            0 => HttpStatusCode.OK,
+            1 => HttpStatusCode.Forbidden,
+            _ => null
         });
-        var manager = CreateManager(gallery.Url);
+        var manager = CreateManager(host.Url);
 
-        await using (await manager.Get(1, ".pdf"))
+        for (var i = 0; i < 2; i++)
         {
-        }
-
-        Volatile.Write(ref phase, 1);
-        await AssertGalleryUnavailableAsync(manager);
-        Volatile.Write(ref phase, 2);
-        await AssertGalleryUnavailableAsync(manager);
-        var asked = gallery.CallCount;
-
-        await AssertGalleryUnavailableAsync(manager);
-
-        asked.Should().Be(6);
-        gallery.CallCount.Should().Be(asked);
-    }
-
-    [Fact]
-    public async Task Get_JustUnderHalfOfThirteenRequestsFailed_LeavesTheCircuitClosed()
-    {
-        // 7 answered requests (three creations with their files, a list answering 403), then two creations whose 3
-        // requests each fail: the last failure makes 6 of 13, just under half, and the next creation still asks the
-        // gallery. With a lower ratio (6 of 13 is about 0.46) the circuit would open there
-        var phase = 0;
-        var gallery = Gallery(request => Volatile.Read(ref phase) switch
-        {
-            0 => IsFile(request) ? new StubResponse(HttpStatusCode.OK, Pdf) : StubResponse.Json(HttpStatusCode.OK, ListWithFile()),
-            1 => new StubResponse(HttpStatusCode.Forbidden),
-            _ => new StubResponse(HttpStatusCode.ServiceUnavailable)
-        });
-        var manager = CreateManager(gallery.Url);
-
-        for (var i = 0; i < 3; i++)
-        {
-            await using (await manager.Get(1, ".pdf"))
+            await using (await manager.Get(FileAt(host.Url), ".pdf"))
             {
             }
         }
 
         Volatile.Write(ref phase, 1);
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
         Volatile.Write(ref phase, 2);
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
-        var asked = gallery.CallCount;
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        var asked = host.CallCount;
 
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+
+        asked.Should().Be(6);
+        host.CallCount.Should().Be(asked);
+    }
+
+    [Fact]
+    public async Task Get_JustUnderHalfOfThirteenRequestsFailed_LeavesTheCircuitClosed()
+    {
+        // 7 answered requests (six creations with their files, a file answering 403), then two creations whose 3
+        // requests each fail: the last failure makes 6 of 13, just under half, and the next creation still asks the
+        // host. With a lower ratio (6 of 13 is about 0.46) the circuit would open there
+        var phase = 0;
+        var host = Scripted(() => Volatile.Read(ref phase) switch
+        {
+            0 => HttpStatusCode.OK,
+            1 => HttpStatusCode.Forbidden,
+            _ => null
+        });
+        var manager = CreateManager(host.Url);
+
+        for (var i = 0; i < 6; i++)
+        {
+            await using (await manager.Get(FileAt(host.Url), ".pdf"))
+            {
+            }
+        }
+
+        Volatile.Write(ref phase, 1);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        Volatile.Write(ref phase, 2);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        var asked = host.CallCount;
+
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
 
         asked.Should().Be(13);
-        gallery.CallCount.Should().BeGreaterThan(asked);
+        host.CallCount.Should().BeGreaterThan(asked);
+    }
+
+    [Fact]
+    public async Task Get_JustUnderHalfOfNinetySevenRequestsFailed_LeavesTheCircuitClosed()
+    {
+        // 49 answered requests (48 creations with their files, a file answering 403), then 16 creations whose 3
+        // requests each fail: the last failure makes 48 of 97, about 0.495, so a failure ratio of exactly one half
+        // leaves the circuit closed and the next creation still asks the host; a ratio of 0.49 would open it there
+        var phase = 0;
+        var host = Scripted(() => Volatile.Read(ref phase) switch
+        {
+            0 => HttpStatusCode.OK,
+            1 => HttpStatusCode.Forbidden,
+            _ => null
+        });
+        var manager = CreateManager(host.Url);
+
+        for (var i = 0; i < 48; i++)
+        {
+            await using (await manager.Get(FileAt(host.Url), ".pdf"))
+            {
+            }
+        }
+
+        Volatile.Write(ref phase, 1);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        Volatile.Write(ref phase, 2);
+        for (var i = 0; i < 16; i++)
+        {
+            await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        }
+
+        var asked = host.CallCount;
+
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+
+        asked.Should().Be(97);
+        host.CallCount.Should().BeGreaterThan(asked);
     }
 
     [Fact]
     public async Task Get_ErrorStatusesOfATemplateFile_CountAsAnsweredRequests()
     {
-        // Two creations of a broken template answer 8 requests (a list and three file attempts each). The breaker takes
-        // them as answered, so 6 failed list requests after them are 6 of 14 and leave the circuit closed
+        // Two creations of a broken template file make 6 requests, each answered 503 and retried. Counted as failures,
+        // the fifth would open the circuit and the sixth would never be sent; counted as answered, a creation whose 3
+        // requests fail after them makes 3 of 9 and leaves the circuit closed
         var phase = 0;
-        var gallery = Gallery(request => Volatile.Read(ref phase) == 0 && !IsFile(request)
-            ? StubResponse.Json(HttpStatusCode.OK, ListWithFile())
-            : new StubResponse(HttpStatusCode.ServiceUnavailable));
-        var manager = CreateManager(gallery.Url);
+        var host = Scripted(() => Volatile.Read(ref phase) == 0 ? HttpStatusCode.ServiceUnavailable : null);
+        var manager = CreateManager(host.Url);
 
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
-        gallery.CallCount.Should().Be(8);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        host.CallCount.Should().Be(6);
 
         Volatile.Write(ref phase, 1);
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
-        var asked = gallery.CallCount;
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
+        var asked = host.CallCount;
 
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
 
-        asked.Should().Be(14);
-        gallery.CallCount.Should().BeGreaterThan(asked);
+        asked.Should().Be(9);
+        host.CallCount.Should().BeGreaterThan(asked);
     }
 
     [Fact]
@@ -691,7 +657,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         var manager = CreateManager(gallery.Url, downloadTimeout: TimeSpan.FromMilliseconds(500), retryDelay: TimeSpan.FromHours(1));
 
         var watch = Stopwatch.StartNew();
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
 
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
         gallery.CallCount.Should().Be(1);
@@ -700,16 +666,16 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task Get_GalleryAsksToRetryAfterAMinute_Answers502WithoutWaiting()
     {
-        // A proxy of a closed network or the rate limiter of the gallery answers 503 with Retry-After: 60. The retries
+        // A proxy of a closed network or the rate limiter of the file host answers 503 with Retry-After: 60. The retries
         // keep their own short waits instead of holding the editor until the download deadline
-        var gallery = RetryAfter(seconds: 60);
-        var manager = CreateManager(gallery.Url, downloadTimeout: TimeSpan.FromSeconds(10));
+        var host = RetryAfter(seconds: 60);
+        var manager = CreateManager(host.Url, downloadTimeout: TimeSpan.FromSeconds(10));
 
         var watch = Stopwatch.StartNew();
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(host.Url));
 
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
-        gallery.CallCount.Should().Be(3);
+        host.CallCount.Should().Be(3);
     }
 
     [Fact]
@@ -720,7 +686,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         var logs = new RecordingLoggerProvider();
         var gallery = Gallery(_ => new StubResponse(HttpStatusCode.ServiceUnavailable));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url, loggerProvider: logs));
+        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url, loggerProvider: logs), FileAt(gallery.Url));
 
         var attempts = logs.Entries.Where(entry => entry.Message.Contains("Execution attempt", StringComparison.Ordinal)).ToList();
         attempts.Should().NotBeEmpty();
@@ -728,23 +694,18 @@ public sealed class OFormRequestManagerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Forbidden, "", "")]
-    [InlineData(HttpStatusCode.OK, "<html>Access denied</html>", "")]
-    [InlineData(HttpStatusCode.OK, Pdf, "ftp://user:secret@gallery.example")]
-    public async Task Get_FileAtASignedAddressFails_LogsTheAddressWithoutItsSignature(HttpStatusCode status, string body, string fileHost)
+    [InlineData(HttpStatusCode.Forbidden, "")]
+    [InlineData(HttpStatusCode.OK, "<html>Access denied</html>")]
+    public async Task Get_FileAtASignedAddressFails_LogsTheAddressWithoutItsSignature(HttpStatusCode status, string body)
     {
-        // A gallery that keeps its files in a private bucket names them by signed addresses: the warning names the
-        // file, not a working link to it. The cases: an error status, a file without its signature, an address that
-        // cannot be requested, with user info as well
+        // A file kept in a private bucket is named by a signed address: the warning names the file, not a working link
+        // to it. The cases: an error status, a file without its signature
         var logs = new RecordingLoggerProvider();
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(status, body)
-            : StubResponse.Json(HttpStatusCode.OK,
-                $$"""{"data":[{"id":1,"file_oform":[{"url":"{{(fileHost == "" ? _fileUrl : fileHost + "/uploads/file")}}.pdf?X-Amz-Signature=secret","name":"form","ext":".pdf"}]}]}"""));
+        var gallery = Gallery(_ => new StubResponse(status, body));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url, loggerProvider: logs));
+        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url, loggerProvider: logs), FileAt(gallery.Url) + "?X-Amz-Signature=secret");
 
-        logs.Entries.Should().Contain(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("/uploads/file.pdf", StringComparison.Ordinal));
+        logs.Entries.Should().Contain(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("/files/en/pdf/1.pdf", StringComparison.Ordinal));
         logs.Entries.Should().NotContain(entry => entry.Message.Contains("secret", StringComparison.Ordinal));
     }
 
@@ -758,27 +719,29 @@ public sealed class OFormRequestManagerTests : IDisposable
         var file = announced
             ? RawFile(head: "", contentLength: OFormRequestManager.MaxTemplateSize + 1, padding: 0, stall: true)
             : RawFile(head: Pdf, contentLength: null, padding: OFormRequestManager.MaxTemplateSize, stall: false);
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK,
-            $$"""{"data":[{"id":1,"file_oform":[{"url":"{{file.Url}}/file.pdf?X-Amz-Signature=secret","name":"form","ext":".pdf"}]}]}"""));
 
-        await AssertGalleryUnavailableAsync(CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan,
-            downloadTimeout: TimeSpan.FromSeconds(20), loggerProvider: logs));
+        await AssertGalleryUnavailableAsync(CreateManager(file.Url, clientTimeout: Timeout.InfiniteTimeSpan,
+            downloadTimeout: TimeSpan.FromSeconds(20), loggerProvider: logs), FileAt(file.Url) + "?X-Amz-Signature=secret");
 
         logs.Entries.Should().Contain(entry => entry.Level == LogLevel.Warning
-            && entry.Message.Contains("larger than", StringComparison.Ordinal) && entry.Message.Contains("/file.pdf", StringComparison.Ordinal));
+            && entry.Message.Contains("larger than", StringComparison.Ordinal) && entry.Message.Contains("/files/en/pdf/1.pdf", StringComparison.Ordinal));
         logs.Entries.Should().NotContain(entry => entry.Message.Contains("secret", StringComparison.Ordinal));
     }
 
     [Fact]
     public async Task GalleryAddressCannotBeRequested_IsLoggedOnce()
     {
-        // A bad address in the configuration is logged when the manager is created, not on every creation and check
+        // A bad domain in the configuration is logged when the manager is created, not on every check; the download
+        // does not need the domain and still gets its file
         var logs = new RecordingLoggerProvider();
-        var manager = CreateManager("ftp://gallery.example", loggerProvider: logs);
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs, settings: new() { [DomainKey] = "ftp://gallery.example" });
 
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
         (await manager.IsAvailableAsync()).Should().BeFalse();
+        (await manager.IsAvailableAsync()).Should().BeFalse();
+        await using (await manager.Get(FileAt(gallery.Url), ".pdf"))
+        {
+        }
 
         logs.Entries.Count(entry => entry.Message.Contains("ftp://gallery.example", StringComparison.Ordinal)).Should().Be(1);
     }
@@ -788,9 +751,10 @@ public sealed class OFormRequestManagerTests : IDisposable
     {
         // An address of the configuration with a password in it: the warning names the address, not the password
         var logs = new RecordingLoggerProvider();
-        var manager = CreateManager("ftp://user:secret@gallery.example/cms?token=secret", loggerProvider: logs);
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs, settings: new() { [DomainKey] = "ftp://user:secret@gallery.example/cms?token=secret" });
 
-        await AssertGalleryUnavailableAsync(manager);
+        (await manager.IsAvailableAsync()).Should().BeFalse();
 
         logs.Entries.Should().Contain(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("ftp://gallery.example/cms", StringComparison.Ordinal));
         logs.Entries.Should().NotContain(entry => entry.Message.Contains("secret", StringComparison.Ordinal));
@@ -799,27 +763,27 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task Get_GalleryKeepsFailing_LogsTheFailureOncePerKind()
     {
-        // A gallery that keeps refusing is logged on the first creation from a template, not on every one; when it
+        // A file host that keeps refusing is logged on the first creation from a template, not on every one; when it
         // starts failing another way, that is logged at once. A 403 is not retried and does not open the circuit, so
-        // each creation reaches the gallery and meets the same failure again
+        // each creation reaches the host and meets the same failure again
         var logs = new RecordingLoggerProvider();
-        var noList = false;
-        var gallery = Gallery(_ => Volatile.Read(ref noList)
-            ? StubResponse.Json(HttpStatusCode.OK, """{"error":"not the list"}""")
+        var page = false;
+        var gallery = Gallery(_ => Volatile.Read(ref page)
+            ? new StubResponse(HttpStatusCode.OK, "<html>Access denied</html>")
             : new StubResponse(HttpStatusCode.Forbidden));
         var manager = CreateManager(gallery.Url, loggerProvider: logs);
 
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
 
-        Volatile.Write(ref noList, true);
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
+        Volatile.Write(ref page, true);
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
 
         gallery.CallCount.Should().Be(5);
-        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && Regex.IsMatch(entry.Message, @"^The template gallery answered 403 to http\S+$")).Should().Be(1);
-        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && Regex.IsMatch(entry.Message, @"^The template gallery answered http\S+ without its template list$")).Should().Be(1);
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && Regex.IsMatch(entry.Message, @"^The template gallery answered 403 for the file http\S+$")).Should().Be(1);
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && Regex.IsMatch(entry.Message, @"^The file from the template gallery lacks the expected format signature: http\S+$")).Should().Be(1);
     }
 
     [Fact]
@@ -828,60 +792,41 @@ public sealed class OFormRequestManagerTests : IDisposable
         // The breaker of a host is shared by every portal of the process: one template whose file answers 5xx must not
         // make every template of that host answer 502 for 30 seconds
         var fileFails = true;
-        var gallery = Gallery(request => IsFile(request)
-            ? fileFails ? new StubResponse(HttpStatusCode.ServiceUnavailable) : new StubResponse(HttpStatusCode.OK, Pdf)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        var gallery = Gallery(_ => Volatile.Read(ref fileFails)
+            ? new StubResponse(HttpStatusCode.ServiceUnavailable)
+            : new StubResponse(HttpStatusCode.OK, Pdf));
         var manager = CreateManager(gallery.Url);
 
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
 
-        fileFails = false;
-        await using var stream = await manager.Get(1, ".pdf");
+        Volatile.Write(ref fileFails, false);
+        await using var stream = await manager.Get(FileAt(gallery.Url), ".pdf");
 
         using var reader = new StreamReader(stream);
         (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(Pdf);
-    }
-
-    [Fact]
-    public async Task Get_FileHostKeepsFailing_LeavesTheCircuitOfTheListHostClosed()
-    {
-        // The list and its files may come from different hosts: a file host that is down opens the circuit of that host
-        // only, and the list is still asked
-        var fileHost = Unreachable();
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK,
-            $$"""{"data":[{"id":1,"file_oform":[{"url":"{{fileHost.Url}}/file.pdf","name":"form","ext":".pdf"}]}]}"""));
-        var manager = CreateManager(gallery.Url);
-
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
-        await AssertGalleryUnavailableAsync(manager);
-
-        gallery.CallCount.Should().Be(3);
     }
 
     [Fact]
     public async Task Get_AttemptOutlastsItsTimeout_IsAskedAgain()
     {
-        // The first answer of the list comes after the attempt timeout: that attempt is given up and the next one gets
-        // the list, well inside the download deadline
+        // The first answer of the file comes after the attempt timeout: that attempt is given up and the next one gets
+        // the file, well inside the download deadline
         var answered = 0;
-        var gallery = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, Pdf)
-            : Interlocked.Exchange(ref answered, 1) == 0
-                ? StubResponse.Json(HttpStatusCode.OK, ListWithFile()).After(TimeSpan.FromSeconds(5))
-                : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
+        var gallery = Gallery(_ => Interlocked.Exchange(ref answered, 1) == 0
+            ? new StubResponse(HttpStatusCode.OK, Pdf).After(TimeSpan.FromSeconds(5))
+            : new StubResponse(HttpStatusCode.OK, Pdf));
         var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan, downloadTimeout: TimeSpan.FromSeconds(10),
             attemptTimeout: TimeSpan.FromMilliseconds(300));
 
-        await using var stream = await manager.Get(1, ".pdf");
+        await using var stream = await manager.Get(FileAt(gallery.Url), ".pdf");
 
         using var reader = new StreamReader(stream);
         (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(Pdf);
 
-        // At least the timed-out attempt and the one that got the list; a busy runner may give up one more
-        gallery.Requests.Count(request => !IsFile(request)).Should().BeGreaterThanOrEqualTo(2);
+        // At least the timed-out attempt and the one that got the file; a busy runner may give up one more
+        gallery.CallCount.Should().BeGreaterThanOrEqualTo(2);
     }
 
     [Theory]
@@ -893,28 +838,9 @@ public sealed class OFormRequestManagerTests : IDisposable
         var file = RawFile(head: Pdf, contentLength: announced ? OFormRequestManager.MaxTemplateSize : null,
             padding: OFormRequestManager.MaxTemplateSize - Pdf.Length, stall: false);
 
-        await using var stream = await CreateManager(GalleryWithFileAt(file.Url), downloadTimeout: TimeSpan.FromSeconds(20)).Get(1, ".pdf");
+        await using var stream = await CreateManager(file.Url, downloadTimeout: TimeSpan.FromSeconds(20)).Get(FileAt(file.Url), ".pdf");
 
         stream.Length.Should().Be(OFormRequestManager.MaxTemplateSize);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Get_ListOfExactlyItsLimit_ReturnsTheFile(bool announced)
-    {
-        var files = Gallery(request => IsFile(request)
-            ? new StubResponse(HttpStatusCode.OK, Pdf)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile()));
-        var list = ListWithFile();
-        var gallery = RawFile(head: list, contentLength: announced ? OFormRequestManager.MaxListSize : null,
-            padding: OFormRequestManager.MaxListSize - list.Length, stall: false, paddingByte: (byte)' ');
-
-        await using var stream = await CreateManager(gallery.Url).Get(1, ".pdf");
-
-        using var reader = new StreamReader(stream);
-        (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(Pdf);
-        files.CallCount.Should().Be(1);
     }
 
     [Fact]
@@ -922,26 +848,63 @@ public sealed class OFormRequestManagerTests : IDisposable
     {
         // Only a PDF and the Office formats have their signature checked: a file of another format is returned as sent
         const string file = "<html>not checked</html>";
-        var gallery = Gallery(request => request.Path.EndsWith("/file.oform", StringComparison.Ordinal)
-            ? new StubResponse(HttpStatusCode.OK, file)
-            : StubResponse.Json(HttpStatusCode.OK, ListWithFile(".oform")));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, file));
 
-        await using var stream = await CreateManager(gallery.Url).Get(1, ".oform");
+        await using var stream = await CreateManager(gallery.Url).Get(FileAt(gallery.Url, ".oform"), ".oform");
 
         using var reader = new StreamReader(stream);
         (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).Should().Be(file);
     }
 
     [Fact]
-    public async Task IsAvailableAsync_GalleryAnswersWithItsList_IsTrueAndAskedOnce()
+    public async Task IsAvailableAsync_CatalogPageAnswers_IsTrueAndAskedOnce()
     {
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page));
         var manager = CreateManager(gallery.Url);
 
         (await manager.IsAvailableAsync()).Should().BeTrue();
         (await manager.IsAvailableAsync()).Should().BeTrue();
 
-        gallery.CallCount.Should().Be(1);
+        gallery.Requests.Select(request => request.Path).Should().Equal(CatalogPath);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("files/")]
+    public async Task IsAvailableAsync_NoTrustedAddress_IsFalseWithoutAskingThePage(string? trustedUrl)
+    {
+        // The frame would open, and no template picked in it could be created
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page));
+        var manager = CreateManager(gallery.Url, settings: new() { [TrustedUrlKey] = trustedUrl });
+
+        (await manager.IsAvailableAsync()).Should().BeFalse();
+
+        gallery.CallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task IsAvailableAsync_CatalogPageRedirectsToASuccess_IsTrue()
+    {
+        // The domain is the administrator's: the check follows its redirect, unlike the download of a file
+        var page = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page));
+        var host = Redirect(page.Url + CatalogPath);
+
+        (await CreateManager(host.Url).IsAvailableAsync()).Should().BeTrue();
+
+        page.CallCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task IsAvailableAsync_CatalogPageWhoseBodyNeverEnds_IsTrueWithoutReadingIt()
+    {
+        // The check reads the headers of the page only: a body that never ends does not hold it until its deadline
+        var host = Truncating(stall: true);
+        var manager = CreateManager(host.Url, clientTimeout: Timeout.InfiniteTimeSpan, probeTimeout: TimeSpan.FromSeconds(10));
+
+        var watch = Stopwatch.StartNew();
+        (await manager.IsAvailableAsync()).Should().BeTrue();
+
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
     }
 
     [Fact]
@@ -951,20 +914,19 @@ public sealed class OFormRequestManagerTests : IDisposable
         // process. The check asks with customHttpClientNoCookie, whose handler keeps none
         // (StandardHttpClientsTests.NoCookieClient_KeepsNoCookies): every other client of this test fails, the gallery's
         // own too, since no pipeline of the gallery is registered here
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page));
         var manager = CreateManager(gallery.Url, registerPipelines: false, onlyWorkingClient: "customHttpClientNoCookie");
 
         (await manager.IsAvailableAsync()).Should().BeTrue();
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Forbidden, """{"error":{}}""")]
-    [InlineData(HttpStatusCode.BadGateway, "")]
-    [InlineData(HttpStatusCode.OK, "<html>Access denied</html>")]
-    [InlineData(HttpStatusCode.OK, """{"error":{}}""")]
-    public async Task IsAvailableAsync_GalleryAnswersWithoutItsList_IsFalse(HttpStatusCode status, string body)
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    public async Task IsAvailableAsync_CatalogPageAnswersWithAnError_IsFalse(HttpStatusCode status)
     {
-        var gallery = Gallery(_ => new StubResponse(status, body));
+        var gallery = Gallery(_ => new StubResponse(status, "<html>Access denied</html>"));
 
         (await CreateManager(gallery.Url).IsAvailableAsync()).Should().BeFalse();
     }
@@ -972,7 +934,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task IsAvailableAsync_GalleryDoesNotAnswerInTime_IsFalse()
     {
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List).After(TimeSpan.FromSeconds(5)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(5)));
 
         (await CreateManager(gallery.Url, clientTimeout: TimeSpan.FromMilliseconds(500)).IsAvailableAsync()).Should().BeFalse();
     }
@@ -983,7 +945,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         // The stub answers after the 5-second hard timeout of the cache. With the probe deadline the check answers
         // `false` and the cache keeps it; without it the first call would wait for the hard timeout, and the second would
         // wait for the check still running. The time tells the registered deadline from the manager's own 4 seconds
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List).After(TimeSpan.FromSeconds(10)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(10)));
         var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan, probeTimeout: TimeSpan.FromMilliseconds(500));
 
         var watch = Stopwatch.StartNew();
@@ -1008,7 +970,7 @@ public sealed class OFormRequestManagerTests : IDisposable
                 FactoryHardTimeout = TimeSpan.FromMilliseconds(300)
             }
         });
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List).After(TimeSpan.FromSeconds(5)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(5)));
         var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan, cache: cache, probeTimeout: TimeSpan.FromSeconds(10));
         var checkEnded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         cache.Events.BackgroundFactorySuccess += (_, _) => checkEnded.TrySetResult();
@@ -1033,7 +995,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         // That one has the manager's own 4-second deadline: the test pins that it ends the check before the 5-second
         // hard timeout of the cache, which would answer without a timeout of Polly
         var logs = new RecordingLoggerProvider();
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List).After(TimeSpan.FromSeconds(10)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(10)));
         var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan,
             probeTimeout: registered ? TimeSpan.FromMilliseconds(500) : null, loggerProvider: logs, registerPipelines: registered);
 
@@ -1056,25 +1018,9 @@ public sealed class OFormRequestManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task IsAvailableAsync_ListLargerThanItsLimit_IsFalse()
-    {
-        // A valid list padded with spaces past the limit: only the limit makes it "unavailable"
-        var gallery = RawFile(head: List, contentLength: null, padding: OFormRequestManager.MaxListSize, stall: false,
-            paddingByte: (byte)' ');
-
-        (await CreateManager(gallery.Url).IsAvailableAsync()).Should().BeFalse();
-    }
-
-    [Fact]
     public async Task IsAvailableAsync_GalleryIsUnreachable_IsFalse()
     {
         (await CreateManager(Unreachable().Url).IsAvailableAsync()).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task IsAvailableAsync_ConnectionDropsMidBody_IsFalse()
-    {
-        (await CreateManager(Truncating().Url).IsAvailableAsync()).Should().BeFalse();
     }
 
     [Theory]
@@ -1082,14 +1028,18 @@ public sealed class OFormRequestManagerTests : IDisposable
     [InlineData("ftp://gallery.example")]
     public async Task IsAvailableAsync_GalleryAddressCannotBeRequested_IsFalse(string domain)
     {
-        (await CreateManager(domain).IsAvailableAsync()).Should().BeFalse();
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page));
+
+        (await CreateManager(gallery.Url, settings: new() { [DomainKey] = domain }).IsAvailableAsync()).Should().BeFalse();
+
+        gallery.CallCount.Should().Be(0);
     }
 
     [Fact]
     public async Task IsAvailableAsync_CheckThrowsForAReasonOtherThanTheGallery_IsFalse()
     {
         // An exception that is not a failure of the gallery, with nothing known: the endpoint answers false, not 500
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page));
         var manager = CreateManager(gallery.Url, primaryHandler: () => new ThrowingHandler(new ObjectDisposedException("handler")));
 
         (await manager.IsAvailableAsync()).Should().BeFalse();
@@ -1104,7 +1054,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task IsAvailableAsync_SharedCacheChecksAChangedGalleryUrl()
     {
-        var original = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List));
+        var original = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page));
         var replacement = Gallery(_ => new StubResponse(HttpStatusCode.BadGateway));
 
         (await CreateManager(original.Url).IsAvailableAsync()).Should().BeTrue();
@@ -1117,13 +1067,13 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Theory]
     [InlineData(HttpStatusCode.BadGateway, "")]
     [InlineData(HttpStatusCode.Forbidden, "<html>Access denied</html>")]
-    [InlineData(HttpStatusCode.OK, "<html>Maintenance</html>")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "<html>Maintenance</html>")]
     public async Task IsAvailableAsync_CheckFailsWithAvailableKnown_StaysTrue(HttpStatusCode status, string body)
     {
         // A failed check of any kind, the maintenance page of a CDN included, must not hide a gallery that answered:
         // no false "unavailable" in SaaS
         var failing = false;
-        var gallery = Gallery(_ => failing ? new StubResponse(status, body) : StubResponse.Json(HttpStatusCode.OK, List));
+        var gallery = Gallery(_ => failing ? new StubResponse(status, body) : new StubResponse(HttpStatusCode.OK, Page));
         var manager = CreateManager(gallery.Url);
 
         (await manager.IsAvailableAsync()).Should().BeTrue();
@@ -1155,7 +1105,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         var failing = false;
         var gallery = Gallery(_ => Volatile.Read(ref failing)
             ? new StubResponse(HttpStatusCode.ServiceUnavailable)
-            : StubResponse.Json(HttpStatusCode.OK, List));
+            : new StubResponse(HttpStatusCode.OK, Page));
         var manager = CreateManager(gallery.Url, timeProvider: time);
         var token = TestContext.Current.CancellationToken;
 
@@ -1189,7 +1139,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         var slow = false;
         var gallery = Gallery(_ => Volatile.Read(ref slow)
             ? new StubResponse(HttpStatusCode.ServiceUnavailable).After(TimeSpan.FromSeconds(3))
-            : StubResponse.Json(HttpStatusCode.OK, List));
+            : new StubResponse(HttpStatusCode.OK, Page));
         var manager = CreateManager(gallery.Url, timeProvider: time);
         var token = TestContext.Current.CancellationToken;
 
@@ -1219,7 +1169,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         var failing = false;
         var gallery = Gallery(_ => failing
             ? new StubResponse(HttpStatusCode.BadGateway).After(TimeSpan.FromSeconds(1))
-            : StubResponse.Json(HttpStatusCode.OK, List));
+            : new StubResponse(HttpStatusCode.OK, Page));
         var manager = CreateManager(gallery.Url);
 
         (await manager.IsAvailableAsync()).Should().BeTrue();
@@ -1244,7 +1194,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         var failing = true;
         var gallery = Gallery(_ => failing
             ? new StubResponse(HttpStatusCode.BadGateway)
-            : StubResponse.Json(HttpStatusCode.OK, List));
+            : new StubResponse(HttpStatusCode.OK, Page));
         var manager = CreateManager(gallery.Url);
 
         (await manager.IsAvailableAsync()).Should().BeFalse();
@@ -1273,8 +1223,8 @@ public sealed class OFormRequestManagerTests : IDisposable
     {
         var slow = false;
         var gallery = Gallery(_ => slow
-            ? StubResponse.Json(HttpStatusCode.OK, List).After(TimeSpan.FromSeconds(3))
-            : StubResponse.Json(HttpStatusCode.OK, List));
+            ? new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(3))
+            : new StubResponse(HttpStatusCode.OK, Page));
         var manager = CreateManager(gallery.Url);
 
         (await manager.IsAvailableAsync()).Should().BeTrue();
@@ -1304,7 +1254,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         var failing = true;
         var gallery = Gallery(_ => failing
             ? new StubResponse(HttpStatusCode.BadGateway)
-            : StubResponse.Json(HttpStatusCode.OK, List));
+            : new StubResponse(HttpStatusCode.OK, Page));
         var firstManager = CreateManager(gallery.Url, cache: first);
 
         (await firstManager.IsAvailableAsync()).Should().BeFalse();
@@ -1440,7 +1390,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         using var second = CreateNodeCache(distributed, hub);
         var answering = false;
         var gallery = Gallery(_ => Volatile.Read(ref answering)
-            ? StubResponse.Json(HttpStatusCode.OK, List)
+            ? new StubResponse(HttpStatusCode.OK, Page)
             : new StubResponse(HttpStatusCode.BadGateway));
         var firstManager = CreateManager(gallery.Url, cache: first);
 
@@ -1467,7 +1417,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         var requests = 0;
         var gallery = Gallery(_ => Interlocked.Increment(ref requests) == 1
             ? new StubResponse(HttpStatusCode.BadGateway).After(TimeSpan.FromSeconds(2))
-            : StubResponse.Json(HttpStatusCode.OK, List));
+            : new StubResponse(HttpStatusCode.OK, Page));
         var firstManager = CreateManager(gallery.Url, cache: first);
         var token = TestContext.Current.CancellationToken;
 
@@ -1503,7 +1453,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         {
             "fail" => new StubResponse(HttpStatusCode.BadGateway),
             "slow" => new StubResponse(HttpStatusCode.BadGateway).After(TimeSpan.FromSeconds(3)),
-            _ => StubResponse.Json(HttpStatusCode.OK, List)
+            _ => new StubResponse(HttpStatusCode.OK, Page)
         });
         var firstManager = CreateManager(gallery.Url, cache: first);
 
@@ -1527,57 +1477,19 @@ public sealed class OFormRequestManagerTests : IDisposable
     }
 
     [Fact]
-    public async Task Get_JustUnderHalfOfNinetySevenRequestsFailed_LeavesTheCircuitClosed()
+    public async Task IsAvailableAsync_GalleryAddressWithUserInfo_LogsTheAddressWithoutIt()
     {
-        // 49 answered requests (24 creations with their files, a list answering 403), then 16 creations whose 3
-        // requests each fail: the last failure makes 48 of 97, about 0.495, so a failure ratio of exactly one half
-        // leaves the circuit closed and the next creation still asks the gallery; a ratio of 0.49 would open it there
-        var phase = 0;
-        var gallery = Gallery(request => Volatile.Read(ref phase) switch
-        {
-            0 => IsFile(request) ? new StubResponse(HttpStatusCode.OK, Pdf) : StubResponse.Json(HttpStatusCode.OK, ListWithFile()),
-            1 => new StubResponse(HttpStatusCode.Forbidden),
-            _ => new StubResponse(HttpStatusCode.ServiceUnavailable)
-        });
-        var manager = CreateManager(gallery.Url);
-
-        for (var i = 0; i < 24; i++)
-        {
-            await using (await manager.Get(1, ".pdf"))
-            {
-            }
-        }
-
-        Volatile.Write(ref phase, 1);
-        await AssertGalleryUnavailableAsync(manager);
-        Volatile.Write(ref phase, 2);
-        for (var i = 0; i < 16; i++)
-        {
-            await AssertGalleryUnavailableAsync(manager);
-        }
-
-        var asked = gallery.CallCount;
-
-        await AssertGalleryUnavailableAsync(manager);
-
-        asked.Should().Be(97);
-        gallery.CallCount.Should().BeGreaterThan(asked);
-    }
-
-    [Fact]
-    public async Task Get_GalleryAddressWithUserInfo_LogsTheListAddressWithoutIt()
-    {
-        // A configured address with a password in it reaches the gallery; a warning of the manager about the list
-        // names the address without that password
+        // A configured address with a password in it reaches the catalog page; the warning of the manager about the
+        // page names the address without that password
         var logs = new RecordingLoggerProvider();
         var gallery = Gallery(_ => new StubResponse(HttpStatusCode.Forbidden));
-        var manager = CreateManager(gallery.Url.Replace("http://", "http://user:secret@", StringComparison.Ordinal), loggerProvider: logs);
+        var manager = CreateManager(gallery.Url, loggerProvider: logs,
+            settings: new() { [DomainKey] = gallery.Url.Replace("http://", "http://user:secret@", StringComparison.Ordinal) + CatalogPath });
 
-        await AssertGalleryUnavailableAsync(manager);
         (await manager.IsAvailableAsync()).Should().BeFalse();
 
         var managerWarnings = logs.Entries.Where(entry => entry.Category == typeof(OFormRequestManager).FullName && entry.Level == LogLevel.Warning).ToList();
-        managerWarnings.Should().HaveCount(2);
+        managerWarnings.Should().ContainSingle(entry => Regex.IsMatch(entry.Message, @"^The check of the template gallery got 403 from http\S+$"));
         managerWarnings.Should().NotContain(entry => entry.Message.Contains("secret", StringComparison.Ordinal));
     }
 
@@ -1587,9 +1499,9 @@ public sealed class OFormRequestManagerTests : IDisposable
         // The check of a gallery that keeps refusing runs again every minute in every process: its warning is logged
         // on the first failed check, not on each, and a failure of another kind is logged at once
         var logs = new RecordingLoggerProvider();
-        var noList = false;
-        var gallery = Gallery(_ => Volatile.Read(ref noList)
-            ? StubResponse.Json(HttpStatusCode.OK, """{"error":"not the list"}""")
+        var dropped = false;
+        var gallery = Gallery(_ => Volatile.Read(ref dropped)
+            ? StubResponse.TransportFault()
             : new StubResponse(HttpStatusCode.Forbidden));
         var manager = CreateManager(gallery.Url, loggerProvider: logs);
         var key = AvailabilityCacheKey(gallery);
@@ -1599,7 +1511,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         await _cache.ExpireAsync(key, token: token);
         (await manager.IsAvailableAsync()).Should().BeFalse();
 
-        Volatile.Write(ref noList, true);
+        Volatile.Write(ref dropped, true);
         await _cache.ExpireAsync(key, token: token);
         (await manager.IsAvailableAsync()).Should().BeFalse();
         await _cache.ExpireAsync(key, token: token);
@@ -1608,7 +1520,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         gallery.CallCount.Should().Be(4);
         var managerWarnings = logs.Entries.Where(entry => entry.Category == typeof(OFormRequestManager).FullName && entry.Level == LogLevel.Warning).ToList();
         managerWarnings.Count(entry => Regex.IsMatch(entry.Message, @"^The check of the template gallery got 403 from http\S+$")).Should().Be(1);
-        managerWarnings.Count(entry => Regex.IsMatch(entry.Message, @"^The template gallery answered http\S+ without its template list$")).Should().Be(1);
+        managerWarnings.Count(entry => entry.Message == "The check of the template gallery could not reach it or read its answer").Should().Be(1);
     }
 
     [Fact]
@@ -1616,7 +1528,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     {
         // Readers that arrive while a check runs, with nothing known, wait for that check under the lock of the cache
         // instead of starting their own
-        var gallery = Gallery(_ => StubResponse.Json(HttpStatusCode.OK, List).After(TimeSpan.FromSeconds(1)));
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Page).After(TimeSpan.FromSeconds(1)));
         var manager = CreateManager(gallery.Url);
 
         var answers = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => manager.IsAvailableAsync()));
@@ -1667,10 +1579,10 @@ public sealed class OFormRequestManagerTests : IDisposable
         var gallery = Gallery(_ => new StubResponse(HttpStatusCode.Forbidden));
         var manager = CreateManager(gallery.Url, cache: cache, loggerProvider: logs);
 
-        await AssertGalleryUnavailableAsync(manager);
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
 
         var managerWarnings = logs.Entries.Where(entry => entry.Category == typeof(OFormRequestManager).FullName && entry.Level == LogLevel.Warning).ToList();
-        managerWarnings.Should().ContainSingle(entry => Regex.IsMatch(entry.Message, @"^The template gallery answered 403 to http\S+$"));
+        managerWarnings.Should().ContainSingle(entry => Regex.IsMatch(entry.Message, @"^The template gallery answered 403 for the file http\S+$"));
     }
 
     [Fact]
@@ -1689,7 +1601,15 @@ public sealed class OFormRequestManagerTests : IDisposable
 
     private static string AvailabilityCacheKey(HttpStub gallery)
     {
-        return OFormRequestManager.GetAvailabilityCacheKey(gallery.Url + GalleryPath);
+        return OFormRequestManager.GetAvailabilityCacheKey(gallery.Url + CatalogPath);
+    }
+
+    /// <summary>
+    /// The address of a template file under the trusted address of <paramref name="host"/>, as the catalog names one.
+    /// </summary>
+    private static string FileAt(string host, string ext = ".pdf")
+    {
+        return $"{host}{FilesPath}en/{ext.TrimStart('.')}/1{ext}";
     }
 
     private static async Task WaitForCachedAnswerAsync(IFusionCache cache, string key, bool expected)
@@ -1739,7 +1659,6 @@ public sealed class OFormRequestManagerTests : IDisposable
     {
         var stub = new HttpStub(respond);
         _stubs.Add(stub);
-        _fileUrl = stub.Url + "/uploads/file";
 
         return stub;
     }
@@ -1768,13 +1687,20 @@ public sealed class OFormRequestManagerTests : IDisposable
         return server;
     }
 
-    /// <summary>
-    /// A gallery whose list names the PDF file of template 1 at <paramref name="fileHost"/>.
-    /// </summary>
-    private string GalleryWithFileAt(string fileHost)
+    private ScriptedServer Scripted(Func<HttpStatusCode?> answer)
     {
-        return Gallery(_ => StubResponse.Json(HttpStatusCode.OK,
-            $$"""{"data":[{"id":1,"file_oform":[{"url":"{{fileHost}}/file.pdf","name":"form","ext":".pdf"}]}]}""")).Url;
+        var server = new ScriptedServer(answer);
+        _rawServers.Add(server);
+
+        return server;
+    }
+
+    private RedirectServer Redirect(string location)
+    {
+        var server = new RedirectServer(location);
+        _rawServers.Add(server);
+
+        return server;
     }
 
     private HttpStub Unreachable()
@@ -1785,7 +1711,10 @@ public sealed class OFormRequestManagerTests : IDisposable
         return stub;
     }
 
-    /// <param name="domain">The address of the gallery; <c>null</c> configures none.</param>
+    /// <param name="host">
+    /// The host of the gallery: the manager checks its <c>/catalog</c> page and trusts the files under its <c>/files/</c>
+    /// path; <c>null</c> configures no gallery.
+    /// </param>
     /// <param name="clientTimeout">The timeout of the HTTP client, shorter than the manager's own to test it quickly.</param>
     /// <param name="primaryHandler">A handler in place of the network, for a fault the stubs cannot produce.</param>
     /// <param name="downloadTimeout">The download deadline in place of the manager's 30 seconds.</param>
@@ -1803,10 +1732,11 @@ public sealed class OFormRequestManagerTests : IDisposable
     /// The only client name that reaches the network; every other client of the factory fails, except the gallery's own
     /// when <paramref name="registerPipelines"/> is <c>true</c>, which keeps the handler AddTemplateGalleryPipelines gives it.
     /// </param>
-    private OFormRequestManager CreateManager(string? domain, TimeSpan? clientTimeout = null, IFusionCache? cache = null,
+    /// <param name="settings">Configuration values in place of the ones <paramref name="host"/> gives; a <c>null</c> value removes one.</param>
+    private OFormRequestManager CreateManager(string? host, TimeSpan? clientTimeout = null, IFusionCache? cache = null,
         Func<HttpMessageHandler>? primaryHandler = null, TimeSpan? downloadTimeout = null, TimeSpan? probeTimeout = null,
         ILoggerProvider? loggerProvider = null, bool registerPipelines = true, TimeSpan? retryDelay = null, TimeSpan? attemptTimeout = null,
-        string? onlyWorkingClient = null, TimeProvider? timeProvider = null)
+        string? onlyWorkingClient = null, TimeProvider? timeProvider = null, Dictionary<string, string?>? settings = null)
     {
         var services = new ServiceCollection();
 
@@ -1854,13 +1784,21 @@ public sealed class OFormRequestManagerTests : IDisposable
         var provider = services.BuildServiceProvider();
         _services.Add(provider);
 
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
+        var values = new Dictionary<string, string?>
+        {
+            [DomainKey] = host is null ? null : host + CatalogPath,
+            [TrustedUrlKey] = host is null ? null : host + FilesPath
+        };
+
+        if (settings is not null)
+        {
+            foreach (var (key, value) in settings)
             {
-                ["files:oform:domain"] = domain,
-                ["files:oform:path"] = domain is null ? null : GalleryPath + "/"
-            })
-            .Build();
+                values[key] = value;
+            }
+        }
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
 
         var logger = loggerProvider is null ? NullLogger<OFormRequestManager>.Instance : provider.GetRequiredService<ILogger<OFormRequestManager>>();
 
@@ -1868,19 +1806,9 @@ public sealed class OFormRequestManagerTests : IDisposable
             provider.GetRequiredService<ResiliencePipelineRegistry<string>>(), provider.GetRequiredService<IOptions<TelemetryOptions>>(), timeProvider);
     }
 
-    private static bool IsFile(StubRequest request)
+    private static async Task AssertGalleryUnavailableAsync(OFormRequestManager manager, string formUrl, string ext = ".pdf")
     {
-        return request.Path.EndsWith("/file.pdf", StringComparison.Ordinal);
-    }
-
-    private string ListWithFile(string ext = ".pdf")
-    {
-        return $$"""{"data":[{"id":1,"file_oform":[{"url":"{{_fileUrl}}{{ext}}","name":"form","ext":"{{ext}}"}]}]}""";
-    }
-
-    private static async Task AssertGalleryUnavailableAsync(OFormRequestManager manager, string ext = ".pdf")
-    {
-        var exception = await Assert.ThrowsAsync<CustomHttpException>(() => manager.Get(1, ext));
+        var exception = await Assert.ThrowsAsync<CustomHttpException>(() => manager.Get(formUrl, ext));
 
         exception.StatusCode.Should().Be((int)HttpStatusCode.BadGateway);
     }
@@ -2217,6 +2145,39 @@ public sealed class OFormRequestManagerTests : IDisposable
             {
                 await Task.Delay(Timeout.Infinite, stopped);
             }
+        }
+    }
+
+    /// <summary>
+    /// A server whose every answer <paramref name="answer"/> decides: a status, with <see cref="Pdf"/> as the body of a
+    /// 200, or <c>null</c>, which answers with bytes that are not HTTP: the client fails the request with an
+    /// HttpRequestException, a failed request for the circuit breaker. A connection closed before any answer would do
+    /// that too, but the handler of .NET sends such a request again on a new connection itself, up to three times, so
+    /// the server would count four requests for one attempt. It closes the connection after each answer, so no request
+    /// meets a pooled one that is already closed.
+    /// </summary>
+    private sealed class ScriptedServer(Func<HttpStatusCode?> answer) : RawServer
+    {
+        protected override async Task AnswerAsync(Socket connection, CancellationToken stopped)
+        {
+            var text = answer() is { } status
+                ? $"HTTP/1.1 {(int)status} {status}\r\nContent-Length: {(status == HttpStatusCode.OK ? Pdf.Length : 0)}\r\nConnection: close\r\n\r\n{(status == HttpStatusCode.OK ? Pdf : "")}"
+                : "not an answer of HTTP\r\n\r\n";
+
+            await connection.SendAsync(Encoding.ASCII.GetBytes(text));
+        }
+    }
+
+    /// <summary>
+    /// A server that answers every request with a 302 to <paramref name="location"/>, a header the stubs of WireMock
+    /// cannot send.
+    /// </summary>
+    private sealed class RedirectServer(string location) : RawServer
+    {
+        protected override async Task AnswerAsync(Socket connection, CancellationToken stopped)
+        {
+            await connection.SendAsync(Encoding.ASCII.GetBytes(
+                $"HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
         }
     }
 }

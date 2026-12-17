@@ -47,21 +47,20 @@ public class OFormRequestManager(
     public const string ProbePipelineName = "oform-gallery-probe";
 
     /// <summary>
-    /// The client the download asks the gallery with: every request of it gets an attempt timeout, retries and a circuit
-    /// breaker per host (<see cref="ConfigureHttpClientPipeline"/>), all inside the download deadline. It is a named
-    /// client of its own for that policy of failures, which no standard client has; like customHttpClientNoCookie it
-    /// keeps no cookies, so no tenant gets the cookies another tenant's download was given. The availability check uses
-    /// customHttpClientNoCookie: it is not retried, its answer is cached.
+    /// The client the download asks the host of the template files with: every request of it gets an attempt timeout,
+    /// retries and a circuit breaker per host (<see cref="ConfigureHttpClientPipeline"/>), all inside the download
+    /// deadline. It is a named client of its own for that policy of failures, which no standard client has; like
+    /// customHttpClientNoCookie it keeps no cookies, so no tenant gets the cookies another tenant's download was given,
+    /// and like customHttpClient it follows no redirect, so a host under the trusted address cannot send the server to
+    /// another one. The availability check uses customHttpClientNoCookie: it is not retried, its answer is cached.
     /// </summary>
     /// <remarks>
     /// The breaker of a host is shared by every portal of the process. It opens on a failed request when at least 5
-    /// requests to the host were made within 30 seconds and at least half of them failed: could not connect, timed
-    /// out, or got 5xx, 408 or 429. While it is open (30 seconds), every creation
-    /// from a template on that host answers 502 at once, while the availability check, which does not go through the
-    /// breaker, may still answer a cached <c>true</c>. An error status of a template file is not a failure for the
-    /// breaker, which counts it as an answered request: one broken template file must not fail the others on its host.
-    /// The template list is asked per template too, yet its failures count: they are nearly always failures of the
-    /// gallery itself, and a gallery that answers every list with 503 must open the circuit.
+    /// requests to the host were made within 30 seconds and at least half of them failed: could not connect or timed
+    /// out. While it is open (30 seconds), every creation from a template on that host answers 502 at once, while the
+    /// availability check, which does not go through the breaker, may still answer a cached <c>true</c>. An error
+    /// status of a template file, a 5xx included, is not a failure for the breaker, which counts it as an answered
+    /// request: one broken template file must not fail the others on its host.
     /// </remarks>
     public const string HttpClientName = "templateGallery";
 
@@ -85,7 +84,7 @@ public class OFormRequestManager(
     private const int MaxRetryAttempts = 2;
 
     /// <summary>
-    /// How long a gallery template is downloaded, both requests together: the editor page waits for the request that
+    /// How long a gallery template is downloaded, its retries included: the editor page waits for the request that
     /// creates the file, so a gallery that does not answer must fail it rather than hold it for the 100 seconds of the
     /// client.
     /// </summary>
@@ -100,16 +99,9 @@ public class OFormRequestManager(
 
     /// <summary>
     /// The largest template file the download accepts: the file is held in memory, so a proxy that answers with a large
-    /// or endless body fails the download instead of filling the memory for the whole deadline. It limits the file only;
-    /// the answers with the template list are limited by <see cref="MaxListSize"/>.
+    /// or endless body fails the download instead of filling the memory for the whole deadline.
     /// </summary>
     public const long MaxTemplateSize = 50L * 1024 * 1024;
-
-    /// <summary>
-    /// The largest answer with the template list that the download and the availability check read: both ask for one
-    /// template, so a larger answer is the page of a proxy, not the list.
-    /// </summary>
-    public const long MaxListSize = 1024 * 1024;
 
     // The buffer of the file grows from at most this size, whatever length the gallery announces
     private const int MaxInitialBufferSize = 1024 * 1024;
@@ -146,53 +138,54 @@ public class OFormRequestManager(
     // DOCX, XLSX and PPTX are ZIP packages
     private static readonly byte[] _zipSignature = [0x50, 0x4B, 0x03, 0x04];
 
-    private static readonly JsonSerializerOptions _options = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
-    private readonly OFormSettings _configuration = configuration.GetSection("files:oform").Get<OFormSettings>();
-
     // The clock of the availability check; a test passes its own
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
 
     // Checked once: a bad address is logged when the manager is created, not on every request
-    private readonly Uri _domain = ParseDomain(configuration["files:oform:domain"], logger);
+    private readonly Uri _domain = ParseAddress(configuration["files:oform:domain"], logger.WarningOFormGalleryAddress);
 
-    private bool IsConfigured => !string.IsNullOrEmpty(_configuration?.Domain) && !string.IsNullOrEmpty(_configuration.Path);
+    private readonly Uri _trustedUrl = ParseAddress(configuration.GetSection("files:oform").Get<OFormSettings>()?.TrustedUrl, logger.WarningOFormGalleryTrustedAddress);
 
     /// <summary>
-    /// Downloads the file of a gallery template in the format <paramref name="ext"/>.
+    /// Downloads the gallery template file at <paramref name="formUrl"/> in the format <paramref name="ext"/>.
     /// </summary>
-    /// <exception cref="ItemNotFoundException">
-    /// No gallery is configured, or the gallery has no such template, or no file of this format for it.
+    /// <exception cref="ItemNotFoundException">No trusted address of the template files is configured.</exception>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="formUrl"/> does not lie under the trusted address of the template files or does not name a file
+    /// of the format <paramref name="ext"/> (<see cref="TryGetTrustedFile"/>); no request is made.
     /// </exception>
     /// <exception cref="CustomHttpException">
-    /// 502: the gallery address is not an http or https address, the gallery cannot be reached, dropped the connection,
-    /// did not answer in time, answered with an error status, with a body that is not the template list or with a list
-    /// larger than <see cref="MaxListSize"/>, has an open circuit (<see cref="HttpClientName"/>), named a file at an
-    /// address that cannot be requested, or returned a file larger than <see cref="MaxTemplateSize"/>, a PDF without a
-    /// PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX file without a ZIP signature.
+    /// 502: the host of the file cannot be reached, dropped the connection, did not answer in time, answered with an
+    /// error status or with a redirect, which is not followed, has an open circuit (<see cref="HttpClientName"/>), or
+    /// returned a file larger than <see cref="MaxTemplateSize"/>, a PDF without a PDF header in its first 1024 bytes or a
+    /// DOCX, XLSX or PPTX file without a ZIP signature.
     /// </exception>
     /// <remarks>
     /// The download deadline (<see cref="DownloadTimeout"/>) is the outermost strategy: the retries of the client
     /// (<see cref="HttpClientName"/>) run inside it, so they never hold the editor longer than that.
     /// </remarks>
-    public async Task<Stream> Get(int id, string ext)
+    public async Task<Stream> Get(string formUrl, string ext)
     {
-        if (!IsConfigured)
+        if (_trustedUrl is null)
         {
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
         }
 
-        if (!TryGetDomain(out var domain))
+        if (!TryGetTrustedFile(formUrl, ext, out var fileUri))
         {
-            throw GalleryUnavailable();
+            // The templates team may move its files: a refused address of the catalog is what shows that the trusted
+            // address of the configuration has to follow
+            if (await IsFirstFailureOfIntervalAsync("refused-address"))
+            {
+                logger.WarningOFormGalleryRefusedAddress(WithoutQuery(formUrl));
+            }
+
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(formUrl));
         }
 
         try
         {
-            return await GetPipeline(DownloadPipelineName, DownloadTimeout).ExecuteAsync(token => DownloadAsync(domain, id, ext, token));
+            return await GetPipeline(DownloadPipelineName, DownloadTimeout).ExecuteAsync(token => DownloadAsync(fileUri, ext, token));
         }
         catch (Exception e) when (IsGalleryFailure(e))
         {
@@ -203,7 +196,7 @@ public class OFormRequestManager(
 
             throw GalleryUnavailable();
         }
-        catch (Exception e) when (e is not ItemNotFoundException and not CustomHttpException)
+        catch (Exception e) when (e is not CustomHttpException)
         {
             logger.ErrorOFormGalleryDownloadFailed(e);
 
@@ -211,41 +204,50 @@ public class OFormRequestManager(
         }
     }
 
-    private async ValueTask<Stream> DownloadAsync(Uri domain, int id, string ext, CancellationToken cancellationToken)
+    /// <summary>
+    /// Whether <paramref name="formUrl"/> is a file under the trusted address of the template files, in the format
+    /// <paramref name="ext"/>: an absolute address without user info, with the scheme, host and port of the trusted
+    /// address, a path inside the trusted address's path, which counts as a folder, with no <c>..</c> segment once its
+    /// escaped slashes are unescaped, and ending with the extension. The query is not compared and is kept.
+    /// </summary>
+    private bool TryGetTrustedFile(string formUrl, string ext, out Uri fileUri)
+    {
+        fileUri = null;
+
+        if (string.IsNullOrEmpty(ext) || !Uri.TryCreate(formUrl, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        // The parser has already resolved the dot segments, escaped ones too, but it keeps an escaped slash: in
+        // "..%2f" the dot segment stays in the path it sends, and a host that unescapes the slash climbs out of the folder
+        var path = uri.AbsolutePath;
+        var segments = Uri.UnescapeDataString(path).Split('/', '\\');
+
+        var trusted = string.IsNullOrEmpty(uri.UserInfo)
+                      && uri.Scheme == _trustedUrl.Scheme
+                      && string.Equals(uri.IdnHost, _trustedUrl.IdnHost, StringComparison.OrdinalIgnoreCase)
+                      && uri.Port == _trustedUrl.Port
+                      && path.StartsWith(TrustedFolder, StringComparison.Ordinal)
+                      && !segments.Contains("..")
+                      && path.EndsWith(ext, StringComparison.OrdinalIgnoreCase);
+
+        if (trusted)
+        {
+            fileUri = uri;
+        }
+
+        return trusted;
+    }
+
+    /// <summary>
+    /// The path of the trusted address as a folder: <c>/files</c> trusts <c>/files/form.pdf</c>, not <c>/filesX/form.pdf</c>.
+    /// </summary>
+    private string TrustedFolder => _trustedUrl.AbsolutePath.EndsWith('/') ? _trustedUrl.AbsolutePath : _trustedUrl.AbsolutePath + "/";
+
+    private async ValueTask<Stream> DownloadAsync(Uri fileUri, string ext, CancellationToken cancellationToken)
     {
         var httpClient = httpClientFactory.CreateClient(HttpClientName);
-        using var response = await httpClient.GetAsync($"{GetListUrl()}?filters[id][$eq]={id}&locale=*&populate[file_oform][fields]=url&populate[file_oform][fields]=name&populate[file_oform][fields]=ext&populate[file_oform][filters][url][$endsWith]={Uri.EscapeDataString(ext)}", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            if (await IsFirstFailureOfIntervalAsync("status"))
-            {
-                logger.WarningOFormGalleryStatus(WithoutQuery(response.RequestMessage?.RequestUri), (int)response.StatusCode);
-            }
-
-            throw GalleryUnavailable();
-        }
-
-        var data = await ReadListAsync(response, cancellationToken);
-        if (data?.Data == null)
-        {
-            throw GalleryUnavailable();
-        }
-
-        var file = GetFile(data, ext) ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
-
-        // A gallery that keeps its files itself (the local upload provider of Strapi) names them by a path from the root
-        // of its host, where Strapi serves /uploads; the configured path of the list is not part of it. A gallery behind
-        // a path prefix of a proxy must name its files by full addresses: a path from the root does not reach them and the
-        // download answers 502
-        if (!Uri.TryCreate(domain, file.Url, out var fileUri) || !IsHttp(fileUri))
-        {
-            if (await IsFirstFailureOfIntervalAsync("file-address"))
-            {
-                logger.WarningOFormGalleryFileAddress(WithoutQuery(file.Url));
-            }
-
-            throw GalleryUnavailable();
-        }
 
         using var fileRequest = new HttpRequestMessage(HttpMethod.Get, fileUri);
         fileRequest.Options.Set(_fileRequestKey, true);
@@ -333,57 +335,9 @@ public class OFormRequestManager(
     }
 
     /// <summary>
-    /// Reads the answer with the template list unless it is larger than <see cref="MaxListSize"/>. Logs why it gives
-    /// no list: an answer too large, or one without the list.
-    /// </summary>
-    /// <returns>The list, or <c>null</c> when the answer is not one.</returns>
-    /// <exception cref="JsonException">The answer is not JSON, the page of a proxy.</exception>
-    private async Task<OFromRequestData> ReadListAsync(HttpResponseMessage response, CancellationToken cancellationToken)
-    {
-        // Without its query and user info, like every gallery address in the log
-        var uri = WithoutQuery(response.RequestMessage?.RequestUri);
-
-        if (response.Content.Headers.ContentLength > MaxListSize)
-        {
-            if (await IsFirstFailureOfIntervalAsync("answer-too-large"))
-            {
-                logger.WarningOFormGalleryAnswerTooLarge(uri, MaxListSize);
-            }
-
-            return null;
-        }
-
-        await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
-        using var buffer = new MemoryStream();
-
-        if (!await CopyAtMostAsync(body, buffer, MaxListSize, cancellationToken))
-        {
-            if (await IsFirstFailureOfIntervalAsync("answer-too-large"))
-            {
-                logger.WarningOFormGalleryAnswerTooLarge(uri, MaxListSize);
-            }
-
-            return null;
-        }
-
-        buffer.Position = 0;
-
-        // The gallery answers in UTF-8; a body in another charset is not its list
-        var data = await JsonSerializer.DeserializeAsync<OFromRequestData>(buffer, _options, cancellationToken);
-        if (data?.Data == null)
-        {
-            if (await IsFirstFailureOfIntervalAsync("no-list"))
-            {
-                logger.WarningOFormGalleryNoList(uri);
-            }
-        }
-
-        return data;
-    }
-
-    /// <summary>
-    /// Whether the gallery is configured and answers with its template list. "Available" is cached per list URL, kept
-    /// in the distributed cache for 10 minutes. A failed check of any kind keeps a known "available" in this process
+    /// Whether the gallery is configured, with its domain and the trusted address of its files, and its catalog page,
+    /// the domain, answers with a success status. "Available" is cached per domain, kept in the distributed cache for
+    /// 10 minutes. A failed check of any kind keeps a known "available" in this process
     /// for a minute and then asks again, so a short failure of the gallery or the network never hides a gallery that
     /// answered before: for a day after the gallery last answered, then a failed check means "unavailable". The time of
     /// that answer is kept in the cached value, since every failed check stores the entry again and would otherwise
@@ -399,21 +353,21 @@ public class OFormRequestManager(
     /// in the background, except an "available" a day after the gallery last answered, which that reader gets as
     /// "unavailable"; the check then caches what it gets, or, when it fails with "available" known for less than a day,
     /// keeps that answer. A check past the cache's 5-second hard timeout with nothing known answers "unavailable" after
-    /// that timeout, and its late answer still goes into the cache. The CMS probe times out after <see
+    /// that timeout, and its late answer still goes into the cache. The probe of the page times out after <see
     /// cref="ProbeTimeout"/>. Distributed cache access and waiting for its local lock can add to the time. The check
     /// does not go through the circuit breaker of the download client (<see cref="HttpClientName"/>), so it may answer
     /// a cached "available" while the downloads fail at once on an open circuit.
     /// </summary>
     public async Task<bool> IsAvailableAsync()
     {
-        if (!IsConfigured)
+        if (_domain is null || _trustedUrl is null)
         {
             return false;
         }
 
         try
         {
-            var answer = await cache.GetOrSetAsync<AvailabilityAnswer>(GetAvailabilityCacheKey(GetListUrl()), async (context, cancellationToken) =>
+            var answer = await cache.GetOrSetAsync<AvailabilityAnswer>(GetAvailabilityCacheKey(_domain.AbsoluteUri), async (context, cancellationToken) =>
             {
                 var answered = await ProbeAsync(cancellationToken);
                 var now = _timeProvider.GetUtcNow();
@@ -461,25 +415,25 @@ public class OFormRequestManager(
     }
 
     /// <summary>
-    /// The key of the availability answer for the list URL, scoped to the installation.
+    /// The key of the availability answer for the domain of the gallery, scoped to the installation.
     /// </summary>
-    public static string GetAvailabilityCacheKey(string listUrl)
+    public static string GetAvailabilityCacheKey(string domain)
     {
-        return Tenant.DefaultTenant + "oformgalleryanswer" + HashOf(listUrl);
+        return Tenant.DefaultTenant + "oformgalleryanswer" + HashOf(domain);
     }
 
     /// <summary>
-    /// The key of the mark that a failure of the gallery of one <paramref name="kind"/> was logged, for the list URL,
-    /// scoped to the installation.
+    /// The key of the mark that a failure of the gallery of one <paramref name="kind"/> was logged, for the domain of
+    /// the gallery, scoped to the installation.
     /// </summary>
-    public static string GetFailureLogCacheKey(string listUrl, string kind)
+    public static string GetFailureLogCacheKey(string domain, string kind)
     {
-        return Tenant.DefaultTenant + "oformgallerylogged" + kind + HashOf(listUrl);
+        return Tenant.DefaultTenant + "oformgallerylogged" + kind + HashOf(domain);
     }
 
-    private static string HashOf(string listUrl)
+    private static string HashOf(string url)
     {
-        var normalizedUrl = Uri.TryCreate(listUrl, UriKind.Absolute, out var uri) ? uri.AbsoluteUri : listUrl;
+        var normalizedUrl = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsoluteUri : url ?? string.Empty;
 
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalizedUrl)));
     }
@@ -493,7 +447,8 @@ public class OFormRequestManager(
     /// </summary>
     private async ValueTask<bool> IsFirstFailureOfIntervalAsync(string kind)
     {
-        var key = GetFailureLogCacheKey(GetListUrl(), kind);
+        // The download needs no domain: without one its marks share the key of an empty domain
+        var key = GetFailureLogCacheKey(_domain?.AbsoluteUri, kind);
 
         try
         {
@@ -524,21 +479,20 @@ public class OFormRequestManager(
     }
 
     /// <summary>
-    /// The cached answer of the availability check: whether the gallery answered with its template list, and when the
-    /// check got this answer, after the request to the gallery.
+    /// The cached answer of the availability check: whether the catalog page answered with a success status, and when
+    /// the check got this answer, after the request to the gallery.
     /// </summary>
     public sealed record AvailabilityAnswer(bool Available, DateTimeOffset AnsweredAt);
 
     /// <summary>
-    /// Asks the gallery for one template of its list. Never throws: a gallery that does not answer in time, answers
-    /// with an error status or with a body that is not the list (the page of a proxy) fails the check, and so does an
-    /// exception that is not a failure of the gallery, logged as an error.
+    /// Asks for the catalog page. Never throws: a page that does not answer in time or answers with an error status
+    /// fails the check, and so does an exception that is not a failure of the gallery, logged as an error.
     /// </summary>
     private async Task<bool> ProbeAsync(CancellationToken cancellationToken)
     {
         try
         {
-            return await GetPipeline(ProbePipelineName, ProbeTimeout).ExecuteAsync(AskForListAsync, cancellationToken);
+            return await GetPipeline(ProbePipelineName, ProbeTimeout).ExecuteAsync(AskForPageAsync, cancellationToken);
         }
         catch (Exception e) when (IsGalleryFailure(e))
         {
@@ -561,17 +515,14 @@ public class OFormRequestManager(
         }
     }
 
-    private async ValueTask<bool> AskForListAsync(CancellationToken cancellationToken)
+    private async ValueTask<bool> AskForPageAsync(CancellationToken cancellationToken)
     {
-        if (!TryGetDomain(out _))
-        {
-            return false;
-        }
-
         // Not the download client: the check is not retried, its deadline is short and its answer is cached. Without
-        // cookies, as the download: the default client would keep the gallery's cookies for every caller of the process
+        // cookies, as the download: the default client would keep the gallery's cookies for every caller of the process.
+        // It follows redirects: the domain is the administrator's, and the answer only says whether the page is up. The
+        // body is not read
         var httpClient = httpClientFactory.CreateClient(NoCookieHttpClientName);
-        using var response = await httpClient.GetAsync($"{GetListUrl()}?pagination[pageSize]=1&fields[0]=updatedAt", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        using var response = await httpClient.GetAsync(_domain, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
             if (await IsFirstFailureOfIntervalAsync("probe-status"))
@@ -582,39 +533,28 @@ public class OFormRequestManager(
             return false;
         }
 
-        var data = await ReadListAsync(response, cancellationToken);
-
-        return data?.Data != null;
+        return true;
     }
 
     /// <summary>
-    /// The configured domain of the gallery, when it is an absolute http or https address.
+    /// A configured address as an absolute http or https address; otherwise logs it with <paramref name="warn"/>, once
+    /// for the manager.
     /// </summary>
-    private bool TryGetDomain(out Uri domain)
-    {
-        domain = _domain;
-
-        return domain is not null;
-    }
-
-    /// <summary>
-    /// The configured domain as an absolute http or https address; otherwise logs it, once for the manager.
-    /// </summary>
-    /// <returns><c>null</c> when no domain is configured or it is not such an address.</returns>
-    private static Uri ParseDomain(string value, ILogger<OFormRequestManager> logger)
+    /// <returns><c>null</c> when no address is configured or it is not such an address.</returns>
+    private static Uri ParseAddress(string value, Action<string> warn)
     {
         if (string.IsNullOrEmpty(value))
         {
             return null;
         }
 
-        if (Uri.TryCreate(value, UriKind.Absolute, out var domain) && IsHttp(domain))
+        if (Uri.TryCreate(value, UriKind.Absolute, out var address) && IsHttp(address))
         {
-            return domain;
+            return address;
         }
 
         // Without its user info: a password written into the address must not stay in the log
-        logger.WarningOFormGalleryAddress(WithoutQuery(value));
+        warn(WithoutQuery(value));
 
         return null;
     }
@@ -629,8 +569,8 @@ public class OFormRequestManager(
     }
 
     /// <summary>
-    /// A gallery file address, or the configured address of the gallery, that is not an http or https address, for the
-    /// log, without its query, fragment and user info. It may not parse as a URI, so the parts are cut from the text.
+    /// A refused template file address, or a configured address that is not an http or https address, for the log,
+    /// without its query, fragment and user info. It may not parse as a URI, so the parts are cut from the text.
     /// </summary>
     private static string WithoutQuery(string url)
     {
@@ -749,18 +689,13 @@ public class OFormRequestManager(
     /// <see cref="IsAvailableAsync"/> starts without one. So a TimeoutRejectedException is the deadline of the pipeline
     /// or of the last attempt, and a cancellation is the timeout of the client. A connection dropped while the body is
     /// read comes as an IOException (HttpIOException), since the body is read from the stream of the answer; an
-    /// HttpRequestException is a failure before the headers. A JsonException is an answer that is not JSON. A BrokenCircuitException is a gallery
-    /// host whose circuit is open, so the client does not ask it. The addresses are checked before the requests, so
-    /// anything else, a NotSupportedException of the serializer among them, is a failure of this code.
+    /// HttpRequestException is a failure before the headers. A BrokenCircuitException is a gallery host whose circuit
+    /// is open, so the client does not ask it. The addresses are checked before the requests, so anything else is a
+    /// failure of this code.
     /// </summary>
     private static bool IsGalleryFailure(Exception e)
     {
-        return e is TimeoutRejectedException or HttpRequestException or IOException or JsonException or OperationCanceledException or BrokenCircuitException;
-    }
-
-    private string GetListUrl()
-    {
-        return $"{_configuration.Domain.TrimEnd('/')}/{_configuration.Path.Trim('/')}";
+        return e is TimeoutRejectedException or HttpRequestException or IOException or OperationCanceledException or BrokenCircuitException;
     }
 
     private static CustomHttpException GalleryUnavailable()
@@ -781,29 +716,15 @@ public class OFormRequestManager(
             _ => true
         };
     }
-
-    private static OFromFileAttribute GetFile(OFromRequestData data, string ext)
-    {
-        var form = data?.Data?.FirstOrDefault();
-        if (form == null)
-        {
-            return null;
-        }
-
-        // Strapi v5 keeps the files right on the form, v4 wraps them into
-        // "attributes" and every file into a "data" envelope of its own.
-        var files = form.Files ?? form.Attributes?.File?.Data?.Select(f => f.Attributes);
-
-        return files?.FirstOrDefault(f => f?.Ext == ext);
-    }
 }
 
 public static class OFormRequestManagerExtension
 {
     /// <summary>
     /// Registers the resilience of the template gallery: the deadlines of the download of a template and of the
-    /// availability check, and the client the download asks the gallery with
-    /// (<see cref="OFormRequestManager.HttpClientName"/>: retries, a circuit breaker per host and an attempt timeout).
+    /// availability check, and the client the download asks the host of the template files with
+    /// (<see cref="OFormRequestManager.HttpClientName"/>: retries, a circuit breaker per host, an attempt timeout, no
+    /// cookies and no redirects).
     /// A host that does not call this gets the same deadlines, <see cref="OFormRequestManager.DownloadTimeout"/> and
     /// <see cref="OFormRequestManager.ProbeTimeout"/>, as long as it has the pipeline registry, which every host gets
     /// from AddStandardHttpClients, but its download client is the default one, with no retries and no breaker: the
@@ -818,10 +739,11 @@ public static class OFormRequestManagerExtension
         services.AddResiliencePipeline(OFormRequestManager.ProbePipelineName, (builder, context) =>
             OFormRequestManager.ConfigurePipeline(builder, GetTelemetryOptions(context.ServiceProvider), probeTimeout ?? OFormRequestManager.ProbeTimeout));
 
-        // A list and its files may come from different hosts (a CDN): each host gets a breaker of its own. The cookies a
-        // gallery sets would otherwise be shared by all tenants for the life of the handler (bug 83399)
+        // Each host of the template files gets a breaker of its own. The cookies a gallery sets would otherwise be shared
+        // by all tenants for the life of the handler (bug 83399). A redirect would lead the download out of the trusted
+        // address that was checked before it: it is answered as an error status of the file instead
         services.AddHttpClient(OFormRequestManager.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler { UseCookies = false })
+            .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false })
             .AddResilienceHandler(OFormRequestManager.HttpClientPipelineName, (builder, context) =>
                 OFormRequestManager.ConfigureHttpClientPipeline(builder, GetTelemetryOptions(context.ServiceProvider), retryDelay ?? OFormRequestManager.RetryDelay,
                     attemptTimeout ?? OFormRequestManager.AttemptTimeout))

@@ -1,4 +1,4 @@
-// Copyright (C) Ascensio System SIA, 2009-2026
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -2093,9 +2093,9 @@ public class FileStorageService //: IFileStorageService
             file.Title = FileUtility.ReplaceFileExtension(title, fileExt);
         }
 
-        if (fileWrapper.FormId != 0)
+        if (!string.IsNullOrEmpty(fileWrapper.FormUrl))
         {
-            await using var stream = await oFormRequestManager.Get(fileWrapper.FormId, fileExt);
+            await using var stream = await oFormRequestManager.Get(fileWrapper.FormUrl, fileExt);
             file.ContentLength = stream.Length;
 
             if (FileUtility.GetFileTypeByExtention(fileExt) == FileType.Pdf)
@@ -7317,5 +7317,5 @@ public class FileModel<T, TTempate>
     public T ParentId { get; init; }
     public string Title { get; set; }
     public TTempate TemplateId { get; init; }
-    public int FormId { get; init; }
+    public string FormUrl { get; init; }
 }

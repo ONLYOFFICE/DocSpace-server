@@ -49,6 +49,11 @@ public class OFormSettings
     public string Path { get; set; }
 
     /// <summary>
+    /// The address the template files are downloaded from: a template is created only from a file under it.
+    /// </summary>
+    public string TrustedUrl { get; set; }
+
+    /// <summary>
     /// The form dashboard.
     /// </summary>
     public string Dashboard { get; set; }
