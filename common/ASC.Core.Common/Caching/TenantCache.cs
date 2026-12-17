@@ -50,7 +50,7 @@ internal class TenantCache(IFusionCacheProvider cacheProvider, CoreBaseSettings 
 
     public static string GetTenantCacheKey(int id)
     {
-        return id + "tenant";
+        return id.ToString(CultureInfo.InvariantCulture) + "tenant";
     }
 
     // A name is what a portal is looked up by before its id is known, so the key carries the name alone.

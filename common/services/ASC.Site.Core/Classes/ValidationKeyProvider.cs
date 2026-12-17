@@ -59,7 +59,7 @@ public class ValidationKeyProvider(
                 : KeyValidationResult.Invalid;
         }
 
-        // The mark lives where every process of the service reads it, for as long as the key itself is valid
+        // The mark is a shared value of the default cache, kept for as long as the key itself is valid
         var usedKey = GetUsedKeyCacheKey(cacheKey);
         if ((await hybridCache.TryGetSharedAsync<bool>(usedKey)).HasValue)
         {
@@ -74,7 +74,7 @@ public class ValidationKeyProvider(
     // The keys of the site belong to no portal: they are checked against the default tenant.
     private static string GetUsedKeyCacheKey(string key)
     {
-        return $"site-used-key-{Tenant.DefaultTenant}-{key}";
+        return "site-used-key-" + Tenant.DefaultTenant.ToString(CultureInfo.InvariantCulture) + "-" + key;
     }
 
     public async Task<string> EncryptAndEncode(string data)

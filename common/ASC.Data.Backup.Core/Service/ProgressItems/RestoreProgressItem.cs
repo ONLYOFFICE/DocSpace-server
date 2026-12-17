@@ -191,7 +191,7 @@ public class RestoreProgressItem : BaseBackupProgressItem
             if (restoreTask.Dump)
             {
                 // The dump replaced the whole database: what the processes of the installation keep in the "memory"
-                // cache (portals, users, settings) describes the data that is gone.
+                // cache (portals, users, quotas) describes the data that is gone.
                 await _cacheProvider.GetMemoryCache().ClearAndNotifyAsync();
 
                 var tenants = await _tenantManager.GetTenantsAsync();

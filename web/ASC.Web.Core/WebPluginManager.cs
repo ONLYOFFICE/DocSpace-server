@@ -1332,7 +1332,8 @@ public class WebPluginManager(
     }
 
     /// <summary>
-    /// Whether the entry is a folder: its name ends with a slash, or it carries the folder attribute.
+    /// Whether the entry is a folder: its name ends with a slash, or it carries the folder attribute of DOS, whichever
+    /// system the archive names as its maker.
     /// </summary>
     internal static bool IsDirectory(ZipArchiveEntry entry)
     {

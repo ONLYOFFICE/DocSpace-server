@@ -43,6 +43,9 @@ public class InstanceCryptoTests
 {
     private const string MachineKey = "test-machine-key-0123456789";
 
+    // The mark, the format version and the id of the key.
+    private const int HeaderSize = 6;
+
     // "secret value" in the former format, under MachineKey.
     private const string LegacySecretValue = "aSntdgSoCAi854AvUEUVQg==";
 
@@ -131,28 +134,63 @@ public class InstanceCryptoTests
         (await crypto.DecryptAsync(bytes, purpose: purpose)).Should().Be(text);
     }
 
-    [Theory]
-    [MemberData(nameof(PurposePairs))]
-    public void Decrypt_ValueOfAnotherPurpose_IsRefused(InstanceCryptoPurpose written, InstanceCryptoPurpose read)
+    // Two lengths of a value: 45 bytes, which no value of the former format has, and 48 bytes, three of its blocks.
+    private static readonly string[] _texts = ["eleven byte", "fourteen bytes"];
+
+    public static TheoryData<InstanceCryptoPurpose, InstanceCryptoPurpose, string> PurposePairsAndTexts()
     {
-        // Text of 11 bytes: the value is 45 bytes long, which no value of the former format is.
-        var crypto = CreateCrypto();
-        var value = crypto.Encrypt("eleven byte", written);
+        var rows = new TheoryData<InstanceCryptoPurpose, InstanceCryptoPurpose, string>();
 
-        var act = () => crypto.Decrypt(value, read);
+        foreach (var written in _purposes)
+        {
+            foreach (var read in _purposes.Where(read => read != written))
+            {
+                foreach (var text in _texts)
+                {
+                    rows.Add(written, read, text);
+                }
+            }
+        }
 
-        act.Should().Throw<CryptographicException>();
+        return rows;
+    }
+
+    public static TheoryData<InstanceCryptoPurpose, string> PurposesAndTexts()
+    {
+        var rows = new TheoryData<InstanceCryptoPurpose, string>();
+
+        foreach (var purpose in _purposes)
+        {
+            foreach (var text in _texts)
+            {
+                rows.Add(purpose, text);
+            }
+        }
+
+        return rows;
     }
 
     [Theory]
-    [MemberData(nameof(Purposes))]
-    public void Decrypt_ValueWithAnyOneByteChanged_IsRefused(InstanceCryptoPurpose purpose)
+    [MemberData(nameof(PurposePairsAndTexts))]
+    public void Decrypt_ValueOfAnotherPurpose_IsRefused(InstanceCryptoPurpose written, InstanceCryptoPurpose read, string text)
     {
-        // Arrange: 45 bytes again, so that a changed value is never read as one of the former format either.
         var crypto = CreateCrypto();
-        var value = Convert.FromBase64String(crypto.Encrypt("eleven byte", purpose));
+        var value = crypto.Encrypt(text, written);
 
-        for (var i = 0; i < value.Length; i++)
+        var act = () => crypto.Decrypt(value, read);
+
+        act.Should().Throw<CryptographicException>().WithMessage("*for this purpose*");
+    }
+
+    [Theory]
+    [MemberData(nameof(PurposesAndTexts))]
+    public void Decrypt_ValueWithAnyOneByteAfterTheHeaderChanged_IsRefused(InstanceCryptoPurpose purpose, string text)
+    {
+        // Arrange
+        var crypto = CreateCrypto();
+        var value = Convert.FromBase64String(crypto.Encrypt(text, purpose));
+
+        for (var i = HeaderSize; i < value.Length; i++)
         {
             var changed = (byte[])value.Clone();
             changed[i] ^= 0x01;
@@ -160,25 +198,67 @@ public class InstanceCryptoTests
             // Act
             var act = () => crypto.Decrypt(changed, purpose: purpose);
 
-            // Assert
-            act.Should().Throw<CryptographicException>($"byte {i} was changed");
+            // Assert: the value still carries the header, so it is checked as one of the current format.
+            act.Should().Throw<CryptographicException>($"byte {i} was changed").WithMessage("*has been changed*");
         }
     }
 
-    [Fact]
-    public void Decrypt_ValueOfAnotherMachineKey_IsRefused()
+    [Theory]
+    [MemberData(nameof(PurposesAndTexts))]
+    public void Decrypt_ValueWithAByteOfTheHeaderChanged_IsAValueOfTheFormerFormat(InstanceCryptoPurpose purpose, string text)
     {
-        var value = CreateCrypto(machineKey: "another key").Encrypt("eleven byte");
+        // Arrange
+        var crypto = CreateCrypto();
+        var value = Convert.FromBase64String(crypto.Encrypt(text, purpose));
+
+        for (var i = 0; i < HeaderSize; i++)
+        {
+            var changed = (byte[])value.Clone();
+            changed[i] ^= 0x01;
+
+            // Act
+            InstanceCrypto.HasCurrentFormat(changed).Should().BeFalse($"byte {i} of the header was changed");
+            var act = () => crypto.Decrypt(changed, purpose: purpose);
+
+            // Assert: a client value of the former format is refused. A stored one is read as that format, which has
+            // no check of its own: it fails on its padding or gives other bytes, never the text.
+            if (purpose != InstanceCryptoPurpose.Storage)
+            {
+                act.Should().Throw<CryptographicException>().WithMessage("*not in the current format*");
+
+                continue;
+            }
+
+            string? read;
+            try
+            {
+                read = act();
+            }
+            catch (CryptographicException)
+            {
+                read = null;
+            }
+
+            read.Should().NotBe(text);
+        }
+    }
+
+    [Theory]
+    [InlineData("eleven byte")]
+    [InlineData("fourteen bytes")]
+    public void Decrypt_ValueOfAnotherMachineKey_IsRefused(string text)
+    {
+        var value = CreateCrypto(machineKey: "another key").Encrypt(text);
 
         var act = () => CreateCrypto().Decrypt(value);
 
-        act.Should().Throw<CryptographicException>();
+        act.Should().Throw<CryptographicException>().WithMessage("*has been changed*");
     }
 
     [Fact]
-    public void Decrypt_ValueOfTheFormerFormatThatBeginsWithTheMark_IsStillRead()
+    public void Decrypt_ValueOfTheFormerFormatThatBeginsWithTheHeader_IsRefused()
     {
-        // Arrange: three blocks of the former format, the first one beginning with the mark of the current format.
+        // Arrange: three blocks of the former format, the first one beginning with the header of the current format.
         var keys = new MachinePseudoKeys(Configuration(MachineKey));
         using var aes = Aes.Create();
         aes.Key = keys.GetMachineConstant(32);
@@ -193,12 +273,30 @@ public class InstanceCryptoTests
         var expected = aes.DecryptEcb(first, PaddingMode.None).Concat(Xor(aes.DecryptEcb(second, PaddingMode.None), first)).ToArray();
 
         InstanceCrypto.HasCurrentFormat(stored).Should().BeTrue("the header and the length are those of the current format");
+        aes.DecryptCbc(stored, new byte[16]).Should().Equal(expected, "it is a value the former implementation read");
 
         // Act
-        var text = new InstanceCrypto(keys).Decrypt(stored, Encoding.Latin1);
+        var act = () => new InstanceCrypto(keys).Decrypt(stored, Encoding.Latin1);
 
-        // Assert
-        Encoding.Latin1.GetBytes(text).Should().Equal(expected);
+        // Assert: a value with the header is one of the current format, whatever else could read it.
+        act.Should().Throw<CryptographicException>().WithMessage("*has been changed*");
+    }
+
+    [Fact]
+    public void HasCurrentFormat_MarkWithAnotherVersionOrKeyId_IsNotTheCurrentFormat()
+    {
+        var value = Convert.FromBase64String(CreateCrypto().Encrypt("fourteen bytes"));
+
+        foreach (var index in new[] { 4, 5 })
+        {
+            var other = (byte[])value.Clone();
+            other[index] = 0x7F;
+
+            InstanceCrypto.HasCurrentFormat(other).Should().BeFalse();
+        }
+
+        InstanceCrypto.HasCurrentFormat(value.AsSpan(0, HeaderSize + 12 + 16 - 1)).Should().BeFalse("it is shorter than a value of an empty text");
+        InstanceCrypto.HasCurrentFormat(value.AsSpan(0, HeaderSize + 12 + 16)).Should().BeTrue();
     }
 
     [Theory]

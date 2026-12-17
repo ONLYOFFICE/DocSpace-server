@@ -105,6 +105,24 @@ public class InstanceCryptoClientValueTests
     }
 
     [Fact]
+    public async Task Cookie_OfTheFormerFormat_IsRefusedWithoutAnErrorInTheLog()
+    {
+        // Arrange: after the update every request of a browser that was signed in before it carries such a cookie
+        var crypto = CreateCrypto();
+        var logger = new LevelLogger();
+        var storage = new CookieStorage(crypto, null!, logger);
+        var text = crypto.Decrypt(await CreateCookieStorage(crypto).EncryptCookieAsync(TenantId, _userId, 3, _expires, 5, LoginEventId), InstanceCryptoPurpose.AuthCookie);
+        var former = Convert.ToBase64String(await crypto.EncryptFormerFormatAsync(Encoding.UTF8.GetBytes(text)));
+
+        // Act
+        storage.DecryptCookie(former, out _, out _, out _, out _, out _, out _).Should().BeFalse();
+        storage.GetLoginEventIdFromCookie(former).loginEventId.Should().Be(0);
+
+        // Assert
+        logger.Levels.Should().Equal(LogLevel.Debug, LogLevel.Debug);
+    }
+
+    [Fact]
     public async Task LoginProfile_CarriedBetweenRequests_IsReadBackAndRefusedWhenWrittenForAnotherPurpose()
     {
         // Arrange
@@ -121,6 +139,20 @@ public class InstanceCryptoClientValueTests
         // Assert
         (read.Id, read.Provider, read.EMail).Should().Be(("external-id", "google", "user@example.com"));
         await act.Should().ThrowAsync<CryptographicException>();
+    }
+
+    private sealed class LevelLogger : ILogger<CookieStorage>
+    {
+        public List<LogLevel> Levels { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Levels.Add(logLevel);
+        }
     }
 
     private static CookieStorage CreateCookieStorage(InstanceCrypto crypto)

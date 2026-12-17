@@ -34,12 +34,16 @@
 namespace ASC.Security.Cryptography;
 
 /// <summary>
-/// What a value encrypted by <see cref="InstanceCrypto"/> is for. Each purpose has a key of its own, so a value
-/// written for one purpose is refused when it is given as a value of another.
+/// What a value encrypted by <see cref="InstanceCrypto"/> is for. Each purpose has a key of its own, so a value of
+/// the current format written for one purpose is refused when it is given as a value of another.
 /// </summary>
 public enum InstanceCryptoPurpose
 {
-    /// <summary>A value the server keeps for itself: a password, a token or a key in the database or in a cache.</summary>
+    /// <summary>
+    /// A value the server keeps for itself: a password, a token or a key in the database or in a cache. It is also
+    /// the purpose of two values a client holds, which are still read in the former format: the address in a
+    /// confirmation link, which the key of the link covers, and the ids the site keeps.
+    /// </summary>
     Storage = 0,
 
     /// <summary>The authentication cookie.</summary>
@@ -59,15 +63,17 @@ public enum InstanceCryptoPurpose
 /// <para>
 /// The current format is AES-256-GCM: the header (a four-byte mark, the format version and the id of the key), a
 /// random nonce, the ciphertext and the tag; the header is authenticated with the value. The key of a purpose is
-/// HKDF-SHA256 of the whole machine key, so installations with one machine key read each other's values. A changed
-/// value, a value of another purpose and a value of another machine key are refused with a
-/// <see cref="CryptographicException"/>.
+/// HKDF-SHA256 of the whole machine key, so installations with one machine key read each other's values. A value
+/// that begins with the header is of the current format: when it was changed, written for another purpose or under
+/// another machine key, it is refused with a <see cref="CryptographicException"/>.
 /// </para>
 /// <para>
-/// Values of the former format are still read for <see cref="InstanceCryptoPurpose.Storage"/>, since stored values
-/// keep it until they are saved again. For the other purposes, whose values come from a client, they are refused: a
-/// cookie issued before this format is no longer accepted, and its owner signs in again. A process of the previous
-/// version cannot read the current format, so the processes of an installation are replaced together.
+/// Any other value is of the former format, which is still read for <see cref="InstanceCryptoPurpose.Storage"/>,
+/// since stored values keep it until they are saved again. That format has no check of its own, so a stored value
+/// whose header was changed is read as one of it. For the other purposes, whose values come from a client, the
+/// former format is refused: a cookie issued before this format is no longer accepted, and its owner signs in again.
+/// A process of the previous version cannot read the current format, so the processes of an installation are
+/// replaced together.
 /// </para>
 /// </remarks>
 [Singleton]
@@ -75,7 +81,6 @@ public class InstanceCrypto
 {
     private const byte FormatVersion = 1;
     private const byte MachineKeyId = 0;
-    private const int MarkSize = 4;
     private const int NonceSize = 12;
     private const int TagSize = 16;
     private const int KeySize = 32;
@@ -109,7 +114,7 @@ public class InstanceCrypto
     /// </summary>
     public static bool HasCurrentFormat(ReadOnlySpan<byte> data)
     {
-        return data.Length >= _header.Length + NonceSize + TagSize && data[..MarkSize].SequenceEqual(_header.AsSpan(0, MarkSize));
+        return data.Length >= _header.Length + NonceSize + TagSize && data[.._header.Length].SequenceEqual(_header);
     }
 
     public string Encrypt(string data, InstanceCryptoPurpose purpose = InstanceCryptoPurpose.Storage)
@@ -181,23 +186,12 @@ public class InstanceCrypto
     {
         ArgumentNullException.ThrowIfNull(data);
 
-        var key = GetKey(purpose);
-        var legacyRead = purpose == InstanceCryptoPurpose.Storage;
-
         if (HasCurrentFormat(data))
         {
-            if (TryDecryptCurrent(data, key, out var plain))
-            {
-                return plain;
-            }
-
-            // A value of the former format can begin with the bytes of the mark: one of that length is tried as such.
-            if (!legacyRead || data.Length % LegacyBlockSize != 0)
-            {
-                throw new CryptographicException("The value was not written by this installation for this purpose, or it has been changed.");
-            }
+            return DecryptCurrent(data, GetKey(purpose));
         }
-        else if (!legacyRead)
+
+        if (purpose != InstanceCryptoPurpose.Storage)
         {
             throw new CryptographicException("The value is not in the current format.");
         }
@@ -205,33 +199,21 @@ public class InstanceCrypto
         return DecryptLegacy(data);
     }
 
-    private static bool TryDecryptCurrent(byte[] data, byte[] key, out byte[] plain)
+    private static byte[] DecryptCurrent(byte[] data, byte[] key)
     {
-        plain = null;
-
-        var header = data.AsSpan(0, _header.Length);
-
-        if (!header.SequenceEqual(_header))
-        {
-            // The mark with a version or a key id this code does not know.
-            return false;
-        }
-
         var result = new byte[data.Length - _header.Length - NonceSize - TagSize];
 
         try
         {
             using var aes = new AesGcm(key, TagSize);
-            aes.Decrypt(data.AsSpan(_header.Length, NonceSize), data.AsSpan(_header.Length + NonceSize, result.Length), data.AsSpan(data.Length - TagSize), result, header);
+            aes.Decrypt(data.AsSpan(_header.Length, NonceSize), data.AsSpan(_header.Length + NonceSize, result.Length), data.AsSpan(data.Length - TagSize), result, data.AsSpan(0, _header.Length));
         }
         catch (AuthenticationTagMismatchException)
         {
-            return false;
+            throw new CryptographicException("The value was not written by this installation for this purpose, or it has been changed.");
         }
 
-        plain = result;
-
-        return true;
+        return result;
     }
 
     private byte[] EncryptLegacy(byte[] data)

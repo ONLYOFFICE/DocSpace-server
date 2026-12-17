@@ -201,7 +201,7 @@ public class SubscriptionManager(CachedSubscriptionService service, TenantManage
     // The default methods are the rows of the default tenant, the same for every portal.
     private static string GetDefaultSubscriptionMethodsCacheKey(string sourceId, string actionId, string recipientId)
     {
-        return $"subs|{Tenant.DefaultTenant}{sourceId}{actionId}{recipientId}";
+        return "subs|" + Tenant.DefaultTenant.ToString(CultureInfo.InvariantCulture) + sourceId + actionId + recipientId;
     }
 
     private int GetTenant()

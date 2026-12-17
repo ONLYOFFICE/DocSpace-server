@@ -112,6 +112,22 @@ public class SmsKeyStorageTests
     }
 
     [Fact]
+    public async Task GenerateKeyAsync_KeySent_IsNotInWhatTheSharedLevelKeeps()
+    {
+        // Arrange
+        var level = new SharedCacheLevel();
+        await using var provider = SharedCacheLevel.BuildCache(level);
+        var storage = CreateStorage(provider);
+
+        // Act
+        var (_, key) = await storage.GenerateKeyAsync(Phone);
+
+        // Assert: the entry of the phone is there, and it does not hold the key
+        var stored = level.WrittenValues.Should().ContainSingle().Which;
+        stored.Should().NotBeEmpty().And.NotContain(key);
+    }
+
+    [Fact]
     public async Task ValidateKeyAsync_NoKeyWasGenerated_IsTimeout()
     {
         await using var provider = SharedCacheLevel.BuildCache(null);
@@ -142,6 +158,10 @@ public class SmsKeyStorageTests
         // no portal is current, as for a request the tenant of which is not resolved: the keys go under the default tenant
         var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, new InMemoryLockProvider());
 
-        return new SmsKeyStorage(tenantManager, configuration, provider.GetRequiredService<IFusionCache>());
+        var machineKeys = new MachinePseudoKeys(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["core:machinekey"] = "test-machine-key" })
+            .Build());
+
+        return new SmsKeyStorage(tenantManager, configuration, provider.GetRequiredService<IFusionCache>(), machineKeys);
     }
 }

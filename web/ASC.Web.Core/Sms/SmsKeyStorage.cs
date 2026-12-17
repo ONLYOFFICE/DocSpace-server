@@ -43,11 +43,13 @@ public class SmsKeyStorage
 
     private readonly IFusionCache _hybridCache;
     private readonly TenantManager _tenantManager;
+    private readonly byte[] _machineKey;
 
-    public SmsKeyStorage(TenantManager tenantManager, IConfiguration configuration, IFusionCache hybridCache)
+    public SmsKeyStorage(TenantManager tenantManager, IConfiguration configuration, IFusionCache hybridCache, MachinePseudoKeys machinePseudoKeys)
     {
         _hybridCache = hybridCache;
         _tenantManager = tenantManager;
+        _machineKey = machinePseudoKeys.GetMachineConstant();
         if (!int.TryParse(configuration["sms:keylength"], out _keyLength))
         {
             _keyLength = 6;
@@ -72,6 +74,13 @@ public class SmsKeyStorage
         return "smskey" + phone + tenantCache;
     }
 
+    // The cache holds a keyed hash of each key sent, not the key: the keys are in a cache the processes share, and
+    // what is read from it does not open a check.
+    private string HashKey(string cacheKey, string key)
+    {
+        return Convert.ToBase64String(HMACSHA256.HashData(_machineKey, Encoding.UTF8.GetBytes("sms-key\n" + cacheKey + "\n" + key)));
+    }
+
     public async Task<(bool, string)> GenerateKeyAsync(string phone)
     {
         ArgumentException.ThrowIfNullOrEmpty(phone);
@@ -87,7 +96,7 @@ public class SmsKeyStorage
             }
 
             var key = RandomNumberGenerator.GetInt32((int)Math.Pow(10, _keyLength - 1), (int)Math.Pow(10, _keyLength)).ToString(CultureInfo.InvariantCulture);
-            phoneKeys[key] = DateTime.UtcNow;
+            phoneKeys[HashKey(cacheKey, key)] = DateTime.UtcNow;
 
             await _hybridCache.SetSharedAsync(cacheKey, phoneKeys, StoreInterval);
             return (true, key);
@@ -145,7 +154,7 @@ public class SmsKeyStorage
                 return Result.Timeout;
             }
 
-            if (!phoneKeys.TryGetValue(key, out var createDate))
+            if (!phoneKeys.TryGetValue(HashKey(cacheKey, key), out var createDate))
             {
                 return Result.Invalide;
             }

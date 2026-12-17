@@ -61,25 +61,86 @@ public static class CacheExtention
 
     /// <summary>
     /// Reads a value that several processes write to the default cache (an attempt counter, a one-time mark). With a
-    /// distributed level the value is read there and never from a copy in the memory of this process, which a write of
+    /// distributed level the value is read there and not from a copy in the memory of this process, which a write of
     /// another process would leave stale; without one (<c>Redis:Enabled=false</c>) it is read from memory, where only
-    /// the process that wrote it sees it.
+    /// the process that wrote it sees it. When the level fails, the value is read from the memory of this process too,
+    /// where <see cref="SetSharedAsync"/> keeps it meanwhile: a counter goes on counting per process, and is not read
+    /// as absent.
     /// </summary>
-    public static ValueTask<MaybeValue<T>> TryGetSharedAsync<T>(this IFusionCache cache, string key, CancellationToken token = default)
+    public static async ValueTask<MaybeValue<T>> TryGetSharedAsync<T>(this IFusionCache cache, string key, CancellationToken token = default)
     {
-        return cache.TryGetAsync<T>(key, options => options.SetSkipMemoryCache(cache.HasDistributedCache), token);
+        if (!cache.HasDistributedCache)
+        {
+            return await cache.TryGetAsync<T>(key, token: token);
+        }
+
+        try
+        {
+            return await cache.TryGetAsync<T>(key, SetSharedLevelOnly, token);
+        }
+        catch (FusionCacheDistributedCacheException)
+        {
+            return await cache.TryGetAsync<T>(key, SetMemoryOnly, token);
+        }
     }
 
-    /// <summary>Writes a value for <see cref="TryGetSharedAsync"/>, kept for <paramref name="duration"/>.</summary>
-    public static ValueTask SetSharedAsync<T>(this IFusionCache cache, string key, T value, TimeSpan duration, CancellationToken token = default)
+    /// <summary>
+    /// Writes a value for <see cref="TryGetSharedAsync"/>, kept for <paramref name="duration"/>. When the distributed
+    /// level fails, the value is kept in the memory of this process for the same time.
+    /// </summary>
+    public static async ValueTask SetSharedAsync<T>(this IFusionCache cache, string key, T value, TimeSpan duration, CancellationToken token = default)
     {
-        return cache.SetAsync(key, value, options => options.SetDuration(duration).SetSkipMemoryCache(cache.HasDistributedCache).SetSkipBackplaneNotifications(true), token);
+        if (!cache.HasDistributedCache)
+        {
+            await cache.SetAsync(key, value, options => options.SetDuration(duration).SetSkipBackplaneNotifications(true), token);
+
+            return;
+        }
+
+        try
+        {
+            await cache.SetAsync(key, value, options => SetSharedLevelOnly(options.SetDuration(duration)), token);
+        }
+        catch (FusionCacheDistributedCacheException)
+        {
+            await cache.SetAsync(key, value, options => SetMemoryOnly(options.SetDuration(duration)), token);
+        }
     }
 
-    /// <summary>Removes a value written by <see cref="SetSharedAsync"/>.</summary>
-    public static ValueTask RemoveSharedAsync(this IFusionCache cache, string key, CancellationToken token = default)
+    /// <summary>
+    /// Removes a value written by <see cref="SetSharedAsync"/>. When the distributed level fails, the copy in the
+    /// memory of this process is removed, and the value of the level stays until its duration ends.
+    /// </summary>
+    public static async ValueTask RemoveSharedAsync(this IFusionCache cache, string key, CancellationToken token = default)
     {
-        return cache.RemoveAsync(key, options => options.SetSkipMemoryCache(cache.HasDistributedCache).SetSkipBackplaneNotifications(true), token);
+        if (!cache.HasDistributedCache)
+        {
+            await cache.RemoveAsync(key, options => options.SetSkipBackplaneNotifications(true), token);
+
+            return;
+        }
+
+        try
+        {
+            await cache.RemoveAsync(key, SetSharedLevelOnly, token);
+        }
+        catch (FusionCacheDistributedCacheException)
+        {
+            await cache.RemoveAsync(key, SetMemoryOnly, token);
+        }
+    }
+
+    // The distributed level alone, and its failure thrown instead of read as "no value".
+    private static void SetSharedLevelOnly(FusionCacheEntryOptions options)
+    {
+        options.SetSkipMemoryCache().SetSkipBackplaneNotifications(true);
+        options.ReThrowDistributedCacheExceptions = true;
+        options.AllowBackgroundDistributedCacheOperations = false;
+    }
+
+    private static void SetMemoryOnly(FusionCacheEntryOptions options)
+    {
+        options.SetSkipDistributedCache(true, true).SetSkipBackplaneNotifications(true);
     }
 
     /// <summary>
@@ -194,19 +255,25 @@ public static class CacheExtention
     }
 
     /// <summary>
-    /// Drops every entry of the "memory" cache on this node AND on the other nodes: for the one case where all that
-    /// the processes keep is stale at once, the database of the installation replaced by a restored dump.
-    /// Like <see cref="RemoveByTagAndNotifyAsync"/> it passes no entry options, so the mark of the clear reaches the
-    /// distributed level and the backplane.
+    /// Drops every entry of the "memory" cache in this process and, over the backplane, in the other processes: for
+    /// the one case where all that the processes keep is stale at once, the database of the installation replaced by
+    /// a restored dump. The mark of the clear is kept out of the distributed level: the default cache keeps its own
+    /// mark there under the same key, so a mark written there would drop the entries of the default cache as well.
+    /// Without a backplane (<c>Redis:Enabled=false</c>) only this process is cleared.
     /// </summary>
     public static ValueTask ClearAndNotifyAsync(this IFusionCache cache, CancellationToken token = default)
     {
-        return cache.ClearAsync(false, options: null, token);
+        return cache.ClearAsync(false, new FusionCacheEntryOptions
+        {
+            SkipDistributedCacheRead = true,
+            SkipDistributedCacheWrite = true,
+            SkipBackplaneNotifications = false
+        }, token);
     }
 
     public static string GetTenantTag(int tenant)
     {
-        return $"tenant-{tenant}";
+        return "tenant-" + tenant.ToString(CultureInfo.InvariantCulture);
     }
 
     /// <summary>

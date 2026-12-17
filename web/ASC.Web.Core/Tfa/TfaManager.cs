@@ -81,7 +81,7 @@ public class TfaManager(
 
     private static string GetAttemptsCacheKey(int tenantId, Guid userId)
     {
-        return "tfa/" + tenantId + "/" + userId;
+        return "tfa/" + tenantId.ToString(CultureInfo.InvariantCulture) + "/" + userId;
     }
 
     public async Task<SetupCode> GenerateSetupCodeAsync(UserInfo user)

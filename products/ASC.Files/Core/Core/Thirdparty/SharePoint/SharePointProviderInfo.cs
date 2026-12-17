@@ -685,8 +685,8 @@ public class SharePointProviderInfo(ILogger<SharePointProviderInfo> logger,
 /// <summary>
 /// The files and folders read from a SharePoint storage, kept in the "memory" cache for <see cref="_cacheExpiration"/>
 /// so the calls of one request and of the next ones do not ask the storage for the same entry again. A change of an
-/// entry drops it, and a reset of the connection drops every entry of that connection, here and in the other
-/// processes.
+/// entry drops it, and a reset of the connection drops every entry of that connection, in this process and, over
+/// the backplane of the cache, in the other ones.
 /// </summary>
 [Singleton]
 public class SharePointProviderInfoHelper(IFusionCacheProvider cacheProvider)

@@ -86,7 +86,66 @@ public class MemoryCacheClearBehaviourTests
     }
 
     [Fact]
-    public async Task ClearAndNotifyAsync_OfTheMemoryCache_LeavesTheDefaultCacheAlone()
+    public async Task ClearAndNotifyAsync_ProcessesOverOneRedis_ClearsTheirMemoryCachesAndLeavesTheDefaultOnes()
+    {
+        // Arrange: two processes, each with its default cache and its "memory" cache, over one Redis. The default
+        // cache holds what must outlive a clear of the memory one (tasks of the queues, editing sessions, marks).
+        var cluster = new ServiceCacheCluster(new SharedCacheLevel());
+        using var defaultOne = cluster.CreateDefaultCache();
+        using var defaultTwo = cluster.CreateDefaultCache();
+        using var memoryOne = cluster.CreateMemoryCache();
+        using var memoryTwo = cluster.CreateMemoryCache();
+        var token = TestContext.Current.CancellationToken;
+        var tag = CacheExtention.GetTenantTag(1);
+        await defaultOne.SetAsync("mark", "kept", _duration, token: token);
+        (await defaultTwo.TryGetAsync<string>("mark", token: token)).GetValueOrDefault().Should().Be("kept", "control: the other process reads it");
+        await memoryOne.SetAsync("tenant", "old", _duration, token: token);
+        await memoryTwo.SetAsync("tenant", "old", _duration, [tag], token);
+        await memoryTwo.SetAsync("user", "old", _duration, token: token);
+
+        // Act
+        await memoryOne.ClearAndNotifyAsync(token);
+
+        // Assert: the memory caches of both processes are empty
+        (await memoryOne.TryGetAsync<string>("tenant", token: token)).HasValue.Should().BeFalse();
+        (await memoryTwo.TryGetAsync<string>("tenant", token: token)).HasValue.Should().BeFalse();
+        (await memoryTwo.TryGetAsync<string>("user", token: token)).HasValue.Should().BeFalse();
+
+        // the default caches keep their entries: of the running processes and of one started after the clear
+        (await defaultOne.TryGetAsync<string>("mark", token: token)).GetValueOrDefault().Should().Be("kept");
+        (await defaultTwo.TryGetAsync<string>("mark", token: token)).GetValueOrDefault().Should().Be("kept");
+        using var defaultThree = cluster.CreateDefaultCache();
+        (await defaultThree.TryGetAsync<string>("mark", token: token)).GetValueOrDefault().Should().Be("kept");
+
+        // what a process writes after the clear is kept, and a removal by tag still reaches it
+        await memoryTwo.SetAsync("tenant", "new", _duration, [tag], token);
+        (await memoryTwo.TryGetAsync<string>("tenant", token: token)).GetValueOrDefault().Should().Be("new");
+        await memoryOne.RemoveByTagAndNotifyAsync(tag, token);
+        (await memoryTwo.TryGetAsync<string>("tenant", token: token)).HasValue.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ClearAndNotifyAsync_ProcessesWithoutRedis_ClearsTheMemoryCacheOfThisProcessOnly()
+    {
+        // Arrange: Redis:Enabled=false, nothing joins the caches of two processes
+        await using var one = CreateServices();
+        await using var other = CreateServices();
+        var memoryOne = one.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
+        var memoryOther = other.GetRequiredService<IFusionCacheProvider>().GetMemoryCache();
+        var token = TestContext.Current.CancellationToken;
+        await memoryOne.SetAsync("tenant", "old", _duration, token: token);
+        await memoryOther.SetAsync("tenant", "old", _duration, token: token);
+
+        // Act
+        await memoryOne.ClearAndNotifyAsync(token);
+
+        // Assert
+        (await memoryOne.TryGetAsync<string>("tenant", token: token)).HasValue.Should().BeFalse();
+        (await memoryOther.TryGetAsync<string>("tenant", token: token)).GetValueOrDefault().Should().Be("old");
+    }
+
+    [Fact]
+    public async Task ClearAndNotifyAsync_OfTheMemoryCacheWithoutRedis_LeavesTheDefaultCacheAlone()
     {
         // Arrange: the default cache holds what must outlive a clear of the memory one (editing sessions, marks)
         var services = new ServiceCollection();

@@ -152,7 +152,8 @@ public class CompressToTarGz(TempStream tempStream) : ICompress
 
     /// <summary>
     /// The modification time of an entry: the date and time as they are given, whatever their kind, and never before
-    /// 1970, the start of the time a tar header counts from.
+    /// 1970: a tar header holds the time as octal digits of the seconds since then, and TarWriter writes an earlier
+    /// time in the binary form of GNU tar instead.
     /// </summary>
     internal static DateTimeOffset ToEntryTime(DateTime lastModification)
     {

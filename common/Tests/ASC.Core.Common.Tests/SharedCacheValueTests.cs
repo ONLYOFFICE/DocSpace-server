@@ -130,21 +130,81 @@ public class SharedCacheValueTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task SetSharedAsync_ValueKeptForADuration_EndsWithIt(bool distributed)
+    public async Task SetSharedAsync_ValueKeptForADuration_EndsWithItAndIsNotProlongedByReads(bool distributed)
     {
         // Arrange
         await using var provider = SharedCacheLevel.BuildCache(distributed ? new SharedCacheLevel() : null);
         var cache = provider.GetRequiredService<IFusionCache>();
+        var token = TestContext.Current.CancellationToken;
+        var written = Stopwatch.StartNew();
 
-        // Act
-        await cache.SetSharedAsync("mark", true, TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
-        var atOnce = await cache.TryGetSharedAsync<bool>("mark", TestContext.Current.CancellationToken);
-        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
-        var later = await cache.TryGetSharedAsync<bool>("mark", TestContext.Current.CancellationToken);
+        // Act: read the value until it is gone; a duration that slid with each read would never end
+        await cache.SetSharedAsync("mark", true, TimeSpan.FromSeconds(2), token);
+        var atOnce = await cache.TryGetSharedAsync<bool>("mark", token);
+        var deadline = DateTime.UtcNow.AddSeconds(20);
+        var later = atOnce;
+        while (later.HasValue && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, token);
+            later = await cache.TryGetSharedAsync<bool>("mark", token);
+        }
 
         // Assert
         atOnce.HasValue.Should().BeTrue();
         later.HasValue.Should().BeFalse();
+        written.Elapsed.Should().BeGreaterThan(TimeSpan.FromSeconds(1.5), "the value is kept for its duration");
+    }
+
+    [Fact]
+    public async Task SharedValue_WhileTheSharedLevelFails_IsKeptInMemoryOfTheProcessAndNotReadAsAbsent()
+    {
+        // Arrange: a Redis that stopped answering
+        var level = new SharedCacheLevel();
+        await using var provider = SharedCacheLevel.BuildCache(level);
+        var cache = provider.GetRequiredService<IFusionCache>();
+        var token = TestContext.Current.CancellationToken;
+        level.Fails = true;
+
+        // Act: an attempt counter counted three times, then removed
+        var counts = new List<int>();
+        for (var i = 0; i < 3; i++)
+        {
+            var counter = (await cache.TryGetSharedAsync<int>("counter", token)).GetValueOrDefault() + 1;
+            await cache.SetSharedAsync("counter", counter, _duration, token);
+            counts.Add(counter);
+        }
+
+        var kept = await cache.TryGetSharedAsync<int>("counter", token);
+        await cache.RemoveSharedAsync("counter", token);
+        var removed = await cache.TryGetSharedAsync<int>("counter", token);
+
+        // Assert
+        counts.Should().Equal(1, 2, 3);
+        kept.Value.Should().Be(3);
+        removed.HasValue.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SharedValue_WhenTheSharedLevelAnswersAgain_IsReadFromItNotFromTheCopyOfTheOutage()
+    {
+        // Arrange: the level holds 5, then fails while this process counts 1
+        var level = new SharedCacheLevel();
+        await using var first = SharedCacheLevel.BuildCache(level);
+        await using var second = SharedCacheLevel.BuildCache(level);
+        var one = first.GetRequiredService<IFusionCache>();
+        var other = second.GetRequiredService<IFusionCache>();
+        var token = TestContext.Current.CancellationToken;
+        await other.SetSharedAsync("counter", 5, _duration, token);
+        level.Fails = true;
+        await one.SetSharedAsync("counter", 1, _duration, token);
+        (await one.TryGetSharedAsync<int>("counter", token)).Value.Should().Be(1);
+
+        // Act
+        level.Fails = false;
+        var read = await one.TryGetSharedAsync<int>("counter", token);
+
+        // Assert
+        read.Value.Should().Be(5);
     }
 }
 
@@ -152,6 +212,13 @@ public class SharedCacheValueTests
 internal sealed class SharedCacheLevel : IDistributedCache
 {
     private readonly MemoryDistributedCache _inner = new(Options.Create(new MemoryDistributedCacheOptions()));
+    private readonly ConcurrentQueue<string> _writtenValues = new();
+
+    /// <summary>While true, every call fails, as with a Redis that does not answer.</summary>
+    public bool Fails { get; set; }
+
+    /// <summary>The values written so far, as text.</summary>
+    public IReadOnlyCollection<string> WrittenValues => [.. _writtenValues];
 
     /// <summary>The default cache of one process, over <paramref name="level"/> or with no distributed level.</summary>
     public static ServiceProvider BuildCache(SharedCacheLevel? level)
@@ -171,41 +238,64 @@ internal sealed class SharedCacheLevel : IDistributedCache
 
     public byte[]? Get(string key)
     {
+        ThrowIfItFails();
+
         return _inner.Get(key);
     }
 
     public Task<byte[]?> GetAsync(string key, CancellationToken token = default)
     {
+        ThrowIfItFails();
+
         return _inner.GetAsync(key, token);
     }
 
     public void Set(string key, byte[] value, DistributedCacheEntryOptions options)
     {
+        ThrowIfItFails();
+        _writtenValues.Enqueue(Encoding.UTF8.GetString(value));
         _inner.Set(key, value, options);
     }
 
     public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)
     {
+        ThrowIfItFails();
+        _writtenValues.Enqueue(Encoding.UTF8.GetString(value));
+
         return _inner.SetAsync(key, value, options, token);
     }
 
     public void Refresh(string key)
     {
+        ThrowIfItFails();
         _inner.Refresh(key);
     }
 
     public Task RefreshAsync(string key, CancellationToken token = default)
     {
+        ThrowIfItFails();
+
         return _inner.RefreshAsync(key, token);
     }
 
     public void Remove(string key)
     {
+        ThrowIfItFails();
         _inner.Remove(key);
     }
 
     public Task RemoveAsync(string key, CancellationToken token = default)
     {
+        ThrowIfItFails();
+
         return _inner.RemoveAsync(key, token);
+    }
+
+    private void ThrowIfItFails()
+    {
+        if (Fails)
+        {
+            throw new TimeoutException("The shared level does not answer.");
+        }
     }
 }

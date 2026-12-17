@@ -48,7 +48,7 @@ public class StaticUploader(
     private readonly DistributedTaskQueue<UploadOperationProgress> _queue = queueFactory.CreateQueue<UploadOperationProgress>();
     private static readonly CancellationTokenSource _tokenSource;
 
-    // How long a process remembers the address of a file it uploaded; after that the next request uploads it again
+    // How long a process remembers the address of a file it uploaded; after that the next request looks in the storage again
     private static readonly TimeSpan _uploadedCacheDuration = TimeSpan.FromDays(1);
 
     static StaticUploader()

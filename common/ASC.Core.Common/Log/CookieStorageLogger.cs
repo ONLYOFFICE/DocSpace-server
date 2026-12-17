@@ -37,6 +37,9 @@ internal static partial class CookieStorageLogger
     [LoggerMessage(LogLevel.Error, "Authenticate error: cookie {cookie}, tenant {tenant}, userid {userid}, indexTenant {indexTenant}, expire {expire}, loginEvent {loginEvent}")]
     public static partial void AuthenticateError(this ILogger<CookieStorage> logger, string cookie, int tenant, Guid userId, int indexTenant, string expire, int loginEvent, Exception exception);
 
+    [LoggerMessage(LogLevel.Debug, "The authentication cookie was refused: it was not issued by this installation in the current format")]
+    public static partial void DebugCookieRefused(this ILogger<CookieStorage> logger);
+
     [LoggerMessage(LogLevel.Error, "Failed to get login event ID from cookie: cookie {cookie}, loginEvent {loginEventId}")]
     public static partial void ErrorLoginEvent(this ILogger<CookieStorage> logger, string cookie, int loginEventId, Exception exception);
 }

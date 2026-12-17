@@ -122,7 +122,6 @@ global using Riok.Mapperly.Abstractions;
 
 global using Swashbuckle.AspNetCore.Annotations;
 
-
 global using AllowAnonymousAttribute = Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute;
 global using AuthorizeAttribute = Microsoft.AspNetCore.Authorization.AuthorizeAttribute;
 global using HttpDeleteAttribute = Microsoft.AspNetCore.Mvc.HttpDeleteAttribute;

@@ -36,8 +36,8 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// How a fill of the FusionCache instances behaves, on the instances <c>ServiceCollectionExtension.AddMemoryCache</c>
 /// and <c>AddHybridCache</c> register. The services that kept their values in the process-local <c>ICache</c> rest on
-/// it: <c>CacheExtention.GetOrSetNotNullAsync</c> keeps no entry for a null (an answer of the accounting, billing or
-/// document service that did not come), an exception of the factory reaches the caller as it was thrown
+/// it: <c>CacheExtention.GetOrSetNotNullAsync</c> keeps no entry for a null and keeps an empty text, an exception of
+/// the factory reaches the caller as it was thrown
 /// (<c>AccountingClient.GetAllCurrenciesAsync</c>, <c>TariffService.GetAccountLinkAsync</c>,
 /// <c>GeolocationHelper.GetIPGeolocationAsync</c>), and the synchronous calls read and fill the same entries as the
 /// asynchronous ones (<c>FactoryIndexer.CheckState</c>, <c>UserManager</c>).

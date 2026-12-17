@@ -254,7 +254,7 @@ public class SmscProvider : SmsProvider, IValidateKeysProvider
 
     private static string GetBalanceCacheKey(int tenantId)
     {
-        return "sms/smsc/" + tenantId;
+        return "sms/smsc/" + tenantId.ToString(CultureInfo.InvariantCulture);
     }
 
     private string GetBalanceUrl()

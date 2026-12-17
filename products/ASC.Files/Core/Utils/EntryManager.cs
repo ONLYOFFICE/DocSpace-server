@@ -393,7 +393,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
     private static string GetUpdateMarkCacheKey<T>(int tenantId, T fileId)
     {
-        return $"filesUpdateList-{tenantId}-{fileId}";
+        return string.Create(CultureInfo.InvariantCulture, $"filesUpdateList-{tenantId}-{fileId}");
     }
 
     /// <summary>
