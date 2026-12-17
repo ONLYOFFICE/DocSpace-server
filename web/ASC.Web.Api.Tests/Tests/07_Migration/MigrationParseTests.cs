@@ -242,6 +242,63 @@ public class MigrationParseTests(
     }
 
     /// <summary>
+    /// The download leaves its connection open for the next request. The action writes the log itself and returns
+    /// nothing; the response filter wrapped that empty result into the JSON envelope after the answer was sent, and
+    /// the server then closed the connection, so the next request needed a new one.
+    /// </summary>
+    [Fact]
+    public async Task GetMigrationLogs_AfterAParse_KeepsTheConnectionForTheNextRequest()
+    {
+        // Arrange
+        await UploadBackup("nc.zip", new NextcloudBackup().Account("alice", "Alice Import", NewEmail()).ToZip());
+        await Parse("Nextcloud");
+
+        // a client of its own, so that the connections it opens can be counted
+        var connections = 0;
+        using var handler = new SocketsHttpHandler
+        {
+            UseCookies = false,
+            ConnectCallback = async (context, cancellationToken) =>
+            {
+                Interlocked.Increment(ref connections);
+
+                var host = context.DnsEndPoint.Host;
+                EndPoint endPoint = host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                    ? new IPEndPoint(IPAddress.Loopback, context.DnsEndPoint.Port)
+                    : context.DnsEndPoint;
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+
+                try
+                {
+                    await socket.ConnectAsync(endPoint, cancellationToken);
+
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            }
+        };
+        using var client = new HttpClient(handler) { BaseAddress = _webApiClient.BaseAddress };
+        foreach (var header in _webApiClient.DefaultRequestHeaders)
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        // Act
+        using var log = await client.GetAsync("api/2.0/migration/logs", TestContext.Current.CancellationToken);
+        await log.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+        using var next = await client.GetAsync("api/2.0/migration/status", TestContext.Current.CancellationToken);
+
+        // Assert
+        log.StatusCode.Should().Be(HttpStatusCode.OK);
+        next.StatusCode.Should().Be(HttpStatusCode.OK);
+        connections.Should().Be(1, "the second request reuses the connection of the download");
+    }
+
+    /// <summary>
     /// With <c>isSendWelcomeEmail</c> after a parse-only job the answer is 404 "No migration is in progress". The job
     /// has no imported-user list, and the loop over it threw a NullReferenceException, a 500 (M3); the controller now
     /// refuses a finished job without that list before the loop.

@@ -38,6 +38,9 @@ internal static partial class EventBusInMemoryLogger
     [LoggerMessage(LogLevel.Debug, "No subscriptions for event {eventName}")]
     public static partial void DebugNoSubscriptions(this ILogger<EventBusInMemory> logger, string eventName);
 
+    [LoggerMessage(LogLevel.Debug, "Handler {handlerType} rejected event {eventName}: delivering it again as redelivered")]
+    public static partial void DebugRedelivering(this ILogger<EventBusInMemory> logger, string eventName, string handlerType);
+
     [LoggerMessage(LogLevel.Error, "Error handling event {eventName} with handler {handlerType}")]
     public static partial void ErrorHandlingEvent(this ILogger<EventBusInMemory> logger, string eventName, string handlerType, Exception exception);
 

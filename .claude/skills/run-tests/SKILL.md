@@ -23,6 +23,13 @@ dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj --no-build -- --filt
 - Integration tests boot the **real Aspire AppHost** (`integration-test` launch profile)
   via `Aspire.Hosting.Testing` — not Testcontainers. The first run is slow: MySQL/RabbitMQ/
   Redis/OpenSearch containers have to start.
+- The same suites run against a single-server installation with `DOCSPACE_TEST_MONOLITH=true` in the
+  environment of the test process: the fixture then boots the `integration-test-monolith` profile, where
+  `ASC.Monolith` hosts the .NET services and gets no Redis and no RabbitMQ (the two containers are there
+  for the identity services only). A suite with a profile of its own (billing, letters) ignores the
+  variable. Tests that listen to the event bus or publish on it are skipped there ("the event bus of the
+  Monolith stack is in-process"); the services' lines are in `monolith.log`,
+  `monolith.asp.log` and `monolith.sql.log`. Compare such a run only with another run of the same stack.
 - Tests are self-contained: do NOT run `aspire start` before running tests — the fixture
   boots its own AppHost instance, and a separately running app would compete for resources.
 - A test run binds free ports (`HostPorts` in `common/ASC.AppHost/Configuration/`), not the

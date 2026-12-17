@@ -15,6 +15,7 @@ paths:
 - Every key and tag embeds `tenantId`; tags come from `CacheExtention`, keys from a `Get*CacheKey` method (Rules)
 - `ICacheNotify<T>` contracts keep their `[ProtoMember(n)]` numbers; `Subscribe` only from singletons (Cross-node)
 - Code does not assume cross-node consistency or a non-null `IConnectionMultiplexer` (No-Redis mode)
+- An entry option that skips the memory level is set from `HasDistributedCache`: without Redis the default cache has no distributed level (No-Redis mode)
 
 ## Rule #1: Always use FusionCache — never hand-roll caches
 Do NOT suggest or implement caching via `Interlocked`, static `ConcurrentDictionary`, `Lazy<T>` singletons, or raw `IMemoryCache`/`IDistributedCache`. This project standardizes on FusionCache; hand-rolled caches have no cross-node invalidation, no telemetry, and no expiration discipline.
@@ -45,3 +46,5 @@ Do NOT suggest or implement caching via `Interlocked`, static `ConcurrentDiction
 ## Config & no-Redis mode
 - Redis config is outside this repo: `buildtools/config/redis.json` (loaded via `pathToConf`); env vars override it.
 - With `Redis:Enabled=false` there is no backplane and `MemoryCacheNotify` is process-local — code must not assume cross-node cache consistency, and `IConnectionMultiplexer` may be `null`.
+- With `Redis:Enabled=false` the default `IFusionCache` has **no distributed level**: `AddHybridCache` does not take the in-process `MemoryDistributedCache` for one (`HybridCacheRegistrationTests`), and `HasDistributedCache` is false. A read with `SkipMemoryCacheRead` or `SkipMemoryCache` then finds nothing, whatever was written. Set such an option from the cache, `options.SetSkipMemoryCache(hybridCache.HasDistributedCache)`, as `NotifyDeduplicationService`, `CspSettingsHelper`, `DistributedTaskQueue.LoadKeysForUpdate` and `WalletRenewalRules.SharedReadOptions` do, and pin both cases with a test on the real cache (`WalletRenewalSharedReadTests`).
+- `IDistributedCache` itself stays registered without Redis (the in-process one), for the few services that take it directly (`TelegramServiceClient`, the CSP fallback); it is not a second level of any FusionCache.

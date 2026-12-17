@@ -204,7 +204,7 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
             }
 
             return await accountingApi.GetServicePricesAsync(serviceInfo.Id, active);
-        }, opt => opt.SetDuration(_servicePricesCacheDuration).SetMemoryCacheDuration(_priceMemoryCacheDuration));
+        }, opt => PriceCacheOptions.Apply(opt, hybridCache.HasDistributedCache, _servicePricesCacheDuration, _priceMemoryCacheDuration));
     }
 
     public async Task<ServiceLimit> GetServiceLimitAsync(int id)

@@ -675,7 +675,7 @@ Highest compatibility with docx, xlsx, pptx.</value>
     <value>{0} owns encrypted rooms ({1}). To make the account a guest, change its type with a recipient who takes the rooms</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
-    <value>{0} owns encrypted rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a DocSpace admin who is a member of it can change the owner</value>
+    <value>{0} owns encrypted rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a Full admin who is a member of it can change the owner</value>
   </data>
   <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
     <value>Encrypted rooms are turned off on this portal</value>

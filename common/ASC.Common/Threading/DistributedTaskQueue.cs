@@ -46,6 +46,9 @@ public class DistributedTaskQueue<T>(
     public const string QUEUE_DEFAULT_PREFIX = "asc_distributed_task_queue_v2_";
     public static readonly int INSTANCE_ID = Environment.ProcessId;
 
+    // how long the cache keeps the record of a task after its last change, and the mark of its cancel
+    private static readonly TimeSpan _recordDuration = TimeSpan.FromDays(1);
+
     private string _name;
     public string LockKey => $"{Name}_lock";
     public int TimeUntilUnregisterInSeconds { get; set; }
@@ -78,6 +81,9 @@ public class DistributedTaskQueue<T>(
             distributedTask.LastModifiedOn = DateTime.UtcNow;
         }
 
+        // Before the task is in the channel: a worker can start the job, whose first step publishes its state, before
+        // this method goes on, and a task without the publication fails there.
+        distributedTask.Publication ??= GetPublication();
 
         await channelWriter.WriteAsync(distributedTask);
 
@@ -90,19 +96,18 @@ public class DistributedTaskQueue<T>(
 
     public async Task<List<T>> GetAllTasks(int? instanceId = null)
     {
-        List<string> keys;
+        // No lock of the queue: the key list is stored whole under one key and is not changed in place (PublishTask and
+        // the cleaner save a new list), so this read sees it as it was before or after a publish that runs next to it.
+        var keys = await LoadKeysFromCache();
 
-        await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKey))
-        {
-            keys = (await LoadKeysFromCache()).ToList();
-        }
+        // The records are asked for together: a task another process runs is not in the memory of this one, and a
+        // caller that lists the queue reads the record of every task of every portal.
+        var tasks = await Task.WhenAll(keys.Select(PeekTask));
 
         List<T> result = [];
 
-        foreach (var key in keys)
+        foreach (var task in tasks)
         {
-            var task = await PeekTask(key);
-
             if (task == null)
             {
                 continue;
@@ -125,6 +130,38 @@ public class DistributedTaskQueue<T>(
         return await hybridCache.GetOrDefaultAsync<T>(_name + id);
     }
 
+    /// <summary>
+    /// Asks the worker that runs the task to stop it and leaves the record of the task in place. Only a task a worker
+    /// thread has taken hears it: one that still waits for a thread runs when it gets one (the open defect F16 of the
+    /// file-operations spec). The worker writes the
+    /// final state over the record, and the read that hands that state out removes it (<see cref="DequeueTask"/>).
+    /// For a task that has not ended: with its record removed first, the task had no record until the worker wrote the
+    /// final state, so a read in between answered that there was no such task and a later one listed it again. A
+    /// record whose worker is gone is removed by the cleaner on its first pass (one every 10 seconds) later than
+    /// <see cref="TimeUntilUnregisterInSeconds"/> after its last change. The cancel is also kept as a mark next to the record (<see cref="IsCancelRequested"/>): the
+    /// record itself still says that the task runs, and the worker writes its own copy over it.
+    /// </summary>
+    public async Task CancelTask(string id)
+    {
+        await hybridCache.SetAsync(GetCancelRequestedKey(id), true, _recordDuration);
+        await cancelTaskNotify.PublishAsync(new DistributedTaskCancelation { Id = id }, CacheNotifyAction.Remove);
+    }
+
+    /// <summary>
+    /// Whether <see cref="CancelTask"/> was called for the task. The mark is kept as long as the cache keeps a record,
+    /// not by <see cref="TimeUntilUnregisterInSeconds"/>: the process that cancels may not be the one that registers
+    /// the queue, and then that value is 0 there, while the cleaner of the worker keeps the record for minutes.
+    /// </summary>
+    public async Task<bool> IsCancelRequested(string id)
+    {
+        return (await hybridCache.TryGetAsync<bool>(GetCancelRequestedKey(id))).HasValue;
+    }
+
+    private string GetCancelRequestedKey(string id)
+    {
+        return _name + "cancelrequested" + id;
+    }
+
     public async Task DequeueTask(string id)
     {
         // the record goes first: a worker that reacts to the notify writes its final state after this removal,
@@ -143,11 +180,12 @@ public class DistributedTaskQueue<T>(
 
         await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKey))
         {
-            var tasks = await LoadKeysFromCache();
+            var tasks = await LoadKeysForUpdate();
             if (!tasks.Contains(distributedTask.Id))
             {
-                tasks.Add(distributedTask.Id);
-                await SaveKeysToCache(tasks);
+                // a new list, not an Add: the list read from the cache is the instance its memory level hands to every
+                // reader of this process, and the cleaner enumerates it outside this lock
+                await SaveKeysToCache([.. tasks, distributedTask.Id]);
             }
         }
 
@@ -169,7 +207,7 @@ public class DistributedTaskQueue<T>(
 
     private async Task SaveToCache(T queueTask)
     {
-        await hybridCache.SetAsync(_name + queueTask.Id, queueTask, TimeSpan.FromDays(1));
+        await hybridCache.SetAsync(_name + queueTask.Id, queueTask, _recordDuration);
     }
 
     public async Task SaveKeysToCache(List<string> queueTasks)
@@ -180,6 +218,32 @@ public class DistributedTaskQueue<T>(
     public async Task<List<string>> LoadKeysFromCache()
     {
         return await hybridCache.GetOrDefaultAsync<List<string>>(_name) ?? [];
+    }
+
+    /// <summary>
+    /// The key list for a caller that holds the lock of the queue and is about to save a changed list: read from the
+    /// distributed level when the cache has one. The copy in the memory of this process lags behind a list another
+    /// process has just saved until its notification arrives, and a list built from that copy drops the keys the
+    /// other process added.
+    /// </summary>
+    public async Task<List<string>> LoadKeysForUpdate()
+    {
+        if (!hybridCache.HasDistributedCache)
+        {
+            return await LoadKeysFromCache();
+        }
+
+        // No answer of the distributed level (no entry there, or the level could not be read) is not an empty queue:
+        // the copy in the memory of this process stands in, as it did before this read existed.
+        return await hybridCache.GetOrDefaultAsync<List<string>>(_name, setupAction: ReadDistributedLevel) ?? await LoadKeysFromCache();
+    }
+
+    /// <summary>
+    /// Entry options of <see cref="LoadKeysForUpdate"/>: the memory of the process is not asked.
+    /// </summary>
+    public static void ReadDistributedLevel(FusionCacheEntryOptions options)
+    {
+        options.SetSkipMemoryCacheRead(true);
     }
 }
 
@@ -288,7 +352,7 @@ public class DistributedTaskQueueService<T>(
                                 }
                             }
 
-                            var queueTasksFromCache = await queue.LoadKeysFromCache();
+                            var queueTasksFromCache = await queue.LoadKeysForUpdate();
                             await queue.SaveKeysToCache(queueTasksFromCache.Except(stillGone).ToList());
                         }
                     }
@@ -334,7 +398,8 @@ public class DistributedTaskQueueService<T>(
 
         await distributedTask.PublishChanges();
 
-        // a cancel removes the record, and the cleaner may already have dropped its id from the key list, after which
+        // a cancel of a task that has ended and the read of a final state remove the record, and the cleaner may already
+        // have dropped its id from the key list, after which
         // the final state would sit where no listing finds it: the key is put back then. Only then, so that an ordinary
         // finish does not take the queue's lock
         if (!(await queue.LoadKeysFromCache()).Contains(distributedTask.Id))

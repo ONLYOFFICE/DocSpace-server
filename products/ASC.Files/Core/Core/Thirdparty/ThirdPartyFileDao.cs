@@ -396,6 +396,9 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
             await ProviderInfo.CacheResetAsync(parentId);
         }
 
+        // The marking of the saved file as new reads it by its id right after.
+        await ProviderInfo.CacheFileAsync(newFile, Dao.GetId(newFile));
+
         return Dao.ToFile(newFile);
     }
 
@@ -603,6 +606,9 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         }
 
         var newId = Dao.MakeId(Dao.GetId(renamedThirdFile));
+
+        // The caller reads the renamed file by its new id right after.
+        await ProviderInfo.CacheFileAsync(renamedThirdFile, Dao.GetId(renamedThirdFile));
 
         if (ProviderInfo.MutableEntityId)
         {

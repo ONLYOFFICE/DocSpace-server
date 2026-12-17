@@ -559,7 +559,7 @@ public class CspSettingsHelper(
         var options = domains.Select(r => new CspOptions(r)).ToList();
         var personalOptions = (personalDomains ?? []).Select(r => new CspOptions(r)).ToList();
 
-        var defaultOptions = configuration.GetSection("csp:default").Get<CspOptions>();
+        var defaultOptions = cspConfigSettings.GetOptions("csp:default");
         if (!coreBaseSettings.Standalone && !string.IsNullOrEmpty(coreBaseSettings.Basedomain))
         {
             defaultOptions.Def.Add($"*.{coreBaseSettings.Basedomain}");
@@ -601,7 +601,7 @@ public class CspSettingsHelper(
         var firebaseDomain = configuration["firebase:authDomain"];
         if (!string.IsNullOrEmpty(firebaseDomain))
         {
-            var firebaseOptions = configuration.GetSection("csp:firebase").Get<CspOptions>();
+            var firebaseOptions = cspConfigSettings.GetOptions("csp:firebase");
             if (firebaseOptions != null)
             {
                 options.Add(firebaseOptions);
@@ -610,7 +610,7 @@ public class CspSettingsHelper(
 
         if (!string.IsNullOrEmpty(configuration["web:zendesk-key"]))
         {
-            var zenDeskOptions = configuration.GetSection("csp:zendesk").Get<CspOptions>();
+            var zenDeskOptions = cspConfigSettings.GetOptions("csp:zendesk");
             if (zenDeskOptions != null)
             {
                 options.Add(zenDeskOptions);
@@ -619,14 +619,14 @@ public class CspSettingsHelper(
 
         if (!string.IsNullOrEmpty(configuration["files:oform:domain"]))
         {
-            var oformOptions = configuration.GetSection("csp:oform").Get<CspOptions>();
+            var oformOptions = cspConfigSettings.GetOptions("csp:oform");
             if (oformOptions != null)
             {
                 options.Add(oformOptions);
             }
         }
 
-        var webSearch = configuration.GetSection("csp:websearch").Get<CspOptions>();
+        var webSearch = cspConfigSettings.GetOptions("csp:websearch");
         if (webSearch != null)
         {
             options.Add(webSearch);
@@ -634,7 +634,7 @@ public class CspSettingsHelper(
 
         if (!string.IsNullOrEmpty(configuration["web:tagmanager-id"]))
         {
-            var analytics = configuration.GetSection("csp:analytics").Get<CspOptions>();
+            var analytics = cspConfigSettings.GetOptions("csp:analytics");
             if (analytics != null)
             {
                 options.Add(analytics);
@@ -643,7 +643,7 @@ public class CspSettingsHelper(
 
         if (!string.IsNullOrEmpty(configuration["web:recaptcha:public-key"]) || !string.IsNullOrEmpty(configuration["web:hcaptcha:public-key"]))
         {
-            var oformOptions = configuration.GetSection("csp:captcha").Get<CspOptions>();
+            var oformOptions = cspConfigSettings.GetOptions("csp:captcha");
             if (oformOptions != null)
             {
                 options.Add(oformOptions);
@@ -789,6 +789,26 @@ public class CspOptions
 
     public CspOptions()
     {
+    }
+
+    public CspOptions Copy()
+    {
+        return new CspOptions
+        {
+            Def = Copy(Def),
+            Script = Copy(Script),
+            Style = Copy(Style),
+            Img = Copy(Img),
+            Frame = Copy(Frame),
+            Fonts = Copy(Fonts),
+            Connect = Copy(Connect),
+            Media = Copy(Media)
+        };
+    }
+
+    private static List<string> Copy(List<string> list)
+    {
+        return list == null ? null : [.. list];
     }
 
     public CspOptions(string domain)
