@@ -44,6 +44,8 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
 {
     private const string Room = "DIR-7";
 
+    private static readonly HttpClient _http = new();
+
     private readonly MemoryCacheNotify<SocketEventItem> _events = new();
     private readonly MemoryCacheNotify<SocketBroadcastItem> _broadcasts = new();
     private readonly List<Node> _nodes = [];
@@ -123,14 +125,13 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
         // transport a client with an Authorization header starts on) needs every request of a session on the same
         // process, which only a sticky balancer gives. A WebSocket is one connection and needs nothing.
         var ct = TestContext.Current.CancellationToken;
-        using var http = new HttpClient();
-        var open = await http.GetStringAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling", ct);
+        var open = await _http.GetStringAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling", ct);
         var sid = JsonDocument.Parse(open[1..]).RootElement.GetProperty("sid").GetString();
 
         // A CONNECT to answer: a poll of a session with nothing queued waits for the next ping.
-        using var connect = await http.PostAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling&sid={sid}", new StringContent("40"), ct);
-        using var sameProcess = await http.GetAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling&sid={sid}", ct);
-        using var otherProcess = await http.GetAsync($"{_nodes[1].Address}/socket.io/?EIO=4&transport=polling&sid={sid}", ct);
+        using var connect = await _http.PostAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling&sid={sid}", new StringContent("40"), ct);
+        using var sameProcess = await _http.GetAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling&sid={sid}", ct);
+        using var otherProcess = await _http.GetAsync($"{_nodes[1].Address}/socket.io/?EIO=4&transport=polling&sid={sid}", ct);
 
         sameProcess.StatusCode.Should().Be(HttpStatusCode.OK);
         otherProcess.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -141,10 +142,9 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         await using var client = await SocketClient.ConnectAsync(_nodes[0].Address, ct);
-        using var http = new HttpClient();
-        var open = await http.GetStringAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling", ct);
+        var open = await _http.GetStringAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling", ct);
         var sid = JsonDocument.Parse(open[1..]).RootElement.GetProperty("sid").GetString();
-        var poll = http.GetAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling&sid={sid}", ct);
+        var poll = _http.GetAsync($"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling&sid={sid}", ct);
         var watch = System.Diagnostics.Stopwatch.StartNew();
 
         await _nodes[0].StopAsync();
@@ -158,9 +158,8 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
     public async Task UpgradedSession_AnswersNoPollAndNoSecondWebSocket()
     {
         var ct = TestContext.Current.CancellationToken;
-        using var http = new HttpClient();
         var url = $"{_nodes[0].Address}/socket.io/?EIO=4&transport=polling";
-        var open = await http.GetStringAsync(url, ct);
+        var open = await _http.GetStringAsync(url, ct);
         var sid = JsonDocument.Parse(open[1..]).RootElement.GetProperty("sid").GetString();
         var webSocketUrl = new Uri($"{_nodes[0].Address.Replace("http", "ws", StringComparison.Ordinal)}/socket.io/?EIO=4&transport=websocket&sid={sid}");
         using var upgrade = new ClientWebSocket();
@@ -178,8 +177,8 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
         answer = await upgrade.ReceiveAsync(buffer, ct);
         Encoding.UTF8.GetString(buffer, 0, answer.Count).Should().StartWith("40");
 
-        using var get = await http.GetAsync($"{url}&sid={sid}", ct);
-        using var post = await http.PostAsync($"{url}&sid={sid}", new StringContent("42[\"x\"]"), ct);
+        using var get = await _http.GetAsync($"{url}&sid={sid}", ct);
+        using var post = await _http.PostAsync($"{url}&sid={sid}", new StringContent("42[\"x\"]"), ct);
 
         get.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         post.StatusCode.Should().Be(HttpStatusCode.BadRequest);
@@ -200,7 +199,9 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
 
         public static async Task<Node> StartAsync(ICacheNotify<SocketEventItem> events, ICacheNotify<SocketBroadcastItem> broadcasts)
         {
-            var builder = WebApplication.CreateSlimBuilder();
+            // Not the environment of the test run: an IDE may set Development, where the host checks at its start that every
+            // service can be built, and the ones that read the caller from the portal are not registered here.
+            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Logging.ClearProviders();
             builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(30));

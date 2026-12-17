@@ -40,6 +40,8 @@ namespace ASC.Core.Common.Tests;
 [Trait("Category", "Socket")]
 public class SelfAuthenticatedEndpointTests
 {
+    private static readonly HttpClient _http = new();
+
     private const string Default = "default";
 
     [Fact]
@@ -94,8 +96,7 @@ public class SelfAuthenticatedEndpointTests
         app.MapGet("/self", () => "").WithMetadata(new SelfAuthenticatedEndpoint());
         await app.StartAsync(TestContext.Current.CancellationToken);
 
-        using var http = new HttpClient();
-        using var response = await http.GetAsync(app.Urls.Single() + path, TestContext.Current.CancellationToken);
+        using var response = await _http.GetAsync(app.Urls.Single() + path, TestContext.Current.CancellationToken);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         return calls;
     }

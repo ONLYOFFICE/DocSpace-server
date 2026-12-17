@@ -40,6 +40,8 @@ namespace ASC.Core.Common.Tests;
 [Trait("Category", "Socket")]
 public class SocketRequestServicesTests
 {
+    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -55,8 +57,7 @@ public class SocketRequestServicesTests
         var sid = "";
         if (upgrade)
         {
-            using var http = new HttpClient();
-            var open = await http.GetStringAsync(address + "polling", token);
+            var open = await _http.GetStringAsync(address + "polling", token);
             sid = "&sid=" + JsonDocument.Parse(open[1..]).RootElement.GetProperty("sid").GetString();
         }
 
@@ -103,8 +104,7 @@ public class SocketRequestServicesTests
         var sid = "";
         if (upgrade)
         {
-            using var http = new HttpClient();
-            var open = await http.GetStringAsync(address + "polling", token);
+            var open = await _http.GetStringAsync(address + "polling", token);
             sid = "&sid=" + JsonDocument.Parse(open[1..]).RootElement.GetProperty("sid").GetString();
         }
         var before = Volatile.Read(ref returned);
@@ -172,9 +172,8 @@ public class SocketRequestServicesTests
     {
         // TenantStatusFilter lets a path that ends with "portal", "settings" or "@self" through while a portal is restored.
         await using var app = await StartAsync([], disposeFails: false);
-        using var http = new HttpClient();
 
-        using var answer = await http.GetAsync($"{app.Urls.Single()}{path}?EIO=4&transport=polling", TestContext.Current.CancellationToken);
+        using var answer = await _http.GetAsync($"{app.Urls.Single()}{path}?EIO=4&transport=polling", TestContext.Current.CancellationToken);
 
         answer.StatusCode.Should().Be(expected);
     }
@@ -184,16 +183,15 @@ public class SocketRequestServicesTests
     {
         var token = TestContext.Current.CancellationToken;
         await using var app = await StartAsync([], disposeFails: false);
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         var address = app.Urls.Single() + "/socket.io/?EIO=4&transport=polling";
-        var open = await http.GetStringAsync(address, token);
+        var open = await _http.GetStringAsync(address, token);
         address += "&sid=" + JsonDocument.Parse(open[1..]).RootElement.GetProperty("sid").GetString();
 
-        using (await http.PostAsync(address, new StringContent("40"), token)) { }
-        (await http.GetStringAsync(address, token)).Should().StartWith("40{");
-        using (await http.PostAsync(address, new StringContent("42[\"echo\",1]\u001e42[\"echo\",2]"), token)) { }
+        using (await _http.PostAsync(address, new StringContent("40"), token)) { }
+        (await _http.GetStringAsync(address, token)).Should().StartWith("40{");
+        using (await _http.PostAsync(address, new StringContent("42[\"echo\",1]\u001e42[\"echo\",2]"), token)) { }
 
-        (await http.GetStringAsync(address, token)).Should().Be("42[\"echo\",1]\u001e42[\"echo\",2]");
+        (await _http.GetStringAsync(address, token)).Should().Be("42[\"echo\",1]\u001e42[\"echo\",2]");
     }
 
     [Fact]
