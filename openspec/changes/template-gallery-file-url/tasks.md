@@ -77,9 +77,12 @@
 
 ## 4. Configuration, documents and SDKs
 
-- [ ] 4.1 In `../buildtools/config/appsettings.json`, on the buildtools branch `feature/template-gallery-iframe`,
+- [x] 4.1 In `../buildtools/config/appsettings.json`, on the buildtools branch `feature/template-gallery-iframe`,
   remove `files:oform:path` and add `files:oform:trustedUrl` = `https://static-oforms.onlyoffice.com/files/`; verify
   that a local portal creates a file from a catalog pick and that `getTemplateGalleryAvailable` answers `true`.
+  Checked on a local portal with the client branch `feature/template-gallery-iframe` (2026-12-17):
+  `getTemplateGalleryAvailable` answered `true`; a pick of a DOCX in My documents and of a PDF form in a new form
+  room each created a file of exactly the bytes of the catalog file; a `formUrl` on another host answered 400.
 - [ ] 4.2 Regenerate the OpenAPI documents and the SDKs with the `generate-sdk` skill; verify that
   `sdk/docspace-api-spec/docspace-backend.yaml` has `CreateFileRequest.formUrl` and no `formId` in it.
 
