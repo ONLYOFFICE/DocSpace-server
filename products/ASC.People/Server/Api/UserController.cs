@@ -44,7 +44,7 @@ namespace ASC.People.Api;
 ///</remarks>
 public class UserController(
     CommonLinkUtility commonLinkUtility,
-    ICache cache,
+    IFusionCacheProvider cacheProvider,
     TenantManager tenantManager,
     CookiesManager cookiesManager,
     CookieStorage cookieStorage,
@@ -206,7 +206,7 @@ public class UserController(
             photoValidation = await ValidatePhotoUrlAsync(inDto.Files);
         }
 
-        cache.Insert("REWRITE_URL" + tenantManager.GetCurrentTenantId(), HttpContext.Request.GetDisplayUrl(), TimeSpan.FromMinutes(5));
+        await cacheProvider.GetMemoryCache().SetAsync(UserManager.GetRequestUrlCacheKey(tenantManager.GetCurrentTenantId()), HttpContext.Request.GetDisplayUrl(), UserManager.RequestUrlCacheDuration);
         user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, false, false, inDto.Type,
             false, true, true);
         if (inDto.Type is EmployeeType.Guest)
@@ -377,7 +377,7 @@ public class UserController(
             photoValidation = await ValidatePhotoUrlAsync(inDto.Files);
         }
 
-        cache.Insert("REWRITE_URL" + tenantManager.GetCurrentTenantId(), HttpContext.Request.GetDisplayUrl(), TimeSpan.FromMinutes(5));
+        await cacheProvider.GetMemoryCache().SetAsync(UserManager.GetRequestUrlCacheKey(tenantManager.GetCurrentTenantId()), HttpContext.Request.GetDisplayUrl(), UserManager.RequestUrlCacheDuration);
 
         var quotaLimit = false;
 

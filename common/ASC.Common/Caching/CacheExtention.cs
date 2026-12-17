@@ -41,6 +41,25 @@ public static class CacheExtention
     }
 
     /// <summary>
+    /// Reads the entry of <paramref name="key"/> or fills it with what <paramref name="factory"/> returns, and keeps
+    /// nothing when that is null: the next read asks the factory again. For a value whose absence is not an answer
+    /// worth keeping (a service that did not answer, a row that is not written yet).
+    /// </summary>
+    public static ValueTask<T> GetOrSetNotNullAsync<T>(this IFusionCache cache, string key, Func<CancellationToken, Task<T>> factory, TimeSpan duration, CancellationToken token = default) where T : class
+    {
+        return cache.GetOrSetAsync<T>(key, async (ctx, ct) =>
+        {
+            var value = await factory(ct);
+            if (value == null)
+            {
+                ctx.Options.SetSkipMemoryCacheWrite().SetSkipDistributedCacheWrite(true, true);
+            }
+
+            return value;
+        }, duration, token: token);
+    }
+
+    /// <summary>
     /// Removes a key from the "memory" cache AND tells the other nodes to drop it.
     /// The "memory" cache skips backplane notifications by default (an L1-only cache that notified on every
     /// factory fill turned shared keys into a cross-process DB ping-pong), so an invalidation that must be

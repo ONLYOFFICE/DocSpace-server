@@ -97,7 +97,7 @@ public abstract class SmsProvider : Consumer
 {
     protected ILogger<SmsProvider> Log { get; }
     protected IHttpClientFactory ClientFactory { get; }
-    protected ICache MemoryCache { get; set; }
+    protected IFusionCacheProvider CacheProvider { get; set; }
 
     protected virtual string SendMessageUrlFormat { get; set; }
     protected virtual string GetBalanceUrlFormat { get; set; }
@@ -118,11 +118,11 @@ public abstract class SmsProvider : Consumer
         ConsumerFactory consumerFactory,
         ILogger<SmsProvider> logger,
         IHttpClientFactory clientFactory,
-        ICache memCache,
+        IFusionCacheProvider cacheProvider,
         string name, int order, bool paid, Dictionary<string, string> props, Dictionary<string, string> additional = null)
         : base(tenantManager, coreBaseSettings, coreSettings, configuration, cache, consumerFactory, name, order, paid, props, additional)
     {
-        MemoryCache = memCache;
+        CacheProvider = cacheProvider;
         Log = logger;
         ClientFactory = clientFactory;
     }
@@ -184,9 +184,9 @@ public class SmscProvider : SmsProvider, IValidateKeysProvider
         ConsumerFactory consumerFactory,
         ILogger<SmsProvider> options,
         IHttpClientFactory clientFactory,
-        ICache memCache,
+        IFusionCacheProvider cacheProvider,
         string name, int order, bool paid, Dictionary<string, string> props, Dictionary<string, string> additional = null)
-        : base(tenantManager, coreBaseSettings, coreSettings, configuration, cache, consumerFactory, options, clientFactory, memCache, name, order, paid, props, additional)
+        : base(tenantManager, coreBaseSettings, coreSettings, configuration, cache, consumerFactory, options, clientFactory, cacheProvider, name, order, paid, props, additional)
     {
     }
 
@@ -211,15 +211,15 @@ public class SmscProvider : SmsProvider, IValidateKeysProvider
     {
         var tenantCache = tenant?.Id ?? Tenant.DefaultTenant;
 
-        var key = "sms/smsc/" + tenantCache;
+        var key = GetBalanceCacheKey(tenantCache);
+        var memoryCache = CacheProvider.GetMemoryCache();
         if (eraseCache)
         {
-            MemoryCache.Remove(key);
+            await memoryCache.RemoveAndNotifyAsync(key);
         }
 
-        var balance = MemoryCache.Get<string>(key);
-
-        if (string.IsNullOrEmpty(balance))
+        // An answer is kept for a minute; an empty one or a failed request is not kept, and the next call asks again
+        var balance = await memoryCache.GetOrSetNotNullAsync(key, async _ =>
         {
             try
             {
@@ -237,18 +237,24 @@ public class SmscProvider : SmsProvider, IValidateKeysProvider
                 var result = await response.Content.ReadAsStringAsync();
                 Log.InformationSmsBalaceReturned(result);
 
-                balance = result;
+                return string.IsNullOrEmpty(result) ? null : result;
             }
             catch (Exception ex)
             {
                 Log.ErrorRequestSms(ex);
-                balance = string.Empty;
+
+                return null;
             }
+        }, _balanceCacheDuration);
 
-            MemoryCache.Insert(key, balance, TimeSpan.FromMinutes(1));
-        }
+        return balance ?? string.Empty;
+    }
 
-        return balance;
+    private static readonly TimeSpan _balanceCacheDuration = TimeSpan.FromMinutes(1);
+
+    private static string GetBalanceCacheKey(int tenantId)
+    {
+        return "sms/smsc/" + tenantId;
     }
 
     private string GetBalanceUrl()
@@ -296,9 +302,9 @@ public class ClickatellProvider : SmsProvider
         ConsumerFactory consumerFactory,
         ILogger<ClickatellProvider> options,
         IHttpClientFactory clientFactory,
-        ICache memCache,
+        IFusionCacheProvider cacheProvider,
         string name, int order, bool paid, Dictionary<string, string> props, Dictionary<string, string> additional = null)
-        : base(tenantManager, coreBaseSettings, coreSettings, configuration, cache, consumerFactory, options, clientFactory, memCache, name, order, paid, props, additional)
+        : base(tenantManager, coreBaseSettings, coreSettings, configuration, cache, consumerFactory, options, clientFactory, cacheProvider, name, order, paid, props, additional)
     {
     }
 }
@@ -318,9 +324,9 @@ public class ClickatellUSAProvider : ClickatellProvider
         ConsumerFactory consumerFactory,
         ILogger<ClickatellUSAProvider> options,
         IHttpClientFactory clientFactory,
-        ICache memCache,
+        IFusionCacheProvider cacheProvider,
         string name, int order, bool paid, Dictionary<string, string> additional = null)
-        : base(tenantManager, coreBaseSettings, coreSettings, configuration, cache, consumerFactory, options, clientFactory, memCache, name, order, paid, null, additional)
+        : base(tenantManager, coreBaseSettings, coreSettings, configuration, cache, consumerFactory, options, clientFactory, cacheProvider, name, order, paid, null, additional)
     {
     }
 }

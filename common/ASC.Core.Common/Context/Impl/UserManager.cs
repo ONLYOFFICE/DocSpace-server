@@ -64,7 +64,7 @@ public class UserManager(
     RadicaleClient radicalClient,
     CardDavAddressbook cardDavAddressBook,
     ILogger<UserManager> log,
-    ICache cache,
+    IFusionCacheProvider cacheProvider,
     TenantQuotaFeatureCheckerCount<CountPaidUserFeature> countPaidUserChecker,
     TenantQuotaFeatureCheckerCount<CountUserFeature> activeUsersFeatureChecker,
     Constants constants,
@@ -442,12 +442,34 @@ public class UserManager(
         }
     }
 
+    /// <summary>
+    /// The key under which the address of the request that adds a user is kept for <see cref="RequestUrlCacheDuration"/>,
+    /// in the "memory" cache of the process that serves it: the address book of the user is synchronized after the
+    /// request, where there is no request to take the address from.
+    /// </summary>
+    public static string GetRequestUrlCacheKey(int tenantId)
+    {
+        return "REWRITE_URL" + tenantId;
+    }
+
+    public static readonly TimeSpan RequestUrlCacheDuration = TimeSpan.FromMinutes(5);
+
+    private string GetPortalUrl(Tenant tenant)
+    {
+        if (httpContextAccessor?.HttpContext != null)
+        {
+            return httpContextAccessor.HttpContext.Request.GetDisplayUrl();
+        }
+
+        var requestUrl = cacheProvider.GetMemoryCache().GetOrDefault<string>(GetRequestUrlCacheKey(tenant.Id));
+
+        return requestUrl != null ? new Uri(requestUrl).ToString() : tenant.GetTenantDomain(coreSettings);
+    }
+
     private async Task SyncCardDavAsync(UserInfo u, UserInfo oldUserData, UserInfo newUser)
     {
         var tenant = tenantManager.GetCurrentTenant();
-        var myUri = httpContextAccessor?.HttpContext != null ? httpContextAccessor.HttpContext.Request.GetDisplayUrl() :
-                    cache.Get<string>("REWRITE_URL" + tenant.Id) != null ?
-                    new Uri(cache.Get<string>("REWRITE_URL" + tenant.Id)).ToString() : tenant.GetTenantDomain(coreSettings);
+        var myUri = GetPortalUrl(tenant);
 
         var rootAuthorization = await cardDavAddressBook.GetSystemAuthorizationAsync();
 
@@ -533,9 +555,7 @@ public class UserManager(
             var currentAccountPassword = await instanceCrypto.EncryptAsync(currentMail);
             var userAuthorization = currentMail + ":" + currentAccountPassword;
             var rootAuthorization = await cardDavAddressBook.GetSystemAuthorizationAsync();
-            var myUri = httpContextAccessor?.HttpContext != null ? httpContextAccessor.HttpContext.Request.GetDisplayUrl() :
-                cache.Get<string>("REWRITE_URL" + tenant.Id) != null ?
-                new Uri(cache.Get<string>("REWRITE_URL" + tenant.Id)).ToString() : tenant.GetTenantDomain(coreSettings);
+            var myUri = GetPortalUrl(tenant);
             var davUsersEmails = await GetDavUserEmailsAsync();
             var requestUrlBook = cardDavAddressBook.GetRadicaleUrl(myUri, delUser.Email.ToLower(), true, true);
 
@@ -729,9 +749,7 @@ public class UserManager(
         if (groupId == Constants.GroupGuest.ID)
         {
             var tenant = tenantManager.GetCurrentTenant();
-            var myUri = httpContextAccessor?.HttpContext != null ? httpContextAccessor.HttpContext.Request.GetDisplayUrl() :
-                       cache.Get<string>("REWRITE_URL" + tenant.Id) != null ?
-                       new Uri(cache.Get<string>("REWRITE_URL" + tenant.Id)).ToString() : tenant.GetTenantDomain(coreSettings);
+            var myUri = GetPortalUrl(tenant);
 
             if (!dontClearAddressBook)
             {

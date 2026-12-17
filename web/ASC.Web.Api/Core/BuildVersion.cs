@@ -64,14 +64,14 @@ public class BuildVersion
     private readonly DocumentServiceConnector _documentServiceConnector;
 
     [JsonIgnore]
-    private readonly ICache _cache;
+    private readonly IFusionCacheProvider _cacheProvider;
 
-    public BuildVersion(IConfiguration configuration, FilesLinkUtility filesLinkUtility, DocumentServiceConnector documentServiceConnector, ICache cache)
+    public BuildVersion(IConfiguration configuration, FilesLinkUtility filesLinkUtility, DocumentServiceConnector documentServiceConnector, IFusionCacheProvider cacheProvider)
     {
         _configuration = configuration;
         _filesLinkUtility = filesLinkUtility;
         _documentServiceConnector = documentServiceConnector;
-        _cache = cache;
+        _cacheProvider = cacheProvider;
     }
 
     public async Task<BuildVersion> GetCurrentBuildVersionAsync()
@@ -97,17 +97,16 @@ public class BuildVersion
             return null;
         }
 
-        var cacheKey = "DocumentServiceVersions";
+        return await _cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(GetDocumentVersionsCacheKey(),
+            async _ => await _documentServiceConnector.GetVersionsAsync(),
+            _documentVersionsCacheDuration);
+    }
 
-        var versions = _cache.Get<DocServiceVersions>(cacheKey);
+    private static readonly TimeSpan _documentVersionsCacheDuration = TimeSpan.FromMinutes(15);
 
-        if (versions is null)
-        {
-            versions = await _documentServiceConnector.GetVersionsAsync();
-
-            _cache.Insert(cacheKey, versions, DateTime.UtcNow.Add(TimeSpan.FromMinutes(15)));
-        }
-
-        return versions;
+    // The versions are those of the installation's document server: the key carries no tenant id.
+    private static string GetDocumentVersionsCacheKey()
+    {
+        return "DocumentServiceVersions";
     }
 }

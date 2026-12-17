@@ -40,18 +40,19 @@ public class StaticUploader(
     SettingsManager settingsManager,
     StorageSettingsHelper storageSettingsHelper,
     UploadOperation uploadOperation,
-    ICache cache,
+    IFusionCacheProvider cacheProvider,
     IDistributedTaskQueueFactory queueFactory,
     IDistributedLockProvider distributedLockProvider)
 {
     private const string CUSTOM_DISTRIBUTED_TASK_QUEUE_NAME = "static_upload";
     private readonly DistributedTaskQueue<UploadOperationProgress> _queue = queueFactory.CreateQueue<UploadOperationProgress>();
     private static readonly CancellationTokenSource _tokenSource;
-    private static readonly object _locker;
+
+    // How long a process remembers the address of a file it uploaded; after that the next request uploads it again
+    private static readonly TimeSpan _uploadedCacheDuration = TimeSpan.FromDays(1);
 
     static StaticUploader()
     {
-        _locker = new object();
         _tokenSource = new CancellationTokenSource();
     }
 
@@ -75,13 +76,11 @@ public class StaticUploader(
         var tenantId = tenantManager.GetCurrentTenantId();
         var key = GetCacheKey(tenantId.ToString(), relativePath);
 
-        lock (_locker)
+        var memoryCache = cacheProvider.GetMemoryCache();
+        var result = await memoryCache.GetOrDefaultAsync<string>(key);
+        if (!string.IsNullOrEmpty(result))
         {
-            var result = cache.Get<string>(key);
-            if (!string.IsNullOrEmpty(result))
-            {
-                return result;
-            }
+            return result;
         }
 
         await uploadOperation.DoJobAsync(tenantId, relativePath, mappedPath);
@@ -90,9 +89,9 @@ public class StaticUploader(
             await onComplete(uploadOperation.Result);
         }
 
-        lock (_locker)
+        if (!string.IsNullOrEmpty(uploadOperation.Result))
         {
-            cache.Insert(key, uploadOperation.Result, DateTime.MaxValue);
+            await memoryCache.SetAsync(key, uploadOperation.Result, _uploadedCacheDuration);
         }
 
         return uploadOperation.Result;

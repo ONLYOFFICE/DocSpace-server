@@ -54,7 +54,7 @@ public class TariffService(
     CoreSettings coreSettings,
     TariffPaymentSettings paymentSettings,
     IDbContextFactory<CoreDbContext> coreDbContextManager,
-    ICache cache,
+    IFusionCacheProvider cacheProvider,
     IFusionCache hybridCache,
     IDistributedLockProvider distributedLockProvider,
     ILogger<TariffService> logger,
@@ -741,17 +741,16 @@ public class TariffService(
         }
 
         var key = keyBuilder.ToString();
-        var url = cache.Get<string>(key);
-        if (url == null)
+        var url = await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(key, async _ =>
         {
-            url = string.Empty;
+            var paymentUrl = string.Empty;
             if (billingClient.Configured)
             {
                 var productIds = checkoutSetup ? [] : newQuotas.Select(q => q.ProductId);
 
                 try
                 {
-                    url =
+                    paymentUrl =
                         await billingClient.GetPaymentUrlAsync(
                             "__Tenant__",
                             productIds,
@@ -771,8 +770,9 @@ public class TariffService(
                     logger.ErrorWithException(error);
                 }
             }
-            cache.Insert(key, url, DateTime.UtcNow.Add(TimeSpan.FromMinutes(10)));
-        }
+
+            return paymentUrl;
+        }, _paymentLinkCacheDuration);
 
         ResetCacheExpiration();
 
@@ -960,13 +960,14 @@ public class TariffService(
     public async Task<Uri> GetAccountLinkAsync(int tenant, string backUrl)
     {
         var key = "accountlink_" + tenant;
-        var url = cache.Get<string>(key);
-        if (url == null && billingClient.Configured)
+        string url = null;
+        if (billingClient.Configured)
         {
             try
             {
-                url = await billingClient.GetAccountLinkAsync(await coreSettings.GetKeyAsync(tenant), backUrl);
-                cache.Insert(key, url, DateTime.UtcNow.Add(TimeSpan.FromMinutes(10)));
+                url = await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(key,
+                    async _ => await billingClient.GetAccountLinkAsync(await coreSettings.GetKeyAsync(tenant), backUrl),
+                    _paymentLinkCacheDuration);
             }
             catch (Exception error)
             {
@@ -2650,6 +2651,9 @@ public class TariffService(
         }
 
     }
+
+    // How long the address of a payment page and of the customer's account page is kept
+    private static readonly TimeSpan _paymentLinkCacheDuration = TimeSpan.FromMinutes(10);
 
     private void ResetCacheExpiration()
     {
