@@ -80,7 +80,8 @@ public class ValidationKeyProvider(
     public async Task<string> EncryptAndEncode(string data)
     {
         var bytes = Encoding.UTF8.GetBytes(data);
-        var encryptedBytes = await instanceCrypto.EncryptAsync(bytes);
+        // The site keeps these ids and puts them into the links of its letters, so they keep the format it knows.
+        var encryptedBytes = await instanceCrypto.EncryptFormerFormatAsync(bytes);
         var encoded = UrlTokenEncode(encryptedBytes);
         return encoded;
     }

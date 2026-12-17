@@ -120,7 +120,8 @@ public class ThirdPartyProfileValidationTests(AspireAppFixture fixture) : BaseTe
             builder, new Dictionary<string, string?> { ["core:machinekey"] = Fixture.GetAppHostSetting("core:machinekey") });
         var crypto = new ASC.Security.Cryptography.InstanceCrypto(new ASC.Security.Cryptography.MachinePseudoKeys(builder.Build()));
 
-        var encrypted = await crypto.EncryptAsync(Encoding.UTF8.GetBytes(fields + TenantId));
+        var encrypted = await crypto.EncryptAsync(
+            Encoding.UTF8.GetBytes(fields + TenantId), ASC.Security.Cryptography.InstanceCryptoPurpose.LoginProfile);
 
         return Convert.ToBase64String(encrypted).Replace('+', '-').Replace('/', '_').TrimEnd('=');
     }

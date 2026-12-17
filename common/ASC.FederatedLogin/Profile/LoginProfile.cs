@@ -202,20 +202,20 @@ public class LoginProfileTransport(InstanceCrypto instanceCrypto, TenantManager 
     public async Task<string> ToString(LoginProfile profile, bool pureTransport = false)
     {
         var tenantId = pureTransport ? null : tenantManager.GetCurrentTenant(false)?.Id;
-        var input = await instanceCrypto.EncryptAsync(Encoding.UTF8.GetBytes(profile.ToString() + tenantId));
+        var input = await instanceCrypto.EncryptAsync(Encoding.UTF8.GetBytes(profile.ToString() + tenantId), InstanceCryptoPurpose.LoginProfile);
         return WebEncoders.Base64UrlEncode(input);
     }
 
     public async Task<LoginProfile> FromTransport(string transportString)
     {
-        var serialized = await instanceCrypto.DecryptAsync(WebEncoders.Base64UrlDecode(transportString));
+        var serialized = await instanceCrypto.DecryptAsync(WebEncoders.Base64UrlDecode(transportString), purpose: InstanceCryptoPurpose.LoginProfile);
         var tenantId = tenantManager.GetCurrentTenantId();
         return new LoginProfile(serialized.Substring(0, serialized.LastIndexOf(tenantId.ToString(), StringComparison.Ordinal)));
     }
 
     public async Task<LoginProfile> FromPureTransport(string transportString)
     {
-        var serialized = await instanceCrypto.DecryptAsync(WebEncoders.Base64UrlDecode(transportString));
+        var serialized = await instanceCrypto.DecryptAsync(WebEncoders.Base64UrlDecode(transportString), purpose: InstanceCryptoPurpose.LoginProfile);
         return new LoginProfile(serialized);
     }
 }

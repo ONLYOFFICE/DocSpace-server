@@ -180,7 +180,7 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
         }
         else
         {
-            filename = await instanceCrypto.DecryptAsync(Uri.UnescapeDataString(filename));
+            filename = await instanceCrypto.DecryptAsync(Uri.UnescapeDataString(filename), InstanceCryptoPurpose.DownloadName);
         }
 
         string path;
