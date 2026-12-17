@@ -44,7 +44,6 @@ namespace ASC.People.Api;
 ///</remarks>
 public class UserController(
     CommonLinkUtility commonLinkUtility,
-    IFusionCacheProvider cacheProvider,
     TenantManager tenantManager,
     CookiesManager cookiesManager,
     CookieStorage cookieStorage,
@@ -206,9 +205,8 @@ public class UserController(
             photoValidation = await ValidatePhotoUrlAsync(inDto.Files);
         }
 
-        await cacheProvider.GetMemoryCache().SetAsync(UserManager.GetRequestUrlCacheKey(tenantManager.GetCurrentTenantId()), HttpContext.Request.GetDisplayUrl(), UserManager.RequestUrlCacheDuration);
         user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, false, false, inDto.Type,
-            false, true, true);
+            false, true);
         if (inDto.Type is EmployeeType.Guest)
         {
             await socketManager.AddGuestAsync(user);
@@ -377,14 +375,12 @@ public class UserController(
             photoValidation = await ValidatePhotoUrlAsync(inDto.Files);
         }
 
-        await cacheProvider.GetMemoryCache().SetAsync(UserManager.GetRequestUrlCacheKey(tenantManager.GetCurrentTenantId()), HttpContext.Request.GetDisplayUrl(), UserManager.RequestUrlCacheDuration);
-
         var quotaLimit = false;
 
         try
         {
             user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, inDto.FromInviteLink, true, inDto.Type,
-                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, true, byEmail);
+                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, byEmail);
 
             if (linkData is { IsCorrect: true, ConfirmType: ConfirmType.LinkInvite } && linkData.LinkId != Guid.Empty)
             {
@@ -404,7 +400,7 @@ public class UserController(
         {
             quotaLimit = true;
             user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, inDto.FromInviteLink, true, EmployeeType.User,
-                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, true, byEmail);
+                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, byEmail);
             await socketManager.AddUserAsync(user);
         }
 
@@ -723,7 +719,7 @@ public class UserController(
         {
             user.Email = address.Address.ToLowerInvariant();
             user.ActivationStatus = EmployeeActivationStatus.Activated;
-            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await _userManager.UpdateUserInfoAsync(user);
         }
 
         return await employeeFullDtoHelper.GetFullAsync(await GetUserInfoAsync(inDto.UserId.ToString()));
@@ -1725,7 +1721,7 @@ public class UserController(
                 // account on every call
                 if (user.ActivationStatus != activationStatus)
                 {
-                    await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                    await _userManager.UpdateUserInfoAsync(user);
                 }
             }
 
@@ -2010,7 +2006,7 @@ public class UserController(
 
             user.Email = email;
             user.ActivationStatus = EmployeeActivationStatus.NotActivated;
-            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await _userManager.UpdateUserInfoAsync(user);
             await cookiesManager.ResetUserCookieAsync(user.Id);
             await studioNotifyService.SendEmailActivationInstructionsAsync(user, email);
 
@@ -2411,7 +2407,7 @@ public class UserController(
 
         if (changed)
         {
-            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await _userManager.UpdateUserInfoAsync(user);
             if (await _userManager.IsGuestAsync(user))
             {
                 await socketManager.UpdateGuestAsync(user);
@@ -2544,7 +2540,7 @@ public class UserController(
                                 user.Status = EmployeeStatus.Active;
                             }
 
-                            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                            await _userManager.UpdateUserInfoAsync(user);
                             if (await _userManager.IsGuestAsync(user))
                             {
                                 await socketManager.UpdateGuestAsync(user);
@@ -2566,7 +2562,7 @@ public class UserController(
                 case EmployeeStatus.Terminated:
                     user.Status = EmployeeStatus.Terminated;
 
-                    await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                    await _userManager.UpdateUserInfoAsync(user);
                     disabledUserIds.Add(user.Id);
 
                     await cookiesManager.ResetUserCookieAsync(user.Id);
