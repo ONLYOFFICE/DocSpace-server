@@ -182,7 +182,10 @@ public class LoginProfile
 
         if (!string.IsNullOrEmpty(value))
         {
-            _fields[name] = value;
+            // A value holds neither separator of the serialized form (ToString), so that form reads back as the
+            // fields that were set and no others: a value comes from outside, as a name the provider gives or the
+            // text of an error.
+            _fields[name] = value.Replace(PairSeparator, ' ').Replace(KeyValueSeparator, ' ');
         }
         else
         {
