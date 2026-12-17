@@ -15,7 +15,8 @@ paths:
   instance the limit holds per process, and the comment says so). A read path any member reaches never
   writes an Error per request. A condition of the whole process, not of one tenant or item (a transport
   or an identity service that is down, a full queue), is limited with `WarningThrottle` (`ASC.Common/Utils`):
-  one instance per message, kept in a singleton, one line a minute. Seen in review: every page load wrote an error with a stack for a stored
+  an instance per condition (or per named item of it, when the names are a fixed set), in an object that lives as
+  long as the process, so one line a minute from each. Seen in review: every page load wrote an error with a stack for a stored
   value that could not be read, until an admin saved it again.
 - Example pattern:
 

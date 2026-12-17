@@ -47,7 +47,7 @@ public class SocketRequestServicesTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task An_open_WebSocket_keeps_no_service_of_its_request(bool upgrade, bool disposeFails)
+    public async Task WebSocketSession_Open_KeepsNoServiceOfItsRequest(bool upgrade, bool disposeFails)
     {
         var token = TestContext.Current.CancellationToken;
         var requests = new ConcurrentQueue<(HttpContext Context, RequestService Service)>();
@@ -87,10 +87,24 @@ public class SocketRequestServicesTests
         (await ReceiveAsync(client, token)).Should().StartWith("40{");
     }
 
+    [Fact]
+    public async Task RequestServices_DisposeFails_WarnsOncePerMinute()
+    {
+        var logger = new RecordingLogger();
+        await using var app = await StartAsync([], disposeFails: true, logger: logger);
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var client = await OpenWebSocketAsync(app, TestContext.Current.CancellationToken);
+        }
+
+        logger.Warnings.Should().ContainSingle();
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task A_WebSocket_session_runs_after_the_pipeline_has_returned(bool upgrade)
+    public async Task WebSocketSession_Opened_RunsAfterThePipelineHasReturned(bool upgrade)
     {
         var token = TestContext.Current.CancellationToken;
         var returned = 0;
@@ -120,7 +134,7 @@ public class SocketRequestServicesTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task A_step_of_the_pipeline_refuses_a_WebSocket_before_or_after_the_endpoint(bool before)
+    public async Task WebSocketRequest_PipelineStepRefuses_OpensNoSession(bool before)
     {
         var token = TestContext.Current.CancellationToken;
         SocketIoServer? server = null;
@@ -143,7 +157,7 @@ public class SocketRequestServicesTests
     }
 
     [Fact]
-    public async Task A_message_longer_than_the_receive_buffer_arrives_whole()
+    public async Task WebSocketSession_MessageLongerThanTheBuffer_ArrivesWhole()
     {
         var token = TestContext.Current.CancellationToken;
         await using var app = await StartAsync([], disposeFails: false);
@@ -168,7 +182,7 @@ public class SocketRequestServicesTests
     [InlineData("/socket.io/portal", HttpStatusCode.NotFound)]
     [InlineData("/socket.io/settings", HttpStatusCode.NotFound)]
     [InlineData("/socket.io/x/@self", HttpStatusCode.NotFound)]
-    public async Task Only_the_path_itself_is_served_not_one_with_an_ending_of_the_callers_choice(string path, HttpStatusCode expected)
+    public async Task SocketIoEndpoint_LongerPath_IsNotServed(string path, HttpStatusCode expected)
     {
         // TenantStatusFilter lets a path that ends with "portal", "settings" or "@self" through while a portal is restored.
         await using var app = await StartAsync([], disposeFails: false);
@@ -179,7 +193,7 @@ public class SocketRequestServicesTests
     }
 
     [Fact]
-    public async Task A_session_that_stays_on_polling_is_answered_by_its_polls()
+    public async Task PollingSession_WithoutAnUpgrade_IsAnsweredByItsPolls()
     {
         var token = TestContext.Current.CancellationToken;
         await using var app = await StartAsync([], disposeFails: false);
@@ -195,7 +209,7 @@ public class SocketRequestServicesTests
     }
 
     [Fact]
-    public async Task A_WebSocket_message_over_the_payload_limit_ends_the_session()
+    public async Task WebSocketSession_MessageOverThePayloadLimit_Ends()
     {
         var token = TestContext.Current.CancellationToken;
         SocketIoServer? server = null;
@@ -216,7 +230,7 @@ public class SocketRequestServicesTests
     /// that never answers the close frame.
     /// </summary>
     [Fact]
-    public async Task A_peer_that_never_answers_the_close_frame_loses_its_connection_after_the_grace_period()
+    public async Task Close_PeerNeverAnswersTheCloseFrame_EndsTheConnectionAfterTheGracePeriod()
     {
         var token = TestContext.Current.CancellationToken;
         SocketIoServer? server = null;
@@ -236,7 +250,7 @@ public class SocketRequestServicesTests
     /// and the session still ends.
     /// </summary>
     [Fact]
-    public async Task A_close_during_a_send_the_peer_does_not_read_ends_the_connection()
+    public async Task Close_DuringASendThePeerDoesNotRead_EndsTheConnection()
     {
         var token = TestContext.Current.CancellationToken;
         SocketIoServer? server = null;
@@ -278,7 +292,8 @@ public class SocketRequestServicesTests
         bool disposeFails,
         Func<HttpContext, RequestDelegate, Task>? step = null,
         Action<SocketIoServer>? created = null,
-        EngineIoOptions? options = null)
+        EngineIoOptions? options = null,
+        ILogger? logger = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -299,7 +314,7 @@ public class SocketRequestServicesTests
         });
         app.UseRouting();
         app.UseAuthorization();
-        var server = new SocketIoServer(new EngineIoServer(options ?? new EngineIoOptions(), NullLogger.Instance))
+        var server = new SocketIoServer(new EngineIoServer(options ?? new EngineIoOptions(), logger ?? NullLogger.Instance))
         {
             OnConnection = socket => socket.Handlers = new Dictionary<string, Action<SocketIoSocket, JsonElement>> { ["echo"] = (sender, data) => sender.Emit("echo", data) }.ToFrozenDictionary()
         };

@@ -42,7 +42,7 @@ public class SocketPublishQueueTests
     private readonly ManualClock _clock = new();
 
     [Fact]
-    public async Task The_oldest_item_gives_way_when_one_more_than_ten_thousand_wait()
+    public async Task Add_OverTenThousandItems_DropsTheOldest()
     {
         var queue = Create();
         for (var i = 0; i < 10_000; i++)
@@ -60,7 +60,7 @@ public class SocketPublishQueueTests
     }
 
     [Fact]
-    public async Task An_item_waits_for_a_minute_and_no_longer()
+    public async Task Publish_ItemOlderThanAMinute_IsDropped()
     {
         var queue = Create();
         queue.Add(1);

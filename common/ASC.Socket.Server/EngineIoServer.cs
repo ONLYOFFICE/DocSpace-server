@@ -263,8 +263,9 @@ public sealed class EngineIoServer(EngineIoOptions options, ILogger logger)
                 return;
             }
 
-            // engine.io's "data request overlap": the packets of a session are handled one after another, so a second POST
-            // ends it, and a POST that comes after the WebSocket took the session over is refused.
+            // engine.io's "data request overlap": the packets of a session are handled one after another, so a POST read
+            // while those of another one are handled ends it, and one read after the WebSocket took the session over is
+            // refused. Two bodies that are only being read do not overlap here, as they do in engine.io.
             if (!conn.TryBeginPost(out var overlap))
             {
                 if (overlap)

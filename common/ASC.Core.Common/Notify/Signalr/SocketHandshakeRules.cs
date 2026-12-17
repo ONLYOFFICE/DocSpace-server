@@ -69,9 +69,11 @@ public static class SocketHandshakeRules
 
     /// <summary>
     /// Whether the sign-in of a valid token's user was refused - the user is gone, disabled or not covered by the plan -
-    /// and not left undecided by a failure (the database is down).
+    /// and not left undecided by a failure (the database is down). Of the billing exceptions only the base type is the
+    /// plan's refusal: a derived one says what went wrong while the billing service or the license was asked.
     /// </summary>
-    public static bool IsRefusal(Exception signInFailure) => signInFailure is InvalidCredentialException or SecurityException or BillingException;
+    public static bool IsRefusal(Exception signInFailure) =>
+        signInFailure is InvalidCredentialException or SecurityException || signInFailure?.GetType() == typeof(BillingException);
 
     /// <summary>Whether a token with <paramref name="scopes"/> opens a socket.</summary>
     public static bool ScopesAllow(IEnumerable<string> scopes) => scopes.Any(OAuthScopes.Contains);

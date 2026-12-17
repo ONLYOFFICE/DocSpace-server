@@ -45,7 +45,7 @@ public class SelfAuthenticatedEndpointTests
     private const string Default = "default";
 
     [Fact]
-    public async Task WebApplication_adds_its_own_authentication_first_when_the_main_pipeline_has_none()
+    public async Task WebApplication_NoAuthenticationInTheMainPipeline_AddsItsOwnFirst()
     {
         var calls = await RequestAsync("/api", app => app.UseWhen(_ => true, branch => branch.UseAuthentication()));
 
@@ -53,7 +53,7 @@ public class SelfAuthenticatedEndpointTests
     }
 
     [Fact]
-    public async Task An_endpoint_of_the_api_is_authenticated_after_the_tenant_is_known()
+    public async Task ApiEndpoint_Request_IsAuthenticatedAfterTheTenantIsKnown()
     {
         var calls = await RequestAsync("/api", app => app.UseAuthentication());
 
@@ -61,7 +61,7 @@ public class SelfAuthenticatedEndpointTests
     }
 
     [Fact]
-    public async Task A_self_authenticated_endpoint_is_reached_without_the_default_authentication()
+    public async Task SelfAuthenticatedEndpoint_Request_SkipsTheDefaultAuthentication()
     {
         var calls = await RequestAsync("/self", app => app.UseAuthentication());
 

@@ -224,8 +224,10 @@ public sealed class EngineIoConnection
                 return;
             }
 
-            // In steps: the clock may be set meanwhile, and Task.Delay refuses a very long wait.
-            await Task.WhenAny(Task.Delay(left < _endCheckInterval ? left : _endCheckInterval), _closedSignal.Task);
+            // In steps: the clock may be set meanwhile, and a wait of 50 days is refused. WaitAsync drops its timer when the
+            // session closes; a timeout only means that the next step is due.
+            await ((Task)_closedSignal.Task).WaitAsync(left < _endCheckInterval ? left : _endCheckInterval)
+                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
@@ -305,8 +307,8 @@ public sealed class EngineIoConnection
     // ---- polling ----------------------------------------------------------------------------------
 
     /// <summary>
-    /// Claims the incoming side of the session for a POST, until <see cref="EndPost"/>. False while another POST is
-    /// handled (<paramref name="overlap"/>) and once the WebSocket has it.
+    /// Claims the incoming side of the session for a POST whose body has been read, until <see cref="EndPost"/>. False
+    /// while the packets of another POST are handled (<paramref name="overlap"/>) and once the WebSocket has it.
     /// </summary>
     internal bool TryBeginPost(out bool overlap)
     {

@@ -101,7 +101,7 @@ A notifier call without its hub entry reaches no client: each process that serve
 event with a warning in its log. Never ship one half alone. Follow a neighbouring entry: the same body shape (`room`, `userIds`, `data`),
 the same payload style. Cover the entry with a case in
 `common/Tests/ASC.Core.Common.Tests/SocketEventsTableTests.cs`: the room and the payload it emits (a method
-without a case fails `Every_method_of_the_hub_has_a_row`).
+without a case fails `EventsTable_EveryHubMethod_HasARow`).
 
 The Node service `common/ASC.Socket.IO` was removed; `DocSpaceEvents.cs` is the only hub.
 

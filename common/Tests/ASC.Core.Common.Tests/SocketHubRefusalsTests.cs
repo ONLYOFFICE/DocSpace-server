@@ -47,7 +47,7 @@ public class SocketHubRefusalsTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, true);
 
     [Fact]
-    public async Task The_dropped_events_of_the_run_are_counted_by_hub_and_method()
+    public async Task FindAsync_DroppedEvents_CountsThemByHubAndMethod()
     {
         var message = await DropEventAsync("files", "create-nothing");
         await WriteLogAsync(
@@ -62,7 +62,7 @@ public class SocketHubRefusalsTests : IDisposable
     }
 
     [Fact]
-    public async Task An_event_the_hub_failed_on_is_counted_too()
+    public async Task FindAsync_EventTheHubFailedOn_CountsIt()
     {
         var message = await DropEventAsync("files", "bad-body", new FailingHub());
         await WriteLogAsync($"2026-12-15 10:00:00,001|ERROR|[5]|ASC.Core.Notify.Socket.SocketServiceClient - {message}|");
@@ -73,7 +73,7 @@ public class SocketHubRefusalsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_log_archived_during_the_run_is_read_too()
+    public async Task FindAsync_LogArchivedDuringTheRun_ReadsIt()
     {
         var message = await DropEventAsync("files", "create-nothing");
         await WriteLogAsync($"2026-12-15 10:00:00,001|WARN|[5]|ASC.Core.Notify.Socket.SocketServiceClient - {message}|");
@@ -92,7 +92,7 @@ public class SocketHubRefusalsTests : IDisposable
     }
 
     [Fact]
-    public async Task The_log_of_the_monolith_is_read_too()
+    public async Task FindAsync_LogOfTheMonolith_ReadsIt()
     {
         var message = await DropEventAsync("files", "create-nothing");
         await WriteLogAsync($"2026-12-15 10:00:00,001|WARN|[5]|ASC.Core.Notify.Socket.SocketServiceClient - {message}|");
@@ -104,7 +104,7 @@ public class SocketHubRefusalsTests : IDisposable
     }
 
     [Fact]
-    public async Task A_run_without_a_log_of_web_studio_is_an_error_and_not_a_run_without_refusals()
+    public async Task FindAsync_NoLogOfWebStudio_Throws()
     {
         var find = () => SocketHubRefusals.FindAsync(_directory, _start);
 

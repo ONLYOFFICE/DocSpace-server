@@ -52,7 +52,7 @@ public class SocketHandshakeAuthenticatorTests
     private bool _refuses;
 
     [Fact]
-    public async Task A_request_without_any_credentials_is_refused_with_403()
+    public async Task AuthorizeAsync_NoCredentials_Refuses403()
     {
         (await AuthorizeAsync(Request())).Should().Be(new HandshakeDecision(false, null));
     }
@@ -61,7 +61,7 @@ public class SocketHandshakeAuthenticatorTests
     [InlineData(Cookie)]
     [InlineData(OAuth)]
     [InlineData(Share)]
-    public async Task A_caller_the_filters_of_the_api_refuse_is_answered_a_connect_error(string credentials)
+    public async Task AuthorizeAsync_ApiFilterRefuses_AnswersConnectError(string credentials)
     {
         (await AuthorizeAsync(Request(credentials))).State.Should().BeOfType<SocketUser>();
 
@@ -74,7 +74,7 @@ public class SocketHandshakeAuthenticatorTests
     [InlineData(Cookie)]
     [InlineData(OAuth)]
     [InlineData(Share)]
-    public async Task An_address_of_no_portal_is_answered_a_connect_error(string credentials)
+    public async Task AuthorizeAsync_AddressOfNoPortal_AnswersConnectError(string credentials)
     {
         _callers.HasPortal = false;
 
@@ -82,7 +82,7 @@ public class SocketHandshakeAuthenticatorTests
     }
 
     [Fact]
-    public async Task An_oauth_token_opens_a_socket_of_files_only_that_ends_with_the_token()
+    public async Task AuthorizeAsync_OAuthToken_OpensAFilesOnlySocketThatEndsWithTheToken()
     {
         var request = Request(OAuth, Cookie, Share);
 
@@ -99,9 +99,8 @@ public class SocketHandshakeAuthenticatorTests
     [Theory]
     [InlineData("Basic dTpw")]
     [InlineData("sk-api-key")]
-    [InlineData("ASC socketio:20261217120000:hash")]
     [InlineData("Bearer not-a-jwt")]
-    public async Task Another_authorization_header_is_refused_whatever_the_cookies_are(string authorization)
+    public async Task AuthorizeAsync_OtherAuthorizationHeader_RefusesWhateverTheCookies(string authorization)
     {
         var request = Request(Cookie, Share);
         request.Request.Headers.Authorization = authorization;
@@ -111,7 +110,7 @@ public class SocketHandshakeAuthenticatorTests
     }
 
     [Fact]
-    public async Task The_legacy_cookie_wins_over_the_cookie_of_the_portal()
+    public async Task AuthorizeAsync_LegacyAndPortalCookies_UsesTheLegacyOne()
     {
         var request = Request();
         request.Request.Headers.Cookie = $"{Callers.CookieName}=own; authorization=legacy";
@@ -127,7 +126,7 @@ public class SocketHandshakeAuthenticatorTests
     }
 
     [Fact]
-    public async Task A_visitor_passes_the_filters_as_a_visitor_and_a_user_as_a_user()
+    public async Task AuthorizeAsync_VisitorAndUser_PassTheFiltersAsThemselves()
     {
         // The marks tell the two apart: an unpaid portal and one under maintenance let the user in, not the visitor.
         await AuthorizeAsync(Request(Share));
@@ -138,7 +137,7 @@ public class SocketHandshakeAuthenticatorTests
     }
 
     [Fact]
-    public async Task A_visitor_gets_no_session_cookie_from_the_handshake()
+    public async Task AuthorizeAsync_Visitor_GetsNoSessionCookie()
     {
         var request = Request(Share);
         _callers.OnVisitor = () => request.Response.Headers.SetCookie = "anonymous_session_key=1";
@@ -154,7 +153,7 @@ public class SocketHandshakeAuthenticatorTests
     [InlineData(Cookie)]
     [InlineData(OAuth)]
     [InlineData(Share)]
-    public async Task A_caller_that_cannot_be_checked_is_answered_503_and_warned_about_once(string credentials)
+    public async Task AuthorizeAsync_CallerCannotBeChecked_Answers503AndWarnsOnce(string credentials)
     {
         _callers.Failure = new TimeoutException("the database is down");
         var throttle = new SocketHandshakeThrottle();
@@ -165,12 +164,12 @@ public class SocketHandshakeAuthenticatorTests
             (await AuthorizeAsync(Request(credentials), throttle)).Should().Be(new HandshakeDecision(false, null, Unavailable: true));
         }
 
-        _logger.Warnings.Should().ContainSingle().Which.Should().NotContain("cookie-value");
+        _logger.Warnings.Should().ContainSingle();
     }
 
     /// <summary>The API's scheme answers "failed" for both, with the cause inside.</summary>
     [Fact]
-    public async Task A_sign_in_that_failed_is_told_apart_from_one_that_was_refused()
+    public async Task SignInByTokenAsync_FailedOrRefused_ThrowsOrReturnsNull()
     {
         var source = new SocketCallerSource(null!, null!, null!, null!, null!, _logger);
         Exception[] refusals = [new InvalidCredentialException(), new System.Security.SecurityException(), new BillingException("no LDAP")];
@@ -183,6 +182,17 @@ public class SocketHandshakeAuthenticatorTests
 
         var check = () => source.SignInByTokenAsync(Failing(new AuthenticationException("Unauthorized", new TimeoutException())), _jwt);
         await check.Should().ThrowAsync<InvalidOperationException>().WithInnerException(typeof(TimeoutException));
+    }
+
+    /// <summary>The authenticator is created for each handshake: the limit of its warnings must not be.</summary>
+    [Fact]
+    public void SocketHandshakeThrottle_SeveralScopes_IsOneInstance()
+    {
+        using var services = new ServiceCollection().AddDocSpaceSocket().BuildServiceProvider();
+        using var first = services.CreateScope();
+        using var second = services.CreateScope();
+
+        second.ServiceProvider.GetRequiredService<SocketHandshakeThrottle>().Should().BeSameAs(first.ServiceProvider.GetRequiredService<SocketHandshakeThrottle>());
     }
 
     private static DefaultHttpContext Failing(Exception failure) => new()

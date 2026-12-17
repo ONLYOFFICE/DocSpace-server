@@ -135,7 +135,7 @@ public class SocketEventsTableTests
 
     [Theory]
     [MemberData(nameof(Events))]
-    public void An_event_goes_to_its_rooms_with_its_payload(string method, string json, string rooms, string? eventArray)
+    public void Handle_EachServerMethod_SendsItsPayloadToItsRooms(string method, string json, string rooms, string? eventArray)
     {
         var (events, published) = Create();
         using var body = JsonDocument.Parse(json);
@@ -147,7 +147,7 @@ public class SocketEventsTableTests
     }
 
     [Fact]
-    public void Every_method_of_the_hub_has_a_row()
+    public void EventsTable_EveryHubMethod_HasARow()
     {
         var (events, _) = Create();
 

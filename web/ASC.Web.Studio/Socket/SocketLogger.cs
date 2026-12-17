@@ -41,7 +41,7 @@ internal static partial class SocketLogger
     [LoggerMessage(LogLevel.Debug, "Socket {socketId} disconnected: {reason}")]
     public static partial void DebugSocketDisconnected(this ILogger<SocketHost> logger, string socketId, string reason);
 
-    [LoggerMessage(LogLevel.Debug, "Socket handshake: the Authorization header is neither the machine token nor an accepted user token")]
+    [LoggerMessage(LogLevel.Debug, "Socket handshake: the Authorization header holds no OAuth token that opens a socket")]
     public static partial void DebugSocketTokenRefused(this ILogger<SocketHandshakeAuthenticator> logger);
 
     [LoggerMessage(LogLevel.Debug, "Socket handshake: the OAuth token is not valid")]

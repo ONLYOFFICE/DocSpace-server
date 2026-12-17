@@ -35,8 +35,8 @@ namespace ASC.Core.Notify.Socket;
 
 /// <summary>
 /// What waits to be published to the other processes. A transport that is down or slow fills it: over
-/// <see cref="Capacity"/> the oldest item gives way to the new one, and an item that waited longer than
-/// <see cref="MaxAge"/> is dropped instead of published, so a transport that comes back does not bring events of long
+/// <see cref="Capacity"/> the oldest item gives way to the new one, and an item that has waited longer than
+/// <see cref="MaxAge"/> when its turn comes is dropped instead of published, so a transport that comes back does not bring events of long
 /// ago (a file shown as being edited, a logout of a user who has signed in again). The drops are logged once a minute.
 /// </summary>
 public sealed class SocketPublishQueue<T>
@@ -44,7 +44,7 @@ public sealed class SocketPublishQueue<T>
     /// <summary>How many items may wait.</summary>
     public const int Capacity = 10_000;
 
-    /// <summary>How long an item may wait: a minute.</summary>
+    /// <summary>How long an item may wait for its turn: a minute. The time its own publish takes comes on top.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromMinutes(1);
 
     private readonly Channel<(T Item, long QueuedAt)> _waiting;

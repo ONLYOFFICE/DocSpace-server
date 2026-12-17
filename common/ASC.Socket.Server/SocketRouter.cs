@@ -66,7 +66,8 @@ public sealed class SocketRouter(SocketIoServer server, ISocketBackplane? backpl
 
     /// <summary>
     /// Disconnects the sockets of the room on this node (<c>io.in(room).disconnectSockets()</c>). Returns how many. Each
-    /// node disconnects its own on the same server event.
+    /// node disconnects its own when the server event reaches it: an event lost on the way there (the transport between the
+    /// nodes is best effort) leaves the sockets of that node connected.
     /// </summary>
     public int DisconnectSockets(string room) => Server.DisconnectRoom(room);
 

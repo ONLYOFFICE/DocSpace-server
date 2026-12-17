@@ -79,7 +79,8 @@ public class SocketService(
     private readonly SocketPublishQueue<SocketData> _unpublished = new(data => cluster.PublishEventAsync(data.Hub, data.Method, data.Body), logger);
 
     // Events come by the hundred: a failure that repeats on each is logged once a minute, and a method the hub does not serve
-    // once a minute per method (the integration tests read these lines, SocketHubRefusals).
+    // once a minute per method (the integration tests read these lines, SocketHubRefusals). The methods are the names in the
+    // code of the services, so the throttles are as few.
     private readonly WarningThrottle _dispatchThrottle = new();
     private readonly ConcurrentDictionary<string, WarningThrottle> _unknownMethodThrottles = new(StringComparer.Ordinal);
 

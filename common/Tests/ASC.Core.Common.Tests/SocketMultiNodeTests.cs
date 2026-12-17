@@ -99,6 +99,23 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ServerEvent_ThatDisconnectsAUser_EndsTheSocketsOfEveryProcess()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var onFirst = await SocketClient.ConnectAsync(_nodes[0].Address, ct);
+        await using var onSecond = await SocketClient.ConnectAsync(_nodes[1].Address, ct);
+        var people = new SocketCluster(_events, _broadcasts, NullLogger<SocketCluster>.Instance);
+
+        await people.PublishEventAsync("files", "change-my-type", "{\"tenantId\":1,\"user\":{\"id\":\"u1\"},\"admin\":false}"u8.ToArray());
+
+        foreach (var client in new[] { onFirst, onSecond })
+        {
+            await client.WaitForAsync("s:change-my-type", ct);
+            (await client.WaitForPrefixAsync("41", ct)).Should().Be("41");
+        }
+    }
+
+    [Fact]
     public async Task Relay_OfAClient_ReachesTheClientsOfTheOtherProcess()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -281,7 +298,8 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
             return deadline;
         }
 
-        private async Task<string> WaitForPrefixAsync(string prefix, CancellationToken ct)
+        /// <summary>The first message that starts with <paramref name="prefix"/>.</summary>
+        public async Task<string> WaitForPrefixAsync(string prefix, CancellationToken ct)
         {
             using var deadline = Deadline(ct);
             await foreach (var message in _messages.Reader.ReadAllAsync(deadline.Token))

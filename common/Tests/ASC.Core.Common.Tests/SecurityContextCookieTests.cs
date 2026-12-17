@@ -40,7 +40,7 @@ public class SecurityContextCookieTests
     private readonly ErrorLogger _logger = new();
 
     [Fact]
-    public async Task A_check_that_fails_throws_for_the_caller_that_asks_for_it_and_is_logged_without_the_cookie_for_the_others()
+    public async Task AuthenticateMe_CheckFails_ThrowsOnlyWhenAskedAndLogsNoCookie()
     {
         var (context, cookies) = Create();
         // The login event is read from the database, which this context does not have.
@@ -55,7 +55,7 @@ public class SecurityContextCookieTests
     }
 
     [Fact]
-    public async Task A_cookie_that_does_not_authenticate_is_a_refusal_for_both()
+    public async Task AuthenticateMe_CookieThatDoesNotAuthenticate_ReturnsFalseWithAndWithoutThrowing()
     {
         var (context, cookies) = Create();
         var expired = await cookies.EncryptCookieAsync(1, Guid.NewGuid(), 0, DateTime.UtcNow.AddMinutes(-1), 0, 0);
@@ -72,16 +72,19 @@ public class SecurityContextCookieTests
     }
 
     [Fact]
-    public async Task A_user_the_plan_does_not_cover_is_refused_and_not_unchecked()
+    public async Task AuthenticateMeOrThrowAsync_UserThePlanDoesNotCover_ReturnsFalse()
     {
         var (context, cookies) = Create(new BillingException("Your tariff plan does not support this option."));
         var cookie = await cookies.EncryptCookieAsync(1, Guid.NewGuid(), 0, DateTime.MaxValue, 0, 0);
 
         (await context.AuthenticateMeOrThrowAsync(cookie)).Should().BeFalse();
 
-        (context, cookies) = Create(new TimeoutException("the database is down"));
-        var check = () => context.AuthenticateMeOrThrowAsync(cookie);
-        await check.Should().ThrowAsync<TimeoutException>();
+        foreach (var failure in new Exception[] { new TimeoutException("the database is down"), new BillingTransportException("the billing service does not answer", new HttpRequestException()) })
+        {
+            (context, cookies) = Create(failure);
+            var check = () => context.AuthenticateMeOrThrowAsync(cookie);
+            (await check.Should().ThrowAsync<Exception>()).Which.Should().BeSameAs(failure);
+        }
     }
 
     private (SecurityContext, ASC.Core.Security.Authentication.CookieStorage) Create(Exception? readingTheUser = null)

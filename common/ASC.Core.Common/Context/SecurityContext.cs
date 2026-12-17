@@ -162,7 +162,7 @@ public class SecurityContext(
         {
             logger.AuthenticateDebug(tenant, userid, se);
         }
-        catch (BillingException be) when (throwOnFailure)
+        catch (BillingException be) when (throwOnFailure && SocketHandshakeRules.IsRefusal(be))
         {
             // An LDAP user on a plan without LDAP: a refusal, not a check that failed.
             logger.AuthenticateDebug(tenant, userid, be);

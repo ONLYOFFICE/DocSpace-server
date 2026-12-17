@@ -129,8 +129,9 @@ public sealed class PortalSocket : IAsyncDisposable
 
             return socket;
         }
-        catch (ConnectionException e) when (started.Elapsed >= _connectionTimeout)
+        catch (ConnectionException e) when (started.Elapsed >= _connectionTimeout - TimeSpan.FromSeconds(1))
         {
+            // A second of margin: the timer of the client may fire a little before this watch shows the whole timeout.
             // The client reports a server that never answered as it reports a refusal: a test of a refusal must not pass on it.
             await socket.DisposeAsync();
             throw new TimeoutException($"The socket hub did not answer the connection in {_connectionTimeout}.", e);

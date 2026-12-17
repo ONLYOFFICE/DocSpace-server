@@ -43,7 +43,7 @@ public class SocketTelemetryCollection;
 public class SocketTelemetryTests
 {
     [Fact]
-    public async Task A_session_reports_its_spans_and_numbers_while_it_is_open()
+    public async Task Session_Open_ReportsItsSpansAndNumbers()
     {
         var token = TestContext.Current.CancellationToken;
         var spans = new ConcurrentQueue<Activity>();

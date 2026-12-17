@@ -42,7 +42,7 @@ public class SocketHandshakeRulesTests
     [InlineData("Basic a", null)]
     [InlineData("a.b.c", null)]
     [InlineData(null, null)]
-    public void A_bearer_token_is_read_whatever_the_case_of_the_scheme(string? authorization, string? expected)
+    public void GetBearerToken_AnyCaseOfTheScheme_ReturnsTheToken(string? authorization, string? expected)
     {
         SocketHandshakeRules.GetBearerToken(authorization).Should().Be(expected);
     }
@@ -55,14 +55,14 @@ public class SocketHandshakeRulesTests
     [InlineData("rooms:write", false)]
     [InlineData("accounts:read", false)]
     [InlineData("openid", false)]
-    public void Only_a_files_scope_opens_a_socket(string scope, bool expected)
+    public void ScopesAllow_Scopes_AllowsOnlyThoseOfFiles(string scope, bool expected)
     {
         SocketHandshakeRules.ScopesAllow(["openid", scope]).Should().Be(expected);
         SocketHandshakeRules.ScopesAllow([]).Should().BeFalse();
     }
 
     [Fact]
-    public void The_scopes_that_open_a_socket_are_those_the_api_reads_files_with()
+    public void ScopesAllow_ScopesOfTheFilesApi_AreTheSame()
     {
         SocketHandshakeRules.OAuthScopes.Should().BeEquivalentTo(
             [.. ASC.Api.Core.Auth.AuthorizationExtension.ScopesMap["GET api/[^/]+/files"], "*:read", "*:write"]);
@@ -74,7 +74,7 @@ public class SocketHandshakeRulesTests
     [InlineData(0, false)]
     [InlineData(1, true)]
     [InlineData(3_600, true)]
-    public void A_socket_of_a_token_ends_with_it_and_a_token_that_is_over_opens_none(int secondsLeft, bool opens)
+    public void GetSocketEnd_TokenEnd_EndsTheSocketOrOpensNone(int secondsLeft, bool opens)
     {
         var now = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
         var validTo = now.AddSeconds(secondsLeft);
@@ -83,13 +83,33 @@ public class SocketHandshakeRulesTests
     }
 
     [Fact]
-    public void A_token_without_an_end_opens_no_socket()
+    public void GetSocketEnd_TokenWithoutAnEnd_OpensNoSocket()
     {
         SocketHandshakeRules.GetSocketEnd(new JwtSecurityToken().ValidTo, DateTime.UtcNow).Should().BeNull();
     }
 
+    public static TheoryData<Exception?, bool> SignInFailures => new()
+    {
+        { new InvalidCredentialException(), true },
+        { new System.Security.SecurityException(), true },
+        { new BillingException("Your tariff plan does not support this option."), true },
+        // What went wrong while the billing service or the license was asked.
+        { new BillingTransportException("the billing service does not answer", new HttpRequestException()), false },
+        { new BillingNotFoundException("no such customer"), false },
+        { new LicenseException("the license"), false },
+        { new TimeoutException(), false },
+        { null, false }
+    };
+
+    [Theory]
+    [MemberData(nameof(SignInFailures), DisableDiscoveryEnumeration = true)]
+    public void IsRefusal_SignInFailure_IsTrueOnlyForADecisionAboutTheCaller(Exception? failure, bool expected)
+    {
+        SocketHandshakeRules.IsRefusal(failure!).Should().Be(expected);
+    }
+
     [Fact]
-    public void A_warning_is_let_through_once_per_interval()
+    public void ShouldLog_WithinTheInterval_IsTrueOnce()
     {
         // The interval of every throttle of the sockets: they are all created without one.
         var throttle = new WarningThrottle();

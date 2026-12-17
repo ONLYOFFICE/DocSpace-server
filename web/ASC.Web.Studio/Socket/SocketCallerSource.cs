@@ -84,7 +84,8 @@ public class SocketCallerSource(
         }
         catch (Exception e) when (e is AuthenticationException or ArgumentException or SecurityTokenException)
         {
-            // What is wrong is the token. An identity service that does not answer throws InvalidOperationException.
+            // What is wrong is the token. A failure of the identity service throws another type: InvalidOperationException
+            // when its configuration or keys cannot be read, HttpRequestException or a cancellation when the introspection fails.
             logger.DebugSocketTokenInvalid(e);
             return null;
         }

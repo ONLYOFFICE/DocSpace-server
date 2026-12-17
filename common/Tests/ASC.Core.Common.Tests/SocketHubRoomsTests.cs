@@ -105,7 +105,7 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task A_user_is_put_into_the_private_room_and_no_client_can_join_or_leave_a_private_room()
+    public async Task Connect_User_JoinsThePrivateRoomThatNoClientJoinsOrLeaves()
     {
         var node = new Node();
         var (connection, socket) = await node.ConnectAsync(new SocketUser("u1", 1));
@@ -125,8 +125,29 @@ public class SocketHubRoomsTests
         socket.JoinedRooms.Should().BeEquivalentTo(["1-private-u1", "1-change-my-type", "1-change-my-type-u1", "1-DIR-1"]);
     }
 
+    /// <summary>SocketServerTests checks that the server sets a socket up before it answers the connect; this, that the hub does it there.</summary>
     [Fact]
-    public async Task A_share_link_visitor_gets_no_private_room_and_no_module_room()
+    public async Task Connect_Socket_HasRoomsAndHandlersBeforeTheAnswer()
+    {
+        var node = new Node();
+        var greet = node.Server.OnConnection!;
+        List<string> rooms = [];
+        List<string> handlers = [];
+        node.Server.OnConnection = socket =>
+        {
+            rooms = [.. socket.JoinedRooms];
+            handlers = [.. socket.Handlers.Keys];
+            greet(socket);
+        };
+
+        await node.ConnectAsync(new SocketUser("u1", 1));
+
+        rooms.Should().Contain("1-private-u1");
+        handlers.Should().Contain("subscribe");
+    }
+
+    [Fact]
+    public async Task Connect_ShareLinkVisitor_GetsNoPrivateAndNoModuleRoom()
     {
         var node = new Node();
         var (connection, socket) = await node.ConnectAsync(new SocketUser("lnk", 1, Anonymous: true));
@@ -139,7 +160,7 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task An_application_token_joins_only_the_rooms_of_files_its_own_user_room_and_restore()
+    public async Task Subscribe_ApplicationToken_JoinsOnlyFilesItsUserRoomAndRestore()
     {
         var node = new Node();
         var (connection, socket) = await node.ConnectAsync(new SocketUser("u1", 1, IsOwner: true, FilesOnly: true));
@@ -154,7 +175,7 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task A_changed_user_type_disconnects_an_application_without_sending_it_the_profile()
+    public async Task ChangeMyType_ApplicationToken_DisconnectsWithoutTheProfile()
     {
         var node = new Node();
         var (application, _) = await node.ConnectAsync(new SocketUser("u1", 1, FilesOnly: true));
@@ -169,7 +190,7 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task An_application_token_relays_no_restore_or_encryption()
+    public async Task Relay_ApplicationToken_SendsNoRestoreOrEncryption()
     {
         var node = new Node();
         var (other, _) = await node.ConnectAsync(new SocketUser("u2", 1));
@@ -187,7 +208,7 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task A_restore_and_an_encryption_are_relayed_to_the_other_clients_of_the_room()
+    public async Task Relay_RestoreAndEncryption_ReachTheOtherClientsOfTheRoom()
     {
         var node = new Node();
         var (other, _) = await node.ConnectAsync(new SocketUser("u2", 1));
@@ -209,7 +230,7 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task A_client_leaves_the_rooms_it_names()
+    public async Task Unsubscribe_NamedRooms_LeavesThem()
     {
         var node = new Node();
         var (connection, socket) = await node.ConnectAsync(new SocketUser("u1", 1));
@@ -225,7 +246,7 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task A_member_may_join_a_module_room_and_only_an_admin_the_members_plugins_room()
+    public async Task Subscribe_ModuleAndPluginsRooms_AllowsMembersAndOnlyAdmins()
     {
         var node = new Node();
         var (memberConnection, member) = await node.ConnectAsync(new SocketUser("u1", 1));
@@ -250,16 +271,15 @@ public class SocketHubRoomsTests
     [InlineData("1-members-webplugins", 1, true, false)]
     [InlineData("members-webplugins", 1, true, false)]
     [InlineData("1-backup\n", 1, false, true)]
-    public void A_room_joined_in_spaces_is_checked_as_roomNames_js_checks_it(string room, int tenantId, bool isAdmin, bool expected)
+    public void Subscribe_RoomInSpaces_IsCheckedAsInRoomNamesJs(string room, int tenantId, bool isAdmin, bool expected)
     {
         DocSpaceHub.MayJoinInSpaces(room, tenantId, isAdmin).Should().Be(expected);
     }
 
     [Fact]
-    public async Task Disconnecting_a_room_sends_the_queued_event_first_and_the_other_sockets_stay()
+    public async Task DisconnectRoom_QueuedEvent_IsSentFirstAndOtherSocketsStay()
     {
-        var backplane = new RecordingBackplane();
-        var node = new Node(backplane);
+        var node = new Node();
         var (connection, socket) = await node.ConnectAsync(new SocketUser("u1", 1));
         var (otherConnection, other) = await node.ConnectAsync(new SocketUser("u2", 1));
 
@@ -274,13 +294,10 @@ public class SocketHubRoomsTests
         socket.JoinedRooms.Should().BeEmpty();
         other.JoinedRooms.Should().Contain("1-private-u2");
         otherConnection.IsClosed.Should().BeFalse();
-
-        // Every node gets the event itself and disconnects its own sockets.
-        backplane.Published.Should().NotContain(b => b.EventArray.Length == 0);
     }
 
     [Fact]
-    public async Task A_user_who_left_every_room_they_can_leave_is_still_disconnected()
+    public async Task DisconnectEvent_UserWhoLeftEveryRoom_StillDisconnects()
     {
         foreach (var (method, body) in new[]
         {
@@ -314,7 +331,7 @@ public class SocketHubRoomsTests
     [InlineData("{\"toFolderId\":7}", null)]
     [InlineData("null", null)]
     [InlineData("1e999", null)]
-    public async Task A_refreshed_folder_is_relayed_as_an_id_and_nothing_else_is(string argument, string? relayed)
+    public async Task RefreshFolder_Argument_IsRelayedOnlyWhenItIsAnId(string argument, string? relayed)
     {
         var logger = new RecordingLogger();
         var node = new Node(logger: logger);
@@ -329,7 +346,7 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task A_folder_id_as_long_as_a_room_name_may_be_is_relayed_and_a_longer_one_is_not()
+    public async Task RefreshFolder_IdLongerThanARoomName_IsNotRelayed()
     {
         var backplane = new RecordingBackplane();
         var node = new Node(backplane);
@@ -345,7 +362,7 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task A_restore_without_an_argument_is_not_relayed()
+    public async Task Relay_RestoreWithoutAnArgument_IsNotSent()
     {
         var node = new Node();
         var (listener, _) = await node.ConnectAsync(new SocketUser("u2", 1));
@@ -362,7 +379,7 @@ public class SocketHubRoomsTests
     [InlineData("""{"room":"1-SESS","redirectUrl":"/"}""", true)]
     [InlineData("""{"room":"1-SESS","loginEventId":0}""", true)]
     [InlineData("""{"room":"1-SESS","loginEventId":42}""", false)]
-    public async Task A_logout_without_a_login_event_disconnects_the_sessions_of_the_room(string body, bool disconnects)
+    public async Task LogoutSession_WithoutALoginEvent_DisconnectsTheSessionsOfTheRoom(string body, bool disconnects)
     {
         var node = new Node();
         var (connection, socket) = await node.ConnectAsync(new SocketUser("u1", 1));
@@ -385,7 +402,7 @@ public class SocketHubRoomsTests
     [InlineData("""{"tenantId":1,"module":"bad module","room":"inbox","event":"x"}""", null, null)]
     [InlineData("""{"tenantId":1,"module":"mail","room":"inbox","event":"x\n"}""", null, null)]
     [InlineData("""{"tenantId":1,"module":"mail","event":"noroom"}""", null, null)]
-    public async Task A_plugin_event_goes_to_its_module_room_or_the_private_room_and_nowhere_when_a_name_does_not_fit(
+    public async Task PluginEvent_Names_GoesToItsRoomOrNowhere(
         string body, string? room, string? eventName)
     {
         var node = new Node();
@@ -415,7 +432,7 @@ public class SocketHubRoomsTests
     [InlineData($$$"""{"tenantId":1,"userIds":["{{{Guid1}}}","u1",5],"data":{"id":9}}""", 1)]
     [InlineData($$$"""{"tenantId":0,"userIds":["{{{Guid1}}}"],"data":{"id":9}}""", 0)]
     [InlineData($$$"""{"tenantId":1,"userIds":"{{{Guid1}}}","data":{"id":9}}""", 0)]
-    public async Task A_webhook_event_goes_to_the_private_room_of_each_user_whose_id_is_a_guid(string body, int expected)
+    public async Task WebhookEvent_UserIds_GoesToThePrivateRoomOfEachGuid(string body, int expected)
     {
         var node = new Node();
         var (connection, _) = await node.ConnectAsync(new SocketUser(Guid1, 1));

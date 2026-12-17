@@ -47,7 +47,7 @@ public class SocketJsValueTests
     [InlineData("{}", true)]
     [InlineData("\"0\"", true)]
     [InlineData("-1", true)]
-    public void Truthiness_is_that_of_javascript(string json, bool expected)
+    public void IsTruthy_Value_IsAsInJavaScript(string json, bool expected)
     {
         JsValue.IsTruthy(Parse(json)).Should().Be(expected);
         JsValue.IsTruthy(default).Should().BeFalse("undefined is falsy");
@@ -61,14 +61,14 @@ public class SocketJsValueTests
     [InlineData("true", "true")]
     [InlineData("[1,\"a\",null]", "1,a,")]
     [InlineData("{\"a\":1}", "[object Object]")]
-    public void Template_string_writes_values_as_javascript_does(string json, string expected)
+    public void ToJsString_Value_IsAsInATemplateStringOfJavaScript(string json, string expected)
     {
         JsValue.ToJsString(Parse(json)).Should().Be(expected);
         JsValue.ToJsString(default).Should().Be("undefined");
     }
 
     [Fact]
-    public void Missing_property_is_left_out_of_an_object_and_null_in_an_argument_list()
+    public void MissingProperty_InAnObjectAndAnArgumentList_IsLeftOutAndNull()
     {
         var body = Parse("{\"a\":1}");
         var eventArray = SocketRouter.EventArray("e", w =>

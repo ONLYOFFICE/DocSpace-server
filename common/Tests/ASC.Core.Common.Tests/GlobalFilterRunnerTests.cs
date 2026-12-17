@@ -54,7 +54,7 @@ public class GlobalFilterRunnerTests
     [InlineData(TenantStatus.Migrating, true, true)]
     [InlineData(TenantStatus.Blocked, false, false)]
     [InlineData(TenantStatus.Blocked, true, false)]
-    public async Task A_portal_opens_sockets_as_the_api_answered_the_node_service(TenantStatus status, bool anonymous, bool expected)
+    public async Task RunAsync_PortalStatus_DecidesAsTheApiAnsweredTheNodeService(TenantStatus status, bool anonymous, bool expected)
     {
         var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, null!);
         tenantManager.SetCurrentTenant(new Tenant(1, "portal") { Status = status });
@@ -67,7 +67,7 @@ public class GlobalFilterRunnerTests
     }
 
     [Fact]
-    public void Every_status_of_a_portal_is_decided_above()
+    public void TenantStatus_EveryValue_IsCoveredByTheStatusTest()
     {
         // TenantStatusFilter passes a status it does not name: a new one gets its rows here.
         Enum.GetValues<TenantStatus>().Should().BeEquivalentTo(
@@ -75,8 +75,107 @@ public class GlobalFilterRunnerTests
                 TenantStatus.Restoring, TenantStatus.Migrating, TenantStatus.Encryption, TenantStatus.Blocked]);
     }
 
+    /// <summary>A user opens a socket on an unpaid portal, as the client has to show what to pay; a visitor of a link does not.</summary>
+    [Theory]
+    [InlineData(TariffState.NotPaid, false, true)]
+    [InlineData(TariffState.NotPaid, true, false)]
+    [InlineData(TariffState.Paid, true, true)]
+    public async Task RunAsync_UnpaidPortal_AllowsOnlyItsUsers(TariffState state, bool anonymous, bool expected)
+    {
+        await using var services = CreateServices();
+        var (tenantManager, settings) = await CreatePortalAsync(services, new ASC.Web.Core.Utility.Settings.TenantAccessSettings());
+        var configuration = new ConfigurationBuilder().Build();
+        var coreBaseSettings = new CoreBaseSettings(configuration);
+        var license = new LicenseReaderConfig(configuration);
+        var tenantExtra = new ASC.Web.Studio.Utility.TenantExtra(tenantManager, Stub<ITariffService>.Create(new Tariff { State = state, DueDate = DateTime.MaxValue, Quotas = [] }), coreBaseSettings,
+            new LicenseReader(tenantManager, null!, null!, license, null!, NullLogger<LicenseReader>.Instance), new ASC.Web.Studio.Core.SetupInfo(configuration), settings,
+            new TenantExtraConfig(coreBaseSettings, license), null!, null!);
+
+        var refusal = await RunAsync(
+            [new PaymentFilter(NullLogger<PaymentFilter>.Instance, tenantExtra)],
+            anonymous ? SocketHandshakeAuthenticator.VisitorAction : SocketHandshakeAuthenticator.UserAction);
+
+        (refusal is null).Should().Be(expected);
+        if (!expected)
+        {
+            refusal.Should().BeOfType<StatusCodeResult>().Which.StatusCode.Should().Be(StatusCodes.Status402PaymentRequired);
+        }
+    }
+
+    [Theory]
+    [InlineData("198.51.100.7", true)]
+    [InlineData("203.0.113.5", false)]
+    public async Task RunAsync_AddressOutsideTheAllowedOnes_Refuses(string address, bool expected)
+    {
+        await using var services = CreateServices();
+        var (tenantManager, settings) = await CreatePortalAsync(services, new ASC.IPSecurity.IPRestrictionsSettings { Enable = true });
+        var cache = services.GetRequiredService<IFusionCache>();
+        await cache.SetAsync<List<ASC.IPSecurity.IPRestriction>>("iprestrictions1", [new() { TenantId = 1, Ip = "198.51.100.7" }], token: TestContext.Current.CancellationToken);
+        var user = new Account(Guid.NewGuid(), "user", true);
+        var accessor = new HttpContextAccessor
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new CustomClaimsPrincipal(new ClaimsIdentity(user), user),
+                Connection = { RemoteIpAddress = IPAddress.Parse(address) }
+            }
+        };
+        accessor.HttpContext.Request.Host = new HostString("portal.example.com");
+        var authContext = new AuthContext(accessor);
+        var configuration = new ConfigurationBuilder().Build();
+        var users = new UserManager(Stub<IUserService>.Create(new Dictionary<string, UserGroupRef>()), tenantManager, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ASC.Core.Users.Constants(configuration), null!, null!, null!, null!, null!, null!, null!);
+        var ipSecurity = new ASC.IPSecurity.IPSecurity(configuration, accessor, authContext, tenantManager,
+            new ASC.IPSecurity.IPRestrictionsService(null!, cache), users, settings, NullLogger<ASC.IPSecurity.IPSecurity>.Instance);
+
+        var refusal = await RunAsync([new IpSecurityFilter(NullLogger<IpSecurityFilter>.Instance, authContext, ipSecurity)], SocketHandshakeAuthenticator.UserAction);
+
+        (refusal is null).Should().Be(expected);
+        if (!expected)
+        {
+            refusal.Should().BeOfType<Microsoft.AspNetCore.Mvc.ObjectResult>().Which.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+        }
+    }
+
+    private static ServiceProvider CreateServices()
+    {
+        var services = new ServiceCollection().AddLogging();
+        services.AddHybridCache((IConnectionMultiplexer)null!);
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>Portal 1 with the given settings in the cache, where the settings manager finds them without a database.</summary>
+    private static async Task<(TenantManager, SettingsManager)> CreatePortalAsync<T>(ServiceProvider services, T portalSettings) where T : class, ASC.Core.Common.Settings.ISettings<T>
+    {
+        var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, null!);
+        tenantManager.SetCurrentTenant(new Tenant(1, "portal") { OwnerId = Guid.NewGuid() });
+        var cache = services.GetRequiredService<IFusionCache>();
+        await cache.SetAsync($"{T.ID}1{Guid.Empty}", portalSettings, token: TestContext.Current.CancellationToken);
+        return (tenantManager, new SettingsManager(services, NullLogger<SettingsManager>.Instance, null!, tenantManager, null!, cache));
+    }
+
+    /// <summary>Answers every call that returns a task of the answer's type with it, and fails any other.</summary>
+    public class Stub<T> : DispatchProxy where T : class
+    {
+        private object _answer = null!;
+
+        public static T Create(object answer)
+        {
+            var stub = Create<T, Stub<T>>();
+            ((Stub<T>)(object)stub)._answer = answer;
+            return stub;
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = targetMethod!.ReturnType.GetGenericArguments().SingleOrDefault();
+            return result?.IsInstanceOfType(_answer) == true
+                ? typeof(Task).GetMethod(nameof(Task.FromResult))!.MakeGenericMethod(result).Invoke(null, [_answer])
+                : throw new NotSupportedException(targetMethod.Name);
+        }
+    }
+
     [Fact]
-    public async Task A_filter_of_any_kind_added_to_the_api_refuses_the_handshake()
+    public async Task RunAsync_FilterOfAnyKindRefuses_RefusesTheHandshake()
     {
         IFilterMetadata[] added = [new AuthorizationRefusal(), new AsyncResourceRefusal(), new ResourceRefusal()];
         foreach (var filter in added)
@@ -91,7 +190,7 @@ public class GlobalFilterRunnerTests
     }
 
     [Fact]
-    public async Task Filters_run_in_their_order_and_stop_at_the_refusal()
+    public async Task RunAsync_SeveralFilters_RunInOrderAndStopAtTheRefusal()
     {
         var calls = new List<string>();
 
@@ -103,7 +202,7 @@ public class GlobalFilterRunnerTests
     }
 
     [Fact]
-    public async Task The_authorization_filter_of_the_api_leaves_the_handshake_to_the_socket()
+    public async Task RunAsync_ApiAuthorizationFilter_LeavesTheHandshakeToTheSocket()
     {
         // The endpoint allows anonymous callers: who they are is decided by the handshake itself.
         var policy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
@@ -121,6 +220,8 @@ public class GlobalFilterRunnerTests
 
         await using var services = new ServiceCollection().AddLogging().AddAuthorization().BuildServiceProvider();
         var context = new DefaultHttpContext { RequestServices = services };
+        context.Request.Scheme = "http";
+        context.Request.Host = new HostString("portal.example.com");
         context.Request.Path = "/socket.io/";
         context.SetEndpoint(new Endpoint(null, new EndpointMetadataCollection(new AllowAnonymousAttribute()), "Socket.IO"));
         return await new GlobalFilterRunner(Options.Create(options)).RunAsync(context, action);

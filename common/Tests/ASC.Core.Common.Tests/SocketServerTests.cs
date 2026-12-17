@@ -49,7 +49,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_repeated_connect_keeps_one_socket_and_close_leaves_no_room_behind()
+    public async Task Connect_Repeated_KeepsOneSocketAndCloseLeavesNoRoom()
     {
         var (server, connection) = Connect(onConnection: socket => socket.Join("5-change-my-type"));
 
@@ -69,7 +69,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_socket_whose_connection_closed_joins_no_room()
+    public async Task Join_ConnectionClosed_JoinsNoRoom()
     {
         SocketIoSocket? connected = null;
         var (server, connection) = Connect(onConnection: socket => connected = socket);
@@ -82,7 +82,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_connection_that_closes_while_authenticating_registers_no_socket()
+    public async Task Connect_ClosedWhileAuthenticating_RegistersNoSocket()
     {
         var (server, connection) = Connect();
         server.Authenticate = (c, _) =>
@@ -97,7 +97,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task Joins_and_leaves_of_one_room_in_parallel_keep_every_member_reachable()
+    public async Task JoinAndLeave_InParallel_KeepEveryMemberReachable()
     {
         var sockets = new List<SocketIoSocket>();
         var engine = new EngineIoServer(new EngineIoOptions(), NullLogger.Instance);
@@ -125,7 +125,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_packet_that_does_not_parse_closes_the_connection_without_throwing()
+    public async Task Receive_PacketThatDoesNotParse_ClosesWithoutThrowing()
     {
         var (_, connection) = Connect();
         await connection.HandlePacketAsync("40");
@@ -136,7 +136,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public void A_connection_that_does_not_read_is_closed_at_the_queue_limit()
+    public void Send_PeerDoesNotRead_ClosesAtTheQueueLimit()
     {
         var (_, connection) = Connect(new EngineIoOptions { MaxQueuedPackets = 3 });
 
@@ -146,7 +146,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public void A_connection_that_does_not_read_is_closed_at_the_limit_of_characters_and_warned_about_once()
+    public void Send_PeerDoesNotRead_ClosesAtTheCharacterLimitAndWarnsOnce()
     {
         var logger = new RecordingLogger<EngineIoServer>();
         var (server, connection) = Connect(new EngineIoOptions { MaxQueuedCharacters = 6 }, logger: logger);
@@ -162,7 +162,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public void The_protocol_defaults_are_those_of_socket_io()
+    public void Options_ByDefault_AreThoseOfSocketIo()
     {
         // pingInterval, pingTimeout, upgradeTimeout and maxHttpBufferSize of engine.io 6, connectTimeout of socket.io 4.
         var options = new EngineIoOptions();
@@ -179,7 +179,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_disconnected_socket_cannot_connect_again_on_its_session_and_the_session_closes()
+    public async Task Connect_AfterADisconnect_IsRefusedAndTheSessionCloses()
     {
         var connected = 0;
         var (server, connection) = Connect(new EngineIoOptions { CloseGracePeriod = TimeSpan.FromMilliseconds(300) }, socket =>
@@ -205,7 +205,7 @@ public class SocketServerTests
     [InlineData(false, true, true)]
     [InlineData(true, false, true)]
     [InlineData(true, true, false)]
-    public async Task A_session_without_a_socket_closes_after_the_connect_timeout(bool connects, bool authorized, bool closes)
+    public async Task Session_WithoutASocket_ClosesAfterTheConnectTimeout(bool connects, bool authorized, bool closes)
     {
         var (_, connection) = Connect(new EngineIoOptions { ConnectTimeout = TimeSpan.FromMilliseconds(300) }, authorized: authorized);
         if (connects)
@@ -220,7 +220,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_socket_joins_no_room_over_the_limit_or_with_a_longer_name()
+    public async Task Join_OverTheRoomLimitOrWithALongerName_JoinsNoRoom()
     {
         SocketIoSocket? socket = null;
         var logger = new RecordingLogger<EngineIoServer>();
@@ -242,7 +242,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task Failing_handlers_are_warned_about_once_a_minute()
+    public async Task Receive_HandlerFails_WarnsOncePerMinute()
     {
         var logger = new RecordingLogger<EngineIoServer>();
         var (_, connection) = Connect(onConnection: s => s.Handlers = new Dictionary<string, Action<SocketIoSocket, JsonElement>> { ["bad"] = (_, _) => throw new InvalidOperationException("bad") }.ToFrozenDictionary(), logger: logger);
@@ -256,7 +256,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task Pongs_sent_before_the_ping_was_read_do_not_keep_a_session_open()
+    public async Task Heartbeat_PongsSentBeforeThePingWasRead_ClosesTheSession()
     {
         var (_, connection) = Connect();
         var heartbeat = connection.HeartbeatAsync(TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(500));
@@ -273,7 +273,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_session_without_pong_closes_even_when_the_timeout_is_longer_than_the_interval()
+    public async Task Heartbeat_NoPongAndTimeoutLongerThanTheInterval_ClosesTheSession()
     {
         var (_, connection) = Connect();
 
@@ -284,7 +284,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_session_that_answers_every_ping_stays_open()
+    public async Task Heartbeat_EveryPingAnswered_KeepsTheSessionOpen()
     {
         var (_, connection) = Connect();
 
@@ -310,7 +310,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_failed_upgrade_probe_leaves_the_session_on_polling()
+    public async Task Upgrade_ProbeFails_LeavesTheSessionOnPolling()
     {
         var (_, connection) = Connect();
         using var probe = new ScriptedWebSocket(["2probe"]);
@@ -322,7 +322,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_probe_that_is_not_completed_in_time_is_dropped_and_the_session_stays()
+    public async Task Upgrade_ProbeNotCompletedInTime_IsDroppedAndTheSessionStays()
     {
         var (_, connection) = Connect(new EngineIoOptions { UpgradeTimeout = TimeSpan.FromMilliseconds(200) });
         using var probe = new ScriptedWebSocket(["2probe"], hangAtEnd: true);
@@ -336,7 +336,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_completed_upgrade_outlives_the_timeout_of_the_probe()
+    public async Task Upgrade_Completed_OutlivesTheTimeoutOfTheProbe()
     {
         var (_, connection) = Connect(new EngineIoOptions { UpgradeTimeout = TimeSpan.FromMilliseconds(200), CloseGracePeriod = TimeSpan.FromMilliseconds(100) });
         using var socket = new ScriptedWebSocket(["2probe", "5"], hangAtEnd: true);
@@ -350,7 +350,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task While_a_probe_is_open_every_waiting_poll_is_released_not_only_the_first()
+    public async Task Upgrade_ProbeOpen_ReleasesEveryWaitingPoll()
     {
         var (_, connection) = Connect();
         using var probe = new ScriptedWebSocket(["2probe"], hangAtEnd: true);
@@ -368,7 +368,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public void A_session_is_probed_by_one_socket_at_a_time()
+    public void TryBeginUpgrade_WhileAnotherIsOpen_ReturnsFalse()
     {
         var (_, connection) = Connect();
 
@@ -379,7 +379,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_closed_session_stops_waiting_for_a_peer_that_never_answers()
+    public async Task Close_PeerNeverAnswers_StopsWaiting()
     {
         var (_, connection) = Connect(new EngineIoOptions { CloseGracePeriod = TimeSpan.FromMilliseconds(100) });
         using var silent = new ScriptedWebSocket([], hangAtEnd: true);
@@ -393,7 +393,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_body_longer_than_the_limit_is_refused_also_without_a_content_length()
+    public async Task Post_BodyOverTheLimit_IsRefusedAlsoWithoutAContentLength()
     {
         var context = new DefaultHttpContext();
         context.Request.Body = new MemoryStream(new byte[101]);
@@ -408,7 +408,7 @@ public class SocketServerTests
     [Theory]
     [InlineData("undefined", "{\"fileId\":1}")]
     [InlineData("null", "{\"fileId\":1,\"room\":null}")]
-    public async Task An_event_without_a_room_reaches_no_socket_even_one_in_a_room_of_that_name(string name, string json)
+    public async Task Emit_WithoutARoom_ReachesNoSocket(string name, string json)
     {
         var (server, connection) = Connect(onConnection: socket => socket.Join(name));
         await connection.HandlePacketAsync("40");
@@ -422,7 +422,7 @@ public class SocketServerTests
     }
 
     /// <summary>A WebSocket that delivers the given text messages, then fails (or waits until cancelled).</summary>
-    private sealed class ScriptedWebSocket(string[] messages, bool hangAtEnd = false, bool closeThrows = false) : WebSocket
+    private sealed class ScriptedWebSocket(string[] messages, bool hangAtEnd = false, bool closeThrows = false, Exception? receiveFailure = null, Exception? sendFailure = null) : WebSocket
     {
         private int _next;
 
@@ -471,15 +471,15 @@ public class SocketServerTests
                 await Task.Delay(Timeout.Infinite, cancellationToken);
             }
 
-            throw new WebSocketException(WebSocketError.ConnectionClosedPrematurely);
+            throw receiveFailure ?? new WebSocketException(WebSocketError.ConnectionClosedPrematurely);
         }
 
         public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
+            sendFailure is null ? Task.CompletedTask : Task.FromException(sendFailure);
     }
 
     [Fact]
-    public async Task A_caller_who_did_not_authenticate_is_told_so_on_connect()
+    public async Task Connect_CallerNotAuthenticated_AnswersConnectError()
     {
         var (server, connection) = Connect(authorized: false);
 
@@ -490,7 +490,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_socket_has_its_handlers_and_rooms_before_its_client_knows_that_it_is_connected()
+    public async Task Connect_Accepted_RunsOnConnectingBeforeTheAnswer()
     {
         var (server, connection) = Connect();
         var told = new List<bool>();
@@ -510,7 +510,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_socket_that_cannot_be_set_up_is_refused_and_leaves_nothing_behind()
+    public async Task Connect_SetUpFails_RefusesAndLeavesNothingBehind()
     {
         var logger = new RecordingLogger<EngineIoServer>();
         var (server, connection) = Connect(new EngineIoOptions { CloseGracePeriod = TimeSpan.FromMilliseconds(100) }, logger: logger);
@@ -531,7 +531,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_close_frame_that_fails_keeps_no_socket_registered()
+    public async Task Close_CloseFrameFails_KeepsNoSocketRegistered()
     {
         var (server, connection) = Connect(onConnection: socket => socket.Join("r"));
         using var socket = new ScriptedWebSocket(["40"], hangAtEnd: true, closeThrows: true);
@@ -548,7 +548,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public void Failing_close_handlers_are_warned_about_once_a_minute()
+    public void Close_HandlerFails_WarnsOncePerMinute()
     {
         var logger = new RecordingLogger<EngineIoServer>();
         var engine = new EngineIoServer(new EngineIoOptions(), logger);
@@ -561,8 +561,34 @@ public class SocketServerTests
         logger.Warnings.Should().ContainSingle();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WebSocketSession_SocketFailsUnexpectedly_EndsAndWarnsOncePerMinute(bool onSend)
+    {
+        var logger = new RecordingLogger<EngineIoServer>();
+        var server = new SocketIoServer(new EngineIoServer(new EngineIoOptions { CloseGracePeriod = TimeSpan.FromMilliseconds(100) }, logger));
+        var failure = new InvalidOperationException("the transport is broken");
+        for (var i = 0; i < 2; i++)
+        {
+            var connection = new EngineIoConnection(server.Engine, $"sid-{i}") { State = new object() };
+            server.Engine.OnConnection!(connection);
+            // The answer to the connect is what the writer fails to send.
+            using var socket = onSend
+                ? new ScriptedWebSocket(["40"], hangAtEnd: true, sendFailure: failure)
+                : new ScriptedWebSocket(["40"], receiveFailure: failure);
+            var run = connection.RunWebSocketAsync(socket, isUpgrade: false, openPacket: null, TestContext.Current.CancellationToken);
+
+            await connection.Closed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            await run.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        }
+
+        server.SocketCount.Should().Be(0);
+        logger.Warnings.Should().ContainSingle();
+    }
+
     [Fact]
-    public async Task Failing_authentication_is_warned_about_once_a_minute()
+    public async Task Handshake_AuthenticationFails_WarnsOncePerMinute()
     {
         var logger = new RecordingLogger<EngineIoServer>();
         var (server, first) = Connect(logger: logger);
@@ -581,7 +607,7 @@ public class SocketServerTests
     [InlineData(0, true)]
     [InlineData(300, true)]
     [InlineData(3_600_000, false)]
-    public async Task A_session_closes_when_the_right_of_its_caller_ends(int millisecondsLeft, bool closes)
+    public async Task CloseAtAsync_RightOfTheCallerEnds_ClosesTheSession(int millisecondsLeft, bool closes)
     {
         var (_, connection) = Connect();
         var end = DateTime.UtcNow.AddMilliseconds(millisecondsLeft);
@@ -597,8 +623,37 @@ public class SocketServerTests
         connection.Close("test end");
     }
 
+    /// <summary>An OAuth token may live longer than one wait can.</summary>
     [Fact]
-    public async Task A_handshake_passes_the_end_of_its_caller_to_the_session_and_one_that_could_not_be_checked_is_answered_503()
+    public async Task CloseAtAsync_EndInSixtyDays_WaitsUntilTheSessionCloses()
+    {
+        var (_, connection) = Connect();
+
+        var wait = connection.CloseAtAsync(DateTime.UtcNow.AddDays(60));
+
+        wait.IsCompleted.Should().BeFalse();
+        connection.IsClosed.Should().BeFalse();
+        connection.Close("test end");
+        await wait.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>The longest wait <see cref="Task.WaitAsync(TimeSpan)"/> takes, 49.7 days: why the end of a session is waited for in steps.</summary>
+    [Fact]
+    public async Task WaitAsync_TimeoutOverUintMaxValueMinusOneMilliseconds_Throws()
+    {
+        var signal = new TaskCompletionSource();
+
+        var accepted = signal.Task.WaitAsync(TimeSpan.FromMilliseconds(uint.MaxValue - 1), TestContext.Current.CancellationToken);
+        var refused = () => signal.Task.WaitAsync(TimeSpan.FromMilliseconds(uint.MaxValue), TestContext.Current.CancellationToken);
+
+        await refused.Should().ThrowAsync<ArgumentOutOfRangeException>();
+        accepted.IsCompleted.Should().BeFalse();
+        signal.SetResult();
+        await accepted;
+    }
+
+    [Fact]
+    public async Task Handshake_EndOfTheCallerOrUnchecked_PassesTheEndOrAnswers503()
     {
         var server = new EngineIoServer(new EngineIoOptions(), NullLogger.Instance);
         EngineIoConnection? opened = null;
@@ -620,7 +675,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_second_post_while_one_is_handled_is_refused_and_ends_the_session()
+    public async Task Post_WhileAnotherIsHandled_IsRefusedAndEndsTheSession()
     {
         var engine = new EngineIoServer(new EngineIoOptions(), NullLogger.Instance);
         var authenticated = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -640,7 +695,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task Posts_one_after_another_are_handled_and_the_WebSocket_waits_for_the_one_that_is()
+    public async Task Post_OneAfterAnother_AreHandledAndTheWebSocketWaits()
     {
         var (_, connection) = Connect();
 
@@ -673,7 +728,7 @@ public class SocketServerTests
     }
 
     [Fact]
-    public async Task A_server_that_stops_refuses_new_sessions_and_closes_one_that_was_being_opened()
+    public async Task Stop_NewAndOpeningSessions_AreRefusedAndClosed()
     {
         var server = new EngineIoServer(new EngineIoOptions(), NullLogger.Instance);
         var opened = new List<EngineIoConnection>();
