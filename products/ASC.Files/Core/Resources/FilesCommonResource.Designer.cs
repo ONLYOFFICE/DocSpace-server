@@ -1222,7 +1222,7 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to A skill named {0} already exists in this room. Enter another name.
+        ///   Looks up a localized string similar to A skill named {0} already exists in this room. Use another name.
         /// </summary>
         public static string ErrorMessage_SkillNameTaken {
             get {
