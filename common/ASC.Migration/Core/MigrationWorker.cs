@@ -84,23 +84,46 @@ public class MigrationWorker(
 
     public async Task Stop(int tenantId)
     {
-        var tasks = (await _queue.GetAllTasks()).Where(t => t.MigrationApiInfo.Operation == "parse" && t.TenantId == tenantId);
+        var tasks = GetJobs(await _queue.GetAllTasks(), tenantId, "parse");
 
-        foreach (var t in tasks)
-        {
-            await _queue.DequeueTask(t.Id);
-        }
-
-        await MigrationOperation.ClearMigrationFolder(serviceProvider, tenantId);
+        await RemoveAsync(tenantId, tasks);
     }
 
     public async Task Clear(int tenantId)
     {
-        var tasks = (await _queue.GetAllTasks()).Where(t => t.MigrationApiInfo.Operation == "migration" && t.TenantId == tenantId && t.IsCompleted);
+        var tasks = GetJobs(await _queue.GetAllTasks(), tenantId, "migration").Where(t => t.IsCompleted);
+
+        await RemoveAsync(tenantId, tasks);
+    }
+
+    /// <summary>
+    /// The jobs of the portal with this operation. The queue holds the jobs of every portal, and a parse that has not
+    /// started has no operation to read, so the portal is compared first.
+    /// </summary>
+    public static IEnumerable<MigrationOperation> GetJobs(IEnumerable<MigrationOperation> tasks, int tenantId, string operation)
+    {
+        return tasks.Where(t => t.TenantId == tenantId && t.MigrationApiInfo.Operation == operation);
+    }
+
+    private async Task RemoveAsync(int tenantId, IEnumerable<MigrationOperation> tasks)
+    {
+        var logNames = new List<string>();
 
         foreach (var t in tasks)
         {
             await _queue.DequeueTask(t.Id);
+
+            // only the logs of these jobs: another job may stay on the portal, and its log is still read by its name
+            if (!string.IsNullOrEmpty(t.LogName))
+            {
+                logNames.Add(t.LogName);
+            }
+        }
+
+        if (logNames.Count > 0)
+        {
+            await using var scope = serviceProvider.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<MigrationLogger>().DeleteLogsAsync(tenantId, logNames);
         }
 
         await MigrationOperation.ClearMigrationFolder(serviceProvider, tenantId);

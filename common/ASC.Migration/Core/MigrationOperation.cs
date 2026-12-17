@@ -104,6 +104,10 @@ public class MigrationOperation : DistributedTaskProgress
 
             var tenant = await tenantManager.SetCurrentTenantAsync(TenantId);
             await securityContext.AuthenticateMeWithoutCookieAsync(_userId);
+
+            // the portal holds one job at a time, so no log written before this one can be read any more
+            await scope.ServiceProvider.GetRequiredService<MigrationLogger>().DeleteLogsAsync(TenantId);
+
             migrator = migrationCore.GetMigrator(_migratorName);
             migrator.OnProgressUpdateAsync = Migrator_OnProgressUpdateAsync;
 
@@ -169,7 +173,13 @@ public class MigrationOperation : DistributedTaskProgress
             {
                 ImportedUsers = migrator.GetGuidImportedUsers();
                 LogName = migrator.GetLogName();
-                await migrator.SaveLogAsync();
+
+                // a cancelled job does not publish the name of its log, so no call could read it or delete it by its name
+                if (!CancellationToken.IsCancellationRequested)
+                {
+                    await migrator.SaveLogAsync();
+                }
+
                 await migrator.DisposeAsync();
             }
             if (!CancellationToken.IsCancellationRequested)

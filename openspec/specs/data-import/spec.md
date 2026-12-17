@@ -535,6 +535,34 @@ written so far.
 - **WHEN** the owner calls `getMigrationLogs` after an import
 - **THEN** the system answers 200 with `migration.log` listing the created users, groups, folders, files and the failures
 
+### Requirement: Logs left behind
+
+A log SHALL be kept only for the job the portal holds. `clearMigration`, `finishMigration` and
+`cancelMigration` SHALL delete the log of the job they remove, the start of a parse or an import the
+earlier logs of the portal, and the removal of the portal all of them. A log that could not be deleted, or
+whose job left the portal by its age, once a day had passed since it ended, stays until the next parse or
+import or the removal of the portal.
+
+#### Scenario: Import after a parse
+
+- **WHEN** the import started after a parse has ended
+- **THEN** the storage holds the log of the import only
+
+#### Scenario: Import cleared or finished
+
+- **WHEN** the owner calls `clearMigration` or `finishMigration` after an import
+- **THEN** the storage holds no log of the portal
+
+#### Scenario: Parse cancelled
+
+- **WHEN** the owner calls `cancelMigration` after a parse has ended
+- **THEN** the storage holds no log of the portal
+
+#### Scenario: Clear after a parse
+
+- **WHEN** the owner calls `clearMigration` after a parse, which leaves the job on the portal
+- **THEN** its log stays and `getMigrationLogs` still answers it
+
 ### Requirement: Jobs run in the background
 
 The parse, import, cancel and clear requests SHALL be handed to a background worker over the event

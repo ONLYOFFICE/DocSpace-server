@@ -127,13 +127,19 @@ public abstract class MigrationTestBase(
         }
     }
 
-    /// <summary>The only upload folder of the portal, on the disk the services of this run share.</summary>
+    /// <summary>The only upload folder of the portal.</summary>
     protected string GetUploadFolder()
+    {
+        return Directory.GetDirectories(GetPortalStorage("migration")).Should().ContainSingle().Subject;
+    }
+
+    /// <summary>A folder of the portal in the storage, on the disk the services of this run share.</summary>
+    protected string GetPortalStorage(params string[] folder)
     {
         var storage = ASC.AppHost.Configuration.AppPaths.GetTestStorageRoot(Projects.ASC_AppHost.ProjectPath);
         var portal = TenantId.ToString("00/00/00", CultureInfo.InvariantCulture).Split('/');
 
-        return Directory.GetDirectories(Path.Combine([storage, "Studio", .. portal, "migration"])).Should().ContainSingle().Subject;
+        return Path.Combine([storage, "Studio", .. portal, .. folder]);
     }
 
     protected static string NewEmail() => $"mig.{Guid.NewGuid():N}@example.com";
