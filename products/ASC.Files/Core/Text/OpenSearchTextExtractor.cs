@@ -52,8 +52,10 @@ public class OpenSearchTextExtractor(Client client, ILogger<OpenSearchTextExtrac
 
     public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
     {
+        await using var stream = await document.Open(cancellationToken);
+
         var postData = PostData.StreamHandler(
-            document.Stream,
+            stream,
             static (_, _) => throw new NotSupportedException(),
             static async (source, stream, ct) =>
             {

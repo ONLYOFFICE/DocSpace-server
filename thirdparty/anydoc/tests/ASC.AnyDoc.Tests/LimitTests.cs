@@ -46,11 +46,11 @@ public sealed class LimitTests
     }
 
     [Fact]
-    public void GetInputSpan_InputOverTheMemoryLimit_ThrowsMemoryLimit()
+    public void GetInputMemory_InputOverTheMemoryLimit_ThrowsMemoryLimit()
     {
         using var session = AnyDocSession.Create(new AnyDocLimits(64L * 1024 * 1024, TimeSpan.FromSeconds(60)));
 
-        var input = () => session.GetInputSpan(128 * 1024 * 1024, "docx").Length;
+        var input = () => session.GetInputMemory(128 * 1024 * 1024, "docx").Length;
 
         input.Should().Throw<AnyDocException>().Which.Code.Should().Be(AnyDocErrorCode.MemoryLimit);
     }
@@ -70,7 +70,7 @@ public sealed class LimitTests
     {
         using var cancellation = new CancellationTokenSource();
         using var session = AnyDocSession.Create(Documents.DefaultLimits);
-        _slowDocument.Value.CopyTo(session.GetInputSpan(_slowDocument.Value.Length, "docx"));
+        _slowDocument.Value.CopyTo(session.GetInputMemory(_slowDocument.Value.Length, "docx").Span);
 
         var stopwatch = Stopwatch.StartNew();
         cancellation.CancelAfter(TimeSpan.FromMilliseconds(100));

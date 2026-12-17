@@ -42,32 +42,6 @@ public static class StreamExtensions
     /// bytes and one more: a result longer than <paramref name="maxBytes"/> says the stream is over the limit without the
     /// stream being read whole. The result is positioned at its start.
     /// </summary>
-    public static MemoryStream ReadAtMost(this Stream stream, long maxBytes)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
-
-        var result = new MemoryStream();
-        var chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(CopyBufferSize);
-
-        try
-        {
-            int read;
-            while (result.Length <= maxBytes && (read = stream.Read(chunk, 0, NextReadBytes(chunk, result, maxBytes))) > 0)
-            {
-                result.Write(chunk, 0, read);
-            }
-        }
-        finally
-        {
-            System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
-        }
-
-        result.Position = 0;
-
-        return result;
-    }
-
-    /// <inheritdoc cref="ReadAtMost"/>
     public static async Task<MemoryStream> ReadAtMostAsync(this Stream stream, long maxBytes, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);

@@ -81,7 +81,7 @@ internal static class Documents
     {
         using var session = AnyDocSession.Create(limits ?? DefaultLimits);
 
-        document.CopyTo(session.GetInputSpan(document.Length, extension));
+        document.CopyTo(session.GetInputMemory(document.Length, extension).Span);
         session.Convert(cancellationToken);
 
         return session.ReadOutput();

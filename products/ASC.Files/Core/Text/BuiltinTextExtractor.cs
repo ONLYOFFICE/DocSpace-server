@@ -37,17 +37,28 @@ namespace ASC.Files.Core.Text;
 
 /// <summary>
 /// Extracts the text of a document in-process, as Markdown, in a sandbox with a memory and a time limit
-/// (<see cref="TextExtractionSettings"/>), on the threads of <see cref="TextExtractionPool"/>. A document the sandbox
-/// cannot convert or that exceeds a limit gives <see langword="null"/> and one warning with the reason; a failure of
-/// the extractor itself throws. Its documents wait in the <paramref name="priority"/> queue of the pool; one instance
-/// is registered per <see cref="ExtractionPriority"/> (<see cref="TextExtractorServiceExtensions.AddTextExtractor"/>).
+/// (<see cref="TextExtractionSettings"/>). A document the sandbox cannot convert or that exceeds a limit gives
+/// <see langword="null"/> and one warning with the reason; a failure of the extractor itself throws. One instance is
+/// registered per <see cref="ExtractionPriority"/> (<see cref="TextExtractorServiceExtensions.AddTextExtractor"/>).
 /// </summary>
+/// <remarks>
+/// A document first waits for its turn among the documents of <paramref name="priority"/>
+/// (<see cref="TextExtractionPool.EnterAsync"/>), under its cancellation token, with no sandbox and without its stream
+/// opened. With its turn it is read asynchronously on the caller's side, straight into the memory of its sandbox when
+/// its size is known, and only then waits in the <paramref name="priority"/> queue of the pool, whose threads do
+/// nothing but parse. A storage that sends no byte of the document for 30 seconds ends the extraction with a
+/// <see cref="TimeoutException"/>.
+/// </remarks>
 public sealed class BuiltinTextExtractor(
     TextExtractionPool pool,
     TextExtractionSettings settings,
     ILogger<BuiltinTextExtractor> logger,
     ExtractionPriority priority) : ITextExtractor
 {
+    private const int ReadBytes = 81920;
+
+    private static readonly TimeSpan _readIdleTimeout = TimeSpan.FromSeconds(30);
+
     private static readonly FrozenSet<AnyDocErrorCode> _documentFaults = new[]
     {
         AnyDocErrorCode.Unsupported,
@@ -72,36 +83,21 @@ public sealed class BuiltinTextExtractor(
             return null;
         }
 
-        return await pool.RunAsync(token => Extract(document, token), priority, cancellationToken);
+        return await pool.EnterAsync(priority, turn => ConvertAsync(document, turn, cancellationToken), cancellationToken);
     }
 
-    private string? Extract(DocumentContent document, CancellationToken cancellationToken)
+    private async Task<string?> ConvertAsync(DocumentContent document, ExtractionTurn turn, CancellationToken cancellationToken)
     {
         try
         {
             using var session = AnyDocSession.Create(new AnyDocLimits(settings.MaxMemoryBytes, settings.Timeout));
 
-            var extension = Encoding.UTF8.GetByteCount(document.Extension) <= AnyDocSession.MaxExtensionBytes ? document.Extension : string.Empty;
-
-            if (document.Length == 0)
+            if (!await ReadInputAsync(session, document, cancellationToken))
             {
-                if (!ReadInputOfUnknownLength(session, document.Stream, extension))
-                {
-                    logger.WarningFileOfUnknownSizeTooLarge(settings.MaxInputBytes);
-
-                    return null;
-                }
-            }
-            else if (!ReadInput(session, document.Stream, (int)document.Length, extension))
-            {
-                logger.WarningContentLengthMismatch(document.Length);
-
                 return null;
             }
 
-            session.Convert(cancellationToken);
-
-            return session.ReadOutput();
+            return await turn.RunAsync(token => Convert(session, token), cancellationToken);
         }
         catch (AnyDocException e) when (_documentFaults.Contains(e.Code))
         {
@@ -111,32 +107,62 @@ public sealed class BuiltinTextExtractor(
         }
     }
 
-    private static bool ReadInput(AnyDocSession session, Stream content, int contentLength, string extension)
+    private async Task<bool> ReadInputAsync(AnyDocSession session, DocumentContent document, CancellationToken cancellationToken)
     {
-        var input = session.GetInputSpan(contentLength, extension);
+        var extension = Encoding.UTF8.GetByteCount(document.Extension) <= AnyDocSession.MaxExtensionBytes ? document.Extension : string.Empty;
 
-        if (content.ReadAtLeast(input, contentLength, throwOnEndOfStream: false) < contentLength)
+        await using var content = new IdleTimeoutStream(await document.Open(cancellationToken), _readIdleTimeout);
+
+        if (document.Length == 0)
         {
-            return false;
+            using var buffer = await content.ReadAtMostAsync(settings.MaxInputBytes, cancellationToken);
+
+            if (buffer.Length > settings.MaxInputBytes)
+            {
+                logger.WarningFileOfUnknownSizeTooLarge(settings.MaxInputBytes);
+
+                return false;
+            }
+
+            var length = (int)buffer.Length;
+            buffer.GetBuffer().AsSpan(0, length).CopyTo(session.GetInputMemory(length, extension).Span);
+
+            return true;
         }
 
-        Span<byte> next = stackalloc byte[1];
-
-        return content.Read(next) == 0;
-    }
-
-    private bool ReadInputOfUnknownLength(AnyDocSession session, Stream content, string extension)
-    {
-        using var buffer = content.ReadAtMost(settings.MaxInputBytes);
-
-        if (buffer.Length > settings.MaxInputBytes)
+        if (!await FillAsync(content, session.GetInputMemory((int)document.Length, extension), cancellationToken))
         {
+            logger.WarningContentLengthMismatch(document.Length);
+
             return false;
         }
-
-        var length = (int)buffer.Length;
-        buffer.GetBuffer().AsSpan(0, length).CopyTo(session.GetInputSpan(length, extension));
 
         return true;
+    }
+
+    private static async Task<bool> FillAsync(Stream content, Memory<byte> input, CancellationToken cancellationToken)
+    {
+        var filled = 0;
+
+        while (filled < input.Length)
+        {
+            var read = await content.ReadAsync(input.Slice(filled, Math.Min(ReadBytes, input.Length - filled)), cancellationToken);
+
+            if (read == 0)
+            {
+                return false;
+            }
+
+            filled += read;
+        }
+
+        return await content.ReadAsync(new byte[1], cancellationToken) == 0;
+    }
+
+    private static string Convert(AnyDocSession session, CancellationToken cancellationToken)
+    {
+        session.Convert(cancellationToken);
+
+        return session.ReadOutput();
     }
 }

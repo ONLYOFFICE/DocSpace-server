@@ -37,7 +37,8 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// <see cref="TextExtractionPool"/>: its threads cap how many jobs run at once, an interactive job goes before
 /// background ones that came earlier, a cancelled job never runs if it waits, or gets its token cancelled and ends
-/// when its work returns, and disposing the pool cancels what is waiting, what is running and what comes after.
+/// when its work returns, and disposing the pool cancels what is waiting, what is running and what comes after and
+/// waits for its threads once for all of them. As many extractions per priority run at once as the pool has threads.
 /// </summary>
 public sealed class TextExtractionPoolTests
 {
@@ -300,6 +301,165 @@ public sealed class TextExtractionPoolTests
 
             return null;
         }
+    }
+
+    [Fact]
+    public async Task Dispose_JobsThatDoNotStop_WaitsForAllTheThreadsTogether()
+    {
+        var stopWait = TimeSpan.FromSeconds(1);
+        var pool = new TextExtractionPool(3, stopWait);
+        using var started = new CountdownEvent(3);
+        using var release = new ManualResetEventSlim();
+
+        var jobs = Enumerable.Range(0, 3).Select(_ => pool.RunAsync(_ =>
+        {
+            started.Signal();
+            release.Wait(TestContext.Current.CancellationToken);
+
+            return null;
+        }, ExtractionPriority.Background, TestContext.Current.CancellationToken)).ToList();
+        started.Wait(_wait, TestContext.Current.CancellationToken).Should().BeTrue();
+
+        var stopwatch = Stopwatch.StartNew();
+        pool.Dispose();
+        stopwatch.Stop();
+
+        release.Set();
+        await Task.WhenAll(jobs).WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        stopwatch.Elapsed.Should().BeGreaterThan(stopWait * 0.9).And.BeLessThan(stopWait * 2);
+    }
+
+    [Fact]
+    public async Task EnterAsync_MoreDocumentsThanThreads_RunsAsManyPerPriorityAsThreads()
+    {
+        using var pool = new TextExtractionPool(2);
+        var release = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var background = 0;
+        var interactive = 0;
+
+        var extractions = Enumerable.Range(0, 3)
+            .Select(_ => pool.EnterAsync(ExtractionPriority.Background, _ => Started(ref background), TestContext.Current.CancellationToken))
+            .Concat(Enumerable.Range(0, 3).Select(_ => pool.EnterAsync(ExtractionPriority.Interactive, _ => Started(ref interactive), TestContext.Current.CancellationToken)))
+            .ToList();
+
+        await WaitUntilAsync(() => Volatile.Read(ref background) == 2 && Volatile.Read(ref interactive) == 2);
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Volatile.Read(ref background).Should().Be(2);
+        Volatile.Read(ref interactive).Should().Be(2);
+
+        release.SetResult("done");
+        await Task.WhenAll(extractions).WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        background.Should().Be(3);
+        interactive.Should().Be(3);
+
+        Task<string?> Started(ref int started)
+        {
+            Interlocked.Increment(ref started);
+
+            return release.Task;
+        }
+    }
+
+    [Fact]
+    public async Task EnterAsync_WorkRunThroughTheTurn_WaitsInTheQueueOfTheTurnsPriority()
+    {
+        using var pool = new TextExtractionPool(1);
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var order = new ConcurrentQueue<string>();
+
+        var blocker = pool.RunAsync(token =>
+        {
+            started.Set();
+            release.Wait(token);
+
+            return "blocker";
+        }, ExtractionPriority.Background, TestContext.Current.CancellationToken);
+        started.Wait(_wait, TestContext.Current.CancellationToken).Should().BeTrue();
+
+        var extractions = new[]
+        {
+            Record("background", ExtractionPriority.Background),
+            Record("interactive", ExtractionPriority.Interactive)
+        };
+
+        release.Set();
+        await Task.WhenAll(extractions.Append(blocker)).WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        order.Should().Equal("interactive", "background");
+
+        Task<string?> Record(string name, ExtractionPriority priority)
+        {
+            return pool.EnterAsync(priority, turn => turn.RunAsync(_ =>
+            {
+                order.Enqueue(name);
+
+                return name;
+            }, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task EnterAsync_CancelledWhileWaiting_IsCancelledNeverRunsAndTakesNoTurn()
+    {
+        using var pool = new TextExtractionPool(1);
+        using var cancellation = new CancellationTokenSource();
+        var release = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ran = false;
+
+        var first = pool.EnterAsync(ExtractionPriority.Interactive, _ => release.Task, TestContext.Current.CancellationToken);
+        var waiting = pool.EnterAsync(ExtractionPriority.Interactive, _ =>
+        {
+            ran = true;
+
+            return Task.FromResult<string?>(null);
+        }, cancellation.Token);
+        await cancellation.CancelAsync();
+
+        var wait = () => waiting.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await wait.Should().ThrowAsync<OperationCanceledException>();
+
+        release.SetResult("first");
+        await first.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        var next = await pool.EnterAsync(ExtractionPriority.Interactive, _ => Task.FromResult<string?>("next"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        next.Should().Be("next");
+        ran.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task EnterAsync_ExtractionThrows_PassesTheExceptionAndGivesTheTurnBack()
+    {
+        using var pool = new TextExtractionPool(1);
+
+        var failed = () => pool.EnterAsync(ExtractionPriority.Background, _ => throw new InvalidOperationException("failed"), TestContext.Current.CancellationToken);
+        (await failed.Should().ThrowAsync<InvalidOperationException>()).Which.Message.Should().Be("failed");
+
+        var next = await pool.EnterAsync(ExtractionPriority.Background, _ => Task.FromResult<string?>("next"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        next.Should().Be("next");
+    }
+
+    [Fact]
+    public async Task EnterAsync_PoolDisposed_IsCancelledAndNeverRuns()
+    {
+        var pool = new TextExtractionPool(1);
+        var ran = false;
+        pool.Dispose();
+
+        var enter = () => pool.EnterAsync(ExtractionPriority.Interactive, _ =>
+        {
+            ran = true;
+
+            return Task.FromResult<string?>(null);
+        }, TestContext.Current.CancellationToken);
+
+        await enter.Should().ThrowAsync<OperationCanceledException>();
+        ran.Should().BeFalse();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

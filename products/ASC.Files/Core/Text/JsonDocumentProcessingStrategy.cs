@@ -45,10 +45,12 @@ public class JsonDocumentProcessingStrategy : IDocumentProcessingStrategy
         ChunkerSettings settings,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
+        await using var stream = await document.Open(cancellationToken);
+
         JsonDocument? json = null;
         try
         {
-            json = await JsonDocument.ParseAsync(document.Stream, cancellationToken: cancellationToken);
+            json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
         }
         catch (JsonException)
         {
@@ -57,12 +59,12 @@ public class JsonDocumentProcessingStrategy : IDocumentProcessingStrategy
 
         if (json is null)
         {
-            if (document.Stream.CanSeek)
+            if (stream.CanSeek)
             {
-                document.Stream.Position = 0;
+                stream.Position = 0;
             }
 
-            using var reader = new StreamReader(document.Stream, Encoding.UTF8, leaveOpen: true);
+            using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
             var text = await reader.ReadToEndAsync(cancellationToken);
 
             if (string.IsNullOrWhiteSpace(text))

@@ -41,32 +41,45 @@ namespace ASC.Files.Core.Text;
 /// <see cref="ExtractionPriority.Background"/> one; jobs of one priority run in the order they came.
 /// </summary>
 /// <remarks>
+/// The pool also caps the documents that are being prepared for parsing, read into a sandbox of their own: as many
+/// per priority as it has threads (<see cref="EnterAsync"/>). Without the cap every waiting
+/// document would hold its sandbox and its content; with one cap for both priorities an interactive document would
+/// wait for its turn behind the background ones.
+/// <para>
 /// A job cancelled while it waits never runs: its task ends at once and it lets go of its work, so the work's captures
-/// (the caller's stream) are not held while the job waits to be skipped by the thread that reaches it. A job
+/// (the document's sandbox) are not held while the job waits to be skipped by the thread that reaches it. A job
 /// cancelled while it runs gets its token cancelled, and its task ends only when the work returns, so a caller never
-/// gets its task back while the work still reads the caller's stream. Disposing the pool, on host shutdown, cancels
-/// every waiting and running job, and a job given after that is cancelled at once.
+/// gets its task back while the work still uses what the caller gave it. Disposing the pool, on host shutdown,
+/// cancels every waiting and running job and waits for the threads, 10 seconds for all of them together; a job given
+/// after that is cancelled at once, and a document gets no turn any more.
+/// </para>
 /// </remarks>
 [Singleton]
 public sealed class TextExtractionPool : IDisposable
 {
-    private static readonly TimeSpan _stopWait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _defaultStopWait = TimeSpan.FromSeconds(10);
 
     private readonly ConcurrentQueue<Job> _interactive = new();
     private readonly ConcurrentQueue<Job> _background = new();
     private readonly SemaphoreSlim _queued = new(0);
+    private readonly SemaphoreSlim _interactiveGate;
+    private readonly SemaphoreSlim _backgroundGate;
     private readonly CancellationTokenSource _stopping = new();
     private readonly Thread[] _threads;
+    private readonly TimeSpan _stopWait;
 
     public TextExtractionPool(TextExtractionSettings settings)
         : this(settings.Threads)
     {
     }
 
-    internal TextExtractionPool(int threads)
+    internal TextExtractionPool(int threads, TimeSpan? stopWait = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(threads);
 
+        _stopWait = stopWait ?? _defaultStopWait;
+        _interactiveGate = new SemaphoreSlim(threads);
+        _backgroundGate = new SemaphoreSlim(threads);
         _threads = new Thread[threads];
 
         for (var i = 0; i < threads; i++)
@@ -80,7 +93,33 @@ public sealed class TextExtractionPool : IDisposable
         }
     }
 
-    public Task<string?> RunAsync(Func<CancellationToken, string?> work, ExtractionPriority priority, CancellationToken cancellationToken)
+    /// <summary>
+    /// Runs the extraction of a document of <paramref name="priority"/> when its turn comes: as many extractions per
+    /// priority run at once as the pool has threads. The extraction parses through the <see cref="ExtractionTurn"/> it
+    /// is given, and the turn is given back when <paramref name="extraction"/> ends, whichever way it ends.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">The token was cancelled while the document waited, or the pool is disposed.</exception>
+    public async Task<string?> EnterAsync(ExtractionPriority priority, Func<ExtractionTurn, Task<string?>> extraction, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(extraction);
+
+        var gate = GetGate(priority);
+
+        await gate.WaitAsync(cancellationToken);
+
+        try
+        {
+            _stopping.Token.ThrowIfCancellationRequested();
+
+            return await extraction(new ExtractionTurn(this, priority));
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    internal Task<string?> RunAsync(Func<CancellationToken, string?> work, ExtractionPriority priority, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(work);
 
@@ -106,10 +145,19 @@ public sealed class TextExtractionPool : IDisposable
     {
         _stopping.Cancel();
 
+        var started = Stopwatch.GetTimestamp();
+
         foreach (var thread in _threads)
         {
-            thread.Join(_stopWait);
+            var left = _stopWait - Stopwatch.GetElapsedTime(started);
+
+            thread.Join(left > TimeSpan.Zero ? left : TimeSpan.Zero);
         }
+    }
+
+    private SemaphoreSlim GetGate(ExtractionPriority priority)
+    {
+        return priority == ExtractionPriority.Interactive ? _interactiveGate : _backgroundGate;
     }
 
     private void Work()
@@ -203,5 +251,31 @@ public sealed class TextExtractionPool : IDisposable
         {
             _completion.TrySetCanceled(_callerToken.IsCancellationRequested ? _callerToken : _cancellation.Token);
         }
+    }
+}
+
+/// <summary>
+/// The turn of a document in <see cref="TextExtractionPool"/>, given to its extraction by
+/// <see cref="TextExtractionPool.EnterAsync"/>: the way to the pool's threads, in the queue of the document's
+/// priority.
+/// </summary>
+public readonly struct ExtractionTurn
+{
+    private readonly TextExtractionPool _pool;
+    private readonly ExtractionPriority _priority;
+
+    internal ExtractionTurn(TextExtractionPool pool, ExtractionPriority priority)
+    {
+        _pool = pool;
+        _priority = priority;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on a thread of the pool and gives its result. <paramref name="cancellationToken"/>
+    /// ends the task at once while the work waits for a thread, and reaches the work as its token once it runs.
+    /// </summary>
+    public Task<string?> RunAsync(Func<CancellationToken, string?> work, CancellationToken cancellationToken)
+    {
+        return _pool.RunAsync(work, _priority, cancellationToken);
     }
 }

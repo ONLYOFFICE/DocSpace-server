@@ -36,7 +36,10 @@ namespace ASC.Files.Core.Text;
 /// <summary>
 /// A document to extract text from.
 /// </summary>
-/// <param name="Stream">The content of the document, read from its current position.</param>
+/// <param name="Open">
+/// Opens the content of the document at its start. Whoever calls it disposes the stream, and calls it only when it
+/// is about to read: an extractor that queues its documents has no open stream per waiting one.
+/// </param>
 /// <param name="Length">The size of the content in bytes, or 0 when the storage does not report it, such as for a Google Docs document.</param>
 /// <param name="Extension">The extension of the file name, with the dot; tells the format when the content does not.</param>
-public readonly record struct DocumentContent(Stream Stream, long Length, string Extension);
+public readonly record struct DocumentContent(Func<CancellationToken, Task<Stream>> Open, long Length, string Extension);

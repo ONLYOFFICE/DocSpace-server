@@ -58,7 +58,8 @@ public class DocumentTextExtractor(ITextExtractor extractor)
             return await extractor.ExtractAsync(document, cancellationToken);
         }
 
-        using var reader = new StreamReader(document.Stream, Encoding.UTF8, leaveOpen: true);
+        await using var stream = await document.Open(cancellationToken);
+        using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
 
         var buffer = new char[BinaryCheckLength];
         var read = await reader.ReadBlockAsync(buffer, cancellationToken);

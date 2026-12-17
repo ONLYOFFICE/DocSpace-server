@@ -111,7 +111,7 @@ public class OpenSearchTextExtractorTests
         var extractor = new OpenSearchTextExtractor(new ElasticClient(NullLogger<ElasticClient>.Instance, settings), logger);
 
         await using var content = new MemoryStream([1, 2, 3]);
-        var text = await extractor.ExtractAsync(new DocumentContent(content, content.Length, ".docx"), TestContext.Current.CancellationToken);
+        var text = await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(content), content.Length, ".docx"), TestContext.Current.CancellationToken);
 
         return (text, logger.Warnings);
     }

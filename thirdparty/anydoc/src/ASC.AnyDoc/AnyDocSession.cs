@@ -35,16 +35,16 @@ namespace ASC.AnyDoc;
 
 /// <summary>
 /// Converts one document to Markdown in a sandbox of its own: <see cref="Create"/>, write the document into
-/// <see cref="GetInputSpan"/>, <see cref="Convert"/>, <see cref="ReadOutput"/>, <see cref="Dispose"/>.
+/// <see cref="GetInputMemory"/>, <see cref="Convert"/>, <see cref="ReadOutput"/>, <see cref="Dispose"/>.
 /// </summary>
 /// <remarks>
-/// A session is used by one thread at a time. The input lives in the sandbox's memory and counts against
-/// <see cref="AnyDocLimits.MaxMemoryBytes"/>; no managed copy of it is made.
+/// A session is used by one thread at a time, which need not be the thread that created it. The input lives in the
+/// sandbox's memory and counts against <see cref="AnyDocLimits.MaxMemoryBytes"/>; no managed copy of it is made.
 /// </remarks>
 public sealed class AnyDocSession : IDisposable
 {
     /// <summary>
-    /// The longest file extension, in UTF-8 bytes, that <see cref="GetInputSpan"/> accepts.
+    /// The longest file extension, in UTF-8 bytes, that <see cref="GetInputMemory"/> accepts.
     /// </summary>
     public const int MaxExtensionBytes = 64;
 
@@ -85,9 +85,12 @@ public sealed class AnyDocSession : IDisposable
     /// </summary>
     /// <param name="length">The size of the document in bytes.</param>
     /// <param name="extension">The file extension, with or without the dot; used when the content does not tell the format.</param>
-    /// <returns>The input buffer, valid until <see cref="Convert"/> or <see cref="Dispose"/>.</returns>
+    /// <returns>
+    /// The input buffer, to be written until <see cref="Convert"/> or <see cref="Dispose"/>. An asynchronous read into it
+    /// has to end, by itself or by its cancellation, before either of them is called.
+    /// </returns>
     /// <exception cref="AnyDocException"><see cref="AnyDocErrorCode.MemoryLimit"/> when the input does not fit the memory limit; <see cref="AnyDocErrorCode.InvalidArgument"/> on a second call.</exception>
-    public unsafe Span<byte> GetInputSpan(int length, string extension)
+    public unsafe Memory<byte> GetInputMemory(int length, string extension)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(length);
         ArgumentNullException.ThrowIfNull(extension);
@@ -101,7 +104,7 @@ public sealed class AnyDocSession : IDisposable
 
         ThrowIfFailed(NativeMethods.SessionInput(_handle, (ulong)length, extensionBytes, (nuint)extensionLength, out var input));
 
-        return new Span<byte>((void*)input, length);
+        return new AnyDocInputMemory(_handle, input, length).Memory;
     }
 
     /// <summary>

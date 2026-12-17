@@ -39,77 +39,60 @@ public sealed class StreamExtensionsTests
     private const int Limit = 200_000;
     private const int BytesPerRead = 1_000;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReadAtMost_StreamShorterThanTheLimit_ReturnsItWholeFromItsStart(bool async)
+    [Fact]
+    public async Task ReadAtMostAsync_StreamShorterThanTheLimit_ReturnsItWholeFromItsStart()
     {
         var data = Bytes(Limit - 1);
         await using var source = new MemoryStream(data);
 
-        await using var result = await ReadAtMost(source, Limit, async);
+        await using var result = await source.ReadAtMostAsync(Limit, TestContext.Current.CancellationToken);
 
         result.Position.Should().Be(0);
         result.ToArray().Should().Equal(data);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReadAtMost_StreamOfExactlyTheLimit_ReturnsItWhole(bool async)
+    [Fact]
+    public async Task ReadAtMostAsync_StreamOfExactlyTheLimit_ReturnsItWhole()
     {
         var data = Bytes(Limit);
         await using var source = new PartialReadStream(data);
 
-        await using var result = await ReadAtMost(source, Limit, async);
+        await using var result = await source.ReadAtMostAsync(Limit, TestContext.Current.CancellationToken);
 
         result.ToArray().Should().Equal(data);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReadAtMost_StreamOverTheLimit_ReadsTheLimitAndOneByteMore(bool async)
+    [Fact]
+    public async Task ReadAtMostAsync_StreamOverTheLimit_ReadsTheLimitAndOneByteMore()
     {
         var data = Bytes(Limit * 2);
         await using var source = new PartialReadStream(data);
 
-        await using var result = await ReadAtMost(source, Limit, async);
+        await using var result = await source.ReadAtMostAsync(Limit, TestContext.Current.CancellationToken);
 
         result.ToArray().Should().Equal(data[..(Limit + 1)]);
         source.Position.Should().Be(Limit + 1);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReadAtMost_StreamReadFromTheMiddle_StartsAtItsPosition(bool async)
+    [Fact]
+    public async Task ReadAtMostAsync_StreamReadFromTheMiddle_StartsAtItsPosition()
     {
         var data = Bytes(10);
         await using var source = new MemoryStream(data) { Position = 4 };
 
-        await using var result = await ReadAtMost(source, Limit, async);
+        await using var result = await source.ReadAtMostAsync(Limit, TestContext.Current.CancellationToken);
 
         result.ToArray().Should().Equal(data[4..]);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ReadAtMost_NegativeLimit_Throws(bool async)
+    [Fact]
+    public async Task ReadAtMostAsync_NegativeLimit_Throws()
     {
         await using var source = new MemoryStream(Bytes(1));
 
-        var read = () => ReadAtMost(source, -1, async);
+        var read = () => source.ReadAtMostAsync(-1, TestContext.Current.CancellationToken);
 
         await read.Should().ThrowAsync<ArgumentOutOfRangeException>();
-    }
-
-    private static async Task<MemoryStream> ReadAtMost(Stream source, long maxBytes, bool async)
-    {
-        return async
-            ? await source.ReadAtMostAsync(maxBytes, TestContext.Current.CancellationToken)
-            : source.ReadAtMost(maxBytes);
     }
 
     private static byte[] Bytes(int count)

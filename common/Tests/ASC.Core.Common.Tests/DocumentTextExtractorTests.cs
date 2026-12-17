@@ -147,7 +147,7 @@ public class DocumentTextExtractorTests
         var extractor = new DocumentTextExtractor(new FixedTextExtractor());
         await using var stream = new MemoryStream(content);
 
-        return await extractor.ExtractAsync(new DocumentContent(stream, stream.Length, extension), TestContext.Current.CancellationToken);
+        return await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, extension), TestContext.Current.CancellationToken);
     }
 
     private sealed class FixedTextExtractor : ITextExtractor

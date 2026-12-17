@@ -520,9 +520,7 @@ public class AttachmentsStorageService(
             throw new ArgumentException($"File '{file.Title}' has an unsupported format");
         }
 
-        await using var stream = await fileDao.GetFileStreamAsync(file);
-
-        var content = await textExtractor.ExtractAsync(new DocumentContent(stream, file.ContentLength, extension), cancellationToken);
+        var content = await textExtractor.ExtractAsync(new DocumentContent(_ => fileDao.GetFileStreamAsync(file), file.ContentLength, extension), cancellationToken);
         if (string.IsNullOrEmpty(content))
         {
             throw new ArgumentException($"Failed to extract content from file '{file.Title}'");

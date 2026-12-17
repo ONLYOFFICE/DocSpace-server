@@ -42,7 +42,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream("alpha,beta\r\ngamma,delta\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            new DocumentContent(stream, stream.Length, ".csv"),
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -58,7 +58,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream("one two three four five six seven eight nine\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            new DocumentContent(stream, stream.Length, ".csv"),
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".csv"),
             CreateSettings(maxTokensPerChunk: 4, chunkOverlap: 0.25f),
             TestContext.Current.CancellationToken));
 
@@ -74,7 +74,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream(",,\r\nfirst,second\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            new DocumentContent(stream, stream.Length, ".csv"),
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -88,7 +88,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream("name,age\r\nalice,30\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            new DocumentContent(stream, stream.Length, ".csv"),
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -104,7 +104,7 @@ public class CsvDocumentProcessingStrategyTests
         await using var stream = CreateStream("\"hello\r\nworld\",value\r\n");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            new DocumentContent(stream, stream.Length, ".csv"),
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -125,13 +125,13 @@ public class CsvDocumentProcessingStrategyTests
 
         await using var csvStream = CreateStream("first,second\r\n");
         var csvChunks = await ToListAsync(processor.ProcessAsync(
-            new DocumentContent(csvStream, csvStream.Length, ".csv"),
+            new DocumentContent(_ => Task.FromResult<Stream>(csvStream), csvStream.Length, ".csv"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
         await using var textStream = CreateStream("plain text document");
         var textChunks = await ToListAsync(processor.ProcessAsync(
-            new DocumentContent(textStream, textStream.Length, ".txt"),
+            new DocumentContent(_ => Task.FromResult<Stream>(textStream), textStream.Length, ".txt"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 

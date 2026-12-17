@@ -169,10 +169,17 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   function but `anydoc_abi_version` returns a status, so an input the memory limit refuses (`MemoryLimit`) is told
   apart from a call out of order (`InvalidArgument`). A handle is an id in a process-wide table and is never reused:
   a null or freed handle is `InvalidArgument`, never a dangling pointer.
-- Input lives in guest memory: .NET reads the storage stream in chunks straight into the span the host returns
-  for the guest's input buffer, and decodes the Markdown straight from guest memory into a `string`. The guest
-  sees only its own linear memory, so one copy of the input is unavoidable; this way it is the only one, it is
-  counted by the memory limit, and no large managed array is left for the GC or kept by `ArrayPool`.
+- Input lives in guest memory: .NET reads the storage stream straight into the buffer the host returns for the
+  guest's input, and decodes the Markdown straight from guest memory into a `string`. The guest sees only its
+  own linear memory, so one copy of the input is unavoidable; this way it is the only one, it is counted by the
+  memory limit, and no large managed array is left for the GC or kept by `ArrayPool`.
+- The binding hands the input out as `Memory<byte>` (`AnyDocSession.GetInputMemory`, a `MemoryManager<byte>`
+  over the guest pointer), so the stream is read into it asynchronously, with a cancellation token, and not on a
+  parsing thread (D7, D9). A session is used by one thread at a time but not by one thread only: it sits behind
+  a mutex in the host's table. A pin of the buffer holds the session's `SafeHandle`, so the sandbox is not
+  released while an operation that pinned the buffer still writes to it
+  (`InputMemoryTests.cs::Pin_HandleDisposedWhilePinned_KeepsTheSessionUntilUnpinned`); the caller still ends
+  the read, by itself or by its cancellation, before it converts or disposes the session.
 - Pointer lifetimes: the input pointer is valid until `session_convert`, the output and the error message until
   `session_free`. The engine keeps linear memory in place (`memory_may_move(false)`), so a grow inside the guest
   never moves a pointer the host returned.
@@ -204,24 +211,50 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 - No queue-wait timeout: a waiting request is cancelled by `RequestAborted`, a background job by its task's
   token; a cancelled queued job ends its task at once and is skipped by the thread that reaches it, a running one
   gets its token cancelled and ends its task when the work returns.
+- The threads only parse (review R3). A document is read before it is queued, asynchronously, on the caller's
+  side (D9): a storage that answers slowly or not at all takes no parsing thread, and the read ends with the
+  caller's token. Reading on the parsing thread, as the first version did, put a synchronous `Stream.Read`
+  outside the token and the time limit, so one stalled S3 or WebDAV stream held a thread for good.
+- A turn per document (`TextExtractionPool.EnterAsync`, which runs the extraction it is given, hands it an
+  `ExtractionTurn` as the only public way to the threads, in the queue of the same priority, and gives the turn
+  back when the extraction ends): as many documents per priority as the pool has threads are read, wait for a
+  thread or are parsed at once; a further one waits for its turn under its token, with no
+  sandbox and with its stream not opened yet (D8). The cap exists because a document read ahead of the queue
+  holds a sandbox with its content, and up to 20 vectorization jobs can ask at once. It is per priority: with one
+  cap for both, a chat attachment would wait for its turn behind the vectorization jobs and the two queues would
+  decide nothing.
+- Disposing the pool waits for the threads 10 seconds in all, not 10 seconds for each
+  (`TextExtractionPoolTests.cs::Dispose_JobsThatDoNotStop_WaitsForAllTheThreadsTogether`).
 - N defaults to `max(1, ProcessorCount / 2)`.
 
 ### D8. Extractor interface
 
 `ITextExtractor.ExtractAsync(DocumentContent document, CancellationToken cancellationToken)`, where
-`DocumentContent(Stream Stream, long Length, string Extension)` holds the document's stream, its size and the
-extension of its file name. `ITextExtractor` and `DocumentTextExtractor` are keyed by `ExtractionPriority`
+`DocumentContent(Func<CancellationToken, Task<Stream>> Open, long Length, string Extension)` holds the way to
+open the document's stream, its size and the extension of its file name. The reader opens the stream when it is
+about to read and disposes it; the callers (`AttachmentsStorageService`, `VectorizationTask`) pass
+`fileDao.GetFileStreamAsync` and open nothing themselves, so a document that waits for its turn (D7) keeps no
+storage connection open. `IFileDao.GetFileStreamAsync` takes no token: the opening itself is not cancelled. `ITextExtractor` and `DocumentTextExtractor` are keyed by `ExtractionPriority`
 (D7); with OpenSearch configured both keys give the one OpenSearch extractor, which ignores the extension and
 passes the token to its request.
 
 ### D9. Built-in extractor
 
-- `Length` over `maxInputBytes` → `null` before anything is read; a stream that yields more or less than
+- `Length` over `maxInputBytes` → `null` before the stream is opened; a stream that yields more or less than
   `Length` → `null`.
+- With its turn (D7) the document gets its sandbox and is read into the sandbox's input buffer with
+  `ReadAsync`, 81920 bytes at most per read: a stream that implements only the array overload is asked for an
+  array of the size of the read, which must not be the size of the document
+  (`BuiltinTextExtractorTests.cs::ExtractAsync_DocumentLargerThanOneRead_AsksTheStreamFor81920BytesAtMost`).
 - `Length` 0 is a size the storage did not report: a Google Docs document, which the portal downloads as an
   export, and a Box, OneDrive or WebDAV file without a size get `ContentLength` 0. Such a stream is read into
   a managed buffer, at most `maxInputBytes` + 1 bytes: one byte over → `null` and a warning, otherwise the
-  input is allocated at the length read. A stale size above 0 still gives `null` (the line above).
+  input is allocated at the length read. A stale size above 0 still gives `null` (the first line).
+- A read that brings no byte for 30 seconds ends the extraction with a `TimeoutException`
+  (`IdleTimeoutStream`): the extractor failed, the document is not at fault, so it is not `null`. The limit is
+  per read, not for the document: a large file over a slow connection is still read whole. It works through the
+  read's cancellation token, so a stream that does not watch the token is not interrupted. Without it, as many
+  stalled streams as the pool has threads would keep the turns of their priority for good.
 - Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`,
   `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with the code (the
   document is at fault); `InvalidArgument`, `Io`, `ModuleLoad` (the CPU or the build cannot run the
@@ -280,8 +313,10 @@ by the new path only when it is attached or vectorized again.
   built-in extraction throws with a message naming the cause and the rest of the service keeps running (D6).
 - [Wasmtime does not build under zigbuild] → task 1.3 checks it first; docker with an old base image is the
   fallback.
-- [Memory: N parallel parses] → worst case ≈ N × (`maxMemoryBytes` + the output string); the defaults give
-  cores/2 × 512 MiB; the threads setting is the knob.
+- [Memory: N parallel parses] → worst case ≈ N × (`maxMemoryBytes` + the output string) for the parses, plus
+  N × `maxInputBytes` for the documents that are read or wait for a thread, whose sandboxes hold only the input
+  (2N documents have a turn, N per priority, and N threads parse; a document of unknown size also has its
+  managed buffer while it is read); the defaults give cores/2 × (512 + 64) MiB; the threads setting is the knob.
 - [False positives of the binary check] → prefix of 8192 characters and an allow-list of the control characters
   real text files carry.
 - [Windows-1251 CSV attachments now come back garbled, SaaS included] → accepted (Non-Goals); a charset

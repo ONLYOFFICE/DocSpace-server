@@ -38,8 +38,9 @@ namespace ASC.Core.Common.Tests;
 /// <see cref="BuiltinTextExtractor"/> over the real anydoc package and its corpus (<c>thirdparty/anydoc/testdata</c>):
 /// the contract of <see cref="ITextExtractor"/> that <c>OpenSearchTextExtractorTests</c> pins for the OpenSearch
 /// extractor (no text and one warning for a document it cannot parse, an empty text for a blank one), every format of
-/// <c>ai:vectorization:supportedFormats</c> that is not plain text, and the limits of
-/// <see cref="TextExtractionSettings"/>.
+/// <c>ai:vectorization:supportedFormats</c> that is not plain text, the limits of
+/// <see cref="TextExtractionSettings"/>, and how a document is read: opened only with its turn, asynchronously, under
+/// the caller's token, without taking a parsing thread, and closed afterwards.
 /// </summary>
 public sealed class BuiltinTextExtractorTests : IDisposable
 {
@@ -48,6 +49,8 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     private const string Pptx = "Presentation Editor";
     private const string Ppt = "Test Presentation";
     private const string Pdf = "Willingness to relocate";
+
+    private static readonly TimeSpan _wait = TimeSpan.FromSeconds(30);
 
     private static readonly Lazy<byte[]> _slowDocument = new(() => LargeDocx(32 * 1024 * 1024));
 
@@ -137,16 +140,21 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     }
 
     [Fact]
-    public async Task ExtractAsync_DocumentOneByteOverTheSizeLimit_ReturnsNoTextWithoutReadingIt()
+    public async Task ExtractAsync_DocumentOneByteOverTheSizeLimit_ReturnsNoTextWithoutOpeningIt()
     {
         var document = Sample("sample.docx");
         var settings = Settings(maxInputBytes: document.Length - 1);
-        await using var content = new MemoryStream(document);
+        var opened = 0;
 
-        var text = await Extractor(settings).ExtractAsync(new DocumentContent(content, content.Length, ".docx"), TestContext.Current.CancellationToken);
+        var text = await Extractor(settings).ExtractAsync(new DocumentContent(_ =>
+        {
+            opened++;
+
+            return Task.FromResult<Stream>(new MemoryStream(document));
+        }, document.Length, ".docx"), TestContext.Current.CancellationToken);
 
         text.Should().BeNull();
-        content.Position.Should().Be(0);
+        opened.Should().Be(0);
         _logger.Warnings.Should().ContainSingle();
     }
 
@@ -156,12 +164,47 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     public async Task ExtractAsync_StreamOfAnotherLengthThanDeclared_ReturnsNoText(int difference)
     {
         var document = Sample("sample.docx");
-        await using var content = new MemoryStream(document);
 
-        var text = await Extractor(Settings()).ExtractAsync(new DocumentContent(content, document.Length + difference, ".docx"), TestContext.Current.CancellationToken);
+        var text = await Extractor(Settings()).ExtractAsync(Content(new MemoryStream(document), document.Length + difference, ".docx"), TestContext.Current.CancellationToken);
 
         text.Should().BeNull();
         _logger.Warnings.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_StreamThatGivesAFewBytesPerRead_ReturnsItsText()
+    {
+        var document = Sample("sample.docx");
+        var content = new RecordingStream(document, bytesPerRead: 1000);
+
+        var text = await Extractor(Settings()).ExtractAsync(Content(content, document.Length, ".docx"), TestContext.Current.CancellationToken);
+
+        text.Should().Contain(Docx);
+        content.BytesRead.Should().Be(document.Length);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_DocumentLargerThanOneRead_AsksTheStreamFor81920BytesAtMost()
+    {
+        var document = Sample("sample.docx");
+        document.Length.Should().BeGreaterThan(81920);
+        var content = new RecordingStream(document);
+
+        var text = await Extractor(Settings()).ExtractAsync(Content(content, document.Length, ".docx"), TestContext.Current.CancellationToken);
+
+        text.Should().Contain(Docx);
+        content.LargestReadAsked.Should().Be(81920);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_ExtractedDocument_ClosesTheStreamItOpened()
+    {
+        var document = Sample("sample.docx");
+        var content = new RecordingStream(document);
+
+        await Extractor(Settings()).ExtractAsync(Content(content, document.Length, ".docx"), TestContext.Current.CancellationToken);
+
+        content.Closed.Should().BeTrue();
     }
 
     [Theory]
@@ -169,9 +212,7 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     [InlineData("sample.pdf", ".pdf", Pdf)]
     public async Task ExtractAsync_DocumentOfUnknownSize_ReturnsItsText(string file, string extension, string expected)
     {
-        await using var content = new MemoryStream(Sample(file));
-
-        var text = await Extractor(Settings()).ExtractAsync(new DocumentContent(content, 0, extension), TestContext.Current.CancellationToken);
+        var text = await Extractor(Settings()).ExtractAsync(Content(new MemoryStream(Sample(file)), 0, extension), TestContext.Current.CancellationToken);
 
         text.Should().Contain(expected);
         _logger.Warnings.Should().BeEmpty();
@@ -181,9 +222,8 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     public async Task ExtractAsync_DocumentOfUnknownSizeAndExactlyTheSizeLimit_ReturnsItsText()
     {
         var document = Sample("sample.docx");
-        await using var content = new MemoryStream(document);
 
-        var text = await Extractor(Settings(maxInputBytes: document.Length)).ExtractAsync(new DocumentContent(content, 0, ".docx"), TestContext.Current.CancellationToken);
+        var text = await Extractor(Settings(maxInputBytes: document.Length)).ExtractAsync(Content(new MemoryStream(document), 0, ".docx"), TestContext.Current.CancellationToken);
 
         text.Should().Contain(Docx);
     }
@@ -193,12 +233,12 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     {
         var document = Sample("sample.docx");
         var limit = document.Length - 10;
-        await using var content = new MemoryStream(document);
+        var content = new RecordingStream(document);
 
-        var text = await Extractor(Settings(maxInputBytes: limit)).ExtractAsync(new DocumentContent(content, 0, ".docx"), TestContext.Current.CancellationToken);
+        var text = await Extractor(Settings(maxInputBytes: limit)).ExtractAsync(Content(content, 0, ".docx"), TestContext.Current.CancellationToken);
 
         text.Should().BeNull();
-        content.Position.Should().Be(limit + 1);
+        content.BytesRead.Should().Be(limit + 1);
         _logger.Warnings.Should().ContainSingle();
     }
 
@@ -206,25 +246,107 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     public async Task ExtractAsync_CancelledWhileParsing_ThrowsOperationCanceled()
     {
         using var cancellation = new CancellationTokenSource();
-        await using var content = new MemoryStream(_slowDocument.Value);
+        var content = new MemoryStream(_slowDocument.Value);
         cancellation.CancelAfter(TimeSpan.FromMilliseconds(100));
 
-        var extract = () => Extractor(Settings()).ExtractAsync(new DocumentContent(content, content.Length, ".docx"), cancellation.Token);
+        var extract = () => Extractor(Settings()).ExtractAsync(Content(content, content.Length, ".docx"), cancellation.Token);
 
         await extract.Should().ThrowAsync<OperationCanceledException>();
         _logger.Warnings.Should().BeEmpty();
     }
 
-    private async Task<string?> ExtractAsync(byte[] document, string extension, TextExtractionSettings? settings = null)
+    [Fact]
+    public async Task ExtractAsync_CancelledWhileTheStorageSendsNothing_ThrowsOperationCanceledAndClosesTheStream()
     {
-        await using var content = new MemoryStream(document);
+        using var cancellation = new CancellationTokenSource();
+        var content = new StalledStream();
 
-        return await Extractor(settings ?? Settings()).ExtractAsync(new DocumentContent(content, content.Length, extension), TestContext.Current.CancellationToken);
+        var extraction = Extractor(Settings()).ExtractAsync(Content(content, 1024, ".docx"), cancellation.Token);
+        await content.ReadStarted.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await cancellation.CancelAsync();
+
+        var wait = () => extraction.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await wait.Should().ThrowAsync<OperationCanceledException>();
+        content.Closed.Should().BeTrue();
     }
 
-    private BuiltinTextExtractor Extractor(TextExtractionSettings settings)
+    [Fact]
+    public async Task ExtractAsync_StorageOfABackgroundDocumentSendsNothing_AnInteractiveOneIsExtractedOnTheOnlyThread()
     {
-        return new BuiltinTextExtractor(_pool, settings, _logger, ExtractionPriority.Interactive);
+        using var pool = new TextExtractionPool(1);
+        using var cancellation = new CancellationTokenSource();
+        var stalled = new StalledStream();
+        var document = Sample("sample.docx");
+
+        var background = Extractor(Settings(), pool, ExtractionPriority.Background).ExtractAsync(Content(stalled, 1024, ".docx"), cancellation.Token);
+        await stalled.ReadStarted.WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        var text = await Extractor(Settings(), pool).ExtractAsync(Content(new MemoryStream(document), document.Length, ".docx"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        text.Should().Contain(Docx);
+
+        await cancellation.CancelAsync();
+        var wait = () => background.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await wait.Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_DocumentWaitingForItsTurn_IsOpenedOnlyWhenTheOneBeforeItIsDone()
+    {
+        using var pool = new TextExtractionPool(1);
+        var extractor = Extractor(Settings(), pool);
+        var document = Sample("sample.docx");
+        var firstContent = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondOpened = 0;
+
+        var first = extractor.ExtractAsync(new DocumentContent(_ => firstContent.Task, document.Length, ".docx"), TestContext.Current.CancellationToken);
+        var second = extractor.ExtractAsync(new DocumentContent(_ =>
+        {
+            Interlocked.Increment(ref secondOpened);
+
+            return Task.FromResult<Stream>(new MemoryStream(document));
+        }, document.Length, ".docx"), TestContext.Current.CancellationToken);
+
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        Volatile.Read(ref secondOpened).Should().Be(0);
+
+        firstContent.SetResult(new MemoryStream(document));
+        var texts = await Task.WhenAll(first, second).WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        texts.Should().AllSatisfy(text => text.Should().Contain(Docx));
+        Volatile.Read(ref secondOpened).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_StorageFailsToOpenTheDocument_ThrowsAndLeavesTheTurnToTheNext()
+    {
+        using var pool = new TextExtractionPool(1);
+        var extractor = Extractor(Settings(), pool);
+        var document = Sample("sample.docx");
+
+        var failed = () => extractor.ExtractAsync(new DocumentContent(_ => Task.FromException<Stream>(new IOException("the storage is down")), document.Length, ".docx"), TestContext.Current.CancellationToken);
+        await failed.Should().ThrowAsync<IOException>();
+
+        var text = await extractor.ExtractAsync(Content(new MemoryStream(document), document.Length, ".docx"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        text.Should().Contain(Docx);
+    }
+
+    private Task<string?> ExtractAsync(byte[] document, string extension, TextExtractionSettings? settings = null)
+    {
+        return Extractor(settings ?? Settings()).ExtractAsync(Content(new MemoryStream(document), document.Length, extension), TestContext.Current.CancellationToken);
+    }
+
+    private BuiltinTextExtractor Extractor(TextExtractionSettings settings, TextExtractionPool? pool = null, ExtractionPriority priority = ExtractionPriority.Interactive)
+    {
+        return new BuiltinTextExtractor(pool ?? _pool, settings, _logger, priority);
+    }
+
+    private static DocumentContent Content(Stream stream, long length, string extension)
+    {
+        return new DocumentContent(_ => Task.FromResult(stream), length, extension);
     }
 
     private static TextExtractionSettings Settings(TimeSpan? timeout = null, long? maxInputBytes = null)
@@ -273,5 +395,31 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     {
         using var writer = new StreamWriter(archive.CreateEntry(name).Open(), new UTF8Encoding(false));
         writer.Write(text);
+    }
+
+    private sealed class RecordingStream(byte[] data, int bytesPerRead = int.MaxValue) : MemoryStream(data)
+    {
+        public long BytesRead { get; private set; }
+
+        public int LargestReadAsked { get; private set; }
+
+        public bool Closed { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            LargestReadAsked = Math.Max(LargestReadAsked, count);
+
+            var read = base.Read(buffer, offset, Math.Min(count, bytesPerRead));
+            BytesRead += read;
+
+            return read;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Closed = true;
+
+            base.Dispose(disposing);
+        }
     }
 }

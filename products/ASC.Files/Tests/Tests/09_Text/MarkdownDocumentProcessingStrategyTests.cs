@@ -42,7 +42,7 @@ public class MarkdownDocumentProcessingStrategyTests
         await using var stream = CreateStream("# Intro\nalpha\n## Details\nbeta\n### Deep Dive\ngamma");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            new DocumentContent(stream, stream.Length, ".md"),
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".md"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -59,7 +59,7 @@ public class MarkdownDocumentProcessingStrategyTests
         await using var stream = CreateStream("# Title\none two three four five six seven eight nine ten");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            new DocumentContent(stream, stream.Length, ".md"),
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".md"),
             CreateSettings(maxTokensPerChunk: 5, chunkOverlap: 0.2f),
             TestContext.Current.CancellationToken));
 
@@ -76,7 +76,7 @@ public class MarkdownDocumentProcessingStrategyTests
         await using var stream = CreateStream("Lead in\n\n# Title\nBody");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            new DocumentContent(stream, stream.Length, ".md"),
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".md"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -92,7 +92,7 @@ public class MarkdownDocumentProcessingStrategyTests
         await using var stream = CreateStream("# Title\n```\n## not heading\n```\nBody\n## Next\nTail");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            new DocumentContent(stream, stream.Length, ".md"),
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".md"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -116,7 +116,7 @@ public class MarkdownDocumentProcessingStrategyTests
 
         await using var markdownStream = CreateStream("# Intro\nalpha\n## Details\nbeta");
         var markdownChunks = await ToListAsync(processor.ProcessAsync(
-            new DocumentContent(markdownStream, markdownStream.Length, ".md"),
+            new DocumentContent(_ => Task.FromResult<Stream>(markdownStream), markdownStream.Length, ".md"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 

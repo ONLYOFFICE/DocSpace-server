@@ -160,7 +160,7 @@ public class TextProcessorNoTextTests
         };
 
         var chunks = new List<string>();
-        await foreach (var chunk in processor.ProcessAsync(new DocumentContent(stream, stream.Length, extension), settings, TestContext.Current.CancellationToken))
+        await foreach (var chunk in processor.ProcessAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, extension), settings, TestContext.Current.CancellationToken))
         {
             chunks.Add(chunk);
         }

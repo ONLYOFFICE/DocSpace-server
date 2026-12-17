@@ -47,33 +47,33 @@ public sealed class SessionTests
     }
 
     [Fact]
-    public void GetInputSpan_AfterDispose_ThrowsObjectDisposed()
+    public void GetInputMemory_AfterDispose_ThrowsObjectDisposed()
     {
         var session = AnyDocSession.Create(Documents.DefaultLimits);
         session.Dispose();
 
-        var input = () => session.GetInputSpan(1, "docx").Length;
+        var input = () => session.GetInputMemory(1, "docx").Length;
 
         input.Should().Throw<ObjectDisposedException>();
     }
 
     [Fact]
-    public void GetInputSpan_SecondCall_ThrowsInvalidArgument()
+    public void GetInputMemory_SecondCall_ThrowsInvalidArgument()
     {
         using var session = AnyDocSession.Create(Documents.DefaultLimits);
-        _ = session.GetInputSpan(1, "docx");
+        _ = session.GetInputMemory(1, "docx");
 
-        var input = () => session.GetInputSpan(1, "docx").Length;
+        var input = () => session.GetInputMemory(1, "docx").Length;
 
         input.Should().Throw<AnyDocException>().Which.Code.Should().Be(AnyDocErrorCode.InvalidArgument);
     }
 
     [Fact]
-    public void GetInputSpan_ExtensionOverTheLimit_ThrowsArgument()
+    public void GetInputMemory_ExtensionOverTheLimit_ThrowsArgument()
     {
         using var session = AnyDocSession.Create(Documents.DefaultLimits);
 
-        var input = () => session.GetInputSpan(1, new string('x', AnyDocSession.MaxExtensionBytes + 1)).Length;
+        var input = () => session.GetInputMemory(1, new string('x', AnyDocSession.MaxExtensionBytes + 1)).Length;
 
         input.Should().Throw<ArgumentException>().WithParameterName("extension");
     }
@@ -93,7 +93,7 @@ public sealed class SessionTests
     {
         using var session = AnyDocSession.Create(Documents.DefaultLimits);
         var document = Documents.Sample("damaged.docx");
-        document.CopyTo(session.GetInputSpan(document.Length, "docx"));
+        document.CopyTo(session.GetInputMemory(document.Length, "docx").Span);
         var convert = () => session.Convert(CancellationToken.None);
         convert.Should().Throw<AnyDocException>();
 
