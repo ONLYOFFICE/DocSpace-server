@@ -65,7 +65,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain(FrontmatterMissingError);
+        exception.ErrorContent!.ToString().Should().Contain(FrontmatterMissingError);
         (await FileTitlesAsync(roomId)).Should().BeEmpty();
     }
 
@@ -86,7 +86,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain(NameInvalidError);
+        exception.ErrorContent!.ToString().Should().Contain(NameInvalidError);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain(NameInvalidError);
+        exception.ErrorContent!.ToString().Should().Contain(NameInvalidError);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain(DescriptionInvalidError);
+        exception.ErrorContent!.ToString().Should().Contain(DescriptionInvalidError);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain(DescriptionInvalidError);
+        exception.ErrorContent!.ToString().Should().Contain(DescriptionInvalidError);
     }
 
     [Theory]
@@ -152,7 +152,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain(MarkdownOnlyError);
+        exception.ErrorContent!.ToString().Should().Contain(MarkdownOnlyError);
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain(NameInvalidError);
+        exception.ErrorContent!.ToString().Should().Contain(NameInvalidError);
         (await FileTitlesAsync(roomId)).Should().BeEmpty();
     }
 
@@ -248,7 +248,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain(NameTakenError);
+        exception.ErrorContent!.ToString().Should().Contain(NameTakenError);
         (await FileTitlesAsync(roomId)).Should().Equal("first.md");
     }
 
@@ -283,7 +283,39 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent?.ToString().Should().Contain(NameTakenError);
+        exception.ErrorContent!.ToString().Should().Contain(NameTakenError);
         (await GetFile(second.Id)).Version.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Upload_NewVersionKeepingANameTwoSkillsOfTheRoomCarry_UpdatesTheFile()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var roomId = await CreateInstructionsRoomAsync("Autotest Skills Upload Version Name Kept");
+        await UploadAsync(roomId, Skill("pdf-review"), "first.md");
+        var second = await UploadAsync(roomId, Skill("brand-voice"), "second.md");
+        // Two skills of one name are what a room could get before the name was checked; the API refuses the second now.
+        await RenameSkillAsync(second.Id, "pdf-review");
+
+        // Act
+        var version = await UploadAsync(roomId, Skill("pdf-review", "Reviews PDF documents in depth"), "second.md", createNewIfExist: false);
+
+        // Assert
+        version.Id.Should().Be(second.Id);
+        version.Version.Should().Be(2);
+    }
+
+    private async Task RenameSkillAsync(int fileId, string name)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_skill SET name = @name WHERE tenant_id = @tenantId AND file_id = @fileId;";
+        command.Parameters.AddWithValue("@name", name);
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@fileId", fileId);
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
     }
 }
