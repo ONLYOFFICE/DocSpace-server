@@ -231,10 +231,10 @@ public class AiHubController(
     /// The call is read-only.
     /// The call keeps only the websites whose address contains `filterValue`, case-insensitive.
     /// The total in the answer counts the matching websites of all pages.
-    /// A `sortBy` of `AZ` sorts by address, and `Author` by the account that added the website.
+    /// A `sortBy` of `AZ` sorts by address, and `Author` by the ID of the account that added the website.
     /// Any other `sortBy` sorts by the time the website was added.
-    /// Websites with equal values are then ordered by the time they were added, in the same direction.
-    /// Without `sortOrder`, the call sorts in ascending order.
+    /// Websites with equal values are then ordered by their IDs, in the same direction.
+    /// With `sortBy` and without `sortOrder`, the call sorts in ascending order.
     /// Without `sortBy` and `sortOrder`, the newest websites come first.
     /// A knowledge base without websites gives an empty list.
     /// The call returns 400 if `count` or `startIndex` is out of range.
@@ -274,6 +274,7 @@ public class AiHubController(
     /// So two spellings of one page are two websites.
     /// The call returns 400 for a missing, empty, or too long address.
     /// An address that is not an absolute `http` or `https` URL with a host also returns 400.
+    /// User names, spaces, and control characters also return 400.
     /// If the ID is not a knowledge base, the call returns 404.
     /// It also returns 403 if AI features are turned off on the portal.
     /// </remarks>
@@ -281,7 +282,7 @@ public class AiHubController(
     /// <path>api/2.0/files/rooms/{id}/websites</path>
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The website added to the knowledge base", typeof(KnowledgeWebsiteDto))]
-    [SwaggerResponse(400, "The address is missing, empty, longer than 2048 characters without the surrounding spaces, or not an absolute http or https URL with a host")]
+    [SwaggerResponse(400, "The address is missing, empty, longer than 2048 characters without the surrounding spaces, not an absolute http or https URL with a host, or holds a user name, a space or a control character")]
     [SwaggerResponse(403, "The caller may not create content in the knowledge base, vectorization is turned off, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No knowledge base has this id")]
     [SwaggerResponse(409, "The knowledge base already holds this address")]

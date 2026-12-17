@@ -51,7 +51,8 @@ public class KnowledgeWebsiteDto
     public required string Url { get; set; }
 
     /// <summary>
-    /// The account that added the website.
+    /// The account that added the website; for an account that no longer exists, the placeholder profile of a removed
+    /// user.
     /// </summary>
     public EmployeeDto CreatedBy { get; set; }
 

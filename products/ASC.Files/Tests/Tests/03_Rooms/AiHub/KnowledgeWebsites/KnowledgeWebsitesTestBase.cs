@@ -34,13 +34,17 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
-/// Helpers for the websites of a Knowledge room. The website calls are made over raw HTTP, since the pinned SDK
-/// predates them; the rooms, the invitations and the audit trail go through the SDK. A Knowledge room needs
+/// Helpers for the websites of a Knowledge room. The website calls are made over raw HTTP, since the pinned
+/// <c>sdk/docspace-api-sdk-csharp</c> predates them (the rebuilt DocSpace.API.SDK 4.1.0 package has them under an
+/// unchanged version, so a machine that cached the earlier 4.1.0 builds without them); the rooms, the invitations
+/// and the audit trail go through the SDK. A Knowledge room needs
 /// vectorization, so a test calls <see cref="AiHubTestBase.SetUpVectorizationAsync"/> before its first request.
 /// </summary>
 public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
     protected const string ModifyKnowledgeWebsite = "s:modify-knowledge-website";
+
+    private const int KnowledgeRoomFolderType = 39;
 
     protected const string NoRightMessage = "Access denied";
 
@@ -50,7 +54,7 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
 
     protected const string NoWebsiteMessage = "The knowledge base holds no such website";
 
-    protected const string InvalidUrlMessage = "The website must be an absolute http or https address with a host, at most 2048 characters long (Parameter 'url')";
+    protected const string InvalidUrlMessage = "The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most 2048 characters long (Parameter 'url')";
 
     protected async Task<int> CreateKnowledgeRoomAsync()
     {
@@ -119,6 +123,47 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
     }
 
+    /// <summary>
+    /// Turns a room into a Knowledge room in the table, for a portal without vectorization, where creating one through
+    /// the API is refused.
+    /// </summary>
+    protected async Task MakeKnowledgeRoomAsync(int roomId)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_folder SET folder_type = @type WHERE tenant_id = @tenantId AND id = @id;";
+        command.Parameters.AddWithValue("@type", KnowledgeRoomFolderType);
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@id", roomId);
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    /// <summary>
+    /// Writes a website of the room into the table, for a portal without vectorization, where adding one through the API
+    /// is refused. The hash is the one the server stores: SHA-256 of the address, lower-case hex.
+    /// </summary>
+    protected async Task<int> InsertWebsiteAsync(int roomId, string url, Guid createBy)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+            """
+            INSERT INTO files_knowledge_website (tenant_id, room_id, url, url_hash, create_by, create_on)
+            VALUES (@tenantId, @roomId, @url, @urlHash, @createBy, UTC_TIMESTAMP());
+            SELECT LAST_INSERT_ID();
+            """;
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@roomId", roomId);
+        command.Parameters.AddWithValue("@url", url);
+        command.Parameters.AddWithValue("@urlHash", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url))));
+        command.Parameters.AddWithValue("@createBy", createBy.ToString());
+
+        return Convert.ToInt32(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
+    }
+
     /// <summary>The addresses the room holds, read from the table in the order they were added.</summary>
     protected async Task<List<string>> StoredUrlsAsync(int roomId)
     {
@@ -149,8 +194,8 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
     }
 
     /// <summary>
-    /// One page of <c>getFolderByFolderId</c>, read as raw JSON: the <c>FolderContentDto</c> of the pinned SDK predates
-    /// <c>websites</c> and drops it. <see cref="Listing.Websites"/> is null when the answer carries no such field.
+    /// One page of <c>getFolderByFolderId</c>, read as raw JSON: the <c>FolderContentDto</c> of the pinned
+    /// <c>sdk/docspace-api-sdk-csharp</c> predates <c>websites</c> and drops it. <see cref="Listing.Websites"/> is null when the answer carries no such field.
     /// </summary>
     protected async Task<Listing> GetListingAsync(int folderId, string query = "")
     {

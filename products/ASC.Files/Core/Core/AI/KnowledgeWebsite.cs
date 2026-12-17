@@ -39,7 +39,8 @@ public record KnowledgeWebsite(int Id, int RoomId, string Url, Guid CreateBy, Da
 
     /// <summary>
     /// The address as it is stored: the value without its surrounding spaces, when that is an absolute <c>http</c> or
-    /// <c>https</c> URL with a host and at most <see cref="MaxUrlLength"/> characters; otherwise null.
+    /// <c>https</c> URL with a host, no user name, no space or control character, and at most
+    /// <see cref="MaxUrlLength"/> characters; otherwise null.
     /// </summary>
     public static string NormalizeUrl(string url)
     {
@@ -50,9 +51,11 @@ public record KnowledgeWebsite(int Id, int RoomId, string Url, Guid CreateBy, Da
             return null;
         }
 
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
+        if (trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) ||
+            !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
             uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps ||
-            string.IsNullOrEmpty(uri.Host))
+            string.IsNullOrEmpty(uri.Host) ||
+            !string.IsNullOrEmpty(uri.UserInfo))
         {
             return null;
         }

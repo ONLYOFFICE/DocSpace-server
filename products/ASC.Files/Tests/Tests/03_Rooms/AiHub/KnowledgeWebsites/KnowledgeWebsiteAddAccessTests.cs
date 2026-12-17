@@ -41,8 +41,6 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 [Trait("Feature", "AiHub")]
 public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : KnowledgeWebsitesTestBase(fixture)
 {
-    private const int KnowledgeRoomFolderType = 39;
-
     public static TheoryData<EmployeeType, FileShare> Creators => new()
     {
         { EmployeeType.User, FileShare.ContentCreator },
@@ -113,18 +111,5 @@ public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : Knowledg
         (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
         upload.ErrorCode.Should().Be(403);
         (await StoredUrlsAsync(roomId)).Should().BeEmpty();
-    }
-
-    private async Task MakeKnowledgeRoomAsync(int roomId)
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-
-        command.CommandText = "UPDATE files_folder SET folder_type = @type WHERE tenant_id = @tenantId AND id = @id;";
-        command.Parameters.AddWithValue("@type", KnowledgeRoomFolderType);
-        command.Parameters.AddWithValue("@tenantId", TenantId);
-        command.Parameters.AddWithValue("@id", roomId);
-
-        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
     }
 }

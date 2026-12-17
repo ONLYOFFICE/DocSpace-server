@@ -351,8 +351,8 @@ public class AiHubService(
     }
 
     /// <summary>
-    /// Deletes the website of the Knowledge room. Its creator and whoever may delete any file of the room (the owner, a Room
-    /// manager) may delete it.
+    /// Deletes the website of the Knowledge room. Whoever may delete any file of the room (the owner, a Room manager) may
+    /// delete it, and so may its creator while they may create content in the room.
     /// </summary>
     public async Task DeleteKnowledgeWebsiteAsync(int roomId, int websiteId)
     {
@@ -368,9 +368,8 @@ public class AiHubService(
         var website = await aiProjectRoomDao.GetKnowledgeWebsiteAsync(tenantId, room.Id, websiteId)
             ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotFound);
 
-        var mayDelete = website.CreateBy == authContext.CurrentAccount.ID
-            ? await fileSecurity.CanCreateAsync(room)
-            : await fileSecurity.CanEditRoomAsync(room);
+        var mayDelete = await fileSecurity.CanEditRoomAsync(room) ||
+            website.CreateBy == authContext.CurrentAccount.ID && await fileSecurity.CanCreateAsync(room);
 
         if (!mayDelete)
         {

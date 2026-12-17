@@ -101,9 +101,11 @@ total = websitesTotal + foldersTotal + filesTotal
   only widens the text search of files to their content, and `getFolderByFolderId` always passes it as true, so
   leaving websites out on it would leave them out of every listing (decided 2026-12-14). `applyFilterOption`
   does not change the websites part either.
-- **Sort.** The websites part is sorted by its own column for the listing's `sortBy`: `AZ` by address,
-  `Author` by creator, `DateAndTime` and `DateAndTimeCreation` by creation time; every other value by creation
-  time. Ties by id. The order of the files does not change.
+- **Sort.** The websites part is sorted by its own column for the sort the listing resolves for its files (the
+  `sortBy` sent, else the account's stored order; `CustomOrder` without a stored order read as `AZ`): `AZ` by
+  address, `Author` by creator, `DateAndTime` and `DateAndTimeCreation` by creation time; every other value by
+  creation time. Ties by id. The order of the files does not change. So without `sortBy` the websites of the
+  listing can come in another order than those of `getKnowledgeWebsites`, which puts the newest first.
 - **DTO.** `FolderContentDto.Websites` (list of `KnowledgeWebsiteDto`: `id`, `url`, `createdBy` as an employee,
   `created`), set for a Knowledge room (empty when none), absent (null) elsewhere. `Count` and `Total` and their
   descriptions now include websites.
@@ -125,8 +127,9 @@ more.
   Create right (Room manager, Content creator, owner and admins as for files; refused while vectorization is off,
   as creating a file there is); delete: whoever may delete any file of the room (Room manager, owner, DocSpace admin
   with a share), or the creator of the website while they hold the Create right, as the creator of a file does.
-- **Validation.** Absolute URI, scheme `http` or `https`, a host, at most 2 048 characters after trimming;
-  otherwise 400. No request to the address is made.
+- **Validation.** Absolute URI, scheme `http` or `https`, a host, no user name, no whitespace or control
+  character inside, at most 2 048 characters after trimming; otherwise 400. The address is stored as sent, so
+  what is refused here never reaches a reader, a client link or the chat. No request to the address is made.
 - **Audit.** New `MessageAction` values for add and delete, written after the change.
 - **No webhook.** The webhook triggers describe files, folders and rooms; none is added.
 

@@ -40,8 +40,8 @@ namespace ASC.Files.ApiModels.RequestDto;
 public class AddKnowledgeWebsiteRequest
 {
     /// <summary>
-    /// Address of a public web page: an absolute `http` or `https` URL with a host, at most 2048 characters without
-    /// the surrounding spaces.
+    /// Address of a public web page: an absolute `http` or `https` URL with a host and without a user name, spaces or
+    /// control characters, at most 2048 characters without the surrounding spaces.
     /// </summary>
     /// <example>https://partner-portal.example.com/help</example>
     public required string Url { get; set; }

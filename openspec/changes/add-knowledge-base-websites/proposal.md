@@ -66,7 +66,7 @@ No row of `openspec/deviations.md` is touched.
 
 ## Impact
 
-- Files: a new EF entity and table (MySQL and PostgreSQL migrations, SaaS and Standalone) with a cascading
+- Files: a new EF entity and table (one MySQL SaaS migration, design.md "Migration Plan") with a cascading
   foreign key to the room; a DAO with precompiled queries; `EntryManager.GetEntriesAsync` (the Knowledge room
   branch only); `FolderContentDto` (`websites`); three actions in `AiHubController`; `FileSecurity` reused for
   the rights; `SocketManager` plus the Node route and hub function in `common/ASC.Socket.IO`; audit actions;

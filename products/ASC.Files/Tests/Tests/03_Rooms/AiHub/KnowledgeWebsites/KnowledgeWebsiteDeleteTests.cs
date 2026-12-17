@@ -152,6 +152,18 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     }
 
     [Fact]
+    public async Task Delete_VectorizationOff_ByTheOwnerWhoAddedIt_IsDeleted()
+    {
+        var roomId = await CreateInstructionsRoomAsync();
+        await MakeKnowledgeRoomAsync(roomId);
+        var websiteId = await InsertWebsiteAsync(roomId, "https://example.com/pricing", Owner.Id);
+
+        await DeleteWebsiteAsync(roomId, websiteId);
+
+        (await StoredUrlsAsync(roomId)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Delete_ByAUserWithNoRoleInTheRoom_Returns403AndTheWebsiteStays()
     {
         await SetUpVectorizationAsync();

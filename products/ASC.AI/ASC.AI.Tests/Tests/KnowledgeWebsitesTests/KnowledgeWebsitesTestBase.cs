@@ -37,7 +37,8 @@ namespace ASC.AI.Tests.Tests.KnowledgeWebsitesTests;
 /// Helpers for the websites of the Knowledge rooms in a chat round. The round's tools are read where the chat service
 /// reads them, from the AI service's internal <c>tools/list</c> and <c>tools/call</c>, with the tool context the chat
 /// service would send: the connected Knowledge rooms and whether the round has the web crawling tool. The website
-/// routes of the Files service are called over raw HTTP, since the pinned SDK predates them. A Knowledge room needs
+/// routes of the Files service are called over raw HTTP, since the pinned <c>sdk/docspace-api-sdk-csharp</c> predates
+/// them (the rebuilt DocSpace.API.SDK 4.1.0 package has them under an unchanged version). A Knowledge room needs
 /// vectorization, which the stand cannot set up through the API, so <see cref="BaseTest.SetUpVectorizationAsync"/> writes
 /// its settings before the first request.
 /// </summary>

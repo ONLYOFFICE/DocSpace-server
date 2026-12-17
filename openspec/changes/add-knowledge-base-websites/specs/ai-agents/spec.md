@@ -5,8 +5,8 @@
 ### Requirement: Adding a website to a Knowledge room
 
 `addKnowledgeWebsite` SHALL add an address to a Knowledge room and answer it with `id`, `url`, `createdBy` and
-`created`. The address SHALL be an absolute `http` or `https` URL with a host, at most 2 048 characters after
-trimming, else 400; the same address twice in a room SHALL answer 409. It SHALL need the right to add a file to
+`created`. The address SHALL be an absolute `http` or `https` URL with a host and no user name, space or control
+character, at most 2 048 characters after trimming, else 400; the same address twice in a room SHALL answer 409. It SHALL need the right to add a file to
 the room (403) and answer 404 for any id that is no Knowledge room. The server SHALL NOT request the address.
 
 #### Scenario: Website added
@@ -27,6 +27,12 @@ the room (403) and answer 404 for any id that is no Knowledge room. The server S
 #### Scenario: Address above the maximum
 
 - **WHEN** the owner adds an `https` address of 2 049 characters
+- **THEN** the system answers 400 and nothing is added
+
+#### Scenario: Address with a space, a control character or a user name
+
+- **WHEN** the owner adds `https://example.com/a b`, an address with a line feed or a bell character inside, or
+  `https://user:secret@example.com/`
 - **THEN** the system answers 400 and nothing is added
 
 #### Scenario: Address that is no web address
@@ -128,8 +134,8 @@ else 400.
 
 ### Requirement: Order of the websites of a Knowledge room
 
-The websites SHALL be ordered by `sortBy` and `sortOrder`: `AZ` by address, `Author` by creator, any other value
-or none by creation time; with neither sent the newest come first; ties SHALL be ordered by id.
+The websites SHALL be ordered by `sortBy` and `sortOrder`: `AZ` by address, `Author` by the creator's account id, any
+other value or none by creation time; with neither sent the newest come first; ties SHALL be ordered by id.
 
 #### Scenario: Newest first
 
@@ -163,6 +169,11 @@ hold, and a room id that is no Knowledge room, SHALL answer 404.
 - **WHEN** a Content creator adds a website, becomes a Viewer of the room and deletes it
 - **THEN** the system answers 403 and the website stays
 
+#### Scenario: Owner deletes their own website while vectorization is off
+
+- **WHEN** vectorization is off on the portal and the owner deletes a website they added
+- **THEN** the system answers 200 and the website is gone
+
 #### Scenario: Room manager deletes another's website
 
 - **WHEN** a Room manager deletes a website a Content creator added
@@ -185,11 +196,11 @@ hold, and a room id that is no Knowledge room, SHALL answer 404.
 
 ### Requirement: Websites in the listing of a Knowledge room
 
-`getFolderByFolderId` of a Knowledge room SHALL answer `websites` beside `files` and `folders`, and page them
-as one list with the websites first: `startIndex` and `count` run over the websites and then the files, and
-`total` and `count` SHALL include the websites. The websites SHALL keep their own order (as in
-`getKnowledgeWebsites` for the same `sortBy` and `sortOrder`) and the files theirs. Other folders and rooms
-SHALL answer no `websites`.
+`getFolderByFolderId` and `searchFolder` of a Knowledge room SHALL answer `websites` beside `files` and
+`folders`, websites first: `startIndex` and `count` run over the websites, then the files, and `total` and
+`count` SHALL include the websites. The websites SHALL take the sort the listing resolves for its files (`AZ`
+by address, `Author` by creator, any other by creation time), the files theirs. Other folders and rooms SHALL
+answer no `websites`.
 
 #### Scenario: Websites before the files
 
@@ -263,13 +274,14 @@ rooms, and a restore SHALL bring them back in the restored rooms with their crea
 
 After `addKnowledgeWebsite` or `deleteKnowledgeWebsite` stores its change, the clients of the accounts that may
 read the room SHALL receive the event that reports a created or a deleted website of that room, with the
-ids of the website and the room only. A call that changes nothing SHALL send no such event.
+ids of the website and the room only, unless the send fails, which is logged. A call that changes nothing SHALL
+send no such event.
 
 #### Scenario: Website added
 
 - **WHEN** a Content creator adds a website while a Viewer of the room listens to it
-- **THEN** the Viewer's client receives the created-website event with the ids of the website and the room and
-  nothing else
+- **THEN** the Viewer's client receives the created-website event with the command and the ids of the website
+  and the room and nothing else
 
 #### Scenario: Website deleted
 
@@ -284,7 +296,8 @@ ids of the website and the room only. A call that changes nothing SHALL send no 
 ### Requirement: Adding and deleting websites are audited
 
 The portal audit trail SHALL record each website added and each one deleted, with the room and the website id
-and without the address, after the change is stored. A refused call SHALL record nothing.
+and without the address, after the change is stored, unless the write fails, which is logged. A refused call
+SHALL record nothing.
 
 #### Scenario: Add and delete recorded
 
@@ -298,8 +311,8 @@ and without the address, after the change is stored. A refused call SHALL record
 
 ### Requirement: Websites of the Knowledge rooms in a chat
 
-A round with Knowledge rooms (the connected ones or those linked to its project, limited to the rooms the
-caller can read) and with the web crawling tool in its tool set SHALL get their websites through the websites
+A round with Knowledge rooms (the connected ones, those linked to its project or the one the chat is in,
+limited to the rooms the caller can read) and with the web crawling tool in its tool set SHALL get their websites through the websites
 tool: when those rooms hold at least one website, the prompt SHALL name each room that holds websites with its
 id and number of websites and list no address, and the round SHALL get the websites tool. This SHALL NOT
 depend on vectorization.

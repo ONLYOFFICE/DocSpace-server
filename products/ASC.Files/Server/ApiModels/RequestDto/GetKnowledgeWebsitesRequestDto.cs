@@ -62,8 +62,7 @@ public class GetKnowledgeWebsitesRequestDto
     public int StartIndex { get; set; }
 
     /// <summary>
-    /// The file sort field to order the websites by, matched case-insensitively: `AZ` orders them by address, `Author`
-    /// by the account that added them, and any other field by the time they were added.
+    /// The file sort field to order the websites by: `AZ`, `Author` or another file sort field such as `DateAndTime`.
     /// </summary>
     /// <example>AZ</example>
     [FromQuery(Name = "sortBy")]
