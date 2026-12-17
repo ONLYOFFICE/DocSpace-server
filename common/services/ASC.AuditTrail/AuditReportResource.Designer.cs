@@ -1861,7 +1861,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Website added to knowledge base {0}: {1}.
+        ///   Looks up a localized string similar to Website with ID {1} added to knowledge base {0}.
         /// </summary>
         public static string KnowledgeWebsiteAdded {
             get {
@@ -1870,7 +1870,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Website deleted from knowledge base {0}: {1}.
+        ///   Looks up a localized string similar to Website with ID {1} deleted from knowledge base {0}.
         /// </summary>
         public static string KnowledgeWebsiteDeleted {
             get {

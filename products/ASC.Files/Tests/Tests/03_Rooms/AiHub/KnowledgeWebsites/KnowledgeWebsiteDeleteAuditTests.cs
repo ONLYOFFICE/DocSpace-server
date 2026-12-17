@@ -34,8 +34,8 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
-/// The audit trail of <c>deleteKnowledgeWebsite</c>: a deleted website is recorded with the room and the address, a
-/// call that deletes nothing is not. Each absence is asserted after a later deletion of the same test has been seen
+/// The audit trail of <c>deleteKnowledgeWebsite</c>: a deleted website is recorded with the room and the website id,
+/// not its address; a call that deletes nothing is not. Each absence is asserted after a later deletion of the same test has been seen
 /// recorded.
 /// </summary>
 [Trait("Category", "Rooms")]
@@ -43,7 +43,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : KnowledgeWebsitesTestBase(fixture)
 {
     [Fact]
-    public async Task AddAndDelete_AreAuditedWithTheRoomAndTheAddress()
+    public async Task AddAndDelete_AreAuditedWithTheRoomAndTheWebsiteId()
     {
         await SetUpVectorizationAsync();
         await _webApiClient.Authenticate(Owner);
@@ -53,12 +53,12 @@ public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : Knowle
 
         await DeleteWebsiteAsync(roomId, website.Id);
 
-        var text = DeletedText(title, "https://example.com/pricing");
+        var text = DeletedText(title, website.Id);
         var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == text));
         var deleted = events.Single(e => e.Action == text);
         deleted.Location.Should().Be(LocationType.Agents);
         deleted.UserId.Should().Be(Owner.Id);
-        events.Should().ContainSingle(e => e.Action == $"Website added to knowledge base {title}: https://example.com/pricing");
+        events.Should().ContainSingle(e => e.Action == $"Website with ID {website.Id} added to knowledge base {title}");
     }
 
     [Fact]
@@ -76,10 +76,10 @@ public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : Knowle
         await DeleteWebsiteAsync(roomId, later.Id);
 
         repeated.StatusCode.Should().Be(HttpStatusCode.NotFound);
-        var laterText = DeletedText(title, "https://example.com/later");
+        var laterText = DeletedText(title, later.Id);
         var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == laterText));
         events.Should().ContainSingle(e => e.Action == laterText);
-        events.Should().ContainSingle(e => e.Action == DeletedText(title, "https://example.com/pricing"));
+        events.Should().ContainSingle(e => e.Action == DeletedText(title, website.Id));
     }
 
     [Fact]
@@ -100,15 +100,15 @@ public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : Knowle
         await DeleteWebsiteAsync(roomId, later.Id);
 
         refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        var laterText = DeletedText(title, "https://example.com/later");
+        var laterText = DeletedText(title, later.Id);
         var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == laterText));
         events.Should().ContainSingle(e => e.Action == laterText);
-        events.Should().NotContain(e => e.Action == DeletedText(title, "https://example.com/refused"));
+        events.Should().NotContain(e => e.Action == DeletedText(title, refusedWebsite.Id));
     }
 
-    private static string DeletedText(string title, string url)
+    private static string DeletedText(string title, int websiteId)
     {
-        return $"Website deleted from knowledge base {title}: {url}";
+        return $"Website with ID {websiteId} deleted from knowledge base {title}";
     }
 
     private async Task<List<AuditEventDto>> PollAuditEventsAsync(Func<List<AuditEventDto>, bool> until)

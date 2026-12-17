@@ -1402,9 +1402,9 @@
     <value>Knowledge base copied: {0}</value>
   </data>
   <data name="KnowledgeWebsiteAdded" xml:space="preserve">
-    <value>Website added to knowledge base {0}: {1}</value>
+    <value>Website with ID {1} added to knowledge base {0}</value>
   </data>
   <data name="KnowledgeWebsiteDeleted" xml:space="preserve">
-    <value>Website deleted from knowledge base {0}: {1}</value>
+    <value>Website with ID {1} deleted from knowledge base {0}</value>
   </data>
 </root>

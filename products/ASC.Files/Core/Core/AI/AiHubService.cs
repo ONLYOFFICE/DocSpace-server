@@ -331,7 +331,7 @@ public class AiHubService(
 
         try
         {
-            await filesMessageService.SendAsync(MessageAction.KnowledgeWebsiteAdded, room, room.Title, website.Url);
+            await filesMessageService.SendAsync(MessageAction.KnowledgeWebsiteAdded, room, room.Title, website.Id.ToString(CultureInfo.InvariantCulture));
         }
         catch (Exception e)
         {
@@ -384,7 +384,7 @@ public class AiHubService(
 
         try
         {
-            await filesMessageService.SendAsync(MessageAction.KnowledgeWebsiteDeleted, room, room.Title, website.Url);
+            await filesMessageService.SendAsync(MessageAction.KnowledgeWebsiteDeleted, room, room.Title, website.Id.ToString(CultureInfo.InvariantCulture));
         }
         catch (Exception e)
         {

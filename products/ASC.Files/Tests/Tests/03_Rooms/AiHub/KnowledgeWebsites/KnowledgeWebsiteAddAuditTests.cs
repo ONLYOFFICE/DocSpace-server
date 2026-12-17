@@ -34,24 +34,24 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
-/// The audit trail of <c>addKnowledgeWebsite</c>: an added website is recorded with the room and the address, a
-/// refused call is not. Each absence is asserted after a later website of the same test has been seen recorded.
+/// The audit trail of <c>addKnowledgeWebsite</c>: an added website is recorded with the room and the website id,
+/// not its address; a refused call is not. Each absence is asserted after a later website of the same test has been seen recorded.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]
 public class KnowledgeWebsiteAddAuditTests(AspireAppFixture fixture) : KnowledgeWebsitesTestBase(fixture)
 {
     [Fact]
-    public async Task Add_IsAuditedWithTheRoomAndTheAddress()
+    public async Task Add_IsAuditedWithTheRoomAndTheWebsiteId()
     {
         await SetUpVectorizationAsync();
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
 
-        await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
 
-        var text = AddedText(title, "https://example.com/pricing");
+        var text = AddedText(title, website.Id);
         var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == text));
         var added = events.Single(e => e.Action == text);
         added.Location.Should().Be(LocationType.Agents);
@@ -65,16 +65,15 @@ public class KnowledgeWebsiteAddAuditTests(AspireAppFixture fixture) : Knowledge
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
-        await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
 
         using var repeated = await AddWebsiteResponseAsync(roomId, "https://example.com/pricing");
-        await AddWebsiteAsync(roomId, "https://example.com/later");
+        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
 
         repeated.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        var later = AddedText(title, "https://example.com/later");
-        var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == later));
-        events.Should().ContainSingle(e => e.Action == later);
-        events.Should().ContainSingle(e => e.Action == AddedText(title, "https://example.com/pricing"));
+        var laterText = AddedText(title, later.Id);
+        var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == laterText));
+        AddedActions(events, title).Should().BeEquivalentTo(AddedText(title, website.Id), laterText);
     }
 
     [Fact]
@@ -90,18 +89,24 @@ public class KnowledgeWebsiteAddAuditTests(AspireAppFixture fixture) : Knowledge
         await _filesClient.Authenticate(viewer);
         using var refused = await AddWebsiteResponseAsync(roomId, "https://example.com/refused");
         await _filesClient.Authenticate(Owner);
-        await AddWebsiteAsync(roomId, "https://example.com/later");
+        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
 
         refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        var later = AddedText(title, "https://example.com/later");
-        var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == later));
-        events.Should().ContainSingle(e => e.Action == later);
-        events.Should().NotContain(e => e.Action == AddedText(title, "https://example.com/refused"));
+        var laterText = AddedText(title, later.Id);
+        var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == laterText));
+        AddedActions(events, title).Should().Equal(laterText);
     }
 
-    private static string AddedText(string title, string url)
+    private static string AddedText(string title, int websiteId)
     {
-        return $"Website added to knowledge base {title}: {url}";
+        return $"Website with ID {websiteId} added to knowledge base {title}";
+    }
+
+    private static IEnumerable<string> AddedActions(List<AuditEventDto> events, string title)
+    {
+        return events
+            .Select(e => e.Action)
+            .Where(action => action.StartsWith("Website with ID ", StringComparison.Ordinal) && action.EndsWith($" added to knowledge base {title}", StringComparison.Ordinal));
     }
 
     private async Task<List<AuditEventDto>> PollAuditEventsAsync(Func<List<AuditEventDto>, bool> until)

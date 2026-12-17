@@ -277,13 +277,13 @@ ids of the website and the room only. A call that changes nothing SHALL send no 
 
 ### Requirement: Adding and deleting websites are audited
 
-The portal audit trail SHALL record each website added and each one deleted, with the room and the address,
-after the change is stored. A refused call SHALL record nothing.
+The portal audit trail SHALL record each website added and each one deleted, with the room and the website id
+and without the address, after the change is stored. A refused call SHALL record nothing.
 
 #### Scenario: Add and delete recorded
 
 - **WHEN** the owner adds a website and deletes it
-- **THEN** the audit trail holds an added-website and a deleted-website event naming the room and the address
+- **THEN** the audit trail holds an added-website and a deleted-website event naming the room and the website id
 
 #### Scenario: Refused call
 
