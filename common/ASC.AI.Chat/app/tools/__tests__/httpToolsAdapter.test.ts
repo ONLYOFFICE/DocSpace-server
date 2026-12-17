@@ -41,8 +41,10 @@ import {
   http,
   HttpResponse,
   type SeenRequest,
+  stalled,
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
+import { afterUpstreamTimeout } from "../../__tests__/helpers/time.js";
 import logger from "../../log.js";
 import {
   setKnowledgeRoomIds,
@@ -1025,6 +1027,49 @@ describe("webCrawlingAvailable in the tool context", () => {
 
     expect(toolsRequests()[0]?.body).toMatchObject({ folderId: 5, webCrawlingAvailable: true });
   });
+
+  it("is not read for a call of another tool, which goes through while both reads answer 500", async () => {
+    upstream.use(
+      http.get("*/internal/ai/web-search", () => docspaceError(500)),
+      http.get("*/internal/ai/tool-prefs", () => docspaceError(500)),
+    );
+    answerCall([{ result: "ok" }]);
+
+    const result = await new HttpToolsAdapter().callTool("get_folder", {}, "5");
+
+    expect(result).toBe("ok");
+    expect(upstream.seen.map((r) => r.path)).toEqual(["/internal/ai/tools/call"]);
+    expect(upstream.seen[0]?.body).toMatchObject({ folderId: 5, webCrawlingAvailable: false });
+  });
+
+  it.each(["web-search", "tool-prefs"])(
+    "fails a call of the websites tool without calling it when the %s read answers 500",
+    async (failing) => {
+      answerWebTools(PROVIDER);
+      upstream.use(http.get(`*/internal/ai/${failing}`, () => docspaceError(500)));
+
+      const error = await new HttpToolsAdapter()
+        .callTool("onlyoffice_knowledge_websites", {}, "5")
+        .catch((e: unknown) => e);
+
+      expect((error as AiServiceHttpError).status).toBe(500);
+      expect(toolsRequests()).toEqual([]);
+    },
+  );
+
+  it.each(["web-search", "tool-prefs"])(
+    "fails the list at the upstream timeout when the %s read stalls",
+    async (failing) => {
+      answerWebTools(PROVIDER);
+      upstream.use(http.get(`*/internal/ai/${failing}`, stalled));
+      answerList();
+
+      const outcome = await afterUpstreamTimeout(() => new HttpToolsAdapter().getTools("5"));
+
+      expect(String("error" in outcome && outcome.error)).toContain("upstream timeout after");
+      expect(toolsRequests()).toEqual([]);
+    },
+  );
 
   it.each(["web-search", "tool-prefs"])(
     "fails the list instead of sending false when the %s read answers 500",

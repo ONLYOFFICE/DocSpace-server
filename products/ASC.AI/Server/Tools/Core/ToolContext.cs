@@ -48,7 +48,7 @@ public class ToolContext
     [MaxLength(AiHubService.MaxRoomsPerType)]
     public HashSet<int> KnowledgeRoomIds { get; init; } = [];
 
-    /// <summary>Set by ASC.AI.Chat when the round's tool set has the web crawling tool; a context without it reads as false.</summary>
+    /// <summary>Set by ASC.AI.Chat on a tool list and on a call of the knowledge websites tool when the round's tool set has the web crawling tool; a call of another tool and a context without it read as false.</summary>
     public bool WebCrawlingAvailable { get; init; }
 }
 

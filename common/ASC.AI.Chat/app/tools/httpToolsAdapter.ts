@@ -131,6 +131,7 @@ type ToolContextDto = {
 };
 
 const WEB_CRAWLING_TOOL = "web_crawling";
+const KNOWLEDGE_WEBSITES_TOOL = "onlyoffice_knowledge_websites";
 
 async function webCrawlingAvailable(entityId: string | undefined): Promise<boolean> {
   const [config, disabled] = await Promise.all([
@@ -392,7 +393,12 @@ export class HttpToolsAdapter implements ToolsAdapter {
     entityId?: string,
   ): Promise<unknown> {
     const body = {
-      ...(await toContext(entityId, undefined, this.formSubAgent, this.webTools)),
+      ...(await toContext(
+        entityId,
+        undefined,
+        this.formSubAgent,
+        this.webTools && toolName === KNOWLEDGE_WEBSITES_TOOL,
+      )),
       calls: [{ id: randomUUID(), name: toolName, arguments: args }],
     };
     // Verbose lifecycle logging: DocSpace integration tools run silently
