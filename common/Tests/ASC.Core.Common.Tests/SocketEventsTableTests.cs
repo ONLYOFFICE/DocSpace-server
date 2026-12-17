@@ -142,9 +142,8 @@ public class SocketEventsTableTests
 
         events.Handle(method, body.RootElement).Should().BeTrue();
 
-        var sent = published.Where(broadcast => !broadcast.Disconnect).ToList();
-        sent.Select(broadcast => broadcast.Room).Should().Equal(rooms.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        sent.Select(broadcast => broadcast.EventArray).Should().AllBe(eventArray!);
+        published.Select(broadcast => broadcast.Room).Should().Equal(rooms.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        published.Select(broadcast => broadcast.EventArray).Should().AllBe(eventArray!);
     }
 
     [Fact]

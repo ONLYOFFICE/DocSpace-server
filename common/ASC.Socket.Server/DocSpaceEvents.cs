@@ -139,7 +139,7 @@ public sealed partial class DocSpaceEvents
 
     private void Emit(string? room, string eventName, Action<Utf8JsonWriter>? writeArgument)
     {
-        // files.js: io.to(undefined) reached no socket. Sending to a room named "undefined" would reach whoever joined
+        // files.js: io.to(undefined) and io.to(null) reached no socket. Sending to a room named "undefined" would reach whoever joined
         // one by that name.
         if (room is null)
         {
@@ -149,11 +149,11 @@ public sealed partial class DocSpaceEvents
         _router.Emit(room, SocketRouter.EventArray(eventName, writeArgument));
     }
 
-    /// <summary>The room a body names, or null when it names none (JavaScript's undefined).</summary>
+    /// <summary>The room a body names, or null when it names none (JavaScript's undefined or null).</summary>
     private static string? Room(JsonElement body)
     {
         var room = JsValue.Get(body, "room");
-        return room.ValueKind == JsonValueKind.Undefined ? null : JsValue.ToJsString(room);
+        return room.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? null : JsValue.ToJsString(room);
     }
 
     private static JsonElement Get(JsonElement body, string name) => JsValue.Get(body, name);
@@ -306,7 +306,7 @@ public sealed partial class DocSpaceEvents
 
         // The new type changes what the connection may join: the client connects again.
         _router.DisconnectSockets(room);
-        _router.DisconnectSockets(DocSpaceHub.UserTypeDisconnectRoom(Str(body, "tenantId"), JsValue.ToJsString(JsValue.Get(user, "id"))));
+        DisconnectUser(Str(body, "tenantId"), Str(user, "id"));
     }
 
     private void LogoutSession(JsonElement body)
@@ -318,7 +318,21 @@ public sealed partial class DocSpaceEvents
         if (room is not null && !JsValue.IsTruthy(Get(body, "loginEventId")))
         {
             _router.DisconnectSockets(room);
+
+            // The room is "{tenant}-{userId}": a socket that did not subscribe to it, or left it, ends as well.
+            var dash = room.IndexOf('-');
+            if (dash > 0)
+            {
+                DisconnectUser(room[..dash], room[(dash + 1)..]);
+            }
         }
+    }
+
+    /// <summary>Disconnects the sockets of a user through the rooms only the server puts a socket into, so no client can leave them.</summary>
+    private void DisconnectUser(string tenant, string userId)
+    {
+        _router.DisconnectSockets(DocSpaceHub.PrivateRoom(tenant, userId));
+        _router.DisconnectSockets(DocSpaceHub.ApplicationRoom(tenant, userId));
     }
 
     /// <summary>files.js <c>createThreadFile</c>: to <c>{room}-{userId}</c> of each user, nothing without userIds.</summary>

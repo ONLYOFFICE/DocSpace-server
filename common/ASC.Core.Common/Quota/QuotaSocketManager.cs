@@ -69,7 +69,7 @@ public class QuotaSocketManager(
     /// <param name="value">Its new value.</param>
     public async Task ChangeQuotaFeatureValueAsync<T>(int tenantId, string featureId, T value)
     {
-        await MakeRequest("change-quota-feature-value", new { room = $"{tenantId}-quota", featureId, value });
+        await MakeRequest("change-quota-feature-value", new { room = GetQuotaRoom(tenantId), featureId, value });
     }
 
     public async Task ChangeInvitationLimitValue(int value)
@@ -107,7 +107,7 @@ public class QuotaSocketManager(
     /// <param name="tenantId">The portal whose clients are told.</param>
     public async Task ChangeTariffAsync(int tenantId)
     {
-        await MakeRequest("change-tariff", new { room = $"{tenantId}-quota" });
+        await MakeRequest("change-tariff", new { room = GetQuotaRoom(tenantId) });
     }
 
     // virtual so that a unit test of the wallet top-up can record the event
@@ -135,7 +135,7 @@ public class QuotaSocketManager(
     /// <summary>
     /// The user changed how documents open in a mobile browser (<c>PUT api/2.0/files/deepLinkHandlingMode</c>). The
     /// setting is the user's own, so the event goes to all of that user's connections, the calling tab included, in
-    /// the private room <c>{tenantId}-private-{userId}</c> that the socket service alone puts a connection into. The
+    /// the private room <c>{tenantId}-private-{userId}</c> that the socket hub alone puts a connection into. The
     /// event carries no mode: a client re-reads <c>GET api/2.0/files/settings</c>, so two changes whose events arrive
     /// out of order still leave it on the stored mode.
     /// </summary>
@@ -209,7 +209,7 @@ public class QuotaSocketManager(
             return;
         }
 
-        // The socket service appends each user ID to the room, so the tenant alone makes the personal room.
+        // The socket hub appends each user ID to the room, so the tenant alone makes the personal room.
         var room = $"{_tenantManager.GetCurrentTenantId()}";
 
         foreach (var batch in userIds.Chunk(1000))
@@ -278,12 +278,9 @@ public class QuotaSocketManager(
                 id = entityId
             });
     }
-    private string GetQuotaRoom()
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
+    private string GetQuotaRoom() => GetQuotaRoom(_tenantManager.GetCurrentTenantId());
 
-        return $"{tenantId}-quota";
-    }
+    private static string GetQuotaRoom(int tenantId) => string.Create(CultureInfo.InvariantCulture, $"{tenantId}-quota");
 
     private enum QuotaScope
     {

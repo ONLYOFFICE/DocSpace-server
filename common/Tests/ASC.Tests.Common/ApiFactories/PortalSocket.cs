@@ -33,7 +33,7 @@
 
 namespace ASC.Tests.Common.ApiFactories;
 
-/// <summary>An event the socket service delivered to a <see cref="PortalSocket"/>.</summary>
+/// <summary>An event the socket hub delivered to a <see cref="PortalSocket"/>.</summary>
 /// <param name="Name">The event name, such as <c>s:modify-folder</c>.</param>
 /// <param name="Payload">The first argument of the event; undefined when it came without one.</param>
 public sealed record SocketEvent(string Name, JsonElement Payload);
@@ -97,7 +97,7 @@ public sealed class PortalSocket : IAsyncDisposable
     }
 
     /// <summary>
-    /// Connects to the socket service and waits until it has finished setting the connection up.
+    /// Connects to the socket hub and waits until it has finished setting the connection up.
     /// </summary>
     /// <param name="portalName">The portal the connection belongs to.</param>
     /// <param name="token">The value of the auth cookie; null connects without one.</param>
@@ -121,12 +121,19 @@ public sealed class PortalSocket : IAsyncDisposable
 
     private static async Task<PortalSocket> ConnectAsync(PortalSocket socket, CancellationToken cancellationToken)
     {
+        var started = Stopwatch.StartNew();
         try
         {
             await socket._socket.ConnectAsync(cancellationToken);
             await socket.WaitForAsync(ConnectionInitEvent, _ => true, _connectionTimeout, cancellationToken);
 
             return socket;
+        }
+        catch (ConnectionException e) when (started.Elapsed >= _connectionTimeout)
+        {
+            // The client reports a server that never answered as it reports a refusal: a test of a refusal must not pass on it.
+            await socket.DisposeAsync();
+            throw new TimeoutException($"The socket hub did not answer the connection in {_connectionTimeout}.", e);
         }
         catch
         {

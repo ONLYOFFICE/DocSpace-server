@@ -140,6 +140,14 @@ public sealed class SocketIoServer
     /// <summary>Raised when a connected socket goes away, with the Engine.IO reason ("transport close", ...).</summary>
     public Action<SocketIoSocket, string>? OnDisconnect { get; set; }
 
+    /// <summary>
+    /// Sets a new socket up - its handlers and rooms - before its client learns that it is connected. A failure refuses
+    /// the connection. An event of a room joined here may reach the client before the answer to its CONNECT;
+    /// socket.io-client has a buffer for such packets (<c>receiveBuffer</c>).
+    /// </summary>
+    public Action<SocketIoSocket>? OnConnecting { get; set; }
+
+    /// <summary>Called once the client was told that it is connected: for the first events of the socket.</summary>
     public Action<SocketIoSocket>? OnConnection { get; set; }
 
     public int SocketCount => _byConnection.Count;
@@ -397,7 +405,10 @@ public sealed class SocketIoServer
         }
         catch (Exception e)
         {
-            _logger.WarningSocketAuthenticateFailed(connection.Sid, e);
+            if (Engine.AuthenticateFailedThrottle.ShouldLog())
+            {
+                _logger.WarningSocketAuthenticateFailed(connection.Sid, e);
+            }
             user = null;
         }
 
@@ -424,6 +435,21 @@ public sealed class SocketIoServer
         {
             // Its socket was disconnected (a logout, a changed user type): the handshake's decision no longer counts.
             RefuseConnect(connection);
+            return;
+        }
+
+        try
+        {
+            OnConnecting?.Invoke(socket);
+        }
+        catch (Exception e)
+        {
+            if (Engine.HandlerFailedThrottle.ShouldLog())
+            {
+                _logger.WarningSocketHandlerFailed(connection.Sid, e);
+            }
+            RefuseConnect(connection);
+            _ = Disconnect(connection, "connect failed");
             return;
         }
 
@@ -466,7 +492,9 @@ public static class SocketIoEndpointRouteBuilderExtensions
     /// Serves Engine.IO / Socket.IO under <see cref="EngineIoOptions.Path"/> as an endpoint. The WebSocket feature is
     /// added by the endpoint itself, so the host's middleware order does not matter. The endpoint allows anonymous
     /// callers: the handshake decides (<see cref="EngineIoServer.AuthorizeHandshake"/>), and an authentication
-    /// handler must not answer, or clear cookies, on its own.
+    /// handler must not answer, or clear cookies, on its own. Only the path itself is served, with or without a slash at
+    /// its end: a filter of the API that decides by the end of the path (TenantStatusFilter) must not get one the caller
+    /// chose.
     /// </summary>
     public static IEndpointConventionBuilder MapSocketIo(this IEndpointRouteBuilder endpoints, SocketIoServer server)
     {
@@ -477,7 +505,7 @@ public static class SocketIoEndpointRouteBuilderExtensions
             loggerFactory);
 
         var path = server.Engine.Options.Path.TrimEnd('/');
-        return endpoints.Map(path + "/{**rest}", webSockets.Invoke)
+        return endpoints.Map(path, webSockets.Invoke)
             .WithMetadata(new AllowAnonymousAttribute())
             .WithDisplayName("Socket.IO");
     }

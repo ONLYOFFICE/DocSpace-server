@@ -37,14 +37,22 @@ namespace ASC.Web.Studio.Socket;
 /// Passes the broadcasts of this hub (the events a client relays to its room) to the hubs of the other processes, and
 /// theirs to this one, through <see cref="SocketCluster"/>: the same channel that carries the server events, so it
 /// works with whatever transport the cache invalidation is configured with. Each hub delivers to its own sockets at
-/// once and publishes for the others.
+/// once and publishes for the others, one broadcast after another, from a queue with a limit: a client causes them at will.
 /// </summary>
-public sealed class ClusterSocketBackplane(SocketCluster cluster) : ISocketBackplane
+public sealed class ClusterSocketBackplane(SocketCluster cluster, ILogger logger) : ISocketBackplane
 {
-    public void Publish(SocketBroadcast broadcast) =>
-        _ = cluster.PublishBroadcastAsync(broadcast.Room, broadcast.EventArray, broadcast.ExceptSocketId, broadcast.Disconnect);
+    private readonly SocketPublishQueue<SocketBroadcast> _unpublished =
+        new(broadcast => cluster.PublishBroadcastAsync(broadcast.Room, broadcast.EventArray, broadcast.ExceptSocketId), logger);
 
-    /// <summary>Delivers the broadcasts of the other processes to the sockets of this one until <paramref name="stopped"/>.</summary>
-    public void Subscribe(SocketRouter router, CancellationToken stopped) =>
-        cluster.SubscribeBroadcasts(item => router.Deliver(new SocketBroadcast(item.Room, item.EventArray ?? "", item.Except, item.Disconnect)), stopped);
+    public void Publish(SocketBroadcast broadcast) => _unpublished.Add(broadcast);
+
+    /// <summary>
+    /// Starts the exchange until <paramref name="stopped"/>: the broadcasts of the other processes go to the sockets of
+    /// this one, and its own are published.
+    /// </summary>
+    public void Start(SocketRouter router, CancellationToken stopped)
+    {
+        cluster.SubscribeBroadcasts(item => router.Deliver(new SocketBroadcast(item.Room, item.EventArray ?? "", item.Except)), stopped);
+        _ = _unpublished.RunAsync(stopped);
+    }
 }

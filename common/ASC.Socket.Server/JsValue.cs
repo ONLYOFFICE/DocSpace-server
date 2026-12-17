@@ -111,6 +111,31 @@ public static class JsValue
         }
     }
 
+    /// <summary>Whether the value may be an id: a finite number, or a string of at most <paramref name="maxLength"/> characters.</summary>
+    public static bool IsId(JsonElement value, int maxLength) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString()!.Length <= maxLength,
+        JsonValueKind.Number => value.TryGetDouble(out var number) && double.IsFinite(number),
+        _ => false
+    };
+
+    /// <summary>Writes an id (<see cref="IsId"/>) from its value, not from the text it came in: a number may come with any count of digits.</summary>
+    public static void WriteId(Utf8JsonWriter writer, JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String)
+        {
+            writer.WriteStringValue(value.GetString());
+        }
+        else if (value.TryGetInt64(out var integer))
+        {
+            writer.WriteNumberValue(integer);
+        }
+        else
+        {
+            writer.WriteNumberValue(value.GetDouble());
+        }
+    }
+
     /// <summary>Writes a property as <c>JSON.stringify</c> writes an object member: <c>undefined</c> leaves it out.</summary>
     public static void WriteProperty(Utf8JsonWriter writer, string name, JsonElement value)
     {

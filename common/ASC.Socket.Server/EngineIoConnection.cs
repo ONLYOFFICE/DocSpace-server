@@ -50,6 +50,11 @@ public sealed class EngineIoConnection
     // engine.io's check interval of an upgrade: how often a waiting poll is released while the probe is open.
     private static readonly TimeSpan _pollReleaseInterval = TimeSpan.FromMilliseconds(100);
 
+    private static readonly TimeSpan _endCheckInterval = TimeSpan.FromHours(1);
+
+    /// <summary>Bytes of the receive buffer a session keeps after a message, for the next one.</summary>
+    internal const int MaxKeptMessageCapacity = 16_384;
+
     private readonly EngineIoServer _server;
 
     // Completes when the session closes: the heartbeat stops waiting for its next ping.
@@ -59,6 +64,13 @@ public sealed class EngineIoConnection
     // peer never answers the close frame (a half-open TCP connection) stops waiting in ReceiveAsync. The reader owns
     // and disposes it.
     private CancellationTokenSource? _reader;
+
+    // Who hands the session its incoming packets: nobody, a POST that is being handled, or, for good, the WebSocket. One
+    // source at a time, so two packets of a session are never handled at once.
+    private const int InboundFree = 0;
+    private const int InboundPost = 1;
+    private const int InboundWebSocket = 2;
+    private int _inbound;
 
     private int _pollActive;
     private int _closed;
@@ -166,21 +178,54 @@ public sealed class EngineIoConnection
         _closedSignal.TrySetResult();
         AbortReaderLater();
 
-        if (WebSocket is { State: WebSocketState.Open } ws)
-        {
-            // The close frame is a courtesy: a peer that is already gone fails the send, and nothing waits for it.
-            _ = ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None)
-                .ContinueWith(static t => _ = t.Exception, TaskScheduler.Default);
-        }
-
+        // Before the close frame: the socket and its rooms are gone whatever becomes of the frame.
         try
         {
             OnClose?.Invoke(this, reason);
         }
         catch (Exception e)
         {
-            // A failing handler must not stop the caller (CloseAll closes the next session, the heartbeat ends).
-            _server.Logger.WarningSocketCloseHandlerFailed(Sid, e);
+            // A failing handler must not stop the caller (Shutdown closes the next session, the heartbeat ends).
+            if (_server.CloseHandlerFailedThrottle.ShouldLog())
+            {
+                _server.Logger.WarningSocketCloseHandlerFailed(Sid, e);
+            }
+        }
+
+        if (WebSocket is { State: WebSocketState.Open } ws)
+        {
+            // Not awaited: a courtesy to the peer.
+            _ = SendCloseFrameAsync(ws, CancellationToken.None);
+        }
+    }
+
+    /// <summary>Sends the close frame. Never throws: a peer that is already gone fails the send, and nothing is left to close.</summary>
+    private async Task SendCloseFrameAsync(WebSocket ws, CancellationToken ct)
+    {
+        try
+        {
+            await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, ct);
+        }
+        catch (Exception e)
+        {
+            _server.Logger.DebugSocketWebSocketEnded(Sid, e);
+        }
+    }
+
+    /// <summary>Closes the session at <paramref name="endsAt"/> (UTC), when its caller's right to it ends.</summary>
+    internal async Task CloseAtAsync(DateTime endsAt)
+    {
+        while (!IsClosed)
+        {
+            var left = endsAt - DateTime.UtcNow;
+            if (left <= TimeSpan.Zero)
+            {
+                Close("session expired");
+                return;
+            }
+
+            // In steps: the clock may be set meanwhile, and Task.Delay refuses a very long wait.
+            await Task.WhenAny(Task.Delay(left < _endCheckInterval ? left : _endCheckInterval), _closedSignal.Task);
         }
     }
 
@@ -240,8 +285,8 @@ public sealed class EngineIoConnection
                 Close("transport close");
                 break;
             case '3':
-                // Only a pong to a ping that left the queue counts: a client that sends pongs without reading what it is
-                // sent is closed like a silent one.
+                // Only a pong to a ping that left the queue counts, so a polling client that sends pongs without polling is
+                // closed like a silent one. On a WebSocket a ping leaves the queue before the peer has read it.
                 if (Volatile.Read(ref _pingSent) == 1)
                 {
                     Interlocked.Exchange(ref _pendingPong, null)?.TrySetResult();
@@ -258,6 +303,19 @@ public sealed class EngineIoConnection
     }
 
     // ---- polling ----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Claims the incoming side of the session for a POST, until <see cref="EndPost"/>. False while another POST is
+    /// handled (<paramref name="overlap"/>) and once the WebSocket has it.
+    /// </summary>
+    internal bool TryBeginPost(out bool overlap)
+    {
+        var holder = Interlocked.CompareExchange(ref _inbound, InboundPost, InboundFree);
+        overlap = holder == InboundPost;
+        return holder == InboundFree;
+    }
+
+    internal void EndPost() => Volatile.Write(ref _inbound, InboundFree);
 
     /// <summary>Long-poll: waits for at least one packet, then returns everything queued, separated by 0x1E.</summary>
     internal async Task<string?> PollAsync(CancellationToken ct)
@@ -344,7 +402,10 @@ public sealed class EngineIoConnection
 
         if (!isUpgrade)
         {
+            // Before the client learns the sid: a poll or a POST with it must find the session taken by its WebSocket.
+            Volatile.Write(ref _inbound, InboundWebSocket);
             WebSocket = ws;
+            IsUpgraded = true;
         }
         else if (!IsClosed)
         {
@@ -361,7 +422,6 @@ public sealed class EngineIoConnection
 
             if (!isUpgrade)
             {
-                IsUpgraded = true;
                 writer = WriterLoopAsync(ws, ct);
             }
 
@@ -388,6 +448,11 @@ public sealed class EngineIoConnection
 
                 var text = Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
                 message.SetLength(0);
+                if (message.Capacity > MaxKeptMessageCapacity)
+                {
+                    // One long message must not hold its size for the rest of the session.
+                    message.Capacity = 0;
+                }
 
                 if (!IsUpgraded)
                 {
@@ -399,6 +464,12 @@ public sealed class EngineIoConnection
                     }
                     if (text == "5")
                     {
+                        if (Interlocked.CompareExchange(ref _inbound, InboundWebSocket, InboundFree) != InboundFree)
+                        {
+                            // A POST of the client is still handled: the probe is dropped, the session stays on polling.
+                            break;
+                        }
+
                         WebSocket = ws;
                         IsUpgraded = true;
                         linked.CancelAfter(Timeout.InfiniteTimeSpan);
@@ -422,6 +493,10 @@ public sealed class EngineIoConnection
             // The peer went away or the session was closed: the finally block ends the session.
             _server.Logger.DebugSocketWebSocketEnded(Sid, e);
         }
+        catch (Exception e)
+        {
+            WarnWebSocketFailed(e);
+        }
         finally
         {
             if (isUpgrade && !ReferenceEquals(WebSocket, ws))
@@ -438,18 +513,11 @@ public sealed class EngineIoConnection
                 if (ws.State == WebSocketState.CloseReceived)
                 {
                     using var grace = new CancellationTokenSource(_server.Options.CloseGracePeriod);
-                    try
-                    {
-                        await ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, grace.Token);
-                    }
-                    catch (Exception e) when (e is WebSocketException or OperationCanceledException)
-                    {
-                        // The peer is gone before the answer: nothing is left to close.
-                        _server.Logger.DebugSocketWebSocketEnded(Sid, e);
-                    }
+                    await SendCloseFrameAsync(ws, grace.Token);
                 }
             }
 
+            // Both handle their own failures, so neither keeps the next step from running.
             if (pollRelease != null)
             {
                 await pollRelease;
@@ -485,6 +553,19 @@ public sealed class EngineIoConnection
             // The socket failed or the session closed: either way the session ends here.
             _server.Logger.DebugSocketWebSocketEnded(Sid, e);
             Close("transport error");
+        }
+        catch (Exception e)
+        {
+            WarnWebSocketFailed(e);
+            Close("transport error");
+        }
+    }
+
+    private void WarnWebSocketFailed(Exception e)
+    {
+        if (_server.WebSocketFailedThrottle.ShouldLog())
+        {
+            _server.Logger.WarningSocketWebSocketFailed(Sid, e);
         }
     }
 

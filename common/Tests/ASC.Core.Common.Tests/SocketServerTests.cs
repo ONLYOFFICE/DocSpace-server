@@ -33,6 +33,7 @@
 
 namespace ASC.Core.Common.Tests;
 
+[Trait("Category", "Socket")]
 public class SocketServerTests
 {
     private static (SocketIoServer Server, EngineIoConnection Connection) Connect(EngineIoOptions? options = null, Action<SocketIoSocket>? onConnection = null, ILogger? logger = null, object? state = null, bool authorized = true)
@@ -404,14 +405,16 @@ public class SocketServerTests
         (await EngineIoServer.ReadBodyAsync(context.Request, 100, TestContext.Current.CancellationToken)).Should().HaveLength(100);
     }
 
-    [Fact]
-    public async Task An_event_without_a_room_reaches_no_socket_even_one_in_a_room_named_undefined()
+    [Theory]
+    [InlineData("undefined", "{\"fileId\":1}")]
+    [InlineData("null", "{\"fileId\":1,\"room\":null}")]
+    public async Task An_event_without_a_room_reaches_no_socket_even_one_in_a_room_of_that_name(string name, string json)
     {
-        var (server, connection) = Connect(onConnection: socket => socket.Join("undefined"));
+        var (server, connection) = Connect(onConnection: socket => socket.Join(name));
         await connection.HandlePacketAsync("40");
         var events = new DocSpaceEvents(new SocketRouter(server, null));
 
-        using var body = JsonDocument.Parse("{\"fileId\":1}");
+        using var body = JsonDocument.Parse(json);
         events.Handle("start-edit", body.RootElement).Should().BeTrue();
 
         var packets = await connection.PollAsync(TestContext.Current.CancellationToken);
@@ -419,7 +422,7 @@ public class SocketServerTests
     }
 
     /// <summary>A WebSocket that delivers the given text messages, then fails (or waits until cancelled).</summary>
-    private sealed class ScriptedWebSocket(string[] messages, bool hangAtEnd = false) : WebSocket
+    private sealed class ScriptedWebSocket(string[] messages, bool hangAtEnd = false, bool closeThrows = false) : WebSocket
     {
         private int _next;
 
@@ -443,6 +446,10 @@ public class SocketServerTests
 
         public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken)
         {
+            if (closeThrows)
+            {
+                throw new InvalidOperationException("close");
+            }
             _state = WebSocketState.CloseSent;
             return Task.CompletedTask;
         }
@@ -469,6 +476,200 @@ public class SocketServerTests
 
         public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) =>
             Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task A_caller_who_did_not_authenticate_is_told_so_on_connect()
+    {
+        var (server, connection) = Connect(authorized: false);
+
+        await connection.HandlePacketAsync("40");
+
+        (await connection.PollAsync(TestContext.Current.CancellationToken)).Should().Be("44{\"message\":\"Authentication error\"}");
+        server.SocketCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_socket_has_its_handlers_and_rooms_before_its_client_knows_that_it_is_connected()
+    {
+        var (server, connection) = Connect();
+        var told = new List<bool>();
+        server.OnConnecting = socket =>
+        {
+            connection.SendMessage("2[\"before\"]");
+            socket.Join("r");
+        };
+        server.OnConnection = socket => told.Add(socket.JoinedRooms.Contains("r"));
+
+        await connection.HandlePacketAsync("40");
+
+        var packets = (await connection.PollAsync(TestContext.Current.CancellationToken))!.Split('\x1e');
+        packets[0].Should().Be("42[\"before\"]");
+        packets[1].Should().StartWith("40{");
+        told.Should().Equal(true);
+    }
+
+    [Fact]
+    public async Task A_socket_that_cannot_be_set_up_is_refused_and_leaves_nothing_behind()
+    {
+        var logger = new RecordingLogger<EngineIoServer>();
+        var (server, connection) = Connect(new EngineIoOptions { CloseGracePeriod = TimeSpan.FromMilliseconds(100) }, logger: logger);
+        server.OnConnecting = socket =>
+        {
+            socket.Join("r");
+            throw new InvalidOperationException("set up");
+        };
+
+        await connection.HandlePacketAsync("40");
+
+        var packets = await connection.PollAsync(TestContext.Current.CancellationToken);
+        packets.Should().StartWith("44{").And.NotContain("40{");
+        server.SocketCount.Should().Be(0);
+        server.RoomCount.Should().Be(0);
+        logger.Warnings.Should().ContainSingle();
+        await connection.Closed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task A_close_frame_that_fails_keeps_no_socket_registered()
+    {
+        var (server, connection) = Connect(onConnection: socket => socket.Join("r"));
+        using var socket = new ScriptedWebSocket(["40"], hangAtEnd: true, closeThrows: true);
+        var run = connection.RunWebSocketAsync(socket, isUpgrade: false, openPacket: null, TestContext.Current.CancellationToken);
+        await socket.Receiving.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        server.SocketCount.Should().Be(1);
+
+        connection.Close("ping timeout");
+
+        server.SocketCount.Should().Be(0);
+        server.RoomCount.Should().Be(0);
+        connection.Closed.IsCompleted.Should().BeTrue();
+        _ = run;
+    }
+
+    [Fact]
+    public void Failing_close_handlers_are_warned_about_once_a_minute()
+    {
+        var logger = new RecordingLogger<EngineIoServer>();
+        var engine = new EngineIoServer(new EngineIoOptions(), logger);
+        for (var i = 0; i < 2; i++)
+        {
+            var connection = new EngineIoConnection(engine, $"sid-{i}") { OnClose = (_, _) => throw new InvalidOperationException("close") };
+            connection.Close("test end");
+        }
+
+        logger.Warnings.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Failing_authentication_is_warned_about_once_a_minute()
+    {
+        var logger = new RecordingLogger<EngineIoServer>();
+        var (server, first) = Connect(logger: logger);
+        server.Authenticate = (_, _) => throw new InvalidOperationException("authenticate");
+        var second = new EngineIoConnection(server.Engine, "sid-2") { State = new object() };
+        server.Engine.OnConnection!(second);
+
+        await first.HandlePacketAsync("40");
+        await second.HandlePacketAsync("40");
+
+        logger.Warnings.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(-86_400_000, true)]
+    [InlineData(0, true)]
+    [InlineData(300, true)]
+    [InlineData(3_600_000, false)]
+    public async Task A_session_closes_when_the_right_of_its_caller_ends(int millisecondsLeft, bool closes)
+    {
+        var (_, connection) = Connect();
+        var end = DateTime.UtcNow.AddMilliseconds(millisecondsLeft);
+
+        _ = connection.CloseAtAsync(end);
+
+        var finished = await Task.WhenAny(connection.Closed, Task.Delay(TimeSpan.FromSeconds(closes ? 10 : 1), TestContext.Current.CancellationToken));
+        (finished == connection.Closed).Should().Be(closes);
+        if (closes)
+        {
+            DateTime.UtcNow.Should().BeOnOrAfter(end);
+        }
+        connection.Close("test end");
+    }
+
+    [Fact]
+    public async Task A_handshake_passes_the_end_of_its_caller_to_the_session_and_one_that_could_not_be_checked_is_answered_503()
+    {
+        var server = new EngineIoServer(new EngineIoOptions(), NullLogger.Instance);
+        EngineIoConnection? opened = null;
+        server.OnConnection = connection => opened = connection;
+
+        server.AuthorizeHandshake = _ => ValueTask.FromResult(new HandshakeDecision(true, new object(), DateTime.UtcNow.AddMilliseconds(300)));
+        await server.HandleAsync(PollingRequest(null));
+        await opened!.Closed.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        server.AuthorizeHandshake = _ => ValueTask.FromResult(new HandshakeDecision(false, null, Unavailable: true));
+        var unavailable = PollingRequest(null);
+        await server.HandleAsync(unavailable);
+        server.AuthorizeHandshake = _ => ValueTask.FromResult(new HandshakeDecision(false, null));
+        var refused = PollingRequest(null);
+        await server.HandleAsync(refused);
+
+        unavailable.Response.StatusCode.Should().Be(StatusCodes.Status503ServiceUnavailable);
+        refused.Response.StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+    }
+
+    [Fact]
+    public async Task A_second_post_while_one_is_handled_is_refused_and_ends_the_session()
+    {
+        var engine = new EngineIoServer(new EngineIoOptions(), NullLogger.Instance);
+        var authenticated = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = new SocketIoServer(engine) { Authenticate = (_, _) => new ValueTask<object?>(authenticated.Task) };
+        await engine.HandleAsync(PollingRequest(null));
+        var connection = engine.Connections.Single();
+
+        var first = PollingRequest(connection.Sid, "40");
+        var handled = engine.HandleAsync(first);
+        var second = PollingRequest(connection.Sid, "40");
+        await engine.HandleAsync(second);
+
+        second.Response.StatusCode.Should().Be(StatusCodes.Status400BadRequest);
+        connection.IsClosed.Should().BeTrue();
+        authenticated.SetResult(null);
+        await handled.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Posts_one_after_another_are_handled_and_the_WebSocket_waits_for_the_one_that_is()
+    {
+        var (_, connection) = Connect();
+
+        connection.TryBeginPost(out _).Should().BeTrue();
+        using var early = new ScriptedWebSocket(["2probe", "5"]);
+        await connection.RunWebSocketAsync(early, isUpgrade: true, openPacket: null, TestContext.Current.CancellationToken);
+        connection.IsUpgraded.Should().BeFalse("a post is still handled");
+        connection.IsClosed.Should().BeFalse();
+        connection.EndPost();
+
+        connection.TryBeginPost(out _).Should().BeTrue();
+        connection.EndPost();
+
+        using var later = new ScriptedWebSocket(["2probe", "5"], hangAtEnd: true);
+        _ = connection.RunWebSocketAsync(later, isUpgrade: true, openPacket: null, TestContext.Current.CancellationToken);
+        await later.Receiving.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        connection.IsUpgraded.Should().BeTrue();
+        connection.TryBeginPost(out var overlap).Should().BeFalse();
+        overlap.Should().BeFalse("the session goes on over the WebSocket");
+        connection.Close("test end");
+    }
+
+    private static DefaultHttpContext PollingRequest(string? sid, string? body = null)
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Method = body is null ? HttpMethods.Get : HttpMethods.Post;
+        context.Request.QueryString = new QueryString("?EIO=4&transport=polling" + (sid is null ? "" : "&sid=" + sid));
+        context.Request.Body = new MemoryStream(Encoding.UTF8.GetBytes(body ?? ""));
+        return context;
     }
 
     [Fact]

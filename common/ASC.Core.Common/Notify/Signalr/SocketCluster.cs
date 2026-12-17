@@ -42,7 +42,8 @@ namespace ASC.Core.Notify.Socket;
 /// published itself: every transport hands a message to the subscribers of the publishing process too (Redis and Kafka
 /// in <c>PublishAsync</c>, RabbitMQ and the in-memory channel as any other message), and that process has already
 /// delivered it. Best effort, as the Redis adapter of the Node service was: what is published while the transport is
-/// down is lost for the other processes, and the clients catch up on their next read. The order in which the other
+/// down is lost for the other processes, but for what <see cref="SocketPublishQueue{T}"/> still holds when it comes back,
+/// and the clients catch up on their next read. The order in which the other
 /// processes handle the messages is not promised.
 /// </summary>
 [Singleton]
@@ -67,12 +68,17 @@ public class SocketCluster(
     public TimeSpan PublishTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
     // A transport that is down is a lasting condition: per process, one warning a minute for the failed publishes (events and
-    // broadcasts together) and one for the failed subscriptions, not one per event.
-    private readonly WarningThrottle _publishThrottle = new(TimeSpan.FromMinutes(1));
-    private readonly WarningThrottle _subscribeThrottle = new(TimeSpan.FromMinutes(1));
+    // broadcasts together) and one for the failed subscriptions, not one per event. So is
+    // a message that cannot be handled.
+    private readonly WarningThrottle _publishThrottle = new();
+    private readonly WarningThrottle _subscribeThrottle = new();
+    private readonly WarningThrottle _messageThrottle = new();
 
     /// <summary>This process, as the origin of what it publishes.</summary>
     public string NodeId { get; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>Whether the channel leaves this process: false for the in-memory one, the choice without Redis, RabbitMQ and Kafka.</summary>
+    public bool ReachesOtherProcesses => events is not MemoryCacheNotify<SocketEventItem>;
 
     /// <summary>Publishes a server event for the hubs of the other processes. Never throws.</summary>
     public async Task PublishEventAsync(string hub, string method, byte[] body)
@@ -92,7 +98,7 @@ public class SocketCluster(
     }
 
     /// <summary>Publishes a broadcast of this hub for the hubs of the other processes. Never throws.</summary>
-    public async Task PublishBroadcastAsync(string room, string eventArray, string except, bool disconnect)
+    public async Task PublishBroadcastAsync(string room, string eventArray, string except)
     {
         try
         {
@@ -101,8 +107,7 @@ public class SocketCluster(
                 Origin = NodeId,
                 Room = room,
                 EventArray = eventArray,
-                Except = except,
-                Disconnect = disconnect
+                Except = except
             }, CacheNotifyAction.Any).WaitAsync(PublishTimeout);
         }
         catch (Exception e)
@@ -142,7 +147,10 @@ public class SocketCluster(
             }
             catch (Exception e)
             {
-                logger.ErrorSocketMessage(e);
+                if (_messageThrottle.ShouldLog())
+                {
+                    logger.ErrorSocketMessage(e);
+                }
             }
         }
 

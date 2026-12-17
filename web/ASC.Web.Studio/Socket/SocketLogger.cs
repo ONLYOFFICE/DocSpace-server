@@ -44,6 +44,9 @@ internal static partial class SocketLogger
     [LoggerMessage(LogLevel.Debug, "Socket handshake: the Authorization header is neither the machine token nor an accepted user token")]
     public static partial void DebugSocketTokenRefused(this ILogger<SocketHandshakeAuthenticator> logger);
 
+    [LoggerMessage(LogLevel.Debug, "Socket handshake: the OAuth token is not valid")]
+    public static partial void DebugSocketTokenInvalid(this ILogger<SocketHandshakeAuthenticator> logger, Exception exception);
+
     [LoggerMessage(LogLevel.Debug, "Socket handshake: the address belongs to no portal")]
     public static partial void DebugSocketTenantNotFound(this ILogger<SocketHandshakeAuthenticator> logger);
 
@@ -56,6 +59,6 @@ internal static partial class SocketLogger
     [LoggerMessage(LogLevel.Debug, "Socket handshake: the share key is not valid ({status})")]
     public static partial void DebugSocketShareRefused(this ILogger<SocketHandshakeAuthenticator> logger, Status status);
 
-    [LoggerMessage(LogLevel.Warning, "Socket handshake: authentication failed")]
+    [LoggerMessage(LogLevel.Warning, "Socket handshake: the caller could not be checked; further failures within a minute are not logged")]
     public static partial void WarningSocketAuthenticationFailed(this ILogger<SocketHandshakeAuthenticator> logger, Exception exception);
 }

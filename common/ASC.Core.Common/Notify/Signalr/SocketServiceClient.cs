@@ -65,8 +65,8 @@ public class SocketServiceClient(TenantManager tenantManager, ChannelWriter<Sock
 /// Sends the queued socket events to every process that serves sockets. A process that serves them itself
 /// (<see cref="ILocalSocketHub"/>: Web.Studio, the monolith) hands the event to its hub first; then the event is
 /// published through <see cref="SocketCluster"/>, and each other process with a hub hands it to its own. The hub of this
-/// process gets the events in the order they were queued. The publishing has a queue of its own, so
-/// a slow or dead transport never delays the hub of this process; events over its limit are dropped with a warning.
+/// process gets the events in the order they were queued, whatever portal they belong to. The publishing has a queue of its
+/// own (<see cref="SocketPublishQueue{T}"/>), so a slow or dead transport never delays the hub of this process.
 /// </summary>
 [Singleton]
 public class SocketService(
@@ -76,13 +76,12 @@ public class SocketService(
     IServiceProvider serviceProvider
 ) : BackgroundService
 {
-    /// <summary>How many events may wait to be published to the other processes.</summary>
-    public const int MaxUnpublished = 10_000;
+    private readonly SocketPublishQueue<SocketData> _unpublished = new(data => cluster.PublishEventAsync(data.Hub, data.Method, data.Body), logger);
 
-    private readonly Channel<SocketData> _unpublished = Channel.CreateBounded<SocketData>(new BoundedChannelOptions(MaxUnpublished) { SingleReader = true, SingleWriter = true });
-
-    // A dead transport lasts: one warning a minute for the dropped events, not one per event.
-    private readonly WarningThrottle _droppedThrottle = new(TimeSpan.FromMinutes(1));
+    // Events come by the hundred: a failure that repeats on each is logged once a minute, and a method the hub does not serve
+    // once a minute per method (the integration tests read these lines, SocketHubRefusals).
+    private readonly WarningThrottle _dispatchThrottle = new();
+    private readonly ConcurrentDictionary<string, WarningThrottle> _unknownMethodThrottles = new(StringComparer.Ordinal);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -91,8 +90,12 @@ public class SocketService(
         {
             cluster.SubscribeEvents(item => Dispatch(localHub, item.Hub, item.Method, item.Body), stoppingToken);
         }
+        else if (!cluster.ReachesOtherProcesses)
+        {
+            logger.WarningSocketEventsReachNoHub();
+        }
 
-        var publishing = PublishAsync(stoppingToken);
+        var publishing = _unpublished.RunAsync(stoppingToken);
 
         await foreach (var socketData in channelReader.ReadAllAsync(stoppingToken))
         {
@@ -101,36 +104,28 @@ public class SocketService(
                 Dispatch(localHub, socketData.Hub, socketData.Method, socketData.Body);
             }
 
-            if (!_unpublished.Writer.TryWrite(socketData) && _droppedThrottle.ShouldLog())
-            {
-                logger.WarningSocketEventsDropped(MaxUnpublished);
-            }
+            _unpublished.Add(socketData);
         }
 
-        _unpublished.Writer.TryComplete();
+        _unpublished.Complete();
         await publishing;
-    }
-
-    private async Task PublishAsync(CancellationToken stoppingToken)
-    {
-        await foreach (var socketData in _unpublished.Reader.ReadAllAsync(stoppingToken))
-        {
-            await cluster.PublishEventAsync(socketData.Hub, socketData.Method, socketData.Body);
-        }
     }
 
     private void Dispatch(ILocalSocketHub localHub, string hub, string method, byte[] body)
     {
         try
         {
-            if (!localHub.Dispatch(hub, method, body))
+            if (!localHub.Dispatch(hub, method, body) && _unknownMethodThrottles.GetOrAdd($"{hub}/{method}", _ => new WarningThrottle()).ShouldLog())
             {
                 logger.WarningUnknownSocketMethod(hub, method);
             }
         }
         catch (Exception e)
         {
-            logger.ErrorService(e);
+            if (_dispatchThrottle.ShouldLog())
+            {
+                logger.ErrorSocketDispatch(hub, method, e);
+            }
         }
     }
 }

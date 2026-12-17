@@ -162,11 +162,125 @@ public class SocketRequestServicesTests
         JsonDocument.Parse(answer[2..]).RootElement[1].GetString().Should().Be(text);
     }
 
+    [Theory]
+    [InlineData("/socket.io", HttpStatusCode.OK)]
+    [InlineData("/socket.io/", HttpStatusCode.OK)]
+    [InlineData("/socket.io/portal", HttpStatusCode.NotFound)]
+    [InlineData("/socket.io/settings", HttpStatusCode.NotFound)]
+    [InlineData("/socket.io/x/@self", HttpStatusCode.NotFound)]
+    public async Task Only_the_path_itself_is_served_not_one_with_an_ending_of_the_callers_choice(string path, HttpStatusCode expected)
+    {
+        // TenantStatusFilter lets a path that ends with "portal", "settings" or "@self" through while a portal is restored.
+        await using var app = await StartAsync([], disposeFails: false);
+        using var http = new HttpClient();
+
+        using var answer = await http.GetAsync($"{app.Urls.Single()}{path}?EIO=4&transport=polling", TestContext.Current.CancellationToken);
+
+        answer.StatusCode.Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task A_session_that_stays_on_polling_is_answered_by_its_polls()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await using var app = await StartAsync([], disposeFails: false);
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        var address = app.Urls.Single() + "/socket.io/?EIO=4&transport=polling";
+        var open = await http.GetStringAsync(address, token);
+        address += "&sid=" + JsonDocument.Parse(open[1..]).RootElement.GetProperty("sid").GetString();
+
+        using (await http.PostAsync(address, new StringContent("40"), token)) { }
+        (await http.GetStringAsync(address, token)).Should().StartWith("40{");
+        using (await http.PostAsync(address, new StringContent("42[\"echo\",1]\u001e42[\"echo\",2]"), token)) { }
+
+        (await http.GetStringAsync(address, token)).Should().Be("42[\"echo\",1]\u001e42[\"echo\",2]");
+    }
+
+    [Fact]
+    public async Task A_WebSocket_message_over_the_payload_limit_ends_the_session()
+    {
+        var token = TestContext.Current.CancellationToken;
+        SocketIoServer? server = null;
+        await using var app = await StartAsync([], disposeFails: false, created: created => server = created, options: new EngineIoOptions { MaxPayload = 5_000 });
+        using var client = await OpenWebSocketAsync(app, token);
+        var connection = server!.Engine.Connections.Single();
+
+        await SendAsync(client, "42[\"echo\",\"" + new string('a', 5_000 - 13) + "\"]", token);
+        (await ReceiveAsync(client, token)).Should().StartWith("42[\"echo\"");
+        connection.IsClosed.Should().BeFalse();
+
+        await SendAsync(client, "42[\"echo\",\"" + new string('a', 5_000 - 12) + "\"]", token);
+        await connection.Closed.WaitAsync(TimeSpan.FromSeconds(10), token);
+    }
+
+    /// <summary>
+    /// What the close of a session rests on in the WebSocket of the server: a cancelled receive ends the socket of a peer
+    /// that never answers the close frame.
+    /// </summary>
+    [Fact]
+    public async Task A_peer_that_never_answers_the_close_frame_loses_its_connection_after_the_grace_period()
+    {
+        var token = TestContext.Current.CancellationToken;
+        SocketIoServer? server = null;
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var app = await StartAsync([], disposeFails: false, WatchConnection(ended), created => server = created, new EngineIoOptions { CloseGracePeriod = TimeSpan.FromSeconds(1) });
+        // ClientWebSocket answers a close frame only when it reads one, and this client stops reading.
+        using var client = await OpenWebSocketAsync(app, token);
+
+        server!.Engine.Connections.Single().Close("ping timeout");
+
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+        server.Engine.ConnectionCount.Should().Be(0);
+    }
+
+    /// <summary>
+    /// The same while the server is inside a send the peer does not read: the close frame is asked for during that send,
+    /// and the session still ends.
+    /// </summary>
+    [Fact]
+    public async Task A_close_during_a_send_the_peer_does_not_read_ends_the_connection()
+    {
+        var token = TestContext.Current.CancellationToken;
+        SocketIoServer? server = null;
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var app = await StartAsync([], disposeFails: false, WatchConnection(ended), created => server = created, new EngineIoOptions { CloseGracePeriod = TimeSpan.FromSeconds(1), MaxQueuedCharacters = 100_000_000 });
+        using var client = await OpenWebSocketAsync(app, token);
+        var connection = server!.Engine.Connections.Single();
+        for (var i = 0; i < 20; i++)
+        {
+            connection.SendMessage("2[\"" + new string('a', 1_000_000) + "\"]").Should().BeTrue();
+        }
+        await Task.Delay(TimeSpan.FromMilliseconds(500), token);
+        ended.Task.IsCompleted.Should().BeFalse();
+
+        connection.Close("ping timeout");
+
+        await ended.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
+        server.SocketCount.Should().Be(0);
+    }
+
+    private static Func<HttpContext, RequestDelegate, Task> WatchConnection(TaskCompletionSource ended) => (context, next) =>
+    {
+        context.Features.Get<Microsoft.AspNetCore.Connections.Features.IConnectionLifetimeFeature>()!.ConnectionClosed.Register(() => ended.TrySetResult());
+        return next(context);
+    };
+
+    private static async Task<ClientWebSocket> OpenWebSocketAsync(WebApplication app, CancellationToken token)
+    {
+        var client = new ClientWebSocket();
+        await client.ConnectAsync(new Uri(app.Urls.Single().Replace("http://", "ws://") + "/socket.io/?EIO=4&transport=websocket"), token);
+        (await ReceiveAsync(client, token)).Should().StartWith("0{");
+        await SendAsync(client, "40", token);
+        (await ReceiveAsync(client, token)).Should().StartWith("40{");
+        return client;
+    }
+
     private static async Task<WebApplication> StartAsync(
         ConcurrentQueue<(HttpContext, RequestService)> requests,
         bool disposeFails,
         Func<HttpContext, RequestDelegate, Task>? step = null,
-        Action<SocketIoServer>? created = null)
+        Action<SocketIoServer>? created = null,
+        EngineIoOptions? options = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -187,7 +301,7 @@ public class SocketRequestServicesTests
         });
         app.UseRouting();
         app.UseAuthorization();
-        var server = new SocketIoServer(new EngineIoServer(new EngineIoOptions(), NullLogger.Instance))
+        var server = new SocketIoServer(new EngineIoServer(options ?? new EngineIoOptions(), NullLogger.Instance))
         {
             OnConnection = socket => socket.Handlers = new Dictionary<string, Action<SocketIoSocket, JsonElement>> { ["echo"] = (sender, data) => sender.Emit("echo", data) }.ToFrozenDictionary()
         };
@@ -202,12 +316,15 @@ public class SocketRequestServicesTests
 
     private static async Task<string> ReceiveAsync(ClientWebSocket client, CancellationToken token)
     {
+        // A server that does not answer fails the test here, not as a hang.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
         var buffer = new byte[4096];
         using var message = new MemoryStream();
         WebSocketReceiveResult part;
         do
         {
-            part = await client.ReceiveAsync(buffer, token);
+            part = await client.ReceiveAsync(buffer, deadline.Token);
             message.Write(buffer, 0, part.Count);
         }
         while (!part.EndOfMessage);

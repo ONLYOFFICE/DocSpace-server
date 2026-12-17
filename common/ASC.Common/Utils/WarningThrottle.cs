@@ -40,6 +40,13 @@ namespace ASC.Common.Utils;
 /// </summary>
 public sealed class WarningThrottle(TimeSpan interval)
 {
+    /// <summary>The interval of a throttle created without one: a minute.</summary>
+    public static readonly TimeSpan DefaultInterval = TimeSpan.FromMinutes(1);
+
+    public WarningThrottle() : this(DefaultInterval)
+    {
+    }
+
     private long _last = long.MinValue;
 
     /// <summary>Whether a warning at <see cref="Environment.TickCount64"/> is to be logged.</summary>

@@ -35,6 +35,7 @@ global using System.Diagnostics.Metrics;
 global using System.Globalization;
 global using System.IdentityModel.Tokens.Jwt;
 global using System.Net;
+global using System.Security.Authentication;
 global using System.Security.Cryptography;
 global using System.Text;
 global using System.Text.Json;
@@ -109,6 +110,7 @@ global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using Microsoft.Extensions.Hosting.WindowsServices;
 global using Microsoft.Extensions.Logging;
+global using Microsoft.IdentityModel.Tokens;
 global using Microsoft.Net.Http.Headers;
 
 global using ZiggyCreatures.Caching.Fusion;

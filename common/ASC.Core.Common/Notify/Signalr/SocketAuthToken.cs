@@ -35,14 +35,14 @@ namespace ASC.Core.Notify.Socket;
 
 /// <summary>
 /// The machine-key token a backend client sends when it connects to the socket hub ("ASC socketio:yyyyMMddHHmmss:hash"): an HMAC-SHA1
-/// of the date and the key name, accepted while the date is not older than the trust interval. The same token
-/// common/ASC.Socket.IO checked in app/middleware/authService.js.
+/// of the date and the key name, accepted while the date is within the trust interval of now. The same token
+/// common/ASC.Socket.IO checked in app/middleware/authService.js, which accepted any date in the future.
 /// </summary>
 public static class SocketAuthToken
 {
     public const string KeyName = "socketio";
 
-    /// <summary>How old a token may be: 5 minutes, as authService.js accepted.</summary>
+    /// <summary>How old a token may be, or how far ahead the clock of its sender: 5 minutes.</summary>
     public static readonly TimeSpan TrustInterval = TimeSpan.FromMinutes(5);
 
     public static string Create(byte[] machineKey, DateTime utcNow, string keyName = KeyName)
@@ -52,7 +52,7 @@ public static class SocketAuthToken
     }
 
     /// <summary>
-    /// True for a token made with <paramref name="machineKey"/> no longer than <see cref="TrustInterval"/> before
+    /// True for a token made with <paramref name="machineKey"/> no further than <see cref="TrustInterval"/> from
     /// <paramref name="utcNow"/>. authService.js read the key name from the fifth character on, whatever the first
     /// four were, and compared the base64 hash exactly; so does this check.
     /// </summary>
@@ -77,7 +77,7 @@ public static class SocketAuthToken
             return false;
         }
 
-        if (utcNow - issued > TrustInterval)
+        if ((utcNow - issued).Duration() > TrustInterval)
         {
             return false;
         }
@@ -130,6 +130,18 @@ public static class SocketHandshakeRules
         authorization is not null && authorization.StartsWith(BearerScheme, StringComparison.OrdinalIgnoreCase)
             ? authorization[BearerScheme.Length..].Trim()
             : null;
+
+    /// <summary>
+    /// When a socket opened with a token that expires at <paramref name="validTo"/> (UTC) ends: at that moment. Null when
+    /// the token is over, which the API still accepts for its clock skew: it opens no socket.
+    /// </summary>
+    public static DateTime? GetSocketEnd(DateTime validTo, DateTime utcNow) => validTo > utcNow ? validTo : null;
+
+    /// <summary>
+    /// Whether the sign-in of a valid token's user was refused - the user is gone, disabled or not covered by the plan -
+    /// and not left undecided by a failure (the database is down).
+    /// </summary>
+    public static bool IsRefusal(Exception signInFailure) => signInFailure is InvalidCredentialException or SecurityException or BillingException;
 
     /// <summary>Whether a token with <paramref name="scopes"/> opens a socket.</summary>
     public static bool ScopesAllow(IEnumerable<string> scopes) => scopes.Any(OAuthScopes.Contains);

@@ -33,6 +33,7 @@
 
 namespace ASC.Core.Common.Tests;
 
+[Trait("Category", "Socket")]
 public class SocketHandshakeRulesTests
 {
     [Theory]
@@ -67,10 +68,31 @@ public class SocketHandshakeRulesTests
             [.. ASC.Api.Core.Auth.AuthorizationExtension.ScopesMap["GET api/[^/]+/files"], "*:read", "*:write"]);
     }
 
+    [Theory]
+    [InlineData(-86_400, false)]
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(3_600, true)]
+    public void A_socket_of_a_token_ends_with_it_and_a_token_that_is_over_opens_none(int secondsLeft, bool opens)
+    {
+        var now = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
+        var validTo = now.AddSeconds(secondsLeft);
+
+        SocketHandshakeRules.GetSocketEnd(validTo, now).Should().Be(opens ? validTo : null);
+    }
+
+    [Fact]
+    public void A_token_without_an_end_opens_no_socket()
+    {
+        SocketHandshakeRules.GetSocketEnd(new JwtSecurityToken().ValidTo, DateTime.UtcNow).Should().BeNull();
+    }
+
     [Fact]
     public void A_warning_is_let_through_once_per_interval()
     {
-        var throttle = new WarningThrottle(TimeSpan.FromMinutes(1));
+        // The interval of every throttle of the sockets: they are all created without one.
+        var throttle = new WarningThrottle();
 
         throttle.ShouldLog(1_000).Should().BeTrue();
         throttle.ShouldLog(1_000 + 59_999).Should().BeFalse();

@@ -1469,10 +1469,9 @@ public class TariffService(
             portal => quotaSocketManager.ChangeTariffAsync(portal),
             (portal, feature, value) => quotaSocketManager.ChangeQuotaFeatureValueAsync(portal, feature, value));
 
-        // The sends only queue the events for SocketService, which logs at most once a minute that events cannot be
-        // published. What fails
-        // here is queueing an event (a value that does not serialize), the same for every portal, so one line for all
-        // of them
+        // The sends only queue the events; what becomes of them later is logged by SocketCluster and SocketPublishQueue.
+        // What fails here is queueing an event (a value that does not serialize), the same for every portal, so one line
+        // for all of them
         if (failedPortals > 0)
         {
             logger.WarningTariffChangedNotificationPortals(tenant, failedPortals, firstFailure);

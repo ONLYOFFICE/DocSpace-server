@@ -106,30 +106,43 @@ public sealed partial class DocSpaceHub
                 }
             }),
             ["unsubscribeInSpaces"] = (socket, arg) => Change(UserOf(socket), arg, socket.Leave),
-            // The id goes back as the client sent it: a number stays a number.
+            // The id goes back as a value of the type the client sent: a number stays a number, 5.0 is relayed as 5. No
+            // folder has an id of another kind, and no socket can be in the room of a longer one.
             ["refresh-folder"] = (socket, arg) =>
-                router.Emit(Room(UserOf(socket), $"DIR-{JsValue.ToJsString(arg)}"), SocketRouter.EventArray("refresh-folder", w => JsValue.WriteElement(w, arg)), socket.Id)
+            {
+                if (JsValue.IsId(arg, router.Server.Engine.Options.MaxRoomNameLength))
+                {
+                    router.Emit(Room(UserOf(socket), $"DIR-{JsValue.ToJsString(arg)}"), SocketRouter.EventArray("refresh-folder", w => JsValue.WriteId(w, arg)), socket.Id);
+                }
+            }
         };
         _filesHandlers = handlers.ToFrozenDictionary(StringComparer.Ordinal);
 
         handlers["restore-backup"] = (socket, arg) =>
-            router.Emit(JsValue.IsTruthy(JsValue.Get(arg, "dump")) ? "restore" : Room(UserOf(socket), "restore"), SocketRouter.EventArray("restore-backup"), socket.Id);
+        {
+            // files.js read data.dump, which throws for no argument and for null: nothing was relayed.
+            if (arg.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null))
+            {
+                router.Emit(JsValue.IsTruthy(JsValue.Get(arg, "dump")) ? "restore" : Room(UserOf(socket), "restore"), SocketRouter.EventArray("restore-backup"), socket.Id);
+            }
+        };
         handlers["storage-encryption"] = (socket, _) =>
             router.Emit("storage-encryption", SocketRouter.EventArray("storage-encryption"), socket.Id);
         _userHandlers = handlers.ToFrozenDictionary(StringComparer.Ordinal);
 
-        router.Server.OnConnection = OnConnection;
+        router.Server.OnConnecting = SetUp;
+        router.Server.OnConnection = Greet;
     }
 
-    /// <summary>Raised for every connected socket after its rooms are joined; the host logs it.</summary>
+    /// <summary>Raised for every connected socket; the host logs it.</summary>
     public Action<SocketIoSocket>? Connected { get; set; }
 
-    private void OnConnection(SocketIoSocket socket)
+    /// <summary>Gives the socket its handlers and the rooms it is in without asking.</summary>
+    private void SetUp(SocketIoSocket socket)
     {
         if (socket.User is SystemSocketUser)
         {
             socket.Handlers = _systemHandlers;
-            Connected?.Invoke(socket);
             return;
         }
 
@@ -141,20 +154,17 @@ public sealed partial class DocSpaceHub
         socket.Handlers = user.FilesOnly ? _filesHandlers : _userHandlers;
         var tenant = user.TenantId.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-        // The private room brings webhook and plugin events, which no files scope covers.
-        if (!user.Anonymous && !user.FilesOnly)
-        {
-            socket.Join($"{tenant}-private-{user.Id}");
-        }
-
         if (user.FilesOnly)
         {
-            // A changed user type ends this socket too, but its event carries the user's profile, which no files scope
-            // covers: the application gets the disconnect alone.
-            socket.Join(UserTypeDisconnectRoom(tenant, user.Id));
-            socket.Connection.SendMessage("2" + SocketRouter.EventArray("connection-init"));
-            Connected?.Invoke(socket);
+            // Neither the private room (webhook and plugin events) nor change-my-type (the user's profile): no files scope
+            // covers them. The room an application is in brings no event, only the disconnect.
+            socket.Join(ApplicationRoom(tenant, user.Id));
             return;
+        }
+
+        if (!user.Anonymous)
+        {
+            socket.Join(PrivateRoom(tenant, user.Id));
         }
 
         // files.js: changeSubscription("change-my-type", true, subscribe) on connect.
@@ -164,8 +174,14 @@ public sealed partial class DocSpaceHub
         {
             socket.Join(Room(user, $"change-my-type-{user.LinkId}"));
         }
+    }
 
-        socket.Connection.SendMessage("2" + SocketRouter.EventArray("connection-init"));
+    private void Greet(SocketIoSocket socket)
+    {
+        if (socket.User is SocketUser)
+        {
+            socket.Connection.SendMessage("2" + SocketRouter.EventArray("connection-init"));
+        }
         Connected?.Invoke(socket);
     }
 
@@ -245,8 +261,14 @@ public sealed partial class DocSpaceHub
         }
     }
 
-    /// <summary>The room of a user's <see cref="SocketUser.FilesOnly"/> sockets: they are disconnected through it, no event is sent to it.</summary>
-    internal static string UserTypeDisconnectRoom(string tenant, string userId) => $"{tenant}-change-my-type-application-{userId}";
+    /// <summary>The room of a user's sockets, those of applications left out. No client can join or leave it.</summary>
+    internal static string PrivateRoom(string tenant, string userId) => $"{tenant}-private-{userId}";
+
+    /// <summary>
+    /// The room of a user's <see cref="SocketUser.FilesOnly"/> sockets: they are disconnected through it, no event is sent
+    /// to it. It is named as a private room, so no client can join or leave it.
+    /// </summary>
+    internal static string ApplicationRoom(string tenant, string userId) => $"{tenant}-private-application-{userId}";
 
     /// <summary>
     /// roomNames.js <c>mayJoinInSpaces</c>: the full room name a <c>subscribeInSpaces</c> may join. Never a
@@ -271,8 +293,9 @@ public sealed partial class DocSpaceHub
             adminRoom.Groups[1].Value.TrimStart('0') == tenantId.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    // "private" alone as well: with "individual" the user id is added to it after the check.
     // JavaScript's \d and $ are ASCII digits and the very end; .NET's are any Unicode digit and "before a final \n".
-    [GeneratedRegex("^([0-9]+-)?private-", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^([0-9]+-)?private(-|\z)", RegexOptions.CultureInvariant)]
     private static partial Regex PrivateRoomPart();
 
     [GeneratedRegex("^([0-9]+-)?plugin-", RegexOptions.CultureInvariant)]

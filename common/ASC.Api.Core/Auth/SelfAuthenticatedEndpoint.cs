@@ -36,7 +36,7 @@ namespace ASC.Api.Core.Auth;
 /// <summary>
 /// Endpoint metadata: the endpoint authenticates its callers itself, and the default authentication of the pipeline does
 /// not run on its requests. For an endpoint that authenticates once per session of many requests, or whose Authorization
-/// header the default schemes do not know: the cookie scheme takes such a header for a cookie and writes it to the log.
+/// header the default schemes do not know: the cookie scheme takes such a header for a cookie.
 /// </summary>
 public sealed class SelfAuthenticatedEndpoint;
 

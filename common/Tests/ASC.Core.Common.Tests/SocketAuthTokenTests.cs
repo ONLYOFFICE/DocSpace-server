@@ -33,6 +33,7 @@
 
 namespace ASC.Core.Common.Tests;
 
+[Trait("Category", "Socket")]
 public class SocketAuthTokenTests
 {
     private static readonly byte[] _key = Encoding.UTF8.GetBytes("machine-key");
@@ -54,6 +55,15 @@ public class SocketAuthTokenTests
 
         SocketAuthToken.Validate(token, _key, _issued.AddMinutes(5)).Should().BeTrue();
         SocketAuthToken.Validate(token, _key, _issued.AddMinutes(5).AddSeconds(1)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Token_of_a_clock_up_to_five_minutes_ahead_is_accepted_and_a_second_more_is_refused()
+    {
+        var token = SocketAuthToken.Create(_key, _issued);
+
+        SocketAuthToken.Validate(token, _key, _issued.AddMinutes(-5)).Should().BeTrue();
+        SocketAuthToken.Validate(token, _key, _issued.AddMinutes(-5).AddSeconds(-1)).Should().BeFalse();
     }
 
     [Fact]

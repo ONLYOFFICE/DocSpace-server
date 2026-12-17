@@ -51,21 +51,20 @@ namespace ASC.Web.Studio.Socket;
 /// The caller, once known, passes the global filters of the API (<see cref="GlobalFilterRunner"/>), as the calls auth.js
 /// made to the API did: a removed, suspended or blocked portal opens no socket, an unpaid one none to a visitor of a
 /// shared link, and a user outside the portal's allowed IP ranges opens none. A filter added to the API guards the
-/// socket as well. A backend client, which belongs to no portal, does not pass them.
+/// socket as well when it decides by the portal, the user or the attributes of the action; what the runner cannot show a
+/// filter is listed there. A backend client, which belongs to no portal, does not pass them.
 /// The endpoint is left out of the default authentication of the pipeline (<see cref="SelfAuthenticatedEndpoint"/>): only
 /// the request that opens a session is authenticated, here, not every poll of it.
-/// The check is made when the socket opens: an OAuth token that expires or is revoked later does not close it.
-/// Anything that does not authenticate opens the transport but is answered CONNECT_ERROR on the Socket.IO CONNECT,
-/// as the Node service answered it.
+/// The check is made when the socket opens. A socket of an OAuth token closes when the token ends; a token revoked
+/// before that keeps its socket until then.
+/// A caller who does not authenticate opens the transport but is answered CONNECT_ERROR on the Socket.IO CONNECT, as the
+/// Node service answered it, and socket.io-client does not connect again by itself. A caller who could not be checked (the
+/// database or the identity service is down) is answered 503, which the client retries.
 /// </summary>
 public class SocketHandshakeAuthenticator(
-    SecurityContext securityContext,
-    TenantManager tenantManager,
-    UserManager userManager,
-    CookiesManager cookiesManager,
-    ExternalLinkHelper externalLinkHelper,
-    MachinePseudoKeys machinePseudoKeys,
+    ISocketCallerSource callers,
     GlobalFilterRunner globalFilters,
+    SocketHandshakeThrottle throttle,
     ILogger<SocketHandshakeAuthenticator> logger)
 {
     private const string LegacyAuthCookie = "authorization";
@@ -75,15 +74,13 @@ public class SocketHandshakeAuthenticator(
     public static readonly ControllerActionDescriptor UserAction = CreateAction(new AllowNotPaymentAttribute(), new AllowPortalMaintenanceAttribute());
     public static readonly ControllerActionDescriptor VisitorAction = CreateAction();
 
-    // A database or another dependency that stays down fails every reconnecting client: one warning a minute per
-    // process, not one per handshake.
-    private static readonly WarningThrottle _failureThrottle = new(TimeSpan.FromMinutes(1));
+    private static readonly HandshakeDecision _refused = new(true, null);
 
     public async ValueTask<HandshakeDecision> AuthorizeAsync(HttpContext context)
     {
         string token = context.Request.Headers.Authorization;
         var legacyCookie = context.Request.Cookies[LegacyAuthCookie];
-        var cookie = string.IsNullOrEmpty(legacyCookie) ? context.Request.Cookies[cookiesManager.GetAscCookiesName()] : legacyCookie;
+        var cookie = string.IsNullOrEmpty(legacyCookie) ? context.Request.Cookies[callers.AuthCookieName] : legacyCookie;
         string share = context.Request.Query["share"];
 
         if (string.IsNullOrEmpty(token) && string.IsNullOrEmpty(cookie) && string.IsNullOrEmpty(share))
@@ -97,7 +94,7 @@ public class SocketHandshakeAuthenticator(
 
             if (!string.IsNullOrEmpty(token))
             {
-                if (SocketAuthToken.Validate(token, machinePseudoKeys.GetMachineConstant(), DateTime.UtcNow))
+                if (callers.IsBackend(token))
                 {
                     return new HandshakeDecision(true, SystemSocketUser.Instance);
                 }
@@ -107,78 +104,64 @@ public class SocketHandshakeAuthenticator(
                 if (!new JwtSecurityTokenHandler().CanReadToken(oauthToken))
                 {
                     logger.DebugSocketTokenRefused();
-                    return new HandshakeDecision(true, null);
+                    return _refused;
                 }
             }
 
-            var tenant = tenantManager.GetCurrentTenant(false);
-            if (tenant is null)
+            if (!callers.HasPortal)
             {
                 logger.DebugSocketTenantNotFound();
-                return new HandshakeDecision(true, null);
+                return _refused;
             }
 
             if (oauthToken is not null)
             {
-                if (!await AuthenticateOAuthAsync(context, oauthToken))
+                if (await callers.SignInByTokenAsync(context, oauthToken) is not { } endsAt)
                 {
                     logger.DebugSocketTokenRefused();
-                    return new HandshakeDecision(true, null);
+                    return _refused;
                 }
 
-                if (!await PassesFiltersAsync(context, UserAction))
-                {
-                    return new HandshakeDecision(true, null);
-                }
-
-                return new HandshakeDecision(true, await GetUserAsync(tenant, share) with { FilesOnly = true });
+                return await PassesFiltersAsync(context, UserAction)
+                    ? new HandshakeDecision(true, await callers.GetSignedInUserAsync(share) with { FilesOnly = true }, endsAt)
+                    : _refused;
             }
 
             if (!string.IsNullOrEmpty(cookie))
             {
                 // The legacy cookie wins over the portal's own one, as auth.js read it first: a request that has it is
                 // authenticated by it alone.
-                if (!await securityContext.AuthenticateMeAsync(cookie))
+                if (!await callers.SignInByCookieAsync(cookie))
                 {
                     logger.DebugSocketCookieRefused();
-                    return new HandshakeDecision(true, null);
+                    return _refused;
                 }
 
-                if (!await PassesFiltersAsync(context, UserAction))
-                {
-                    return new HandshakeDecision(true, null);
-                }
-
-                return new HandshakeDecision(true, await GetUserAsync(tenant, share));
+                return await PassesFiltersAsync(context, UserAction)
+                    ? new HandshakeDecision(true, await callers.GetSignedInUserAsync(share))
+                    : _refused;
             }
 
             if (!await PassesFiltersAsync(context, VisitorAction))
             {
-                return new HandshakeDecision(true, null);
+                return _refused;
             }
 
-            var link = await externalLinkHelper.ValidateAsync(share);
+            var visitor = await callers.GetVisitorAsync(share);
 
             // The check starts an anonymous session for a visitor who has none. The page's own call starts the one the
             // browser keeps; a second cookie from here would replace it, and the Node service never passed it on.
             context.Response.Headers.Remove(HeaderNames.SetCookie);
 
-            if (link.Status != Status.Ok)
-            {
-                logger.DebugSocketShareRefused(link.Status);
-                return new HandshakeDecision(true, null);
-            }
-
-            return new HandshakeDecision(true, new SocketUser(link.LinkId.ToString(), link.TenantId, Anonymous: true));
+            return new HandshakeDecision(true, visitor);
         }
         catch (Exception e)
         {
-            // auth.js answered a failed API call with a connect error, not with a failed handshake.
-            if (_failureThrottle.ShouldLog())
+            if (throttle.Failures.ShouldLog())
             {
                 logger.WarningSocketAuthenticationFailed(e);
             }
-            return new HandshakeDecision(true, null);
+            return new HandshakeDecision(false, null, Unavailable: true);
         }
     }
 
@@ -201,39 +184,13 @@ public class SocketHandshakeAuthenticator(
         DisplayName = "Socket handshake",
         EndpointMetadata = attributes
     };
+}
 
-    /// <summary>
-    /// Signs the token's user in through the scheme the API authenticates OAuth tokens with, and checks the scopes.
-    /// </summary>
-    private static async Task<bool> AuthenticateOAuthAsync(HttpContext context, string token)
-    {
-        // The scheme reads the header itself and takes only "Bearer"; the client sends "bearer".
-        context.Request.Headers.Authorization = $"{JwtBearerDefaults.AuthenticationScheme} {token}";
-
-        var result = await context.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
-
-        return result.Succeeded && SocketHandshakeRules.ScopesAllow(result.Principal.FindAll("scope").Select(claim => claim.Value));
-    }
-
-    private async Task<SocketUser> GetUserAsync(Tenant tenant, string share)
-    {
-        var userId = securityContext.CurrentAccount.ID;
-        var user = await userManager.GetUsersAsync(userId);
-        var isOwner = user.IsOwner(tenant);
-
-        // EmployeeFullDto, which /people/@self answered auth.js with: an owner is not counted as an admin.
-        var isAdmin = !isOwner && await userManager.GetUserTypeAsync(userId) is EmployeeType.DocSpaceAdmin;
-
-        string linkId = null;
-        if (!string.IsNullOrEmpty(share))
-        {
-            var link = await externalLinkHelper.ValidateAsync(share);
-            if (link.Status == Status.Ok)
-            {
-                linkId = link.LinkId.ToString();
-            }
-        }
-
-        return new SocketUser(userId.ToString(), tenant.Id, isAdmin, isOwner, linkId);
-    }
+/// <summary>
+/// The limit of the warnings about handshakes that could not be checked. A dependency that stays down fails every
+/// reconnecting client of every portal: one warning a minute for the process.
+/// </summary>
+public sealed class SocketHandshakeThrottle
+{
+    public WarningThrottle Failures { get; } = new();
 }

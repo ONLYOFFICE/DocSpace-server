@@ -51,7 +51,7 @@ var isMonolithTest = launchProfile == "integration-test-monolith";
 // A test run binds free ports instead of the fixed ones of a development stack, so runs from checkouts on different
 // branches, and a test run next to a development stack, do not compete for them (HostPorts). Before anything reads a
 // port; the test fixture has already switched them on in its own process, which this AppHost runs in. Not in the
-// docker mode: the socket and the other unproxied listeners keep their constants there (the testing builder still
+// docker mode: the unproxied listeners keep their constants there (the testing builder still
 // re-ports the proxied ones, the service containers included), and the fixture passes the same Docker value it
 // decided by.
 if (isIntegrationTest && !isDocker)

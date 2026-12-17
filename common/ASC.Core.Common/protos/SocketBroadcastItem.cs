@@ -51,8 +51,4 @@ public record SocketBroadcastItem
     /// <summary>The socket that sent it and must not get it, or null.</summary>
     [ProtoMember(4)]
     public string Except { get; set; }
-
-    /// <summary>Disconnects the sockets of the room instead of sending them an event.</summary>
-    [ProtoMember(5)]
-    public bool Disconnect { get; set; }
 }

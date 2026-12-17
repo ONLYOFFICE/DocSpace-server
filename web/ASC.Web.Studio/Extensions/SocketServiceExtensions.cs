@@ -38,6 +38,8 @@ public static class SocketServiceExtensions
     public static IServiceCollection AddDocSpaceSocket(this IServiceCollection services)
     {
         services.TryAddSingleton<GlobalFilterRunner>();
+        services.TryAddSingleton<SocketHandshakeThrottle>();
+        services.TryAddScoped<ISocketCallerSource, SocketCallerSource>();
         services.TryAddScoped<SocketHandshakeAuthenticator>();
         services.TryAddSingleton<SocketHost>();
         services.TryAddSingleton<ILocalSocketHub>(sp => sp.GetRequiredService<SocketHost>());

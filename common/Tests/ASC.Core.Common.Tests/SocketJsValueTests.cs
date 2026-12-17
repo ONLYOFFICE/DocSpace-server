@@ -33,6 +33,7 @@
 
 namespace ASC.Core.Common.Tests;
 
+[Trait("Category", "Socket")]
 public class SocketJsValueTests
 {
     private static JsonElement Parse(string json) => JsonDocument.Parse(json).RootElement.Clone();

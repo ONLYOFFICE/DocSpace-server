@@ -286,6 +286,7 @@ Active SHALL refuse every request but a short list of operations allowed in that
 - **THEN** every request answers 404 but the ones marked as allowed while suspended: `continuePortal` and the colour theme
 - **AND** a Blocked portal answers 404 to everything but the ones allowed while blocked: `unblockPortal` and the colour theme
 - **AND** a Transfering, Restoring or Encryption portal answers 403 to everything but the progress, settings, theme, logo, build and `@self` paths
+- **AND** there a signed-in user's live-update connection opens, and a share visitor's does not
 
 #### Scenario: Blocked portal answers almost nothing
 

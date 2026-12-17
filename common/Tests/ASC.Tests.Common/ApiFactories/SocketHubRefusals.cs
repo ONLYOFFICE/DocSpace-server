@@ -40,14 +40,15 @@ namespace ASC.Tests.Common.ApiFactories;
 /// The notifiers build some of their method names at run time and send them in the background, and a dropped one fails
 /// nothing: the operation succeeds and the client just stays stale. So the contract between the C# notifiers and the
 /// methods of the hub (<c>DocSpaceEvents</c>) is checked on what the run really sent, whichever suite and whichever test
-/// caused it. That process logs each event its hub has no method for as a warning of <c>SocketServiceClient</c>.
+/// caused it. That process logs an event its hub has no method for (once a minute per method) and one the hub failed on (once a
+/// minute) as <c>SocketServiceClient</c>. An event another service could not publish is in that service's log and is not found here.
 /// </remarks>
 internal static partial class SocketHubRefusals
 {
     private const string LogDateFormat = "yyyy-MM-dd HH:mm:ss";
 
     /// <summary>
-    /// Returns "hub/method" with the number of times each was dropped since <paramref name="since"/>.
+    /// Returns "hub/method" with the number of times a drop of each was logged since <paramref name="since"/>.
     /// </summary>
     /// <param name="logsDirectory">The log folder of the run.</param>
     /// <param name="since">The start of the run, in local time, which is what the services write.</param>
@@ -115,7 +116,7 @@ internal static partial class SocketHubRefusals
         }
     }
 
-    // SocketServiceClientLogger.WarningUnknownSocketMethod, in the layout of nlog.config: "date,ms|level|[thread]|logger - message|..."
-    [GeneratedRegex(@"^(?<date>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+\|WARN\|.*The socket hub of this process has no method (?<method>\S+); the event is dropped")]
+    // SocketServiceClientLogger.WarningUnknownSocketMethod and ErrorSocketDispatch, in the layout of nlog.config: "date,ms|level|[thread]|logger - message|..."
+    [GeneratedRegex(@"^(?<date>\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}),\d+\|(WARN|ERROR)\|.*The socket hub of this process (has no method|failed on the event) (?<method>\S+);")]
     private static partial Regex DroppedLine();
 }

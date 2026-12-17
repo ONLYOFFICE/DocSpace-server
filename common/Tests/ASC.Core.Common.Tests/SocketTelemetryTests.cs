@@ -137,7 +137,7 @@ public class SocketTelemetryTests
     private static Task SendAsync(ClientWebSocket client, string packet, CancellationToken token) =>
         client.SendAsync(Encoding.UTF8.GetBytes(packet), WebSocketMessageType.Text, endOfMessage: true, token);
 
-    private static Task ReceiveAsync(ClientWebSocket client, CancellationToken token) => client.ReceiveAsync(new byte[4096], token);
+    private static Task ReceiveAsync(ClientWebSocket client, CancellationToken token) => client.ReceiveAsync(new byte[4096], token).WaitAsync(TimeSpan.FromSeconds(10), token);
 
     private sealed class SpanExporter(ConcurrentQueue<Activity> spans) : BaseExporter<Activity>
     {

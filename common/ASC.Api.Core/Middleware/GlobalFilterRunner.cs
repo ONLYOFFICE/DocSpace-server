@@ -35,9 +35,12 @@ namespace ASC.Api.Core.Middleware;
 
 /// <summary>
 /// Puts a request that no controller serves (the handshake of a socket) through the global filters of the API, the ones
-/// in <see cref="MvcOptions.Filters"/>, so a filter added there guards such a request too. The authorization and the
-/// resource filters run, in the order MVC runs them; the action, result and exception filters shape the answer of an
-/// action and have nothing to act on here.
+/// in <see cref="MvcOptions.Filters"/>. A filter that decides by the portal, the user or the attributes of the action
+/// guards such a request as it guards an action. One that decides by something else sees the request itself, not an
+/// action: <see cref="TenantStatusFilter"/> lets some endings of the path through during maintenance, so the endpoint must
+/// serve no path of the caller's choice; the authorization filter of MVC passes an endpoint that allows anonymous callers.
+/// The authorization and the resource filters run, in the order MVC runs them; the action, result and exception filters
+/// shape the answer of an action and have nothing to act on here.
 /// </summary>
 public class GlobalFilterRunner(IOptions<MvcOptions> options)
 {

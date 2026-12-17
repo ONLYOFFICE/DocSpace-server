@@ -50,12 +50,15 @@ internal static partial class SocketServerLogger
     [LoggerMessage(LogLevel.Warning, "Socket.IO {sid}: an event handler failed; further failures within a minute are not logged")]
     public static partial void WarningSocketHandlerFailed(this ILogger logger, string sid, Exception exception);
 
-    [LoggerMessage(LogLevel.Warning, "Socket.IO {sid}: authentication failed")]
+    [LoggerMessage(LogLevel.Warning, "Socket.IO {sid}: authentication failed; further failures within a minute are not logged")]
     public static partial void WarningSocketAuthenticateFailed(this ILogger logger, string sid, Exception exception);
 
-    [LoggerMessage(LogLevel.Warning, "Socket.IO {sid}: the close handler failed")]
+    [LoggerMessage(LogLevel.Warning, "Socket.IO {sid}: the WebSocket failed in an unexpected way; further failures within a minute are not logged")]
+    public static partial void WarningSocketWebSocketFailed(this ILogger logger, string sid, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Socket.IO {sid}: the close handler failed; further failures within a minute are not logged")]
     public static partial void WarningSocketCloseHandlerFailed(this ILogger logger, string sid, Exception exception);
 
-    [LoggerMessage(LogLevel.Warning, "Socket.IO {sid}: the services of the request that opened the WebSocket could not be released")]
+    [LoggerMessage(LogLevel.Warning, "Socket.IO {sid}: the services of the request that opened the WebSocket could not be released; further cases within a minute are not logged")]
     public static partial void WarningSocketRequestServicesNotReleased(this ILogger logger, string sid, Exception exception);
 }

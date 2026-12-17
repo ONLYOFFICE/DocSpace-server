@@ -258,8 +258,9 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
         /// <summary>How many messages hold <paramref name="text"/> before the first that holds <paramref name="last"/>.</summary>
         public async Task<int> CountUntilAsync(string text, string last, CancellationToken ct)
         {
+            using var deadline = Deadline(ct);
             var count = 0;
-            await foreach (var message in _messages.Reader.ReadAllAsync(ct))
+            await foreach (var message in _messages.Reader.ReadAllAsync(deadline.Token))
             {
                 if (message.Contains(last, StringComparison.Ordinal))
                 {
@@ -271,9 +272,18 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
             throw new InvalidOperationException("The socket closed before " + last);
         }
 
+        /// <summary>A wait that ends by itself: a message that never comes fails the test, not the run.</summary>
+        private static CancellationTokenSource Deadline(CancellationToken ct)
+        {
+            var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromSeconds(20));
+            return deadline;
+        }
+
         private async Task<string> WaitForPrefixAsync(string prefix, CancellationToken ct)
         {
-            await foreach (var message in _messages.Reader.ReadAllAsync(ct))
+            using var deadline = Deadline(ct);
+            await foreach (var message in _messages.Reader.ReadAllAsync(deadline.Token))
             {
                 if (message.StartsWith(prefix, StringComparison.Ordinal))
                 {

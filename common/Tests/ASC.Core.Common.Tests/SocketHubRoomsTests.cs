@@ -36,8 +36,9 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// The room rules and the server events the release added to the Node hub (files.js, roomNames.js, controllers/files.js),
 /// on the .NET hub: the private room of a user, the refused subscription parts, the admin rooms, the disconnect of a
-/// room on this node and through the backplane, and the checks of the plugin and webhook events.
+/// room, and the checks of the plugin and webhook events.
 /// </summary>
+[Trait("Category", "Socket")]
 public class SocketHubRoomsTests
 {
     private const string Guid1 = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -53,9 +54,9 @@ public class SocketHubRoomsTests
     {
         private int _next;
 
-        public Node(ISocketBackplane? backplane = null)
+        public Node(ISocketBackplane? backplane = null, ILogger? logger = null)
         {
-            Engine = new EngineIoServer(new EngineIoOptions(), NullLogger.Instance);
+            Engine = new EngineIoServer(new EngineIoOptions(), logger ?? NullLogger.Instance);
             Server = new SocketIoServer(Engine);
             Router = new SocketRouter(Server, backplane);
             Hub = new DocSpaceHub(Router);
@@ -116,6 +117,9 @@ public class SocketHubRoomsTests
         await Emit(connection, "subscribeInSpaces", """{"roomParts":["1-private-u2","2-private-u1"]}""");
         await Emit(connection, "unsubscribe", """{"roomParts":"private-u1"}""");
         await Emit(connection, "unsubscribeInSpaces", """{"roomParts":["1-private-u1"]}""");
+        // With "individual" the hub adds the id of the user to the part.
+        await Emit(connection, "unsubscribe", """{"roomParts":"private","individual":true}""");
+        await Emit(connection, "unsubscribeInSpaces", """{"roomParts":["1-private"],"individual":true}""");
 
         // Of the parts, only the string that names no private room; the number is dropped, not made "1-5".
         socket.JoinedRooms.Should().BeEquivalentTo(["1-private-u1", "1-change-my-type", "1-change-my-type-u1", "1-DIR-1"]);
@@ -146,7 +150,7 @@ public class SocketHubRoomsTests
         await Emit(connection, "subscribeInSpaces", """{"roomParts":["1-users","1-private-u1","1-backup","restore"]}""");
 
         socket.JoinedRooms.Should().BeEquivalentTo(
-            ["1-change-my-type-application-u1", "1-DIR-1", "1-FILE-2", "1-restore", "1-u1", "1-DIR-3", "1-DIR-3-u1", "restore"]);
+            ["1-private-application-u1", "1-DIR-1", "1-FILE-2", "1-restore", "1-u1", "1-DIR-3", "1-DIR-3-u1", "restore"]);
     }
 
     [Fact]
@@ -284,19 +288,87 @@ public class SocketHubRoomsTests
         other.JoinedRooms.Should().Contain("1-private-u2");
         otherConnection.IsClosed.Should().BeFalse();
 
-        backplane.Published.Should().ContainSingle(b => b.Disconnect && b.Room == "1-change-my-type-u1");
+        // Every node gets the event itself and disconnects its own sockets.
+        backplane.Published.Should().NotContain(b => b.EventArray.Length == 0);
     }
 
     [Fact]
-    public async Task A_disconnect_another_node_published_disconnects_the_room_on_this_node()
+    public async Task A_user_who_left_every_room_they_can_leave_is_still_disconnected()
+    {
+        foreach (var (method, body) in new[]
+        {
+            ("change-my-type", """{"tenantId":1,"user":{"id":"u1"},"admin":false}"""),
+            ("logout-session", """{"room":"1-u1","redirectUrl":"/"}""")
+        })
+        {
+            var node = new Node();
+            var (session, _) = await node.ConnectAsync(new SocketUser("u1", 1, IsAdmin: true));
+            var (application, _) = await node.ConnectAsync(new SocketUser("u1", 1, FilesOnly: true));
+            await node.ConnectAsync(new SocketUser("u2", 1));
+            await node.ConnectAsync(new SocketUser("u1", 2));
+            foreach (var connection in new[] { session, application })
+            {
+                await Emit(connection, "unsubscribe", """{"roomParts":["change-my-type","u1","private","private-application"],"individual":true}""");
+                await Emit(connection, "unsubscribeInSpaces", """{"roomParts":["1-change-my-type-u1","1-u1","1-private","1-private-application"],"individual":true}""");
+            }
+
+            node.Post(method, body).Should().BeTrue();
+
+            (await Poll(session)).Should().EndWith("41", method);
+            (await Poll(application)).Should().EndWith("41", method);
+            node.Server.SocketCount.Should().Be(2, "the other user and the user of the other portal stay");
+        }
+    }
+
+    [Theory]
+    [InlineData("7", "7")]
+    [InlineData("7.000", "7")]
+    [InlineData("\"onedrive-1\"", "\"onedrive-1\"")]
+    [InlineData("{\"toFolderId\":7}", null)]
+    [InlineData("null", null)]
+    [InlineData("1e999", null)]
+    public async Task A_refreshed_folder_is_relayed_as_an_id_and_nothing_else_is(string argument, string? relayed)
+    {
+        var logger = new RecordingLogger();
+        var node = new Node(logger: logger);
+        var (listener, _) = await node.ConnectAsync(new SocketUser("u2", 1));
+        var (sender, _) = await node.ConnectAsync(new SocketUser("u1", 1));
+        await Emit(listener, "subscribe", """{"roomParts":["DIR-7","DIR-onedrive-1","DIR-null","DIR-Infinity","DIR-[object Object]"]}""");
+
+        await Emit(sender, "refresh-folder", argument);
+
+        (await Poll(listener)).Should().Be(relayed is null ? "" : $"42[\"refresh-folder\",{relayed}]");
+        logger.Warnings.Should().BeEmpty("what is not an id is ignored, not a failure of the handler");
+    }
+
+    [Fact]
+    public async Task A_folder_id_as_long_as_a_room_name_may_be_is_relayed_and_a_longer_one_is_not()
+    {
+        var backplane = new RecordingBackplane();
+        var node = new Node(backplane);
+        var (sender, _) = await node.ConnectAsync(new SocketUser("u1", 1));
+
+        await Emit(sender, "refresh-folder", $"\"{new string('a', 2_048)}\"");
+        await Emit(sender, "refresh-folder", $"\"{new string('a', 2_049)}\"");
+        // A number is as long as its sender likes: what is relayed is its value.
+        await Emit(sender, "refresh-folder", "5." + new string('0', 100_000));
+
+        backplane.Published.Should().HaveCount(2);
+        backplane.Published[1].EventArray.Should().Be("[\"refresh-folder\",5]");
+    }
+
+    [Fact]
+    public async Task A_restore_without_an_argument_is_not_relayed()
     {
         var node = new Node();
-        var (connection, _) = await node.ConnectAsync(new SocketUser("u1", 1));
+        var (listener, _) = await node.ConnectAsync(new SocketUser("u2", 1));
+        var (sender, _) = await node.ConnectAsync(new SocketUser("u1", 1));
+        await Emit(listener, "subscribe", """{"roomParts":"restore"}""");
 
-        node.Router.Deliver(new SocketBroadcast("1-private-u1", "", null, Disconnect: true)).Should().Be(1);
+        await sender.HandlePacketAsync("42[\"restore-backup\"]");
+        await Emit(sender, "restore-backup", "null");
 
-        (await Poll(connection)).Should().Be("41");
-        node.Server.SocketCount.Should().Be(0);
+        (await Poll(listener)).Should().BeEmpty();
     }
 
     [Theory]

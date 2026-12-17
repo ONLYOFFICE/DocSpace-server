@@ -71,7 +71,7 @@ public sealed class SocketHost : ILocalSocketHub, IHostedService, IDisposable
             OnDisconnect = (socket, reason) => _logger.DebugSocketDisconnected(socket.Id, reason)
         };
 
-        _backplane = new ClusterSocketBackplane(cluster);
+        _backplane = new ClusterSocketBackplane(cluster, logger);
         _router = new SocketRouter(Server, _backplane);
         _hub = new DocSpaceHub(_router)
         {
@@ -106,7 +106,7 @@ public sealed class SocketHost : ILocalSocketHub, IHostedService, IDisposable
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _backplane.Subscribe(_router, _stopped.Token);
+        _backplane.Start(_router, _stopped.Token);
 
         // A socket is a request that does not end by itself, and the web server, which stops before this service, waits for
         // its requests until the shutdown timeout: the sockets are closed when the shutdown begins.

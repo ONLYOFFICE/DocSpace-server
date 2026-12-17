@@ -27,7 +27,7 @@ external sharing / apps / AI / wallet settings, metadata values.
 ## Checklist
 
 - Each change the API exposes that can leave client data stale sends its event in that change (Server goes first)
-- A new event is a method on the matching notifier, never a hand-made `HttpClient` POST (Existing notifiers)
+- A new event is a method on the matching notifier, never a message published to the hub by hand (Existing notifiers)
 - Recipients of a delete are captured before `files_security` rows go; other objects go to readers (Semantics)
 - The payload holds ids, title and parent only: no content, access rights or personal data (Semantics)
 - The event is sent after the commit, awaited (no `_ =`), and its failure cannot fail the operation (Semantics)

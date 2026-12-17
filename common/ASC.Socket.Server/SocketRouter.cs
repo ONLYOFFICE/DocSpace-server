@@ -37,8 +37,7 @@ namespace ASC.Socket.Server;
 /// <param name="Room">The room the event goes to.</param>
 /// <param name="EventArray">The Socket.IO event as the JSON array <c>["event", ...args]</c>.</param>
 /// <param name="ExceptSocketId">A socket that must not get it (the sender of a client event), or null.</param>
-/// <param name="Disconnect">Disconnects the sockets of the room instead of sending them an event.</param>
-public sealed record SocketBroadcast(string Room, string EventArray, string? ExceptSocketId, bool Disconnect = false);
+public sealed record SocketBroadcast(string Room, string EventArray, string? ExceptSocketId);
 
 /// <summary>
 /// Carries broadcasts to the other nodes that serve sockets, as the Redis adapter of socket.io does. A node delivers
@@ -66,20 +65,13 @@ public sealed class SocketRouter(SocketIoServer server, ISocketBackplane? backpl
     }
 
     /// <summary>
-    /// Disconnects every socket of the room, on every node (<c>io.in(room).disconnectSockets()</c>). Returns how many
-    /// sockets of this node were disconnected.
+    /// Disconnects the sockets of the room on this node (<c>io.in(room).disconnectSockets()</c>). Returns how many. Each
+    /// node disconnects its own on the same server event.
     /// </summary>
-    public int DisconnectSockets(string room)
-    {
-        var disconnected = Server.DisconnectRoom(room);
-        backplane?.Publish(new SocketBroadcast(room, "", null, Disconnect: true));
-        return disconnected;
-    }
+    public int DisconnectSockets(string room) => Server.DisconnectRoom(room);
 
     /// <summary>Delivers a broadcast another node published.</summary>
-    public int Deliver(SocketBroadcast broadcast) => broadcast.Disconnect
-        ? Server.DisconnectRoom(broadcast.Room)
-        : Server.EmitArray(broadcast.Room, broadcast.EventArray, broadcast.ExceptSocketId);
+    public int Deliver(SocketBroadcast broadcast) => Server.EmitArray(broadcast.Room, broadcast.EventArray, broadcast.ExceptSocketId);
 
     /// <summary>Builds <c>["event"]</c> or <c>["event", arg]</c>.</summary>
     public static string EventArray(string eventName, Action<Utf8JsonWriter>? writeArgument = null)

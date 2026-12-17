@@ -62,6 +62,17 @@ public class SocketHubRefusalsTests : IDisposable
     }
 
     [Fact]
+    public async Task An_event_the_hub_failed_on_is_counted_too()
+    {
+        var message = await DropEventAsync("files", "bad-body", new FailingHub());
+        await WriteLogAsync($"2026-12-15 10:00:00,001|ERROR|[5]|ASC.Core.Notify.Socket.SocketServiceClient - {message}|");
+
+        var refusals = await SocketHubRefusals.FindAsync(_directory, _start);
+
+        refusals.Should().ContainKey("files/bad-body");
+    }
+
+    [Fact]
     public async Task A_log_archived_during_the_run_is_read_too()
     {
         var message = await DropEventAsync("files", "create-nothing");
@@ -100,21 +111,26 @@ public class SocketHubRefusalsTests : IDisposable
         await find.Should().ThrowAsync<FileNotFoundException>();
     }
 
-    /// <summary>Sends an event to a hub that has no method for it and returns the warning the service logs.</summary>
-    private static async Task<string> DropEventAsync(string hub, string method)
+    /// <summary>Sends an event to a hub that has no method for it, or fails on it, and returns the line the service logs.</summary>
+    private static async Task<string> DropEventAsync(string hub, string method, ILocalSocketHub? localHub = null)
     {
         var logger = new RecordingLogger<SocketServiceClient>();
         var channel = System.Threading.Channels.Channel.CreateUnbounded<SocketData>();
         var cluster = new SocketCluster(new MemoryCacheNotify<SocketEventItem>(), new MemoryCacheNotify<SocketBroadcastItem>(), NullLogger<SocketCluster>.Instance);
-        await using var services = new ServiceCollection().AddSingleton<ILocalSocketHub>(new EmptyHub()).BuildServiceProvider();
+        await using var services = new ServiceCollection().AddSingleton(localHub ?? new EmptyHub()).BuildServiceProvider();
         using var service = new SocketService(logger, channel.Reader, cluster, services);
         await channel.Writer.WriteAsync(new SocketData(hub, method, "{}"u8.ToArray()), TestContext.Current.CancellationToken);
         channel.Writer.Complete();
 
         await service.StartAsync(TestContext.Current.CancellationToken);
-        await service.ExecuteTask!.WaitAsync(TestContext.Current.CancellationToken);
+        await service.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        return logger.Warnings.Single();
+        return logger.Warnings.Concat(logger.Errors).Single();
+    }
+
+    private sealed class FailingHub : ILocalSocketHub
+    {
+        public bool Dispatch(string hub, string method, ReadOnlySpan<byte> body) => throw new JsonException("bad");
     }
 
     private sealed class EmptyHub : ILocalSocketHub

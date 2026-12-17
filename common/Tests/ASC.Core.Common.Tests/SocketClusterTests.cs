@@ -65,10 +65,10 @@ public sealed class SocketClusterTests
     }
 
     [Theory]
-    [InlineData("1-quota", "[\"s:modify-folder\",{}]", "sid-1", false)]
-    [InlineData("1-change-my-type-u1", "", null, true)]
+    [InlineData("1-quota", "[\"s:modify-folder\",{}]", "sid-1")]
+    [InlineData("1-quota", "[\"s:modify-folder\",{}]", null)]
     public async Task PublishBroadcastAsync_TwoProcesses_TheOtherGetsTheBroadcastAndThePublisherDoesNot(string room, string eventArray,
-        string? except, bool disconnect)
+        string? except)
     {
         var events = new MemoryCacheNotify<SocketEventItem>();
         var broadcasts = new MemoryCacheNotify<SocketBroadcastItem>();
@@ -79,7 +79,7 @@ public sealed class SocketClusterTests
         publisher.SubscribeBroadcasts(ownReceived.Add, TestContext.Current.CancellationToken);
         other.SubscribeBroadcasts(otherReceived.Add, TestContext.Current.CancellationToken);
 
-        await publisher.PublishBroadcastAsync(room, eventArray, except, disconnect);
+        await publisher.PublishBroadcastAsync(room, eventArray, except);
 
         ownReceived.Should().BeEmpty();
         otherReceived.Should().ContainSingle().Which.Should().BeEquivalentTo(new SocketBroadcastItem
@@ -87,8 +87,7 @@ public sealed class SocketClusterTests
             Origin = publisher.NodeId,
             Room = room,
             EventArray = eventArray,
-            Except = except,
-            Disconnect = disconnect
+            Except = except
         });
     }
 
@@ -97,7 +96,7 @@ public sealed class SocketClusterTests
     {
         // The Redis, RabbitMQ and Kafka channels carry the items as protobuf; the in-memory one passes the object itself
         var item = new SocketEventItem { Origin = "n1", Hub = "files", Method = "plugin-event", Body = [1, 2, 3] };
-        var broadcast = new SocketBroadcastItem { Origin = "n2", Room = "r", EventArray = "[\"e\"]", Except = "sid", Disconnect = true };
+        var broadcast = new SocketBroadcastItem { Origin = "n2", Room = "r", EventArray = "[\"e\"]", Except = "sid" };
 
         RoundTrip(item).Should().BeEquivalentTo(item);
         RoundTrip(broadcast).Should().BeEquivalentTo(broadcast);
@@ -118,7 +117,7 @@ public sealed class SocketClusterTests
         var cluster = new SocketCluster(new FailingCacheNotify<SocketEventItem>(), new FailingCacheNotify<SocketBroadcastItem>(), logger);
 
         await cluster.PublishEventAsync("files", "change-tariff", []);
-        await cluster.PublishBroadcastAsync("1-quota", "[]", null, false);
+        await cluster.PublishBroadcastAsync("1-quota", "[]", null);
 
         logger.Warnings.Should().ContainSingle();
     }
@@ -169,7 +168,8 @@ public sealed class SocketClusterTests
     public async Task SubscribeEvents_HandlerThrows_TheErrorIsLoggedAndTheNextMessageIsHandled()
     {
         var events = new MemoryCacheNotify<SocketEventItem>();
-        var cluster = CreateCluster(events, new MemoryCacheNotify<SocketBroadcastItem>());
+        var logger = new RecordingLogger<SocketCluster>();
+        var cluster = new SocketCluster(events, new MemoryCacheNotify<SocketBroadcastItem>(), logger);
         var handled = new List<string>();
         cluster.SubscribeEvents(item =>
         {
@@ -183,11 +183,13 @@ public sealed class SocketClusterTests
         var publish = async () =>
         {
             await events.PublishAsync(new SocketEventItem { Origin = "other", Method = "bad" }, CacheNotifyAction.Any);
+            await events.PublishAsync(new SocketEventItem { Origin = "other", Method = "bad" }, CacheNotifyAction.Any);
             await events.PublishAsync(new SocketEventItem { Origin = "other", Method = "good" }, CacheNotifyAction.Any);
         };
 
         await publish.Should().NotThrowAsync();
-        handled.Should().Equal("bad", "good");
+        handled.Should().Equal("bad", "bad", "good");
+        logger.Errors.Should().ContainSingle("the second failure within a minute is not logged");
     }
 
     [Fact]
@@ -212,6 +214,66 @@ public sealed class SocketClusterTests
         await service.StopAsync(TestContext.Current.CancellationToken);
 
         hub.Methods.Should().Equal("own", "other");
+    }
+
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public async Task SocketService_ThatReachesNoHub_WarnsWhenItStarts(bool localHub, bool inMemory, bool warns)
+    {
+        var logger = new RecordingLogger<SocketServiceClient>();
+        var cluster = CreateCluster(inMemory ? new MemoryCacheNotify<SocketEventItem>() : new HangingCacheNotify<SocketEventItem>(), new MemoryCacheNotify<SocketBroadcastItem>());
+
+        await SendAsync(logger, cluster, localHub ? new RecordingHub() : null, "m", "m");
+
+        logger.Warnings.Should().HaveCount(warns ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task SocketService_HubThatFailsOrHasNoMethod_IsLoggedOncePerMinuteAndPerUnknownMethod()
+    {
+        var logger = new RecordingLogger<SocketServiceClient>();
+        var cluster = CreateCluster(new MemoryCacheNotify<SocketEventItem>(), new MemoryCacheNotify<SocketBroadcastItem>());
+
+        await SendAsync(logger, cluster, new RefusingHub(), "fail", "fail", "unknown-1", "unknown-1", "unknown-2");
+
+        logger.Errors.Should().ContainSingle().Which.Should().Contain("files/fail");
+        logger.Warnings.Should().HaveCount(2);
+        logger.Warnings[0].Should().Contain("files/unknown-1");
+        logger.Warnings[1].Should().Contain("files/unknown-2");
+    }
+
+    /// <summary>Runs the service of a process for the given events until it has handled them.</summary>
+    private static async Task SendAsync(ILogger<SocketServiceClient> logger, SocketCluster cluster, ILocalSocketHub? hub, params string[] methods)
+    {
+        var channel = System.Threading.Channels.Channel.CreateUnbounded<SocketData>();
+        foreach (var method in methods)
+        {
+            await channel.Writer.WriteAsync(new SocketData("files", method, "{}"u8.ToArray()), TestContext.Current.CancellationToken);
+        }
+        var services = new ServiceCollection();
+        if (hub is not null)
+        {
+            services.AddSingleton(hub);
+        }
+        await using var provider = services.BuildServiceProvider();
+        using var service = new SocketService(logger, channel.Reader, cluster, provider);
+
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (channel.Reader.Count > 0)
+        {
+            DateTime.UtcNow.Should().BeBefore(deadline);
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+        await service.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    private sealed class RefusingHub : ILocalSocketHub
+    {
+        public bool Dispatch(string hub, string method, ReadOnlySpan<byte> body) =>
+            method == "fail" ? throw new InvalidOperationException("bad") : false;
     }
 
     [Fact]
@@ -245,7 +307,7 @@ public sealed class SocketClusterTests
         };
 
         await cluster.PublishEventAsync("files", "m", []).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
-        await cluster.PublishBroadcastAsync("r", "[]", null, false).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await cluster.PublishBroadcastAsync("r", "[]", null).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
         logger.Warnings.Should().ContainSingle();
         CreateCluster(new MemoryCacheNotify<SocketEventItem>(), new MemoryCacheNotify<SocketBroadcastItem>())
