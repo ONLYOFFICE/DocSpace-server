@@ -39,7 +39,7 @@ import { http, HttpResponse, useUpstream, stalled } from "../../__tests__/helper
 import logger from "../../log.js";
 import { getFilesApiReadCount } from "../../requestContext.js";
 import { DocspaceApiHttpError } from "../docspaceFilesApi.js";
-import { proxyBaseUrl } from "../httpClient.js";
+import { proxyBaseUrl, readBodyCapped } from "../httpClient.js";
 import {
   downloadHeaders,
   FileTooLargeError,
@@ -50,7 +50,6 @@ import {
   getRoomsSkills,
   parseSkillsCatalog,
   presignedDownloadUrl,
-  readBodyCapped,
   readFileBytes,
   readFileText,
   throughProxy,
