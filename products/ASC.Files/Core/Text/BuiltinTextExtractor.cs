@@ -72,18 +72,29 @@ public sealed class BuiltinTextExtractor(
             return null;
         }
 
-        return await pool.RunAsync(token => Extract(document.Stream, (int)document.Length, document.Extension, token), priority, cancellationToken);
+        return await pool.RunAsync(token => Extract(document, token), priority, cancellationToken);
     }
 
-    private string? Extract(Stream content, int contentLength, string fileExtension, CancellationToken cancellationToken)
+    private string? Extract(DocumentContent document, CancellationToken cancellationToken)
     {
         try
         {
             using var session = AnyDocSession.Create(new AnyDocLimits(settings.MaxMemoryBytes, settings.Timeout));
 
-            if (!ReadInput(session, content, contentLength, fileExtension))
+            var extension = Encoding.UTF8.GetByteCount(document.Extension) <= AnyDocSession.MaxExtensionBytes ? document.Extension : string.Empty;
+
+            if (document.Length == 0)
             {
-                logger.WarningContentLengthMismatch(contentLength);
+                if (!ReadInputOfUnknownLength(session, document.Stream, extension))
+                {
+                    logger.WarningFileOfUnknownSizeTooLarge(settings.MaxInputBytes);
+
+                    return null;
+                }
+            }
+            else if (!ReadInput(session, document.Stream, (int)document.Length, extension))
+            {
+                logger.WarningContentLengthMismatch(document.Length);
 
                 return null;
             }
@@ -100,9 +111,8 @@ public sealed class BuiltinTextExtractor(
         }
     }
 
-    private static bool ReadInput(AnyDocSession session, Stream content, int contentLength, string fileExtension)
+    private static bool ReadInput(AnyDocSession session, Stream content, int contentLength, string extension)
     {
-        var extension = Encoding.UTF8.GetByteCount(fileExtension) <= AnyDocSession.MaxExtensionBytes ? fileExtension : string.Empty;
         var input = session.GetInputSpan(contentLength, extension);
 
         if (content.ReadAtLeast(input, contentLength, throwOnEndOfStream: false) < contentLength)
@@ -113,5 +123,20 @@ public sealed class BuiltinTextExtractor(
         Span<byte> next = stackalloc byte[1];
 
         return content.Read(next) == 0;
+    }
+
+    private bool ReadInputOfUnknownLength(AnyDocSession session, Stream content, string extension)
+    {
+        using var buffer = content.ReadAtMost(settings.MaxInputBytes);
+
+        if (buffer.Length > settings.MaxInputBytes)
+        {
+            return false;
+        }
+
+        var length = (int)buffer.Length;
+        buffer.GetBuffer().AsSpan(0, length).CopyTo(session.GetInputSpan(length, extension));
+
+        return true;
     }
 }

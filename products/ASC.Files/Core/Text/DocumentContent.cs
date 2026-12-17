@@ -37,6 +37,6 @@ namespace ASC.Files.Core.Text;
 /// A document to extract text from.
 /// </summary>
 /// <param name="Stream">The content of the document, read from its current position.</param>
-/// <param name="Length">The size of the content in bytes.</param>
+/// <param name="Length">The size of the content in bytes, or 0 when the storage does not report it, such as for a Google Docs document.</param>
 /// <param name="Extension">The extension of the file name, with the dot; tells the format when the content does not.</param>
 public readonly record struct DocumentContent(Stream Stream, long Length, string Extension);

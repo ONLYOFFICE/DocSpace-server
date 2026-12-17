@@ -164,6 +164,44 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         _logger.Warnings.Should().ContainSingle();
     }
 
+    [Theory]
+    [InlineData("sample.docx", ".docx", Docx)]
+    [InlineData("sample.pdf", ".pdf", Pdf)]
+    public async Task ExtractAsync_DocumentOfUnknownSize_ReturnsItsText(string file, string extension, string expected)
+    {
+        await using var content = new MemoryStream(Sample(file));
+
+        var text = await Extractor(Settings()).ExtractAsync(new DocumentContent(content, 0, extension), TestContext.Current.CancellationToken);
+
+        text.Should().Contain(expected);
+        _logger.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_DocumentOfUnknownSizeAndExactlyTheSizeLimit_ReturnsItsText()
+    {
+        var document = Sample("sample.docx");
+        await using var content = new MemoryStream(document);
+
+        var text = await Extractor(Settings(maxInputBytes: document.Length)).ExtractAsync(new DocumentContent(content, 0, ".docx"), TestContext.Current.CancellationToken);
+
+        text.Should().Contain(Docx);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_DocumentOfUnknownSizeOverTheSizeLimit_ReturnsNoTextAfterReadingOneByteOverIt()
+    {
+        var document = Sample("sample.docx");
+        var limit = document.Length - 10;
+        await using var content = new MemoryStream(document);
+
+        var text = await Extractor(Settings(maxInputBytes: limit)).ExtractAsync(new DocumentContent(content, 0, ".docx"), TestContext.Current.CancellationToken);
+
+        text.Should().BeNull();
+        content.Position.Should().Be(limit + 1);
+        _logger.Warnings.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task ExtractAsync_CancelledWhileParsing_ThrowsOperationCanceled()
     {

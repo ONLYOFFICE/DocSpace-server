@@ -218,6 +218,10 @@ passes the token to its request.
 
 - `Length` over `maxInputBytes` → `null` before anything is read; a stream that yields more or less than
   `Length` → `null`.
+- `Length` 0 is a size the storage did not report: a Google Docs document, which the portal downloads as an
+  export, and a Box, OneDrive or WebDAV file without a size get `ContentLength` 0. Such a stream is read into
+  a managed buffer, at most `maxInputBytes` + 1 bytes: one byte over → `null` and a warning, otherwise the
+  input is allocated at the length read. A stale size above 0 still gives `null` (the line above).
 - Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`,
   `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with the code (the
   document is at fault); `InvalidArgument`, `Io`, `ModuleLoad` (the CPU or the build cannot run the

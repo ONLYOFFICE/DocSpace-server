@@ -52,6 +52,11 @@ otherwise), or one whose parsing exceeds the extraction memory or time limit, SH
 - **WHEN** the portal uses the built-in extraction and the owner attaches a document one byte over the size limit
 - **THEN** the system answers 400 and stores no draft
 
+#### Scenario: File whose storage reports no size
+
+- **WHEN** the portal uses the built-in extraction and the owner attaches a document from a storage that reports no size for it, such as a Google Docs document in a third-party room
+- **THEN** the system answers 200 with the document's text when the bytes read are within the size limit, and 400 when they are over it
+
 #### Scenario: Decompression bomb
 
 - **WHEN** the portal uses the built-in extraction and a document that expands past the memory limit is attached, or vectorized
