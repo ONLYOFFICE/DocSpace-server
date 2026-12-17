@@ -75,7 +75,6 @@ global using ASC.Files.Core.Security;
 global using ASC.MessagingSystem.Core;
 global using ASC.Migration.Core;
 global using ASC.Migration.Core.Core;
-global using ASC.Security.Cryptography;
 global using ASC.Socket.Server;
 global using ASC.Web.Api.Routing;
 global using ASC.Web.Core;

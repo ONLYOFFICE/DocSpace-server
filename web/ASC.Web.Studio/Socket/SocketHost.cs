@@ -77,8 +77,8 @@ public sealed class SocketHost : ILocalSocketHub, IHostedService, IDisposable
         {
             Connected = socket =>
             {
-                var user = socket.User as SocketUser;
-                _logger.DebugSocketConnected(socket.Id, user?.Id ?? "system", user?.TenantId ?? -1);
+                var user = (SocketUser)socket.User;
+                _logger.DebugSocketConnected(socket.Id, user.Id, user.TenantId);
             }
         };
 

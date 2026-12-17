@@ -42,9 +42,6 @@ public interface ISocketCallerSource
     /// <summary>Whether the request belongs to a portal.</summary>
     bool HasPortal { get; }
 
-    /// <summary>Whether the Authorization header holds the machine-key token.</summary>
-    bool IsBackend(string authorization);
-
     /// <summary>Signs the user of an auth cookie in. False when it does not authenticate; throws when that cannot be told.</summary>
     Task<bool> SignInByCookieAsync(string cookie);
 
@@ -67,15 +64,11 @@ public class SocketCallerSource(
     UserManager userManager,
     CookiesManager cookiesManager,
     ExternalLinkHelper externalLinkHelper,
-    MachinePseudoKeys machinePseudoKeys,
     ILogger<SocketHandshakeAuthenticator> logger) : ISocketCallerSource
 {
     public string AuthCookieName => cookiesManager.GetAscCookiesName();
 
     public bool HasPortal => tenantManager.GetCurrentTenant(false) is not null;
-
-    public bool IsBackend(string authorization) =>
-        SocketAuthToken.Validate(authorization, machinePseudoKeys.GetMachineConstant(), DateTime.UtcNow);
 
     public Task<bool> SignInByCookieAsync(string cookie) => securityContext.AuthenticateMeOrThrowAsync(cookie);
 

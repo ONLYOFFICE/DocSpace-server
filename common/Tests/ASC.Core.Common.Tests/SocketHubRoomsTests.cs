@@ -225,19 +225,6 @@ public class SocketHubRoomsTests
     }
 
     [Fact]
-    public async Task A_backend_client_gets_the_time_for_its_ping_and_joins_no_room()
-    {
-        var node = new Node();
-        var (connection, socket) = await node.ConnectAsync(SystemSocketUser.Instance);
-
-        await Emit(connection, "ping", "{}");
-        await Emit(connection, "subscribe", """{"roomParts":"DIR-1"}""");
-
-        (await Poll(connection)).Should().MatchRegex("^42\\[\"pong\",\"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z\"\\]$");
-        socket.JoinedRooms.Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task A_member_may_join_a_module_room_and_only_an_admin_the_members_plugins_room()
     {
         var node = new Node();

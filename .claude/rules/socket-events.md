@@ -107,8 +107,7 @@ The Node service `common/ASC.Socket.IO` was removed; `DocSpaceEvents.cs` is the 
 
 What a client may send is in `common/ASC.Socket.Server/DocSpaceHub.cs`: `subscribe` and `unsubscribe` (rooms of its
 own portal), `subscribeInSpaces` and `unsubscribeInSpaces` (full room names, for the management pages of a server
-installation), `refresh-folder`, `restore-backup` and `storage-encryption` (relayed to the other clients of the room);
-`ping` is answered to a backend client only.
+installation), `refresh-folder`, `restore-backup` and `storage-encryption` (relayed to the other clients of the room).
 
 ## A check of the caller guards the API and the socket at once
 

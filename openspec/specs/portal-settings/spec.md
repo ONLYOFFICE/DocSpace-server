@@ -239,8 +239,7 @@ further right.
 The connection at `/socket.io` SHALL open to a signed-in user, to a visitor with a valid `share` key and to an
 OAuth token whose scope reads files, after the checks of the API on the portal's status, payment and allowed IP
 addresses. A caller who fails SHALL get the connect error "Authentication error", one without credentials
-403, one who could not be checked 503. The checks are made when the connection opens. A backend client with
-the machine key SHALL connect without them.
+403, one who could not be checked 503. The checks are made when the connection opens.
 
 #### Scenario: Unpaid portal
 

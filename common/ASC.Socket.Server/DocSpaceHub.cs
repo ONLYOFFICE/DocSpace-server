@@ -51,16 +51,6 @@ public sealed record SocketUser(
     bool Anonymous = false,
     bool FilesOnly = false);
 
-/// <summary>A backend service connected with the machine key instead of a user (files.js "session.system").</summary>
-public sealed class SystemSocketUser
-{
-    public static readonly SystemSocketUser Instance = new();
-
-    private SystemSocketUser()
-    {
-    }
-}
-
 /// <summary>
 /// Port of the connection logic of common/ASC.Socket.IO/app/hubs/files.js: the commands a client sends (subscribe and
 /// friends), the room naming "{tenant}-{part}", the individual rooms "-{userId}"/"-{linkId}", the private room
@@ -73,20 +63,11 @@ public sealed partial class DocSpaceHub
     private static readonly string[] _adminRoomParts = ["backup", "members-webplugins"];
 
     // What a client may send, by the kind of its socket.
-    private readonly FrozenDictionary<string, Action<SocketIoSocket, JsonElement>> _systemHandlers;
     private readonly FrozenDictionary<string, Action<SocketIoSocket, JsonElement>> _filesHandlers;
     private readonly FrozenDictionary<string, Action<SocketIoSocket, JsonElement>> _userHandlers;
 
     public DocSpaceHub(SocketRouter router)
     {
-        // files.js: a system client only plays ping-pong; "pong" carries moment.utc(), which JSON writes as an ISO date
-        // with milliseconds.
-        _systemHandlers = new Dictionary<string, Action<SocketIoSocket, JsonElement>>
-        {
-            ["ping"] = (socket, _) => socket.Connection.SendMessage("2" + SocketRouter.EventArray("pong", w =>
-                w.WriteStringValue(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture))))
-        }.ToFrozenDictionary(StringComparer.Ordinal);
-
         var handlers = new Dictionary<string, Action<SocketIoSocket, JsonElement>>
         {
             ["subscribe"] = (socket, arg) => Change(UserOf(socket), arg, part =>
@@ -140,12 +121,6 @@ public sealed partial class DocSpaceHub
     /// <summary>Gives the socket its handlers and the rooms it is in without asking.</summary>
     private void SetUp(SocketIoSocket socket)
     {
-        if (socket.User is SystemSocketUser)
-        {
-            socket.Handlers = _systemHandlers;
-            return;
-        }
-
         if (socket.User is not SocketUser user)
         {
             return;

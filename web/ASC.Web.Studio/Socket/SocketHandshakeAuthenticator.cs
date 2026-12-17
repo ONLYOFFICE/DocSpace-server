@@ -39,10 +39,10 @@ namespace ASC.Web.Studio.Socket;
 /// <list type="bullet">
 /// <item>no Authorization header, no auth cookie and no <c>share</c> key: the handshake is refused (403), as
 /// <c>allowRequest</c> refused it;</item>
-/// <item>an Authorization header, which wins over the cookies: the machine-key token makes a backend client
-/// (<see cref="SystemSocketUser"/>); a bearer OAuth token that the API accepts and that holds a files scope makes its
-/// user, limited to the rooms of files and folders (<see cref="SocketUser.FilesOnly"/>). The Node service refused that
-/// token. Any other value, an API key included, is refused, as auth.js refused it;</item>
+/// <item>an Authorization header, which wins over the cookies: a bearer OAuth token that the API accepts and that holds a
+/// files scope makes its user, limited to the rooms of files and folders (<see cref="SocketUser.FilesOnly"/>). The Node
+/// service refused that token. Any other value, an API key included, is refused, as auth.js refused it; the machine-key
+/// token auth.js took from a backend service is refused too, since no service opens a socket;</item>
 /// <item>an auth cookie: the legacy <c>authorization</c> cookie when the request has one, as auth.js read it first,
 /// otherwise the portal's auth cookie; the signed-in user of the current portal, plus the link id of a valid
 /// <c>share</c> key;</item>
@@ -52,7 +52,7 @@ namespace ASC.Web.Studio.Socket;
 /// made to the API did: a removed, suspended or blocked portal opens no socket, an unpaid one none to a visitor of a
 /// shared link, and a user outside the portal's allowed IP ranges opens none. A filter added to the API guards the
 /// socket as well when it decides by the portal, the user or the attributes of the action; what the runner cannot show a
-/// filter is listed there. A backend client, which belongs to no portal, does not pass them.
+/// filter is listed there.
 /// The endpoint is left out of the default authentication of the pipeline (<see cref="SelfAuthenticatedEndpoint"/>): only
 /// the request that opens a session is authenticated, here, not every poll of it.
 /// The check is made when the socket opens. A socket of an OAuth token closes when the token ends; a token revoked
@@ -94,11 +94,6 @@ public class SocketHandshakeAuthenticator(
 
             if (!string.IsNullOrEmpty(token))
             {
-                if (callers.IsBackend(token))
-                {
-                    return new HandshakeDecision(true, SystemSocketUser.Instance);
-                }
-
                 oauthToken = SocketHandshakeRules.GetBearerToken(token);
 
                 if (!new JwtSecurityTokenHandler().CanReadToken(oauthToken))

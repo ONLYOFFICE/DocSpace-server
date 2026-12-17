@@ -70,19 +70,6 @@ public class SocketHandshakeAuthenticatorTests
         (await AuthorizeAsync(Request(credentials))).Should().Be(new HandshakeDecision(true, null));
     }
 
-    [Fact]
-    public async Task A_backend_client_is_accepted_before_the_portal_and_the_filters_are_asked()
-    {
-        _refuses = true;
-        _callers.HasPortal = false;
-        _callers.Backend = "ASC socketio:1:2";
-        var request = Request();
-        request.Request.Headers.Authorization = _callers.Backend;
-
-        (await AuthorizeAsync(request)).Should().Be(new HandshakeDecision(true, SystemSocketUser.Instance));
-        _filtered.Should().BeEmpty();
-    }
-
     [Theory]
     [InlineData(Cookie)]
     [InlineData(OAuth)]
@@ -112,6 +99,7 @@ public class SocketHandshakeAuthenticatorTests
     [Theory]
     [InlineData("Basic dTpw")]
     [InlineData("sk-api-key")]
+    [InlineData("ASC socketio:20261217120000:hash")]
     [InlineData("Bearer not-a-jwt")]
     public async Task Another_authorization_header_is_refused_whatever_the_cookies_are(string authorization)
     {
@@ -184,7 +172,7 @@ public class SocketHandshakeAuthenticatorTests
     [Fact]
     public async Task A_sign_in_that_failed_is_told_apart_from_one_that_was_refused()
     {
-        var source = new SocketCallerSource(null!, null!, null!, null!, null!, null!, _logger);
+        var source = new SocketCallerSource(null!, null!, null!, null!, null!, _logger);
         Exception[] refusals = [new InvalidCredentialException(), new System.Security.SecurityException(), new BillingException("no LDAP")];
 
         foreach (var refusal in refusals)
@@ -259,7 +247,6 @@ public class SocketHandshakeAuthenticatorTests
         public static readonly SocketUser User = new("u1", 1);
         public static readonly SocketUser Visitor = new("link", 1, Anonymous: true);
 
-        public string? Backend { get; set; }
         public bool CookieAccepted { get; set; } = true;
         public bool TokenAccepted { get; set; } = true;
         public bool VisitorAccepted { get; set; } = true;
@@ -269,7 +256,6 @@ public class SocketHandshakeAuthenticatorTests
 
         public string AuthCookieName => CookieName;
         public bool HasPortal { get; set; } = true;
-        public bool IsBackend(string authorization) => authorization == Backend;
 
         public Task<bool> SignInByCookieAsync(string cookie)
         {
