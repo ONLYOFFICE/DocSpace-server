@@ -193,6 +193,17 @@ public static class CacheExtention
         return $"webItem-{tenant}";
     }
 
+    /// <summary>
+    /// Drops every entry of the "memory" cache on this node AND on the other nodes: for the one case where all that
+    /// the processes keep is stale at once, the database of the installation replaced by a restored dump.
+    /// Like <see cref="RemoveByTagAndNotifyAsync"/> it passes no entry options, so the mark of the clear reaches the
+    /// distributed level and the backplane.
+    /// </summary>
+    public static ValueTask ClearAndNotifyAsync(this IFusionCache cache, CancellationToken token = default)
+    {
+        return cache.ClearAsync(false, options: null, token);
+    }
+
     public static string GetTenantTag(int tenant)
     {
         return $"tenant-{tenant}";

@@ -1,4 +1,4 @@
-// Copyright (C) Ascensio System SIA, 2009-2026
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -33,23 +33,15 @@
 
 namespace ASC.Common.Caching;
 
-public interface ICache
+/// <summary>
+/// Tells the processes of the installation that a restore replaced stored data, so the ones that keep state of
+/// their own derived from it (the file id allocator, the search index service) drop it.
+/// </summary>
+[Singleton]
+public class AscCacheNotify(ICacheNotify<AscCacheItem> cacheNotify)
 {
-    T Get<T>(string key) where T : class;
-
-    void Insert(string key, object value, TimeSpan slidingExpiration, Action<object, object, EvictionReason, object> evictionCallback = null);
-
-    void Insert(string key, object value, DateTime absolutExpiration, Action<object, object, EvictionReason, object> evictionCallback = null);
-
-    void Remove(string key);
-
-    void Remove(ConcurrentDictionary<string, object> keys, Regex pattern);
-
-    ConcurrentDictionary<string, T> HashGetAll<T>(string key);
-
-    T HashGet<T>(string key, string field);
-
-    void HashSet<T>(string key, string field, T value);
-
-    void Reset();
+    public async Task ClearCacheAsync()
+    {
+        await cacheNotify.PublishAsync(new AscCacheItem { Id = Guid.NewGuid().ToString() }, CacheNotifyAction.Any);
+    }
 }
