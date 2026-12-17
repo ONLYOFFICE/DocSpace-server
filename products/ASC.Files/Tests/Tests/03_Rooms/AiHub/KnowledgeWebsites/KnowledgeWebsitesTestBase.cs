@@ -241,6 +241,60 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         await _foldersApi.UploadFileAsync(folderId, file: file, cancellationToken: TestContext.Current.CancellationToken);
     }
 
+    /// <summary>
+    /// The history of a room (<c>getFolderHistory</c>), read as raw JSON: the <c>HistoryDataDto</c> of the pinned
+    /// <c>sdk/docspace-api-sdk-csharp</c> carries only <c>initiatorName</c> and drops the fields of every kind of
+    /// <c>data</c>, the website's <c>id</c> and <c>url</c> among them.
+    /// </summary>
+    protected async Task<List<HistoryRecord>> GetHistoryAsync(int roomId)
+    {
+        using var response = await Files.GetAsync($"api/2.0/files/folder/{roomId}/log", TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        return await Files.ReadAsync<List<HistoryRecord>>(response, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Polls the history of a room until <paramref name="until"/> holds and returns the last one read: the history is
+    /// written after the call that caused it returns.
+    /// </summary>
+    protected async Task<List<HistoryRecord>> PollHistoryAsync(int roomId, Func<List<HistoryRecord>, bool> until)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var history = await GetHistoryAsync(roomId);
+
+            if (until(history) || DateTime.UtcNow >= deadline)
+            {
+                return history;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>The website records of the history, the ones folded into an entry included.</summary>
+    protected static List<HistoryRecord> WebsiteRecordsOf(List<HistoryRecord> history, int action)
+    {
+        return [.. history.SelectMany(e => new[] { e }.Concat(e.Related ?? [])).Where(e => e.Action.Id == action)];
+    }
+
+    protected const int KnowledgeWebsiteAdded = 6132;
+
+    protected const int KnowledgeWebsiteDeleted = 6133;
+
+    protected record HistoryRecord(int Id, HistoryAction Action, Creator Initiator, JsonElement? Data, List<HistoryRecord>? Related)
+    {
+        public int? WebsiteId => Data is { ValueKind: JsonValueKind.Object } data && data.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number ? id.GetInt32() : null;
+
+        public string? WebsiteUrl => Data is { ValueKind: JsonValueKind.Object } data && data.TryGetProperty("url", out var url) ? url.GetString() : null;
+    }
+
+    protected record HistoryAction(int Id, string Key);
+
     protected record Listing(List<Website>? Websites, List<string> Files, int Count, int Total)
     {
         public List<string>? WebsiteUrls => Websites?.Select(w => w.Url).ToList();

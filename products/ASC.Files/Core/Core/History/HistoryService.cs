@@ -120,11 +120,19 @@ public class HistoryService(
         MessageAction.KnowledgeBaseCreated,
         MessageAction.KnowledgeBaseCopied,
         MessageAction.KnowledgeBaseRenamed,
+        MessageAction.KnowledgeWebsiteAdded,
+        MessageAction.KnowledgeWebsiteDeleted,
         MessageAction.FileSavedButUserQuotaExceeded,
         MessageAction.FileNotSavedDueToUserQuota,
         MessageAction.FileSavedButRoomQuotaExceeded,
         MessageAction.FileNotSavedDueToRoomQuota
     ];
+
+    private static readonly FrozenDictionary<int, Func<string>> _reportActionTexts = new Dictionary<int, Func<string>>
+    {
+        { (int)MessageAction.KnowledgeWebsiteAdded, () => FilesCommonResource.KnowledgeWebsiteAddedReportText },
+        { (int)MessageAction.KnowledgeWebsiteDeleted, () => FilesCommonResource.KnowledgeWebsiteDeletedReportText }
+    }.ToFrozenDictionary();
 
     private static HashSet<int> FilterFolderActions => [
         (int)MessageAction.FolderCreated,
@@ -247,7 +255,14 @@ public class HistoryService(
             UserData = await GetUserDataAsync(dbEvent.UserId)
         };
 
-        return auditEventMapper.ToAuditEvent(query);
+        var auditEvent = auditEventMapper.ToAuditEvent(query);
+
+        if (_reportActionTexts.TryGetValue(auditEvent.Action, out var text) && auditEvent.Description is { Count: > 2 } description)
+        {
+            auditEvent.ActionText = string.Format(text(), description[2], description[0]);
+        }
+
+        return auditEvent;
     }
 
     private async Task<UserData> GetUserDataAsync(Guid? userId)

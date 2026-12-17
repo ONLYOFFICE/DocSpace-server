@@ -82,7 +82,9 @@ public record HistoryEntry
         MessageAction.FolderIndexChanged,
         MessageAction.RoomCreateUser,
         MessageAction.RoomGroupAdded,
-        MessageAction.RoomInviteResend
+        MessageAction.RoomInviteResend,
+        MessageAction.KnowledgeWebsiteAdded,
+        MessageAction.KnowledgeWebsiteDeleted
     ];
 
     private static readonly HashSet<MessageAction> _mergedActions =

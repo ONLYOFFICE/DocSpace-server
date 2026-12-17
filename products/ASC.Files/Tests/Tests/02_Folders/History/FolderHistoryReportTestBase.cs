@@ -43,61 +43,6 @@ public abstract class FolderHistoryReportTestBase(
     AspireAppFixture fixture)
     : FolderHistoryTestBase(fixture)
 {
-    /// <summary>
-    /// Polls the report of <paramref name="folderId"/> until the task has stopped (finished, cancelled or
-    /// failed) and returns the last observed state, <c>null</c> when the server reported no task. The loop
-    /// ends on a deadline instead of throwing so a timed-out assertion shows what was actually there.
-    /// </summary>
-    protected async Task<DocumentBuilderTaskDto?> WaitForReportAsync(int folderId, int timeoutSeconds = 60)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(timeoutSeconds);
-        DocumentBuilderTaskDto? report;
-
-        while (true)
-        {
-            report = (await _foldersApi.GetReportFolderHistoryAsync(folderId, TestContext.Current.CancellationToken)).Response;
-
-            var stopped = report is not null
-                && (report.Status == DistributedTaskStatus.Failted
-                    || (report.IsCompleted
-                        && report.Status is not DistributedTaskStatus.Created and not DistributedTaskStatus.Running));
-
-            if (stopped || DateTime.UtcNow >= deadline)
-            {
-                return report;
-            }
-
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-        }
-    }
-
-    /// <summary>Starts a CSV report of <paramref name="folderId"/> and waits until it has stopped.</summary>
-    protected async Task<DocumentBuilderTaskDto?> RunCsvReportAsync(int folderId)
-    {
-        await _foldersApi.CreateReportFolderHistoryAsync(folderId, AuditReportFormat.Csv, cancellationToken: TestContext.Current.CancellationToken);
-
-        return await WaitForReportAsync(folderId);
-    }
-
-    /// <summary>The result file id of a report; the model types it as a bare object holding a JSON number.</summary>
-    protected static int ResultFileIdOf(DocumentBuilderTaskDto report)
-    {
-        return int.Parse(report.ResultFileId.ToString()!, CultureInfo.InvariantCulture);
-    }
-
-    /// <summary>
-    /// Reads a saved file through the file handler: the SDK exposes no operation that returns a file's content.
-    /// </summary>
-    protected async Task<byte[]> DownloadFileAsync(int fileId)
-    {
-        using var response = await _filesClient.GetAsync($"filehandler.ashx?action=download&fileid={fileId}", TestContext.Current.CancellationToken);
-        var bytes = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
-
-        response.IsSuccessStatusCode.Should().BeTrue($"the file {fileId} should be downloadable");
-
-        return bytes;
-    }
-
     /// <summary>The titles of the files in the owner's "My documents".</summary>
     protected async Task<List<string>> GetMyFileTitlesAsync()
     {

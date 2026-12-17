@@ -526,6 +526,12 @@
   <data name="KnowledgeFolder" xml:space="preserve">
     <value>Knowledge</value>
   </data>
+  <data name="KnowledgeWebsiteAddedReportText" xml:space="preserve">
+    <value>Website {0} added to knowledge base {1}</value>
+  </data>
+  <data name="KnowledgeWebsiteDeletedReportText" xml:space="preserve">
+    <value>Website {0} deleted from knowledge base {1}</value>
+  </data>
   <data name="LinkToForm" xml:space="preserve">
     <value>Link to form</value>
   </data>

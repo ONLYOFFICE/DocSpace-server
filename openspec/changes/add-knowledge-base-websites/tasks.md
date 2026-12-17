@@ -3,7 +3,7 @@
 Each numbered group is one slice for one session: it starts from a tree where the groups it depends on are done,
 and it ends with its own tests green, the batch check of `.claude/rules/fixing-findings.md` §6 run and a commit.
 Read proposal.md, design.md and specs/ai-agents/spec.md first; the requirement names below are those of the spec.
-Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing.
+Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done.
 
 ## 1. Storage
 
@@ -75,8 +75,18 @@ Depends on: 2, 3, 4, 5, 8.
 - [ ] 9.1 Regenerate the OpenAPI documents and the SDKs with the `generate-sdk` skill; verify the three operations and the `websites` field appear in `sdk/docspace-api-spec/docspace-backend.yaml`. Done 2026-12-15 for `CSharp` only: the regenerated `docspace-backend.yaml` held `addKnowledgeWebsite`, `getKnowledgeWebsites`, `deleteKnowledgeWebsite` and `websites`, and the DLL of the rebuilt `.nuget/packages/DocSpace.API.SDK.4.1.0.nupkg` has the three methods. The branch keeps only that package: the SDK submodules are not committed from here, and the regenerated OpenAPI documents were reverted (their diff also carried changes of other branches). Left: the SDK submodules and the published OpenAPI documents
 - [x] 9.2 Re-check the touched spec with `openspec validate --specs --no-interactive` and run `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec ai-agents`; until the published document holds the new operations, check against this list instead: `addKnowledgeWebsite` (tests of 2.5), `getKnowledgeWebsites` (3.3), `deleteKnowledgeWebsite` (4.3), each called by a named test (raw HTTP until the SDK has the method). Done 2026-12-15: `openspec validate --specs` passed 30 of 30; the published document of the pinned `sdk/docspace-api-spec` does not hold the new operations yet, so the script counts them nowhere, and the list was checked instead: `KnowledgeWebsiteAddTests.cs::Add_ByTheOwner_AnswersTheWebsite`, `KnowledgeWebsiteListTests.cs::List_NoSort_NewestFirstWithTotal` and `KnowledgeWebsiteDeleteTests.cs::Delete_Twice_SecondReturns404` call them, through the raw helpers of `KnowledgeWebsitesTestBase.cs`
 
+## 10. Room history
+
+Depends on: 2, 4.
+
+- [x] 10.1 Integration tests of "Websites in the history of a Knowledge room" and "Websites in the history report of a Knowledge room" in `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/` (`KnowledgeWebsiteHistoryTests`), written first and proven red with `prove-red.sh`: add and delete with initiator, `data.id` and `data.url`; a 403 and a 409 with no entry, asserted after a later entry was seen; two adds in one minute folded into one entry (the test re-runs the pair when the clock crossed a minute between them); the CSV report rows of an add and a delete naming the address. Done 2026-12-17: `KnowledgeWebsiteHistoryTests.cs` and `KnowledgeWebsiteHistoryReportTests.cs`, red 4 of 4 without the change; the fold, the address in `data` and the report text each red under a mutation of its own (the add action out of the folded set, `description[0]` for the address, the add action out of the report texts)
+- [x] 10.2 Put the address into the description of both audit events after the room title and the website id; the audit texts and the audit tests of 2.5 and 4.3 stay unchanged
+- [x] 10.3 Track `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted` in the room history: the tracked set, an interpreter with a history `data` DTO of `id` and `url` (documented per `openapi-dto-docs.md`, a derived type of the history data), both actions in the actions folded by minute; verify `--no-dependencies --no-incremental` builds of ASC.Files.Core and ASC.Files.Server show no new warning
+- [x] 10.4 Write the action text of the two actions with the address in the folder history report only (a resource text per action, applied where the report path builds its events); the portal audit trail keeps its text
+
 ## Workflow follow-up
 
 - Tell the web client team which event to subscribe to (`s:modify-knowledge-website`, room `{tenant}-DIR-{roomId}`) and that `count` and `total` of a Knowledge room include websites.
+- Tell the web client team the two new history actions (`KnowledgeWebsiteAdded`, `KnowledgeWebsiteDeleted` in `action.id` and `action.key`) and their `data` (`id`, `url`); the history refresh comes through `update-history` as for other actions.
 - Offer the `review-branch` hand-over check when the branch is finished.
 - Archive the change after the review requirements are satisfied.

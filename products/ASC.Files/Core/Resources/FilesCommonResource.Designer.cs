@@ -1420,6 +1420,24 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Website {0} added to knowledge base {1}.
+        /// </summary>
+        public static string KnowledgeWebsiteAddedReportText {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteAddedReportText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Website {0} deleted from knowledge base {1}.
+        /// </summary>
+        public static string KnowledgeWebsiteDeletedReportText {
+            get {
+                return ResourceManager.GetString("KnowledgeWebsiteDeletedReportText", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Link to form.
         /// </summary>
         public static string LinkToForm {
