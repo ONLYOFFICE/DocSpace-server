@@ -96,25 +96,14 @@ public class SocketManager(
         });
     }
 
-    public async Task CreateKnowledgeWebsiteAsync(Folder<int> room, KnowledgeWebsite website)
+    public async Task CreateKnowledgeWebsiteAsync(Folder<int> room, int websiteId)
     {
-        var data = JsonSerializer.Serialize(new KnowledgeWebsiteDto
-        {
-            Id = website.Id,
-            Url = website.Url,
-            CreatedBy = new EmployeeDto
-            {
-                Id = website.CreateBy
-            },
-            Created = ApiDateTime.FromDate(_tenantManager, website.CreateOn)
-        }, _jsonSerializerOptions);
-
-        await MakeKnowledgeWebsiteRequest("create-knowledge-website", room, website.Id, data);
+        await MakeKnowledgeWebsiteRequest("create-knowledge-website", room, websiteId);
     }
 
     public async Task DeleteKnowledgeWebsiteAsync(Folder<int> room, int websiteId)
     {
-        await MakeKnowledgeWebsiteRequest("delete-knowledge-website", room, websiteId, null);
+        await MakeKnowledgeWebsiteRequest("delete-knowledge-website", room, websiteId);
     }
 
     public async Task UpdateFileAsync<T>(File<T> file, IEnumerable<Guid> users = null)
@@ -391,7 +380,7 @@ public class SocketManager(
         entry.ParentId = parentId;
     }
 
-    private async Task MakeKnowledgeWebsiteRequest(string method, Folder<int> room, int websiteId, string data)
+    private async Task MakeKnowledgeWebsiteRequest(string method, Folder<int> room, int websiteId)
     {
         var (users, sharedUsers) = await WhoCanRead(room, room.Id);
         var socketRoom = FolderRoom(room.Id);
@@ -403,7 +392,6 @@ public class SocketManager(
                 room = socketRoom,
                 id = websiteId,
                 roomId = room.Id,
-                data,
                 userIds
             });
         }

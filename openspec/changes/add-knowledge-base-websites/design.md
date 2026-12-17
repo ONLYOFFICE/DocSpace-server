@@ -121,8 +121,8 @@ more.
   the websites of the source room. The section precedent is a plain noun under the room.
 - **Rights**, decided on the stored room, through `FileSecurity`: read the room to list; add with the room's
   Create right (Room manager, Content creator, owner and admins as for files; refused while vectorization is off,
-  as creating a file there is); delete: the creator of the website or whoever may delete any file of the room
-  (Room manager, owner, DocSpace admin with a share).
+  as creating a file there is); delete: whoever may delete any file of the room (Room manager, owner, DocSpace admin
+  with a share), or the creator of the website while they hold the Create right, as the creator of a file does.
 - **Validation.** Absolute URI, scheme `http` or `https`, a host, at most 2 048 characters after trimming;
   otherwise 400. No request to the address is made.
 - **Audit.** New `MessageAction` values for add and delete, written after the change.
@@ -133,8 +133,8 @@ more.
 `SocketManager.CreateKnowledgeWebsiteAsync` / `DeleteKnowledgeWebsiteAsync` send `create-knowledge-website` and
 `delete-knowledge-website` to `{tenant}-DIR-{roomId}` for the readers of the room (`WhoCanRead`), after the
 commit, awaited, best effort. Node: routes in `controllers/files.js`, emits `s:modify-knowledge-website`
-`{ cmd: "create" | "delete", id, roomId, data }` in `hubs/files.js`. The payload is the website DTO for create
-and the id for delete.
+`{ cmd: "create" | "delete", id, roomId }` in `hubs/files.js`. The payload is the ids of the website and the room
+for both, so a client reads the website through `getKnowledgeWebsites`.
 
 - **Why not `s:modify-folder` with a new `type`.** The web client chooses the list by
   `opt.type === "file" ? files : folders`; a website would be taken for a folder, and with ids from its own

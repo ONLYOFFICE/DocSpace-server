@@ -330,10 +330,10 @@ module.exports = (io) => {
     );
   }
 
-  function createKnowledgeWebsite({ id, roomId, room, data, userIds } = {}) {
+  function createKnowledgeWebsite({ id, roomId, room, userIds } = {}) {
     logger.info(`create knowledge website ${id} in room ${room}`);
     userIds?.forEach((userId) =>
-      filesIO.to(`${room}-${userId}`).emit("s:modify-knowledge-website", { cmd: "create", id, roomId, data })
+      filesIO.to(`${room}-${userId}`).emit("s:modify-knowledge-website", { cmd: "create", id, roomId })
     );
   }
 

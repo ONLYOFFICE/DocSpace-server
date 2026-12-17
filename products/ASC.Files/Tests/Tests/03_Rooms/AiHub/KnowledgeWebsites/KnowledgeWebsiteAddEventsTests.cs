@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
 /// What <c>addKnowledgeWebsite</c> pushes to clients: <c>s:modify-knowledge-website</c> with <c>cmd</c> create, the
-/// website's id, the room's id and the website, to every account that may read the room, through
+/// website's id and the room's id, and nothing else, to every account that may read the room, through
 /// <c>{tenant}-DIR-{roomId}-{userId}</c>; a refused call sends nothing. Each absence is asserted after a later website
 /// of the same test has been seen arriving.
 /// </summary>
@@ -46,7 +46,7 @@ public class KnowledgeWebsiteAddEventsTests(AspireAppFixture fixture) : Knowledg
     private static readonly TimeSpan _noDeliveryWindow = TimeSpan.FromSeconds(2);
 
     [Fact]
-    public async Task Add_ByAContentCreator_ReachesAViewerWithTheWebsite()
+    public async Task Add_ByAContentCreator_ReachesAViewerWithTheIdsOnly()
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
@@ -61,10 +61,7 @@ public class KnowledgeWebsiteAddEventsTests(AspireAppFixture fixture) : Knowledg
 
         var created = await socket.WaitForAsync(ModifyKnowledgeWebsite, Created(website.Id), cancellationToken: TestContext.Current.CancellationToken);
         created.Payload.GetProperty("roomId").GetInt32().Should().Be(roomId);
-        using var data = JsonDocument.Parse(created.Payload.GetProperty("data").GetString()!);
-        data.RootElement.GetProperty("id").GetInt32().Should().Be(website.Id);
-        data.RootElement.GetProperty("url").GetString().Should().Be("https://example.com/pricing");
-        data.RootElement.GetProperty("createdBy").GetProperty("id").GetGuid().Should().Be(creator.Id);
+        created.Payload.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("cmd", "id", "roomId");
     }
 
     [Fact]

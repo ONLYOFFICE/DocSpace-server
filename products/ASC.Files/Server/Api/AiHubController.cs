@@ -296,7 +296,8 @@ public class AiHubController(
 
     /// <remarks>
     /// Deletes a website from a knowledge base.
-    /// Only the account that added the website, the owner, and the room managers may delete it.
+    /// The room owner and the room managers may delete any website.
+    /// The account that added a website may delete it while it may create content in the knowledge base.
     /// Other callers get 403.
     /// The call changes data and cannot be undone. A repeated call returns 404.
     /// A `websiteId` the knowledge base does not hold returns 404, including a website of another knowledge base.
@@ -309,7 +310,7 @@ public class AiHubController(
     /// <path>api/2.0/files/rooms/{id}/websites/{websiteId}</path>
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The website is deleted; the body is empty")]
-    [SwaggerResponse(403, "The caller neither added the website nor manages the knowledge base, may not read it, or the AI features are turned off on the portal")]
+    [SwaggerResponse(403, "The caller does not manage the knowledge base and either did not add the website or may no longer create content in it, may not read the knowledge base, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No knowledge base has this id, or it holds no website with this id")]
     [HttpDelete("{id}/websites/{websiteId}")]
     public async Task DeleteKnowledgeWebsite(DeleteKnowledgeWebsiteRequestDto inDto)

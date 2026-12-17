@@ -340,7 +340,7 @@ public class AiHubService(
 
         try
         {
-            await socketManager.CreateKnowledgeWebsiteAsync(room, website);
+            await socketManager.CreateKnowledgeWebsiteAsync(room, website.Id);
         }
         catch (Exception e)
         {
@@ -368,7 +368,11 @@ public class AiHubService(
         var website = await aiProjectRoomDao.GetKnowledgeWebsiteAsync(tenantId, room.Id, websiteId)
             ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotFound);
 
-        if (website.CreateBy != authContext.CurrentAccount.ID && !await fileSecurity.CanEditRoomAsync(room))
+        var mayDelete = website.CreateBy == authContext.CurrentAccount.ID
+            ? await fileSecurity.CanCreateAsync(room)
+            : await fileSecurity.CanEditRoomAsync(room);
+
+        if (!mayDelete)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }

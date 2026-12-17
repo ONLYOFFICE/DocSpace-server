@@ -148,14 +148,20 @@ or none by creation time; with neither sent the newest come first; ties SHALL be
 
 ### Requirement: Deleting a website of a Knowledge room
 
-`deleteKnowledgeWebsite` SHALL remove one website of a Knowledge room. The creator of the website and whoever
-may delete any file of the room SHALL be allowed; others SHALL get 403. A website id that the room does not
+`deleteKnowledgeWebsite` SHALL remove one website of a Knowledge room. Whoever may delete any file of the room,
+and the creator of the website while they may create content in the room, SHALL be allowed; others SHALL get
+403. A website id that the room does not
 hold, and a room id that is no Knowledge room, SHALL answer 404.
 
 #### Scenario: Creator deletes
 
 - **WHEN** a Content creator deletes a website they added
 - **THEN** the system answers 200 and `getKnowledgeWebsites` no longer lists it
+
+#### Scenario: Creator made a Viewer
+
+- **WHEN** a Content creator adds a website, becomes a Viewer of the room and deletes it
+- **THEN** the system answers 403 and the website stays
 
 #### Scenario: Room manager deletes another's website
 
@@ -251,12 +257,13 @@ rooms, and a restore SHALL bring them back in the restored rooms with their crea
 
 After `addKnowledgeWebsite` or `deleteKnowledgeWebsite` stores its change, the clients of the accounts that may
 read the room SHALL receive the event that reports a created or a deleted website of that room, with the
-website for a creation and its id for a deletion. A call that changes nothing SHALL send no such event.
+ids of the website and the room only. A call that changes nothing SHALL send no such event.
 
 #### Scenario: Website added
 
 - **WHEN** a Content creator adds a website while a Viewer of the room listens to it
-- **THEN** the Viewer's client receives the created-website event with the website
+- **THEN** the Viewer's client receives the created-website event with the ids of the website and the room and
+  nothing else
 
 #### Scenario: Website deleted
 

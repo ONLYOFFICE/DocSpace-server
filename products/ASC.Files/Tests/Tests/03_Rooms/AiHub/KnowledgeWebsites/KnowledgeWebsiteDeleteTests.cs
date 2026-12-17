@@ -34,8 +34,8 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
-/// <c>deleteKnowledgeWebsite</c>: the account that added a website, the owner of the Knowledge room and its room
-/// managers may delete it; another member gets 403; a website the room does not hold and an id that is no Knowledge
+/// <c>deleteKnowledgeWebsite</c>: the owner of the Knowledge room and its room managers may delete any website, the
+/// account that added one only while it may create content there; another member gets 403; a website the room does not hold and an id that is no Knowledge
 /// room get 404.
 /// </summary>
 [Trait("Category", "Rooms")]
@@ -124,6 +124,26 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
         await InviteToRoom(roomId, viewer, FileShare.Read);
 
         await _filesClient.Authenticate(viewer);
+        using var response = await DeleteWebsiteResponseAsync(roomId, website.Id);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/pricing");
+    }
+
+    [Fact]
+    public async Task Delete_ByTheCreatorMadeAViewer_Returns403AndTheWebsiteStays()
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        var creator = await InviteContact(EmployeeType.User);
+        await InviteToRoom(roomId, creator, FileShare.ContentCreator);
+        await _filesClient.Authenticate(creator);
+        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        await _filesClient.Authenticate(Owner);
+        await InviteToRoom(roomId, creator, FileShare.Read);
+
+        await _filesClient.Authenticate(creator);
         using var response = await DeleteWebsiteResponseAsync(roomId, website.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);

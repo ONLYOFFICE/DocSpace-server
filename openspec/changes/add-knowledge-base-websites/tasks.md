@@ -36,7 +36,7 @@ Depends on: 2.
 Depends on: 2.
 
 - [x] 4.1 Add to the DAO the delete of one website by room and id, answering whether a row went
-- [x] 4.2 Add `AiHubService.DeleteKnowledgeWebsiteAsync` (404 for an id that is no Knowledge room or a website the room does not hold; allowed to the creator of the website and to whoever may delete any file of the room), the audit record and the socket event with `cmd: "delete"` (C# method, Node route and emit) only when a row went, and the `deleteKnowledgeWebsite` action (`DELETE files/rooms/{id}/websites/{websiteId}`); verify the builds of 2.4 show no new warning
+- [x] 4.2 Add `AiHubService.DeleteKnowledgeWebsiteAsync` (404 for an id that is no Knowledge room or a website the room does not hold; allowed to whoever may delete any file of the room and to the creator of the website while they hold the Create right), the audit record and the socket event with `cmd: "delete"` (C# method, Node route and emit) only when a row went, and the `deleteKnowledgeWebsite` action (`DELETE files/rooms/{id}/websites/{websiteId}`); verify the builds of 2.4 show no new warning
 - [x] 4.3 Integration tests of "Deleting a website of a Knowledge room" and the delete scenarios of "Clients are told when a website is added or deleted" and "Adding and deleting websites are audited": creator, Room manager, another Content creator, a website of another room, a second delete, the event and the audit row only for the delete that removed something
 
 ## 5. Listing of a Knowledge room
