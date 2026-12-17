@@ -135,7 +135,8 @@ else 400.
 ### Requirement: Order of the websites of a Knowledge room
 
 The websites SHALL be ordered by `sortBy` and `sortOrder`: `AZ` by address, `Author` by the creator's account id, any
-other value or none by creation time; with neither sent the newest come first; ties SHALL be ordered by id.
+other file sort field or none by creation time; with neither sent the newest come first; ties SHALL be ordered by id.
+A `sortBy` that is not a file sort field SHALL answer 400.
 
 #### Scenario: Newest first
 
@@ -151,6 +152,11 @@ other value or none by creation time; with neither sent the newest come first; t
 
 - **WHEN** the owner lists the same websites with `sortBy` `Size` and `sortOrder` descending
 - **THEN** the page holds c, b and a in that order
+
+#### Scenario: Sort field that does not exist
+
+- **WHEN** the owner lists the websites with `sortBy` `typo` or `999`
+- **THEN** each call answers 400
 
 ### Requirement: Deleting a website of a Knowledge room
 

@@ -122,6 +122,21 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
         UrlsOf(page).Should().Equal("https://c.example.com", "https://b.example.com", "https://a.example.com");
     }
 
+    [Theory]
+    [InlineData("?sortBy=typo")]
+    [InlineData("?sortBy=typo&sortOrder=1")]
+    [InlineData("?sortBy=999")]
+    public async Task List_SortByThatIsNoSortField_Returns400(string query)
+    {
+        var roomId = await CreateRoomWithThreeWebsitesAsync();
+
+        var valid = await GetWebsitesAsync(roomId, "?sortBy=size");
+        using var response = await GetWebsitesResponseAsync(roomId, query);
+
+        UrlsOf(valid).Should().HaveCount(3);
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task List_FilteredByAddress_MatchesCaseInsensitively()
     {

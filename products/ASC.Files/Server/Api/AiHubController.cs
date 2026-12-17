@@ -232,12 +232,12 @@ public class AiHubController(
     /// The call keeps only the websites whose address contains `filterValue`, case-insensitive.
     /// The total in the answer counts the matching websites of all pages.
     /// A `sortBy` of `AZ` sorts by address, and `Author` by the ID of the account that added the website.
-    /// Any other `sortBy` sorts by the time the website was added.
+    /// Any other file sort field, such as `Size`, sorts by the time the website was added.
     /// Websites with equal values are then ordered by their IDs, in the same direction.
     /// With `sortBy` and without `sortOrder`, the call sorts in ascending order.
     /// Without `sortBy` and `sortOrder`, the newest websites come first.
     /// A knowledge base without websites gives an empty list.
-    /// The call returns 400 if `count` or `startIndex` is out of range.
+    /// The call returns 400 if `count` or `startIndex` is out of range, or `sortBy` is not a file sort field.
     /// If the ID is not a knowledge base, the call returns 404.
     /// It also returns 403 if AI features are turned off on the portal.
     /// To add a website, use `POST api/2.0/files/rooms/{id}/websites`.
@@ -247,13 +247,18 @@ public class AiHubController(
     /// <collection>list</collection>
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "One page of the websites of the knowledge base", typeof(IEnumerable<KnowledgeWebsiteDto>))]
-    [SwaggerResponse(400, "`count` is outside its allowed range or `startIndex` is negative")]
+    [SwaggerResponse(400, "`count` is outside its allowed range, `startIndex` is negative, or `sortBy` is not a file sort field")]
     [SwaggerResponse(403, "The caller may not read the knowledge base, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No knowledge base has this id")]
     [HttpGet("{id}/websites")]
     public async Task<IEnumerable<KnowledgeWebsiteDto>> GetKnowledgeWebsites(GetKnowledgeWebsitesRequestDto inDto)
     {
-        var sortBy = SortedByTypeExtensions.TryParse(inDto.SortBy, true, out var parsed) ? parsed : SortedByType.DateAndTime;
+        var sortBy = SortedByType.DateAndTime;
+        if (!string.IsNullOrEmpty(inDto.SortBy) && !(SortedByTypeExtensions.TryParse(inDto.SortBy, true, out sortBy) && SortedByTypeExtensions.IsDefined(sortBy)))
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(inDto.SortBy));
+        }
+
         var isAsc = inDto.SortOrder is { } sortOrder ? sortOrder == SortOrder.Ascending : !string.IsNullOrEmpty(inDto.SortBy);
 
         var (websites, total) = await aiHubService.GetKnowledgeWebsitesAsync(inDto.Id, inDto.StartIndex, inDto.Count, new OrderBy(sortBy, isAsc), inDto.Text);
