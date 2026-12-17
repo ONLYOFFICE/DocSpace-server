@@ -691,6 +691,11 @@ there 403, all before anything is written.
 - **WHEN** a member creates a skill whose title a file of the room already has
 - **THEN** the file is saved under a numbered title and the answer carries the id and the title of the new file
 
+#### Scenario: Name already taken
+
+- **WHEN** a member creates a skill whose title gives the name a skill of the room already carries
+- **THEN** the new skill's name gets the first free number after a hyphen (`sales-report-2`) and the file is saved
+
 ### Requirement: Listing the skills
 
 `getRoomSkills` SHALL answer the skills of an Instructions room (sorted by file title) or of a project's
