@@ -33,23 +33,6 @@
 
 namespace ASC.Web.Core.Sms;
 
-[Singleton]
-public class SmsKeyStorageCache
-{
-    private readonly ICacheNotify<SmsKeyCacheKey> _keyCacheNotify;
-
-    public SmsKeyStorageCache(ICacheNotify<SmsKeyCacheKey> keyCacheNotify, ICache cache)
-    {
-        _keyCacheNotify = keyCacheNotify;
-        _keyCacheNotify.Subscribe(r => cache.Remove(r.Key), CacheNotifyAction.Remove);
-    }
-
-    public async Task RemoveFromCacheAsync(string cacheKey)
-    {
-        await _keyCacheNotify.PublishAsync(new SmsKeyCacheKey { Key = cacheKey }, CacheNotifyAction.Remove);
-    }
-}
-
 [Scope]
 public class SmsKeyStorage
 {
@@ -58,18 +41,13 @@ public class SmsKeyStorage
     private readonly int _attemptCount;
     private static readonly SemaphoreSlim _semaphore = new(1);
 
-    private readonly ICache _keyCache;
-    private readonly ICache _checkCache;
+    private readonly IFusionCache _hybridCache;
     private readonly TenantManager _tenantManager;
-    private readonly SmsKeyStorageCache _smsKeyStorageCache;
 
-    public SmsKeyStorage(TenantManager tenantManager, IConfiguration configuration, SmsKeyStorageCache smsKeyStorageCache, ICache cache)
+    public SmsKeyStorage(TenantManager tenantManager, IConfiguration configuration, IFusionCache hybridCache)
     {
-        _keyCache = cache;
-        _checkCache = cache;
-
+        _hybridCache = hybridCache;
         _tenantManager = tenantManager;
-        _smsKeyStorageCache = smsKeyStorageCache;
         if (!int.TryParse(configuration["sms:keylength"], out _keyLength))
         {
             _keyLength = 6;
@@ -102,7 +80,7 @@ public class SmsKeyStorage
         {
             await _semaphore.WaitAsync();
             var cacheKey = BuildCacheKey(phone);
-            var phoneKeys = _keyCache.Get<Dictionary<string, DateTime>>(cacheKey) ?? new Dictionary<string, DateTime>();
+            var phoneKeys = (await _hybridCache.TryGetSharedAsync<Dictionary<string, DateTime>>(cacheKey)).GetValueOrDefault() ?? new Dictionary<string, DateTime>();
             if (phoneKeys.Count > _attemptCount)
             {
                 return (false, null);
@@ -111,7 +89,7 @@ public class SmsKeyStorage
             var key = RandomNumberGenerator.GetInt32((int)Math.Pow(10, _keyLength - 1), (int)Math.Pow(10, _keyLength)).ToString(CultureInfo.InvariantCulture);
             phoneKeys[key] = DateTime.UtcNow;
 
-            _keyCache.Insert(cacheKey, phoneKeys, DateTime.UtcNow.Add(StoreInterval));
+            await _hybridCache.SetSharedAsync(cacheKey, phoneKeys, StoreInterval);
             return (true, key);
         }
         finally
@@ -131,7 +109,7 @@ public class SmsKeyStorage
         {
             await _semaphore.WaitAsync();
             var cacheKey = BuildCacheKey(phone);
-            var phoneKeys = _keyCache.Get<Dictionary<string, DateTime>>(cacheKey);
+            var phoneKeys = (await _hybridCache.TryGetSharedAsync<Dictionary<string, DateTime>>(cacheKey)).GetValueOrDefault();
             return phoneKeys != null;
         }
         finally
@@ -149,19 +127,19 @@ public class SmsKeyStorage
         }
 
         var cacheCheck = BuildCacheKey("check" + phone);
-        int.TryParse(_checkCache.Get<string>(cacheCheck), out var counter);
+        var counter = (await _hybridCache.TryGetSharedAsync<int>(cacheCheck)).GetValueOrDefault();
         if (++counter > _attemptCount)
         {
             return Result.TooMuch;
         }
 
-        _checkCache.Insert(cacheCheck, counter.ToString(CultureInfo.InvariantCulture), DateTime.UtcNow.Add(StoreInterval));
+        await _hybridCache.SetSharedAsync(cacheCheck, counter, StoreInterval);
 
         try
         {
             await _semaphore.WaitAsync();
             var cacheKey = BuildCacheKey(phone);
-            var phoneKeys = _keyCache.Get<Dictionary<string, DateTime>>(cacheKey);
+            var phoneKeys = (await _hybridCache.TryGetSharedAsync<Dictionary<string, DateTime>>(cacheKey)).GetValueOrDefault();
             if (phoneKeys == null)
             {
                 return Result.Timeout;
@@ -172,13 +150,13 @@ public class SmsKeyStorage
                 return Result.Invalide;
             }
 
-            await _smsKeyStorageCache.RemoveFromCacheAsync(cacheKey);
+            await _hybridCache.RemoveSharedAsync(cacheKey);
             if (createDate.Add(StoreInterval) < DateTime.UtcNow)
             {
                 return Result.Timeout;
             }
 
-            _checkCache.Insert(cacheCheck, (counter - 1).ToString(CultureInfo.InvariantCulture), DateTime.UtcNow.Add(StoreInterval));
+            await _hybridCache.SetSharedAsync(cacheCheck, counter - 1, StoreInterval);
             return Result.Ok;
         }
         finally

@@ -106,6 +106,7 @@ global using ASC.Notify.Sinks;
 global using ASC.Notify.Textile;
 global using ASC.People.Extensions;
 global using ASC.Web.Core.Mobile;
+global using ASC.Web.Core.Sms;
 global using ASC.Web.Files.Core.Compress;
 global using ASC.Webhooks.Contract;
 global using ASC.Webhooks.Core;

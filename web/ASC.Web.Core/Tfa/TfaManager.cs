@@ -69,13 +69,20 @@ public class TfaManager(
     Signature signature,
     InstanceCrypto instanceCrypto,
     MachinePseudoKeys machinePseudoKeys,
-    ICache cache,
+    IFusionCache hybridCache,
     TfaAppAuthSettingsHelper tfaAppAuthSettingsHelper,
     TenantManager tenantManager,
     CoreSettings coreSettings)
 {
     private static readonly TwoFactorAuthenticator _tfa = new();
-    private ICache Cache { get; set; } = cache;
+
+    // How long the count of a user's code checks is kept after the last check
+    private static readonly TimeSpan _attemptsCacheDuration = TimeSpan.FromMinutes(1);
+
+    private static string GetAttemptsCacheKey(int tenantId, Guid userId)
+    {
+        return "tfa/" + tenantId + "/" + userId;
+    }
 
     public async Task<SetupCode> GenerateSetupCodeAsync(UserInfo user)
     {
@@ -104,7 +111,8 @@ public class TfaManager(
             throw new ArgumentException(Resource.ActivateTfaAppEmptyCode);
         }
 
-        int.TryParse(Cache.Get<string>("tfa/" + user.Id), out var counter);
+        var attemptsKey = GetAttemptsCacheKey(tenantManager.GetCurrentTenantId(), user.Id);
+        var counter = (await hybridCache.TryGetSharedAsync<int>(attemptsKey)).GetValueOrDefault();
 
         var loginSettings = await settingsManager.LoadAsync<LoginSettings>();
         var attemptsCount = loginSettings.AttemptCount;
@@ -113,7 +121,7 @@ public class TfaManager(
         {
             throw new BruteForceCredentialException(Resource.TfaTooMuchError);
         }
-        Cache.Insert("tfa/" + user.Id, counter.ToString(CultureInfo.InvariantCulture), DateTime.UtcNow.Add(TimeSpan.FromMinutes(1)));
+        await hybridCache.SetSharedAsync(attemptsKey, counter, _attemptsCacheDuration);
 
         if (!_tfa.ValidateTwoFactorPIN(await GenerateAccessTokenAsync(user), code))
         {
@@ -127,7 +135,7 @@ public class TfaManager(
             }
         }
 
-        Cache.Insert("tfa/" + user.Id, (counter - 1).ToString(CultureInfo.InvariantCulture), DateTime.UtcNow.Add(TimeSpan.FromMinutes(1)));
+        await hybridCache.SetSharedAsync(attemptsKey, counter - 1, _attemptsCacheDuration);
 
         string token = null;
         

@@ -60,6 +60,29 @@ public static class CacheExtention
     }
 
     /// <summary>
+    /// Reads a value that several processes write to the default cache (an attempt counter, a one-time mark). With a
+    /// distributed level the value is read there and never from a copy in the memory of this process, which a write of
+    /// another process would leave stale; without one (<c>Redis:Enabled=false</c>) it is read from memory, where only
+    /// the process that wrote it sees it.
+    /// </summary>
+    public static ValueTask<MaybeValue<T>> TryGetSharedAsync<T>(this IFusionCache cache, string key, CancellationToken token = default)
+    {
+        return cache.TryGetAsync<T>(key, options => options.SetSkipMemoryCache(cache.HasDistributedCache), token);
+    }
+
+    /// <summary>Writes a value for <see cref="TryGetSharedAsync"/>, kept for <paramref name="duration"/>.</summary>
+    public static ValueTask SetSharedAsync<T>(this IFusionCache cache, string key, T value, TimeSpan duration, CancellationToken token = default)
+    {
+        return cache.SetAsync(key, value, options => options.SetDuration(duration).SetSkipMemoryCache(cache.HasDistributedCache).SetSkipBackplaneNotifications(true), token);
+    }
+
+    /// <summary>Removes a value written by <see cref="SetSharedAsync"/>.</summary>
+    public static ValueTask RemoveSharedAsync(this IFusionCache cache, string key, CancellationToken token = default)
+    {
+        return cache.RemoveAsync(key, options => options.SetSkipMemoryCache(cache.HasDistributedCache).SetSkipBackplaneNotifications(true), token);
+    }
+
+    /// <summary>
     /// Removes a key from the "memory" cache AND tells the other nodes to drop it.
     /// The "memory" cache skips backplane notifications by default (an L1-only cache that notified on every
     /// factory fill turned shared keys into a cross-process DB ping-pong), so an invalidation that must be

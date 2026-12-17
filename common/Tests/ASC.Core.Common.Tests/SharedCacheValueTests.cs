@@ -1,0 +1,211 @@
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// The values <c>CacheExtention.TryGetSharedAsync</c>, <c>SetSharedAsync</c> and <c>RemoveSharedAsync</c> keep in the
+/// default FusionCache, on the instance <c>ServiceCollectionExtension.AddHybridCache</c> registers: the attempt
+/// counters of <c>TfaManager</c> and <c>SmsKeyStorage</c>, the SMS keys, the used keys of the site
+/// (<c>ValidationKeyProvider</c>) and the mark of a file version being restored (<c>EntryManager</c>). They rest on a
+/// value written by one process being read by another one as it is now, with no copy in memory in between, and on the
+/// same calls working in memory when the cache has no distributed level.
+/// </summary>
+[Trait("Category", "Caching")]
+public class SharedCacheValueTests
+{
+    private static readonly TimeSpan _duration = TimeSpan.FromMinutes(1);
+
+    [Fact]
+    public async Task SetSharedAsync_ValueWrittenByOneProcess_IsReadByAnother()
+    {
+        // Arrange
+        var level = new SharedCacheLevel();
+        await using var first = SharedCacheLevel.BuildCache(level);
+        await using var second = SharedCacheLevel.BuildCache(level);
+        var writer = first.GetRequiredService<IFusionCache>();
+        var reader = second.GetRequiredService<IFusionCache>();
+
+        // Act
+        await writer.SetSharedAsync("counter", 3, _duration, TestContext.Current.CancellationToken);
+        var read = await reader.TryGetSharedAsync<int>("counter", TestContext.Current.CancellationToken);
+
+        // Assert
+        writer.HasDistributedCache.Should().BeTrue();
+        read.HasValue.Should().BeTrue();
+        read.Value.Should().Be(3);
+    }
+
+    [Fact]
+    public async Task TryGetSharedAsync_AfterAnotherProcessWroteAgain_ReadsTheNewValueNotACopyInMemory()
+    {
+        // Arrange: no backplane joins the two caches, so a copy in memory would keep the first value
+        var level = new SharedCacheLevel();
+        await using var first = SharedCacheLevel.BuildCache(level);
+        await using var second = SharedCacheLevel.BuildCache(level);
+        var one = first.GetRequiredService<IFusionCache>();
+        var other = second.GetRequiredService<IFusionCache>();
+        await one.SetSharedAsync("counter", 1, _duration, TestContext.Current.CancellationToken);
+        (await other.TryGetSharedAsync<int>("counter", TestContext.Current.CancellationToken)).Value.Should().Be(1);
+
+        // Act
+        await one.SetSharedAsync("counter", 2, _duration, TestContext.Current.CancellationToken);
+        var read = await other.TryGetSharedAsync<int>("counter", TestContext.Current.CancellationToken);
+
+        // Assert
+        read.Value.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RemoveSharedAsync_ValueRemovedByOneProcess_IsGoneForAnother()
+    {
+        // Arrange
+        var level = new SharedCacheLevel();
+        await using var first = SharedCacheLevel.BuildCache(level);
+        await using var second = SharedCacheLevel.BuildCache(level);
+        var one = first.GetRequiredService<IFusionCache>();
+        var other = second.GetRequiredService<IFusionCache>();
+        await one.SetSharedAsync("mark", true, _duration, TestContext.Current.CancellationToken);
+        (await other.TryGetSharedAsync<bool>("mark", TestContext.Current.CancellationToken)).HasValue.Should().BeTrue();
+
+        // Act
+        await other.RemoveSharedAsync("mark", TestContext.Current.CancellationToken);
+
+        // Assert
+        (await one.TryGetSharedAsync<bool>("mark", TestContext.Current.CancellationToken)).HasValue.Should().BeFalse();
+        (await other.TryGetSharedAsync<bool>("mark", TestContext.Current.CancellationToken)).HasValue.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task SharedValue_CacheWithoutADistributedLevel_IsKeptInMemoryOfTheProcess()
+    {
+        // Arrange: Redis:Enabled=false
+        await using var provider = SharedCacheLevel.BuildCache(null);
+        var cache = provider.GetRequiredService<IFusionCache>();
+
+        // Act
+        var missing = await cache.TryGetSharedAsync<int>("counter", TestContext.Current.CancellationToken);
+        await cache.SetSharedAsync("counter", 5, _duration, TestContext.Current.CancellationToken);
+        var written = await cache.TryGetSharedAsync<int>("counter", TestContext.Current.CancellationToken);
+        await cache.RemoveSharedAsync("counter", TestContext.Current.CancellationToken);
+        var removed = await cache.TryGetSharedAsync<int>("counter", TestContext.Current.CancellationToken);
+
+        // Assert
+        cache.HasDistributedCache.Should().BeFalse();
+        missing.HasValue.Should().BeFalse();
+        written.Value.Should().Be(5);
+        removed.HasValue.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SetSharedAsync_ValueKeptForADuration_EndsWithIt(bool distributed)
+    {
+        // Arrange
+        await using var provider = SharedCacheLevel.BuildCache(distributed ? new SharedCacheLevel() : null);
+        var cache = provider.GetRequiredService<IFusionCache>();
+
+        // Act
+        await cache.SetSharedAsync("mark", true, TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        var atOnce = await cache.TryGetSharedAsync<bool>("mark", TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        var later = await cache.TryGetSharedAsync<bool>("mark", TestContext.Current.CancellationToken);
+
+        // Assert
+        atOnce.HasValue.Should().BeTrue();
+        later.HasValue.Should().BeFalse();
+    }
+}
+
+/// <summary>A distributed level several caches share, as a Redis is; no backplane tells one cache of another's write.</summary>
+internal sealed class SharedCacheLevel : IDistributedCache
+{
+    private readonly MemoryDistributedCache _inner = new(Options.Create(new MemoryDistributedCacheOptions()));
+
+    /// <summary>The default cache of one process, over <paramref name="level"/> or with no distributed level.</summary>
+    public static ServiceProvider BuildCache(SharedCacheLevel? level)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+
+        if (level != null)
+        {
+            services.AddSingleton<IDistributedCache>(level);
+        }
+
+        services.AddHybridCache(null);
+
+        return services.BuildServiceProvider();
+    }
+
+    public byte[]? Get(string key)
+    {
+        return _inner.Get(key);
+    }
+
+    public Task<byte[]?> GetAsync(string key, CancellationToken token = default)
+    {
+        return _inner.GetAsync(key, token);
+    }
+
+    public void Set(string key, byte[] value, DistributedCacheEntryOptions options)
+    {
+        _inner.Set(key, value, options);
+    }
+
+    public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default)
+    {
+        return _inner.SetAsync(key, value, options, token);
+    }
+
+    public void Refresh(string key)
+    {
+        _inner.Refresh(key);
+    }
+
+    public Task RefreshAsync(string key, CancellationToken token = default)
+    {
+        return _inner.RefreshAsync(key, token);
+    }
+
+    public void Remove(string key)
+    {
+        _inner.Remove(key);
+    }
+
+    public Task RemoveAsync(string key, CancellationToken token = default)
+    {
+        return _inner.RemoveAsync(key, token);
+    }
+}

@@ -84,4 +84,6 @@ global using MySqlConnector;
 
 global using NLog;
 
+global using ZiggyCreatures.Caching.Fusion;
+
 global using LogLevel = Microsoft.Extensions.Logging.LogLevel;
