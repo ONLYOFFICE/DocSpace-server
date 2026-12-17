@@ -1,4 +1,4 @@
-// Copyright (C) Ascensio System SIA, 2009-2026
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -56,6 +56,8 @@ public class KnowledgeWebsitesPromptTests(AspireAppFixture fixture) : KnowledgeW
             $"- Knowledge base \"{first.Title}\" (id {first.Id}): 16 websites",
             $"- Knowledge base \"{second.Title}\" (id {second.Id}): 15 websites");
         AddressLines(round.Prompt).Should().BeEmpty();
+        round.Prompt.Should().Contain("no knowledge search result ever comes from them")
+            .And.Contain($"- For every question except greetings, thanks and questions about your capabilities, call the {WebsitesTool} tool");
         round.Names.Should().Contain(WebsitesTool);
     }
 

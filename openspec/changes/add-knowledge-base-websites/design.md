@@ -156,9 +156,14 @@ A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearc
    read access; the agent's Knowledge folder has no websites), Knowledge rooms only, **without** the
    vectorization condition.
 3. Reads the number of websites per room in one query. None: nothing. Otherwise the prompt part names each
-   room that holds websites with its id and its count, with the instruction to list a room's addresses with
-   the tool when a question may concern its websites, to open the relevant ones with the crawling tool and to
-   cite the address; it lists no address. The bundle has `onlyoffice_knowledge_websites(roomId, offset?,
+   room that holds websites with its id and its count and says that the knowledge search never returns
+   websites; its rules ask the model to list the addresses of each room for every question except greetings,
+   thanks and questions about its capabilities, in the same step as the knowledge search, to open the
+   relevant ones (up to 3 when the addresses say nothing about their content) with the crawling tool, to
+   prefer them to a web search and to cite each address; it lists no address. The tool's description repeats
+   that it goes with the knowledge search. A first wording, which asked for the list only "when a question may
+   concern these websites", was not followed: the model saw only counts, so it could not tell, and the knowledge
+   search rules, which ask for a search first for every question, won. The bundle has `onlyoffice_knowledge_websites(roomId, offset?,
    limit?)`, which answers one page of addresses of that room (newest first; `limit` 20 by default, clamped to
    1-50, `offset` below 0 taken as 0) plus the room's total, and refuses a room that is not one of the round's
    rooms. The tool has no search: the model would have to guess a part of an address, which says little when
@@ -200,7 +205,8 @@ restored folder ids and `create_by` to the users.
   the portal's web-search provider, outside the server.
 - [No cap on websites per room] → The prompt names the counts only and the tool pages; a cap can be added if a
   room grows unreasonably.
-- [The model does not open the list on its own] → The block's instruction asks it to; if that is not enough,
+- [The model does not open the list on its own] → Seen with the first wording; the block's rules now ask for
+  the list for every question, next to the knowledge search; if that is not enough,
   the addresses can return to the prompt (§5, "Why no addresses in the prompt").
 - [The AI chat service and the server are deployed apart] → An older AI chat service sends no flag, read as
   false: no websites in the chat until it is updated, never addresses the model cannot open.

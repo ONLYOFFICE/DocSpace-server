@@ -47,7 +47,9 @@ public class KnowledgeWebsitesToolFactory(
 
     private const string Description =
         "List the addresses of the websites of one knowledge base of this chat, newest first, one page at a time, with " +
-        "the number of websites the knowledge base holds. Open the relevant addresses with the " + CrawlingToolName + " tool.";
+        "the number of websites the knowledge base holds. Open the relevant addresses with the " + CrawlingToolName + " tool. " +
+        "Use it for every question answered from the knowledge bases, together with the knowledge search: that search " +
+        "covers documents only and never returns these websites.";
 
     private static readonly OrderBy _newestFirst = new(SortedByType.DateAndTime, false);
 
@@ -87,7 +89,9 @@ public class KnowledgeWebsitesToolFactory(
     {
         var prompt = new StringBuilder();
         prompt.AppendLine("<knowledge_websites>");
-        prompt.AppendLine("The knowledge bases of this chat hold websites:");
+        prompt.AppendLine("The knowledge bases of this chat hold two kinds of sources: documents and websites. The websites are not " +
+                          "in the knowledge search index: no knowledge search result ever comes from them.");
+        prompt.AppendLine("Websites:");
 
         foreach (var room in rooms)
         {
@@ -97,9 +101,15 @@ public class KnowledgeWebsitesToolFactory(
                               $"{count.ToString(CultureInfo.InvariantCulture)} {(count == 1 ? "website" : "websites")}");
         }
 
-        prompt.AppendLine($"When a question may concern these websites, list the addresses of a knowledge base with the {Name} tool, " +
-                          $"open the relevant ones with the {CrawlingToolName} tool before answering, and cite each address you used as a " +
-                          "Markdown link.");
+        prompt.AppendLine("Rules:");
+        prompt.AppendLine($"- For every question except greetings, thanks and questions about your capabilities, call the {Name} tool " +
+                          "for each knowledge base above before answering, in the same step as the knowledge search when you search. " +
+                          "Do not skip it because the search found something or because you cannot tell what the websites hold: " +
+                          "the list is the only way to find out.");
+        prompt.AppendLine($"- Open with the {CrawlingToolName} tool the addresses whose domain or path may relate to the question. " +
+                          "When the addresses say nothing about their content, open up to 3 of them.");
+        prompt.AppendLine("- Prefer these websites to a web search: they were added to the knowledge base on purpose.");
+        prompt.AppendLine("- Cite each address you used as a Markdown link.");
         prompt.Append("</knowledge_websites>");
 
         return prompt.ToString();
