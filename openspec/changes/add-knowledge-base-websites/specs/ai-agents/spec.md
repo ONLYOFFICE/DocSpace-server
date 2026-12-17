@@ -301,19 +301,51 @@ send no such event.
 
 ### Requirement: Adding and deleting websites are audited
 
-The portal audit trail SHALL record each website added and each one deleted, with the room and the website id
-and without the address, after the change is stored, unless the write fails, which is logged. A refused call
-SHALL record nothing.
+The portal audit trail SHALL record each website added and each one deleted after the change is stored, unless
+the write fails, which is logged. The text of the event SHALL name the room and the website id, not the address.
+A refused call SHALL record nothing.
 
 #### Scenario: Add and delete recorded
 
 - **WHEN** the owner adds a website and deletes it
-- **THEN** the audit trail holds an added-website and a deleted-website event naming the room and the website id
+- **THEN** the audit trail holds an added-website and a deleted-website event whose text names the room and the website id and not the address
 
 #### Scenario: Refused call
 
 - **WHEN** a Viewer tries to add a website
 - **THEN** the system answers 403 and the audit trail records nothing for it
+
+### Requirement: Websites in the history of a Knowledge room
+
+Each website added to or deleted from a Knowledge room SHALL appear in the room's history (`getFolderHistory`)
+as `KnowledgeWebsiteAdded` or `KnowledgeWebsiteDeleted`, with its initiator and `data` holding the website `id`
+and `url`; a deleted website keeps its address there. The adds, or the deletes, of one user in one room within
+one minute of the clock SHALL fold into one entry, the others in `related`. A refused call SHALL write nothing.
+
+#### Scenario: Add and delete in the history
+
+- **WHEN** the owner adds `https://example.com/pricing` and a Room manager deletes it
+- **THEN** the room history holds `KnowledgeWebsiteDeleted` by the Room manager and `KnowledgeWebsiteAdded` by the owner, each with `data.id` the website id and `data.url` the address
+
+#### Scenario: Two adds within one minute
+
+- **WHEN** the owner adds two websites to the room within one minute of the clock
+- **THEN** the room history holds one `KnowledgeWebsiteAdded` entry, and its `related` holds the other add
+
+#### Scenario: Refused calls
+
+- **WHEN** a Viewer tries to add a website, or the owner adds an address the room already holds
+- **THEN** the system answers 403, or 409, and the room history holds no entry for that call
+
+### Requirement: Websites in the history report of a Knowledge room
+
+In the history report of a Knowledge room (`createReportFolderHistory`), the action text of an added or a
+deleted website SHALL name the address and the room. The portal audit trail SHALL keep naming the website id.
+
+#### Scenario: Report of a room with an added and a deleted website
+
+- **WHEN** the owner adds `https://example.com/pricing`, deletes it and exports the room history as CSV
+- **THEN** the report has a row of the add and a row of the delete, each naming `https://example.com/pricing` and the room title
 
 ### Requirement: Websites of the Knowledge rooms in a chat
 

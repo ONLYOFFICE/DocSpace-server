@@ -24,7 +24,8 @@ Knowledge room, a public website, listed above the files and opened by the model
   (its tool set has the web crawling tool). The prompt names each connected room that holds websites with its
   id and number of websites, and the model gets a tool that lists the addresses of a room page by page. The
   AI chat service tells the server whether the round has the crawling tool.
-- Adding and deleting a website are recorded in the audit trail; the table is part of the portal backup.
+- Adding and deleting a website are recorded in the audit trail (by the website id) and in the room history
+  and its report (with the address); the table is part of the portal backup.
 
 ## Capabilities
 
@@ -40,6 +41,9 @@ None. Knowledge rooms, their listing and the knowledge a chat round gets are gov
   and for the websites a chat round gets (found by "Searching knowledge in a chat", `aiContextGetKnowledgeFolders`,
   and "Web-search passthrough", `aiWebSearchPassthroughContents`). No existing requirement is modified: they
   are all ADDED.
+- `history-and-audit`: "Actions that produce a history entry" is MODIFIED, its complete tracked set gains
+  `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`; how those entries and their report rows read is an ADDED
+  requirement of `ai-agents`.
 
 ## Breaks current behaviour
 
@@ -61,6 +65,9 @@ None for existing data and callers; the effects below appear only once a room ho
 - Portal migration (data import): imports carry no websites; nothing changes for them.
 - AI chat: a round with Knowledge rooms that hold no website, or without the crawling tool, gets the same
   prompt and tools as today.
+- Room history (`getFolderHistory`, `createReportFolderHistory`) of a Knowledge room: two new action keys,
+  `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`, with `data` `{ id, url }`. A client that does not know
+  them yet has to skip or show them generically; the web client adds their wording.
 
 No row of `openspec/deviations.md` is touched.
 
@@ -70,7 +77,7 @@ No row of `openspec/deviations.md` is touched.
   foreign key to the room; a DAO with precompiled queries; `EntryManager.GetEntriesAsync` (the Knowledge room
   branch only); `FolderContentDto` (`websites`); three actions in `AiHubController`; `FileSecurity` reused for
   the rights; `SocketManager` plus the Node route and hub function in `common/ASC.Socket.IO`; audit actions;
-  backup declarations.
+  backup declarations; the room history: two tracked actions, their `data` and the text of their report rows.
 - AI: a new `IAiToolFactory` next to the knowledge search, independent of vectorization; a new field of the
   tool context.
 - AI chat service (`common/ASC.AI.Chat`, TypeScript): sends whether the round's tool set has

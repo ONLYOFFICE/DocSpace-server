@@ -37,6 +37,7 @@ See proposal.md for the motivation. The parts of today's server the design build
 - The listing of a Knowledge room shows them above the files without making any other listing slower or
   different.
 - A chat round with Knowledge rooms can open their websites through the crawling tool.
+- Adding and deleting a website appear in the room history and in its report, with the address.
 
 **Non-Goals:**
 
@@ -45,7 +46,6 @@ See proposal.md for the motivation. The parts of today's server the design build
 - Websites in an agent's Knowledge folder, in any room type other than Knowledge, or in a third-party room.
 - A filter value that lists websites only (`FilterType`); added later if the product asks for it, refused
   outside a Knowledge room.
-- Entries in the room history (`log` of the room); only the portal audit trail records websites.
 - A websites counter in the room's DTO.
 
 ## Decisions
@@ -130,7 +130,17 @@ more.
 - **Validation.** Absolute URI, scheme `http` or `https`, a host, no user name, no whitespace or control
   character inside, at most 2 048 characters after trimming; otherwise 400. The address is stored as sent, so
   what is refused here never reaches a reader, a client link or the chat. No request to the address is made.
-- **Audit.** New `MessageAction` values for add and delete, written after the change.
+- **Audit.** New `MessageAction` values for add and delete, written after the change. The event's description is
+  the room title, the website id and the address; the audit text uses the first two, so the portal audit trail
+  shows the id, not the address (decided 2026-12-17).
+- **Room history.** Both actions are tracked actions of the room history (decided 2026-12-17, the first draft
+  left the history out): the event references the room, so `getFolderHistory` lists it and `update-history`
+  reaches the room's open history. The entry's `data` is `{ id, url }`, read from the event, so a deleted
+  website keeps its address there. One user's adds (or deletes) in one room within one minute of the clock fold
+  into one entry with `related`, as uploads do.
+- **History report.** `createReportFolderHistory` writes the action text of these two actions with the address
+  ("Website {url} added to knowledge base {title}") instead of the audit text: whoever exports the history of the
+  room reads the room and sees its addresses anyway. The portal audit trail and its report keep the id.
 - **No webhook.** The webhook triggers describe files, folders and rooms; none is added.
 
 ### 4. Socket: a new event, not `s:modify-folder`
@@ -211,6 +221,9 @@ restored folder ids and `create_by` to the users.
 - [The AI chat service and the server are deployed apart] → An older AI chat service sends no flag, read as
   false: no websites in the chat until it is updated, never addresses the model cannot open.
 - [Two spellings of one address are two websites] → Accepted for now (no normalization).
+- [The stored audit event holds the address] → The audit text shows the id only, but the stored event row
+  and an event forwarded to a syslog collector carry the address. Accepted: the room history needs it after the
+  website is deleted, and every reader of that history may read the room (decided 2026-12-17).
 
 ## Migration Plan
 
