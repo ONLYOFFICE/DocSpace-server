@@ -658,4 +658,43 @@ Përputhshmëria më e lartë me docx, xlsx, pptx.</value>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Një dhomë e enkriptuar nuk mund të krijohet në një hapësirë ruajtjeje të palës së tretë</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Një grup nuk mund të ftohet në një dhomë të enkriptuar: çelësat e skedarëve u lëshohen çdo përdoruesi</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>Dhoma nuk ka asnjë skedar që pranohet nga një bazë njohurish</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Asnjë skedar i dhomës nuk u kopjua dot në bazën e njohurive</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Dhoma e mbron përmbajtjen e saj, ndërsa baza e njohurive nuk e ruan këtë mbrojtje. Konfirmoni për të vazhduar</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Metadatat nuk mund të zbatoheshin për çdo hyrje. Provoni përsëri më vonë.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Lidhja u anulua gjatë ndryshimit të saj</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Një dhomë e enkriptuar nuk mund të krijohet nga një shabllon: skedarët e shabllonit nuk janë të enkriptuar</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} zotëron një dhomë të enkriptuar të arkivuar. Rikthejeni nga arkivi, pastaj ndryshoni llojin</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} zotëron dhoma të enkriptuara ({1}). Para çaktivizimit të llogarisë, çdo dhomë ka nevojë për një pronar tjetër: pronari i saj ose një superadministrator i që është anëtar i saj mund ta ndryshojë pronarin</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} zotëron dhoma të enkriptuara ({1}). Për ta kthyer llogarinë në mysafir, ndryshoni llojin e saj me një marrës që merr dhomat</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Dhomat e enkriptuara janë çaktivizuar në këtë portal</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} nuk mund t'i marrë dhomat e enkriptuara të kësaj llogarie. Marrësi ka nevojë për një çelës enkriptimi dhe për çelësat e çdo skedari të enkriptuar në ato dhoma</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Një dhomë publike, një dhomë për plotësim formularësh ose një agjent AI nuk mund të enkriptohet</value>
+  </data>
 </root>

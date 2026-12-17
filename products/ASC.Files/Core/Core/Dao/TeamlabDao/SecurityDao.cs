@@ -1445,6 +1445,37 @@ internal class SecurityDao(
         IDistributedLockProvider distributedLockProvider)
     : SecurityBaseDao<int>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider), ISecurityDao<int>
 {
+    public async Task SetFolderShareFlagsAsync(IReadOnlyCollection<Folder<int>> folders)
+    {
+        if (folders.Count == 0)
+        {
+            return;
+        }
+
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var folderIds = folders.Select(f => f.Id).Distinct().ToList();
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        var shares = new Dictionary<int, List<UserShareInfo>>();
+
+        await foreach (var share in filesDbContext.FolderShareInfosAsync(tenantId, folderIds))
+        {
+            if (!shares.TryGetValue(share.FolderId, out var ofFolder))
+            {
+                ofFolder = [];
+                shares[share.FolderId] = ofFolder;
+            }
+
+            ofFolder.Add(share);
+        }
+
+        foreach (var folder in folders)
+        {
+            folder.SetShareFlags(shares.TryGetValue(folder.Id, out var ofFolder) ? ofFolder : []);
+        }
+    }
+
     public async Task<IEnumerable<FileShareRecord<int>>> GetSharesAsync(FileEntry<int> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
     {
         if (entry == null)
@@ -1459,6 +1490,31 @@ internal class SecurityDao(
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
+        if (!includeAiProjectAccess && foldersInt.Count == 1 && files.Count <= 1)
+        {
+            // one folder and at most one file, which is what one entry gives: the compiled queries take them as
+            // values, so the statement keeps one text for every entry
+            var tenantId = _tenantManager.GetCurrentTenantId();
+            var folderId = foldersInt[0];
+            var bySubjects = subjects is { Count: > 0 };
+
+            var rows = files.Count == 0
+                ? bySubjects
+                    ? filesDbContext.FolderShareTreeBySubjectsAsync(tenantId, folderId, subjects)
+                    : filesDbContext.FolderShareTreeAsync(tenantId, folderId)
+                : bySubjects
+                    ? filesDbContext.FileShareTreeBySubjectsAsync(tenantId, folderId, files[0], subjects)
+                    : filesDbContext.FileShareTreeAsync(tenantId, folderId, files[0]);
+
+            return await rows
+                .Select(ToFileShareRecord)
+                .OrderBy(r => r.Level)
+                .ThenByDescending(r => r.Share, new FileShareRecord<int>.ShareComparer(entry.RootFolderType))
+                .ToListAsync();
+        }
+
+        // Not precompiled on purpose: the access through an AI project is a third source next to the two above,
+        // read only for entries of the AI rooms section; with it the variants would double.
         var q = Query(filesDbContext.Security)
             .Join(filesDbContext.Tree, r => r.InternalEntryId, a => a.ParentId,
                 (s, t) => new SecurityTreeRecord
@@ -1567,6 +1623,11 @@ internal class ThirdPartySecurityDao(
         IDistributedLockProvider distributedLockProvider)
     : SecurityBaseDao<string>(daoFactory, userManager, dbContextFactory, tenantManager, tenantUtil, setupInfo, maxTotalSizeStatistic, settingsManager, authContext, serviceProvider, mapper, distributedLockProvider), ISecurityDao<string>
 {
+    public Task SetFolderShareFlagsAsync(IReadOnlyCollection<Folder<string>> folders)
+    {
+        return Task.CompletedTask;
+    }
+
     public async Task<IEnumerable<FileShareRecord<string>>> GetSharesAsync(FileEntry<string> entry, HashSet<Guid> subjects = null, bool includeAiProjectAccess = false)
     {
         var result = new List<FileShareRecord<string>>();

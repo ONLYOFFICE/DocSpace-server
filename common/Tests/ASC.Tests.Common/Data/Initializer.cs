@@ -129,7 +129,18 @@ public static class Initializer
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", user.Token);
     }
 
+    // The owner's password is the same in every test and the salt is one for the run, so its hash is too: computed
+    // once instead of once per portal (PBKDF2 with the server's iteration count). PublicationOnly: a call made before
+    // the salt is known fails and is not remembered.
+    private static readonly Lazy<string> _ownerPasswordHash =
+        new(() => ComputeClientPassword(OwnerPassword), LazyThreadSafetyMode.PublicationOnly);
+
     public static string GetClientPassword(string password)
+    {
+        return password == OwnerPassword ? _ownerPasswordHash.Value : ComputeClientPassword(password);
+    }
+
+    private static string ComputeClientPassword(string password)
     {
         if (string.IsNullOrWhiteSpace(password))
         {

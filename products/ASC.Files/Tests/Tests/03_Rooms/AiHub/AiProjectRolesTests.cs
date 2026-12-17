@@ -42,15 +42,17 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub;
 [Trait("Feature", "AiHub")]
 public class AiProjectRolesTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
-    [Fact]
-    public async Task Share_UserAtRead_Returns403AndUserIsNotAdded()
+    [Theory]
+    [InlineData(FileShare.Read)]
+    [InlineData(FileShare.Restrict)]
+    public async Task Share_UserAtARoleAProjectDoesNotOffer_Returns403AndUserIsNotAdded(FileShare access)
     {
         // Arrange
         var projectId = await CreateProjectAsync();
         var user = await InviteContact(EmployeeType.User);
 
         // Act
-        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ShareRoomAsync(projectId, user.Id, FileShare.Read));
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ShareRoomAsync(projectId, user.Id, access));
 
         // Assert
         exception.ErrorCode.Should().Be(403);

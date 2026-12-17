@@ -334,7 +334,7 @@
     <value>Access restored for {0} in the room {1}, files: {2}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
-    <value>External link "{1}" of "{0}" opened</value>
+    <value>External link {1} of {0} opened</value>
   </data>
   <data name="SubscriptionBalanceMovedToWallet" xml:space="preserve">
     <value>Subscription balance moved to wallet: {0}</value>

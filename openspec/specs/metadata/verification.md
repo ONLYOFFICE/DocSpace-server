@@ -350,9 +350,15 @@ limit" (21150, 21249); `MetadataFilterConditionRequest.fieldId` now says a custo
   (`Worker::StartAsync`), the nearest-source resolver (`Resolver`, unit-tested in `T/MetadataCascadeResolverTests.cs`):
   implementation behind the "nearest cascading ancestor wins" requirement.
 - **The portal-wide custom-field lock and the per-entry link lock** (`Service::GetLinksLockKey, SetCustomFieldsAsync`): concurrency plumbing.
-- **The `MetadataTemplatesCache` "has templates" shortcut** (`FolderDao::ApplyFolderSearchAsync, InternalSaveFolderToDbAsync`; `FileDao::SaveFileAsync, MoveFileAsync`): performance;
+- **The `MetadataTemplatesCache` "has templates" shortcut** (`FolderDao.cs::ApplyFolderSearchAsync, InternalSaveFolderToDbAsync, MoveFolderCoreAsync`;
+  `FileDao.cs::SaveFileAsync, MoveFileAsync, MoveFilesAsync, GetFilesQueryWithFilters`; `FileEntryDto.cs::SetMetadataAsync`): performance;
   the two tests on the first template / first custom field pin its invalidation and are listed under the listing and
-  text-search requirements.
+  text-search requirements. A copy skips its metadata on a cached "none" that the database confirms: the decision
+  is unit-tested (`MetadataTemplatesCache.cs::IsNoneConfirmedAsync`;
+  `MetadataTemplatesNoneConfirmedTests.cs::IsNoneConfirmed_CachedAnswerAndDatabase`), and that the copy asks it is
+  CODE-ONLY (`MetadataDao.cs::CopyMetadataAsync`, `MetadataTemplatesCache.cs::HasNoTemplatesConfirmedAsync`).
+  `MetadataLifecycleTests.cs::CopiedFile_WithCustomFieldsSetAfterACopyWithoutMetadata_CarriesThem` shows a copy made
+  after a copy without metadata carrying them.
 - **Third-party storage entries**: string ids never reach the metadata routes (`{fileId:int}`); the listings leave
   them out when a filter is set, and they carry no `hasMetadataFields`. Named in one requirement, not specified further.
 - **`FormMetadata` of the OForm service and `Metadata.cs` of the encryption library**: unrelated namesakes.

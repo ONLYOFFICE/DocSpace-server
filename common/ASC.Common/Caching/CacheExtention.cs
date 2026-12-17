@@ -134,6 +134,13 @@ public static class CacheExtention
         return $"provider-folder-items-{selector}-{id}-{folderId}";
     }
 
+    // The tag of the marks a listing of a connected storage sets while it waits for the storage: every reset of an
+    // entry of that storage removes it, so the listing can tell that a reset came in the meantime.
+    public static string GetProviderListingTag(string selector, int id)
+    {
+        return $"provider-listing-{selector}-{id}";
+    }
+
     public static string GetProviderTag(string selector, int id)
     {
         return $"provider-{selector}-{id}";

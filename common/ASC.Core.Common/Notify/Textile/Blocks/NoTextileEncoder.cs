@@ -96,8 +96,7 @@ public static class NoTextileEncoder
             }
             return patternPrefix + toEncode + patternSuffix;
         }
-        tmp = Regex.Replace(tmp, "(" + patternPrefix + "(?<notex>.+?)" + patternSuffix + ")*", evaluator);
-        return tmp;
+        return ReplaceZones(tmp, patternPrefix, patternSuffix, evaluator);
     }
 
     public static string DecodeNoTextileZones(string tmp, string patternPrefix, string patternSuffix, string[] exceptions = null)
@@ -105,6 +104,11 @@ public static class NoTextileEncoder
         string evaluator(Match m)
         {
             var toEncode = m.Groups["notex"].Value;
+            if (toEncode.Length == 0)
+            {
+                return string.Empty;
+            }
+
             for (var i = 0; i < _textileModifiers.GetLength(0); ++i)
             {
                 if (exceptions == null || Array.IndexOf(exceptions, _textileModifiers[i, 0]) < 0)
@@ -119,7 +123,18 @@ public static class NoTextileEncoder
 
             return toEncode;
         }
-        tmp = Regex.Replace(tmp, "(" + patternPrefix + "(?<notex>.+?)" + patternSuffix + ")*", evaluator);
-        return tmp;
+        return ReplaceZones(tmp, patternPrefix, patternSuffix, evaluator);
+    }
+
+    /// <summary>
+    /// The pattern of the replace, "(zone)*", also matches the empty string at every position of the text, and both
+    /// evaluators answer an empty match with an empty string. A text that holds no zone therefore comes back as it
+    /// is, so the replace, which calls the evaluator at each position, runs only for a text that holds a zone.
+    /// </summary>
+    private static string ReplaceZones(string tmp, string patternPrefix, string patternSuffix, MatchEvaluator evaluator)
+    {
+        var zone = patternPrefix + "(?<notex>.+?)" + patternSuffix;
+
+        return Regex.IsMatch(tmp, zone) ? Regex.Replace(tmp, "(" + zone + ")*", evaluator) : tmp;
     }
 }

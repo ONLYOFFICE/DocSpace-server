@@ -658,4 +658,43 @@ docx、xlsx、pptxとの100％の互換性が保証されています。</value>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>サードパーティのストレージには暗号化ルームを作成できません</value>
   </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>グループを暗号化ルームに招待することはできません。ファイルキーはユーザーごとに発行されます</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>ルームにナレッジベースが受け付けるファイルがありません</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>ルームのファイルをナレッジベースにコピーできませんでした</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>ルームはコンテンツを保護していますが、ナレッジベースではその保護が維持されません。続行するには確認してください</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>すべてのエントリにメタデータを適用できませんでした。後でもう一度お試しください。</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>リンクの変更中に、リンクが取り消されました</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>テンプレートから暗号化ルームを作成することはできません。テンプレートのファイルは暗号化されていません</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} はアーカイブ済みの暗号化ルームを所有しています。アーカイブから復元してから、タイプを変更してください</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} は暗号化ルーム（{1}）を所有しています。アカウントを無効にする前に、各ルームに別の所有者が必要です。所有者は、ルームの所有者、またはそのルームのメンバーであるフル管理者が変更できます</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} は暗号化ルーム（{1}）を所有しています。アカウントをゲストにするには、ルームを引き継ぐ受取人を指定してタイプを変更してください</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>このポータルでは暗号化ルームが無効になっています</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} はこのアカウントの暗号化ルームを引き継げません。受取人には、暗号化キーと、それらのルーム内のすべての暗号化ファイルのキーが必要です</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>パブリックルーム、フォーム入力ルーム、AI エージェントは暗号化できません</value>
+  </data>
 </root>

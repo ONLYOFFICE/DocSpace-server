@@ -135,21 +135,33 @@ public class GeolocationHelper(IDbContextFactory<CustomDbContext> dbContextFacto
         return IPGeolocationInfo.Default;
     }
 
+    // HttpContext is not thread-safe, and a listing maps its entries on several workers that share this scope
+    // (FolderContentDtoHelper): when two of them read the connection of the request at the same moment, one can be
+    // left without the connection feature and fail. The readers of one scope take turns.
+    private readonly Lock _connectionLock = new();
+
     public async Task<IPGeolocationInfo> GetIPGeolocationFromHttpContextAsync()
     {
-        if (httpContextAccessor.HttpContext?.Request != null)
+        var ip = GetRemoteIpAddress();
+
+        if (ip != null && !ip.Equals(IPAddress.Loopback))
         {
-            var ip = httpContextAccessor.HttpContext.Connection.RemoteIpAddress;
+            logger.TraceRemoteIpAddress(ip.ToString());
 
-            if (ip != null && !ip.Equals(IPAddress.Loopback))
-            {
-                logger.TraceRemoteIpAddress(ip.ToString());
-
-                return await GetIPGeolocationAsync(ip);
-            }
+            return await GetIPGeolocationAsync(ip);
         }
 
         return IPGeolocationInfo.Default;
+    }
+
+    private IPAddress GetRemoteIpAddress()
+    {
+        lock (_connectionLock)
+        {
+            var context = httpContextAccessor.HttpContext;
+
+            return context?.Request != null ? context.Connection.RemoteIpAddress : null;
+        }
     }
 }
 

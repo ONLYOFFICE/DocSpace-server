@@ -70,7 +70,7 @@ public class NextcloudWorkspaceMigrator : Migrator
 
         MigrationInfo.Operation = operation;
 
-        var files = Directory.GetFiles(path);
+        var files = GetUploadedFiles(path);
         _takeout = files.FirstOrDefault(IsSupportedArchive);
         if (_takeout == null)
         {
@@ -146,7 +146,7 @@ public class NextcloudWorkspaceMigrator : Migrator
                 if (reportProgress)
                 {
                     await ReportProgressAsync(progress, MigrationResource.DataProcessing);
-                    progress += 20 / users.Count;
+                    progress += 20d / users.Count;
                 }
                 if (!string.IsNullOrEmpty(user.Value.Info.FirstName))
                 {

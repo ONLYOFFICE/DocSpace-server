@@ -78,11 +78,11 @@ public class RenewSubscriptionService(
     // notification of another instance's change arrives, which can be after the lock has been handed over. For the same
     // reason a read or a write that does not reach the distributed level fails rather than quietly making do with the
     // memory level: the run then stops before the window moves, or the renewal is not claimed, and a later run takes it up.
-    private static readonly FusionCacheEntryOptions _sharedReadOptions = new()
-    {
-        SkipMemoryCacheRead = true,
-        ReThrowDistributedCacheExceptions = true
-    };
+    // A cache without a distributed level (a host without Redis) has one process, and its memory is all there is to
+    // read: a read past it would find nothing. The options for both cases are built by WalletRenewalRules, where a
+    // unit test reaches them.
+    private readonly FusionCacheEntryOptions _sharedReadOptions =
+        WalletRenewalRules.SharedReadOptions(hybridCache.HasDistributedCache);
 
     private static readonly FusionCacheEntryOptions _journalWriteOptions = new()
     {

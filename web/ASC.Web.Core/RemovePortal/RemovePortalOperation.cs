@@ -84,10 +84,10 @@ public class RemovePortalOperation : DistributedTaskProgress
             var tenant = await _tenantManager.GetTenantAsync(TenantId);
             _tenantManager.SetCurrentTenant(tenant);
 
-            var modules = _storageFactoryConfig.GetModuleList();
+            var modules = GetModules(_storageFactoryConfig);
             foreach (var module in modules)
             {
-                Percentage += 100 / (modules.Count() + 1);
+                Percentage += 100 / (modules.Count + 1);
                 await PublishChanges();
                 _logger.DebugRemoveModule(module);
                 var storage = await _storageFactory.GetStorageAsync(TenantId, module);
@@ -119,5 +119,21 @@ public class RemovePortalOperation : DistributedTaskProgress
             IsCompleted = true;
             await PublishChanges();
         }
+    }
+
+    /// <summary>
+    /// The storage modules to empty: the visible ones and the logs of the data import, which name the users and the
+    /// files of the portal.
+    /// </summary>
+    public static List<string> GetModules(StorageFactoryConfig storageFactoryConfig)
+    {
+        var modules = storageFactoryConfig.GetModuleList().ToList();
+
+        if (!modules.Contains(StorageFactoryConfig.MigrationLogModule) && storageFactoryConfig.GetStorage("current").GetModuleElement(StorageFactoryConfig.MigrationLogModule) != null)
+        {
+            modules.Add(StorageFactoryConfig.MigrationLogModule);
+        }
+
+        return modules;
     }
 }

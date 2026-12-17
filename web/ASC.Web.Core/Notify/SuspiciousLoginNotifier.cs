@@ -91,8 +91,7 @@ public partial class SuspiciousLoginNotifier(
 
             await using var messagesContext = await messagesContextFactory.CreateDbContextAsync();
 
-            var current = await messagesContext.LoginEvents
-                .FirstOrDefaultAsync(e => e.Id == loginEventId && e.TenantId == tenantId && e.UserId == userId);
+            var current = await messagesContext.LoginEventOfUserAsync(tenantId, userId, loginEventId);
 
             if (current is not { Action: not null } || !LoginActions.Success.Contains(current.Action.Value))
             {
@@ -105,14 +104,8 @@ public partial class SuspiciousLoginNotifier(
                 return;
             }
 
-            var baseline = await messagesContext.LoginEvents
-                .Where(e => e.TenantId == tenantId
-                    && e.UserId == userId
-                    && e.Id < current.Id
-                    && e.Action.HasValue
-                    && LoginActions.Success.Contains(e.Action.Value))
-                .OrderByDescending(e => e.Id)
-                .Take(configuration.HistoryLimit)
+            var baseline = await messagesContext
+                .SuccessfulLoginEventsBeforeAsync(tenantId, userId, current.Id, configuration.HistoryLimit)
                 .ToListAsync();
 
             if (baseline.Count == 0)
@@ -152,15 +145,7 @@ public partial class SuspiciousLoginNotifier(
             // Signal 3: several failed login attempts since the previous successful login
             var lastSuccessId = baseline[0].Id;
             var failSince = DateTime.UtcNow - configuration.FailWindow;
-            var failCount = await messagesContext.LoginEvents
-                .Where(e => e.TenantId == tenantId
-                    && e.Date >= failSince
-                    && e.Id > lastSuccessId
-                    && e.Id < current.Id
-                    && (e.UserId == userId || e.Login == user.Email)
-                    && e.Action.HasValue
-                    && LoginActions.Fail.Contains(e.Action.Value))
-                .CountAsync();
+            var failCount = await messagesContext.FailedLoginEventsCountAsync(tenantId, userId, user.Email, lastSuccessId, current.Id, failSince);
             var manyFails = failCount >= configuration.FailThreshold;
 
             var score =

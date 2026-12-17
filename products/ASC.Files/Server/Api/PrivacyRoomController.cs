@@ -309,13 +309,15 @@ public class PrivacyRoomControllerCommon(
     /// <remarks>
     /// Writes the file keys of files of a private room for a user whose access is restored. The call stores one key per
     /// file as the key of the user for that file. The answer has one item per file, in the order sent. An item that was
-    /// not stored has `error`, and its `statusCode` says why. The value is 404 when the file is no encrypted file of
-    /// the room. It is 409 when the file needs no recovery for the user. It is 400 when `publicKeyId` is no current key
-    /// pair of the user. It is also 400 when `privateKeyEnc` is empty or too long. It is 500 when the store failed. The
-    /// call still handles the other items. The list holds 0 to 200 items, each with a numeric `fileId` named once.
+    /// not stored has `error`, and its `statusCode` is the HTTP status that says why. It is Not Found when the file is
+    /// no encrypted file of the room. It is Conflict when the file needs no recovery for the user. It is Bad Request
+    /// when `publicKeyId` is no current key pair of the user. It is also Bad Request when `privateKeyEnc` is empty or
+    /// too long. It is Internal Server Error when the store failed. The call still handles the other items. The list
+    /// holds 0 to 200 items, each with a numeric `fileId` named once.
     /// Otherwise the call returns 400 and stores nothing. Only a recovery administrator can call it, the portal owner
     /// included. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. The checks
     /// of the user and the room are those of `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`.
+    /// So the call returns 404 when the user is not an active user or the room is not found.
     /// The call changes data. Repeating it stores nothing new.
     /// </remarks>
     /// <summary>
