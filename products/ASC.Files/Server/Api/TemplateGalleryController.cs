@@ -55,8 +55,8 @@ public class TemplateGalleryController(OFormRequestManager oFormRequestManager) 
     /// while another process got `true` more than 10 minutes ago. The request to the gallery times out after 4 seconds.
     /// Without a configured gallery, the call returns `false` without asking. The same holds without a trusted address
     /// for the gallery's files. The answer is not a promise that a template can be created. The server counts
-    /// download requests per host of the template files over 30 seconds. A request fails if it cannot
-    /// connect or times out. The server stops asking that host for 30 seconds after a failed request. This happens when
+    /// download requests per host of the template files over 30 seconds. A request fails if it times out
+    /// or fails before a valid answer. The server stops asking that host for 30 seconds after a failed request. This happens when
     /// at least half of 5 or more requests failed. Meanwhile, `POST api/2.0/files/{folderId}/file` with a `formUrl`
     /// fails, while this call can still return `true`.
     /// </remarks>

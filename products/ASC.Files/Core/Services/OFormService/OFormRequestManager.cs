@@ -56,8 +56,8 @@ public class OFormRequestManager(
     /// </summary>
     /// <remarks>
     /// The breaker of a host is shared by every portal of the process. It opens on a failed request when at least 5
-    /// requests to the host were made within 30 seconds and at least half of them failed: could not connect or timed
-    /// out. While it is open (30 seconds), every creation from a template on that host answers 502 at once, while the
+    /// requests to the host were made within 30 seconds and at least half of them failed: timed out, or failed before
+    /// a valid answer (could not connect, lost the connection, got an answer that is not HTTP). While it is open (30 seconds), every creation from a template on that host answers 502 at once, while the
     /// availability check, which does not go through the breaker, may still answer a cached <c>true</c>. An error
     /// status of a template file, a 5xx included, is not a failure for the breaker, which counts it as an answered
     /// request: one broken template file must not fail the others on its host.
@@ -109,6 +109,9 @@ public class OFormRequestManager(
     // A PDF reader looks for the PDF header in the first 1024 bytes of the file
     private const int SignatureLength = 1024;
 
+    // What the log says for a refused address that does not parse, in place of the caller's text
+    private const string NotAnAddress = "(not an absolute address)";
+
     // The events of Polly whose level the gallery's pipelines set: the manager logs a failure of the gallery itself
     private const string TimeoutEventName = "OnTimeout";
     private const string RetryEventName = "OnRetry";
@@ -144,19 +147,22 @@ public class OFormRequestManager(
     // Checked once: a bad address is logged when the manager is created, not on every request
     private readonly Uri _domain = ParseAddress(configuration["files:oform:domain"], logger.WarningOFormGalleryAddress);
 
-    private readonly Uri _trustedUrl = ParseAddress(configuration.GetSection("files:oform").Get<OFormSettings>()?.TrustedUrl, logger.WarningOFormGalleryTrustedAddress);
+    // Empty, it switches the gallery off; with a domain configured, that is logged once as well
+    private readonly Uri _trustedUrl = ParseTrustedAddress(configuration["files:oform:domain"], configuration["files:oform:trustedUrl"], logger);
 
     /// <summary>
     /// Downloads the gallery template file at <paramref name="formUrl"/> in the format <paramref name="ext"/>.
     /// </summary>
-    /// <exception cref="ItemNotFoundException">No trusted address of the template files is configured.</exception>
+    /// <exception cref="ItemNotFoundException">
+    /// No trusted address of the template files is configured, or the host of the file answered 404 or 410.
+    /// </exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="formUrl"/> does not lie under the trusted address of the template files or does not name a file
     /// of the format <paramref name="ext"/> (<see cref="TryGetTrustedFile"/>); no request is made.
     /// </exception>
     /// <exception cref="CustomHttpException">
-    /// 502: the host of the file cannot be reached, dropped the connection, did not answer in time, answered with an
-    /// error status or with a redirect, which is not followed, has an open circuit (<see cref="HttpClientName"/>), or
+    /// 502: the host of the file cannot be reached, dropped the connection, did not answer in time, answered with
+    /// another error status or with a redirect, which is not followed, has an open circuit (<see cref="HttpClientName"/>), or
     /// returned a file larger than <see cref="MaxTemplateSize"/>, a PDF without a PDF header in its first 1024 bytes or a
     /// DOCX, XLSX or PPTX file without a ZIP signature.
     /// </exception>
@@ -173,11 +179,14 @@ public class OFormRequestManager(
 
         if (!TryGetTrustedFile(formUrl, ext, out var fileUri))
         {
-            // The templates team may move its files: a refused address of the catalog is what shows that the trusted
-            // address of the configuration has to follow
-            if (await IsFirstFailureOfIntervalAsync("refused-address"))
+            // The templates team may move its files: a refused address on the trusted host is what shows that the
+            // trusted address of the configuration has to follow. Any caller can send any other address, so those are
+            // throttled apart and do not hide it
+            var refused = Uri.TryCreate(formUrl, UriKind.Absolute, out var address) ? address : null;
+            if (await IsFirstFailureOfIntervalAsync(IsOnTrustedHost(refused) ? "refused-trusted-host" : "refused-address"))
             {
-                logger.WarningOFormGalleryRefusedAddress(WithoutQuery(formUrl));
+                // The parts of the parsed address only: the text comes from the caller and could forge a line of the log
+                logger.WarningOFormGalleryRefusedAddress(WithoutQuery(refused) ?? NotAnAddress);
             }
 
             throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(formUrl));
@@ -196,7 +205,7 @@ public class OFormRequestManager(
 
             throw GalleryUnavailable();
         }
-        catch (Exception e) when (e is not CustomHttpException)
+        catch (Exception e) when (e is not CustomHttpException and not ItemNotFoundException)
         {
             logger.ErrorOFormGalleryDownloadFailed(e);
 
@@ -224,9 +233,11 @@ public class OFormRequestManager(
         var path = uri.AbsolutePath;
         var segments = Uri.UnescapeDataString(path).Split('/', '\\');
 
+        // The host as the parser keeps it, not its IDN form: the request goes out with it, and the pipeline of the
+        // client is chosen by it, so another spelling of the same host would get a pipeline and a breaker of its own
         var trusted = string.IsNullOrEmpty(uri.UserInfo)
                       && uri.Scheme == _trustedUrl.Scheme
-                      && string.Equals(uri.IdnHost, _trustedUrl.IdnHost, StringComparison.OrdinalIgnoreCase)
+                      && string.Equals(uri.Host, _trustedUrl.Host, StringComparison.Ordinal)
                       && uri.Port == _trustedUrl.Port
                       && path.StartsWith(TrustedFolder, StringComparison.Ordinal)
                       && !segments.Contains("..")
@@ -245,6 +256,14 @@ public class OFormRequestManager(
     /// </summary>
     private string TrustedFolder => _trustedUrl.AbsolutePath.EndsWith('/') ? _trustedUrl.AbsolutePath : _trustedUrl.AbsolutePath + "/";
 
+    /// <summary>
+    /// Whether a refused address names the host of the trusted address, in whatever spelling.
+    /// </summary>
+    private bool IsOnTrustedHost(Uri address)
+    {
+        return address is not null && string.Equals(address.IdnHost, _trustedUrl.IdnHost, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async ValueTask<Stream> DownloadAsync(Uri fileUri, string ext, CancellationToken cancellationToken)
     {
         var httpClient = httpClientFactory.CreateClient(HttpClientName);
@@ -253,11 +272,30 @@ public class OFormRequestManager(
         fileRequest.Options.Set(_fileRequestKey, true);
 
         using var streamResponse = await httpClient.SendAsync(fileRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+        // The client of a host that does not register the gallery's policy follows a redirect: the answer of another
+        // address is not the file that was checked, though the request to that address has already been made
+        if (streamResponse.RequestMessage?.RequestUri != fileUri)
+        {
+            if (await IsFirstFailureOfIntervalAsync("redirected"))
+            {
+                logger.WarningOFormGalleryRedirected(WithoutQuery(streamResponse.RequestMessage?.RequestUri));
+            }
+
+            throw GalleryUnavailable();
+        }
+
         if (!streamResponse.IsSuccessStatusCode)
         {
             if (await IsFirstFailureOfIntervalAsync("file-status"))
             {
                 logger.WarningOFormGalleryFileStatus(WithoutQuery(streamResponse.RequestMessage?.RequestUri), (int)streamResponse.StatusCode);
+            }
+
+            // The host says the file is not there: the address names no template, and a later call changes nothing
+            if (streamResponse.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+            {
+                throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
             }
 
             throw GalleryUnavailable();
@@ -537,6 +575,25 @@ public class OFormRequestManager(
     }
 
     /// <summary>
+    /// The trusted address of the template files (<see cref="ParseAddress"/>). An empty one switches the gallery off;
+    /// with a <paramref name="domain"/> configured, that is logged once for the manager.
+    /// </summary>
+    private static Uri ParseTrustedAddress(string domain, string trustedUrl, ILogger<OFormRequestManager> logger)
+    {
+        if (string.IsNullOrEmpty(trustedUrl))
+        {
+            if (!string.IsNullOrEmpty(domain))
+            {
+                logger.WarningOFormGalleryNoTrustedAddress();
+            }
+
+            return null;
+        }
+
+        return ParseAddress(trustedUrl, logger.WarningOFormGalleryTrustedAddress);
+    }
+
+    /// <summary>
     /// A configured address as an absolute http or https address; otherwise logs it with <paramref name="warn"/>, once
     /// for the manager.
     /// </summary>
@@ -569,8 +626,8 @@ public class OFormRequestManager(
     }
 
     /// <summary>
-    /// A refused template file address, or a configured address that is not an http or https address, for the log,
-    /// without its query, fragment and user info. It may not parse as a URI, so the parts are cut from the text.
+    /// A configured address that is not an http or https address, for the log, without its query, fragment and user
+    /// info. It may not parse as a URI, so the parts are cut from the text.
     /// </summary>
     private static string WithoutQuery(string url)
     {
@@ -728,7 +785,8 @@ public static class OFormRequestManagerExtension
     /// A host that does not call this gets the same deadlines, <see cref="OFormRequestManager.DownloadTimeout"/> and
     /// <see cref="OFormRequestManager.ProbeTimeout"/>, as long as it has the pipeline registry, which every host gets
     /// from AddStandardHttpClients, but its download client is the default one, with no retries and no breaker: the
-    /// factory does not refuse a name never registered. Files.Server, and the Monolith through it, call this. The
+    /// factory does not refuse a name never registered. That client also follows a redirect; the download then makes
+    /// the request to the other address but refuses its answer with a 502. Files.Server, and the Monolith through it, call this. The
     /// parameters are for tests, which cannot wait that long.
     /// </summary>
     public static IServiceCollection AddTemplateGalleryPipelines(this IServiceCollection services, TimeSpan? downloadTimeout = null, TimeSpan? probeTimeout = null,

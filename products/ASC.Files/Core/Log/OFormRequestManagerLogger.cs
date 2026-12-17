@@ -51,8 +51,14 @@ internal static partial class OFormRequestManagerLogger
     [LoggerMessage(LogLevel.Warning, "The trusted address of the template files is not an http or https address: {url}")]
     public static partial void WarningOFormGalleryTrustedAddress(this ILogger<OFormRequestManager> logger, string url);
 
+    [LoggerMessage(LogLevel.Warning, "The template gallery is configured without a trusted address of its files, so files cannot be created from its templates and it is shown as unavailable")]
+    public static partial void WarningOFormGalleryNoTrustedAddress(this ILogger<OFormRequestManager> logger);
+
     [LoggerMessage(LogLevel.Warning, "A template file address outside the trusted address of the template files was refused: {url}")]
     public static partial void WarningOFormGalleryRefusedAddress(this ILogger<OFormRequestManager> logger, string url);
+
+    [LoggerMessage(LogLevel.Warning, "The request for a template file was redirected away from its address and the answer was refused: {url}")]
+    public static partial void WarningOFormGalleryRedirected(this ILogger<OFormRequestManager> logger, string url);
 
     [LoggerMessage(LogLevel.Warning, "The template gallery could not be reached or gave an unreadable answer")]
     public static partial void WarningOFormGalleryUnreachable(this ILogger<OFormRequestManager> logger, Exception exception);

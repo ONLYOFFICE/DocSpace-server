@@ -44,10 +44,10 @@ None.
   gallery template, with 200, where it got the template, a 404 or a 502 before. A caller that sends `formUrl` gets
   the template when the address is under the trusted address, 400 when it is not (also an address that is not
   absolute, has user info, or names a file of another format than the title), 404 when the installation
-  configures no trusted address, and 502 on the download failures of today. A redirect of the file host is now a
-  502 where it was followed before. With no list request left, the circuit of a host opens only on requests that
-  could not connect or timed out: a host that answers 5xx to every file no longer opens it, as a list answering
-  5xx did. Affected:
+  configures no trusted address or the host answers the file with 404 or 410, and 502 on the other download
+  failures of today. A redirect of the file host is now a 502 where it was followed before. With no list request
+  left, the circuit of a host opens only on requests that timed out or failed before a valid answer: a host that
+  answers 5xx to every file no longer opens it, as a list answering 5xx did. Affected:
   - the web client (`../client`): `createFile` in `packages/shared/api/files`, the `/doceditor/create` page and the
     form space flow send `formId`; they move to `formUrl` in the client change `template-gallery-iframe`, which
     must ship together with this one;
@@ -60,8 +60,8 @@ None.
   whose catalog page is up and whose API is down now answers `true`; one without a trusted file address answers
   `false`. Affected: the web client, which hides the gallery on `false`; nobody else reads it.
 - **Settings** (no requirement): `formGallery.path` of `getPortalSettings` is read from the configuration and
-  becomes empty once the path of the catalog's API is removed from it. The web client of this release reads only
-  `formGallery.domain`.
+  becomes empty once the path of the catalog's API is removed from it; its text, and that of `formGallery.ext`, say
+  the portal does not use them. The web client of this release reads only `formGallery.domain`.
 
 No row of `openspec/deviations.md` concerns the gallery. Bug 78009, named by both requirements, stays fixed: the
 502, the availability cache and the day a `true` is kept are unchanged.

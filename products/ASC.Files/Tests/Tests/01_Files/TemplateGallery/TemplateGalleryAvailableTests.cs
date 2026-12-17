@@ -69,7 +69,7 @@ public class TemplateGalleryAvailableTests(AspireAppFixture fixture) : BaseTest(
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // The value is read as it came: the SDK would turn a `response` that is a string or a number into a boolean
+        // The value is read as it came, so a `response` that is not a JSON boolean fails, whatever the model makes of it
         using var body = JsonDocument.Parse(response.RawContent);
         body.RootElement.GetProperty("response").ValueKind.Should().BeOneOf(JsonValueKind.True, JsonValueKind.False);
     }

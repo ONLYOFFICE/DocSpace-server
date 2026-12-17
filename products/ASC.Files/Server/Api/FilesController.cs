@@ -333,15 +333,16 @@ public abstract class FilesController<T>(
     /// returns 403 for a missing or unreadable `templateId` file. The server downloads `formUrl` only under the address
     /// the installation trusts for the gallery's files. It must have the same scheme, host, and port. Its path must
     /// lie inside the trusted path. It must have no user info. Its path must end with the extension of the stored
-    /// title. Any other address returns 400, and the server does not request it. With a `formUrl`, the call returns
-    /// 404 when the installation trusts no address for the gallery's files. A string `templateId` that matches no
-    /// third-party file also returns 404. The call returns 502 if the host of the file is unreachable or takes over 30
-    /// seconds. It also returns 502 if the host answers with an error or a redirect. The server does not follow
-    /// redirects. A file over 50 MB also returns 502. A PDF without
+    /// title. Any other address, or one that is too long, returns 400, and the server does not request it. An empty
+    /// `formUrl` counts as none. With a `formUrl`, the call returns 404 when the installation trusts no address for the
+    /// gallery's files. It also returns 404 when the host of the file says it has no such file. A string `templateId` that
+    /// matches no third-party file also returns 404. The call returns 502 if the host of the file is unreachable or
+    /// takes over 30 seconds. It also returns 502 if the host answers with another error or a redirect. The server does
+    /// not follow redirects. A file over 50 MB also returns 502. A PDF without
     /// a PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX, or PPTX without a ZIP signature also
-    /// returns 502. A failed creation can make up to 3 requests for the file. The server counts download requests per
-    /// host over 30 seconds. A request fails if it cannot connect or times out. An error status of a template file is
-    /// not a failure. The server stops asking that host for 30 seconds after a failed request. This happens when at
+    /// returns 502. A failed creation can make up to 3 attempts to get the file. The server counts download requests
+    /// per host over 30 seconds. A request fails if it times out or fails before a valid answer. An error status of a
+    /// template file is not a failure. The server stops asking that host for 30 seconds after a failed request. This happens when at
     /// least half of 5 or more requests failed. Meanwhile, requests to that host fail immediately, and the call
     /// returns 502. This holds for all portals of the server process. The gallery availability check can still return
     /// `true` then. If the new file exceeds the storage quota, the call returns 402. The call returns 400 if `title` is
@@ -361,8 +362,8 @@ public abstract class FilesController<T>(
     [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, `formUrl` is longer than 2048 characters, is not an absolute address, has user info, lies outside the address the installation trusts for the gallery's files or does not end with the extension of the stored title, or the connected storage other than SharePoint that holds the folder has no free space left in its own account; free up space there and repeat the call")]
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the `templateId` file does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room")]
-    [SwaggerResponse(404, "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or a `formUrl` is given and the installation trusts no address for the gallery's files")]
-    [SwaggerResponse(502, "The host of the `formUrl` file cannot be reached, took more than 30 seconds, answered with an error or a redirect, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or a failed download request left at least half of 5 or more requests to that host within 30 seconds failed (could not connect or timed out), so the server stops asking it for 30 seconds")]
+    [SwaggerResponse(404, "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or a `formUrl` is given and the installation trusts no address for the gallery's files or the host of the file said it has no such file")]
+    [SwaggerResponse(502, "The host of the `formUrl` file cannot be reached, took more than 30 seconds, answered with another error status or with a redirect, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or a failed download request left at least half of 5 or more requests to that host within 30 seconds failed (timed out or failed before a valid answer), so the server stops asking it for 30 seconds")]
     [HttpPost("{folderId}/file")]
     public async Task<FileDto<T>> CreateFile(CreateFileRequestDto<T> inDto)
     {
@@ -1393,15 +1394,16 @@ public class FilesControllerCommon(
     /// too long. A `templateId` number that is not a 32-bit integer also returns 400. The portal downloads `formUrl`
     /// only under the address the installation trusts for the gallery's files. It must have the same scheme, host, and
     /// port. Its path must lie inside the trusted path. It must have no user info. Its path must end with the extension
-    /// of the stored title. Any other address returns 400, and the portal does not request it. It returns 402 if the
-    /// file does not fit into a storage quota. It returns 403 if the `templateId` file does not exist or the caller
-    /// cannot read it. A `formUrl` returns 404 when the installation trusts no address for the gallery's files. If a
-    /// string `templateId` is not a file of a connected third-party storage, the call also returns 404. The call
-    /// returns 502 if the host of the file is unreachable or takes over 30 seconds. It also returns 502 if the host
-    /// answers with an error or a redirect. The portal does not follow redirects. A file over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns 502.
-    /// A DOCX, XLSX, or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 requests for
-    /// the file. The server counts download requests per host over 30 seconds. A request fails if it cannot connect or
-    /// times out. An error status of a template file is not a failure. The server stops asking that host for 30
+    /// of the stored title. Any other address, or one that is too long, returns 400, and the portal does not request it.
+    /// An empty `formUrl` counts as none. It returns 402 if the file does not fit into a storage quota. It returns 403
+    /// if the `templateId` file does not exist or the caller cannot read it. A `formUrl` returns 404 when the
+    /// installation trusts no address for the gallery's files. It also returns 404 when the host of the file says it
+    /// has no such file. If a string `templateId` is not a file of a connected third-party storage, the call also returns
+    /// 404. The call returns 502 if the host of the file is unreachable or takes over 30 seconds. It also returns 502
+    /// if the host answers with another error or a redirect. The portal does not follow redirects. A file over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns 502.
+    /// A DOCX, XLSX, or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 attempts to
+    /// get the file. The server counts download requests per host over 30 seconds. A request fails if it times out or
+    /// fails before a valid answer. An error status of a template file is not a failure. The server stops asking that host for 30
     /// seconds after a failed request. This happens when at least half of 5 or more requests failed. Meanwhile,
     /// requests to that host fail immediately, and the call returns 502. This holds for all portals of the server
     /// process. The gallery availability check can still return `true` then.
@@ -1416,8 +1418,8 @@ public class FilesControllerCommon(
     [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, or `formUrl` is longer than 2048 characters, is not an absolute address, has user info, lies outside the address the installation trusts for the gallery's files or does not end with the extension of the stored title")]
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller is a guest whose My documents still exists, or the `templateId` file does not exist or cannot be read")]
-    [SwaggerResponse(404, "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or a `formUrl` is given and the installation trusts no address for the gallery's files")]
-    [SwaggerResponse(502, "The host of the `formUrl` file cannot be reached, took more than 30 seconds, answered with an error or a redirect, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or a failed download request left at least half of 5 or more requests to that host within 30 seconds failed (could not connect or timed out), so the server stops asking it for 30 seconds")]
+    [SwaggerResponse(404, "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or a `formUrl` is given and the installation trusts no address for the gallery's files or the host of the file said it has no such file")]
+    [SwaggerResponse(502, "The host of the `formUrl` file cannot be reached, took more than 30 seconds, answered with another error status or with a redirect, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or a failed download request left at least half of 5 or more requests to that host within 30 seconds failed (timed out or failed before a valid answer), so the server stops asking it for 30 seconds")]
     [HttpPost("@my/file")]
     public async Task<FileDto<int>> CreateFileInMyDocuments(CreateFileRequest<JsonElement> inDto)
     {

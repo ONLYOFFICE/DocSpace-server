@@ -48,17 +48,22 @@ templates team asked us to stop calling.
 
 `files:oform:trustedUrl` holds one absolute http or https address, read once when the manager is created, like the
 domain today: an address that is not absolute http(s) is logged once without its user info and counts as not
-configured (404 for `formUrl`, `false` for the check); a missing one is not configured. The path of the trusted
+configured (404 for `formUrl`, `false` for the check); a missing one is not configured, which is logged once when
+the domain is set, since the gallery is then off. It is read by its key, as the domain is. The path of the trusted
 address counts as a folder: `https://static-oforms.onlyoffice.com/files` and `.../files/` both trust
 `.../files/<anything>`, not `.../filesX`.
 
 An address is under it when, after parsing as an absolute URI (which also resolves `.` and `..` segments): it has no
-user info; scheme, host (ordinal, ignoring case) and port equal the trusted address's; its `AbsolutePath` starts
+user info; scheme, host and port equal the trusted address's, the host as the parser keeps it (ordinal: the parser
+lowers an ASCII host, but keeps other spellings, such as fullwidth letters, that name the same host in IDN form; the
+request and the client's pipeline per host go by that host, so each spelling would get a breaker of its own); its `AbsolutePath` starts
 with the trusted folder path; and its path, unescaped, holds no `..` segment (the parser resolves `..` and `%2e%2e`
 itself, but keeps the escaped slash of `..%2f`, which a host that unescapes it follows out of the folder). Its path
 must end with the extension of the stored title, compared ignoring case; the query is not compared, so the `?v=4.pdf`
 of the catalog is kept and sent. Each failure is the same 400, decided before any
-request, in the manager, so both endpoints and any later caller get it.
+request, in the manager, so both endpoints and any later caller get it. A refused address is logged by its parsed
+parts only, never as the caller's text, and one on the trusted host under a throttle of its own, so addresses of
+other hosts any caller sends do not hide the one that shows the templates moved.
 
 Alternative: a list of trusted addresses. Rejected by the owner for now; the check is written per address, so a
 list later only loops it.
@@ -73,12 +78,17 @@ the signature check, the copy. The list request, `ReadListAsync`, `GetFile`, `Ma
 The `templateGallery` client is registered with `AllowAutoRedirect = false` (its primary handler is already a
 `SocketsHttpHandler` of its own). A 3xx is then an error status of the file, a 502, and, as a file answer, does not
 count towards the breaker. Without this the handler would follow up to 50 redirects to any host, which would make
-the trusted address check worthless.
+the trusted address check worthless. A host that does not register the client gets the default one, which follows
+redirects: the download then refuses an answer whose request address is not the checked one (502), though the
+request to the other address has been made.
+
+A 404 or 410 of the file is the host saying the file is not there: the address the caller gave names no template,
+so the call answers 404 (`failure-paths.md` §4); any other error status stays a 502.
 
 With the list request gone, every request of the download is a file request, and the breaker keeps its rule that a
-file answer of any status is an answered request: it now counts only requests that could not connect or timed out.
-A host that answers 5xx to every file no longer opens the circuit; each creation then makes its 3 requests within
-the deadline and answers 502.
+file answer of any status is an answered request: it now counts only requests that timed out or failed before a
+valid answer (could not connect, lost the connection, got an answer that is not HTTP). A host that answers 5xx to
+every file no longer opens the circuit; each creation then makes its 3 attempts within the deadline and answers 502.
 
 Alternative: `UrlValidator.PinnedHttpClient`, which pins the connection to public addresses. Rejected: the host is
 the administrator's, as `files:oform:domain` is today; an installation may serve its catalog from its own network,
@@ -101,8 +111,9 @@ host failure shows as the 502 of the creation.
 ### 5. Configuration
 
 `buildtools/config/appsettings.json`: `files:oform:path` removed, `files:oform:trustedUrl` =
-`https://static-oforms.onlyoffice.com/files/` added. `OFormSettings` gets `TrustedUrl`; `Path` stays in the class,
-since `FormGalleryDto` maps it, and is read by nobody on the server.
+`https://static-oforms.onlyoffice.com/files/` added. `OFormSettings` stays as it is: the manager reads the key
+itself. `Path` and `Ext` stay in the class, since `FormGalleryDto` maps them, and are read by nobody on the server;
+their texts in `FormGalleryDto` say so.
 
 ## Risks / Trade-offs
 

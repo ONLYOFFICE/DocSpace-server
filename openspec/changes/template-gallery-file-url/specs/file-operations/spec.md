@@ -8,7 +8,7 @@
 api/2.0/files/@my/file`) SHALL create a file from the blank template, normalising its title. A title over 165
 characters SHALL be rejected (400); a section root or a folder id the caller cannot resolve SHALL be refused
 (403). A `formUrl` without a `templateId` SHALL copy that gallery file: 400 outside the trusted template
-address, 404 with none set, 502 if the download fails (bug 78009).
+address, 404 with none set or no such file, 502 if the download fails (bug 78009).
 
 #### Scenario: Title normalisation
 
@@ -42,20 +42,30 @@ address, 404 with none set, 502 if the download fails (bug 78009).
 
 - **WHEN** a file is created with a `formUrl` and no `templateId`, the address lies under the trusted template address and its path ends with the extension of the stored title, and the host answers it with a PDF with a PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX with a ZIP signature, of at most 50 MB
 - **THEN** the file at that address is the content of the new file, and the server makes no other request for it
-- **AND** an address lies under the trusted template address when its scheme, host and port are the trusted address's and its path lies inside the trusted address's path, which counts as a folder; the query of the address is kept
-- **AND** the call answers 502 when the host cannot be reached, does not answer before the download deadline, drops the connection while answering, answers with an error status or with a redirect, which is not followed, returns a file over 50 MB (announced or read), a PDF without a PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX without a ZIP signature
-- **AND** the call answers 502 immediately, for 30 seconds, after a failed download request leaves at least half of 5 or more requests to the host within 30 seconds failed (could not connect or timed out), which opens its circuit; the circuit of a host is shared by all portals of a server process, and an error status of a template file, a 5xx included, counts towards it as an answered request, not as a failure
+- **AND** an address lies under the trusted template address when its scheme, host as written and port are the trusted address's and its path lies inside the trusted address's path, which counts as a folder; the query of the address is kept
+- **AND** the call answers 502 when the host cannot be reached, does not answer before the download deadline, drops the connection while answering, answers with an error status other than 404 or 410 or with a redirect, which is not followed, returns a file over 50 MB (announced or read), a PDF without a PDF header in its first 1024 bytes or a DOCX, XLSX or PPTX without a ZIP signature
+- **AND** the call answers 502 immediately, for 30 seconds, after a failed download request leaves at least half of 5 or more requests to the host within 30 seconds failed (timed out or failed before a valid answer), which opens its circuit; the circuit of a host is shared by all portals of a server process, and an error status of a template file, a 5xx included, counts towards it as an answered request, not as a failure
+
+#### Scenario: Gallery file the host does not have
+
+- **WHEN** a file is created with a `formUrl` under the trusted template address and the host answers it with 404 or 410
+- **THEN** the system answers 404
 
 #### Scenario: Gallery address the server does not trust
 
-- **WHEN** a file is created with a `formUrl` that is not an absolute address, carries user info, has another scheme, host or port than the trusted template address, has a path outside the trusted address's path (a sibling path that only starts with the same characters, or one that climbs out of it with `..`, also next to an escaped slash), or whose path does not end with the extension of the stored title
+- **WHEN** a trusted template address is configured and a file is created with a `formUrl` that is not an absolute address, carries user info, has another scheme, host or port than the trusted template address (the host compared as written, so another spelling of the same host is another host), has a path outside the trusted address's path (a sibling path that only starts with the same characters, or one that climbs out of it with `..`, also next to an escaped slash), or whose path does not end with the extension of the stored title
 - **THEN** the system rejects the request (400) and makes no request to that address
 
-#### Scenario: Empty and over-long gallery address
+#### Scenario: Empty gallery address
 
 - **WHEN** a file is created with a `formUrl` that is empty or absent
 - **THEN** the file is created as without it, from the blank template or from the `templateId`
-- **AND** a `formUrl` of 2048 characters is checked against the trusted template address, and one of 2049 characters is rejected (400)
+
+#### Scenario: Gallery address at its length limit
+
+- **WHEN** a file is created with a `formUrl` of 2048 characters
+- **THEN** the address is checked against the trusted template address
+- **AND** a `formUrl` of 2049 characters is rejected (400)
 
 #### Scenario: No trusted template address
 
@@ -83,7 +93,7 @@ failed check SHALL NOT replace it for a day after the last answer while the cach
 
 #### Scenario: Gallery answers
 
-- **WHEN** the gallery's catalog page answers with a success status
+- **WHEN** a trusted template address is configured and the gallery's catalog page answers with a success status
 - **THEN** the call returns `true`, and a second call within the cache time does not ask the gallery again
 
 #### Scenario: No gallery configured

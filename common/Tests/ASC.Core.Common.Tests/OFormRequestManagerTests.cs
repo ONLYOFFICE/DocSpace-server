@@ -181,6 +181,74 @@ public sealed class OFormRequestManagerTests : IDisposable
         gallery.CallCount.Should().Be(0);
     }
 
+    [Fact]
+    public async Task Get_TrustedHostSpelledWithOtherLetters_Returns400WithoutAskingIt()
+    {
+        // Fullwidth letters name the same host once the address is in its IDN form, but the request and the pipeline of
+        // the client go by the host as written: each spelling would get a pipeline and a breaker of its own
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var stub = new Uri(gallery.Url);
+        var manager = CreateManager(gallery.Url, settings: new() { [TrustedUrlKey] = $"http://localhost:{stub.Port}{stub.AbsolutePath}{FilesPath}" });
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(
+            () => manager.Get($"http://ｌｏｃａｌｈｏｓｔ:{stub.Port}{stub.AbsolutePath}{FilesPath}1.pdf", ".pdf"));
+
+        exception.ParamName.Should().Be("formUrl");
+        gallery.CallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public void Uri_ResolvesEscapedDotSegmentsButKeepsAnEscapedSlash()
+    {
+        // What the check of the trusted address relies on: an escaped dot segment is resolved by the parser, so the
+        // path it compares is the one sent, while a dot segment before an escaped slash stays in it
+        new Uri("http://gallery.example/files/%2e%2e/other/1.pdf").AbsolutePath.Should().Be("/other/1.pdf");
+        new Uri("http://gallery.example/files/..%2fother/1.pdf").AbsolutePath.Should().Be("/files/..%2fother/1.pdf");
+    }
+
+    [Fact]
+    public void NoTrustedAddressWithAGalleryDomain_IsLoggedOnce()
+    {
+        // A configuration that keeps the domain of the gallery and has no trusted address switches the gallery off;
+        // the administrator finds the reason in the log
+        var logs = new RecordingLoggerProvider();
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+
+        CreateManager(gallery.Url, loggerProvider: logs, settings: new() { [TrustedUrlKey] = null });
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("without a trusted address", StringComparison.Ordinal)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Get_RefusedTextWithLineBreaks_IsLoggedWithoutIt()
+    {
+        // The refused address comes from the caller: its text must not reach the log, where a line break would forge
+        // a line of its own
+        var logs = new RecordingLoggerProvider();
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.Get("x\r\n2026-12-17 00:00:00|ERROR|forged", ".pdf"));
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.EndsWith("was refused: (not an absolute address)", StringComparison.Ordinal)).Should().Be(1);
+        logs.Entries.Should().NotContain(entry => entry.Message.Contains("forged", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Get_RefusedAddressesOfOtherHosts_DoNotHideOneOfTheTrustedHost()
+    {
+        // Any caller can send addresses of other hosts; a refused address on the trusted host, which shows that the
+        // templates moved, is logged in the same interval all the same
+        var logs = new RecordingLoggerProvider();
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.Get("http://elsewhere.example/files/1.pdf", ".pdf"));
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.Get(gallery.Url + "/moved/1.pdf", ".pdf"));
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.Contains("was refused", StringComparison.Ordinal)).Should().Be(2);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -270,6 +338,32 @@ public sealed class OFormRequestManagerTests : IDisposable
         var gallery = Gallery(_ => new StubResponse(HttpStatusCode.Forbidden));
 
         await AssertGalleryUnavailableAsync(CreateManager(gallery.Url), FileAt(gallery.Url));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Gone)]
+    public async Task Get_FileIsNotOnItsHost_Returns404(HttpStatusCode status)
+    {
+        // The caller named a template the host does not have: a 502 would ask to try again, which never helps; nor is it
+        // a failure of this code
+        var logs = new RecordingLoggerProvider();
+        var gallery = Gallery(_ => new StubResponse(status));
+
+        await Assert.ThrowsAsync<ItemNotFoundException>(() => CreateManager(gallery.Url, loggerProvider: logs).Get(FileAt(gallery.Url), ".pdf"));
+
+        logs.Entries.Should().NotContain(entry => entry.Level >= LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task Get_ClientWithoutThePolicyFollowsARedirect_Returns502()
+    {
+        // A host that does not register the gallery's client follows a redirect: the answer of the other address is not
+        // the file that was checked
+        var elsewhere = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var host = Redirect(FileAt(elsewhere.Url));
+
+        await AssertGalleryUnavailableAsync(CreateManager(host.Url, registerPipelines: false), FileAt(host.Url));
     }
 
     [Fact]
@@ -2151,9 +2245,8 @@ public sealed class OFormRequestManagerTests : IDisposable
     /// <summary>
     /// A server whose every answer <paramref name="answer"/> decides: a status, with <see cref="Pdf"/> as the body of a
     /// 200, or <c>null</c>, which answers with bytes that are not HTTP: the client fails the request with an
-    /// HttpRequestException, a failed request for the circuit breaker. A connection closed before any answer would do
-    /// that too, but the handler of .NET sends such a request again on a new connection itself, up to three times, so
-    /// the server would count four requests for one attempt. It closes the connection after each answer, so no request
+    /// HttpRequestException, a failed request for the circuit breaker. It answers every request it reads, so the
+    /// requests it counts are the attempts of the client, and it closes the connection after each answer, so no request
     /// meets a pooled one that is already closed.
     /// </summary>
     private sealed class ScriptedServer(Func<HttpStatusCode?> answer) : RawServer

@@ -62,8 +62,8 @@ public class CreateFileRequest<T>
     public bool EnableExternalExt { get; set; }
 
     /// <summary>
-    /// The absolute address of a template file of the template gallery of the installation, as the gallery's catalog
-    /// names it when a template is picked there; empty means none.
+    /// The absolute address of a template file of the template gallery of the installation. It comes from the
+    /// gallery's catalog, which names it when a template is picked there.
     /// </summary>
     /// <example>https://static-oforms.onlyoffice.com/files/en/pdf/83312.pdf?v=4.pdf</example>
     [StringLength(2048)]

@@ -6,7 +6,7 @@
   absolute http(s) address, logged once without its user info and treated as not configured otherwise (design
   decision 2); verify with unit tests in `common/Tests/ASC.Core.Common.Tests/OFormRequestManagerTests.cs`: a missing,
   an empty and a relative trusted address answer `Get` with 404 and make no request, and the bad one is logged once
-  without its user info.
+  without its user info. 6.2 replaced the property by a read of the key.
 - [x] 1.2 Add the "under the trusted address" check (design decision 2) and use it at the start of `Get(url, ext)`;
   verify with unit tests in `OFormRequestManagerTests.cs`, each asserting 400 and no request to the stub host: user
   info, another scheme, another host, another port, a sibling path (`/filesX`), `..` and `%2e%2e` segments, a `..`
@@ -51,7 +51,9 @@
   (told apart from the length check by `ErrorContent`), `CreateFile_EmptyFormUrl_CreatesTheBlankFile`,
   `CreateFile_FormIdWithoutFormUrl_IsIgnoredAndCreatesTheBlankFile` (the bytes of the blank template), and
   `CreateFileInMyDocuments_FormUrlOnAnotherHost_Returns400`; prove each red with `prove-red.sh` and put its last line in
-  the commit.
+  the commit. Proven by hand mutations of the method of `prove-red.sh`, which Git Bash could not run on the machine;
+  `CreateFile_FormIdWithoutFormUrl_IsIgnoredAndCreatesTheBlankFile` is not proven red, since the request has no
+  `formId` field left to mutate (commit f46b6d058f). The tests moved to `01_Files/TemplateGallery/` in 6.4.
 - [x] 2.3 Update the `file-operations` verification rows of "Creating a blank file by title" that cite the `formId`
   tests to the tests of 1.2–1.4 and 2.2 (each `File.cs::Method`), with the 404 of a missing trusted address as
   unit-tested only (the stand cannot change its configuration per test); verify with
@@ -84,14 +86,22 @@
   `getTemplateGalleryAvailable` answered `true`; a pick of a DOCX in My documents and of a PDF form in a new form
   room each created a file of exactly the bytes of the catalog file; a `formUrl` on another host answered 400.
 - [ ] 4.2 Regenerate the OpenAPI documents and the SDKs with the `generate-sdk` skill; verify that
-  `sdk/docspace-api-spec/docspace-backend.yaml` has `CreateFileRequest.formUrl` and no `formId` in it.
+  `sdk/docspace-api-spec/docspace-backend.yaml`, the documents `json/files_2.0.json` and `SDK/json/api-docs.json` of
+  `common/Tools/ASC.Api.Documentation` have `CreateFileRequest.formUrl` and no `formId` in it. Blocked for C#: the
+  `accepted` field of the AI chat's `aiQueueMessages` answer (`common/ASC.AI.Chat/app/openapi.ts`) is a boolean with
+  `const: true`, which the generator turns into an enum that does not compile.
+- [ ] 4.3 Once the `DocSpace.API.SDK` package of `Directory.Packages.props` has `formUrl`, move the `formUrl` tests of
+  `FileCreateFromGalleryTests.cs` and `FileCreateInMyDocumentsFromGalleryTests.cs` to `_filesApi.CreateFileAsync` and
+  `CreateFileInMyDocumentsAsync`, asserting `ApiException.ErrorCode` and `ErrorContent`; the `formId` test stays raw,
+  since the request has no such field.
 
 ## 5. Integration
 
 - [x] 5.1 Re-check the touched specs with `openspec validate --specs --no-interactive` and run
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec file-operations`; no operation
-  of the change is left uncalled: `createFile` and `createFileInMyDocuments` by `FileCreateFromGalleryTests.cs`
-  (raw HTTP until 4.2), `getTemplateGalleryAvailable` by `TemplateGalleryAvailableTests.cs`.
+  of the change is left uncalled: `createFile` and `createFileInMyDocuments` by `FileCreateFromGalleryTests.cs` and,
+  since 6.4, `FileCreateInMyDocumentsFromGalleryTests.cs` (raw HTTP until 4.3), `getTemplateGalleryAvailable` by
+  `TemplateGalleryAvailableTests.cs`.
   `TemplateGalleryAvailableTests` called the operation over raw HTTP although the SDK has it, so the script counted it
   as not called; it now calls `GetTemplateGalleryAvailableWithHttpInfoAsync` and reads the raw `response` value, and
   the anonymous case expects the `ApiException` 401. The script reports 0 operations not called.
@@ -101,6 +111,24 @@
   installation; the two configuration reads are addresses, parsed and logged when invalid, not numbers; the download
   body is read with the 50 MB limit, the deadline and the signature first; `FileCreateFromGalleryTests` sends `formUrl`
   over raw HTTP because the SDK request has no such field until 4.2.
+
+## 6. Hand-over check fixes
+
+- [x] 6.1 Compare the host of a `formUrl` with the trusted host as the parser keeps it, not in IDN form, so another
+  spelling of the host gets no pipeline and breaker of its own; answer a 404 or 410 of the file with 404; refuse the
+  answer of a redirect a client without the gallery's policy followed; verify with
+  `OFormRequestManagerTests.cs::Get_TrustedHostSpelledWithOtherLetters_Returns400WithoutAskingIt, Get_FileIsNotOnItsHost_Returns404, Get_ClientWithoutThePolicyFollowsARedirect_Returns502`.
+- [x] 6.2 Read `files:oform:trustedUrl` by its key and log once that the gallery is off when the domain is set and
+  the trusted address is not; log a refused address by its parsed parts only, and one of the trusted host under a
+  throttle of its own; verify with `OFormRequestManagerTests.cs::NoTrustedAddressWithAGalleryDomain_IsLoggedOnce, Get_RefusedTextWithLineBreaks_IsLoggedWithoutIt, Get_RefusedAddressesOfOtherHosts_DoNotHideOneOfTheTrustedHost`.
+- [x] 6.3 Rewrite the texts the review found untrue or incomplete: the failures the breaker counts, the attempts of
+  a creation, the 404 of a file the host does not have, the length limit and the empty `formUrl` in the descriptions
+  of both actions, `FormGalleryDto.Path` and `Ext`; pin the parser's handling of dot segments with
+  `OFormRequestManagerTests.cs::Uri_ResolvesEscapedDotSegmentsButKeepsAnEscapedSlash`; remove the BOM the branch added
+  to `FileStorageService.cs`.
+- [x] 6.4 Move `FileCreateFromGalleryTests.cs` to `01_Files/TemplateGallery/` and its `createFileInMyDocuments` test to
+  `FileCreateInMyDocumentsFromGalleryTests.cs`; split the length boundaries of the spec delta into scenarios of their
+  own and state the configured trusted address in the WHENs that need it.
 
 ## Workflow follow-up
 

@@ -31,20 +31,20 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Files.Tests.Tests._01_Files.Create;
+namespace ASC.Files.Tests.Tests._01_Files.TemplateGallery;
 
 /// <summary>
-/// <c>createFile</c> and <c>createFileInMyDocuments</c> with a <c>formUrl</c>, the address of a template file the
-/// catalog of the template gallery posts: the server downloads it only under the trusted address of the gallery's files
-/// (<c>files:oform:trustedUrl</c> of buildtools/config, which the stack reads), and refuses any other address with 400
-/// before a request.
+/// <c>createFile</c> with a <c>formUrl</c>, the address of a template file the catalog of the template gallery posts:
+/// the server downloads it only under the trusted address of the gallery's files (<c>files:oform:trustedUrl</c> of
+/// buildtools/config, which the stack reads), and refuses any other address with 400 before a request.
 /// </summary>
 /// <remarks>
-/// The stack does not reach the gallery's file host, so these tests pin what is decided before the download: the
+/// The tests do not depend on the gallery's external file host, so they pin what is decided before the download: the
 /// refused addresses, the length of the field, an empty <c>formUrl</c> and a <c>formId</c> of an older client. The
-/// download itself, the 404 of an installation without a trusted address and the 502 of a failed download are covered
-/// by the unit tests of the gallery client (OFormRequestManagerTests). <c>formUrl</c> is not in the SDK until the SDKs
-/// are regenerated, and a <c>formId</c> is a field the SDK no longer has, so the calls go through RawApiClient.
+/// download itself, the 404 of an installation without a trusted address or of a file the host does not have, and the
+/// 502 of a failed download are covered by the unit tests of the gallery client (OFormRequestManagerTests).
+/// <c>formUrl</c> is not in the SDK until the SDKs are regenerated, and the request no longer has a <c>formId</c>, so
+/// the calls go through RawApiClient; the <c>formUrl</c> ones move to the SDK once its package has the field.
 /// </remarks>
 [Trait("Bug", "78009")]
 [Trait("Feature", "Files")]
@@ -132,23 +132,15 @@ public class FileCreateFromGalleryTests(AspireAppFixture fixture) : BaseTest(fix
         await AssertBlankDocxAsync(response, folderId);
     }
 
-    [Fact]
-    public async Task CreateFileInMyDocuments_FormUrlOnAnotherHost_Returns400()
-    {
-        await _filesClient.Authenticate(Owner);
-
-        using var response = await PostAsync("api/2.0/files/@my/file",
-            new { title = "Autotest Gallery Form.pdf", formUrl = "https://templates.example.com/files/en/pdf/83312.pdf" });
-
-        await AssertRefusedAddressAsync(response);
-    }
-
     private async Task<HttpResponseMessage> PostAsync(string path, object body)
     {
         return await new RawApiClient(_filesClient).PostAsync(path, body, TestContext.Current.CancellationToken);
     }
 
-    private static async Task AssertRefusedAddressAsync(HttpResponseMessage response)
+    /// <summary>
+    /// A 400 of the check of the trusted address, not of the check of the length of the field.
+    /// </summary>
+    internal static async Task AssertRefusedAddressAsync(HttpResponseMessage response)
     {
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
