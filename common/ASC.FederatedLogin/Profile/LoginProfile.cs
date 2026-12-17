@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics.CodeAnalysis;
-
 namespace ASC.FederatedLogin.Profile;
 
 [DebuggerDisplay("{DisplayName} ({Id})")]
@@ -60,8 +58,9 @@ public class LoginProfile
         get => GetField(WellKnownFields.Id);
         internal init
         {
-            // The id is a key: HashId is taken from it. A separator of the serialized form is not replaced in it as
-            // in the other fields, because two ids would then be one.
+            // The id is a key: HashId is taken from it. A separator of the serialized form is not replaced in an id
+            // that is set, as in the other fields, because two ids would then be one. A stored text is not read
+            // through here (Parse).
             if (value != null && value.AsSpan().IndexOfAny(PairSeparator, KeyValueSeparator) >= 0)
             {
                 throw new ArgumentException("The id of a profile holds a character it cannot be kept with.", nameof(value));
@@ -181,11 +180,16 @@ public class LoginProfile
 
     private readonly Dictionary<string, string> _fields = new();
 
+    /// <summary>No field is set: the text it was read from held none, or nothing was set.</summary>
+    internal bool IsEmpty => _fields.Count == 0;
+
     /// <summary>
     /// Reads the serialized form. A text written before values lost their separators can hold them inside a value:
     /// a piece without a key, and a piece whose key was already read, are kept as text of the field before them (one
     /// with no field before it is dropped), so such a text is read instead of failing every reader of the stored
-    /// links. A piece with a key of its own reads as that field, as it did.
+    /// links. A piece with a key of its own reads as that field, as it did. The id is read like any other value: one
+    /// stored with a separator reads with a space in its place, and HashId is then taken from that text, not from
+    /// the id the link was stored under.
     /// </summary>
     private static Dictionary<string, string> Parse(string serialized)
     {
@@ -244,7 +248,8 @@ public class LoginProfile
 
 /// <summary>
 /// The value a sign-in through an external account carries between its requests: the portal it was written on, a
-/// separator and the serialized profile, encrypted for <see cref="InstanceCryptoPurpose.LoginProfile"/>.
+/// separator and the serialized profile, encrypted for <see cref="InstanceCryptoPurpose.LoginProfile"/>. Where no
+/// portal is current, as in the handler Site.Core hosts, the part of the portal is empty.
 /// </summary>
 [Scope]
 public class LoginProfileTransport(InstanceCrypto instanceCrypto, TenantManager tenantManager)
@@ -264,11 +269,11 @@ public class LoginProfileTransport(InstanceCrypto instanceCrypto, TenantManager 
         return FromTransportAsync(transportString, tenantManager.GetCurrentTenantId());
     }
 
-    /// <summary>The profile of a value, whichever portal it was written on: for the services that serve every portal.</summary>
+    /// <summary>The profile of a value, whichever portal it was written on or none: for the services that serve every portal.</summary>
     public async Task<LoginProfile> FromPureTransport(string transportString)
     {
         var (_, profile) = Split(await DecryptAsync(transportString));
-        return new LoginProfile(profile);
+        return Read(profile);
     }
 
     internal async Task<string> ToStringAsync(LoginProfile profile, int? tenantId)
@@ -285,7 +290,19 @@ public class LoginProfileTransport(InstanceCrypto instanceCrypto, TenantManager 
             throw new ArgumentException("The profile was not written by the sign-in of this portal.", nameof(transportString));
         }
 
-        return new LoginProfile(profile);
+        return Read(profile);
+    }
+
+    // A text without a field is not a profile: the sign-in writes the fields of an account or the text of an error.
+    private static LoginProfile Read(string text)
+    {
+        var profile = new LoginProfile(text);
+        if (profile.IsEmpty)
+        {
+            throw new ArgumentException("The text is not a profile written by the sign-in.", nameof(text));
+        }
+
+        return profile;
     }
 
     internal static string Compose(string profile, int? tenantId)

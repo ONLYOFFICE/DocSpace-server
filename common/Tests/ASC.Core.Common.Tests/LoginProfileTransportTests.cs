@@ -111,6 +111,45 @@ public class LoginProfileTransportTests
     }
 
     [Theory]
+    [InlineData("7|")]
+    [InlineData("7|no field in this text")]
+    public async Task Text_WithoutAField_IsRefusedByBothReaders(string text)
+    {
+        // Arrange
+        var transport = CreateTransport();
+        var carried = await CarryAsync(text);
+
+        // Act
+        var onThePortal = () => transport.FromTransportAsync(carried, 7);
+        var onAnyPortal = () => transport.FromPureTransport(carried);
+
+        // Assert
+        await onThePortal.Should().ThrowAsync<ArgumentException>().WithMessage("*not a profile written by the sign-in*");
+        await onAnyPortal.Should().ThrowAsync<ArgumentException>().WithMessage("*not a profile written by the sign-in*");
+    }
+
+    [Fact]
+    public async Task Profile_WrittenThroughThePublicPair_NamesTheCurrentPortalOrNone()
+    {
+        // Arrange: the pair the product calls, each side with the portal that is current for it.
+        var onSeven = CreateTransport(7);
+        var onEight = CreateTransport(8);
+        var onNone = CreateTransport(null);
+
+        // Act
+        var ofSeven = await onSeven.ToString(new LoginProfile(Fields));
+        var ofNone = await onNone.ToString(new LoginProfile(Fields));
+        var sevenOnEight = () => onEight.FromTransport(ofSeven);
+        var noneOnSeven = () => onSeven.FromTransport(ofNone);
+
+        // Assert
+        (await onSeven.FromTransport(ofSeven)).ToString().Should().Be(Fields);
+        await sevenOnEight.Should().ThrowAsync<ArgumentException>().WithMessage("*not written by the sign-in of this portal*");
+        await noneOnSeven.Should().ThrowAsync<ArgumentException>().WithMessage("*not written by the sign-in of this portal*");
+        (await onSeven.FromPureTransport(ofNone)).ToString().Should().Be(Fields);
+    }
+
+    [Theory]
     [InlineData("7|Id→1", 7, "Id→1")]
     [InlineData("|Id→1", null, "Id→1")]
     [InlineData("-1|Id→1", -1, "Id→1")]
@@ -142,10 +181,36 @@ public class LoginProfileTransportTests
         act.Should().Throw<ArgumentException>();
     }
 
+    // No portal is asked for by the internal pair, which takes it as an argument.
     private static LoginProfileTransport CreateTransport()
+    {
+        return new LoginProfileTransport(CreateCrypto(), null!);
+    }
+
+    // The public pair asks the TenantManager for the current portal and for nothing else.
+    private static LoginProfileTransport CreateTransport(int? currentPortal)
+    {
+        var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, null!);
+        if (currentPortal is { } id)
+        {
+            tenantManager.SetCurrentTenant(new Tenant(id, "portal" + id.ToString(CultureInfo.InvariantCulture)));
+        }
+
+        return new LoginProfileTransport(CreateCrypto(), tenantManager);
+    }
+
+    private static InstanceCrypto CreateCrypto()
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["core:machinekey"] = "test-machine-key" }).Build();
 
-        return new LoginProfileTransport(new InstanceCrypto(new MachinePseudoKeys(configuration)), null!);
+        return new InstanceCrypto(new MachinePseudoKeys(configuration));
+    }
+
+    // A text as the transport carries it, whatever it holds: encrypted for the purpose and Base64url-encoded.
+    private static async Task<string> CarryAsync(string text)
+    {
+        var encrypted = await CreateCrypto().EncryptAsync(Encoding.UTF8.GetBytes(text), InstanceCryptoPurpose.LoginProfile);
+
+        return Convert.ToBase64String(encrypted).Replace('+', '-').Replace('/', '_').TrimEnd('=');
     }
 }

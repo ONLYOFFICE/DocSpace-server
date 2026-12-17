@@ -39,7 +39,8 @@ namespace ASC.People.Tests.Tests._12_ThirdPartyAccounts;
 /// sign-in ended with, and (for signup) an identity without an email. Each threw an exception that nothing maps,
 /// so a 500 came back; they answer 400 now. No OAuth provider is configured here, so the profiles the login flow would
 /// issue are built the way it builds them: encrypted with the installation key, the id of the portal in front.
-/// A profile the login flow of another portal issued, or one that names no portal, is refused with 400 as well.
+/// A profile the login flow of another portal issued, one that names no portal and a text without a field are
+/// refused with 400 as well.
 /// </summary>
 public class ThirdPartyProfileValidationTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
@@ -99,7 +100,7 @@ public class ThirdPartyProfileValidationTests(AspireAppFixture fixture) : BaseTe
     {
         // Arrange
         await _peopleClient.Authenticate(Owner);
-        var portal = ofAnotherPortal ? (TenantId + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+        int? portal = ofAnotherPortal ? TenantId + 1 : null;
         var profile = await SerializeProfileAsync("Id→12345·APr→google·E→user@example.com", portal);
 
         // Act
@@ -113,6 +114,25 @@ public class ThirdPartyProfileValidationTests(AspireAppFixture fixture) : BaseTe
     }
 
     // The email is checked before the invitation key, so any key reaches it.
+    [Theory]
+    [InlineData("")]
+    [InlineData("no field in this text")]
+    public async Task LinkThirdPartyAccount_ProfileWithoutAField_Returns400AndLinksNothing(string fields)
+    {
+        // Arrange
+        await _peopleClient.Authenticate(Owner);
+        var profile = await SerializeProfileAsync(fields);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _thirdPartyAccountsApi.LinkThirdPartyAccountAsync(
+                new LinkAccountRequestDto(profile), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("not a profile written by the sign-in");
+    }
+
     [Fact]
     public async Task SignupThirdPartyAccount_ProfileWithoutEmail_Returns400()
     {
@@ -130,25 +150,13 @@ public class ThirdPartyProfileValidationTests(AspireAppFixture fixture) : BaseTe
         exception.ErrorContent!.ToString().Should().Contain("Incorrect email");
     }
 
-    /// <summary>
-    /// The transport form of a login profile (<c>LoginProfileTransport.ToString</c>): the id of the portal, a separator
-    /// and the profile fields, encrypted with the installation key and Base64url-encoded.
-    /// </summary>
     private Task<string> SerializeProfileAsync(string fields)
     {
-        return SerializeProfileAsync(fields, TenantId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return SerializeProfileAsync(fields, TenantId);
     }
 
-    private async Task<string> SerializeProfileAsync(string fields, string portal)
+    private Task<string> SerializeProfileAsync(string fields, int? portal)
     {
-        var builder = new Microsoft.Extensions.Configuration.ConfigurationBuilder();
-        Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(
-            builder, new Dictionary<string, string?> { ["core:machinekey"] = Fixture.GetAppHostSetting("core:machinekey") });
-        var crypto = new ASC.Security.Cryptography.InstanceCrypto(new ASC.Security.Cryptography.MachinePseudoKeys(builder.Build()));
-
-        var encrypted = await crypto.EncryptAsync(
-            Encoding.UTF8.GetBytes(portal + "|" + fields), ASC.Security.Cryptography.InstanceCryptoPurpose.LoginProfile);
-
-        return Convert.ToBase64String(encrypted).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        return CarriedLoginProfile.WriteAsync(Fixture.GetAppHostSetting("core:machinekey"), fields, portal);
     }
 }

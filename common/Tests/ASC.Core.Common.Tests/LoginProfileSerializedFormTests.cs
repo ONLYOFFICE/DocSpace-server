@@ -133,6 +133,7 @@ public class LoginProfileSerializedFormTests
     [InlineData("Id→1·APr→google·E→first@example.com·D→n·E→second@example.com", "E", "first@example.com")]
     [InlineData("Id→1·APr→google·E→first@example.com·D→n·E→second@example.com", "D", "n E second@example.com")]
     [InlineData("·Id→1·APr→google·D→n", "D", "n")]
+    [InlineData("Id→1·APr→google·FN→Gal·la→x", "FN", "Gal")]
     public void TextWrittenWithASeparatorInAValue_IsReadWithItsOtherFieldsInPlace(string stored, string key, string expected)
     {
         // Act
@@ -144,6 +145,20 @@ public class LoginProfileSerializedFormTests
         read.Id.Should().Be("1");
         read.Provider.Should().Be("google");
         read.LinkId.Should().Be("link");
+    }
+
+    [Theory]
+    [InlineData("Id→a·b·APr→google")]
+    [InlineData("Id→a→b·APr→google")]
+    public void StoredId_WithASeparatorOfTheForm_ReadsWithASpaceInItsPlace(string stored)
+    {
+        // Act
+        var read = new LoginProfile(stored, "link");
+
+        // Assert: the reader does not refuse as the setter does, and HashId follows the text that was read.
+        read.Id.Should().Be("a b");
+        read.Provider.Should().Be("google");
+        read.HashId.Should().Be(new LoginProfile("Id→a b·APr→google").HashId);
     }
 
     [Fact]

@@ -36,10 +36,9 @@ namespace ASC.Web.Api.Tests.Tests._03_Authentication;
 /// <summary>
 /// POST /api/2.0/authentication with a <c>serializedProfile</c>, the value a sign-in through an external account
 /// carries from its callback to this call. No OAuth provider is configured here, so the value is built the way the
-/// callback builds it: the id of the portal, a separator and the profile fields, encrypted with the installation
-/// key and Base64url-encoded. A value written on the portal is read and its account looked up by the email; the
-/// accounts of the stand have no activated address, so the call ends at that check with its own message. A value
-/// written on another portal, or on none, is refused before any account is looked up.
+/// callback builds it (<see cref="CarriedLoginProfile"/>). A value written on the portal is read and its account
+/// looked up by the email; the accounts of the stand have no activated address, so the call ends at that check with
+/// its own message. A value written on another portal, or on none, is refused before any account is looked up.
 /// </summary>
 [Trait("Category", "Authentication")]
 public class AuthenticateBySerializedProfileTests(
@@ -51,7 +50,7 @@ public class AuthenticateBySerializedProfileTests(
     {
         // Arrange
         await _webApiClient.Authenticate(null);
-        var profile = await SerializeProfileAsync(Owner.Email, TenantId.ToString(CultureInfo.InvariantCulture));
+        var profile = await SerializeProfileAsync(Owner.Email, TenantId);
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
@@ -70,7 +69,7 @@ public class AuthenticateBySerializedProfileTests(
     {
         // Arrange
         await _webApiClient.Authenticate(null);
-        var portal = onAnotherPortal ? (TenantId + 1).ToString(CultureInfo.InvariantCulture) : string.Empty;
+        int? portal = onAnotherPortal ? TenantId + 1 : null;
         var profile = await SerializeProfileAsync(Owner.Email, portal);
 
         // Act
@@ -83,17 +82,9 @@ public class AuthenticateBySerializedProfileTests(
         exception.ErrorContent!.ToString().Should().Contain("User authentication failed");
     }
 
-    private async Task<string> SerializeProfileAsync(string email, string portal)
+    private Task<string> SerializeProfileAsync(string email, int? portal)
     {
-        var builder = new Microsoft.Extensions.Configuration.ConfigurationBuilder();
-        Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(
-            builder, new Dictionary<string, string?> { ["core:machinekey"] = Fixture.GetAppHostSetting("core:machinekey") });
-        var crypto = new ASC.Security.Cryptography.InstanceCrypto(new ASC.Security.Cryptography.MachinePseudoKeys(builder.Build()));
-
-        var fields = $"Id→{Guid.NewGuid():N}·APr→google·E→{email}";
-        var encrypted = await crypto.EncryptAsync(
-            Encoding.UTF8.GetBytes(portal + "|" + fields), ASC.Security.Cryptography.InstanceCryptoPurpose.LoginProfile);
-
-        return Convert.ToBase64String(encrypted).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        return CarriedLoginProfile.WriteAsync(
+            Fixture.GetAppHostSetting("core:machinekey"), $"Id→{Guid.NewGuid():N}·APr→google·E→{email}", portal);
     }
 }
