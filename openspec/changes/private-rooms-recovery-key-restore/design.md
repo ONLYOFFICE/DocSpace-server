@@ -445,7 +445,20 @@ feature branch at 8dd66605c49, on a portal without a recovery key (`recoveryKey`
 and after the run). The same setup: a room administrator's encrypted room, two users invited as Editor, a key pair
 each. One Editor opened the file the owner of the room had created, typed a line and saved it: the track callbacks
 came with status 6 and 2. The other Editor, the owner of the room and the first Editor each opened the file again
-and saw the line. `files.log` holds no error of the Files code for that time.
+and saw the line. `files.log` holds no entry at the error level from the Files code for that time; one `GET
+files/file/{fileId}/openedit` answered 403 before most of the openings, and each of those openings went on and showed
+the file.
+
+Task 6.4, on 2026-12-17, on the same stand and portal without a recovery key: server 314a974a4d, the client of
+`release/v4.1.0` at 9a8c2d9d4fc. A room administrator uploaded a file into the encrypted room of 6.5 and invited a
+new user with a key pair as Editor, who opened the files of the room. A member reset their key and created a new
+pair; at the next upload the client asked to trust the new key, and the new file holds a wrap for the new pair. The
+files uploaded before keep the wrap for the old pair: `privacyroom/{roomId}/access/missing` counts any wrap of the
+member, this branch does not change that query, and so the client re-wraps nothing for them. The administrator
+created a link with a password; afterwards `access/missing` reported nothing for the link. Then a new room
+administrator with a key pair was invited as Room manager and made the owner of the room, and opened a file of the
+room in the editor. Every request of the client to `api/2.0` answered 200, the one `openedit` 403 per opening
+described above aside; none of them went to a route this change adds.
 
 ## Migration Plan
 

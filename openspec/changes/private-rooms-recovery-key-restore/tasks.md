@@ -237,10 +237,9 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
 - [x] 6.3 Fill "Hand-over" of design.md: the commits, the limits as they are in the code, the refusals of each route
   in their order, and what a mock has to mirror; write one log entry on the stage page that points to it. Verify:
   `VALIDATE`
-- [ ] 6.4 Run the client of `release/v4.1.0` against the branch together with the client team: upload, invitation,
+- [x] 6.4 Run the client of `release/v4.1.0` against the branch together with the client team: upload, invitation,
   the re-wrap for a member with a new key pair, link creation and owner change work as before, and no new request is
   sent. Verify: the result with the date is in design.md
-  Blocked: the joint stand serves the client of the feature branch, not `release/v4.1.0`.
 - [x] 6.5 Check the document editor together with the client team on a stand whose Document Server carries the
   encryption library: a member who is not a manager of the room opens, edits and saves a file that other members hold
   keys for, and every member opens it again; the same on a portal without a recovery key. This is an acceptance
