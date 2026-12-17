@@ -110,6 +110,31 @@ public class TextProcessorNoTextTests
         chunks.Should().NotBeEmpty();
     }
 
+    [Theory]
+    [InlineData(".txt")]
+    [InlineData(".md")]
+    public async Task ProcessAsync_BinaryBytesUnderATextName_Throws(string extension)
+    {
+        // The extractor would answer with text: the plain-text path refuses the file before it.
+        var processor = CreateProcessor("Hello knowledge base");
+
+        var act = () => ReadAllAsync(processor, "PK\u0003\u0004 binary content", extension);
+
+        await act.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [Theory]
+    [InlineData(".csv")]
+    [InlineData(".json")]
+    public async Task ProcessAsync_BinaryBytesUnderACsvOrJsonName_DoNotReachTheBinaryCheck(string extension)
+    {
+        var processor = CreateProcessor(null);
+
+        var chunks = await ReadAllAsync(processor, "PK\u0003\u0004 binary content", extension);
+
+        chunks.Should().NotBeEmpty();
+    }
+
     private static TextProcessor CreateProcessor(string? extracted)
     {
         var services = new ServiceCollection()

@@ -58,7 +58,7 @@ public class AttachmentsStorageService(
     AiProjectThreadsService projectThreadsService,
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
-    [FromKeyedServices(ExtractionPriority.Interactive)] ITextExtractor textExtractor,
+    [FromKeyedServices(ExtractionPriority.Interactive)] DocumentTextExtractor textExtractor,
     VectorizationGlobalSettings vectorizationGlobalSettings,
     FormSchemaProvider formSchemaProvider,
     FormAnalyzeIntent formAnalyzeIntent,

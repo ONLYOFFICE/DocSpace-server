@@ -41,14 +41,7 @@ public class GenericDocumentProcessingStrategy([FromKeyedServices(ExtractionPrio
         ChunkerSettings settings,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var text = await documentTextExtractor.ExtractAsync(document, cancellationToken);
-
-        // No text at all is a file the extractor could not parse, a damaged one; an empty text is a file it parsed
-        // and found nothing in, such as a blank document, which has nothing to index and is not an error.
-        if (text == null)
-        {
-            throw new InvalidDataException("The text of the file could not be extracted");
-        }
+        var text = await documentTextExtractor.ExtractOrThrowAsync(document, cancellationToken);
 
         if (string.IsNullOrWhiteSpace(text))
         {

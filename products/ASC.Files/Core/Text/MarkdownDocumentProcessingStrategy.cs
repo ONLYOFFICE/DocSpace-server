@@ -45,9 +45,9 @@ public class MarkdownDocumentProcessingStrategy([FromKeyedServices(ExtractionPri
         ChunkerSettings settings,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var text = await documentTextExtractor.ExtractAsync(document, cancellationToken);
+        var text = await documentTextExtractor.ExtractOrThrowAsync(document, cancellationToken);
 
-        if (string.IsNullOrEmpty(text))
+        if (string.IsNullOrWhiteSpace(text))
         {
             yield break;
         }

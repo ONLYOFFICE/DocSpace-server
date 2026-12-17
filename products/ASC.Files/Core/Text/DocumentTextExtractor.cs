@@ -36,8 +36,21 @@ namespace ASC.Files.Core.Text;
 
 public class DocumentTextExtractor(ITextExtractor extractor)
 {
-    private static readonly HashSet<string> _plainTextExtensions = [".txt", ".csv", ".md"];
+    private const int BinaryCheckLength = 8192;
 
+    private static readonly FrozenSet<string> _plainTextExtensions = new[] { ".txt", ".csv", ".md", ".json" }.ToFrozenSet();
+
+    private static readonly System.Buffers.SearchValues<char> _binaryControlCharacters = System.Buffers.SearchValues.Create(
+        "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008" +
+        "\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019" +
+        "\u001C\u001D\u001E\u001F");
+
+    /// <summary>
+    /// The text of a document, with the contract of <see cref="ITextExtractor.ExtractAsync"/>. A <c>.txt</c>, <c>.csv</c>,
+    /// <c>.md</c> or <c>.json</c> file is read as UTF-8, a UTF-8, UTF-16 or UTF-32 byte order mark honoured, and never
+    /// reaches the extractor; it is <see langword="null"/> when its first 8192 characters hold a control character other
+    /// than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape, decided before the rest is read.
+    /// </summary>
     public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
     {
         if (!_plainTextExtensions.Contains(document.Extension))
@@ -46,6 +59,34 @@ public class DocumentTextExtractor(ITextExtractor extractor)
         }
 
         using var reader = new StreamReader(document.Stream, Encoding.UTF8, leaveOpen: true);
-        return await reader.ReadToEndAsync(cancellationToken);
+
+        var buffer = new char[BinaryCheckLength];
+        var read = await reader.ReadBlockAsync(buffer, cancellationToken);
+
+        if (buffer.AsSpan(0, read).ContainsAny(_binaryControlCharacters))
+        {
+            return null;
+        }
+
+        var text = new StringBuilder();
+
+        while (read > 0)
+        {
+            text.Append(buffer, 0, read);
+            read = await reader.ReadAsync(buffer, cancellationToken);
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// The text of a document as <see cref="ExtractAsync"/> gives it, for a caller that cannot go on without it. Throws
+    /// <see cref="InvalidDataException"/> for a document whose text could not be extracted, a damaged or a binary one; an
+    /// empty text is a document parsed with nothing in it, such as a blank one, and is returned.
+    /// </summary>
+    public async Task<string> ExtractOrThrowAsync(DocumentContent document, CancellationToken cancellationToken)
+    {
+        return await ExtractAsync(document, cancellationToken)
+               ?? throw new InvalidDataException("The text of the file could not be extracted");
     }
 }
