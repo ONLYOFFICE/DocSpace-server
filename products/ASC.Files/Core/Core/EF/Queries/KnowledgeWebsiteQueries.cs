@@ -35,42 +35,60 @@ namespace ASC.Files.Core.EF;
 
 public partial class FilesDbContext
 {
-    // Not precompiled on purpose: the ORDER BY is chosen per call (address, creator or creation time, in either
-    // direction), and a compiled query has one fixed ORDER BY.
     public IAsyncEnumerable<DbFilesKnowledgeWebsite> KnowledgeWebsitesAsync(int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator,
         OrderBy orderBy, int offset, int count)
     {
-        var query = KnowledgeWebsites.Where(r => r.TenantId == tenantId && r.RoomId == roomId);
-
-        if (lowerText != null)
+        return (orderBy.SortedBy, orderBy.IsAsc) switch
         {
-            query = query.Where(r => r.Url.ToLower().Contains(lowerText));
-        }
-
-        if (createBy != null)
-        {
-            query = excludeCreator
-                ? query.Where(r => r.CreateBy != createBy)
-                : query.Where(r => r.CreateBy == createBy);
-        }
-
-        var ordered = (orderBy.SortedBy, orderBy.IsAsc) switch
-        {
-            (SortedByType.AZ, true) => query.OrderBy(r => r.Url).ThenBy(r => r.Id),
-            (SortedByType.AZ, false) => query.OrderByDescending(r => r.Url).ThenByDescending(r => r.Id),
-            (SortedByType.Author, true) => query.OrderBy(r => r.CreateBy).ThenBy(r => r.Id),
-            (SortedByType.Author, false) => query.OrderByDescending(r => r.CreateBy).ThenByDescending(r => r.Id),
-            (_, true) => query.OrderBy(r => r.CreateOn).ThenBy(r => r.Id),
-            (_, false) => query.OrderByDescending(r => r.CreateOn).ThenByDescending(r => r.Id)
+            (SortedByType.AZ, true) => KnowledgeWebsitesByUrlAsync(tenantId, roomId, lowerText, createBy, excludeCreator, offset, count),
+            (SortedByType.AZ, false) => KnowledgeWebsitesByUrlDescAsync(tenantId, roomId, lowerText, createBy, excludeCreator, offset, count),
+            (SortedByType.Author, true) => KnowledgeWebsitesByCreatorAsync(tenantId, roomId, lowerText, createBy, excludeCreator, offset, count),
+            (SortedByType.Author, false) => KnowledgeWebsitesByCreatorDescAsync(tenantId, roomId, lowerText, createBy, excludeCreator, offset, count),
+            (_, true) => KnowledgeWebsitesByCreatedAsync(tenantId, roomId, lowerText, createBy, excludeCreator, offset, count),
+            (_, false) => KnowledgeWebsitesByCreatedDescAsync(tenantId, roomId, lowerText, createBy, excludeCreator, offset, count)
         };
+    }
 
-        var page = ordered.Skip(offset);
-        if (count > 0)
-        {
-            page = page.Take(count);
-        }
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesKnowledgeWebsite> KnowledgeWebsitesByUrlAsync(int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator,
+        int offset, int count)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsitesByUrlAsync(this, tenantId, roomId, lowerText, createBy, excludeCreator, offset, count);
+    }
 
-        return page.AsAsyncEnumerable();
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesKnowledgeWebsite> KnowledgeWebsitesByUrlDescAsync(int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator,
+        int offset, int count)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsitesByUrlDescAsync(this, tenantId, roomId, lowerText, createBy, excludeCreator, offset, count);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesKnowledgeWebsite> KnowledgeWebsitesByCreatorAsync(int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator,
+        int offset, int count)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsitesByCreatorAsync(this, tenantId, roomId, lowerText, createBy, excludeCreator, offset, count);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesKnowledgeWebsite> KnowledgeWebsitesByCreatorDescAsync(int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator,
+        int offset, int count)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsitesByCreatorDescAsync(this, tenantId, roomId, lowerText, createBy, excludeCreator, offset, count);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesKnowledgeWebsite> KnowledgeWebsitesByCreatedAsync(int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator,
+        int offset, int count)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsitesByCreatedAsync(this, tenantId, roomId, lowerText, createBy, excludeCreator, offset, count);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesKnowledgeWebsite> KnowledgeWebsitesByCreatedDescAsync(int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator,
+        int offset, int count)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsitesByCreatedDescAsync(this, tenantId, roomId, lowerText, createBy, excludeCreator, offset, count);
     }
 
     [PreCompileQuery]
@@ -106,6 +124,78 @@ public class KnowledgeWebsitesCount
 
 static file class KnowledgeWebsiteQueries
 {
+    public static readonly Func<FilesDbContext, int, int, string, Guid?, bool, int, int, IAsyncEnumerable<DbFilesKnowledgeWebsite>> KnowledgeWebsitesByUrlAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator, int offset, int count) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => createBy == null || (!excludeCreator && r.CreateBy == createBy) || (excludeCreator && r.CreateBy != createBy))
+                    .OrderBy(r => r.Url)
+                    .ThenBy(r => r.Id)
+                    .Skip(offset)
+                    .Take(count));
+
+    public static readonly Func<FilesDbContext, int, int, string, Guid?, bool, int, int, IAsyncEnumerable<DbFilesKnowledgeWebsite>> KnowledgeWebsitesByUrlDescAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator, int offset, int count) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => createBy == null || (!excludeCreator && r.CreateBy == createBy) || (excludeCreator && r.CreateBy != createBy))
+                    .OrderByDescending(r => r.Url)
+                    .ThenByDescending(r => r.Id)
+                    .Skip(offset)
+                    .Take(count));
+
+    public static readonly Func<FilesDbContext, int, int, string, Guid?, bool, int, int, IAsyncEnumerable<DbFilesKnowledgeWebsite>> KnowledgeWebsitesByCreatorAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator, int offset, int count) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => createBy == null || (!excludeCreator && r.CreateBy == createBy) || (excludeCreator && r.CreateBy != createBy))
+                    .OrderBy(r => r.CreateBy)
+                    .ThenBy(r => r.Id)
+                    .Skip(offset)
+                    .Take(count));
+
+    public static readonly Func<FilesDbContext, int, int, string, Guid?, bool, int, int, IAsyncEnumerable<DbFilesKnowledgeWebsite>> KnowledgeWebsitesByCreatorDescAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator, int offset, int count) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => createBy == null || (!excludeCreator && r.CreateBy == createBy) || (excludeCreator && r.CreateBy != createBy))
+                    .OrderByDescending(r => r.CreateBy)
+                    .ThenByDescending(r => r.Id)
+                    .Skip(offset)
+                    .Take(count));
+
+    public static readonly Func<FilesDbContext, int, int, string, Guid?, bool, int, int, IAsyncEnumerable<DbFilesKnowledgeWebsite>> KnowledgeWebsitesByCreatedAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator, int offset, int count) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => createBy == null || (!excludeCreator && r.CreateBy == createBy) || (excludeCreator && r.CreateBy != createBy))
+                    .OrderBy(r => r.CreateOn)
+                    .ThenBy(r => r.Id)
+                    .Skip(offset)
+                    .Take(count));
+
+    public static readonly Func<FilesDbContext, int, int, string, Guid?, bool, int, int, IAsyncEnumerable<DbFilesKnowledgeWebsite>> KnowledgeWebsitesByCreatedDescAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, string lowerText, Guid? createBy, bool excludeCreator, int offset, int count) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => createBy == null || (!excludeCreator && r.CreateBy == createBy) || (excludeCreator && r.CreateBy != createBy))
+                    .OrderByDescending(r => r.CreateOn)
+                    .ThenByDescending(r => r.Id)
+                    .Skip(offset)
+                    .Take(count));
+
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<KnowledgeWebsitesCount>> KnowledgeWebsitesCountsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>

@@ -165,7 +165,7 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
         return await filesDbContext
-            .KnowledgeWebsitesAsync(tenantId, roomId, ToLowerText(text), createBy, excludeCreator, orderBy, offset, count)
+            .KnowledgeWebsitesAsync(tenantId, roomId, ToLowerText(text), createBy, excludeCreator, orderBy, offset, count < 0 ? int.MaxValue : count)
             .Select(ToKnowledgeWebsite)
             .ToListAsync();
     }

@@ -68,6 +68,21 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     }
 
     [Fact]
+    public async Task List_SortedByCreationTimeAscending_OldestFirst()
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        var a = await AddWebsiteAsync(roomId, "https://a.example.com");
+        await AddWebsiteAsync(roomId, "https://b.example.com");
+        await AddWebsiteAsync(roomId, "https://c.example.com");
+        await SetCreatedAsync(a.Id, DateTime.UtcNow.AddDays(1));
+
+        var page = await GetWebsitesAsync(roomId, "?sortBy=DateAndTime&sortOrder=0");
+
+        UrlsOf(page).Should().Equal("https://b.example.com", "https://c.example.com", "https://a.example.com");
+    }
+
+    [Fact]
     public async Task List_SortedByAddressAscending_AToC()
     {
         var roomId = await CreateRoomWithThreeWebsitesAsync("https://b.example.com", "https://c.example.com", "https://a.example.com");
