@@ -431,6 +431,16 @@ not committed.
   `RecoveryKeyAdminsChanged` (5178), `RecoveryKeyWrapsIssued` (5179) and `RecoveryKeyAccessRestored` (5180) in
   `MessageAction`. No property removed.
 
+Task 6.5, first half, on 2026-12-17: the server at 644128ad00, the client of the feature branch at 4f70ba01002 (not
+`release/v4.1.0`), DocSpace 3.1.0, Document Server 10.0.5.14, on a portal with an active recovery key. A room owned
+by a room administrator, with two users invited as Editor; each of the three has a key pair, and
+`privacyroom/{roomId}/access` lists all three. One Editor opened the encrypted file the owner had created, typed a
+line and saved it: the Document Server sent its `savefile` and the track callback with status 2; no file key write
+was sent, as the file key does not change on a save. The other Editor, after the session had closed, and the owner,
+then the first Editor, each opened the file again and saw the line. `files.log` holds no error of the Files code for
+that time. Not run yet: the same on a portal without a recovery key. The stand has no route that removes a key, so
+this half needs a second portal.
+
 ## Migration Plan
 
 Nothing stored changes and nothing is migrated. The stage ends with the archive of this change; the branch is merged

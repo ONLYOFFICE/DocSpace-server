@@ -240,10 +240,13 @@ The plan owner decided on 2026-12-14: the owner's password hash in the request (
 - [ ] 6.4 Run the client of `release/v4.1.0` against the branch together with the client team: upload, invitation,
   the re-wrap for a member with a new key pair, link creation and owner change work as before, and no new request is
   sent. Verify: the result with the date is in design.md
+  Blocked: the joint stand serves the client of the feature branch, not `release/v4.1.0`.
 - [ ] 6.5 Check the document editor together with the client team on a stand whose Document Server carries the
   encryption library: a member who is not a manager of the room opens, edits and saves a file that other members hold
   keys for, and every member opens it again; the same on a portal without a recovery key. This is an acceptance
   condition of the stage. Verify: the result with the date and the versions of the stand is in design.md
+  Blocked: the run with a recovery key is recorded in design.md (2026-12-17); the run without one needs a portal
+  that has no key.
 - [x] 6.6 Run `openspec validate --specs --no-interactive`,
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms` and
   `python .claude/skills/review-branch/scan.py --worktree` for the requirement lengths. The script does not know the
