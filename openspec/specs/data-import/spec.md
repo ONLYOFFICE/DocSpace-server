@@ -75,7 +75,7 @@ false with a `Message`.
 #### Scenario: Administrator starts an upload
 
 - **WHEN** the owner posts to `migrationFileUpload.ashx?Init=true`
-- **THEN** the answer is `Success` true with `ChunkSize` 10485760, and any folder left by an earlier upload is deleted
+- **THEN** the answer is `Success` true with `ChunkSize` 10485760, and the folder left by an upload of the last day is deleted (an older one: "Uploads left behind")
 
 #### Scenario: Chunk appended
 
@@ -89,16 +89,16 @@ false with a `Message`.
 
 #### Scenario: Chunk without an upload folder
 
-- **WHEN** the owner posts a form file on a portal where no upload was started, or after a failed parse has deleted the upload
+- **WHEN** the owner posts a form file on a portal where no upload was started, where the upload was started more than a day ago, or after a failed parse has deleted it
 - **THEN** the answer is `Success` false with `Message` "The upload was not started or has expired. Start it again."
 
 ### Requirement: Uploads left behind
 
 An upload SHALL be usable for at most one day from its `Init`; after that a parse or an import answers as
-if nothing had been uploaded. A background pass, run at the start of the service and then daily, SHALL
-delete every upload folder last written to two days ago or earlier with all it holds, also of a portal
-that no longer exists. A parse or an import SHALL mark the folder it uses as written to when it starts and
-every hour while it runs.
+if nothing had been uploaded. A background pass, at the start of the service and then daily, SHALL delete
+every upload folder last written to two days ago or earlier, also of a portal that no longer exists; one it
+cannot read or delete waits for a later pass. A parse or an import SHALL mark its folder as written to when
+it starts and every hour while it runs.
 
 #### Scenario: Import never finished
 
@@ -466,7 +466,8 @@ already imported is undone.
 ### Requirement: Clearing a finished import
 
 `clearMigration` SHALL remove the portal's completed import job, delete the uploaded files and answer
-200 with no body, also when there is nothing to clear; a running job or a parse job is not affected.
+200 with no body, also when there is nothing to clear; a running job or a parse job stays, but without the
+uploaded files.
 Afterwards `getMigrationStatus` SHALL return an empty result and `getMigrationLogs` 404.
 
 #### Scenario: Import cleared
@@ -500,7 +501,7 @@ imported users, 409 while the job still runs and has not imported users yet. It 
 #### Scenario: Quiet finish
 
 - **WHEN** the owner calls `finishMigration` with `isSendWelcomeEmail` false, with or without a job on the portal
-- **THEN** no e-mail is sent, the job (if any) is removed and the system answers 200
+- **THEN** no e-mail is sent, a completed import (if any) is removed and the system answers 200
 
 #### Scenario: Body missing
 
@@ -522,8 +523,8 @@ imported users, 409 while the job still runs and has not imported users yet. It 
 `getMigrationLogs` SHALL answer 404 "No migration is in progress" when the portal holds no job, and
 otherwise 200 with the log of the current job as a `text/plain; charset=UTF-8` attachment named
 `migration.log`: one timestamped line per step and progress report, with the message of every
-recorded failure. Each job writes its own log; while the job runs the download returns what was
-written so far.
+recorded failure. Each job writes its own log, saved when the job ends; until then, and when the log could
+not be saved, the download answers 404.
 
 #### Scenario: Portal without a job
 
@@ -539,9 +540,9 @@ written so far.
 
 A log SHALL be kept only for the job the portal holds. `clearMigration`, `finishMigration` and
 `cancelMigration` SHALL delete the log of the job they remove, the start of a parse or an import the
-earlier logs of the portal, and the removal of the portal all of them. A log that could not be deleted, or
-whose job left the portal by its age, once a day had passed since it ended, stays until the next parse or
-import or the removal of the portal.
+earlier logs of the portal, and the removal of the portal all of them but that of a job still running then.
+A log that could not be deleted, or whose job left the portal by its age, a day after it ended or earlier,
+stays until the next parse or import or the removal of the portal.
 
 #### Scenario: Import after a parse
 
@@ -562,6 +563,11 @@ import or the removal of the portal.
 
 - **WHEN** the owner calls `clearMigration` after a parse, which leaves the job on the portal
 - **THEN** its log stays and `getMigrationLogs` still answers it
+
+#### Scenario: Storage of the logs fails
+
+- **WHEN** the log of a parse or an import cannot be saved or deleted
+- **THEN** the job still ends with `isCompleted` true, and a clear still removes the job and the uploaded files
 
 ### Requirement: Jobs run in the background
 

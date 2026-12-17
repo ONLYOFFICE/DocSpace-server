@@ -82,7 +82,7 @@ public class MigrationLogCleanupTests(
         }
 
         // Assert
-        (await WaitFor(() => GetLogs().Length == 0)).Should().BeTrue();
+        (await WaitFor(GetLogs, logs => logs.Length == 0)).Should().BeEmpty();
         (await WaitForStatus(s => s == null)).Should().BeNull();
     }
 
@@ -97,7 +97,7 @@ public class MigrationLogCleanupTests(
         await _migrationApi.CancelMigrationAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        (await WaitFor(() => GetLogs().Length == 0)).Should().BeTrue();
+        (await WaitFor(GetLogs, logs => logs.Length == 0)).Should().BeEmpty();
         (await WaitForStatus(s => s == null)).Should().BeNull();
     }
 
@@ -115,7 +115,7 @@ public class MigrationLogCleanupTests(
 
         // Act
         await _migrationApi.ClearMigrationAsync(TestContext.Current.CancellationToken);
-        (await WaitFor(() => !Directory.Exists(upload))).Should().BeTrue();
+        (await WaitFor(() => Directory.Exists(upload), exists => !exists)).Should().BeFalse();
 
         // Assert
         GetLogs().Should().Equal(log);
@@ -135,7 +135,60 @@ public class MigrationLogCleanupTests(
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await WaitFor(() => GetLogs().Length == 0)).Should().BeTrue();
+        (await WaitFor(GetLogs, logs => logs.Length == 0)).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The end of the job used to be lost with its log: the status stayed unfinished, and no other job could start.
+    /// A file in the place of the folder of the logs makes the save fail.
+    /// </summary>
+    [Fact]
+    public async Task Parse_LogIsNotSaved_JobEnds()
+    {
+        // Arrange
+        Directory.CreateDirectory(GetPortalStorage("log"));
+        await File.WriteAllTextAsync(GetPortalStorage("log", "migration"), "not a folder", TestContext.Current.CancellationToken);
+
+        // Act
+        await UploadAndParse();
+
+        // Assert
+        (await WaitForStatus(s => s != null))!.IsCompleted.Should().BeTrue();
+        using var log = await _webApiClient.GetAsync("api/2.0/migration/logs", TestContext.Current.CancellationToken);
+        log.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>
+    /// A log that cannot be deleted stops neither the import that starts nor the clear, which deletes the upload after
+    /// the log.
+    /// </summary>
+    [Fact]
+    public async Task StartAndClearMigration_LogInUse_GoOnWithoutDeletingIt()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "An open file does not stop its deletion here");
+
+        // Arrange
+        await UploadAndParse();
+        var parseLog = GetLogs().Should().ContainSingle().Subject;
+        var upload = GetUploadFolder();
+
+        // Act
+        await using (File.OpenRead(parseLog))
+        {
+            await ImportAlice();
+        }
+
+        var logs = GetLogs();
+
+        await using (File.OpenRead(logs.Single(l => l != parseLog)))
+        {
+            await _migrationApi.ClearMigrationAsync(TestContext.Current.CancellationToken);
+            (await WaitFor(() => Directory.Exists(upload), exists => !exists)).Should().BeFalse();
+        }
+
+        // Assert
+        logs.Should().HaveCount(2).And.Contain(parseLog);
+        GetLogs().Should().BeEquivalentTo(logs);
     }
 
     private async Task UploadAndParse()
@@ -165,22 +218,5 @@ public class MigrationLogCleanupTests(
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
         return await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-    }
-
-    private static async Task<bool> WaitFor(Func<bool> until)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-
-        while (!until())
-        {
-            if (DateTime.UtcNow >= deadline)
-            {
-                return false;
-            }
-
-            await Task.Delay(200, TestContext.Current.CancellationToken);
-        }
-
-        return true;
     }
 }

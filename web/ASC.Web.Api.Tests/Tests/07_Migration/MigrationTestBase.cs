@@ -127,6 +127,26 @@ public abstract class MigrationTestBase(
         }
     }
 
+    /// <summary>
+    /// Reads the storage until <paramref name="until"/> holds or a minute has passed, and returns what was read last.
+    /// </summary>
+    protected static async Task<T> WaitFor<T>(Func<T> read, Func<T, bool> until)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+
+        while (true)
+        {
+            var value = read();
+
+            if (until(value) || DateTime.UtcNow >= deadline)
+            {
+                return value;
+            }
+
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+    }
+
     /// <summary>The only upload folder of the portal.</summary>
     protected string GetUploadFolder()
     {

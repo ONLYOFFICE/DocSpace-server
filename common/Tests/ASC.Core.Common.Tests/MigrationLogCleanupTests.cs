@@ -34,8 +34,7 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The logs of the data import outside a job: whose jobs a clear removes, what the removal of a portal deletes, and a
-/// storage that fails.
+/// The logs of the data import outside a job: whose jobs a clear removes and what the removal of a portal deletes.
 /// </summary>
 [Trait("Bug", "86188")]
 public sealed class MigrationLogCleanupTests
@@ -85,19 +84,6 @@ public sealed class MigrationLogCleanupTests
 
         MigrationWorker.GetJobs([queued, parse, import], 1, "parse").Should().Equal(parse);
         MigrationWorker.GetJobs([queued, parse, import], 1, "migration").Should().Equal(import);
-    }
-
-    /// <summary>A job starts and ends also when the storage of the logs is out of reach.</summary>
-    [Fact]
-    public async Task DeleteLogs_StorageFails_IsLoggedAndDoesNotThrow()
-    {
-        var recorder = new RecordingLogger<MigrationLogger>();
-        await using var logger = new MigrationLogger(recorder, null, null, null);
-
-        await logger.DeleteLogsAsync(1);
-        await logger.DeleteLogsAsync(1, ["log"]);
-
-        recorder.Warnings.Should().HaveCount(2);
     }
 
     private static StorageFactoryConfig GetConfig(Dictionary<string, string?> values)

@@ -173,13 +173,7 @@ public class MigrationOperation : DistributedTaskProgress
             {
                 ImportedUsers = migrator.GetGuidImportedUsers();
                 LogName = migrator.GetLogName();
-
-                // a cancelled job does not publish the name of its log, so no call could read it or delete it by its name
-                if (!CancellationToken.IsCancellationRequested)
-                {
-                    await migrator.SaveLogAsync();
-                }
-
+                await migrator.SaveLogAsync();
                 await migrator.DisposeAsync();
             }
             if (!CancellationToken.IsCancellationRequested)

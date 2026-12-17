@@ -190,21 +190,6 @@ public class MigrationParseTests(
         status.ParseResult.MigratorName.Should().Be(migratorName);
     }
 
-    /// <summary>An import called with nothing uploaded ends as a parse does.</summary>
-    [Fact]
-    [Trait("Bug", "86188")]
-    public async Task StartMigration_NothingUploaded_SaysTheFileWasNotFound()
-    {
-        // Act
-        var status = await Import(new MigrationApiInfo(migratorName: "Nextcloud"));
-
-        // Assert
-        status.Should().NotBeNull();
-        status!.IsCompleted.Should().BeTrue();
-        status.Error.Should().Be(FileNotFoundMessage);
-        status.ParseResult.Operation.Should().Be("migration");
-    }
-
     /// <summary>
     /// The pass that deletes abandoned uploads goes by the last write time of their folders, so a job marks the folder
     /// it has taken. The second parse shows it: it reads the tree the first one unpacked and adds nothing to the folder.

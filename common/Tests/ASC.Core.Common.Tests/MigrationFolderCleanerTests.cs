@@ -191,10 +191,10 @@ public sealed class MigrationFolderCleanerTests : IDisposable
         var job = twoProcesses ? other : upload;
         var key = MigrationOperation.GetMigrationFolderCacheKey(1);
 
-        await upload.SetAsync(key, "folder", TimeSpan.FromSeconds(5), token: TestContext.Current.CancellationToken);
+        await upload.SetAsync(key, "folder", TimeSpan.FromSeconds(15), token: TestContext.Current.CancellationToken);
 
         (await job.GetOrDefaultAsync<string>(key, token: TestContext.Current.CancellationToken)).Should().Be("folder");
-        await Task.Delay(TimeSpan.FromSeconds(6), TestContext.Current.CancellationToken);
+        await Task.Delay(TimeSpan.FromSeconds(16), TestContext.Current.CancellationToken);
         (await job.GetOrDefaultAsync<string>(key, token: TestContext.Current.CancellationToken)).Should().BeNull();
     }
 

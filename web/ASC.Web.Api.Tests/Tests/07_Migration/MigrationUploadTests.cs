@@ -129,7 +129,7 @@ public class MigrationUploadTests(
             (await Parse("Nextcloud"))!.Error.Should().Be("Archive must be .zip, .tar.gz or .tgz");
 
             // the folder is deleted after the job has published its end
-            (await Parse("Nextcloud", s => s.Error == FileNotFoundMessage))!.Error.Should().Be(FileNotFoundMessage);
+            (await WaitFor(() => Directory.GetDirectories(GetPortalStorage("migration")), folders => folders.Length == 0)).Should().BeEmpty();
         }
 
         // Act
