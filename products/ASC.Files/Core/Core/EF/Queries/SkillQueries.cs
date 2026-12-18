@@ -64,6 +64,12 @@ public partial class FilesDbContext
     {
         return SkillQueries.SkillsCountAsync(this, tenantId, roomId);
     }
+
+    [PreCompileQuery]
+    public Task<bool> SkillNameTakenAsync(int tenantId, int roomId, int fileId, string name)
+    {
+        return SkillQueries.SkillNameTakenAsync(this, tenantId, roomId, fileId, name);
+    }
 }
 
 static file class SkillQueries
@@ -102,4 +108,12 @@ static file class SkillQueries
                     .Where(f => f.TenantId == tenantId && f.ParentId == roomId && f.CurrentVersion)
                     .Join(ctx.Skills, f => new { f.TenantId, FileId = f.Id }, s => new { s.TenantId, s.FileId }, (_, s) => s)
                     .Count());
+
+    public static readonly Func<FilesDbContext, int, int, int, string, Task<bool>> SkillNameTakenAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, int fileId, string name) =>
+                ctx.Files
+                    .Where(f => f.TenantId == tenantId && f.ParentId == roomId && f.CurrentVersion && f.Id != fileId)
+                    .Join(ctx.Skills, f => new { f.TenantId, FileId = f.Id }, s => new { s.TenantId, s.FileId }, (_, s) => s)
+                    .Any(s => s.Name == name));
 }

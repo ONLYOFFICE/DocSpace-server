@@ -652,6 +652,9 @@ Sicherheit durch garantierte 100%ige Kompatibilität mit docx, xslx und pptx For
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Der Name des Skills muss 1 bis 64 Zeichen lang sein, darf nur Kleinbuchstaben, Ziffern und einzelne Bindestriche enthalten und darf nicht mit einem Bindestrich beginnen oder enden</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Ein Skill mit dem Namen {0} ist in diesem Raum bereits vorhanden. Verwenden Sie einen anderen Namen</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Der mit diesem Portal verbundene Dokumentenserver kann nicht mit verschlüsselten Dateien arbeiten</value>
   </data>
