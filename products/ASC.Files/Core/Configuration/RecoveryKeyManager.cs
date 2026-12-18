@@ -44,6 +44,7 @@ public class RecoveryKeyManager(
     AuthContext authContext,
     CoreBaseSettings coreBaseSettings,
     UserManager userManager,
+    EFUserService storedUserService,
     IDaoFactory daoFactory,
     IDistributedLockProvider distributedLockProvider,
     QuotaSocketManager quotaSocketManager,
@@ -241,7 +242,8 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Removal is final: an id that is no recovery administrator now leaves the stored list, so a later promotion does not
-    /// bring it back. Decided under the lock on what is read there; a failure is logged and the next read tries again.
+    /// bring it back. Decided under the lock on what is read there, the group memberships from the store and not from
+    /// the cache, so a membership another instance changed is seen; a failure is logged and the next read tries again.
     /// </summary>
     private async Task PruneAdminsAsync(Guid ownerId)
     {
@@ -250,7 +252,7 @@ public class RecoveryKeyManager(
             await RunLockedAsync(async () =>
             {
                 var latest = await ReadAdminsAsync();
-                var kept = RecoveryAdmins.Current(latest, ownerId, (await ActiveAdminsAsync()).Contains);
+                var kept = RecoveryAdmins.Current(latest, ownerId, (await StoredActiveAdminsAsync()).Contains);
 
                 return (latest, kept.Count != latest.Count && await SaveAdminsAsync(kept));
             }, latest => AnnounceAdminsAsync([ownerId, .. latest]));
@@ -782,6 +784,21 @@ public class RecoveryKeyManager(
         var productAdmins = await userManager.GetUsersByGroupAsync(ProductEntryPoint.ID, EmployeeStatus.Active);
 
         return admins.Concat(productAdmins).Select(u => u.Id).ToHashSet();
+    }
+
+    /// <summary>
+    /// The same set as <see cref="ActiveAdminsAsync"/>, with the group memberships read from the store, past the cache.
+    /// One read of the memberships for the whole list.
+    /// </summary>
+    private async Task<HashSet<Guid>> StoredActiveAdminsAsync()
+    {
+        var refs = await storedUserService.GetUserGroupRefsAsync(tenantManager.GetCurrentTenantId());
+        var members = refs.Values
+            .Where(r => !r.Removed && r.RefType == UserGroupRefType.Contains && (r.GroupId == Constants.GroupAdmin.ID || r.GroupId == ProductEntryPoint.ID))
+            .Select(r => r.UserId)
+            .ToHashSet();
+
+        return (await userManager.GetUsersAsync(EmployeeStatus.Active)).Select(u => u.Id).Where(members.Contains).ToHashSet();
     }
 
     private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey)

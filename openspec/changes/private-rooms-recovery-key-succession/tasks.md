@@ -71,7 +71,7 @@ not expose").
   recorded in the audit trail and nowhere else" and of the three events of the key stay as they are. Verify:
   `UT RecoveryAuditOrderTests`, then `IT RecoveryAuditTests` and `IT RecoveryKeyAuditTests`; the first unit test is
   proven red
-- [ ] 1.6 Shorten the stored list on the group references read from the store (decision 5); the check of a caller
+- [x] 1.6 Shorten the stored list on the group references read from the store (decision 5); the check of a caller
   keeps its read. Integration test for "A recovery administrator is an active DocSpace admin":
   `RecoveryAdminsStandingTests.cs::TheListIsShortened_OnWhatTheStoreHolds`. Verify:
   `IT RecoveryAdminsStandingTests`

@@ -42,6 +42,9 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 [Trait("Feature", "PrivacyRoom")]
 public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
+    /// <summary>The group of DocSpace admins, <c>AuthConstants.DocSpaceAdmin</c>.</summary>
+    private const string DocSpaceAdminGroupId = "cd84e66b-b803-40fc-99f9-b2969a54a1de";
+
     [Fact]
     public async Task ADemotedAdministrator_IsNotListedAnyMore()
     {
@@ -77,6 +80,29 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
         await ChangeStatus(disabled, EmployeeStatus.Active);
         (await ReadAdmins()).UserIds.Should().Equal(kept.Id);
         (await StoredAdmins()).Should().Equal(kept.Id);
+    }
+
+    [Fact]
+    public async Task TheListIsShortened_OnWhatTheStoreHolds()
+    {
+        var (promoted, kept) = await TwoListedAdmins();
+        await ChangeType(promoted, EmployeeType.RoomAdmin);
+
+        // The file settings of the listed user read the memberships, so the Files service caches the demotion.
+        await _filesClient.Authenticate(promoted);
+        (await RecoveryRouteOf("api/2.0/files/settings")).Status.Should().Be(200);
+        await _filesClient.Authenticate(Owner);
+
+        // Made a DocSpace admin again in the store alone, as another instance would leave it before this one's cache
+        // hears of it: the read answers on the cache, the shortening of the stored list on the store.
+        await ExecuteSql($"""
+            INSERT INTO core_usergroup (tenant, userid, groupid, ref_type, removed, last_modified)
+            VALUES ({TenantId}, '{promoted.Id}', '{DocSpaceAdminGroupId}', 0, 0, UTC_TIMESTAMP())
+            ON DUPLICATE KEY UPDATE removed = 0, last_modified = UTC_TIMESTAMP();
+            """);
+
+        (await ReadAdmins()).UserIds.Should().Equal(kept.Id);
+        (await StoredAdmins()).Should().BeEquivalentTo([promoted.Id, kept.Id]);
     }
 
     /// <summary>Two DocSpace admins listed by the owner, with the owner signed in to the files and people clients.</summary>
