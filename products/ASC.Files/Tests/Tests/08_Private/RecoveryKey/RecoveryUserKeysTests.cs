@@ -73,4 +73,13 @@ public class RecoveryUserKeysTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         status.Should().Be(200);
         answer.EnumerateArray().Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Anonymous_Gets401()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        await _filesClient.Authenticate(null);
+
+        (await RecoveryRoute($"users/{scene.Member.Id}/keys")).Status.Should().Be(401);
+    }
 }

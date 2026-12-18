@@ -100,4 +100,14 @@ public class RecoveryWrapsTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         answer.Status.Should().Be(status);
         answer.Wraps.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Anonymous_Gets401()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        await _filesClient.Authenticate(null);
+
+        (await RecoveryWraps(scene.Member.Id, scene.RoomId, fileId)).Status.Should().Be(401);
+    }
 }

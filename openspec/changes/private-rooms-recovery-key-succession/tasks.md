@@ -75,7 +75,7 @@ not expose").
   keeps its read. Integration test for "A recovery administrator is an active DocSpace admin":
   `RecoveryAdminsStandingTests.cs::TheListIsShortened_OnWhatTheStoreHolds`. Verify:
   `IT RecoveryAdminsStandingTests`
-- [ ] 1.7 Add the 401 tests the recovery routes of stage 3a lack, each to its existing class and changing no
+- [x] 1.7 Add the 401 tests the recovery routes of stage 3a lack, each to its existing class and changing no
   requirement: `RecoveryFilesTests.cs::Anonymous_Gets401` (both lists), `RecoveryWrapsTests.cs::Anonymous_Gets401`,
   `RecoveryUserKeysTests.cs::Anonymous_Gets401`, `RecoveryWriteTests.cs::Anonymous_Gets401`. Verify: `IT` of each of
   the four classes

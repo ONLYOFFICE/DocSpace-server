@@ -124,4 +124,15 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         await _filesClient.Authenticate(scene.Member);
         (await OwnFileKeyPairs(first)).Should().Equal((scene.MemberKeyId, "restored-1"));
     }
+
+    [Fact]
+    public async Task Anonymous_Gets401()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        await _filesClient.Authenticate(null);
+
+        (await RecoveryWrite(scene.Member.Id, scene.RoomId, (fileId, scene.MemberKeyId, "k1"))).Status.Should().Be(401);
+        (await StoredKeys(fileId, scene.Member.Id)).Should().BeEmpty();
+    }
 }

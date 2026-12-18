@@ -153,4 +153,15 @@ public class RecoveryFilesTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         await _filesClient.Authenticate(Owner);
         (await RecoveryRooms(scene.Member.Id, query)).Status.Should().Be(status);
     }
+
+    [Fact]
+    public async Task Anonymous_Gets401()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        await _filesClient.Authenticate(null);
+
+        (await RecoveryRooms(scene.Member.Id)).Status.Should().Be(401);
+        (await RecoveryFiles(scene.Member.Id, scene.RoomId)).Status.Should().Be(401);
+    }
 }
