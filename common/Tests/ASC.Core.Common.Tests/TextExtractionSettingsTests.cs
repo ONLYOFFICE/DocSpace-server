@@ -56,6 +56,7 @@ public sealed class TextExtractionSettingsTests
         settings.MaxMemoryBytes.Should().Be(512 * MiB);
         settings.Timeout.Should().Be(TimeSpan.FromSeconds(60));
         settings.MaxInputBytes.Should().Be(64 * MiB);
+        settings.ReadTimeout.Should().Be(TimeSpan.FromMinutes(5));
         logger.Warnings.Should().BeEmpty();
     }
 

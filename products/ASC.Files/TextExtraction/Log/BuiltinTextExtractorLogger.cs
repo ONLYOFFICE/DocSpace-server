@@ -47,4 +47,7 @@ internal static partial class BuiltinTextExtractorLogger
 
     [LoggerMessage(LogLevel.Warning, "Text was not extracted from a file of unknown size: it is over the limit of {maxInputBytes} bytes")]
     public static partial void WarningFileOfUnknownSizeTooLarge(this ILogger<BuiltinTextExtractor> logger, long maxInputBytes);
+
+    [LoggerMessage(LogLevel.Debug, "The storage failed to open a file whose extraction had already ended")]
+    public static partial void DebugAbandonedOpenFailed(this ILogger<BuiltinTextExtractor> logger, Exception exception);
 }

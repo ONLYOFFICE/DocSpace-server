@@ -40,7 +40,8 @@ namespace ASC.Core.Common.Tests;
 /// extractor (no text and one warning for a document it cannot parse, an empty text for a blank one), every format of
 /// <c>ai:vectorization:supportedFormats</c> that is not plain text, the limits of
 /// <see cref="TextExtractionSettings"/>, and how a document is read: opened only with its turn, asynchronously, under
-/// the caller's token, without taking a parsing thread, and closed afterwards.
+/// the caller's token and the read deadline, without taking a parsing thread, and closed afterwards, also when the
+/// storage ignores the token.
 /// </summary>
 public sealed class BuiltinTextExtractorTests : IDisposable
 {
@@ -345,6 +346,81 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         text.Should().Contain(Docx);
     }
 
+    [Fact]
+    public async Task ExtractAsync_StorageIgnoringTheTokenNeverOpensTheDocument_CancelledCallerGivesTheTurnToTheNext()
+    {
+        using var pool = new TextExtractionPool(1);
+        using var cancellation = new CancellationTokenSource();
+        var extractor = Extractor(Settings(), pool);
+        var document = Sample("sample.docx");
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var hung = extractor.ExtractAsync(Opening(new TaskCompletionSource<Stream>().Task, document.Length, opened), cancellation.Token);
+        await opened.Task.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await cancellation.CancelAsync();
+
+        var wait = () => hung.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await wait.Should().ThrowAsync<OperationCanceledException>();
+
+        var text = await extractor.ExtractAsync(Content(new MemoryStream(document), document.Length, ".docx"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        text.Should().Contain(Docx);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_StorageIgnoringTheTokenNeverOpensTheDocument_ThrowsTimeoutAfterTheReadTimeoutAndGivesTheTurnToTheNext()
+    {
+        using var pool = new TextExtractionPool(1);
+        var extractor = Extractor(Settings(readTimeout: TimeSpan.FromMilliseconds(200)), pool);
+        var document = Sample("sample.docx");
+
+        var hung = () => extractor.ExtractAsync(new DocumentContent(_ => new TaskCompletionSource<Stream>().Task, document.Length, ".docx"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        (await hung.Should().ThrowAsync<TimeoutException>()).WithMessage("The storage did not send the document within*");
+
+        var text = await extractor.ExtractAsync(Content(new MemoryStream(document), document.Length, ".docx"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        text.Should().Contain(Docx);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_StorageSendsAByteAtATime_ThrowsTimeoutAfterTheReadTimeoutAndClosesTheStream()
+    {
+        var document = Sample("sample.docx");
+        var content = new TrickleStream(document, TimeSpan.FromMilliseconds(20));
+
+        var extract = () => Extractor(Settings(readTimeout: TimeSpan.FromMilliseconds(500))).ExtractAsync(Content(content, document.Length, ".docx"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        (await extract.Should().ThrowAsync<TimeoutException>()).WithMessage("The storage did not send the document within*");
+        content.BytesRead.Should().BeInRange(1, document.Length - 1);
+        content.Closed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_StorageOpensTheDocumentAfterTheExtractionEnded_ClosesTheStream()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var document = Sample("sample.docx");
+        var opening = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var content = new RecordingStream(document);
+
+        var extraction = Extractor(Settings()).ExtractAsync(Opening(opening.Task, document.Length, opened), cancellation.Token);
+        await opened.Task.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await cancellation.CancelAsync();
+
+        var wait = () => extraction.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await wait.Should().ThrowAsync<OperationCanceledException>();
+
+        opening.SetResult(content);
+
+        (await PollAsync(() => content.Closed)).Should().BeTrue();
+    }
+
     private Task<string?> ExtractAsync(byte[] document, string extension, TextExtractionSettings? settings = null)
     {
         return Extractor(settings ?? Settings()).ExtractAsync(Content(new MemoryStream(document), document.Length, extension), TestContext.Current.CancellationToken);
@@ -360,7 +436,7 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         return new DocumentContent(_ => Task.FromResult(stream), length, extension);
     }
 
-    private static TextExtractionSettings Settings(TimeSpan? timeout = null, long? maxInputBytes = null, long? maxMemoryBytes = null)
+    private static TextExtractionSettings Settings(TimeSpan? timeout = null, long? maxInputBytes = null, long? maxMemoryBytes = null, TimeSpan? readTimeout = null)
     {
         var defaults = new TextExtractionSettings(TextExtractionSettingsTests.Configuration(null, null), new RecordingLogger<TextExtractionSettings>());
 
@@ -368,8 +444,31 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         {
             Timeout = timeout ?? defaults.Timeout,
             MaxInputBytes = maxInputBytes ?? defaults.MaxInputBytes,
-            MaxMemoryBytes = maxMemoryBytes ?? defaults.MaxMemoryBytes
+            MaxMemoryBytes = maxMemoryBytes ?? defaults.MaxMemoryBytes,
+            ReadTimeout = readTimeout ?? defaults.ReadTimeout
         };
+    }
+
+    private static DocumentContent Opening(Task<Stream> stream, long length, TaskCompletionSource opened)
+    {
+        return new DocumentContent(_ =>
+        {
+            opened.TrySetResult();
+
+            return stream;
+        }, length, ".docx");
+    }
+
+    private static async Task<bool> PollAsync(Func<bool> until)
+    {
+        var deadline = DateTime.UtcNow + _wait;
+
+        while (!until() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        return until();
     }
 
     private static byte[] Sample(string name)
@@ -407,6 +506,78 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     {
         using var writer = new StreamWriter(archive.CreateEntry(name).Open(), new UTF8Encoding(false));
         writer.Write(text);
+    }
+
+    private sealed class TrickleStream(byte[] data, TimeSpan interval) : Stream
+    {
+        public long BytesRead { get; private set; }
+
+        public bool Closed { get; private set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(interval, cancellationToken);
+
+            if (BytesRead == data.Length || buffer.Length == 0)
+            {
+                return 0;
+            }
+
+            buffer.Span[0] = data[BytesRead++];
+
+            return 1;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException("The document is read asynchronously");
+        }
+
+        public override void Flush()
+        {
+            throw new NotSupportedException();
+        }
+
+        public override long Seek(long offset, SeekOrigin origin)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void SetLength(long value)
+        {
+            throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            throw new NotSupportedException();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            Closed = true;
+
+            base.Dispose(disposing);
+        }
     }
 
     private sealed class RecordingStream(byte[] data, int bytesPerRead = int.MaxValue) : MemoryStream(data)

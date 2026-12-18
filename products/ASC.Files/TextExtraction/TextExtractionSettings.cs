@@ -82,4 +82,10 @@ public sealed class TextExtractionSettings
     /// configured, in bytes: 1 MiB up to 1 GiB, by default 64 MiB; a larger one is not read. Example: <c>67108864</c>.
     /// </summary>
     public long MaxInputBytes { get; init; }
+
+    /// <summary>
+    /// How long a document may take to arrive from its storage once its turn has come, the opening of its stream
+    /// included: 5 minutes, not configurable.
+    /// </summary>
+    public TimeSpan ReadTimeout { get; init; } = TimeSpan.FromMinutes(5);
 }
