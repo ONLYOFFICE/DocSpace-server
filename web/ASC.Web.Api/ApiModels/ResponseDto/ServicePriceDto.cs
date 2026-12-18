@@ -57,6 +57,13 @@ public class ServicePriceDto
     public int ServiceId { get; init; }
 
     /// <summary>
+    /// The ID of the currency of the price, as `GET api/2.0/portal/payment/accounting/currencies` lists it; `0` when the
+    /// accounting service keeps every price in the currency of the service.
+    /// </summary>
+    /// <example>1</example>
+    public int CurrencyId { get; init; }
+
+    /// <summary>
     /// The time unit the price is bound to.
     /// </summary>
     /// <example>None</example>

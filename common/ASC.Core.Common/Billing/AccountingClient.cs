@@ -36,8 +36,10 @@ namespace ASC.Core.Billing;
 [Scope]
 public class AccountingClient(IOptions<AccountingConfiguration> configuration, IFusionCacheProvider cacheProvider, IFusionCache hybridCache, IAccountingApi accountingApi)
 {
-    private static readonly TimeSpan _currenciesCacheDuration = TimeSpan.FromDays(1);
     private static readonly TimeSpan _servicePricesCacheDuration = TimeSpan.FromHours(1);
+    // The usage of a currency is switched in the accounting service when a currency opens for accounts, so
+    // the list is kept an hour rather than a day.
+    private static readonly TimeSpan _currenciesCacheDuration = TimeSpan.FromHours(1);
 
     // Prices are kept in Redis; the copy in process memory lives shorter, so a price key deleted in Redis
     // reaches every service within this time, without a restart.
@@ -185,6 +187,17 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
         return "accounting-currencies";
     }
 
+    /// <summary>
+    /// The rate a charge from a customer account is converted at now from one currency to another. Throws
+    /// <see cref="AccountingNotFoundException"/> when the accounting service has no such route.
+    /// </summary>
+    public async Task<AccountingExchangeRate> GetExchangeRateAsync(string fromCurrency, string toCurrency)
+    {
+        EnsureConfigured();
+
+        return await accountingApi.GetExchangeRateAsync(fromCurrency, toCurrency);
+    }
+
     public List<string> GetSupportedCurrencies()
     {
         return configuration.Value.Currencies;
@@ -319,8 +332,9 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     }
 
     /// <summary>
-    /// Returns the unit price of each named service in the currency of the service, as service name to currency code
-    /// to price; a service that is not among the approved ones is left out. All the names go in one request (one per
+    /// Returns the unit prices of each named service, as service name to currency code to price: the base price in
+    /// the currency of the service first, then its prices in force in other currencies, which an accounting service
+    /// that keeps one price per service does not send; a service that is not among the approved ones is left out. All the names go in one request (one per
     /// page of the answer). Not cached here: the caller caches the price of every service on its own.
     /// </summary>
     public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(List<string> serviceNames)
@@ -341,10 +355,17 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
             // An accounting service that does not filter by names yet answers with every approved service.
             foreach (var service in (page.Collection ?? []).Where(s => requested.Contains(s.Name)))
             {
-                result[service.Name] = new Dictionary<string, decimal>
+                var prices = new Dictionary<string, decimal>
                 {
                     { service.Currency?.Code ?? DefaultCurrencyCode, service.PriceValue }
                 };
+
+                foreach (var price in (service.Prices ?? []).Where(p => !string.IsNullOrEmpty(p.CurrencyCode)))
+                {
+                    prices.TryAdd(price.CurrencyCode, price.PriceValue);
+                }
+
+                result[service.Name] = prices;
             }
         }
 
@@ -1010,6 +1031,30 @@ public class ServiceInfo
     /// The service period.
     /// </summary>
     public PriceTimeUnit ServicePeriod { get; init; }
+
+    /// <summary>
+    /// The prices in force, one per currency, the base price first; null from an accounting service that keeps one
+    /// price per service. A customer whose account is in one of these currencies buys at that price.
+    /// </summary>
+    public List<ServiceCurrencyPrice> Prices { get; init; }
+}
+
+/// <summary>
+/// The price of a service in force in one currency.
+/// </summary>
+public class ServiceCurrencyPrice
+{
+    /// <summary>The currency ID.</summary>
+    public int CurrencyId { get; init; }
+
+    /// <summary>The currency code (USD, EUR).</summary>
+    public string CurrencyCode { get; init; }
+
+    /// <summary>The price of one unit in this currency.</summary>
+    public decimal PriceValue { get; init; }
+
+    /// <summary>The time period the price is for.</summary>
+    public PriceTimeUnit ServicePeriod { get; init; }
 }
 
 /// <summary>
@@ -1090,6 +1135,13 @@ public class ServicePriceInfo
     /// </summary>
     /// <example>12345</example>
     public int ServiceId { get; init; }
+
+    /// <summary>
+    /// The ID of the currency of the price; 0 from an accounting service that keeps all the prices of a service in
+    /// the currency of the service.
+    /// </summary>
+    /// <example>1</example>
+    public int CurrencyId { get; init; }
 
     /// <summary>
     /// The time unit the price is bound to.
@@ -1575,6 +1627,56 @@ public class Currency
     /// </summary>
     /// <example>USD</example>
     public string Code { get; init; }
+
+    /// <summary>
+    /// The currency symbol.
+    /// </summary>
+    /// <example>$</example>
+    public string Symbol { get; init; }
+
+    /// <summary>
+    /// What the accounting service lets the currency be used for: `None`, `Prices` or `Accounts`, see
+    /// <see cref="AccountingCurrencyUsage"/>; null from an accounting service that does not say.
+    /// </summary>
+    /// <example>Accounts</example>
+    public string Usage { get; init; }
+}
+
+/// <summary>
+/// The values of <see cref="Currency.Usage"/>. Kept as strings, so a value added later does not stop the list from
+/// being read.
+/// </summary>
+public static class AccountingCurrencyUsage
+{
+    /// <summary>Listed only: neither prices nor customer accounts in it.</summary>
+    public const string None = "None";
+
+    /// <summary>Prices of services may be in it; customer accounts are not opened in it yet.</summary>
+    public const string Prices = "Prices";
+
+    /// <summary>Customer accounts may be opened in it.</summary>
+    public const string Accounts = "Accounts";
+}
+
+/// <summary>
+/// The exchange rate a charge from a customer account in another currency is converted at now.
+/// </summary>
+public class AccountingExchangeRate
+{
+    /// <summary>The code of the currency converted from.</summary>
+    public string FromCurrency { get; init; }
+
+    /// <summary>The code of the currency converted to.</summary>
+    public string ToCurrency { get; init; }
+
+    /// <summary>Units of the target currency one unit of the source currency is charged at, with the exchange margin.</summary>
+    public decimal Rate { get; init; }
+
+    /// <summary>The same rate without the exchange margin.</summary>
+    public decimal RateWithoutMargin { get; init; }
+
+    /// <summary>The time the rate may change after; null when the currencies are the same.</summary>
+    public DateTime? ValidUntil { get; init; }
 }
 
 /// <summary>

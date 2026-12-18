@@ -863,7 +863,10 @@ public partial class TenantQuotaMapper(IServiceProvider provider)
         {
             // The region only comes out as non-default when some product has a price in its currency, which is why
             // all the prices go in; it must never be null, or the region helper loads the whole quota list again.
+            // Wallet prices stay out of it: a wallet service is sold in the currency of the portal's account, not of
+            // the request, and its prices in other currencies must not move the region of the plans.
             var allPrices = prices
+                .Where(kind => !kind.Key)
                 .SelectMany(kind => kind.Value.Select(price => (Key: $"{kind.Key}-{price.Key}", price.Value)))
                 .ToDictionary(price => price.Key, price => price.Value);
 
@@ -883,11 +886,13 @@ public partial class TenantQuotaMapper(IServiceProvider provider)
 
     // A product priced in the currency of the request region gets that price; one without it falls back to the
     // default region, as the region helper decides for a single product, and to the stored price after that.
+    // A wallet service gets the price of the default region: the list is cached per region for every portal, and
+    // the price in the currency of a portal's account is put in where the portal's wallet is shown or charged.
     internal static (decimal, string, string) Resolve(DbQuota source, Dictionary<string, decimal> priceInfo, RegionInfo currentRegion, RegionInfo defaultRegion)
     {
         if (priceInfo != null)
         {
-            foreach (var region in new[] { currentRegion, defaultRegion })
+            foreach (var region in source.Wallet ? new[] { defaultRegion } : new[] { currentRegion, defaultRegion })
             {
                 if (priceInfo.TryGetValue(region.ISOCurrencySymbol, out var price))
                 {

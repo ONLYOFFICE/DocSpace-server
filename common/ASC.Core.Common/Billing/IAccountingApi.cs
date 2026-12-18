@@ -97,6 +97,9 @@ public interface IAccountingApi
     [Get("/currency/all")]
     Task<List<Currency>> GetAllCurrenciesAsync();
 
+    [Get("/currency/exchange-rate")]
+    Task<AccountingExchangeRate> GetExchangeRateAsync([Query] string fromCurrency, [Query] string toCurrency);
+
     [Get("/service/by-name/{serviceName}")]
     Task<ServiceInfo> GetServiceInfoAsync(string serviceName);
 

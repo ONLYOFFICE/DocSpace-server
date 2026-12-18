@@ -1928,8 +1928,9 @@ public class PaymentController(
     /// Returns the price list of one wallet service as the accounting service keeps it. Requires a DocSpace admin.
     /// Other callers get 403. It also returns 403 if the installation has no billing or accounting service. The call
     /// is read-only. By default, the list also has retired prices and prices that have not started yet. With
-    /// `active=true`, the list has only the prices in force now. A service without prices returns an empty list. The
-    /// amounts are in the currency of the service, which the records do not name. The installation caches the list
+    /// `active=true`, the list has only the prices in force now. A service without prices returns an empty list. A
+    /// service can have prices in several currencies, one in force per currency. Each record names its currency in
+    /// `currencyId`. With an older accounting service, `currencyId` is 0 and every amount is in the currency of the service. The installation caches the list
     /// for all portals for up to an hour. So a change in the accounting service can take an hour to appear. To read
     /// the current prices that the customer sees, use `GET api/2.0/portal/payment/quotas`. If `serviceName` is too
     /// long, the call returns 400. If the accounting service knows no service with this name, the call returns 404. If

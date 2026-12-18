@@ -107,6 +107,26 @@ public interface ITariffService
     Task<OpenDepositInfo> GetOpenDepositAsync(int tenantId);
     Task<List<Currency>> GetAllAccountingCurrenciesAsync();
     List<string> GetSupportedAccountingCurrencies();
+
+    /// <summary>
+    /// The currencies a customer account may be opened in, as the accounting service marks them
+    /// (<see cref="AccountingCurrencyUsage.Accounts"/>), the default currency of <see cref="GetSupportedAccountingCurrencies"/>
+    /// first. Null when the accounting service does not mark its currencies, is not configured or could not be read:
+    /// then the setting <c>core:accounting:currencies</c> decides, as before.
+    /// </summary>
+    Task<List<string>> GetAccountingAccountCurrenciesAsync();
+
+    /// <summary>
+    /// The currency the wallet of the portal is kept in: the currency of its account, or the default currency of the
+    /// setting when the balance does not name one.
+    /// </summary>
+    string GetAccountingWalletCurrency(Balance balance);
+
+    /// <summary>
+    /// The rate a charge from the account is converted at now; 1 for the same currency, null when the accounting
+    /// service has no such route or could not be read.
+    /// </summary>
+    Task<AccountingExchangeRate> GetAccountingExchangeRateAsync(string fromCurrency, string toCurrency);
     Task<List<ServicePriceInfo>> GetAccountingServicePricesAsync(string serviceName, bool active = false);
     Task<ServiceLimit> GetServiceLimitAsync(int tenantId, string groupName, int id);
     Task<ServiceLimit> GetTotalServiceLimitAsync(int tenantId, string groupName);

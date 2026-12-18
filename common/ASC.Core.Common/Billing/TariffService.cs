@@ -2201,6 +2201,66 @@ public class TariffService(
         return accountingClient.GetSupportedCurrencies();
     }
 
+    public async Task<List<string>> GetAccountingAccountCurrenciesAsync()
+    {
+        if (!accountingClient.Configured)
+        {
+            return null;
+        }
+
+        List<Currency> currencies;
+
+        try
+        {
+            currencies = await accountingClient.GetAllCurrenciesAsync();
+        }
+        catch (Exception error)
+        {
+            LogError(error);
+
+            return null;
+        }
+
+        if (currencies == null || currencies.All(c => c.Usage == null))
+        {
+            return null;
+        }
+
+        // The default currency of the installation stays first: it is the currency of a new account wherever the
+        // region gives none open for accounts.
+        var defaultCurrency = GetSupportedAccountingCurrencies().First();
+
+        return currencies
+            .Where(c => c.Usage == AccountingCurrencyUsage.Accounts && c.Code != defaultCurrency)
+            .Select(c => c.Code)
+            .Prepend(defaultCurrency)
+            .ToList();
+    }
+
+    public string GetAccountingWalletCurrency(Balance balance)
+    {
+        return string.IsNullOrEmpty(balance?.AccountCurrency) ? GetSupportedAccountingCurrencies().First() : balance.AccountCurrency;
+    }
+
+    public async Task<AccountingExchangeRate> GetAccountingExchangeRateAsync(string fromCurrency, string toCurrency)
+    {
+        if (string.Equals(fromCurrency, toCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            return new AccountingExchangeRate { FromCurrency = fromCurrency, ToCurrency = toCurrency, Rate = 1, RateWithoutMargin = 1 };
+        }
+
+        try
+        {
+            return await accountingClient.GetExchangeRateAsync(fromCurrency, toCurrency);
+        }
+        catch (Exception error)
+        {
+            LogError(error);
+
+            return null;
+        }
+    }
+
     public async Task<List<ServicePriceInfo>> GetAccountingServicePricesAsync(string serviceName, bool active = false)
     {
         return await accountingClient.GetServicePricesAsync(serviceName, active);
