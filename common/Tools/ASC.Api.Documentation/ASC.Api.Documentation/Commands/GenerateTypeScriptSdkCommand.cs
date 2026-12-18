@@ -37,7 +37,7 @@ public class GenerateTypeScriptSdkCommand : SdkCommandBase
 {
     protected override string Name => "TypeScript";
 
-    protected override ValidationResult Validate(CommandContext context, NoArgumentsCommandSettings settings)
+    public override ValidationResult Validate(CommandContext context, NoArgumentsCommandSettings settings)
     {
         var baseValidation = base.Validate(context, settings);
         if (!baseValidation.Successful)
@@ -48,7 +48,7 @@ public class GenerateTypeScriptSdkCommand : SdkCommandBase
         return ToolRunner.ValidateAvailable("npm", "--version");
     }
 
-    protected override async Task<int> ExecuteAsync(
+    public override async Task<int> ExecuteAsync(
         CommandContext context,
         NoArgumentsCommandSettings settings,
         CancellationToken cancellationToken)

@@ -74,14 +74,21 @@ public class RabbitMQSettings
             factory.Ssl = new SslOption
             {
                 Enabled = EnableSsl,
-                Version = SslProtocols.Tls12
+                Version = SslProtocols.Tls12,
+                ServerName = factory.HostName
             };
 
             if (!string.IsNullOrEmpty(SslCertPath))
             {
                 factory.Ssl.CertPath = SslCertPath;
-                factory.Ssl.ServerName = SslServerName;
             }
+        }
+
+        // The broker's certificate has to carry this name; without the setting it is the host the client connects to.
+        // Needed when the broker is reached by an address its certificate does not name, also with an amqps Uri.
+        if (!string.IsNullOrEmpty(SslServerName))
+        {
+            factory.Ssl.ServerName = SslServerName;
         }
 
         return factory;

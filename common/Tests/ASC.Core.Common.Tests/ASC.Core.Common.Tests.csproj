@@ -53,6 +53,9 @@
     <ProjectReference Include="..\..\..\products\ASC.People\Server\ASC.People.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.AI\Worker\ASC.AI.Worker.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.Files\Server\ASC.Files.csproj" />
+    <!-- ASC.Migration.Core carries the events and contracts of the data import: ProtoContractSubTypesTests checks them
+         with the contracts of the other assemblies. -->
+    <ProjectReference Include="..\..\ASC.Migration\ASC.Migration.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
