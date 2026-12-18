@@ -221,19 +221,62 @@ public class TariffServiceDepositTests
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
     }
 
-    // Billing accepted the deposit and the balance cannot be read after it, as another request holds its lock: the
-    // customer is charged, so the failed read is not reported as a failed deposit.
+    // Billing accepted the deposit and the accounting service fails every read of the balance after it: the customer is
+    // charged, so the failed reads are not reported as a failed deposit. Each read is asked three times, a second and
+    // then two apart, so 16 of them would hold the request for a minute and more; the poll's own deadline ends them
+    // sooner, and the failure is logged once.
     [Fact]
     [Trait("Bug", "86085")]
-    public async Task TopUpDeposit_BalanceReadFailsAfterTheDeposit_ReturnsTrue()
+    public async Task TopUpDeposit_BalanceReadKeepsFailingAfterTheDeposit_ReturnsTrueAtThePollDeadline()
     {
-        var locks = new BreakableLockProvider();
-        var (tariffService, billing, _) = CreateWalletService(balance: 10, onDeposit: () => locks.Broken = true, lockProvider: locks);
+        var logger = new RecordingLogger<TariffService>();
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, balanceRequestFails: request => request >= 1, logger: logger);
+
+        var started = Stopwatch.StartNew();
 
         var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
 
         result.Should().BeTrue();
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
+        started.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(45), "the poll of failing reads ends at its deadline");
+        logger.ErrorExceptions.OfType<AccountingException>().Should().ContainSingle("the failure of the poll is logged once");
+    }
+
+    // The accounting service does not know the customer before its first deposit, and shows the money at the first read
+    // after it. A customer it does not know has an empty wallet, so that read confirms the deposit; it used to count as
+    // a balance not read, and the poll ran out all 16 reads.
+    [Fact]
+    [Trait("Bug", "86085")]
+    public async Task TopUpDeposit_FirstDepositOfACustomerTheAccountingServiceDoesNotKnow_IsConfirmedByTheFirstRead()
+    {
+        var logger = new RecordingLogger<TariffService>();
+        var readsAfterDeposit = 0;
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, balanceAfterDeposit: 50, unknownBeforeDeposit: true,
+            onReadAfterDeposit: () => readsAfterDeposit++, logger: logger);
+
+        var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
+
+        result.Should().BeTrue();
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
+        readsAfterDeposit.Should().Be(1, "the first read shows the money");
+        logger.Errors.Should().BeEmpty("the deposit is confirmed");
+    }
+
+    // The balance cannot be read before the deposit (requests 0 to 2: a read is asked three times), so no read after it
+    // can show the money arrive: the poll is skipped and the accepted deposit answered at once.
+    [Fact]
+    [Trait("Bug", "86085")]
+    public async Task TopUpDeposit_BalanceNotReadBeforeTheDeposit_AnswersWithoutThePoll()
+    {
+        var readsAfterDeposit = 0;
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, balanceRequestFails: request => request <= 2,
+            onReadAfterDeposit: () => readsAfterDeposit++);
+
+        var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
+
+        result.Should().BeTrue();
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
+        readsAfterDeposit.Should().Be(0, "the balance is not polled");
     }
 
     [Fact]
@@ -278,9 +321,8 @@ public class TariffServiceDepositTests
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a failed read does not confirm the deposit");
     }
 
-    // The read of the balance just before the deposit fails (requests 1 to 3, see above), and the poll then shows the
-    // amount the shortfall was read with: with nothing to compare against, the deposit stays unconfirmed and no second one
-    // is sent.
+    // The read of the balance just before the deposit fails (requests 1 to 3, see above): with nothing to compare against,
+    // the balance is not polled, the deposit stays unconfirmed and no second one is sent.
     [Fact]
     [Trait("Bug", "86085")]
     public async Task EnsureWalletBalance_BalanceReadFailsBeforeTheDeposit_StopsAfterTheOneDeposit()
@@ -291,6 +333,21 @@ public class TariffServiceDepositTests
 
         covered.Should().BeFalse("the balance never reached the required amount");
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a balance not read before the deposit confirms nothing");
+    }
+
+    // Billing accepts the deposit, and another payment takes 1 from the wallet before the money shows: a balance that
+    // fell is no sign of the deposit, so it stays unconfirmed and no second one is sent for the same shortfall. Any
+    // change of the balance used to confirm it.
+    [Fact]
+    [Trait("Bug", "86085")]
+    public async Task EnsureWalletBalance_BalanceFallsAfterTheDeposit_StopsAfterTheOneDeposit()
+    {
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, balanceAfterDeposit: 9);
+
+        var covered = await tariffService.EnsureWalletBalanceAsync(TenantId, requiredAmount: 50, "USD", null, "portal.example.com", auto: true, cancellationToken: TestContext.Current.CancellationToken);
+
+        covered.Should().BeFalse("the balance never reached the required amount");
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a balance that fell does not confirm the deposit");
     }
 
     // The deadline of a renewal's claim has passed before the top-up begins: no deposit is sent.
@@ -382,11 +439,12 @@ public class TariffServiceDepositTests
     // accepting every deposit, or answering it with depositAnswer (onDeposit runs as it does), the real balance poll of
     // the accounting client (onReadAfterDeposit runs on each read after a deposit), and the top-up events the clients
     // would receive, or a socket client that throws on them. balanceRequestFails picks, by their order from 0, the requests
-    // of the wallet balance the accounting service fails with a 500.
+    // of the wallet balance the accounting service fails with a 500; with unknownBeforeDeposit the service does not know
+    // the customer until a deposit is accepted.
     private static (TariffService tariffService, HttpStub billing, RecordingQuotaSocketManager socket) CreateWalletService(decimal balance,
         Action? onDeposit = null, decimal? balanceAfterDeposit = null, bool socketFails = false, Action? onReadAfterDeposit = null,
-        StubResponse? depositAnswer = null, IDistributedLockProvider? lockProvider = null, ILogger<TariffService>? logger = null,
-        Func<int, bool>? balanceRequestFails = null)
+        StubResponse? depositAnswer = null, ILogger<TariffService>? logger = null, Func<int, bool>? balanceRequestFails = null,
+        bool unknownBeforeDeposit = false)
     {
         var deposited = false;
         var balanceRequests = 0;
@@ -425,6 +483,11 @@ public class TariffServiceDepositTests
                 return Reply(HttpStatusCode.InternalServerError, """{"title":"Internal Server Error","status":500}""");
             }
 
+            if (unknownBeforeDeposit && !deposited)
+            {
+                return CustomerNotFound($"{PaymentRegion}{TenantId}");
+            }
+
             var amount = deposited && balanceAfterDeposit is { } after ? after : balance;
 
             return Reply(HttpStatusCode.OK,
@@ -439,35 +502,12 @@ public class TariffServiceDepositTests
         var tariffService = PaymentStubs.CreateTariffService(provider.GetRequiredService<AccountingClient>(), provider.GetRequiredService<BillingClient>(),
             hybridCache: new FusionCache(new FusionCacheOptions()),
             coreSettings: CreateCoreSettings(PaymentRegion),
-            distributedLockProvider: lockProvider ?? new InMemoryLockProvider(),
+            distributedLockProvider: new InMemoryLockProvider(),
             serviceProvider: services,
             resiliencePipelineProvider: provider.GetRequiredService<ResiliencePipelineProvider<string>>(),
             logger: logger);
 
         return (tariffService, billing, socket);
-    }
-
-    // Locks in memory until it is broken, then fails as a lock that is not released in time does.
-    private sealed class BreakableLockProvider : IDistributedLockProvider
-    {
-        private readonly InMemoryLockProvider _locks = new();
-
-        public bool Broken { get; set; }
-
-        public Task<IDistributedLockHandle> TryAcquireFairLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
-        {
-            return Broken ? Fail(resource) : _locks.TryAcquireFairLockAsync(resource, timeout, throwIfNotAcquired, cancellationToken);
-        }
-
-        public Task<IDistributedLockHandle> TryAcquireLockAsync(string resource, TimeSpan timeout = default, bool throwIfNotAcquired = true, CancellationToken cancellationToken = default)
-        {
-            return Broken ? Fail(resource) : _locks.TryAcquireLockAsync(resource, timeout, throwIfNotAcquired, cancellationToken);
-        }
-
-        private static Task<IDistributedLockHandle> Fail(string resource)
-        {
-            return Task.FromException<IDistributedLockHandle>(new DistributedLockException(LockStatus.Expired, resource, 30_000));
-        }
     }
 
     // The top-up events of a portal, recorded instead of sent, then failed when asked to; nothing else of the socket

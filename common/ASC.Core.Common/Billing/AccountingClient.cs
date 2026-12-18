@@ -2251,6 +2251,17 @@ public class AccountingException : Exception
     /// the request as it was sent. False for every other failure, a 408 or a 429 among them.
     /// </summary>
     public bool RequestRefused { get; init; }
+
+    /// <summary>
+    /// Whether this failure is to be logged, with <paramref name="serviceFailures"/> the throttle of the failures of the
+    /// service itself (<see cref="ServiceFailed"/>): those are a failure of the service, not of one request, so the
+    /// throttle lets one through per interval. Any other failure answers one request and is logged every time; it does not
+    /// touch the throttle, so it never hides the start of a failure of the service.
+    /// </summary>
+    public bool ShouldLog(WarningThrottle serviceFailures)
+    {
+        return !ServiceFailed || serviceFailures.ShouldLog();
+    }
 }
 
 public class AccountingNotConfiguredException(string message = "Accounting service is not configured") : AccountingException(message);

@@ -553,6 +553,18 @@ payment method it also pushes the balance to the clients and re-arms the low-bal
 - **WHEN** billing accepts the charge and the balance does not show it in time or cannot be read
 - **THEN** `topUpDeposit` still answers `true`
 - **AND** a top-up the server starts itself to cover a purchase takes that charge as unconfirmed and stops there, also when the balance could not be read before the charge
+- **AND** when the balance could not be read before the charge, `topUpDeposit` answers without waiting for the balance
+
+#### Scenario: First top-up of a customer without a wallet
+
+- **WHEN** the accounting service does not know the customer yet, billing accepts the charge and the balance then shows the money
+- **THEN** `topUpDeposit` answers `true` as soon as a read of the balance shows the money
+
+#### Scenario: Balance falls while the top-up is awaited
+
+- **WHEN** billing accepts the charge and another payment lowers the balance before the money shows
+- **THEN** only a balance above the one read before the charge confirms the top-up
+- **AND** a top-up the server starts itself to cover a purchase does not charge again for the same shortfall
 
 ### Requirement: Automatic top-up settings
 
@@ -1004,6 +1016,7 @@ Each entry of `getCustomerDeposits` SHALL have `id`, `date`, `amount`, `currency
 
 - **WHEN** the `id` names a top-up listed with `hasInvoice` false, a top-up of another portal, or the portal is not a customer
 - **THEN** the system answers 404; when the accounting or billing service fails or does not answer, 402, so the client can retry
+- **AND** the message of the 402 for a failed invoice link is a fixed text that does not repeat the status or the body billing answered with
 
 ### Requirement: Accounting price list of a wallet service
 

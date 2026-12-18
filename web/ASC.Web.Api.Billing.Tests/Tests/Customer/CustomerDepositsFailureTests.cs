@@ -37,11 +37,13 @@ namespace ASC.Web.Api.Billing.Tests.Tests.Customer;
 /// <summary>
 /// The top-ups of the wallet (<c>GET payment/customer/deposits</c>) and the invoice of one
 /// (<c>GET payment/customer/deposits/{id}/invoice</c>) when accounting fails: both answer 402, so a client can tell a
-/// failure from a portal without top-ups.
+/// failure from a portal without top-ups. The invoice also answers 402 when billing fails its link.
 /// </summary>
 public class CustomerDepositsFailureTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     private const string Failure = """{"title":"Internal Server Error","status":500}""";
+
+    private const string OneTopUpWithAnInvoice = """{"collection":[{"id":15342,"date":"2026-10-23T11:13:53Z","sum":40.0,"currency":"USD","status":"Completed","paymentRef":"pi_3QabcDEF"}],"offset":0,"limit":25,"totalQuantity":1,"totalPage":1,"currentPage":1}""";
 
     /// <summary>
     /// The list used to answer 200 with an empty result when the accounting service failed, as for a portal without
@@ -97,5 +99,28 @@ public class CustomerDepositsFailureTests(AspireAppFixture fixture) : BaseTest(f
         // Assert
         exception.ErrorCode.Should().Be(402);
         PaymentCalls.Should().Contain(call => call.Route == "/customer/by-name/{portalId}/deposits");
+    }
+
+    /// <summary>
+    /// A failed invoice link used to answer 402 with the message of the billing failure, which holds the status and the
+    /// body billing answered with. It now answers a fixed text.
+    /// </summary>
+    [Fact]
+    public async Task GetDepositInvoice_BillingFailsTheLink_AnswersAFixedText()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email).Balance(10m)
+            .On(PaymentService.Accounting, "GET", "/customer/by-name/{portalId}/deposits", OneTopUpWithAnInvoice)
+            .On(PaymentService.Billing, "POST", "/billing/GetInvoiceLink", """{"Message":"stub billing detail"}""", HttpStatusCode.InternalServerError);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.GetDepositInvoiceAsync(15342, TestContext.Current.CancellationToken));
+
+        // Assert
+        PaymentCalls.Should().Contain(call => call.Route == "/billing/GetInvoiceLink", "the link is asked of billing");
+        exception.ErrorCode.Should().Be(402);
+        exception.ErrorContent!.ToString().Should().Contain("The invoice link could not be read from the billing service")
+            .And.NotContain("stub billing detail").And.NotContain("Billing request failed");
     }
 }

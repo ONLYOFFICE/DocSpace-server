@@ -88,8 +88,8 @@ public class PaymentController(
     ILogger<PaymentController> logger)
     : ControllerBase
 {
-    // An accounting service that fails these reads fails them for every portal, so each of them logs one error a minute,
-    // per process.
+    // A failure of the accounting service itself fails these reads for every portal, so each of them logs it once a minute
+    // per process; a refusal of one request is logged every time (AccountingException.ShouldLog).
     private static readonly WarningThrottle _topUpsReadFailures = new();
     private static readonly WarningThrottle _topUpReadFailures = new();
 
@@ -1319,7 +1319,7 @@ public class PaymentController(
         catch (AccountingException exception)
         {
             // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
-            if (_topUpsReadFailures.ShouldLog())
+            if (exception.ShouldLog(_topUpsReadFailures))
             {
                 logger.ErrorTopUpsNotRead(tenant.Id, exception);
             }
@@ -1387,7 +1387,7 @@ public class PaymentController(
         catch (AccountingException exception)
         {
             // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
-            if (_topUpReadFailures.ShouldLog())
+            if (exception.ShouldLog(_topUpReadFailures))
             {
                 logger.ErrorTopUpNotRead(tenant.Id, inDto.Id, exception);
             }
@@ -1409,6 +1409,12 @@ public class PaymentController(
         catch (BillingNotFoundException)
         {
             throw new ItemNotFoundException("Invoice could not be found");
+        }
+        catch (BillingException exception)
+        {
+            // The message of a billing failure holds the status and the body billing answered with, which are not for the
+            // caller: it gets a fixed text, and the failure stays inside for the log.
+            throw new BillingException("The invoice link could not be read from the billing service", exception);
         }
     }
 
