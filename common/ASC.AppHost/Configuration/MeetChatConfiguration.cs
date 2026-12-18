@@ -445,12 +445,14 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 + "~. \"autoplay=(), geolocation=(), camera=(self), interest-cohort=()\";\n");
             openResty.WithBindMount(policy, "/etc/nginx/includes/permissions-policy-meet.map", isReadOnly: true);
 
-            // The meeting's files keep their names from one build to the next (libs/app.bundle.min.js?v=139,
-            // chunks/<id>.min.js): the router's year-long caching of .js and .css would keep the old app after an
-            // update. They are revalidated instead (map $cache_control in onlyoffice.conf).
+            // The meeting's own server says how long its files keep: its bundles carry the build's version (?v=) and
+            // are kept for a year, everything else under /meet/ is revalidated. The router's year-long caching of .js
+            // and .css would keep unversioned files after an update (map $cache_control in onlyoffice.conf; an empty
+            // value adds no header).
             var cache = Path.Combine(GeneratedDir, "cache-control-meet.map");
             File.WriteAllText(cache,
-                "# Written by the DocSpace AppHost (MeetChatConfiguration): the meeting's files are revalidated.\n"
+                "# Written by the DocSpace AppHost (MeetChatConfiguration): the meeting's server decides for its bundles.\n"
+                + "~^/meet/[^?]*\\?(.*&)?v= \"\";\n"
                 + "~^/meet/ \"no-cache, no-transform\";\n");
             openResty.WithBindMount(cache, "/etc/nginx/includes/cache-control-meet.map", isReadOnly: true);
         }
