@@ -38,7 +38,7 @@ namespace ASC.Files.ApiModels.RequestDto;
 /// </summary>
 public class SetRecoveryKeyAdminsRequestDto
 {
-    /// <summary>The most ids the list holds, counted as sent.</summary>
+    /// <summary>The most ids the list holds, counted once repeats and the owner's id are left out.</summary>
     public const int MaxCount = RecoveryAdmins.Limit;
 
     /// <summary>

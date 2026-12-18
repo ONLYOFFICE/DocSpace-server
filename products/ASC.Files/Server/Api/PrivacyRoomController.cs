@@ -189,8 +189,8 @@ public class PrivacyRoomControllerCommon(
 
     /// <remarks>
     /// Replaces the list of recovery administrators with `userIds` and returns the stored list. Every id has to be an
-    /// active DocSpace admin. If one is not, the call returns 400 and the list stays. The list holds 0 to 100 ids. An
-    /// id sent twice is stored once. The portal owner is always a recovery administrator and is not stored. A listed
+    /// active DocSpace admin. If one is not, the call returns 400 and the list stays. The list holds 0 to 4 ids, counted
+    /// once repeats and the owner's id are left out. An id sent twice is stored once. The portal owner is always a recovery administrator and is not stored. A listed
     /// user who is no longer an active DocSpace admin is no longer a recovery administrator. Only the portal owner can
     /// call it. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets
     /// 403. On an installation that is not self-hosted, every caller gets 403. A portal without an active recovery key
@@ -202,7 +202,7 @@ public class PrivacyRoomControllerCommon(
     /// </summary>
     /// <path>api/2.0/privacyroom/recoveryKey/admins</path>
     [SwaggerResponse(200, "The list is stored", typeof(RecoveryKeyAdminsDto))]
-    [SwaggerResponse(400, "`userIds` is missing, has more than 100 ids, an id that is not a GUID, or an id that is no active DocSpace admin")]
+    [SwaggerResponse(400, "`userIds` is missing, keeps more than 4 ids without repeats and the owner, has an id that is not a GUID, or an id that is no active DocSpace admin")]
     [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The portal has no active recovery key")]
     [SessionOnly]

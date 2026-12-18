@@ -109,7 +109,7 @@ not expose").
 
 ## 3. Who manages the key and the list
 
-- [ ] 3.1 Lower the limit to 4 in the pure function of the list, counted after repeats and the owner's id are
+- [x] 3.1 Lower the limit to 4 in the pure function of the list, counted after repeats and the owner's id are
   dropped, and keep a longer stored list readable (decision 9). "The list of recovery administrators is bounded" (modified): the tests its row of
   `verification.md` cites, `RecoveryAdminsListTests.cs::AHundredIdsAreTaken_AndAHundredAndOneAreRefused` and
   `RecoveryAdminsTests.cs::AHundredIds_AreTaken_AndAHundredAndOne_AreRefused`, are renamed to

@@ -135,17 +135,49 @@ public class RecoveryAdminsListTests(AspireAppFixture fixture) : RecoveryKeyTest
     }
 
     [Fact]
-    public async Task AHundredIdsAreTaken_AndAHundredAndOneAreRefused()
+    public async Task FourIdsAreTaken_AndFiveAreRefused()
     {
-        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
+        var five = await FiveAdmins();
         await CreateRecoveryKeyAsOwner();
 
-        // The limit counts the ids as sent, so one active admin named many times tests it alone.
-        (await SetAdmins(Enumerable.Repeat(admin.Id, 100).ToArray())).UserIds.Should().Equal(admin.Id);
-        (await SetAdmins()).Status.Should().Be(200);
+        (await SetAdmins(five[..4])).UserIds.Should().Equal(five[..4]);
 
-        (await SetAdmins(Enumerable.Repeat(admin.Id, 101).ToArray())).Status.Should().Be(400);
-        (await ReadAdmins()).UserIds.Should().BeEmpty();
+        (await SetAdmins(five)).Status.Should().Be(400);
+        (await ReadAdmins()).UserIds.Should().Equal(five[..4]);
+    }
+
+    [Fact]
+    public async Task ALongerListStoredEarlier_IsRead_AndOnlyAShorterOneIsSaved()
+    {
+        var five = await FiveAdmins();
+        await CreateRecoveryKeyAsOwner();
+        (await SetAdmins(five[..2])).Status.Should().Be(200);
+
+        // A list of five, as a release with a higher limit stored it: the stored array of two becomes one of five.
+        var quoted = (IEnumerable<Guid> ids) => string.Join(",", ids.Select(id => $"\"{id}\""));
+        await ExecuteSql($"""
+            UPDATE webstudio_settings SET Data = REPLACE(Data, '{quoted(five[..2])}', '{quoted(five)}')
+            WHERE TenantID = {TenantId} AND ID = 'f2374c64-6b8c-48d8-b8ca-13936f959d13' AND UserID = '00000000-0000-0000-0000-000000000000';
+            """);
+        (await StoredAdmins()).Should().Equal(five);
+
+        (await ReadAdmins()).UserIds.Should().Equal(five);
+        (await SetAdmins(five)).Status.Should().Be(400);
+        (await StoredAdmins()).Should().Equal(five);
+
+        (await SetAdmins(five[..4])).UserIds.Should().Equal(five[..4]);
+        (await StoredAdmins()).Should().Equal(five[..4]);
+    }
+
+    private async Task<Guid[]> FiveAdmins()
+    {
+        var ids = new Guid[5];
+        for (var i = 0; i < ids.Length; i++)
+        {
+            ids[i] = (await InviteMember(EmployeeType.DocSpaceAdmin)).Id;
+        }
+
+        return ids;
     }
 
     [Fact]

@@ -38,8 +38,11 @@ namespace ASC.Files.Core.Helpers;
 /// </summary>
 public static class RecoveryAdmins
 {
-    /// <summary>The most ids <c>userIds</c> of a sent list may hold.</summary>
-    public const int Limit = 100;
+    /// <summary>
+    /// The most ids a sent list may hold once repeats and the owner's id are left out: five people with the owner. A
+    /// longer list stored earlier is still read.
+    /// </summary>
+    public const int Limit = 4;
 
     /// <summary>Whether <paramref name="userId"/> is a recovery administrator now.</summary>
     public static bool Is(Guid userId, Guid ownerId, IReadOnlyCollection<Guid> stored, Func<Guid, bool> isActiveAdmin)
@@ -55,15 +58,17 @@ public static class RecoveryAdmins
 
     /// <summary>
     /// A sent list as it is stored: each id once, in the order first sent, without the owner. A missing list, or one
-    /// of more than <see cref="Limit"/> ids as sent, is refused.
+    /// that keeps more than <see cref="Limit"/> ids after that, is refused.
     /// </summary>
     public static List<Guid> Normalize(IReadOnlyCollection<Guid> sent, Guid ownerId)
     {
-        if (sent == null || sent.Count > Limit)
+        if (sent == null)
         {
             throw new ArgumentException(null, "userIds");
         }
 
-        return [.. sent.Distinct().Where(id => id != ownerId)];
+        List<Guid> stored = [.. sent.Distinct().Where(id => id != ownerId)];
+
+        return stored.Count <= Limit ? stored : throw new ArgumentException(null, "userIds");
     }
 }

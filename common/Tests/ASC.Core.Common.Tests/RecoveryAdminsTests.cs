@@ -34,7 +34,7 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// Who is a recovery administrator: the portal owner, or a listed user who is an active DocSpace admin now; and how a
-/// sent list is stored: each id once, without the owner, at most 100 ids as sent.
+/// sent list is stored: each id once, without the owner, at most 4 ids after that.
 /// </summary>
 public class RecoveryAdminsTests
 {
@@ -88,12 +88,21 @@ public class RecoveryAdminsTests
     }
 
     [Fact]
-    public void AHundredIds_AreTaken_AndAHundredAndOne_AreRefused()
+    public void FourIds_AreTaken_AndFive_AreRefused()
     {
-        var hundred = Enumerable.Range(0, 100).Select(_ => Guid.NewGuid()).ToList();
+        var four = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToList();
 
-        RecoveryAdmins.Normalize(hundred, _owner).Should().Equal(hundred);
-        FluentActions.Invoking(() => RecoveryAdmins.Normalize([.. hundred, Guid.NewGuid()], _owner)).Should().Throw<ArgumentException>();
+        RecoveryAdmins.Normalize(four, _owner).Should().Equal(four);
+        FluentActions.Invoking(() => RecoveryAdmins.Normalize([.. four, Guid.NewGuid()], _owner)).Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void FiveIdsAsSent_WithTheOwnerOrARepeat_AreTaken()
+    {
+        var four = Enumerable.Range(0, 4).Select(_ => Guid.NewGuid()).ToList();
+
+        RecoveryAdmins.Normalize([.. four, _owner], _owner).Should().Equal(four);
+        RecoveryAdmins.Normalize([.. four, four[0]], _owner).Should().Equal(four);
     }
 
     [Fact]
