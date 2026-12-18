@@ -3497,10 +3497,10 @@ public class FileSecurity(
     }
 
     /// <summary>
-    /// Sets the marks of the rooms of a page for a list read with <c>marksOfThePageLater</c>: the tags, the pins and
-    /// the favorite marks of the internal rooms the page holds, and the favorite mark of the listed folder, by the
-    /// read a whole list gets them with; and the share flags of those rooms, which such a list reads without
-    /// (<see cref="ISecurityDao{T}.SetFolderShareFlagsAsync"/>).
+    /// Sets the marks of the rooms of a page for a list read with <c>marksOfThePageLater</c>: the tags, the pins, the
+    /// new-room marks and the favorite marks of the internal rooms the page holds, and the favorite mark of the listed
+    /// folder, by the read a whole list gets them with; and the share flags of those rooms, which such a list reads
+    /// without (<see cref="ISecurityDao{T}.SetFolderShareFlagsAsync"/>).
     /// </summary>
     public Task SetRoomMarksOfThePageAsync(IEnumerable<FileEntry> page, Folder<int> listedFolder)
     {

@@ -139,8 +139,9 @@ public class FileSharingAceHelper(
 
         // The accounts that held the room before this request: whoever the request adds besides them finds it new
         var roomHolders = room is { RootFolderType: FolderType.VirtualRooms } && aceWrappers.Exists(w => !w.IsLink && w.Access != FileShare.None && !shares.ContainsKey(w.Id))
-            ? await GetRoomHoldersAsync(room)
+            ? await TryGetRoomHoldersAsync(room)
             : null;
+        var membersLeft = false;
 
         // Every refusal of a link of a private item comes before the first write of the request.
         if (isPrivate)
@@ -484,18 +485,15 @@ public class FileSharingAceHelper(
                 }
             }
 
-            // Marked before the room reaches their lists through create-folder, so that it arrives marked. A room
-            // invitation names a group by its subject type, not by SubjectGroup.
+            // Marked before the room reaches their lists through create-folder, so that it arrives marked
             if (roomHolders != null && !w.IsLink && existedShare == null && share != FileShare.None)
             {
-                List<Guid> invited = w.SubjectType == SubjectType.Group
-                    ? [.. (await userManager.GetUsersByGroupAsync(w.Id)).Select(u => u.Id)]
-                    : [w.Id];
+                await MarkRoomAsNewForAsync(room, w, roomHolders);
+            }
 
-                var newMembers = invited.Where(id => id != authContext.CurrentAccount.ID && !roomHolders.Contains(id)).ToList();
-                roomHolders.UnionWith(newMembers);
-
-                await fileMarker.MarkRoomAsNewAsync(room, newMembers);
+            if (room is { RootFolderType: FolderType.VirtualRooms } && !w.IsLink && existedShare != null && share is FileShare.None or FileShare.Restrict)
+            {
+                membersLeft = true;
             }
 
             if (socket && room != null && !w.IsLink)
@@ -660,11 +658,11 @@ public class FileSharingAceHelper(
         foreach (var userId in usersWithoutRight)
         {
             await fileMarker.RemoveMarkAsNewAsync(entry, userId);
+        }
 
-            if (room != null)
-            {
-                await fileMarker.RemoveNewRoomMarkAsync(room, userId, notify: false);
-            }
+        if (membersLeft)
+        {
+            await RemoveNewRoomMarksOfFormerMembersAsync(room);
         }
 
         if (usersWithoutRight.Count > 0 && entry.RootFolderType is FolderType.USER or FolderType.Privacy)
@@ -730,11 +728,6 @@ public class FileSharingAceHelper(
 
         await fileMarker.RemoveMarkAsNewAsync(entry);
 
-        if (entry is Folder<T> { IsRoom: true } leftRoomEntry)
-        {
-            await fileMarker.RemoveNewRoomMarkAsync(leftRoomEntry, currentId, notify: false);
-        }
-
         await tagDao.RemoveTagsAsync(entry, tags.Select(t => t.Id).ToList());
         await socketManager.RemoveFromFavoritesAsync(entry, [currentId]);
         await socketManager.RemoveFromRecentAsync(entry, [currentId]);
@@ -743,33 +736,96 @@ public class FileSharingAceHelper(
         {
             await socketManager.RemoveFromSharedAsync(entry, users: [currentId]);
         }
+
+        // Also after an administrator took everybody else out of the room (removeSecurityInfo), which calls this last
+        if (entry is Folder<T> { IsRoom: true, RootFolderType: FolderType.VirtualRooms } roomLeft)
+        {
+            await RemoveNewRoomMarksOfFormerMembersAsync(roomLeft);
+        }
     }
 
     /// <summary>
     /// The accounts that hold the room: its owner, the members invited personally and the members of the groups invited
-    /// into it. A record that gives no access (one left behind by leaving the room) holds nothing. Read once per change
-    /// of the members, before the change.
+    /// into it. A member with a Restrict record of their own holds nothing, even when a group of theirs is in the room.
+    /// Best effort for the marks it decides on: a failure is logged and answers null, so that nobody is marked and no
+    /// mark is cleared, and the change of the members goes on.
     /// </summary>
-    private async Task<HashSet<Guid>> GetRoomHoldersAsync<T>(Folder<T> room)
+    private async Task<HashSet<Guid>> TryGetRoomHoldersAsync<T>(Folder<T> room)
     {
-        var holders = new HashSet<Guid> { room.CreateBy };
-        var records = await fileSecurity.GetPureSharesAsync(room, ShareFilterType.UserOrGroup, null, null)
-            .Where(r => r.Share is not (FileShare.None or FileShare.Restrict))
-            .ToListAsync();
-
-        foreach (var record in records)
+        try
         {
-            if (record.SubjectType == SubjectType.Group)
-            {
-                holders.UnionWith((await userManager.GetUsersByGroupAsync(record.Subject)).Select(u => u.Id));
-            }
-            else
-            {
-                holders.Add(record.Subject);
-            }
-        }
+            var holders = new HashSet<Guid>();
+            var restricted = new HashSet<Guid>();
+            var records = await fileSecurity.GetPureSharesAsync(room, ShareFilterType.UserOrGroup, null, null).ToListAsync();
 
-        return holders;
+            foreach (var record in records)
+            {
+                if (record.Share == FileShare.Restrict && record.SubjectType == SubjectType.User)
+                {
+                    restricted.Add(record.Subject);
+                }
+                else if (record.Share is FileShare.None or FileShare.Restrict)
+                {
+                    continue;
+                }
+                else if (record.SubjectType == SubjectType.Group)
+                {
+                    holders.UnionWith((await userManager.GetUsersByGroupAsync(record.Subject)).Select(u => u.Id));
+                }
+                else
+                {
+                    holders.Add(record.Subject);
+                }
+            }
+
+            holders.ExceptWith(restricted);
+            holders.Add(room.CreateBy);
+
+            return holders;
+        }
+        catch (Exception e)
+        {
+            logger.WarningRoomHolders(room.Id.ToString(), e);
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Marks the room as new for the accounts the ace adds to it: the subject, or the members of a group (a room
+    /// invitation names a group by its subject type, not by SubjectGroup), except the caller and whoever already held
+    /// it. Best effort: the access is already written, so a failure is logged and the invitation goes on.
+    /// </summary>
+    private async Task MarkRoomAsNewForAsync<T>(Folder<T> room, AceWrapper w, HashSet<Guid> roomHolders)
+    {
+        try
+        {
+            List<Guid> invited = w.SubjectType == SubjectType.Group
+                ? [.. (await userManager.GetUsersByGroupAsync(w.Id)).Select(u => u.Id)]
+                : [w.Id];
+
+            var newMembers = invited.Where(id => id != authContext.CurrentAccount.ID && !roomHolders.Contains(id)).ToList();
+            roomHolders.UnionWith(newMembers);
+
+            await fileMarker.MarkRoomAsNewAsync(room, newMembers);
+        }
+        catch (Exception e)
+        {
+            logger.WarningMarkNewMembers(room.Id.ToString(), e);
+        }
+    }
+
+    /// <summary>
+    /// Clears the new-room marks of the accounts that no longer hold the room after a change of its members. Skipped
+    /// when the holders cannot be read, so that no mark of a member is cleared by mistake.
+    /// </summary>
+    public async Task RemoveNewRoomMarksOfFormerMembersAsync<T>(Folder<T> room)
+    {
+        var holders = await TryGetRoomHoldersAsync(room);
+        if (holders != null)
+        {
+            await fileMarker.RemoveNewRoomMarksOfFormerMembersAsync(room, holders);
+        }
     }
 
     /// <summary>

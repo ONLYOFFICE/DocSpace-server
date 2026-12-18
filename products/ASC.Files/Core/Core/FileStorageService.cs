@@ -599,8 +599,9 @@ public class FileStorageService //: IFileStorageService
             await fileMarker.RemoveMarkAsNewAsync(parent);
         }
 
-        // Opening a room the caller was added to ends its new-room mark, as reading the room does
-        if (parent is { IsRoom: true, RootFolderType: FolderType.VirtualRooms })
+        // Opening a room the caller was added to ends its new-room mark, as reading the room does. Opening lists the
+        // first page, so only that page reads the mark; the later pages of the same visit skip the extra read.
+        if (from == 0 && parent is { IsRoom: true, RootFolderType: FolderType.VirtualRooms })
         {
             await fileMarker.RemoveNewRoomMarkAsync(parent);
         }

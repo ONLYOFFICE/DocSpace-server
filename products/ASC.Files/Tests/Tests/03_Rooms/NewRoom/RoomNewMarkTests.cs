@@ -34,8 +34,9 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.NewRoom;
 
 /// <summary>
-/// The new-room mark: a member added to a room finds it marked in the room list until they open it. Requested in bug
-/// 76802, where a room one was added to could only be told apart from the others by the invitation letter.
+/// The new-room mark, as an invitation (<c>setRoomSecurity</c>) sets it: a member added to a room finds it marked in
+/// the room list until they open it. Requested in bug 76802, where a room one was added to could only be told apart
+/// from the others by the invitation letter. How the mark ends is in <see cref="RoomNewMarkEndTests"/>.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Bug", "76802")]
@@ -59,94 +60,42 @@ public class RoomNewMarkTests(
     }
 
     [Fact]
-    public async Task Owner_DoesNotFindTheirOwnRoomMarkedAsNew()
+    public async Task Owner_InAGroupARoomAdminInvites_DoesNotFindTheirOwnRoomMarked()
     {
-        // Arrange
+        // Arrange: the inviter is not the owner, so only the owner rule keeps the owner unmarked
         var room = await CreateCustomRoom("Autotest New Room Owner");
+        var roomAdmin = await InviteMember(EmployeeType.RoomAdmin);
         var member = await InviteMember(EmployeeType.User);
+        await InviteToRoom(room.Id, roomAdmin, FileShare.RoomManager);
+        var groupId = await CreateGroupOf(Owner, member);
 
         // Act
-        await InviteToRoom(room.Id, member, FileShare.Read);
+        await _filesClient.Authenticate(roomAdmin);
+        await InviteGroupToRoom(room.Id, groupId, FileShare.Read);
 
         // Assert
-        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task GetRoomInfo_ByTheMember_EndsTheMark()
-    {
-        // Arrange
-        var room = await CreateCustomRoom("Autotest New Room Info");
-        var member = await InviteMember(EmployeeType.User);
-        await InviteToRoom(room.Id, member, FileShare.Read);
-
         await _filesClient.Authenticate(member);
-        (await NewRoomInListAsync(room.Id)).Should().BeTrue("the member has not opened the room yet");
-
-        // Act
-        await _roomsApi.GetRoomInfoAsync(room.Id, TestContext.Current.CancellationToken);
-
-        // Assert
+        (await NewRoomInListAsync(room.Id)).Should().BeTrue("the other member of the group is marked");
+        await _filesClient.Authenticate(Owner);
         (await NewRoomInListAsync(room.Id)).Should().BeFalse();
     }
 
     [Fact]
-    public async Task GetFolder_OfTheRoomByTheMember_EndsTheMark()
+    public async Task DocSpaceAdmin_WhoSawTheRoom_FindsItMarkedOnceInvited()
     {
         // Arrange
-        var room = await CreateCustomRoom("Autotest New Room Contents");
-        var member = await InviteMember(EmployeeType.User);
-        await InviteToRoom(room.Id, member, FileShare.Read);
+        var room = await CreateCustomRoom("Autotest New Room Admin");
+        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
 
-        await _filesClient.Authenticate(member);
-        (await NewRoomInListAsync(room.Id)).Should().BeTrue("the member has not opened the room yet");
-
-        // Act
-        await _foldersApi.GetFolderByFolderIdAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken);
-
-        // Assert
-        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task MarkAsRead_OfTheRoomByTheMember_EndsTheMark()
-    {
-        // Arrange
-        var room = await CreateCustomRoom("Autotest New Room Read");
-        var member = await InviteMember(EmployeeType.User);
-        await InviteToRoom(room.Id, member, FileShare.Read);
-
-        await _filesClient.Authenticate(member);
-        (await NewRoomInListAsync(room.Id)).Should().BeTrue("the member has not opened the room yet");
+        await _filesClient.Authenticate(admin);
+        (await NewRoomInListAsync(room.Id)).Should().BeFalse("an admin lists every room, unmarked until invited");
 
         // Act
-        var operation = (await _filesOperationsApi.MarkAsReadAsync(
-            new BaseBatchRequestDto(folderIds: [new BaseBatchRequestDtoAllOfFolderIds(room.Id)]) { ReturnSingleOperation = true },
-            TestContext.Current.CancellationToken)).Response.Single();
-
-        var statuses = await WaitLongOperation(operation.Id);
-        statuses.Should().AllSatisfy(s => s.Finished.Should().BeTrue("the mark ends when the operation does"));
+        await _filesClient.Authenticate(Owner);
+        await InviteToRoom(room.Id, admin, FileShare.Read);
 
         // Assert
-        (await NewRoomInListAsync(room.Id)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task OpeningTheRoom_ByOneMember_KeepsTheMarkOfAnother()
-    {
-        // Arrange
-        var room = await CreateCustomRoom("Autotest New Room Two Members");
-        var first = await InviteMember(EmployeeType.User);
-        var second = await InviteMember(EmployeeType.User);
-        await InviteToRoom(room.Id, first, FileShare.Read);
-        await InviteToRoom(room.Id, second, FileShare.Read);
-
-        // Act
-        await _filesClient.Authenticate(first);
-        await _roomsApi.GetRoomInfoAsync(room.Id, TestContext.Current.CancellationToken);
-
-        // Assert
-        await _filesClient.Authenticate(second);
+        await _filesClient.Authenticate(admin);
         (await NewRoomInListAsync(room.Id)).Should().BeTrue();
     }
 
@@ -221,22 +170,6 @@ public class RoomNewMarkTests(
         // Assert
         await _filesClient.Authenticate(member);
         (await NewRoomInListAsync(room.Id, "Forms")).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task ArchivedRoom_IsNotMarkedAsNew()
-    {
-        // Arrange
-        var room = await CreateCustomRoom("Autotest New Room Archive");
-        var member = await InviteMember(EmployeeType.User);
-        await InviteToRoom(room.Id, member, FileShare.Read);
-
-        // Act
-        await ArchiveRoom(room.Id);
-
-        // Assert
-        await _filesClient.Authenticate(member);
-        (await NewRoomInListAsync(room.Id, "Archive")).Should().BeFalse();
     }
 
     [Fact]

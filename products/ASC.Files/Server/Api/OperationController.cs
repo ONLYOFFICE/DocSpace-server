@@ -320,8 +320,9 @@ public class OperationController(
 
     /// <remarks>
     /// Starts a background job that clears the new-item badges of files and folders for the caller. Marking a folder
-    /// also clears the badges of its content. Other members keep their badges. Any signed-in user can call it. The
-    /// call skips the items the caller cannot read and the ids that do not exist, without an error. The call queues
+    /// also clears the badges of its content. Marking a room also clears its new-room mark, `newRoom`. Other members
+    /// keep their badges. Any signed-in user can call it. The call skips the items the caller cannot read and the ids
+    /// that do not exist, without an error. The call queues
     /// work. Repeat `GET api/2.0/files/fileops` until `finished` is true. You can repeat it with the same body. The
     /// call returns the mark-as-read operations of the caller, including the new one. An empty selection queues
     /// nothing and returns the existing operations. To see new items, use `GET api/2.0/files/{folderId}/news` for a

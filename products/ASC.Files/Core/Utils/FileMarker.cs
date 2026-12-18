@@ -791,30 +791,60 @@ public class FileMarker(
     }
 
     /// <summary>
-    /// Clears the new-room mark the account holds on the room, when it holds one. With <paramref name="notify"/> the
-    /// other open clients of the account get <c>update-folder</c> for the room and read it again without the mark; a
-    /// member who has just left the room is not notified, since they can no longer read it.
+    /// Clears the new-room mark the account holds on the room once the account opens the room, and sends
+    /// <c>update-folder</c> for the room to every open client of the account, which reads it again without the mark.
+    /// Best effort: the room was read anyway, so a failure is logged and the mark stays.
     /// </summary>
-    public async Task RemoveNewRoomMarkAsync<T>(Folder<T> room, Guid userId = default, bool notify = true)
+    public async Task RemoveNewRoomMarkAsync<T>(Folder<T> room, Guid userId = default)
     {
         userId = userId == Guid.Empty ? authContext.CurrentAccount.ID : userId;
 
-        var tagDao = daoFactory.GetTagDao<T>();
-        var marks = await tagDao.GetTagsAsync(room.Id, FileEntryType.Folder, TagType.NewRoom, userId).ToListAsync();
-
-        if (marks.Count == 0)
+        try
         {
-            return;
-        }
+            var tagDao = daoFactory.GetTagDao<T>();
+            var marks = await tagDao.GetTagsAsync(room.Id, FileEntryType.Folder, TagType.NewRoom, userId).ToListAsync();
 
-        await tagDao.RemoveTagLinksAsync(marks);
+            if (marks.Count == 0)
+            {
+                return;
+            }
 
-        room.NewRoom = false;
+            await tagDao.RemoveTagLinksAsync(marks);
 
-        if (notify)
-        {
+            room.NewRoom = false;
+
             var socketManager = serviceProvider.GetRequiredService<SocketManager>();
             await socketManager.UpdateFolderAsync(room, [userId]);
+        }
+        catch (Exception e)
+        {
+            logger.WarningRemoveNewRoomMark(room.Id.ToString(), e);
+        }
+    }
+
+    /// <summary>
+    /// Clears the new-room marks of every account on the room that is not in <paramref name="holders"/>: whoever left
+    /// it, was taken out of it personally or with a group, or got a Restrict record. No event is sent: the room leaves
+    /// their lists through the events of the change itself. Best effort: the change of the members stands, so a
+    /// failure is logged and the marks stay.
+    /// </summary>
+    public async Task RemoveNewRoomMarksOfFormerMembersAsync<T>(Folder<T> room, IReadOnlySet<Guid> holders)
+    {
+        try
+        {
+            var tagDao = daoFactory.GetTagDao<T>();
+            var marks = await tagDao.GetTagsAsync(room.Id, FileEntryType.Folder, TagType.NewRoom)
+                .Where(r => !holders.Contains(r.Owner))
+                .ToListAsync();
+
+            if (marks.Count > 0)
+            {
+                await tagDao.RemoveTagLinksAsync(marks);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.WarningRemoveNewRoomMark(room.Id.ToString(), e);
         }
     }
 

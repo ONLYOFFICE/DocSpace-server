@@ -435,7 +435,8 @@ public abstract class VirtualRoomsController<T>(
     /// Returns one room with its settings and the access level of the caller. Requires read access to the room. Other
     /// callers get 403. A DocSpace admin can read any room without an invitation, except a private room. An anonymous
     /// caller needs a valid external link to the room. Without one, the call returns 401. The call is read-only, except
-    /// for the new-item marks. It clears the marks of the caller in this room, so `newForMe` becomes 0. To read the new
+    /// for the new-item marks. It clears the marks of the caller in this room, so `newForMe` becomes 0. It also clears
+    /// the new-room mark of the caller, so `newRoom` becomes false. To read the new
     /// items first, use `GET api/2.0/files/rooms/{id}/news`. The call also returns archived rooms. Their root section,
     /// not a flag, shows that they are archived. The call returns 404 for a deleted or unknown room, or a room in a
     /// section the caller cannot see. If a string `id` points to a storage account that is not connected, the call

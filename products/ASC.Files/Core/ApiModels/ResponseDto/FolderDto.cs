@@ -109,11 +109,12 @@ public class FolderDto<T> : FileEntryDto<T>
     public bool Pinned { get; set; }
 
     /// <summary>
-    /// Whether the caller was added to the room and has not opened it since, the state the room list marks as new. It
-    /// turns false once the caller reads the room or its contents or marks the room as read. It stays false for the
-    /// owner of the room, for a member who already held it personally or through a group, for a room outside the
-    /// `Rooms`, `Forms` and private rooms sections, for a folder that is not a room, and for an account that turned
-    /// the badges off.
+    /// Whether an invitation added the caller to the room and the caller has not opened it since, the state the room
+    /// list marks as new. Filled in the room lists of the `Rooms`, `Forms` and private rooms sections and by
+    /// `GET api/2.0/files/folder/{folderId}` and `GET api/2.0/files/rooms/{id}`; false in every other response, such
+    /// as Favorites or the answer of a change to the room. Also false for the owner of the room, for a member who
+    /// already held it personally or through a group, for a room in another section, for a folder that is not a room,
+    /// and for an account that turned the badges off.
     /// </summary>
     /// <example>true</example>
     public bool NewRoom { get; set; }

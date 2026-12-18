@@ -424,9 +424,10 @@ public abstract class FoldersController<T>(
     /// Returns one page of the contents of a folder. The response has the subfolders in `folders`, the files in
     /// `files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read access
     /// to the folder. Other callers get 403. Without signing in, a caller needs an external link to the folder. The
-    /// call changes data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy`
-    /// and `sortOrder` as the default order of the account. The `CustomOrder` value is not saved. It sorts by title
-    /// outside a room with indexing. You can repeat the call.
+    /// call changes data of the caller only. It clears the new-item marks of the folder. The first page of a room also
+    /// clears the new-room mark of the caller, `newRoom`. It also saves a valid `sortBy` and `sortOrder` as the default
+    /// order of the account. The `CustomOrder` value is not saved. It sorts by title outside a room with indexing. You
+    /// can repeat the call.
     /// With a filter, the call searches the whole subtree by default. The AI rooms root, and the rooms root with
     /// `searchArea` AiHub, list rooms only. An AI project lists no files or folders, with a `total` of 0. The text
     /// filter also searches indexed document content. Indexing runs in the background, so a new file can be missing
