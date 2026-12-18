@@ -10,8 +10,9 @@ below names the one it replaces. Both teams work from a contract draft of stage 
 called for another shape, the decision below says so, and "Differences from the contract draft" lists them. Once a
 shape is in this branch, the code is the contract.
 
-Found with CodeGraph (index synced 2026-12-17, before the merge of task 1.1; task 1.1 checks every statement again on
-the merged code and writes the date here):
+Found with CodeGraph (index synced 2026-12-17). Checked again on 2026-12-18 after the merge of task 1.1
+(`origin/release/v4.1.0` at `c61da0f76d`): the merged commits change the skills of AI rooms and their resources and
+none of the members named below, so every statement stands:
 
 - `RecoveryKeyManager.CreateAsync` and `ReplaceAsync` start with `DemandOwnerWithPasswordAsync`, which calls
   `DemandOwner` (self-hosted and `Tenant.OwnerId` equal to the caller), checks `publicKey` and `passwordHash`, reads
@@ -428,9 +429,9 @@ How the modified requirements stay consistent for existing data:
 
 ## Tests failing on the base
 
-Written by task 1.1 after the merge: the tests of `08_Private` and `07_Settings` that fail on the merged base, with
-the commit, the command and the date. A task of this stage compares its failures with this list and does not rerun
-them.
+Moved by the developer on 2026-12-18 from task 1.1 to the wide runs of group 7 (task 7.1): no list was taken on the
+merged base. Until then a task that meets a failure outside the tests it names checks it against the base before it
+counts it as its own.
 
 ## Closing runs
 

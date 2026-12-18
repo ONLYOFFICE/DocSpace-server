@@ -20,7 +20,7 @@ How this stage checks its work:
     the only check of a task that changes documents alone.
   Each runs through the `test-runner` agent.
 - **Wide runs appear once**, in group 7: the suites of `08_Private` and `07_Settings` on a portal without a key and
-  the SaaS stack. A task does not run them. A test known to fail on the base is compared with the list of task 1.1,
+  the SaaS stack. A task does not run them. A test known to fail on the base is compared with "Tests failing on the base" of design.md,
   not run again.
 - **"Proven red"** (`prove-red.sh`: break the code, see the test fail) is asked only for a refusal, a rights check, a
   lock or a check of key material, one mutation per requirement, and the task names the test. A limit adds
@@ -36,7 +36,7 @@ not expose").
 
 ## 1. First: the base, the agreements and the rules of stage 3a
 
-- [ ] 1.1 Merge the current `release/v4.1.0` into the branch (done by the team, not by an agent session), run
+- [x] 1.1 Merge the current `release/v4.1.0` into the branch (done by the team, not by an agent session), run
   `codegraph sync`, check every statement of "Found with CodeGraph" of design.md against the merged code and write the
   date there. Record in design.md, "Tests failing on the base", the tests of `08_Private` and `07_Settings` that fail
   on the merged base. Verify: the build of `ASC.Files` passes; `VALIDATE`
@@ -270,7 +270,8 @@ not expose").
 ## 7. Closing: wide runs, documents and gate
 
 - [ ] 7.1 Run once the suites of `08_Private` and `07_Settings` on a portal that never creates a recovery key and
-  names no recovery administrator, and the SaaS suite, and compare with the list of task 1.1. Verify: no test
+  names no recovery administrator, and the SaaS suite, and compare with the same suites on the merged base of task 1.1,
+  whose failures it writes into "Tests failing on the base" first. Verify: no test
   outside `08_Private/RecoveryKey` and the classes this change names needed an edit; the totals and the date are
   written into design.md
 - [ ] 7.2 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is
