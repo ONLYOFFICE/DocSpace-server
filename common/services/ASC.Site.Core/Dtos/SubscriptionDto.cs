@@ -140,5 +140,6 @@ public enum SubscribeType
     Opensource = 2,
     SecurityAlerts = 3,
     SkillUpdates = 4,
-    DesktopMobileUpdates = 5
+    DesktopMobileUpdates = 5,
+    CommunityUpdates = 6
 }

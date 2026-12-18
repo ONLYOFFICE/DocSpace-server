@@ -55,6 +55,7 @@ public class SubscriptionRulesTests
     [InlineData(SubscribeType.SecurityAlerts, SubscribeType.SecurityAlerts)]
     [InlineData(SubscribeType.SkillUpdates, SubscribeType.SkillUpdates)]
     [InlineData(SubscribeType.DesktopMobileUpdates, SubscribeType.DesktopMobileUpdates)]
+    [InlineData(SubscribeType.CommunityUpdates, SubscribeType.CommunityUpdates)]
     [InlineData(null, SubscribeType.Common)]
     public void SubscribeType_IsTheListOfTheRequestOrCommon(SubscribeType? fromId, SubscribeType expected)
     {
@@ -138,6 +139,9 @@ public class SubscriptionRulesTests
 
         JsonSerializer.Serialize(new SubscribeResponseDto("user@example.com", SubscribeType.DesktopMobileUpdates, SubscribeResult.Added), JsonSerializerOptions.Web)
             .Should().Be("""{"email":"user@example.com","type":"DesktopMobileUpdates","result":"added"}""");
+
+        JsonSerializer.Serialize(new SubscribeResponseDto("user@example.com", SubscribeType.CommunityUpdates, SubscribeResult.Added), JsonSerializerOptions.Web)
+            .Should().Be("""{"email":"user@example.com","type":"CommunityUpdates","result":"added"}""");
     }
 
     [Theory]
@@ -176,6 +180,7 @@ public class SubscriptionRulesTests
     [InlineData(SubscribeType.SecurityAlerts)]
     [InlineData(SubscribeType.SkillUpdates)]
     [InlineData(SubscribeType.DesktopMobileUpdates)]
+    [InlineData(SubscribeType.CommunityUpdates)]
     public void StatusType_OfAList_IsKnown(SubscribeType type)
     {
         SubscriptionRules.IsKnownType(type).Should().BeTrue();
@@ -184,7 +189,7 @@ public class SubscriptionRulesTests
     [Theory]
     [InlineData(null)]
     [InlineData(-1)]
-    [InlineData(6)]
+    [InlineData(7)]
     [InlineData(99)]
     public void StatusType_MissingOrOfNoList_IsUnknown(int? type)
     {
@@ -198,6 +203,8 @@ public class SubscriptionRulesTests
     [InlineData("""{"email":"user@example.com","type":" SKILLUPDATES "}""", SubscribeType.SkillUpdates)]
     [InlineData("""{"email":"user@example.com","type":5}""", SubscribeType.DesktopMobileUpdates)]
     [InlineData("""{"email":"user@example.com","type":"DesktopMobileUpdates"}""", SubscribeType.DesktopMobileUpdates)]
+    [InlineData("""{"email":"user@example.com","type":6}""", SubscribeType.CommunityUpdates)]
+    [InlineData("""{"email":"user@example.com","type":"CommunityUpdates"}""", SubscribeType.CommunityUpdates)]
     public void StatusRequest_TakesTheListByNumberOrName(string json, SubscribeType expected)
     {
         var request = JsonSerializer.Deserialize<SubscriptionStatusRequestDto>(json, JsonSerializerOptions.Web);
@@ -212,6 +219,7 @@ public class SubscriptionRulesTests
     [InlineData("""{"email":"user@example.com","type":"AppServer, Opensource"}""")]
     [InlineData("""{"email":"user@example.com","type":"Common, SkillUpdates"}""")]
     [InlineData("""{"email":"user@example.com","type":"AppServer, SkillUpdates"}""")]
+    [InlineData("""{"email":"user@example.com","type":"Opensource, SkillUpdates"}""")]
     [InlineData("""{"email":"user@example.com","type":"4"}""")]
     [InlineData("""{"email":"user@example.com","type":4.5}""")]
     [InlineData("""{"email":"user@example.com","type":10000000000}""")]
@@ -255,6 +263,9 @@ public class SubscriptionRulesTests
 
         JsonSerializer.Serialize(new SubscriptionStatusResponseDto("user@example.com", SubscribeType.DesktopMobileUpdates, true, false), JsonSerializerOptions.Web)
             .Should().Be("""{"email":"user@example.com","type":"DesktopMobileUpdates","subscribed":true,"unsubscribed":false}""");
+
+        JsonSerializer.Serialize(new SubscriptionStatusResponseDto("user@example.com", SubscribeType.CommunityUpdates, true, false), JsonSerializerOptions.Web)
+            .Should().Be("""{"email":"user@example.com","type":"CommunityUpdates","subscribed":true,"unsubscribed":false}""");
 
         JsonSerializer.Serialize(new SubscriptionStatusResponseDto("user@example.com", SubscribeType.Common, false, true), JsonSerializerOptions.Web)
             .Should().Be("""{"email":"user@example.com","type":"Common","subscribed":false,"unsubscribed":true}""");

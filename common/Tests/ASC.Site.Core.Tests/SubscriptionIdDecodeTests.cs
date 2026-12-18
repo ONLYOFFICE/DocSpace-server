@@ -109,6 +109,19 @@ public class SubscriptionIdDecodeTests
     }
 
     [Fact]
+    public async Task CommunityUpdatesRequest_ConfirmsTheCommunityUpdatesList()
+    {
+        // The id the site gets from /key/generateunsubscribeid for the community news form.
+        var id = await _provider.EncryptAndEncode("""{"email":"community@example.com","firstname":"Community","type":6}""");
+
+        var result = await _provider.DecodeSubscriptionIdAsync(id);
+        var type = SubscriptionRules.GetSubscribeType(result!);
+
+        type.Should().Be(SubscribeType.CommunityUpdates);
+        ((sbyte)type!.Value).Should().Be(6);
+    }
+
+    [Fact]
     public async Task RequestId_IsTheSameStringForTheSameJson()
     {
         // Characterization of InstanceCrypto (AES with a fixed IV): the same JSON text gives the same id, in this
@@ -240,6 +253,8 @@ public class SubscriptionIdDecodeTests
     [InlineData("""{"email":"a@example.com","firstname":"A","type":"SkillUpdates"}""", SubscribeType.SkillUpdates)]
     [InlineData("""{"email":"a@example.com","firstname":"A","type":5}""", SubscribeType.DesktopMobileUpdates)]
     [InlineData("""{"email":"a@example.com","firstname":"A","type":"DesktopMobileUpdates"}""", SubscribeType.DesktopMobileUpdates)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":6}""", SubscribeType.CommunityUpdates)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":"CommunityUpdates"}""", SubscribeType.CommunityUpdates)]
     public void JsonType_IsReadByNumberOrName(string text, SubscribeType expected)
     {
         ValidationKeyProvider.ParseSubscriptionId(text)!.Type.Should().Be(expected);
