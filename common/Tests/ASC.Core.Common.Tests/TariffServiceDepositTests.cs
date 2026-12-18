@@ -242,6 +242,24 @@ public class TariffServiceDepositTests
         logger.ErrorExceptions.OfType<AccountingException>().Should().ContainSingle("the failure of the poll is logged once");
     }
 
+    // Billing accepted the deposit and every read of the balance after it hangs past the accounting client's timeout of
+    // a minute. The poll's deadline also cancels the read in progress, so the request answers at that deadline, not
+    // when the client gives up on the read.
+    [Fact]
+    [Trait("Bug", "86085")]
+    public async Task TopUpDeposit_BalanceReadHangsAfterTheDeposit_ReturnsTrueAtThePollDeadline()
+    {
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, readAfterDepositHangs: TimeSpan.FromSeconds(90));
+
+        var started = Stopwatch.StartNew();
+
+        var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
+
+        result.Should().BeTrue();
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
+        started.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(45), "the read that hangs is cancelled at the poll's deadline");
+    }
+
     // The accounting service does not know the customer before its first deposit, and shows the money at the first read
     // after it. A customer it does not know has an empty wallet, so that read confirms the deposit; it used to count as
     // a balance not read, and the poll ran out all 16 reads.
@@ -321,18 +339,20 @@ public class TariffServiceDepositTests
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a failed read does not confirm the deposit");
     }
 
-    // The read of the balance just before the deposit fails (requests 1 to 3, see above): with nothing to compare against,
-    // the balance is not polled, the deposit stays unconfirmed and no second one is sent.
+    // Every read of the balance after the one the shortfall is worked out from fails until the deposit, and the money
+    // shows from the second read after it. The poll compares with the shortfall read, so it waits for the money and the
+    // purchase is covered by the one deposit. A read of its own just before the charge used to fail here, the poll was
+    // skipped, and the purchase ended uncovered at once although the customer was charged.
     [Fact]
     [Trait("Bug", "86085")]
-    public async Task EnsureWalletBalance_BalanceReadFailsBeforeTheDeposit_StopsAfterTheOneDeposit()
+    public async Task EnsureWalletBalance_ReadBeforeTheDepositFails_WaitsForTheMoneyAgainstTheShortfallRead()
     {
-        var (tariffService, billing, _) = CreateWalletService(balance: 10, balanceRequestFails: request => request is >= 1 and <= 3);
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, balanceAfterDeposit: 60, moneyShowsFromRead: 2, readsBeforeDepositFail: true);
 
         var covered = await tariffService.EnsureWalletBalanceAsync(TenantId, requiredAmount: 50, "USD", null, "portal.example.com", auto: true, cancellationToken: TestContext.Current.CancellationToken);
 
-        covered.Should().BeFalse("the balance never reached the required amount");
-        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a balance not read before the deposit confirms nothing");
+        covered.Should().BeTrue("the poll waits until the money shows");
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
     }
 
     // Billing accepts the deposit, and another payment takes 1 from the wallet before the money shows: a balance that
@@ -440,14 +460,17 @@ public class TariffServiceDepositTests
     // the accounting client (onReadAfterDeposit runs on each read after a deposit), and the top-up events the clients
     // would receive, or a socket client that throws on them. balanceRequestFails picks, by their order from 0, the requests
     // of the wallet balance the accounting service fails with a 500; with unknownBeforeDeposit the service does not know
-    // the customer until a deposit is accepted.
+    // the customer until a deposit is accepted. balanceAfterDeposit shows from the moneyShowsFromRead-th read of the
+    // balance after the deposit; readsBeforeDepositFail fails every read of the balance after the first until the
+    // deposit; readAfterDepositHangs holds every answer after the deposit that long.
     private static (TariffService tariffService, HttpStub billing, RecordingQuotaSocketManager socket) CreateWalletService(decimal balance,
         Action? onDeposit = null, decimal? balanceAfterDeposit = null, bool socketFails = false, Action? onReadAfterDeposit = null,
         StubResponse? depositAnswer = null, ILogger<TariffService>? logger = null, Func<int, bool>? balanceRequestFails = null,
-        bool unknownBeforeDeposit = false)
+        bool unknownBeforeDeposit = false, int moneyShowsFromRead = 1, bool readsBeforeDepositFail = false, TimeSpan? readAfterDepositHangs = null)
     {
         var deposited = false;
         var balanceRequests = 0;
+        var readsAfterDeposit = 0;
 
         var billing = new HttpStub(request =>
         {
@@ -465,11 +488,16 @@ public class TariffServiceDepositTests
             return Reply(HttpStatusCode.OK, "\"ok\"");
         });
 
-        var accounting = new HttpStub(request =>
+        var accounting = new HttpStub(async request =>
         {
             if (deposited)
             {
                 onReadAfterDeposit?.Invoke();
+
+                if (readAfterDepositHangs is { } hang)
+                {
+                    await Task.Delay(hang);
+                }
             }
 
             // the portal has no bonus, so the wallet alone decides
@@ -478,7 +506,9 @@ public class TariffServiceDepositTests
                 return Reply(HttpStatusCode.NotFound, """{"title":"Not found","status":404}""");
             }
 
-            if (balanceRequestFails?.Invoke(balanceRequests++) == true)
+            var index = balanceRequests++;
+
+            if (balanceRequestFails?.Invoke(index) == true || (readsBeforeDepositFail && !deposited && index >= 1))
             {
                 return Reply(HttpStatusCode.InternalServerError, """{"title":"Internal Server Error","status":500}""");
             }
@@ -488,7 +518,7 @@ public class TariffServiceDepositTests
                 return CustomerNotFound($"{PaymentRegion}{TenantId}");
             }
 
-            var amount = deposited && balanceAfterDeposit is { } after ? after : balance;
+            var amount = deposited && ++readsAfterDeposit >= moneyShowsFromRead && balanceAfterDeposit is { } after ? after : balance;
 
             return Reply(HttpStatusCode.OK,
                 $$"""{"accountNumber":42,"accountCurrency":"USD","subAccounts":[{"currency":"USD","amount":{{amount.ToString(CultureInfo.InvariantCulture)}}}]}""");

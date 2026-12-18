@@ -677,7 +677,8 @@ public static class BillingHttpClientExtension
 
         if (string.IsNullOrEmpty(content))
         {
-            return new BillingNotConfiguredException("Billing response is null");
+            // an empty answer under a status that leaves the outcome unknown is a failure of the service all the same
+            return new BillingNotConfiguredException("Billing response is null") { ServiceFailed = !IsAnswerStatus(response.StatusCode) };
         }
 
         // Only a successful answer refuses a code: a failing status or promo_failed leaves the outcome unknown, and it stays

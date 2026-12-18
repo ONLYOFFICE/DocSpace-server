@@ -46,7 +46,9 @@ public class BillingExceptionServiceFailedTests
     [InlineData("408", true)]
     [InlineData("429", true)]
     [InlineData("no answer", true)]
+    [InlineData("503 with an empty body", true)]
     [InlineData("400", false)]
+    [InlineData("400 with an empty body", false)]
     [InlineData("200 with an error message", false)]
     public async Task GetInvoiceLink_Failure_IsAServiceFailureOnlyWhenTheOutcomeIsUnknown(string answer, bool serviceFailed)
     {
@@ -57,6 +59,8 @@ public class BillingExceptionServiceFailedTests
             "408" => Reply(HttpStatusCode.RequestTimeout, """{"title":"Request Timeout","status":408}"""),
             "429" => Reply(HttpStatusCode.TooManyRequests, """{"title":"Too Many Requests","status":429}"""),
             "no answer" => TransportFault(),
+            "503 with an empty body" => Reply(HttpStatusCode.ServiceUnavailable, ""),
+            "400 with an empty body" => Reply(HttpStatusCode.BadRequest, ""),
             "400" => Reply(HttpStatusCode.BadRequest, """{"title":"Bad Request","status":400}"""),
             _ => Reply(HttpStatusCode.OK, """{"Message":"error: something went wrong"}""")
         });

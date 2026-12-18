@@ -552,7 +552,7 @@ payment method it also pushes the balance to the clients and re-arms the low-bal
 
 - **WHEN** billing accepts the charge and the balance does not show it in time or cannot be read
 - **THEN** `topUpDeposit` still answers `true`
-- **AND** a top-up the server starts itself to cover a purchase takes that charge as unconfirmed and stops there, also when the balance could not be read before the charge
+- **AND** a top-up the server starts itself to cover a purchase compares the balance with the amount it worked the shortfall out from, so it always waits for the balance, takes a charge the balance does not show in time as unconfirmed and stops there
 - **AND** when the balance could not be read before the charge, `topUpDeposit` answers without waiting for the balance
 
 #### Scenario: First top-up of a customer without a wallet
