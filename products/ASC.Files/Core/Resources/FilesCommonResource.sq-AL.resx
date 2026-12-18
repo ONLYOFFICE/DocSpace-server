@@ -652,6 +652,9 @@ Përputhshmëria më e lartë me docx, xlsx, pptx.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Emri i aftësisë duhet të ketë nga 1 deri në 64 karaktere, të përmbajë vetëm shkronja të vogla, shifra dhe viza të vetme, dhe nuk duhet të fillojë ose të mbarojë me vizë</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Një aftësi me emrin {0} ekziston tashmë në këtë dhomë. Përdorni një emër tjetër</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Serveri i dokumenteve i lidhur me këtë portal nuk mund të punojë me skedarë të enkriptuar</value>
   </data>

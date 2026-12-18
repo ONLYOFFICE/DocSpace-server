@@ -149,8 +149,24 @@ function uploadRoute(answer: () => Response) {
   });
 }
 
-function answerFolder(dto: unknown = INSTRUCTIONS_ROOM_DTO): void {
-  upstream.use(folderRoute(() => docspace(dto as never)));
+// `AiSkillsDto` (products/ASC.Files/Core/ApiModels/ResponseDto/AiSkillsDto.cs), the answer of
+// `GET api/2.0/files/rooms/skills`: the catalog a create reads the room's taken names from.
+function catalogRoute(skills: unknown[]) {
+  return http.get("*/api/2.0/files/rooms/skills", ({ request }) => {
+    const url = new URL(request.url);
+    calls.push({ method: "GET", path: url.pathname, cookie: request.headers.get("cookie") });
+    const rooms = url.searchParams
+      .getAll("roomIds")
+      .map((id) => ({ id: Number(id), title: "Skills", logo: null, skills }));
+    return docspace({ rooms } as never);
+  });
+}
+
+function answerFolder(dto: unknown = INSTRUCTIONS_ROOM_DTO, skills: unknown[] = []): void {
+  upstream.use(
+    folderRoute(() => docspace(dto as never)),
+    catalogRoute(skills),
+  );
 }
 
 function answerUpload(dto: unknown = UPLOADED_FILE_DTO): void {
@@ -185,8 +201,12 @@ describe("skillsController.create", () => {
     expect(reply.status).toBe(200);
     expect(reply.body).toEqual({ id: "77", title: "Sales report.md" });
     expect(responseViolations("aiSkillsCreate", 200, reply.body)).toEqual([]);
-    expect(requested()).toEqual(["GET /api/2.0/files/folder/42", "POST /api/2.0/files/42/insert"]);
-    expect(calls[1]!.form).toEqual({
+    expect(requested()).toEqual([
+      "GET /api/2.0/files/folder/42",
+      "GET /api/2.0/files/rooms/skills",
+      "POST /api/2.0/files/42/insert",
+    ]);
+    expect(calls[2]!.form).toEqual({
       title: "Sales report.md",
       createNewIfExist: "true",
       file: `Sales report.md|text/markdown|${buildSkillTemplate("Sales report")}`,
@@ -203,7 +223,25 @@ describe("skillsController.create", () => {
     );
 
     expect(reply.status).toBe(200);
-    expect(calls.map((c) => c.cookie)).toEqual(["asc_auth_key=abc", "asc_auth_key=abc"]);
+    expect(calls.map((c) => c.cookie)).toEqual([
+      "asc_auth_key=abc",
+      "asc_auth_key=abc",
+      "asc_auth_key=abc",
+    ]);
+  });
+
+  it("numbers the name a skill of the room already carries, so a title used twice is saved", async () => {
+    answerFolder(INSTRUCTIONS_ROOM_DTO, [
+      { id: 5, name: "sales-report", description: "Sales report" },
+    ]);
+    answerUpload();
+
+    const reply = await invoke(skillsController.create, {
+      body: { destId: "42", title: "Sales report" },
+    });
+
+    expect(reply.status).toBe(200);
+    expect(calls[2]!.form!["file"]).toContain('name: "sales-report-2"');
   });
 
   it("answers 403 from the AI access gate for any body, before any upstream call", async () => {

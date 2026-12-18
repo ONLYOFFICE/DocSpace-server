@@ -238,7 +238,7 @@ public class BaseTest(
     /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
     protected async Task<PortalSocket> ConnectSocket(User user)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
     }
@@ -246,7 +246,7 @@ public class BaseTest(
     /// <summary>Connects with the given auth cookie, or with none: for what the service does with a bad one.</summary>
     protected async Task<PortalSocket> ConnectSocket(string? token)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await PortalSocket.ConnectAsync(_clients.PortalName, token, TestContext.Current.CancellationToken);
     }

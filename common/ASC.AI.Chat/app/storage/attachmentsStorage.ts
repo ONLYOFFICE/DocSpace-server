@@ -34,7 +34,7 @@
 import { randomUUID } from "node:crypto";
 
 import date from "date-and-time";
-import { aiService, AiServiceHttpError, proxyBaseUrl } from "./httpClient.js";
+import { aiService, AiServiceHttpError, proxyBaseUrl, readBodyCapped } from "./httpClient.js";
 import {
   DocspaceApiHttpError,
   envelopeResponse,
@@ -47,7 +47,7 @@ import {
 } from "./docspaceFilesApi.js";
 import { getForwardedHeaders, getAnalyzeEntryIds } from "../requestContext.js";
 import { getMaxImageSize } from "../../config/index.js";
-import { downloadHeaders, readBodyCapped } from "./roomSkills.js";
+import { downloadHeaders } from "./roomSkills.js";
 import { getBoolean, getNumber, getString, isObject, readProp } from "../narrow.js";
 import type { JsonObject } from "../narrow.js";
 import { getOnlyofficeFileType } from "./onlyofficeFileType.js";
