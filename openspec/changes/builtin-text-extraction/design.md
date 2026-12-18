@@ -241,7 +241,9 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   decide nothing.
 - Disposing the pool waits for the threads 10 seconds in all, not 10 seconds for each
   (`TextExtractionPoolTests.cs::Dispose_JobsThatDoNotStop_WaitsForAllTheThreadsTogether`).
-- N defaults to `max(1, ProcessorCount / 2)`.
+- N is set explicitly, 2 by default, not derived from `ProcessorCount`: the memory of N parses (Risks) then does not
+  grow with the cores of the host, and in a container or the monolith the processor count does not say what share
+  of the CPU parsing may take.
 
 ### D8. Extractor interface
 
@@ -315,7 +317,7 @@ empty text still yields no chunks. Otherwise a binary `.md` would end `Completed
 ### D12. Configuration
 
 Section `files:textExtraction`, read by the built-in extractor and, for `maxInputBytes`, by the plain-text path
-(D10), through `ConfigurationValueExtensions` with bounds: `threads` (default `max(1, cores / 2)`, 1..cores),
+(D10), through `ConfigurationValueExtensions` with bounds: `threads` (default 2, 1..16),
 `maxMemoryBytes` (512 MiB, 64 MiB..1 GiB), `timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..1 GiB). An
 unreadable value falls back to the default and an out-of-range one to the nearest bound, each with a warning;
 neither stops the host.
@@ -348,7 +350,7 @@ by the new path only when it is attached or vectorized again.
 - [Memory: N parallel parses] → worst case ≈ N × (`maxMemoryBytes` + the output string) for the parses, plus
   N × `maxInputBytes` for the documents that are read or wait for a thread, whose sandboxes hold only the input
   (2N documents have a turn, N per priority, and N threads parse; a document of unknown size also has its
-  managed buffer while it is read); the defaults give cores/2 × (512 + 64) MiB; the threads setting is the knob.
+  managed buffer while it is read); the defaults give 2 × (512 + 64) MiB, at most 16 × (512 + 64) MiB with the default limits; the threads setting is the knob.
 - [Memory: plain-text files are read outside the pool] → each holds at most `maxInputBytes` + 1 bytes and the
   text decoded from them while it is read, and while its buffer grows also the smaller one it outgrows; how
   many are read at once is bounded by the requests and the vectorization queue, not by the threads setting.

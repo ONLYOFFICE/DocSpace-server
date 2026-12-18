@@ -43,8 +43,6 @@ public sealed class TextExtractionSettingsTests
 {
     private const long MiB = 1024 * 1024;
 
-    private static readonly int _cores = Environment.ProcessorCount;
-
     [Fact]
     public void EmptySection_GivesTheDefaultsWithoutAWarning()
     {
@@ -52,7 +50,7 @@ public sealed class TextExtractionSettingsTests
 
         var settings = new TextExtractionSettings(Configuration(null, null), logger);
 
-        settings.Threads.Should().Be(Math.Max(1, _cores / 2));
+        settings.Threads.Should().Be(2);
         settings.MaxMemoryBytes.Should().Be(512 * MiB);
         settings.Timeout.Should().Be(TimeSpan.FromSeconds(60));
         settings.MaxInputBytes.Should().Be(64 * MiB);
@@ -60,19 +58,14 @@ public sealed class TextExtractionSettingsTests
         logger.Warnings.Should().BeEmpty();
     }
 
-    public static TheoryData<string, int, bool> ThreadValues => new()
-    {
-        { "x", Math.Max(1, _cores / 2), true },
-        { "0", 1, true },
-        { "-1", 1, true },
-        { "1", 1, false },
-        { _cores.ToString(CultureInfo.InvariantCulture), _cores, false },
-        { (_cores + 1).ToString(CultureInfo.InvariantCulture), _cores, true }
-    };
-
     [Theory]
-    [MemberData(nameof(ThreadValues))]
-    public void Threads_IsReadWithinOneAndTheProcessorCount(string value, int expected, bool warned)
+    [InlineData("x", 2, true)]
+    [InlineData("0", 1, true)]
+    [InlineData("-1", 1, true)]
+    [InlineData("1", 1, false)]
+    [InlineData("16", 16, false)]
+    [InlineData("17", 16, true)]
+    public void Threads_IsReadWithinOneAndSixteen(string value, int expected, bool warned)
     {
         var logger = new RecordingLogger<TextExtractionSettings>();
 

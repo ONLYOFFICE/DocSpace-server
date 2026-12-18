@@ -51,17 +51,15 @@ public sealed class TextExtractionSettings
 
     public TextExtractionSettings(IConfiguration configuration, ILogger<TextExtractionSettings> logger)
     {
-        var cores = Environment.ProcessorCount;
-
-        Threads = configuration.ReadInt(ThreadsKey, Math.Max(1, cores / 2), 1, cores, logger);
+        Threads = configuration.ReadInt(ThreadsKey, 2, 1, 16, logger);
         MaxMemoryBytes = configuration.ReadLong(MaxMemoryBytesKey, 512 * MiB, 64 * MiB, 1024 * MiB, logger);
         Timeout = configuration.ReadInterval(TimeoutKey, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(600), logger);
         MaxInputBytes = configuration.ReadLong(MaxInputBytesKey, 64 * MiB, 1 * MiB, 1024 * MiB, logger);
     }
 
     /// <summary>
-    /// How many documents are parsed at once in the process: a count of dedicated threads, 1 up to the number of
-    /// processors, by default half of them and at least 1. Example: <c>4</c>.
+    /// How many documents are parsed at once in the process: a count of dedicated threads, 1 up to 16, by default 2,
+    /// whatever the number of processors. Example: <c>4</c>.
     /// </summary>
     public int Threads { get; init; }
 
