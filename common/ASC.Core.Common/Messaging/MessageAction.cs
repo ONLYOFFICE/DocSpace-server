@@ -711,6 +711,21 @@ public enum MessageAction
     [Description("Access to files restored for a user")]
     RecoveryKeyAccessRestored = 5180,
 
+    [Description("User added to a room by the organization")]
+    RoomUserAddedByOrganization = 5181,
+
+    [Description("Room owner assigned with the recovery key")]
+    RecoveryKeyRoomOwnerAssigned = 5182,
+
+    [Description("File headers read with the recovery key")]
+    RecoveryKeyHeadersRead = 5183,
+
+    [Description("File keys of the recovery key deleted")]
+    RecoveryKeyWrapsDeleted = 5184,
+
+    [Description("Recovery key verified")]
+    RecoveryKeyVerified = 5185,
+
     [Description("File saved, user quota exceeded")]
     FileSavedButUserQuotaExceeded = 5201,
 

@@ -51,6 +51,13 @@ public class RecoveryKeyCoverageDto
     public required int UncoveredFiles { get; set; }
 
     /// <summary>
+    /// When the last full verification of the wraps of the current recovery key finished. Absent while it has never
+    /// been verified.
+    /// </summary>
+    /// <example>2026-12-18T10:15:00.0000000+03:00</example>
+    public ApiDateTime VerifiedOn { get; set; }
+
+    /// <summary>
     /// The page of rooms that have files without a wrap, in ascending order of `roomId`. A room whose files all have
     /// one is not listed; an empty list on the first page means every file is covered.
     /// </summary>
@@ -121,5 +128,6 @@ public class RecoveryKeyCoverageRoomDto
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class RecoveryKeyCoverageDtoMapper
 {
+    [MapperIgnoreTarget(nameof(RecoveryKeyCoverageDto.VerifiedOn))]
     public static partial RecoveryKeyCoverageDto Map(this RecoveryKeyCoverage source);
 }

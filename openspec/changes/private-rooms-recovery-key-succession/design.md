@@ -362,9 +362,9 @@ Decided by the plan owner on 2026-12-17: any recovery administrator, any private
     applies to `getUserKeys`, which reports the same dates.
 26. **Self-hosted only, checked in each new route.** The eight routes answer 403 when the installation is not
     self-hosted.
-27. **Proposed operationIds**: `deleteOwnEncryptionInfo`, `getRecoveryKeyRooms`, `addRecoveryRoomMember`,
+27. **operationIds**, fixed by the shapes of group 2: `deleteOwnEncryptionInfo`, `getRecoveryKeyRooms`, `addRecoveryRoomMember`,
     `setRecoveryRoomOwner`, `getRecoveryKeyRoomWraps`, `getRecoveryKeyFileHeaders`, `deleteRecoveryKeyWraps`,
-    `setRecoveryKeyVerified`. Fixed when the shapes land (group 2).
+    `setRecoveryKeyVerified`.
 
 How the modified requirements stay consistent for existing data:
 

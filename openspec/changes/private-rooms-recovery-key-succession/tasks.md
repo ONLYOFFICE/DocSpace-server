@@ -91,7 +91,7 @@ not expose").
 
 ## 2. Shapes without logic
 
-- [ ] 2.1 Add the eight routes with their request and response models, XML docs and Swagger responses, and no
+- [x] 2.1 Add the eight routes with their request and response models, XML docs and Swagger responses, and no
   logic: `DELETE files/{fileId}/access/own`, `GET privacyroom/recoveryKey/rooms`,
   `PUT privacyroom/recoveryKey/rooms/{roomId}/members`, `PUT .../rooms/{roomId}/owner`,
   `GET .../rooms/{roomId}/wraps`, `POST .../rooms/{roomId}/headers`, `DELETE .../rooms/{roomId}/wraps`,

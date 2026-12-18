@@ -1528,6 +1528,32 @@ public class FilesControllerCommon(
         ];
     }
 
+    /// <remarks>
+    /// Deletes the caller's own file key of a file of an end-to-end encrypted private room. Use it when that key no
+    /// longer opens the file. After this call, `GET api/2.0/privacyroom/{roomId}/access/missing` names the file for the
+    /// caller. So a member of the room can issue the key again. No other key of the file is deleted. Requires read
+    /// access to the file. Other callers get 403. On an installation that is not self-hosted, every caller gets 403.
+    /// The call changes data. You can repeat it, and it returns 204 also when no key is stored. If no file has this
+    /// id, the call returns 404. The call returns 400 for a file that is not an encrypted file of a private room. It
+    /// returns 403 for a file of an archived room.
+    /// </remarks>
+    /// <summary>
+    /// Delete own file key
+    /// </summary>
+    /// <path>api/2.0/files/{fileId}/access/own</path>
+    [Tags("Files / Files")]
+    [SwaggerResponse(204, "The caller holds no file key of the file now")]
+    [SwaggerResponse(400, "The file is not an encrypted file of a private room")]
+    [SwaggerResponse(403, "The caller cannot read the file, the room is archived, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The file is not found")]
+    [HttpDelete("{fileId:int}/access/own")]
+    public NoContentResult DeleteOwnEncryptionInfo(FileIdRequestDto<int> inDto)
+    {
+        DemandStandalone();
+
+        return NoContent();
+    }
+
     private const string ItemFailedMessage = "The file keys could not be stored. Try again later.";
 
     private static FileKeysBatchErrorDto Error((int Status, string Message) refusal) =>

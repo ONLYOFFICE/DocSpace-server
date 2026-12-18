@@ -2500,6 +2500,51 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Added user by the organization: {0}. Role: {1}.
+        /// </summary>
+        public static string RoomUserAddedByOrganization {
+            get {
+                return ResourceManager.GetString("RoomUserAddedByOrganization", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Owner of the room {0} assigned with the recovery key: {2}, former owner {1}.
+        /// </summary>
+        public static string RecoveryKeyRoomOwnerAssigned {
+            get {
+                return ResourceManager.GetString("RecoveryKeyRoomOwnerAssigned", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to File headers read with the recovery key in the room {0}, files: {1}.
+        /// </summary>
+        public static string RecoveryKeyHeadersRead {
+            get {
+                return ResourceManager.GetString("RecoveryKeyHeadersRead", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to File keys of the recovery key deleted in the room {0}, files: {1}.
+        /// </summary>
+        public static string RecoveryKeyWrapsDeleted {
+            get {
+                return ResourceManager.GetString("RecoveryKeyWrapsDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Recovery key {0} verified.
+        /// </summary>
+        public static string RecoveryKeyVerified {
+            get {
+                return ResourceManager.GetString("RecoveryKeyVerified", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to File keys for the recovery key {0} stored, files: {1}.
         /// </summary>
         public static string RecoveryKeyWrapsStored {

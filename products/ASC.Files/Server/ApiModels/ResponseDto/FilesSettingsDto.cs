@@ -296,6 +296,14 @@ public class FilesSettingsDto
     public RecoveryKeyDto RecoveryKey { get; set; }
 
     /// <summary>
+    /// True when the portal has no recovery key yet and the caller is a recovery administrator the list names, who may
+    /// create it. Absent for anybody else, the portal owner included, and once the key exists, when
+    /// `recoveryKey.isRecoveryAdmin` tells the role.
+    /// </summary>
+    /// <example>true</example>
+    public bool? IsRecoveryAdmin { get; set; }
+
+    /// <summary>
     /// Whether the share-to-network buttons are offered next to an external link. It is reported as false whenever
     /// external sharing itself is off.
     /// </summary>

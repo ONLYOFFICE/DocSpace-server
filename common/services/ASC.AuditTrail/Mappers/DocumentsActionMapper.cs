@@ -169,6 +169,7 @@ internal class RoomsActionMapper : ILocationActionMapper
                             MessageAction.RoomLogoCreated,
                             MessageAction.RoomLogoDeleted,
                             MessageAction.RoomCreateUser,
+                            MessageAction.RoomUserAddedByOrganization,
                             MessageAction.RoomChangeOwner,
                             MessageAction.RoomUpdateAccessForUser,
                             MessageAction.RoomRemoveUser,
@@ -329,13 +330,15 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
             {
                 ActionType.Update, [
                     MessageAction.PrivacyRoomKeyUpdated,
-                    MessageAction.RecoveryKeyReplaced
+                    MessageAction.RecoveryKeyReplaced,
+                    MessageAction.RecoveryKeyVerified
                 ]
             },
             {
                 ActionType.Delete, [
                     MessageAction.PrivacyRoomKeyDeleted,
-                    MessageAction.RoomFileKeysRevoked
+                    MessageAction.RoomFileKeysRevoked,
+                    MessageAction.RecoveryKeyWrapsDeleted
                 ]
             },
             {
@@ -346,12 +349,14 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
             {
                 ActionType.UpdateAccess, [
                     MessageAction.RecoveryKeyAdminsChanged,
-                    MessageAction.RecoveryKeyAccessRestored
+                    MessageAction.RecoveryKeyAccessRestored,
+                    MessageAction.RecoveryKeyRoomOwnerAssigned
                 ]
             },
             {
                 ActionType.Download, [
-                    MessageAction.RecoveryKeyWrapsIssued
+                    MessageAction.RecoveryKeyWrapsIssued,
+                    MessageAction.RecoveryKeyHeadersRead
                 ]
             }
         };
