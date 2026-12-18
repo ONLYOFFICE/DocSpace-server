@@ -36,9 +36,12 @@ namespace ASC.Files.Tests.Tests._01_Files.Create;
 [Trait("Category", "CRUD")]
 [Trait("Feature", "Files")]
 public class FileCreateTests(
-    AspireAppFixture fixture)
-    : BaseTest(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
 
     public static TheoryData<string> Data =>
     [
@@ -85,7 +88,7 @@ public class FileCreateTests(
     [MemberData(nameof(DataWithEmployeeType))]
     public async Task CreateFile_FolderMy_Admin_ReturnsOk(string fileName, EmployeeType employeeType)
     {
-        var roomAdmin = await InviteContact(employeeType);
+        var roomAdmin = await SharedMember(employeeType);
 
         var createdFile = await CreateFileInMy(fileName, roomAdmin);
 

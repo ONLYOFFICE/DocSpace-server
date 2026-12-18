@@ -27,7 +27,7 @@ after editing any `.cs` file.
 - Calls go through the SDK; raw HTTP only for the listed carve-outs (Endpoints the SDK does not expose)
 - SDK signatures are read from `sdk/docspace-api-sdk-csharp`, never guessed or taken from the NuGet cache (The SDK is the source of truth)
 - What is not specific to one product stays in `ASC.Tests.Common`: a suite extends the base instead of copying it; an AI-suite class cleans up in a `DisposeAsync` override that calls base in a `finally` (The shared harness)
-- Each test works on the portal of its own `BaseTest.InitializeAsync` and shares no state with other tests (One portal per test)
+- Each test works on the portal of its own `BaseTest.InitializeAsync` and shares no state with other tests; a class shares one portal only through `SharedPortal`, and only when no test of it depends on what another left (One portal per test)
 - A role is switched by authenticating the shared client as an invited user (`InviteContact`, `Authenticate`); a guest comes from `BaseTest.InviteGuest`, never `InviteContact` (Roles)
 - An invitation's access is one `FileSecurity.AvailableRoomAccesses` allows for that room and subject type, and `RoomManager` goes to a `RoomAdmin` only (Access-level matrices)
 - All suites of one feature are in its own folder (One feature, one folder)
@@ -58,6 +58,8 @@ Services only some classes need go in `LazyResources` instead: they start with t
 does not wait for them, and a class that uses them overrides `NeedsLazyResources` (in the Web.Api and the
 AI `BaseTest`), which awaits `WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken)`
 before the portal is registered. A lazy Nextcloud still gets its `NEXTCLOUD_*` settings published at start-up.
+A service every test may need but the set-up and the warm-up do not goes into `LateResources`: the run
+waits for it while those go on (the Files suite: the identity services).
 
 The document server has no health check of its own and restarts its converter ~70 s after the container
 starts, so a class that converts through it (an export to .docx/.pdf) overrides `NeedsDocumentServer` in the
@@ -108,6 +110,30 @@ alone.
 
 The Aspire host starts once per assembly (`TestAssemblyFixture` → `AspireAppFixture`).
 Portals are **not** deleted afterwards.
+
+### A class that shares its portal (Files suite)
+
+A class may register one portal for all its tests: it takes `SharedPortal` as a class fixture
+(`IClassFixture<SharedPortal>`) and returns it from `BaseTest.Shared`. The tests of a class run one
+after another, so the shared clients are never used by two tests at once, and `InitializeAsync`
+signs the owner in again before each test. Measured on 12 classes of `01_Files/CopySave` and
+`01_Files/Create` on 2026-12-18: the summed time of their tests went from 51 s to 35 s.
+
+- Each test still creates the entries it acts on (its room, its file). What the class prepares once
+  is what the tests only read or act as: a member per role through `BaseTest.SharedMember`, an entry
+  through `SharedPortal.OnceAsync`, and only when every test leaves it as it found it.
+- No test takes its data from another test, and none relies on the order: every test of the class
+  passes when run alone. Check a class you convert in other orders: run it with
+  `DOCSPACE_TEST_CASE_ORDER=reverse` and with `shuffle:<seed>` for a few seeds
+  (`TestOrderFromEnvironment`, on in the Files suite).
+- A member from `SharedMember` is new only for the first test that asks for it: what happens on a
+  member's first request (the My documents folder made on first access) is exercised once per class,
+  not once per test. A test of that first request invites its own member.
+- A class keeps the portal per test when a test of it changes a setting, a quota, the tariff or a
+  member of the portal; counts what the portal holds or expects a section to be empty; expects a
+  title to be free in a folder another test of the class writes to (`FileCreateVariantsTests`:
+  four tests create `Autotest Document` in the owner's My documents); or changes a member it would
+  get from `SharedMember`.
 
 ## Roles: invite, then authenticate
 

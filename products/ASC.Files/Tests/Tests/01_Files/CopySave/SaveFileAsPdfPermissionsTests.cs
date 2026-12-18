@@ -42,8 +42,9 @@ namespace ASC.Files.Tests.Tests._01_Files.CopySave;
 [Trait("Category", "Permissions")]
 [Trait("Feature", "Files")]
 public class SaveFileAsPdfPermissionsTests(
-    AspireAppFixture fixture)
-    : SaveFileAsPdfTestBase(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : SaveFileAsPdfTestBase(fixture, shared)
 {
     [Theory]
     [InlineData(EmployeeType.User, FileShare.Editing)]
@@ -56,7 +57,7 @@ public class SaveFileAsPdfPermissionsTests(
         var room = await CreateCustomRoom("Autotest Save PDF Permissions Room");
         var source = await CreateFile("Autotest Source.docx", room.Id);
 
-        var member = await InviteMember(employeeType);
+        var member = await SharedMember(employeeType);
         await InviteToRoom(room.Id, member, access);
 
         await _filesClient.Authenticate(member);
@@ -85,7 +86,7 @@ public class SaveFileAsPdfPermissionsTests(
         var room = await CreateCustomRoom("Autotest Save PDF No Access Room");
         var source = await CreateFile("Autotest Source.docx", room.Id);
 
-        var member = await InviteMember(employeeType);
+        var member = await SharedMember(employeeType);
 
         await _filesClient.Authenticate(member);
 
@@ -136,7 +137,7 @@ public class SaveFileAsPdfPermissionsTests(
         var roomB = await CreateCustomRoom("Autotest Isolation Room B");
         var sourceB = await CreateFile("Autotest Source B.docx", roomB.Id);
 
-        var member = await InviteMember(EmployeeType.User);
+        var member = await SharedMember(EmployeeType.User);
         await InviteToRoom(roomA.Id, member, FileShare.ContentCreator);
 
         await _filesClient.Authenticate(member);

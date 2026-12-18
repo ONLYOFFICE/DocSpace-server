@@ -49,6 +49,10 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
     // stack takes to come up, and only those tests need it, so they wait for it themselves (NeedsLazyResources).
     protected override IEnumerable<string> LazyResources => [ResourceNames.Nextcloud];
 
+    // The identity services go healthy some 13 seconds after Files (measured 2026-12-18), and neither the registration
+    // of a portal nor the warm-up asks them anything, so the warm-up runs inside that wait.
+    protected override IEnumerable<string> LateResources => [ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization];
+
     protected override PortalClients CreateClients(PortalContext context)
     {
         return new PortalClients(context);
@@ -61,5 +65,44 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
         // Touch the owner's root folder tree — it is provisioned lazily on first access, so this
         // warms that path too (the one every test hits right after registration).
         await clients.FoldersApi.GetRootFoldersAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        // Waited for no longer than the late services usually take; past that it goes on while the run starts.
+        var conversion = WarmUpConversionAsync();
+        await Task.WhenAny(conversion, Task.Delay(_conversionWarmUpWait, TestContext.Current.CancellationToken));
+    }
+
+    private static readonly TimeSpan _conversionWarmUpWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Converts one document on a portal of its own, so the first conversions of the run are not a test's: they took a
+    /// test 4 to 5 seconds, later ones 1 to 2 (measured 2026-12-18). Best effort: a failure is written to the timing
+    /// log and leaves the tests as they were.
+    /// </summary>
+    private async Task WarmUpConversionAsync()
+    {
+        try
+        {
+            await Timing.Measure("warmup.conversion", async () =>
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+
+                await WaitForDocumentServerAsync().WaitAsync(timeout.Token);
+
+                using var clients = await CreatePortalAsync(timeout.Token);
+                await clients.FilesHttpClient.Authenticate(clients.Owner);
+
+                var source = (await clients.FilesApi.CreateFileInMyDocumentsAsync(new CreateFileRequest("Warm up.docx"), timeout.Token)).Response;
+
+                await clients.FilesApi.SaveFileAsPdfAsync(source.Id, new SaveAsPdfRequest(source.FolderId, "Warm up"), timeout.Token);
+                await clients.FilesApi.CopyFileAsAsync(
+                    source.Id,
+                    new CopyAsRequest(destTitle: "Warm up.md", destFolderId: new CopyAsRequestDestFolderId(source.FolderId), enableExternalExt: true),
+                    timeout.Token);
+            });
+        }
+        catch (Exception e)
+        {
+            Timing.Write($"warmup.conversion.failed({e.GetType().Name}: {e.Message})", 0);
+        }
     }
 }

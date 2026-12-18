@@ -38,3 +38,8 @@
 
 // A slow class that starts last holds the whole run on one thread.
 [assembly: TestCollectionOrderer(typeof(SlowClassesFirstOrderer))]
+
+// Changes nothing unless DOCSPACE_TEST_CASE_ORDER is set: the check that the tests of a class sharing its portal do not
+// depend on each other.
+[assembly: TestMethodOrderer(typeof(TestOrderFromEnvironment))]
+[assembly: TestCaseOrderer(typeof(TestOrderFromEnvironment))]

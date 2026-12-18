@@ -117,6 +117,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     protected virtual IEnumerable<string> LazyResources => [];
 
+    /// <summary>
+    /// Services of <see cref="Resources"/> every test may need but the set-up and the warm-up do not: the run waits
+    /// for them while those go on, not before. For a service that starts long after the rest of the stack.
+    /// </summary>
+    protected virtual IEnumerable<string> LateResources => [];
+
     private readonly Lock _routerLock = new();
     private Task? _routerUp;
 
@@ -303,22 +309,41 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         // Wait for services to be healthy
         var resourceNotifications = _app.ResourceNotifications;
-        var resources = new[] { ResourceNames.ApiSystem, ResourceNames.WebApi }.Union(Resources).ToList();
+        var late = LateResources.ToList();
+        var resources = new[] { ResourceNames.ApiSystem, ResourceNames.WebApi }.Union(Resources).Except(late).ToList();
 
         // Bounded: a resource that dies without ever reporting a state would otherwise leave the whole
         // assembly waiting forever instead of failing it.
         using var startUp = new CancellationTokenSource(_startUpBudget);
 
+        async Task WaitHealthyAsync(List<string> waited)
+        {
+            try
+            {
+                await Task.WhenAll(waited.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
+            }
+            catch (OperationCanceledException) when (startUp.IsCancellationRequested)
+            {
+                throw new TimeoutException(
+                    $"The Aspire stack did not come up within {_startUpBudget.TotalMinutes} minutes. It was "
+                    + $"waited on for: {string.Join(", ", waited)}. The log of whichever of them never "
+                    + "went healthy is the one to read, not this.");
+            }
+        }
+
+        // The late ones are waited for while the set-up and the warm-up below go on, and before the first test.
+        var lateHealthy = WaitHealthyAsync(late);
+
         try
         {
-            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
+            await WaitHealthyAsync(resources);
         }
-        catch (OperationCanceledException) when (startUp.IsCancellationRequested)
+        catch
         {
-            throw new TimeoutException(
-                $"The Aspire stack did not come up within {_startUpBudget.TotalMinutes} minutes. It was "
-                + $"waited on for: {string.Join(", ", resources)}. The log of whichever of them never "
-                + "went healthy is the one to read, not this.");
+            // the failure of the early wait is the one to report; the late one is observed and dropped
+            await lateHealthy.ContinueWith(_ => { }, TaskScheduler.Default);
+
+            throw;
         }
 
         startUpTrace.Mark("resources.healthy");
@@ -360,6 +385,15 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         await WarmUpAsync();
 
         startUpTrace.Mark("warmed.up");
+
+        await lateHealthy;
+
+        foreach (var resource in late)
+        {
+            _baseAddresses[resource] = ResolveBaseAddress(resource);
+        }
+
+        startUpTrace.Mark("late.healthy");
     }
 
     /// <summary>
@@ -855,6 +889,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         using var restart = new CancellationTokenSource(_documentServerRestartBudget);
         var editors = _app.Services.GetRequiredService<DistributedApplicationModel>().Resources
             .Single(resource => resource.Name == ResourceNames.Editors);
+
+        // An image built with the fonts in it (AddEditors) generates nothing at start and never restarts the converter.
+        if (editors.Annotations.OfType<DockerfileBuildAnnotation>().Any())
+        {
+            return;
+        }
 
         try
         {

@@ -66,9 +66,9 @@ else if (isDocker && HostPorts.FreePorts)
 }
 
 // A test run keeps no editing state of the editors across runs, nor shares the development stack's: its database is
-// thrown away with the run (see AddEditors).
+// thrown away with the run (see AddEditors). It mounts no custom fonts either, so its editors image has them prebuilt.
 var connectionManager = new ConnectionStringManager(builder, basePath)
-    .AddEditors(isIntegrationTest ? null : ConnectionStringManager.EditorsStateVolume);
+    .AddEditors(isIntegrationTest ? null : ConnectionStringManager.EditorsStateVolume, prebuiltFonts: isIntegrationTest);
 
 var baseConfigurationBuilder = new ConfigurationManager().AddJsonFile(Path.Combine(basePath, "buildtools", "config", "appsettings.json"), true, true);
 var baseConfig = baseConfigurationBuilder.Build();

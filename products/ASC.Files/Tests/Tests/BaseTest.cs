@@ -129,8 +129,8 @@ public class BaseTest(
             await WaitForLazyResourcesAsync();
         }
 
-        // Register a brand-new portal for this test and bind a fresh set of clients to it.
-        _clients = await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        // Register a brand-new portal for this test and bind a fresh set of clients to it, unless the class shares one.
+        _clients = Shared?.Clients ?? await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
 
         _filesClient = _clients.FilesHttpClient;
         _peopleClient = _clients.PeopleHttpClient;
@@ -204,9 +204,30 @@ public class BaseTest(
 
     public virtual ValueTask DisposeAsync()
     {
-        // Each test owns its portal and clients; nothing is shared, so just dispose the clients.
-        _clients.Dispose();
+        // A test owns its portal and clients and disposes them; the portal of a class is disposed by its fixture.
+        if (Shared == null)
+        {
+            _clients.Dispose();
+        }
+
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// The portal the tests of this class share, or null when every test registers its own, which is the default.
+    /// See <see cref="SharedPortal"/> for the tests that may share one.
+    /// </summary>
+    protected virtual SharedPortal? Shared => null;
+
+    /// <summary>
+    /// A member of the given type that the test only acts as: one for the class when it shares its portal, a new one
+    /// otherwise. A test that changes the member itself (type, status, profile) invites its own.
+    /// </summary>
+    protected Task<User> SharedMember(EmployeeType employeeType)
+    {
+        return Shared == null
+            ? InviteMember(employeeType)
+            : Shared.OnceAsync($"member:{employeeType}", () => InviteMember(employeeType));
     }
 
     /// <summary>

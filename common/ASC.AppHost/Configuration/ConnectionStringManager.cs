@@ -446,7 +446,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     /// with the container. A test run passes <c>null</c>: its database lives only as long as the run, so there is no
     /// state to keep, and two runs, or a run and a development stack, never share the cached files of their documents.
     /// </param>
-    public ConnectionStringManager AddEditors(string? stateVolume = EditorsStateVolume)
+    public ConnectionStringManager AddEditors(string? stateVolume = EditorsStateVolume, bool prebuiltFonts = false)
     {
         var forTesting = builder.Configuration["APP_EDITOR_TEST"] == "true";
         var image = builder.Configuration["APP_EDITION"] switch
@@ -465,11 +465,23 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             new GenerateParameterDefault { MinLength = 16, MinLower = 1, MinUpper = 1, MinNumeric = 1, MinSpecial = 1 },
             secret: true, persist: true);
 
-        // No font-generation shortcut here on purpose: the image regenerates AllFonts.js and the font
-        // thumbnails on every start (~30-100 s depending on the version). Caching them needs knowledge of the
-        // image's internals (output paths, start-script behaviour per version), which is not worth carrying.
-        EditorResource = builder
-            .AddContainer(Constants.EditorsContainer, image, tag)
+        // The image regenerates AllFonts.js and the font thumbnails on every start (~30-100 s depending on the
+        // version) and restarts its converter afterwards; until then a conversion is slow and a builder script waits.
+        // A development stack keeps that: custom fonts may be mounted into it. A test run has none, so it starts an
+        // image built from this one with the generation done at build time (Dockerfiles/editors-fonts) and tells the
+        // start script to skip it. The script generates anyway when AllFonts.js is missing, so an image that lost
+        // the files costs time, not correctness.
+        var editors = prebuiltFonts
+            ? builder
+                .AddDockerfile(Constants.EditorsContainer, Path.Combine(builder.AppHostDirectory, "Dockerfiles", "editors-fonts"))
+                // a name of its own: without one every start tags the build anew
+                .WithImage("onlyoffice-editors-fonts")
+                .WithImageTag($"{image[(image.LastIndexOf('/') + 1)..]}-{tag}")
+                .WithBuildArg("EDITORS_IMAGE", $"{image}:{tag}")
+                .WithEnvironment("GENERATE_FONTS", "false")
+            : builder.AddContainer(Constants.EditorsContainer, image, tag);
+
+        EditorResource = editors
             //TODO:get from config or set for the rest projects
             .WithEnvironment("JWT_ENABLED", "true")
             .WithEnvironment("JWT_SECRET", "secret")
