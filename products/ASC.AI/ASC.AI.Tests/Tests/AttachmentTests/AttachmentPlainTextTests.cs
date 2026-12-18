@@ -64,7 +64,7 @@ public class AttachmentPlainTextTests(AspireAppFixture fixture) : AttachmentTest
     [Fact]
     public async Task SaveFile_CsvInWindows1251_ComesBackWithAReplacementCharacterPerByte()
     {
-        // "Привет" as a Russian-locale Excel saves it: one byte per letter and no byte order mark. None of the six bytes
+        // The Russian word "privet" as a Russian-locale Excel saves it: one byte per letter and no byte order mark. None of the six bytes
         // starts a valid UTF-8 sequence before the next one, so each becomes one U+FFFD.
         byte[] cyrillic = [0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2];
         byte[] bytes = [.. "id,name\n1,"u8, .. cyrillic, .. "\n"u8];
