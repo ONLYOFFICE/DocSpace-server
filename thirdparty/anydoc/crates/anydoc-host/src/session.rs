@@ -35,7 +35,7 @@ use crate::{
     failure::{Failure, Interrupted},
     runtime::Runtime,
 };
-use anydoc_abi::Status;
+use anydoc_abi::{MAX_EXTENSION_LEN, Status};
 use std::{
     ops::Range,
     sync::{
@@ -49,8 +49,6 @@ use wasmtime::{
     UpdateDeadline, WasmParams, WasmResults,
 };
 use wasmtime_wasi::{WasiCtxBuilder, p1::WasiP1Ctx};
-
-pub const MAX_EXTENSION_LEN: usize = 64;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Limits {

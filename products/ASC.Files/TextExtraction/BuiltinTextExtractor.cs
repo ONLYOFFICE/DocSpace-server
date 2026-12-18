@@ -88,10 +88,10 @@ public sealed class BuiltinTextExtractor(
 
     private async Task<string?> ConvertAsync(DocumentContent document, ExtractionTurn turn, CancellationToken cancellationToken)
     {
+        using var session = AnyDocSession.Create(new AnyDocLimits(settings.MaxMemoryBytes, settings.Timeout));
+
         try
         {
-            using var session = AnyDocSession.Create(new AnyDocLimits(settings.MaxMemoryBytes, settings.Timeout));
-
             if (!await ReadInputAsync(session, document, cancellationToken))
             {
                 return null;

@@ -129,6 +129,17 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     }
 
     [Fact]
+    public async Task ExtractAsync_SandboxThatCannotBeCreated_ThrowsWithoutAWarning()
+    {
+        var settings = Settings(maxMemoryBytes: 1024 * 1024);
+
+        var extract = () => ExtractAsync(Sample("sample.docx"), ".docx", settings);
+
+        (await extract.Should().ThrowAsync<AnyDocException>()).Which.Code.Should().Be(AnyDocErrorCode.MemoryLimit);
+        _logger.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task ExtractAsync_DocumentOfExactlyTheSizeLimit_ReturnsItsText()
     {
         var document = Sample("sample.docx");
@@ -349,14 +360,15 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         return new DocumentContent(_ => Task.FromResult(stream), length, extension);
     }
 
-    private static TextExtractionSettings Settings(TimeSpan? timeout = null, long? maxInputBytes = null)
+    private static TextExtractionSettings Settings(TimeSpan? timeout = null, long? maxInputBytes = null, long? maxMemoryBytes = null)
     {
         var defaults = new TextExtractionSettings(TextExtractionSettingsTests.Configuration(null, null), new RecordingLogger<TextExtractionSettings>());
 
         return new TextExtractionSettings(TextExtractionSettingsTests.Configuration(null, null), new RecordingLogger<TextExtractionSettings>())
         {
             Timeout = timeout ?? defaults.Timeout,
-            MaxInputBytes = maxInputBytes ?? defaults.MaxInputBytes
+            MaxInputBytes = maxInputBytes ?? defaults.MaxInputBytes,
+            MaxMemoryBytes = maxMemoryBytes ?? defaults.MaxMemoryBytes
         };
     }
 

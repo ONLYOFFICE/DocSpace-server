@@ -35,6 +35,9 @@
 
 pub const ABI_VERSION: u32 = 1;
 
+/// The longest file extension, in bytes, that a session's input accepts.
+pub const MAX_EXTENSION_LEN: usize = 64;
+
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -140,5 +143,10 @@ mod tests {
     #[test]
     fn abi_version_is_pinned() {
         assert_eq!(ABI_VERSION, 1);
+    }
+
+    #[test]
+    fn max_extension_len_is_pinned() {
+        assert_eq!(MAX_EXTENSION_LEN, 64);
     }
 }

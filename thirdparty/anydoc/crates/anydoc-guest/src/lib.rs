@@ -32,13 +32,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 use anydoc::{ConvertError, Format};
-use anydoc_abi::Status;
+use anydoc_abi::{MAX_EXTENSION_LEN, Status};
 use pdf_inspector::{
     DetectionConfig, MarkdownOptions, OCR_REASON_INVISIBLE_TEXT_LAYER, PdfError, PdfOptions,
 };
 use std::{mem, ptr};
-
-pub const MAX_EXTENSION_LEN: usize = 64;
 
 // A region far larger than any real page, in PDF points: region extraction takes a rectangle, and the page
 // sizes are unknown without parsing the document again. Finite, as pdf-inspector does arithmetic on the bounds.

@@ -138,7 +138,10 @@ public sealed class AnyDocSession : IDisposable
     {
         ThrowIfFailed(NativeMethods.SessionOutput(_handle, out var output, out var outputLength));
 
-        return NativeMethods.ReadUtf8(output, outputLength);
+        var markdown = NativeMethods.ReadUtf8(output, outputLength);
+        GC.KeepAlive(_handle);
+
+        return markdown;
     }
 
     /// <summary>
@@ -156,9 +159,12 @@ public sealed class AnyDocSession : IDisposable
 
     private string ReadError()
     {
-        return NativeMethods.SessionError(_handle, out var message, out var messageLength) == (int)AnyDocErrorCode.Ok
+        var text = NativeMethods.SessionError(_handle, out var message, out var messageLength) == (int)AnyDocErrorCode.Ok
             ? NativeMethods.ReadUtf8(message, messageLength)
             : string.Empty;
+        GC.KeepAlive(_handle);
+
+        return text;
     }
 
     private void ThrowIfFailed(int status)

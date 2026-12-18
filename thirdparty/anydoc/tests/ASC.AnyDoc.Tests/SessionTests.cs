@@ -78,6 +78,24 @@ public sealed class SessionTests
         input.Should().Throw<ArgumentException>().WithParameterName("extension");
     }
 
+    [Theory]
+    [InlineData(AnyDocSession.MaxExtensionBytes, AnyDocErrorCode.Ok)]
+    [InlineData(AnyDocSession.MaxExtensionBytes + 1, AnyDocErrorCode.InvalidArgument)]
+    public unsafe void SessionInput_ExtensionAroundMaxExtensionBytes_IsTheLimitOfTheNativeLibrary(int extensionLength, AnyDocErrorCode expected)
+    {
+        NativeMethods.SessionCreate((ulong)Documents.DefaultLimits.MaxMemoryBytes, 60_000, out var handle).Should().Be((int)AnyDocErrorCode.Ok);
+
+        using (handle)
+        {
+            var extension = stackalloc byte[extensionLength];
+            new Span<byte>(extension, extensionLength).Fill((byte)'x');
+
+            var status = NativeMethods.SessionInput(handle, 1, extension, (nuint)extensionLength, out _);
+
+            status.Should().Be((int)expected);
+        }
+    }
+
     [Fact]
     public void Convert_WithoutInput_ThrowsInvalidArgument()
     {
