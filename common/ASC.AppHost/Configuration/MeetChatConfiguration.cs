@@ -1,0 +1,373 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using System.IO.Compression;
+using System.Text.Json.Nodes;
+
+namespace ASC.AppHost.Configuration;
+
+/// <summary>
+/// Meetings (MEET=true) and the team chat (CHAT=true) next to the portals of a development stack, each from its
+/// sibling repository: ONLYOFFICE Meet (`onlyoffice-meet`, its one image and its portal gate) and ONLYOFFICE Chat
+/// (`onlyoffice-chat-rust-web/rust`). One service of each serves every portal of the stack, a portal's meetings and
+/// chat are its own, and a portal registers itself in both on its first use. The router sends the services' routes
+/// on every portal host to them, and the sidebar pages are the system plugins `meet` and `chat` of the
+/// `docspace-plugins` repository, unpacked from their built archives. For a computer of one's own only: the
+/// passwords are fixed.
+/// </summary>
+public class MeetChatConfiguration(IDistributedApplicationBuilder builder, string basePath)
+{
+    /// <summary>The meeting host: the DocSpace development certificate covers localhost, so the frame needs no warning.</summary>
+    public const int MeetHttpsPort = 9543;
+
+    /// <summary>The media port of the meetings: neither the meeting stand's (10100) nor another stack's (10000).</summary>
+    public const int MeetMediaPort = 10200;
+
+    private const string MeetContainer = "onlyoffice-meet";
+    private const string GateContainer = "onlyoffice-meet-gate";
+    private const string GatePostgresContainer = "onlyoffice-meet-postgres";
+    private const string ChatContainer = "onlyoffice-chat";
+    private const string ChatMigrateContainer = "onlyoffice-chat-migrate";
+    private const string ChatPostgresContainer = "onlyoffice-chat-postgres";
+    private const string KeysContainer = "onlyoffice-meet-chat-keys";
+
+    /// <summary>The id the services know this stack's DocSpace by: a portal is this id and its tenant id.</summary>
+    private const string DeploymentId = "d0c5ace0-0000-4000-8000-00000000d0c5";
+
+    /// <summary>The DocSpace API the services read a person's session from, through the router.</summary>
+    private static readonly string DocSpaceApi = $"http://{Constants.OpenRestyContainer}:{Constants.RestyPort}";
+
+    private static readonly string MeetingUrl = $"https://localhost:{MeetHttpsPort}";
+
+    private IResourceBuilder<ContainerResource>? _keys;
+
+    /// <summary>Where the generated configuration of the services is written; mounted read-only into their containers.</summary>
+    private string GeneratedDir => Directory.CreateDirectory(Path.Combine(basePath, "Data", "apphost", "meet-chat")).FullName;
+
+    private string RepositoryPath(string key, string folder) =>
+        builder.Configuration[key] ?? Path.GetFullPath(Path.Combine(basePath, "..", folder));
+
+    /// <summary>
+    /// The services' signing keys, made once into a volume: the gate's meeting and system keys (RSA) and the chat's
+    /// session key (Ed25519), each readable only by the user its service runs as.
+    /// </summary>
+    private IResourceBuilder<ContainerResource> Keys()
+    {
+        return _keys ??= builder.AddContainer(KeysContainer, "alpine", "3.22")
+            .WithVolume("onlyoffice-meet-chat-keys", "/keys")
+            .WithEntrypoint("/bin/sh")
+            .WithArgs("-c",
+                "set -e; apk add --no-cache openssl >/dev/null; mkdir -p /keys/meet /keys/chat; " +
+                "for k in login system; do [ -f /keys/meet/$k.key ] || openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /keys/meet/$k.key; " +
+                "openssl pkey -in /keys/meet/$k.key -pubout -out /keys/meet/$k.pub; done; " +
+                "[ -f /keys/chat/session.key ] || openssl genpkey -algorithm ED25519 -out /keys/chat/session.key; " +
+                "openssl pkey -in /keys/chat/session.key -pubout -out /keys/chat/session.pub; " +
+                "chown -R 1000:1000 /keys/meet; chown -R 65532:65532 /keys/chat; chmod 600 /keys/meet/*.key /keys/chat/*.key");
+    }
+
+    /// <summary>
+    /// The meeting service: one container of the Meet image runs the interface, the signalling server, the focus and
+    /// the bridge (MEET_SERVICE=all), a second one the portal gate with its PostgreSQL. MEET_PATH names another
+    /// checkout; MEET_IMAGE a built image (compose.yml of the repository builds meetings-web:local) in place of a
+    /// build here, which compiles the whole interface and the Rust services and takes a while the first time.
+    /// </summary>
+    public MeetChatConfiguration AddMeet()
+    {
+        var path = RepositoryPath("MEET_PATH", "onlyoffice-meet");
+        var image = builder.Configuration["MEET_IMAGE"];
+
+        if (image is null && !File.Exists(Path.Combine(path, "resources", "web-image", "Containerfile")))
+        {
+            Console.WriteLine($"meet: no sources at {path}, not started (set MEET_PATH or MEET_IMAGE)");
+            return this;
+        }
+
+        var password = builder.AddParameter("onlyoffice-meet-postgres-password", "dev-only-meet-postgres", secret: true);
+        var postgres = builder.AddPostgres(GatePostgresContainer, password: password)
+            .WithEnvironment("POSTGRES_DB", "gate");
+        var owner = $"postgresql://postgres:dev-only-meet-postgres@{GatePostgresContainer}:5432/gate";
+
+        // the gate builds the image (or takes MEET_IMAGE), the meeting container then runs the same one
+        var gate = Image(GateContainer, image, () => builder.AddDockerfile(GateContainer, path, Path.Combine("resources", "web-image", "Containerfile"))
+                .WithImage(MeetContainer).WithImageTag("dev"))
+            .WaitFor(postgres)
+            .WaitForCompletion(Keys())
+            .WithVolume("onlyoffice-meet-chat-keys", "/keys", isReadOnly: true)
+            .WithEnvironment("MEET_SERVICE", "gate")
+            .WithEnvironment("MEET_GATE_MIGRATE_DATABASE_URL", owner)
+            .WithEnvironment("MEET_GATE_APP_PASSWORD", "dev-only-gate-app")
+            .WithEnvironment("MEET_GATE_ADMIN_PASSWORD", "dev-only-gate-admin")
+            .WithEnvironment("MEET_GATE_DATABASE_URL", $"postgresql://gate_app:dev-only-gate-app@{GatePostgresContainer}:5432/gate")
+            // the control role: a portal of this stack registers itself on its first use
+            .WithEnvironment("MEET_GATE_ADMIN_DATABASE_URL", $"postgresql://gate_admin:dev-only-gate-admin@{GatePostgresContainer}:5432/gate")
+            .WithEnvironment("MEET_GATE_AUTO_PROVISION", "true")
+            .WithEnvironment("MEET_GATE_DOCSPACE_API_BASE_URL", DocSpaceApi)
+            .WithEnvironment("MEET_GATE_DOCSPACE_DEPLOYMENT_ID", DeploymentId)
+            .WithEnvironment("MEET_GATE_SIGNING_KEY_ID", "dev-login-1")
+            .WithEnvironment("MEET_GATE_SIGNING_KEY_FILE", "/keys/meet/login.key")
+            .WithEnvironment("MEET_GATE_PUBLIC_KEYS", "dev-login-1=/keys/meet/login.pub")
+            .WithEnvironment("MEET_GATE_SYSTEM_KEY_ID", "dev-system-1")
+            .WithEnvironment("MEET_GATE_SYSTEM_KEY_FILE", "/keys/meet/system.key")
+            .WithEnvironment("MEET_GATE_SYSTEM_PUBLIC_KEYS", "dev-system-1=/keys/meet/system.pub")
+            .WithEnvironment("MEET_GATE_TOKEN_ISSUER", "meet-gate")
+            .WithEnvironment("MEET_GATE_TOKEN_AUDIENCE", "meet")
+            .WithEnvironment("MEET_GATE_MEETING_URL", MeetingUrl)
+            // the portals are http://<alias>.docspace.localhost:8092 on a development stack
+            .WithEnvironment("MEET_GATE_PORTAL_SCHEME", "http")
+            .WithEnvironment("MEET_GATE_SIGNAL_API_URL", $"http://{MeetContainer}:5280")
+            .WithEnvironment("MEET_GATE_MUC_DOMAIN", "muc.meet.jitsi");
+
+        // The meeting host's part of the gate: the redirect to a portal's host and the token exchange of the sign-in
+        // page (the gate's README, "A deployment that runs the gate").
+        var config = Path.Combine(GeneratedDir, "custom-config.js");
+        File.WriteAllText(config,
+            $$"""
+            /* global config */
+            // Written by the DocSpace AppHost (MeetChatConfiguration): sign-in with the portal's session through the portal gate.
+            config.tokenAuthUrl = '{{MeetingUrl}}/gate/v1/authorize?room={room}&state={state}'
+                + '&code_challenge_method=S256&code_challenge={code_challenge}';
+            config.tokenAuthInline = true;
+            config.sso = {
+                tokenService: 'localhost:{{MeetHttpsPort}}/gate/v1',
+                clientId: 'meet'
+            };
+
+            """);
+
+        var meetConf = Path.Combine(GeneratedDir, "custom-meet.conf");
+        File.WriteAllText(meetConf,
+            $"""
+            # Written by the DocSpace AppHost (MeetChatConfiguration): the gate's routes on the meeting host.
+            location = /gate/v1/authorize {"{"}
+                proxy_pass http://{GateContainer}:8100;
+                proxy_set_header Host $http_host;
+            {"}"}
+            location = /gate/v1/token {"{"}
+                proxy_pass http://{GateContainer}:8100;
+                proxy_set_header Host $http_host;
+            {"}"}
+
+            """);
+
+        var certDir = DevCertificateGenerator.EnsureCertificate(basePath);
+        var gateKeys = $"http://{GateContainer}:8101/gate/v1";
+
+        Image(MeetContainer, image ?? $"{MeetContainer}:dev", null)
+            // its image is the gate's, and the web server's routes name the gate: it resolves them at its start
+            .WaitFor(gate)
+            .WithEnvironment("TZ", "UTC")
+            .WithEnvironment("MEET_SERVICE", "all")
+            .WithEnvironment("PUBLIC_URL", MeetingUrl)
+            .WithEnvironment("JVB_PORT", MeetMediaPort.ToString(CultureInfo.InvariantCulture))
+            // the address the browser sends media to: this computer
+            .WithEnvironment("JVB_ADVERTISE_IPS", "127.0.0.1")
+            .WithEnvironment("ENABLE_AUTH", "1")
+            .WithEnvironment("AUTH_TYPE", "jwt")
+            .WithEnvironment("JWT_APP_ID", "meet-gate")
+            .WithEnvironment("JWT_ACCEPTED_ISSUERS", "meet-gate")
+            .WithEnvironment("JWT_ACCEPTED_AUDIENCES", "meet")
+            .WithEnvironment("JWT_ASAP_KEYSERVER", $"{gateKeys}/keys")
+            // a token of one portal is refused in another's room: the tenant is the token's sub
+            .WithEnvironment("JWT_ENABLE_DOMAIN_VERIFICATION", "true")
+            .WithEnvironment("JICOFO_ENABLE_AUTH", "1")
+            .WithEnvironment("PROSODY_RESERVATION_ENABLED", "true")
+            .WithEnvironment("PROSODY_RESERVATION_REST_BASE_URL", $"{gateKeys}/reservations")
+            .WithEnvironment("XMPP_CONFIGURATION", "reservations_enable_max_occupants = true,reservations_skip_breakout_rooms = true")
+            // loads muc_max_occupants, which applies a portal's maximum; the ceiling for a portal without one
+            .WithEnvironment("MAX_PARTICIPANTS", "500")
+            .WithEnvironment("GLOBAL_MODULES", "muc_end_meeting")
+            .WithEnvironment("GLOBAL_CONFIG", $"prosody_password_public_key_repo_url = \"{gateKeys}/system-keys\"")
+            .WithBindMount(config, "/config/custom-config.js", isReadOnly: true)
+            .WithBindMount(meetConf, "/config/nginx/custom-meet.conf", isReadOnly: true)
+            .WithBindMount(Path.Combine(certDir, DevCertificateGenerator.CrtFileName), "/config/keys/cert.crt", isReadOnly: true)
+            .WithBindMount(Path.Combine(certDir, DevCertificateGenerator.KeyFileName), "/config/keys/cert.key", isReadOnly: true)
+            .WithContainerRuntimeArgs(
+                "-p", $"127.0.0.1:{MeetHttpsPort}:8443",
+                "-p", $"127.0.0.1:{MeetMediaPort}:{MeetMediaPort}/udp");
+
+        return this;
+    }
+
+    /// <summary>A container of a named image (name:tag), or of the one <paramref name="build"/> makes.</summary>
+    private IResourceBuilder<ContainerResource> Image(string name, string? image, Func<IResourceBuilder<ContainerResource>>? build)
+    {
+        if (image is null)
+        {
+            return build!();
+        }
+
+        var colon = image.LastIndexOf(':');
+        return colon > 0 && !image[colon..].Contains('/')
+            ? builder.AddContainer(name, image[..colon], image[(colon + 1)..])
+            : builder.AddContainer(name, image);
+    }
+
+    /// <summary>
+    /// The team chat: the Chat image (its server and web client) under /chat/ of every portal host, with its
+    /// PostgreSQL; the schema is applied by a run of the same image. CHAT_PATH names another checkout of the
+    /// repository; CHAT_IMAGE a built image (`docker build -t onlyoffice-chat rust`) in place of a build here.
+    /// </summary>
+    public MeetChatConfiguration AddChat()
+    {
+        var path = Path.Combine(RepositoryPath("CHAT_PATH", "onlyoffice-chat-rust-web"), "rust");
+        var image = builder.Configuration["CHAT_IMAGE"];
+
+        if (image is null && !File.Exists(Path.Combine(path, "Dockerfile")))
+        {
+            Console.WriteLine($"chat: no sources at {path}, not started (set CHAT_PATH or CHAT_IMAGE)");
+            return this;
+        }
+
+        var password = builder.AddParameter("onlyoffice-chat-postgres-password", "dev-only-chat-postgres", secret: true);
+        var postgres = builder.AddPostgres(ChatPostgresContainer, password: password)
+            .WithEnvironment("POSTGRES_DB", "chat");
+
+        // the migration builds the image (or takes CHAT_IMAGE), the chat then runs the same one
+        var migrate = Image(ChatMigrateContainer, image, () => builder.AddDockerfile(ChatMigrateContainer, path)
+                .WithImage(ChatContainer).WithImageTag("dev"))
+            .WaitFor(postgres)
+            .WithArgs("migrate")
+            .WithEnvironment("CHAT_MIGRATE_DATABASE_URL", $"postgresql://postgres:dev-only-chat-postgres@{ChatPostgresContainer}:5432/chat")
+            .WithEnvironment("CHAT_APP_DATABASE_PASSWORD", "dev-only-chat-app")
+            .WithEnvironment("CHAT_ADMIN_DATABASE_PASSWORD", "dev-only-chat-admin");
+
+        Image(ChatContainer, image ?? $"{ChatContainer}:dev", null)
+            .WaitForCompletion(migrate)
+            .WaitForCompletion(Keys())
+            .WithVolume("onlyoffice-meet-chat-keys", "/keys", isReadOnly: true)
+            .WithEnvironment("CHAT_LISTEN", "0.0.0.0:8080")
+            .WithEnvironment("CHAT_DATABASE_URL", $"postgresql://chat_app:dev-only-chat-app@{ChatPostgresContainer}:5432/chat")
+            .WithEnvironment("CHAT_SESSION_ISSUER", "docspace-dev-chat")
+            .WithEnvironment("CHAT_SESSION_AUDIENCE", "onlyoffice-chat")
+            .WithEnvironment("CHAT_SESSION_PUBLIC_KEY_FILE", "/keys/chat/session.pub")
+            .WithEnvironment("CHAT_SESSION_PRIVATE_KEY_FILE", "/keys/chat/session.key")
+            .WithEnvironment("CHAT_DOCSPACE_API_BASE_URL", DocSpaceApi)
+            .WithEnvironment("CHAT_DOCSPACE_DEPLOYMENT_ID", DeploymentId)
+            .WithEnvironment("CHAT_DOCSPACE_AUTO_PROVISION_MEMBERS", "true")
+            // the control role: a portal of this stack gets a chat of its own on its first use
+            .WithEnvironment("CHAT_DOCSPACE_AUTO_PROVISION_PORTALS", "true")
+            .WithEnvironment("CHAT_ADMIN_DATABASE_URL", $"postgresql://chat_admin:dev-only-chat-admin@{ChatPostgresContainer}:5432/chat")
+            // every portal host of the stack opens the socket
+            .WithEnvironment("CHAT_WS_ALLOWED_ORIGINS", "*")
+            .WithEnvironment("CHAT_WEB_BASE_PATH", "/chat/");
+
+        return this;
+    }
+
+    /// <summary>
+    /// The routes of the services on every portal host, as a file the router's server block includes
+    /// (server-dashboards*.conf in buildtools/config/nginx/onlyoffice.conf). The services are reached by their
+    /// container names through the router's resolver, so the router starts whether they are up yet or not; the
+    /// server block's own headers already carry the portal's host and scheme (X-Forwarded-Host, X-Forwarded-Proto)
+    /// and the WebSocket upgrade.
+    /// </summary>
+    public void Route(IResourceBuilder<ContainerResource> openResty, bool meet, bool chat)
+    {
+        var routes = new StringBuilder("# Written by the DocSpace AppHost (MeetChatConfiguration).\n");
+
+        if (meet)
+        {
+            routes.Append(
+                $$"""
+                # the portal gate: a person's portal session to the meetings of the portal
+                location = /gate/v1/sign-in {
+                    set $meet_gate http://{{GateContainer}}:8100;
+                    proxy_pass $meet_gate;
+                }
+                location = /gate/v1/home {
+                    set $meet_gate http://{{GateContainer}}:8100;
+                    proxy_pass $meet_gate;
+                }
+
+                """);
+        }
+
+        if (chat)
+        {
+            routes.Append(
+                $$"""
+                # the team chat: its web client, API and socket under /chat/
+                location = /chat {
+                    return 301 /chat/;
+                }
+                location ^~ /chat/ {
+                    set $chat_service http://{{ChatContainer}}:8080;
+                    rewrite ^/chat(/.*)$ $1 break;
+                    proxy_pass $chat_service;
+                    proxy_read_timeout 1h;
+                }
+
+                """);
+        }
+
+        var file = Path.Combine(GeneratedDir, "server-dashboards-meet-chat.conf");
+        File.WriteAllText(file, routes.ToString());
+        openResty.WithBindMount(file, "/etc/nginx/includes/server-dashboards-meet-chat.conf", isReadOnly: true);
+    }
+
+    /// <summary>
+    /// The sidebar pages: the plugins `meet` and `chat` of the docspace-plugins repository (PLUGINS_PATH names another
+    /// checkout), unpacked from their built archives (`yarn install && yarn build` in each folder) into the system
+    /// plugins of the stack and switched on there. A plugin not built yet is named, not unpacked.
+    /// </summary>
+    public void InstallPlugins(params string[] names)
+    {
+        var plugins = RepositoryPath("PLUGINS_PATH", "docspace-plugins");
+        var target = Path.Combine(basePath, "Data", "Studio", "webplugins");
+
+        foreach (var name in names)
+        {
+            var archive = Path.Combine(plugins, name, "dist", "plugin.zip");
+
+            if (!File.Exists(archive))
+            {
+                Console.WriteLine($"{name}: no plugin at {archive}, the sidebar has no page for it (yarn install && yarn build there)");
+                continue;
+            }
+
+            var folder = Path.Combine(target, name);
+
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+
+            ZipFile.ExtractToDirectory(archive, folder);
+
+            var manifestPath = Path.Combine(folder, "config.json");
+            var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!.AsObject();
+            manifest["enabled"] = true;
+            File.WriteAllText(manifestPath, manifest.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+}

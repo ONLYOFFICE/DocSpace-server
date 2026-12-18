@@ -41,7 +41,7 @@ public static class DevCertificateGenerator
     private const string Subject = "CN=localhost";
     private static readonly string[] _dnsNames = ["localhost", "*.dev.localhost"];
     public const string CrtFileName = "docspace.dev.localhost.crt";
-    private const string KeyFileName = "docspace.dev.localhost.key";
+    public const string KeyFileName = "docspace.dev.localhost.key";
 
     // X.509 OIDs (RFC 5280).
     private const string OidSubjectAlternativeName = "2.5.29.17";

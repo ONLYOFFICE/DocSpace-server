@@ -41,6 +41,9 @@ var basePath = AppPaths.GetBasePath(builder.AppHostDirectory);
 var isDocker = string.Compare(builder.Configuration["Docker"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 var skipClient = string.Compare(builder.Configuration["SKIP_CLIENT"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 var storybook = string.Compare(builder.Configuration["STORYBOOK"], "true", StringComparison.OrdinalIgnoreCase) == 0;
+// Meetings and the team chat of the portals, from their sibling repositories (MeetChatConfiguration).
+var meet = string.Compare(builder.Configuration["MEET"], "true", StringComparison.OrdinalIgnoreCase) == 0;
+var chat = string.Compare(builder.Configuration["CHAT"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 
 var launchProfile = builder.Configuration["DOTNET_LAUNCH_PROFILE"];
 var otelFileLogging = string.Compare(builder.Configuration["OTEL_FILE_LOGGING"], "true", StringComparison.OrdinalIgnoreCase) == 0;
@@ -282,6 +285,20 @@ switch (launchProfile)
         break;
 }
 
+var meetChat = meet || chat ? new MeetChatConfiguration(builder, basePath) : null;
+
+if (meet)
+{
+    meetChat!.AddMeet();
+}
+
+if (chat)
+{
+    meetChat!.AddChat();
+}
+
+meetChat?.InstallPlugins([.. meet ? ["meet"] : Array.Empty<string>(), .. chat ? ["chat"] : Array.Empty<string>()]);
+
 IResourceBuilder<ExecutableResource>? startPackages = null;
 
 var clientBasePath = Path.Combine(basePath, "client");
@@ -323,6 +340,8 @@ if (launchProfile is not ("notify-test" or "integration-test-billing"))
     {
         connectionManager.WithCspRedis(openresty);
     }
+
+    meetChat?.Route(openresty, meet, chat);
 
     playwright?.WaitFor(openresty);
 }
