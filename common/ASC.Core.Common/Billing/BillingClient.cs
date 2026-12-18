@@ -113,7 +113,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     public async Task<string> GetPaymentUrlAsync(string portalId, IEnumerable<string> products,
         string affiliateId = null, string campaign = null, string currency = null,
         string language = null, string customerEmail = null, string quantity = null, string backUrl = null,
-        string successUrl = null, string siteName = null)
+        string successUrl = null, string siteName = null, string accountCurrency = null)
     {
         EnsureConfigured();
 
@@ -132,7 +132,8 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
             BackRef = Optional(successUrl),
             // ShopUrl - redirect url when canceling a purchase (back to the shop)
             ShopUrl = Optional(backUrl),
-            SiteName = Optional(siteName)
+            SiteName = Optional(siteName),
+            AccountCurrency = Optional(accountCurrency)
         };
 
         var result = await billingApi.GetSinglePaymentUrlAsync(requestDto);
@@ -306,7 +307,8 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     /// <param name="promoCode">The promo code as the user entered it.</param>
     /// <param name="initiator">The id of the user who redeems the code.</param>
     /// <param name="siteName">The portal domain; it names the billing customer if the bonus creates it.</param>
-    public async Task<PromoCodeResult> ApplyPromoCodeAsync(string portalId, string promoCode, string initiator, string siteName = null)
+    /// <param name="accountCurrency">The currency the wallet account of the portal is kept in or would be opened in.</param>
+    public async Task<PromoCodeResult> ApplyPromoCodeAsync(string portalId, string promoCode, string initiator, string siteName = null, string accountCurrency = null)
     {
         EnsureConfigured();
 
@@ -315,7 +317,8 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
             PortalId = [portalId],
             Code = [promoCode],
             Initiator = Optional(initiator),
-            SiteName = Optional(siteName)
+            SiteName = Optional(siteName),
+            AccountCurrency = Optional(accountCurrency)
         };
 
         return await billingApi.ApplyPromoCodeAsync(requestDto);
@@ -488,6 +491,12 @@ public class GetPaymentUrlRequestDto : BillingPortalRequestDto
 
     /// <summary>The portal domain; the billing customer created when the payment method is saved is named by it.</summary>
     public List<string> SiteName { get; set; }
+
+    /// <summary>
+    /// The currency the wallet account of the portal is kept in or would be opened in; sent by the payment method
+    /// setup only. A billing service that does not know it ignores it.
+    /// </summary>
+    public List<string> AccountCurrency { get; set; }
 }
 
 /// <summary>Request to top up the customer wallet (deposit).</summary>
@@ -513,6 +522,12 @@ public class PromoCodeRequestDto : BillingPortalRequestDto
 
     /// <summary>The portal domain; it names the billing customer if the bonus creates it.</summary>
     public List<string> SiteName { get; set; }
+
+    /// <summary>
+    /// The currency the wallet account of the portal is kept in or would be opened in, for a bonus with an amount per
+    /// currency. A billing service that does not know it ignores it.
+    /// </summary>
+    public List<string> AccountCurrency { get; set; }
 }
 
 /// <summary>Request to change (up/downgrade) the current subscription quantities.</summary>

@@ -857,7 +857,8 @@ public class PaymentController(
     /// read-only. The payment provider stores the payment method when the user completes the page. After this,
     /// `GET api/2.0/portal/payment/customerinfo` reports the method as set. The URL carries the email of the caller
     /// and the language of the request. It also carries a currency that the call picks from the IP address of the
-    /// caller. The page redirects to `successUrl` or `backUrl` when the user finishes or cancels. If `backUrl` or
+    /// caller, and the currency the wallet account is kept in or would be opened in. The page redirects to
+    /// `successUrl` or `backUrl` when the user finishes or cancels. If `backUrl` or
     /// `successUrl` is missing, invalid, or too long, the call returns 400. The page buys nothing. To buy a plan, use
     /// `PUT api/2.0/portal/payment/url`.
     /// </remarks>
@@ -895,6 +896,9 @@ public class PaymentController(
         var user = await userManager.GetUsersAsync(securityContext.CurrentAccount.ID);
         var currency = await regionHelper.GetCurrencyFromRequestAsync();
 
+        // The currency the wallet account would be opened in now; the billing service decides by the card in the end.
+        var accountCurrency = await walletCurrencyHelper.GetWalletCurrencyAsync(tenant.Id);
+
         return await tariffService.GetShoppingUriAsync(
             tenant.Id,
             tenant.AffiliateId,
@@ -905,7 +909,8 @@ public class PaymentController(
             inDto.BackUrl,
             inDto.SuccessUrl,
             true,
-            tenant.GetTenantDomain(coreSettings));
+            tenant.GetTenantDomain(coreSettings),
+            accountCurrency);
     }
 
     /// <remarks>
@@ -1099,10 +1104,12 @@ public class PaymentController(
             throw new BillingException("payment_method_required");
         }
 
+        var accountCurrency = await walletCurrencyHelper.GetWalletCurrencyAsync(tenant.Id);
+
         // The user id, as a top-up sends its participant: the operations report shows the user of an id as the Contact
         // of an operation.
         var result = await paymentHelper.ApplyPromoCodeAsync(tenant.Id, inDto.PromoCode, securityContext.CurrentAccount.ID.ToString(),
-            tenant.GetTenantDomain(coreSettings));
+            tenant.GetTenantDomain(coreSettings), accountCurrency);
 
         return promoCodeDtoMapper.Map(result);
     }

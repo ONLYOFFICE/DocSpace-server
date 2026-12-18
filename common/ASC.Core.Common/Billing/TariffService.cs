@@ -485,10 +485,10 @@ public class TariffService(
         return result;
     }
 
-    public async Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator, string siteName = null)
+    public async Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator, string siteName = null, string accountCurrency = null)
     {
         var portalId = await coreSettings.GetKeyAsync(tenantId);
-        var result = await billingClient.ApplyPromoCodeAsync(portalId, promoCode, initiator, siteName);
+        var result = await billingClient.ApplyPromoCodeAsync(portalId, promoCode, initiator, siteName, accountCurrency);
         // The bonus lands on the goodwill account, which is never cached. Only a failed read of the wallet balance is,
         // and it must not outlive a call that has just reached the portal's customer - as after every other write.
         await hybridCache.RemoveAsync(GetAccountingBalanceCacheKey(tenantId));
@@ -698,7 +698,7 @@ public class TariffService(
         return payments;
     }
 
-    public async Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false, string siteName = null)
+    public async Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false, string siteName = null, string accountCurrency = null)
     {
         List<TenantQuota> newQuotas = [];
 
@@ -728,6 +728,11 @@ public class TariffService(
         var hasQuantity = quantity != null && quantity.Count != 0;
         var keyBuilder = new StringBuilder("shopingurl_");
         keyBuilder.Append(hasQuantity ? string.Join('_', quantity.Keys.ToArray()) : "all");
+        if (!string.IsNullOrEmpty(accountCurrency))
+        {
+            // the template differs by the placeholder of the account currency
+            keyBuilder.Append("_ac");
+        }
         if (!string.IsNullOrEmpty(affiliateId))
         {
             keyBuilder.Append($"_{affiliateId}");
@@ -762,7 +767,8 @@ public class TariffService(
                             hasQuantity ? "__Quantity__" : null,
                             !string.IsNullOrEmpty(backUrl) ? "__BackUrl__" : null,
                             !string.IsNullOrEmpty(successUrl) ? "__SuccessUrl__" : null,
-                            withSiteName ? "__SiteName__" : null
+                            withSiteName ? "__SiteName__" : null,
+                            !string.IsNullOrEmpty(accountCurrency) ? "__AccountCurrency__" : null
                             );
                 }
                 catch (Exception error)
@@ -789,7 +795,8 @@ public class TariffService(
                                .Replace("__Quantity__", hasQuantity ? string.Join(',', quantity.Values) : "")
                                .Replace("__BackUrl__", HttpUtility.UrlEncode(backUrl ?? ""))
                                .Replace("__SuccessUrl__", HttpUtility.UrlEncode(successUrl ?? ""))
-                               .Replace("__SiteName__", HttpUtility.UrlEncode(siteName ?? "")))
+                               .Replace("__SiteName__", HttpUtility.UrlEncode(siteName ?? ""))
+                               .Replace("__AccountCurrency__", HttpUtility.UrlEncode(accountCurrency ?? "")))
             ;
         return result;
     }

@@ -38,7 +38,7 @@ public interface ITariffService
     Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(bool wallet, List<string> productIds);
     Task<IEnumerable<PaymentInfo>> GetPaymentsAsync(int tenantId);
     Task<Tariff> GetTariffAsync(int tenantId, bool withRequestToPaymentSystem = true, bool refresh = false);
-    Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false, string siteName = null);
+    Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false, string siteName = null, string accountCurrency = null);
     Task<bool> UpdateNextQuantityAsync(int tenant, Tariff tariffInfo, int quotaId, int? nextQuantity, int? nextQuota = null);
     Task DeleteDefaultBillingInfoAsync();
     Task SetTariffAsync(int tenantId, Tariff tariff, List<TenantQuota> quotas = null);
@@ -54,9 +54,11 @@ public interface ITariffService
     /// the accounting service. Failures
     /// are not caught: a code the billing service refuses comes back as a <see cref="BillingPromoCodeException"/>.
     /// <paramref name="initiator"/> is the id of the user who redeems the code; <paramref name="siteName"/>, the portal
-    /// domain, names the billing customer if the bonus creates it.
+    /// domain, names the billing customer if the bonus creates it; <paramref name="accountCurrency"/> is the
+    /// currency the wallet account is kept in or would be opened in, which a billing service that does not know the
+    /// parameter ignores.
     /// </summary>
-    Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator, string siteName = null);
+    Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator, string siteName = null, string accountCurrency = null);
     Task<bool> SwitchSubscriptionAsync(int tenantId, string fromProductId, string toProductId, int quantity, string customerParticipantName, Dictionary<string, string> metadata = null);
     Task<PaymentCalculation> CalculateSwitchSubscriptionAsync(int tenantId, string fromProductId, string toProductId, int quantity);
     Task<bool> GetDocsCloudTrialAsync(int tenantId, DocsCloudTrialCustomer customer);
