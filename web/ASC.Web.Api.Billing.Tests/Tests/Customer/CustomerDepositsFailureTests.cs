@@ -80,7 +80,7 @@ public class CustomerDepositsFailureTests(AspireAppFixture fixture) : BaseTest(f
         // Assert
         var error = exception.Should().BeOfType<ApiException>("an unreadable answer is not a portal without top-ups").Subject;
         error.ErrorCode.Should().Be(500);
-        error.ErrorContent?.ToString().Should().Contain("could not be read");
+        error.ErrorContent!.ToString().Should().Contain("could not be read");
     }
 
     [Fact]

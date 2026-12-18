@@ -267,6 +267,7 @@ Evidence column:
 | W11 | billing | `getDepositInvoice` walks every top-up of the portal, 1000 a page, until the id turns up; an id that does not exist costs the whole walk. | static (unit test) | OPEN |
 | W16 | billing | A failed billing read of the customer is cached as "no customer" for 10 minutes: `getCustomerDeposits` then answers an empty result and `topUpDeposit` 404, with nothing charged. | by code reading | OPEN |
 | W17 | billing | The automatic top-up reports a charge of unknown outcome as failed: the letter asks the payer to update the balance by hand, and the top-up is switched off, although the customer may have been charged. | by code reading | OPEN |
+| W18 | billing | The automatic top-up takes a deposit billing accepted for done even when the balance did not show it within the poll or could not be read: it stays switched on, and its next pass charges again while the balance still shows the old amount. A balance read that failed with an exception used to switch it off with the failure letter (W17); a poll that ran out already left it on. | by code reading | OPEN |
 | AP5 | apps | A bindable body without the `settings` member drops the stored document with 200, indistinguishable from an explicit reset. | test pins | OPEN |
 | AP4 | apps | The JSON re-parse and its 400 in the settings write are unreachable; the real 400 comes from model binding. | static | OPEN |
 | AP6 | apps | A socket event is sent on switching an application, none on saving its settings; the controller text documents it as intended. | static | OPEN |

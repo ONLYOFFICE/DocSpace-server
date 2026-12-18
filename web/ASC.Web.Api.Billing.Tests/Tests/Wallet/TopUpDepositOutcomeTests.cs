@@ -56,8 +56,10 @@ public class TopUpDepositOutcomeTests(AspireAppFixture fixture) : BaseTest(fixtu
 
         // Assert
         PaymentCalls.Count(call => call.Route == "/billing/Deposit").Should().Be(1);
-        exception.Should().BeOfType<ApiException>("a charge whose outcome is unknown is not reported as declined")
-            .Which.ErrorCode.Should().Be(402);
+        var error = exception.Should().BeOfType<ApiException>("a charge whose outcome is unknown is not reported as declined").Subject;
+        error.ErrorCode.Should().Be(402);
+        error.ErrorContent!.ToString().Should().Contain("did not complete the top-up")
+            .And.NotContain("Billing request failed", "the status and the body billing answered with are not passed on");
     }
 
     [Fact]
@@ -76,6 +78,6 @@ public class TopUpDepositOutcomeTests(AspireAppFixture fixture) : BaseTest(fixtu
         PaymentCalls.Count(call => call.Route == "/billing/Deposit").Should().Be(1);
         var error = exception.Should().BeOfType<ApiException>("a charge whose outcome is unknown is not reported as declined").Subject;
         error.ErrorCode.Should().Be(500);
-        error.ErrorContent?.ToString().Should().Contain("could not be read");
+        error.ErrorContent!.ToString().Should().Contain("could not be read");
     }
 }

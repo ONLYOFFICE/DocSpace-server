@@ -262,6 +262,37 @@ public class TariffServiceDepositTests
         logger.Errors.OfType<PaymentServiceContractException>().Should().ContainSingle("the failure does not reach the caller, so it is logged here");
     }
 
+    // The accounting service fails the first read of the poll after an accepted deposit, then shows the old amount: the
+    // failed read is no change of the balance, so the deposit stays unconfirmed and no second one is sent. A read is
+    // asked three times (the accounting client retries a failed GET twice), so requests 2 to 4 are the poll's first read,
+    // after the read of the shortfall (0) and the read before the deposit (1).
+    [Fact]
+    [Trait("Bug", "86085")]
+    public async Task EnsureWalletBalance_BalanceReadFailsInThePoll_StopsAfterTheOneDeposit()
+    {
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, balanceRequestFails: request => request is >= 2 and <= 4);
+
+        var covered = await tariffService.EnsureWalletBalanceAsync(TenantId, requiredAmount: 50, "USD", null, "portal.example.com", auto: true, cancellationToken: TestContext.Current.CancellationToken);
+
+        covered.Should().BeFalse("the balance never reached the required amount");
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a failed read does not confirm the deposit");
+    }
+
+    // The read of the balance just before the deposit fails (requests 1 to 3, see above), and the poll then shows the
+    // amount the shortfall was read with: with nothing to compare against, the deposit stays unconfirmed and no second one
+    // is sent.
+    [Fact]
+    [Trait("Bug", "86085")]
+    public async Task EnsureWalletBalance_BalanceReadFailsBeforeTheDeposit_StopsAfterTheOneDeposit()
+    {
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, balanceRequestFails: request => request is >= 1 and <= 3);
+
+        var covered = await tariffService.EnsureWalletBalanceAsync(TenantId, requiredAmount: 50, "USD", null, "portal.example.com", auto: true, cancellationToken: TestContext.Current.CancellationToken);
+
+        covered.Should().BeFalse("the balance never reached the required amount");
+        billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a balance not read before the deposit confirms nothing");
+    }
+
     // The deadline of a renewal's claim has passed before the top-up begins: no deposit is sent.
     [Fact]
     public async Task EnsureWalletBalance_TokenCancelledBeforeTheTopUp_SendsNoDeposit()
@@ -350,12 +381,15 @@ public class TariffServiceDepositTests
     // A wallet that holds the given amount - and once a deposit is accepted, balanceAfterDeposit if given - with billing
     // accepting every deposit, or answering it with depositAnswer (onDeposit runs as it does), the real balance poll of
     // the accounting client (onReadAfterDeposit runs on each read after a deposit), and the top-up events the clients
-    // would receive, or a socket client that throws on them.
+    // would receive, or a socket client that throws on them. balanceRequestFails picks, by their order from 0, the requests
+    // of the wallet balance the accounting service fails with a 500.
     private static (TariffService tariffService, HttpStub billing, RecordingQuotaSocketManager socket) CreateWalletService(decimal balance,
         Action? onDeposit = null, decimal? balanceAfterDeposit = null, bool socketFails = false, Action? onReadAfterDeposit = null,
-        StubResponse? depositAnswer = null, IDistributedLockProvider? lockProvider = null, ILogger<TariffService>? logger = null)
+        StubResponse? depositAnswer = null, IDistributedLockProvider? lockProvider = null, ILogger<TariffService>? logger = null,
+        Func<int, bool>? balanceRequestFails = null)
     {
         var deposited = false;
+        var balanceRequests = 0;
 
         var billing = new HttpStub(request =>
         {
@@ -384,6 +418,11 @@ public class TariffServiceDepositTests
             if (request.Path == GoodwillPath)
             {
                 return Reply(HttpStatusCode.NotFound, """{"title":"Not found","status":404}""");
+            }
+
+            if (balanceRequestFails?.Invoke(balanceRequests++) == true)
+            {
+                return Reply(HttpStatusCode.InternalServerError, """{"title":"Internal Server Error","status":500}""");
             }
 
             var amount = deposited && balanceAfterDeposit is { } after ? after : balance;

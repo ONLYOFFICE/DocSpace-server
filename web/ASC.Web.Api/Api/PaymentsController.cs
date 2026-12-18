@@ -84,7 +84,8 @@ public class PaymentController(
     BalanceDtoMapper balanceDtoMapper,
     GoodwillBalanceDtoMapper goodwillBalanceDtoMapper,
     PromoCodeDtoMapper promoCodeDtoMapper,
-    IDistributedLockProvider distributedLockProvider)
+    IDistributedLockProvider distributedLockProvider,
+    ILogger<PaymentController> logger)
     : ControllerBase
 {
     /// <remarks>
@@ -1312,6 +1313,9 @@ public class PaymentController(
         }
         catch (AccountingException exception)
         {
+            // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
+            logger.ErrorTopUpsNotRead(tenant.Id, exception);
+
             // Answered as the invoice of a top-up answers it, with the retryable 402, rather than taken for a portal
             // without top-ups.
             throw new BillingException("The top-ups could not be read from the accounting service", exception);
@@ -1374,6 +1378,9 @@ public class PaymentController(
         }
         catch (AccountingException exception)
         {
+            // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
+            logger.ErrorTopUpNotRead(tenant.Id, inDto.Id, exception);
+
             // A failed accounting read is answered like a failed billing request, with the retryable 402, rather
             // than taken for a missing top-up.
             throw new BillingException("The top-up could not be read from the accounting service", exception);

@@ -51,6 +51,9 @@ public class PaymentHelper(
     TenantWalletSettingsConfig walletSettingsConfig,
     ILogger<PaymentHelper> logger)
 {
+    // The answer to a top-up whose charge failed in billing: the caller cannot tell whether it was made.
+    internal const string TopUpOutcomeUnknownMessage = "The billing service did not complete the top-up. The payment method may have been charged: check the balance before you repeat the top-up.";
+
     // The page size the accounting service applies when none is asked for.
     private const int DefaultUsagePageSize = 25;
 
@@ -432,7 +435,9 @@ public class PaymentHelper(
             // charged. Other failures of the charge are left to it: it logs them as critical.
             logger.ErrorTopUpOutcomeUnknown(tenantId, e);
 
-            throw;
+            // The message of the billing failure holds the status and the body billing answered with, which are not for
+            // the caller: it gets a fixed text, and the failure stays inside for the log.
+            throw new BillingException(TopUpOutcomeUnknownMessage, e);
         }
 
         if (result)

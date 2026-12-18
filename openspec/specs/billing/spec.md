@@ -545,12 +545,14 @@ payment method it also pushes the balance to the clients and re-arms the low-bal
 
 - **WHEN** the billing service fails or does not answer, or its answer to the charge cannot be read
 - **THEN** `topUpDeposit` answers 402, or 500 for the unreadable answer, not the `false` of a decline, as the charge may have been applied
+- **AND** the message of the 402 is a fixed text that does not repeat the status or the body billing answered with
 - **AND** a top-up the server starts itself to cover a purchase stops there instead of charging again
 
 #### Scenario: Balance unreadable after an accepted charge
 
 - **WHEN** billing accepts the charge and the balance does not show it in time or cannot be read
 - **THEN** `topUpDeposit` still answers `true`
+- **AND** a top-up the server starts itself to cover a purchase takes that charge as unconfirmed and stops there, also when the balance could not be read before the charge
 
 ### Requirement: Automatic top-up settings
 
