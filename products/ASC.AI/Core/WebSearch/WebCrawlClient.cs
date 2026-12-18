@@ -109,14 +109,11 @@ public class WebCrawlClient(
         using var client = httpClientFactory.CreateClient(HttpClientName);
         client.MaxResponseContentBufferSize = MaxResponseBytes;
 
-        HttpStatusCode status;
-        string body;
-
         try
         {
             using var response = await client.SendAsync(request, cancellationToken);
-            status = response.StatusCode;
-            body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            return await InterpretAsync(response, cancellationToken);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -126,16 +123,16 @@ public class WebCrawlClient(
         {
             return new WebCrawlResult.Unavailable("the AI chat service could not be reached or its answer could not be read", exception);
         }
-
-        return Interpret(status, body);
     }
 
-    private static WebCrawlResult Interpret(HttpStatusCode status, string body)
+    private static async Task<WebCrawlResult> InterpretAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
+        var status = response.StatusCode;
+
         switch (status)
         {
             case HttpStatusCode.OK:
-                return Read<CrawlResponse>(body) is { Data: { } data }
+                return await ReadAsync<CrawlResponse>(response.Content, cancellationToken) is { Data: { } data }
                     ? new WebCrawlResult.Ok([.. data.OfType<CrawlPage>().Select(page => new WebPage(page.Url, page.Title, page.Text))])
                     : Unreadable(status);
             case HttpStatusCode.BadRequest:
@@ -145,7 +142,7 @@ public class WebCrawlClient(
             case HttpStatusCode.Conflict:
                 return new WebCrawlResult.NotConfigured();
             case HttpStatusCode.BadGateway:
-                return Read<ProviderFailure>(body) is { } failure && ErrorText(failure.Error) is { } error
+                return await ReadAsync<ProviderFailure>(response.Content, cancellationToken) is { } failure && ErrorText(failure.Error) is { } error
                     ? new WebCrawlResult.ProviderFailed(error, failure.Message)
                     : Unreadable(status);
             default:
@@ -168,11 +165,13 @@ public class WebCrawlClient(
         return new WebCrawlResult.Unavailable($"the answer {(int)status} of the AI chat service could not be read");
     }
 
-    private static T? Read<T>(string body) where T : class
+    private static async Task<T?> ReadAsync<T>(HttpContent content, CancellationToken cancellationToken) where T : class
     {
+        await using var body = await content.ReadAsStreamAsync(cancellationToken);
+
         try
         {
-            return JsonSerializer.Deserialize<T>(body, _options);
+            return await JsonSerializer.DeserializeAsync<T>(body, _options, cancellationToken);
         }
         catch (JsonException)
         {
