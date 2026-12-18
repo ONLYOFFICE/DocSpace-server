@@ -33,8 +33,8 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// <c>GET</c> and <c>PUT privacyroom/recoveryKey/admins</c>: the portal owner keeps the list of recovery administrators,
-/// which the owner and the listed users read. Raw HTTP: the SDK has no method for the routes yet, and a few cases send
+/// <c>GET</c> and <c>PUT privacyroom/recoveryKey/admins</c>: the portal owner and the recovery administrators keep the list,
+/// which they read, with or without a key. Raw HTTP: the SDK has no method for the routes yet, and a few cases send
 /// bodies a typed model cannot carry.
 /// </summary>
 [Trait("Category", "CRUD")]
@@ -88,19 +88,20 @@ public class RecoveryAdminsListTests(AspireAppFixture fixture) : RecoveryKeyTest
     }
 
     [Theory]
-    [InlineData(null)]
     [InlineData(EmployeeType.DocSpaceAdmin)]
     [InlineData(EmployeeType.User)]
     [InlineData(EmployeeType.Guest)]
-    public async Task SomebodyElse_CannotChangeTheList(EmployeeType? type)
+    public async Task SomebodyElse_CannotChangeTheList(EmployeeType type)
     {
         var listed = await InviteMember(EmployeeType.DocSpaceAdmin);
-        var caller = type is { } t ? await InviteMember(t) : listed;
+        var caller = await InviteMember(type);
         await CreateRecoveryKeyAsOwner();
         (await SetAdmins(listed.Id)).Status.Should().Be(200);
 
         await _filesClient.Authenticate(caller);
+        RecoveryCaller = caller;
         (await SetAdmins()).Status.Should().Be(403);
+        RecoveryCaller = null;
 
         await _filesClient.Authenticate(Owner);
         (await ReadAdmins()).UserIds.Should().Equal(listed.Id);
@@ -121,15 +122,64 @@ public class RecoveryAdminsListTests(AspireAppFixture fixture) : RecoveryKeyTest
     }
 
     [Fact]
-    public async Task WithoutAKey_BothRoutesAre404_AndWithoutSigningIn401()
+    public async Task AListedAdministrator_ChangesTheList()
+    {
+        var (first, second) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        await CreateRecoveryKeyAsOwner();
+        (await SetAdmins(first.Id, second.Id)).Status.Should().Be(200);
+        var third = await InviteMember(EmployeeType.DocSpaceAdmin);
+
+        await _filesClient.Authenticate(first);
+        RecoveryCaller = first;
+        var stored = await SetAdmins(first.Id, third.Id);
+
+        stored.Status.Should().Be(200);
+        stored.UserIds.Should().BeEquivalentTo([first.Id, third.Id]);
+        (await StoredAdmins()).Should().BeEquivalentTo([first.Id, third.Id]);
+        await _filesClient.Authenticate(second);
+        (await ReadAdmins()).Status.Should().Be(403);
+    }
+
+    [Fact]
+    public async Task AnAdministratorWhoLeavesTheList_Is403Afterwards()
+    {
+        var (first, second) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        await CreateRecoveryKeyAsOwner();
+        (await SetAdmins(first.Id)).Status.Should().Be(200);
+        await _filesClient.Authenticate(first);
+        RecoveryCaller = first;
+
+        var emptied = await SetAdmins();
+        emptied.Status.Should().Be(200);
+        emptied.OwnerId.Should().Be(Owner.Id);
+
+        (await SetAdmins(first.Id)).Status.Should().Be(403);
+        (await ReadAdmins()).Status.Should().Be(403);
+        RecoveryCaller = null;
+        await _filesClient.Authenticate(Owner);
+        (await SetAdmins(second.Id)).UserIds.Should().Equal(second.Id);
+    }
+
+    [Fact]
+    public async Task APortalWithoutAKey_TakesAndReadsTheList()
     {
         var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(Owner);
 
-        (await SetAdmins(admin.Id)).Status.Should().Be(404);
-        (await ReadAdmins()).Status.Should().Be(404);
+        (await SetAdmins(admin.Id)).UserIds.Should().Equal(admin.Id);
+        (await ReadAdmins()).UserIds.Should().Equal(admin.Id);
 
+        await _filesClient.Authenticate(admin);
+        (await ReadAdmins()).UserIds.Should().Equal(admin.Id);
+        (await RecoveryKeyInSettings()).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task WithoutSigningIn_BothRoutesAre401()
+    {
+        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(null);
+
         (await SetAdmins(admin.Id)).Status.Should().Be(401);
         (await ReadAdmins()).Status.Should().Be(401);
     }

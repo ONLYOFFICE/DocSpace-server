@@ -213,7 +213,7 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// The listed users who are recovery administrators now, read past the cache. For the portal owner and the
-    /// recovery administrators; not found without an active key.
+    /// recovery administrators, with or without a key.
     /// </summary>
     public async Task<List<Guid>> GetAdminsAsync()
     {
@@ -229,8 +229,6 @@ public class RecoveryKeyManager(
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
-
-        _ = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
 
         if (current.Count != stored.Count)
         {
@@ -584,20 +582,20 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Stores <paramref name="userIds"/> as the whole list, under the lock of the key: each id once, without the owner,
-    /// every one an active DocSpace admin. For the portal owner; not found without an active key. A change is recorded
-    /// with the new list and the removed ids, and announced to the owner and to each user of the former or the new list.
+    /// every one an active DocSpace admin. For the portal owner or a recovery administrator with their own password, with
+    /// or without a key: the list is checked before the password, its ids after it. A change is recorded with the new
+    /// list and the removed ids, and announced to the owner and to each user of the former or the new list.
     /// </summary>
-    public async Task<List<Guid>> SetAdminsAsync(IReadOnlyCollection<Guid> userIds)
+    public async Task<List<Guid>> SetAdminsAsync(IReadOnlyCollection<Guid> userIds, string passwordHash)
     {
-        DemandOwner();
+        await DemandManagerAsync();
 
         var ownerId = tenantManager.GetCurrentTenant().OwnerId;
         var sent = RecoveryAdmins.Normalize(userIds, ownerId);
+        await DemandPasswordAsync(passwordHash);
 
         var (result, _) = await RunLockedAsync(async () =>
         {
-            _ = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
-
             var active = await ActiveAdminsAsync();
             if (!sent.All(active.Contains))
             {

@@ -46,39 +46,41 @@ public class RecoveryPasswordRefusalTypesTests(AspireAppFixture fixture) : Recov
     private static string WrongPassword => Initializer.GetClientPassword("not the caller's password");
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AWrongPassword_HasTheRefusedType(bool replace)
+    [InlineData("create")]
+    [InlineData("replace")]
+    [InlineData("list")]
+    public async Task AWrongPassword_HasTheRefusedType(string route)
     {
-        await Arrange(replace);
+        await Arrange(route);
 
-        var (status, answer) = await Send(replace, new { publicKey = NewPublicKey(), passwordHash = WrongPassword });
+        var (status, answer) = await Send(route, WrongPassword);
 
         status.Should().Be(403);
         ErrorType(answer).Should().Be(RefusedType);
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task BlockedAttempts_HaveTheBlockedType_AlsoForTheRightPassword(bool replace)
+    [InlineData("create")]
+    [InlineData("replace")]
+    [InlineData("list")]
+    public async Task BlockedAttempts_HaveTheBlockedType_AlsoForTheRightPassword(string route)
     {
-        await Arrange(replace);
+        await Arrange(route);
         var attempts = await AttemptCount();
         for (var i = 0; i < attempts; i++)
         {
-            ErrorType((await Send(replace, new { publicKey = NewPublicKey(), passwordHash = WrongPassword })).Answer).Should().Be(RefusedType);
+            ErrorType((await Send(route, WrongPassword)).Answer).Should().Be(RefusedType);
         }
 
-        var (status, answer) = await Send(replace, new { publicKey = NewPublicKey() });
+        var (status, answer) = await Send(route, Initializer.GetClientPassword(Owner.Password));
 
         status.Should().Be(403);
         ErrorType(answer).Should().Be(BlockedType);
     }
 
-    private async Task Arrange(bool replace)
+    private async Task Arrange(string route)
     {
-        if (replace)
+        if (route == "replace")
         {
             await CreateRecoveryKeyAsOwner();
         }
@@ -86,5 +88,20 @@ public class RecoveryPasswordRefusalTypesTests(AspireAppFixture fixture) : Recov
         await _filesClient.Authenticate(Owner);
     }
 
-    private Task<(int Status, JsonElement Answer)> Send(bool replace, object body) => replace ? ReplaceRecoveryKey(body) : CreateRecoveryKey(body);
+    /// <summary>One call of the route as the owner with this password: a new key, or an empty list.</summary>
+    private async Task<(int Status, JsonElement Answer)> Send(string route, string passwordHash)
+    {
+        if (route != "list")
+        {
+            var body = new { publicKey = NewPublicKey(), passwordHash };
+
+            return route == "replace" ? await ReplaceRecoveryKey(body) : await CreateRecoveryKey(body);
+        }
+
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.PutRawAsync(AdminsPath, JsonSerializer.Serialize(new { userIds = Array.Empty<Guid>(), passwordHash }), TestContext.Current.CancellationToken);
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        return ((int)response.StatusCode, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone());
+    }
 }

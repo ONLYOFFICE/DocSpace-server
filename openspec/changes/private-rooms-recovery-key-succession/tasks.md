@@ -133,7 +133,7 @@ not expose").
   outside the list; rewrite the three rows under the new names of the requirements. Verify:
   `IT RecoveryKeyManagersTests`, then `IT RecoveryKeyCreateTests`, `IT RecoveryKeyReplaceTests` and
   `IT RecoveryKeyPasswordTests`; proven red with `AnAdministratorWithTheOwnersPassword_Is403`
-- [ ] 3.3 Open `PUT privacyroom/recoveryKey/admins` to the same callers with `passwordHash`, and take the key out
+- [x] 3.3 Open `PUT privacyroom/recoveryKey/admins` to the same callers with `passwordHash`, and take the key out
   of both routes of the list (decision 8). "The portal owner keeps the list of recovery administrators" (modified,
   renamed), "Reading the list of recovery administrators" and "A recovery administrator is an active DocSpace
   admin" (modified): the tests their rows cite (`RecoveryAdminsListTests.cs::TheOwner_SetsTheList_AndReadsItBack`,

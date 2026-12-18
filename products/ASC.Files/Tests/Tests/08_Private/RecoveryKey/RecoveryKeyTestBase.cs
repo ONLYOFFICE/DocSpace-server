@@ -209,8 +209,9 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     /// <summary>The answer of a route of the list: the status, and on success the owner and the listed ids.</summary>
     protected sealed record Admins(int Status, Guid? OwnerId, List<Guid> UserIds);
 
-    /// <summary><c>setRecoveryKeyAdmins</c> as the current caller with these ids.</summary>
-    protected Task<Admins> SetAdmins(params Guid[] userIds) => SendAdmins(JsonSerializer.Serialize(new { userIds }));
+    /// <summary><c>setRecoveryKeyAdmins</c> as the current caller with these ids and the password of the recovery caller, the owner when unset.</summary>
+    protected Task<Admins> SetAdmins(params Guid[] userIds) =>
+        SendAdmins(JsonSerializer.Serialize(new { userIds, passwordHash = Initializer.GetClientPassword((RecoveryCaller ?? Owner).Password) }));
 
     /// <summary><c>setRecoveryKeyAdmins</c> as the current caller with the body as sent.</summary>
     protected async Task<Admins> SendAdmins(string json)

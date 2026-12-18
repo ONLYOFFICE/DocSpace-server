@@ -167,9 +167,8 @@ public class PrivacyRoomControllerCommon(
     /// administrator restores access to private room files for a user who lost their personal key. The routes for this
     /// are under `api/2.0/privacyroom/recoveryKey/users/{userId}`. Only the portal owner and the recovery
     /// administrators can call it. Other callers get 403. A sign-in with an API key, an OAuth token, or basic
-    /// authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. A portal
-    /// without an active recovery key returns 404. The call also takes ids that are no recovery administrators now out
-    /// of the stored list. A later promotion does not bring them back. To change the list, use
+    /// authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The portal does
+    /// not need a recovery key. The call also takes ids that are no recovery administrators now out of the stored list. A later promotion does not bring them back. To change the list, use
     /// `PUT api/2.0/privacyroom/recoveryKey/admins`.
     /// </remarks>
     /// <summary>
@@ -178,7 +177,6 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/admins</path>
     [SwaggerResponse(200, "The portal owner and the listed recovery administrators", typeof(RecoveryKeyAdminsDto))]
     [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, or the installation is not self-hosted; or the request is not signed in with a browser session")]
-    [SwaggerResponse(404, "The portal has no active recovery key")]
     [SessionOnly]
     [HttpGet("recoveryKey/admins")]
     public async Task<RecoveryKeyAdminsDto> GetRecoveryKeyAdmins()
@@ -189,28 +187,31 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Replaces the list of recovery administrators with `userIds` and returns the stored list. Every id has to be an
-    /// active DocSpace admin. If one is not, the call returns 400 and the list stays. The list holds 0 to 4 ids, counted
-    /// once repeats and the owner's id are left out. An id sent twice is stored once. The portal owner is always a recovery administrator and is not stored. A listed
-    /// user who is no longer an active DocSpace admin is no longer a recovery administrator. Only the portal owner can
-    /// call it. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets
-    /// 403. On an installation that is not self-hosted, every caller gets 403. A portal without an active recovery key
-    /// returns 404. The call changes data. You can repeat it with the same body. To read the list, use
-    /// `GET api/2.0/privacyroom/recoveryKey/admins`.
+    /// Replaces the list of recovery administrators with `userIds` and returns the stored list. The portal does not need
+    /// a recovery key. Every id has to be an active DocSpace admin. If one is not, the call returns 400 and the list
+    /// stays. The list holds 0 to 4 ids, counted once repeats and the owner's id are left out. An id sent twice is
+    /// stored once. The portal owner is always a recovery administrator and is not stored. A listed user who is no
+    /// longer an active DocSpace admin is no longer a recovery administrator. Only the portal owner or a recovery
+    /// administrator can call it. Other callers get 403. An administrator who leaves themselves out of the list gets
+    /// 403 from the next call on. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On
+    /// an installation that is not self-hosted, every caller gets 403. The `passwordHash` field is the caller's own
+    /// password, hashed as for the sign-in. A missing or empty one returns 400. A wrong one returns 403, including the
+    /// owner's password sent by an administrator. Wrong attempts are limited per caller as at the sign-in. While they
+    /// are blocked, the call returns 403. The call changes data. You can repeat it with the same body. To read the
+    /// list, use `GET api/2.0/privacyroom/recoveryKey/admins`.
     /// </remarks>
     /// <summary>
     /// Set recovery administrators
     /// </summary>
     /// <path>api/2.0/privacyroom/recoveryKey/admins</path>
     [SwaggerResponse(200, "The list is stored", typeof(RecoveryKeyAdminsDto))]
-    [SwaggerResponse(400, "`userIds` is missing, keeps more than 4 ids without repeats and the owner, has an id that is not a GUID, or an id that is no active DocSpace admin")]
-    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted; or the request is not signed in with a browser session")]
-    [SwaggerResponse(404, "The portal has no active recovery key")]
+    [SwaggerResponse(400, "`userIds` is missing, keeps more than 4 ids without repeats and the owner, has an id that is not a GUID, or an id that is no active DocSpace admin; or `passwordHash` is missing or empty")]
+    [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, the installation is not self-hosted, the password is not the caller's own, or wrong attempts are blocked, which `error.type` tells apart; or the request is not signed in with a browser session")]
     [SessionOnly]
     [HttpPut("recoveryKey/admins")]
     public async Task<RecoveryKeyAdminsDto> SetRecoveryKeyAdmins([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyAdminsRequestDto inDto)
     {
-        var userIds = await recoveryKeyManager.SetAdminsAsync(inDto?.UserIds);
+        var userIds = await recoveryKeyManager.SetAdminsAsync(inDto?.UserIds, inDto?.PasswordHash);
 
         return new RecoveryKeyAdminsDto { OwnerId = tenantManager.GetCurrentTenant().OwnerId, UserIds = userIds };
     }
