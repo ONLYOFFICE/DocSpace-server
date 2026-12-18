@@ -383,8 +383,8 @@ public class RecoveryKeyManager(
     /// <summary>
     /// The wraps for the recovery key of those of <paramref name="fileIds"/> that are files of the room to recover for
     /// <paramref name="userId"/>, ascending; after the checks of <see cref="DemandRecoveryAsync"/>. No list, or more than
-    /// <see cref="MaxWraps"/> different ids, is refused before any of them is looked up. A call that hands out a wrap
-    /// is recorded in the audit trail.
+    /// <see cref="MaxWraps"/> different ids, is refused before any of them is looked up; then a user without a readable
+    /// key pair is refused with 409. A call that hands out a wrap is recorded in the audit trail.
     /// </summary>
     public async Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(Guid userId, int roomId, List<int> fileIds)
     {
@@ -397,12 +397,14 @@ public class RecoveryKeyManager(
             throw new ArgumentException($"At most {MaxWraps} files are taken in one call");
         }
 
+        var keyIds = await HeldKeyIdsAsync(userId);
+
         if (ids.Count == 0)
         {
             return [];
         }
 
-        var wraps = await daoFactory.GetFileDao<int>().GetRecoveryWrapsAsync(room.Id, userId, await CurrentKeyIdsAsync(userId), key.Id, ids);
+        var wraps = await daoFactory.GetFileDao<int>().GetRecoveryWrapsAsync(room.Id, userId, keyIds, key.Id, ids);
         RecordRecovery(MessageAction.RecoveryKeyWrapsIssued, userId, room.Id, wraps.Select(w => w.FileId));
 
         return wraps;
@@ -440,7 +442,8 @@ public class RecoveryKeyManager(
     /// <summary>
     /// Stores each file key as the key of <paramref name="userId"/> of that file, after the checks of
     /// <see cref="DemandRecoveryAsync"/>; one result per item in the order sent. A list <see cref="RecoveryWriteRule"/>
-    /// does not take is refused whole before any file is looked up. An item is refused with 404 when the file is no encrypted file of the room, 409 when it needs no recovery,
+    /// does not take is refused whole before any file is looked up; then a user without a readable key pair is refused
+    /// with 409. An item is refused with 404 when the file is no encrypted file of the room, 409 when it needs no recovery,
     /// 400 for a key pair the user does not hold now or a key of the wrong size; a failure of the store is 500 for its
     /// item alone. The replacement rule of other writes is not asked: this route has its own caller. A call that stores a
     /// key is recorded in the audit trail, also when it stops after some files.
@@ -454,13 +457,14 @@ public class RecoveryKeyManager(
             throw new ArgumentException(null, nameof(items));
         }
 
+        var keyIds = await HeldKeyIdsAsync(userId);
+
         if (items!.Count == 0)
         {
             return [];
         }
 
         var fileDao = daoFactory.GetFileDao<int>();
-        var keyIds = await CurrentKeyIdsAsync(userId);
         var targets = (await fileDao.GetRecoveryTargetsAsync(room.Id, userId, keyIds, items.Select(i => i!.Value.FileId))).ToDictionary(t => t.FileId, t => t.NeedsRecovery);
 
         var result = new List<RecoveryWritten>(items.Count);
@@ -512,6 +516,27 @@ public class RecoveryKeyManager(
 
             result.Add(new RecoveryWritten { FileId = fileId, Error = error });
         }
+    }
+
+    /// <summary>
+    /// The ids of the key pairs the user holds now, for a call that recovers files for the user: 409 when the user holds
+    /// none, and when the stored key set cannot be decrypted or parsed, so nothing is handed out or stored for a user
+    /// who could not open it.
+    /// </summary>
+    private async Task<List<Guid>> HeldKeyIdsAsync(Guid userId)
+    {
+        var keys = await encryptionLoginProvider.GetKeysAsync(userId);
+        List<Guid> ids;
+        try
+        {
+            ids = string.IsNullOrEmpty(keys) ? [] : EncryptionKeyPairDtoHelper.ParseKeyIds(keys, userId);
+        }
+        catch (JsonException)
+        {
+            ids = [];
+        }
+
+        return ids.Count != 0 ? ids : throw new CustomHttpException(HttpStatusCode.Conflict, "The user holds no readable key pair");
     }
 
     /// <summary>The ids of the key pairs the user holds now; none without a key set.</summary>

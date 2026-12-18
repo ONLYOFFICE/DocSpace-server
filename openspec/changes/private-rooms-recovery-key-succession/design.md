@@ -168,8 +168,12 @@ queued, the call does not wait for it) and "Room deleted letter" (the letter thi
 1. **Recovery needs a key pair of the user.** `GetRecoveryWrapsAsync` and `SetRecoveryAccessAsync` answer 409 for
    the call when the key set of the user is empty or cannot be read, after the checks of `DemandRecoveryAsync` and
    before a file is looked up; nothing is handed out, stored or recorded. The lists (`rooms`, `files`) and `keys`
-   answer as before, so a client reads the empty `keys` and stops there. Task 1.4 first confirms through CodeGraph
-   what `EncryptionKeyPairDtoHelper.ParseKeys` does with a stored value it cannot read.
+   answer as before, so a client reads the empty `keys` and stops there. Confirmed through CodeGraph on 2026-12-18
+   (task 1.4): `EncryptionLoginProvider.GetKeysAsync` answers null for a stored value it cannot decrypt, as for no
+   value, and logs it; `EncryptionKeyPairDtoHelper.ParseKeys` throws `JsonException` for a decrypted value that is no
+   JSON or does not match the key shape, answers an empty list for `[]` and for a root that is neither an array nor an
+   object, and drops a single legacy pair of another user. `RecoveryKeyManager.HeldKeyIdsAsync` takes all of these as
+   no key pair: 409, after the checks of the list of the call (400) and before a file is looked up.
 2. **The events of the key are saved in the call.** Four changes make it so:
    - the actions `RecoveryKeyCreated`, `RecoveryKeyReplaced`, `RecoveryKeyAdminsChanged`, `RecoveryKeyWrapsIssued`,
      `RecoveryKeyAccessRestored` and the five this stage adds join `MessagesRepository._forceSaveAuditActions`;

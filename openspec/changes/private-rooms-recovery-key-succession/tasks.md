@@ -53,7 +53,7 @@ not expose").
   `AnApiKeyOfARecoveryAdministrator_Is403`), each over every route, and `TheRoutesOfAMember_TakeAnApiKey`. Verify:
   `IT RecoverySessionOnlyTests`, then `IT RecoveryAccessTests`; proven red with
   `AnApiKeyOfARecoveryAdministrator_Is403`
-- [ ] 1.4 Confirm through CodeGraph what `EncryptionKeyPairDtoHelper.ParseKeys` does with a stored key set it cannot
+- [x] 1.4 Confirm through CodeGraph what `EncryptionKeyPairDtoHelper.ParseKeys` does with a stored key set it cannot
   read, and write it into decision 1. Then answer 409 from the wraps and the write of recovery while the user holds
   no readable key pair. Integration tests for "Recovery needs a key pair of the user":
   `RecoveryNeedsKeyPairTests.cs` (the scenarios of the requirement; a stored key set of the test database made
