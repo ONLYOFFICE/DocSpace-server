@@ -262,8 +262,9 @@ passes the token to its request.
   (`BuiltinTextExtractorTests.cs::ExtractAsync_DocumentLargerThanOneRead_AsksTheStreamFor81920BytesAtMost`).
 - `Length` 0 is a size the storage did not report: a Google Docs document, which the portal downloads as an
   export, and a Box, OneDrive or WebDAV file without a size get `ContentLength` 0. Such a stream is read into
-  a managed buffer, at most `maxInputBytes` + 1 bytes: one byte over → `null` and a warning, otherwise the
-  input is allocated at the length read. A stale size above 0 still gives `null` (the first line).
+  a managed buffer of at most `maxInputBytes` + 1 bytes, whose capacity stops there as well
+  (`StreamExtensionsTests.cs::ReadAtMostAsync_StreamOverTheLimit_KeepsTheBufferAtTheLimitAndOneByteMore`): one
+  byte over → `null` and a warning, otherwise the input is allocated at the length read. A stale size above 0 still gives `null` (the first line).
 - A read that brings no byte for 30 seconds ends the extraction with a `TimeoutException`
   (`IdleTimeoutStream`): the extractor failed, the document is not at fault, so it is not `null`. The limit is
   per read, not for the document: a large file over a slow connection is still read whole. It works through the
@@ -347,8 +348,8 @@ by the new path only when it is attached or vectorized again.
   (2N documents have a turn, N per priority, and N threads parse; a document of unknown size also has its
   managed buffer while it is read); the defaults give cores/2 × (512 + 64) MiB; the threads setting is the knob.
 - [Memory: plain-text files are read outside the pool] → each holds at most `maxInputBytes` + 1 bytes and the
-  text decoded from them while it is read; how many are read at once is bounded by the requests and the
-  vectorization queue, not by the threads setting.
+  text decoded from them while it is read, and while its buffer grows also the smaller one it outgrows; how
+  many are read at once is bounded by the requests and the vectorization queue, not by the threads setting.
 - [False positives of the binary check] → prefix of 8192 characters and an allow-list of the control characters
   real text files carry.
 - [Windows-1251 CSV attachments now come back garbled, SaaS included] → accepted (Non-Goals); a charset

@@ -75,6 +75,16 @@ public sealed class StreamExtensionsTests
     }
 
     [Fact]
+    public async Task ReadAtMostAsync_StreamOverTheLimit_KeepsTheBufferAtTheLimitAndOneByteMore()
+    {
+        await using var source = new PartialReadStream(Bytes(Limit * 2));
+
+        await using var result = await source.ReadAtMostAsync(Limit, TestContext.Current.CancellationToken);
+
+        result.GetBuffer().Length.Should().Be(Limit + 1);
+    }
+
+    [Fact]
     public async Task ReadAtMostAsync_StreamReadFromTheMiddle_StartsAtItsPosition()
     {
         var data = Bytes(10);

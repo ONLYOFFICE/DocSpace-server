@@ -40,7 +40,7 @@ public static class StreamExtensions
     /// <summary>
     /// Reads a stream of unknown length from its current position into memory, but no more than <paramref name="maxBytes"/>
     /// bytes and one more: a result longer than <paramref name="maxBytes"/> says the stream is over the limit without the
-    /// stream being read whole. The result is positioned at its start.
+    /// stream being read whole. Its buffer grows to no more than that length. The result is positioned at its start.
     /// </summary>
     public static async Task<MemoryStream> ReadAtMostAsync(this Stream stream, long maxBytes, CancellationToken cancellationToken)
     {
@@ -54,6 +54,7 @@ public static class StreamExtensions
             int read;
             while (result.Length <= maxBytes && (read = await stream.ReadAsync(chunk.AsMemory(0, NextReadBytes(chunk, result, maxBytes)), cancellationToken)) > 0)
             {
+                EnsureCapacity(result, result.Length + read, maxBytes);
                 result.Write(chunk, 0, read);
             }
         }
@@ -65,6 +66,14 @@ public static class StreamExtensions
         result.Position = 0;
 
         return result;
+    }
+
+    private static void EnsureCapacity(MemoryStream result, long length, long maxBytes)
+    {
+        if (length > result.Capacity)
+        {
+            result.Capacity = (int)Math.Min(Math.Max(2L * result.Capacity, length), Math.Min(maxBytes, Array.MaxLength - 1) + 1);
+        }
     }
 
     private static int NextReadBytes(byte[] chunk, MemoryStream result, long maxBytes)
