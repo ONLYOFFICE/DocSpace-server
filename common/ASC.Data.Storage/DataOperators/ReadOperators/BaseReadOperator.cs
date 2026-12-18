@@ -85,13 +85,17 @@ public abstract class BaseReadOperator : IDataReadOperator
     /// Unpacks a tar archive into the folder of the operator: its files and folders only, a file that is already there
     /// is replaced. Links, devices and other special entries are left out. An entry whose path leads outside the folder
     /// fails the extraction; a leading slash of the path is dropped, so <c>/a/b</c> is unpacked as <c>a/b</c>. The
-    /// extraction stops between two entries once the operator's token is cancelled.
+    /// extraction stops between two entries once the operator's token is cancelled. An archive that ends without an
+    /// empty block after its last entry, also one cut between two entries, fails the extraction with
+    /// <see cref="EndOfStreamException"/>; the first of the two empty blocks that end a tar is enough for the reader.
     /// </summary>
     protected void Extract(Stream tarStream)
     {
         var root = Path.GetFullPath(_tmpdir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-        using var reader = new TarReader(tarStream, leaveOpen: true);
+        // TarReader takes the end of a stream that can seek (the file of a plain tar) for the end of the archive, and
+        // refuses an archive without its end only in a stream that cannot: the archive is read through such a view.
+        using var reader = new TarReader(tarStream.CanSeek ? new ForwardReadStream(tarStream) : tarStream, leaveOpen: true);
         while (!_cancellationToken.IsCancellationRequested && reader.GetNextEntry() is { } entry)
         {
             switch (entry.EntryType)

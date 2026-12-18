@@ -75,7 +75,7 @@ public class WebPluginArchiveCheckTests
     [Theory]
     [InlineData("../plugin.js")]
     [InlineData("assets/../plugin.js")]
-    [InlineData("/plugin.js")]
+    [InlineData(@"assets\..\plugin.js")]
     public void AnalyzeZip_PathThatLeavesTheArchiveRoot_IsRefused(string entryName)
     {
         // Arrange
@@ -85,7 +85,49 @@ public class WebPluginArchiveCheckTests
         var act = () => Analyze(archive);
 
         // Assert
-        act.Should().Throw<Exception>().WithMessage($"Unsafe path detected: {entryName}");
+        act.Should().Throw<Exception>().WithMessage("Unsafe path detected: *");
+    }
+
+    [Theory]
+    [InlineData("config.json", "config.json")]
+    [InlineData("/config.json", "config.json")]
+    [InlineData("assets/images/logo.png", "assets/images/logo.png")]
+    [InlineData(@"assets\images\logo.png", "assets/images/logo.png")]
+    [InlineData(@"\assets\logo.png", "assets/logo.png")]
+    public void GetEntryName_SeparatesFoldersByASlashAndDropsTheLeadingOne(string written, string expected)
+    {
+        // Arrange
+        using var archive = Archive((written, _content));
+
+        // Act
+        var name = WebPluginManager.GetEntryName(archive.Entries.Single());
+
+        // Assert
+        name.Should().Be(expected);
+    }
+
+    [Fact]
+    public void AnalyzeZip_FileDeeperThanAllowedWrittenWithBackslashes_IsRefused()
+    {
+        // Arrange: an archive made on Windows may separate folders by a backslash, which is no separator on Linux
+        using var archive = Archive((@"assets\images\logo.png", _content));
+
+        // Act
+        var act = () => Analyze(archive);
+
+        // Assert
+        act.Should().Throw<Exception>().WithMessage("The entry assets/images/logo.png exceeds the maximum directory depth.");
+    }
+
+    [Fact]
+    public void FindEntry_NameWrittenWithALeadingSlashOrBackslashes_IsFound()
+    {
+        // Arrange
+        using var archive = Archive(("/config.json", _content), (@"assets\logo.png", _content));
+
+        // Act & Assert
+        WebPluginManager.FindEntry(archive, "config.json")!.FullName.Should().Be("/config.json");
+        WebPluginManager.FindEntry(archive, "assets/logo.png")!.FullName.Should().Be(@"assets\logo.png");
     }
 
     [Fact]

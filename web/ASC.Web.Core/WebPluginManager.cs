@@ -1287,7 +1287,7 @@ public class WebPluginManager(
 
         foreach (var entry in zip.Entries)
         {
-            var entryName = entry.FullName;
+            var entryName = GetEntryName(entry);
 
             if (string.IsNullOrWhiteSpace(entryName))
             {
@@ -1323,12 +1323,22 @@ public class WebPluginManager(
                 }
             }
 
-            var depth = entryName.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Length;
+            var depth = entryName.Split('/').Length;
             if (depth > maxDirectoryDepth)
             {
                 throw new Exception($"The entry {entryName} exceeds the maximum directory depth.");
             }
         }
+    }
+
+    /// <summary>
+    /// The name of the entry as the checks, the lookup and the extraction read it, on every system: its folders are
+    /// separated by a slash, also where the archive wrote a backslash, and a slash it begins with is dropped, so
+    /// <c>/assets\a.png</c> is <c>assets/a.png</c>.
+    /// </summary>
+    internal static string GetEntryName(ZipArchiveEntry entry)
+    {
+        return entry.FullName.Replace('\\', '/').TrimStart('/');
     }
 
     /// <summary>
@@ -1347,7 +1357,7 @@ public class WebPluginManager(
     /// </summary>
     internal static ZipArchiveEntry FindEntry(ZipArchive zipFile, string name)
     {
-        return zipFile.Entries.FirstOrDefault(entry => string.Equals(entry.FullName, name, StringComparison.OrdinalIgnoreCase));
+        return zipFile.Entries.FirstOrDefault(entry => string.Equals(GetEntryName(entry), name, StringComparison.OrdinalIgnoreCase));
     }
 
     private async Task<(WebPlugin webPlugin, string tempPath)> SafeExtractPluginToTemp(ZipArchive zipFile, int tenantId, bool system, Guid? owner)
@@ -1418,9 +1428,9 @@ public class WebPluginManager(
             var assetsCount = 0;
             foreach (var zipEntry in zipFile.Entries)
             {
-                if (!IsDirectory(zipEntry) && zipEntry.FullName.StartsWith(AssetsFolderName))
+                if (!IsDirectory(zipEntry) && GetEntryName(zipEntry).StartsWith(AssetsFolderName))
                 {
-                    var ext = Path.GetExtension(zipEntry.FullName);
+                    var ext = Path.GetExtension(GetEntryName(zipEntry));
 
                     if (!webPluginConfigSettings.AssetExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
                     {
@@ -1447,7 +1457,7 @@ public class WebPluginManager(
 
     private async Task<string> ExtractEntry(ZipArchiveEntry entry, string outputPath)
     {
-        var entryPath = CrossPlatform.PathCombine(outputPath, entry.FullName);
+        var entryPath = CrossPlatform.PathCombine(outputPath, GetEntryName(entry));
 
         if (IsDirectory(entry))
         {

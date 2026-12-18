@@ -34,8 +34,9 @@
 namespace ASC.Common.Caching;
 
 /// <summary>
-/// Tells the processes of the installation that a restore replaced stored data, so the ones that keep state of
-/// their own derived from it (the file id allocator, the search index service) drop it.
+/// Tells the processes of the installation that a restore replaced stored data: the file id allocator drops the block
+/// of ids it holds, the search index service indexes everything again, and on a standalone installation the Files
+/// processes drop the ids of the root folders they keep (<c>GlobalNotify</c>).
 /// </summary>
 [Singleton]
 public class AscCacheNotify(ICacheNotify<AscCacheItem> cacheNotify)

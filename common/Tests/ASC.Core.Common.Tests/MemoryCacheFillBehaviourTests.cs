@@ -140,6 +140,71 @@ public class MemoryCacheFillBehaviourTests
         afterwards.Should().Be("value");
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task GetOrSetNotNullAsync_CallsAtOnceForAValueNobodyGets_DoNotWaitOneBehindAnother(bool memory, bool throws)
+    {
+        // Arrange: DocumentServiceLicense asks a document server that does not answer, for every request that opens
+        // a form. Six calls at once, each factory takes 600 ms and gets nothing: one behind another they take 3.6 s.
+        await using var provider = CreateServices();
+        var cache = GetCache(provider, memory);
+        var token = TestContext.Current.CancellationToken;
+        var calls = 0;
+        async Task<string> AskAsync(CancellationToken ct)
+        {
+            Interlocked.Increment(ref calls);
+            await Task.Delay(TimeSpan.FromMilliseconds(600), ct);
+
+            return throws ? throw new HttpRequestException("no answer") : null!;
+        }
+
+        // Act
+        var started = Stopwatch.GetTimestamp();
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
+        {
+            try
+            {
+                await cache.GetOrSetNotNullAsync("key", AskAsync, _duration, token);
+            }
+            catch (HttpRequestException)
+            {
+                // the failure of the factory reaches each caller
+            }
+        }));
+        var elapsed = Stopwatch.GetElapsedTime(started);
+
+        // Assert: the calls that waited a second went on by themselves
+        calls.Should().Be(6);
+        elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2.3));
+    }
+
+    [Theory]
+    [MemberData(nameof(Instances))]
+    public async Task GetOrSetNotNullAsync_CallsAtOnceForAValueThatComes_AskOnce(bool memory)
+    {
+        // Arrange
+        await using var provider = CreateServices();
+        var cache = GetCache(provider, memory);
+        var token = TestContext.Current.CancellationToken;
+        var calls = 0;
+
+        // Act
+        var values = await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ => await cache.GetOrSetNotNullAsync("key", async ct =>
+        {
+            Interlocked.Increment(ref calls);
+            await Task.Delay(TimeSpan.FromMilliseconds(300), ct);
+
+            return "value";
+        }, _duration, token)));
+
+        // Assert
+        values.Should().AllBe("value");
+        calls.Should().Be(1);
+    }
+
     [Fact]
     public async Task GetOrSet_SynchronousFill_IsReadByTheAsynchronousCallAndTheOtherWayRound()
     {

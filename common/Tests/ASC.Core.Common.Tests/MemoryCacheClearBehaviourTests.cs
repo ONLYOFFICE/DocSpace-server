@@ -35,9 +35,9 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// <c>CacheExtention.ClearAndNotifyAsync</c> on the "memory" cache that
-/// <c>ServiceCollectionExtension.AddMemoryCache</c> registers: <c>RestoreProgressItem</c> calls it after a dump
-/// replaced the database, and rests on every kept entry being read again afterwards, tagged or not, and on the cache
-/// keeping what is written after the clear.
+/// <c>ServiceCollectionExtension.AddMemoryCache</c> registers: <c>RestorePortalTask</c> calls it once a restore on a
+/// standalone installation has written its data, and rests on every kept entry being read again afterwards, tagged or
+/// not, and on the cache keeping what is written after the clear.
 /// </summary>
 [Trait("Category", "Caching")]
 public class MemoryCacheClearBehaviourTests
@@ -122,6 +122,26 @@ public class MemoryCacheClearBehaviourTests
         (await memoryTwo.TryGetAsync<string>("tenant", token: token)).GetValueOrDefault().Should().Be("new");
         await memoryOne.RemoveByTagAndNotifyAsync(tag, token);
         (await memoryTwo.TryGetAsync<string>("tenant", token: token)).HasValue.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ClearAsync_OfTheMemoryCacheWithNoOptionsOfItsOwn_DropsTheEntriesOfTheDefaultCacheToo()
+    {
+        // Arrange: why the clear goes through ClearAndNotifyAsync. A bare ClearAsync writes its mark to the
+        // distributed level, under the key the default cache reads its own mark from.
+        var cluster = new ServiceCacheCluster(new SharedCacheLevel());
+        using var defaultOne = cluster.CreateDefaultCache();
+        using var memoryOne = cluster.CreateMemoryCache();
+        var token = TestContext.Current.CancellationToken;
+        await defaultOne.SetAsync("mark", "kept", _duration, token: token);
+
+        // Act
+        await memoryOne.ClearAsync(false, token: token);
+
+        // Assert: the default cache takes its entry for cleared, in a running process and in one started afterwards
+        (await defaultOne.TryGetAsync<string>("mark", token: token)).HasValue.Should().BeFalse();
+        using var defaultTwo = cluster.CreateDefaultCache();
+        (await defaultTwo.TryGetAsync<string>("mark", token: token)).HasValue.Should().BeFalse();
     }
 
     [Fact]

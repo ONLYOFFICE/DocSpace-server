@@ -67,6 +67,42 @@ public class SharedCacheValueTests
     }
 
     [Fact]
+    public async Task SharedValue_WrittenReadAndRemoved_SendsNoBackplaneMessage()
+    {
+        // Arrange: two processes over one Redis with its backplane; the reader counts the messages it gets
+        var cluster = new ServiceCacheCluster(new SharedCacheLevel());
+        using var writer = cluster.CreateDefaultCache();
+        using var reader = cluster.CreateDefaultCache();
+        var token = TestContext.Current.CancellationToken;
+        var received = 0;
+        reader.Events.Backplane.MessageReceived += (_, _) => Interlocked.Increment(ref received);
+        await writer.SetAsync("plain", 1, _duration, token: token);
+        await WaitForAsync(() => Volatile.Read(ref received) == 1, token);
+        Volatile.Read(ref received).Should().Be(1, "control: a plain write is told to the other process");
+
+        // Act
+        await writer.SetSharedAsync("counter", 3, _duration, token);
+        (await writer.TryGetSharedAsync<int>("counter", token)).Value.Should().Be(3);
+        await writer.RemoveSharedAsync("counter", token);
+
+        // Assert: the next plain write is the second message, so the three calls in between sent none
+        await writer.SetAsync("plain", 2, _duration, token: token);
+        await WaitForAsync(() => Volatile.Read(ref received) >= 2, token);
+        await Task.Delay(TimeSpan.FromMilliseconds(200), token);
+        Volatile.Read(ref received).Should().Be(2);
+    }
+
+    // The cache hands a message to its event handlers on another thread: waits until the count is there, 5 seconds at most.
+    private static async Task WaitForAsync(Func<bool> condition, CancellationToken token)
+    {
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (!condition() && DateTime.UtcNow < until)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), token);
+        }
+    }
+
+    [Fact]
     public async Task TryGetSharedAsync_AfterAnotherProcessWroteAgain_ReadsTheNewValueNotACopyInMemory()
     {
         // Arrange: no backplane joins the two caches, so a copy in memory would keep the first value

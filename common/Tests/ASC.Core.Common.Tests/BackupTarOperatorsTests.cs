@@ -145,6 +145,47 @@ public sealed class BackupTarOperatorsTests : IDisposable
         act.Should().Throw<EndOfStreamException>();
     }
 
+    [Fact]
+    public void TarReadOperator_ArchiveCutOnAnEntryBoundary_FailsInsteadOfRestoringAPart()
+    {
+        // Arrange: a plain tar of two whole entries without the two empty blocks that end it
+        using var archive = new MemoryStream();
+        using (var writer = new TarWriter(archive, TarEntryFormat.Gnu, leaveOpen: true))
+        {
+            writer.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, "a.txt") { DataStream = new MemoryStream(new byte[700]) });
+            writer.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, "b.txt") { DataStream = new MemoryStream(new byte[700]) });
+        }
+
+        File.WriteAllBytes(_folder.File("cut.tar"), archive.ToArray()[..^(2 * TarBlockSize)]);
+
+        // Act
+        var act = () => new TarReadOperator(_folder.File("cut.tar"), false, TestContext.Current.CancellationToken);
+
+        // Assert
+        act.Should().Throw<EndOfStreamException>();
+    }
+
+    [Fact]
+    public void TarReadOperator_ArchiveWithTheFirstOfItsTwoClosingBlocks_IsReadAsWhole()
+    {
+        // Arrange: the reader takes the first empty block after an entry for the end of the archive
+        using var archive = new MemoryStream();
+        using (var writer = new TarWriter(archive, TarEntryFormat.Gnu, leaveOpen: true))
+        {
+            writer.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, "a.txt") { DataStream = new MemoryStream(new byte[700]) });
+            writer.WriteEntry(new GnuTarEntry(TarEntryType.RegularFile, "b.txt") { DataStream = new MemoryStream(new byte[700]) });
+        }
+
+        File.WriteAllBytes(_folder.File("one-block.tar"), archive.ToArray()[..^TarBlockSize]);
+
+        // Act
+        using var reader = new TarReadOperator(_folder.File("one-block.tar"), false, TestContext.Current.CancellationToken);
+
+        // Assert
+        ReadEntry(reader, "a.txt").Should().HaveCount(700);
+        ReadEntry(reader, "b.txt").Should().HaveCount(700);
+    }
+
     [Theory]
     [InlineData("../outside.txt")]
     [InlineData("a/../../outside.txt")]

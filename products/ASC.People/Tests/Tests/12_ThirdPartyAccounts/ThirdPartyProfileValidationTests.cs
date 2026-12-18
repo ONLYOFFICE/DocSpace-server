@@ -113,7 +113,6 @@ public class ThirdPartyProfileValidationTests(AspireAppFixture fixture) : BaseTe
         exception.ErrorContent!.ToString().Should().Contain("not written by the sign-in of this portal");
     }
 
-    // The email is checked before the invitation key, so any key reaches it.
     [Theory]
     [InlineData("")]
     [InlineData("no field in this text")]
@@ -133,6 +132,7 @@ public class ThirdPartyProfileValidationTests(AspireAppFixture fixture) : BaseTe
         exception.ErrorContent!.ToString().Should().Contain("not a profile written by the sign-in");
     }
 
+    // The email is checked before the invitation key, so any key reaches it.
     [Fact]
     public async Task SignupThirdPartyAccount_ProfileWithoutEmail_Returns400()
     {

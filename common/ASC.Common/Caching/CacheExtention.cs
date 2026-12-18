@@ -35,6 +35,8 @@ namespace ASC.Common.Caching;
 
 public static class CacheExtention
 {
+    private static readonly TimeSpan _notNullLockTimeout = TimeSpan.FromSeconds(1);
+
     public static IFusionCache GetMemoryCache(this IFusionCacheProvider cacheProvider)
     {
         return cacheProvider.GetCache("memory");
@@ -43,7 +45,9 @@ public static class CacheExtention
     /// <summary>
     /// Reads the entry of <paramref name="key"/> or fills it with what <paramref name="factory"/> returns, and keeps
     /// nothing when that is null: the next read asks the factory again. For a value whose absence is not an answer
-    /// worth keeping (a service that did not answer, a row that is not written yet).
+    /// worth keeping (a service that did not answer, a row that is not written yet). A call waits a second at most for
+    /// another call that is filling the same key and then asks the factory by itself: calls for a value nobody gets
+    /// do not wait one behind another, each for the factory of the one before it.
     /// </summary>
     public static ValueTask<T> GetOrSetNotNullAsync<T>(this IFusionCache cache, string key, Func<CancellationToken, Task<T>> factory, TimeSpan duration, CancellationToken token = default) where T : class
     {
@@ -56,7 +60,11 @@ public static class CacheExtention
             }
 
             return value;
-        }, duration, token: token);
+        }, options =>
+        {
+            options.Duration = duration;
+            options.LockTimeout = _notNullLockTimeout;
+        }, token: token);
     }
 
     /// <summary>
@@ -256,8 +264,8 @@ public static class CacheExtention
 
     /// <summary>
     /// Drops every entry of the "memory" cache in this process and, over the backplane, in the other processes: for
-    /// the one case where all that the processes keep is stale at once, the database of the installation replaced by
-    /// a restored dump. The mark of the clear is kept out of the distributed level: the default cache keeps its own
+    /// the one case where all that the processes keep is stale at once, a restore on a standalone installation
+    /// (<c>RestorePortalTask</c>). The mark of the clear is kept out of the distributed level: the default cache keeps its own
     /// mark there under the same key, so a mark written there would drop the entries of the default cache as well.
     /// Without a backplane (<c>Redis:Enabled=false</c>) only this process is cleared.
     /// </summary>

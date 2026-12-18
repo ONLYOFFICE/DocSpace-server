@@ -201,7 +201,6 @@ public class BulkDownloadContentTests(
         entries.Single(e => e.Name == innerName).Bytes.Should().Equal(innerSource);
     }
 
-    /// <summary>Starts the bulk download, waits for it to finish without an error and fetches its <c>url</c>.</summary>
     /// <summary>
     /// The name in the address of the result is one the server wrote there: another value is refused with 400,
     /// whether it is no base64 at all or base64 of bytes the server did not encrypt.
@@ -233,6 +232,7 @@ public class BulkDownloadContentTests(
         fetched.Status.Should().Be(400);
     }
 
+    /// <summary>Starts the bulk download, waits for it to finish without an error and fetches its <c>url</c>.</summary>
     private async Task<Fetched> DownloadResult(DownloadRequestDto request)
     {
         var results = (await _filesOperationsApi.BulkDownloadAsync(request, cancellationToken: TestContext.Current.CancellationToken)).Response;

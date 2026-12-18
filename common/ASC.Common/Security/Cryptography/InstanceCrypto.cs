@@ -72,8 +72,10 @@ public enum InstanceCryptoPurpose
 /// since stored values keep it until they are saved again. That format has no check of its own, so a stored value
 /// whose header was changed is read as one of it. For the other purposes, whose values come from a client, the
 /// former format is refused: a cookie issued before this format is no longer accepted, and its owner signs in again.
-/// A process of the previous version cannot read the current format, so the processes of an installation are
-/// replaced together.
+/// A process of the previous version cannot read the current format. While processes of both versions run side by
+/// side during an update, a cookie one version issued is not accepted by the other, and a value a new process stored
+/// is not read by an old one; after a return to the previous version, the values stored since the update are not
+/// read.
 /// </para>
 /// </remarks>
 [Singleton]
