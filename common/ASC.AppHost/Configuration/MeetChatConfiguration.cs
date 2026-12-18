@@ -92,7 +92,12 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 "openssl pkey -in /keys/meet/$k.key -pubout -out /keys/meet/$k.pub; done; " +
                 "[ -f /keys/chat/session.key ] || openssl genpkey -algorithm ED25519 -out /keys/chat/session.key; " +
                 "openssl pkey -in /keys/chat/session.key -pubout -out /keys/chat/session.pub; " +
-                "chown -R 1000:1000 /keys/meet; chown -R 65532:65532 /keys/chat; chmod 600 /keys/meet/*.key /keys/chat/*.key");
+                // the gate's key for the names of rooms' meetings, and the token both the gate and the chat know for
+                // the chat's control plane (the gate invites a room's people through the chat's bot)
+                "[ -f /keys/meet/room-names.key ] || openssl rand -hex 32 | tr -d '\\n' > /keys/meet/room-names.key; " +
+                "mkdir -p /keys/shared; [ -f /keys/shared/chat-admin.token ] || openssl rand -hex 32 | tr -d '\\n' > /keys/shared/chat-admin.token; " +
+                "chown -R 1000:1000 /keys/meet; chown -R 65532:65532 /keys/chat; chmod 600 /keys/meet/*.key /keys/chat/*.key; " +
+                "chmod 644 /keys/shared/chat-admin.token");
     }
 
     /// <summary>
@@ -147,7 +152,17 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             // the portals are http://<alias>.docspace.localhost:8092 on a development stack
             .WithEnvironment("MEET_GATE_PORTAL_SCHEME", "http")
             .WithEnvironment("MEET_GATE_SIGNAL_API_URL", $"http://{MeetContainer}:5280")
-            .WithEnvironment("MEET_GATE_MUC_DOMAIN", "muc.meet.jitsi");
+            .WithEnvironment("MEET_GATE_MUC_DOMAIN", "muc.meet.jitsi")
+            // a room's and a file's own meeting, from the plugin meet; the invitations go through the chat's bot
+            .WithEnvironment("MEET_GATE_ROOM_MEETINGS", "true")
+            // a portal's meetings on its own host, /meet/<room>, as the chat is under /chat/
+            .WithEnvironment("MEET_GATE_PORTAL_PATH", "true")
+            .WithEnvironment("MEET_GATE_ROOM_NAME_KEY_FILE", "/keys/meet/room-names.key")
+            .WithEnvironment("MEET_GATE_CHAT_ADMIN_URL", $"http://{ChatContainer}:8081")
+            .WithEnvironment("MEET_GATE_CHAT_ADMIN_TOKEN_FILE", "/keys/shared/chat-admin.token")
+            .WithEnvironment("MEET_GATE_CHAT_BOT_ID", "5f1e7d2a-6c3b-4e8a-9d0f-1b2c3d4e5f60")
+            .WithEnvironment("MEET_GATE_CHAT_BOT_USERNAME", "meetings")
+            .WithEnvironment("MEET_GATE_CHAT_BOT_NAME", "Meetings");
 
         // The meeting host's part of the gate: the redirect to a portal's host and the token exchange of the sign-in
         // page (the gate's README, "A deployment that runs the gate").
@@ -163,6 +178,19 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 tokenService: 'localhost:{{MeetHttpsPort}}/gate/v1',
                 clientId: 'meet'
             };
+            // A portal's meetings on its own host (/meet/): the XMPP connection, the sign-in and the code exchange stay
+            // on that host; the bridge channel runs over the media connection, so this host's certificate is never needed.
+            if (location.pathname.startsWith('/meet/')) {
+                config.bosh = '/meet/http-bind';
+                config.websocket = (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/meet/xmpp-websocket';
+                config.tokenAuthUrl = '/gate/v1/sign-in?return=portal&room={room}&state={state}'
+                    + '&code_challenge_method=S256&code_challenge={code_challenge}';
+                config.sso = {
+                    tokenService: location.host + '/gate/v1',
+                    clientId: 'meet'
+                };
+                config.bridgeChannel = Object.assign({}, config.bridgeChannel, { preferSctp: true });
+            }
 
             """);
 
@@ -178,6 +206,19 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 proxy_pass http://{GateContainer}:8100;
                 proxy_set_header Host $http_host;
             {"}"}
+            # the portal a meeting page in a portal's frame may talk to
+            location = /gate/v1/embedder {"{"}
+                proxy_pass http://{GateContainer}:8100;
+                proxy_set_header Host $http_host;
+            {"}"}
+            # a portal's meetings on its own host (/meet/): the gate names the tenant of the host the router forwarded
+            location = /_meet/host-tenant {"{"}
+                internal;
+                proxy_pass http://{GateContainer}:8100/gate/v1/host-tenant;
+                proxy_pass_request_body off;
+                proxy_set_header Content-Length "";
+            {"}"}
+            include /defaults/meet-portal-path.conf;
 
             """);
 
@@ -208,6 +249,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             // loads muc_max_occupants, which applies a portal's maximum; the ceiling for a portal without one
             .WithEnvironment("MAX_PARTICIPANTS", "500")
             .WithEnvironment("GLOBAL_MODULES", "muc_end_meeting")
+            // a room's meeting card: who is in it (the gate asks /room); a room's admin joins as its moderator
+            .WithEnvironment("XMPP_MODULES", "muc_size")
+            .WithEnvironment("XMPP_MUC_MODULES", "token_affiliation")
             .WithEnvironment("GLOBAL_CONFIG", $"prosody_password_public_key_repo_url = \"{gateKeys}/system-keys\"")
             .WithBindMount(config, "/config/custom-config.js", isReadOnly: true)
             .WithBindMount(meetConf, "/config/nginx/custom-meet.conf", isReadOnly: true)
@@ -283,7 +327,13 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("CHAT_ADMIN_DATABASE_URL", $"postgresql://chat_admin:dev-only-chat-admin@{ChatPostgresContainer}:5432/chat")
             // every portal host of the stack opens the socket
             .WithEnvironment("CHAT_WS_ALLOWED_ORIGINS", "*")
-            .WithEnvironment("CHAT_WEB_BASE_PATH", "/chat/");
+            .WithEnvironment("CHAT_WEB_BASE_PATH", "/chat/")
+            // the control plane, private to the stack's network: the gate sends meeting invitations through it
+            .WithEnvironment("CHAT_ADMIN_LISTEN", "0.0.0.0:8081")
+            .WithEnvironment("CHAT_ADMIN_TOKEN_FILE", "/keys/shared/chat-admin.token")
+            // attachments: uploaded from the device or saved from the portal's files, kept between runs
+            .WithVolume("onlyoffice-chat-files", "/var/lib/onlyoffice-chat/files")
+            .WithEnvironment("CHAT_FILES_DIR", "/var/lib/onlyoffice-chat/files");
 
         return this;
     }
@@ -312,6 +362,30 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                     set $meet_gate http://{{GateContainer}}:8100;
                     proxy_pass $meet_gate;
                 }
+                # a room's or a file's meeting and its invitations (the plugin meet)
+                location = /gate/v1/meeting {
+                    set $meet_gate http://{{GateContainer}}:8100;
+                    proxy_pass $meet_gate;
+                }
+                location = /gate/v1/meeting/invite {
+                    set $meet_gate http://{{GateContainer}}:8100;
+                    proxy_pass $meet_gate;
+                }
+                # the code exchange of the sign-in page of /meet/
+                location = /gate/v1/token {
+                    set $meet_gate http://{{GateContainer}}:8100;
+                    proxy_pass $meet_gate;
+                }
+                # the portal's meetings on its own host: the meeting web server asks the gate which portal the host is
+                location = /meet {
+                    return 301 /meet/;
+                }
+                location ^~ /meet/ {
+                    set $meet_web http://{{MeetContainer}}:8000;
+                    proxy_pass $meet_web;
+                    proxy_read_timeout 1h;
+                    proxy_buffering off;
+                }
 
                 """);
         }
@@ -327,11 +401,24 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 location ^~ /chat/ {
                     set $chat_service http://{{ChatContainer}}:8080;
                     rewrite ^/chat(/.*)$ $1 break;
+                    # an attachment up to the chat's own limit (CHAT_MAX_FILE_BYTES, 50 MiB)
+                    client_max_body_size 50m;
                     proxy_pass $chat_service;
                     proxy_read_timeout 1h;
                 }
 
                 """);
+        }
+
+        if (meet)
+        {
+            // The portal's pages may let a frame of their own host use the camera: the meeting under /meet/, framed by
+            // the plugin's page (the router's Permissions-Policy, map $permissions_policy in onlyoffice.conf).
+            var policy = Path.Combine(GeneratedDir, "permissions-policy-meet.map");
+            File.WriteAllText(policy,
+                "# Written by the DocSpace AppHost (MeetChatConfiguration): the meeting under /meet/ needs the camera.\n"
+                + "~. \"autoplay=(), geolocation=(), camera=(self), interest-cohort=()\";\n");
+            openResty.WithBindMount(policy, "/etc/nginx/includes/permissions-policy-meet.map", isReadOnly: true);
         }
 
         var file = Path.Combine(GeneratedDir, "server-dashboards-meet-chat.conf");
