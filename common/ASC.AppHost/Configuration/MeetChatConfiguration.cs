@@ -190,6 +190,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                     clientId: 'meet'
                 };
                 config.bridgeChannel = Object.assign({}, config.bridgeChannel, { preferSctp: true });
+                // the portal's session gives the token before the meeting connects; without one the person is a guest
+                config.portalSessionToken = '/gate/v1/session-token';
             }
 
             """);
@@ -261,8 +263,14 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("MAX_PARTICIPANTS", "500")
             .WithEnvironment("GLOBAL_MODULES", "muc_end_meeting")
             // a room's meeting card: who is in it (the gate asks /room); a room's admin joins as its moderator
-            .WithEnvironment("XMPP_MODULES", "muc_size")
-            .WithEnvironment("XMPP_MUC_MODULES", "token_affiliation")
+            .WithEnvironment("XMPP_MODULES", "muc_size,persistent_lobby")
+            // Guests: without a session of the portal a person joins under the name they give, and waits in the
+            // meeting's lobby, which every meeting opens, until a moderator lets them in; a token of the portal's
+            // people says lobby_bypass and goes straight in. A guest cannot start a meeting: they wait for its host.
+            .WithEnvironment("ENABLE_GUESTS", "1")
+            .WithEnvironment("XMPP_MUC_MODULES", "token_affiliation,token_lobby_autostart,token_lobby_bypass")
+            // a guest has no token: the room check of a portal's tokens leaves the guests' host alone
+            .WithEnvironment("XMPP_MUC_CONFIGURATION", "token_verification_allowlist = { \"guest.meet.jitsi\" }")
             .WithEnvironment("GLOBAL_CONFIG", $"prosody_password_public_key_repo_url = \"{gateKeys}/system-keys\"")
             .WithBindMount(config, "/config/custom-config.js", isReadOnly: true)
             .WithBindMount(interfaceConfig, "/config/custom-interface_config.js", isReadOnly: true)
@@ -385,6 +393,11 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 }
                 # the code exchange of the sign-in page of /meet/
                 location = /gate/v1/token {
+                    set $meet_gate http://{{GateContainer}}:8100;
+                    proxy_pass $meet_gate;
+                }
+                # the token of the portal's session, asked by a meeting of /meet/ before it connects
+                location = /gate/v1/session-token {
                     set $meet_gate http://{{GateContainer}}:8100;
                     proxy_pass $meet_gate;
                 }
