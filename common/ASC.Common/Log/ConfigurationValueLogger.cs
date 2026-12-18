@@ -43,4 +43,7 @@ internal static partial class ConfigurationValueLogger
 
     [LoggerMessage(LogLevel.Warning, "Configuration value {key} = \"{value}\" is read as {effective} (days.hours:minutes:seconds); write it in that form if this is what is meant")]
     public static partial void WarningConfigurationValueAmbiguous(this ILogger logger, string key, string value, string effective);
+
+    [LoggerMessage(LogLevel.Warning, "Configuration value {key} = \"{value}\" is not an absolute http or https address, no address is used")]
+    public static partial void WarningConfigurationValueNotHttpAddress(this ILogger logger, string key, string value);
 }

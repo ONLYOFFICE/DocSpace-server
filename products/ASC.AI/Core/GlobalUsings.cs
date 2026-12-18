@@ -43,10 +43,12 @@ global using ASC.Common.Log;
 global using ASC.Common.Threading;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
 global using ASC.Common.Threading.DistributedLock.Common;
+global using ASC.Common.Utils;
 global using ASC.Common.Web;
 
 global using ASC.Core;
 global using ASC.Core.Billing;
+global using ASC.Core.Common;
 global using ASC.Core.Common.AI;
 global using ASC.Core.Common.Configuration;
 global using ASC.Core.Common.EF;
@@ -55,6 +57,7 @@ global using ASC.Core.Common.EF.Model.Ai;
 global using ASC.Core.Common.EF.Model.Ai.Legacy;
 global using ASC.Core.Common.Settings;
 global using ASC.Core.Notify.Socket;
+global using ASC.Core.Security.Authentication;
 global using ASC.Core.Users;
 
 global using ASC.EventBus.Abstractions;

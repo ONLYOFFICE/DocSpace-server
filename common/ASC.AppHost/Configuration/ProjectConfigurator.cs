@@ -127,6 +127,8 @@ public class ProjectConfigurator(
             .WithEnvironment("ai:mcp:0:endpoint", new UriBuilder(Uri.UriSchemeHttp, "localhost", HostPorts.Of(Constants.DocSpaceMcpPort), "mcp").Uri.ToString())
             .WithEnvironment("ai:mcpInternalHost", Constants.HostDockerInternal);
 
+        AddAiChatAddress(project, typeof(TProject));
+
         ConfigureForwardedHeadersNetworks(project);
 
         // Map the dev HTTPS host to the default standalone tenant.
@@ -254,6 +256,8 @@ public class ProjectConfigurator(
         var isStandalone = string.Compare(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 
         resourceBuilder.WithEnvironment("core:base-domain", isStandalone ? "localhost" : "");
+
+        AddAiChatAddress(resourceBuilder, typeof(TProject));
 
         ConfigureForwardedHeadersNetworks(resourceBuilder);
 
@@ -462,6 +466,21 @@ public class ProjectConfigurator(
         return this;
     }
 
+    private string? _aiChatUrl;
+
+    /// <summary>
+    /// <c>ai:chat:url</c>, the AI chat service's address for the internal routes the server calls (WebCrawlClient), for
+    /// the projects that host that client: the address AddAiChat gave the service, or empty when this graph has none. Read
+    /// when the stack starts, so the order of AddProject and AddAiChat does not matter.
+    /// </summary>
+    private void AddAiChatAddress<T>(IResourceBuilder<T> project, Type projectType) where T : IResourceWithEnvironment
+    {
+        if (projectType == typeof(ASC_AI) || projectType == typeof(ASC_AI_Worker))
+        {
+            project.WithEnvironment("ai:chat:url", () => _aiChatUrl ?? "");
+        }
+    }
+
     public ProjectConfigurator AddAiChat()
     {
         var name = "onlyoffice-aiChat";
@@ -497,6 +516,7 @@ public class ProjectConfigurator(
             resourceBuilder.WithOtlpExporter();
             ApplyServiceName(resourceBuilder);
             ApplyCustomOtlpEndpoint(resourceBuilder);
+            _aiChatUrl = new UriBuilder(Uri.UriSchemeHttp, name, port).ToString();
         }
         else
         {
@@ -541,6 +561,7 @@ public class ProjectConfigurator(
             resourceBuilder.WithOtlpExporter();
             ApplyServiceName(resourceBuilder);
             ApplyCustomOtlpEndpoint(resourceBuilder);
+            _aiChatUrl = new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), listenPort).ToString();
         }
 
         return this;
