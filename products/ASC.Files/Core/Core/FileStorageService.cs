@@ -5694,6 +5694,36 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
+    /// Deletes the file key the caller holds for an encrypted file of a private room; nobody else's. 404 for no such file,
+    /// 400 for a file that is not an encrypted file of a private room, 403 when the caller cannot read it or its room is
+    /// archived. Nothing is recorded: the row is the caller's own.
+    /// </summary>
+    public async Task DeleteOwnFileKeyAsync(int fileId)
+    {
+        var fileDao = daoFactory.GetFileDao<int>();
+        var file = await fileDao.GetFileAsync(fileId);
+
+        if (file == null)
+        {
+            throw new FileNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
+        }
+
+        var room = file.Encrypted ? await DocSpaceHelper.GetParentRoom(file, daoFactory.GetCacheFolderDao<int>()) : null;
+        if (room is not { SettingsPrivate: true })
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_PrivateRoomOnly);
+        }
+
+        // In an archived room no key can be issued again, so the caller's own one stays.
+        if (room.RootFolderType == FolderType.Archive || !await fileSecurity.CanReadAsync(file))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        await fileDao.DeleteFileKeysAsync([fileId], [authContext.CurrentAccount.ID]);
+    }
+
+    /// <summary>
     /// The file keys issued to the caller for each file of <paramref name="fileIds"/>, in the order given. The files, the
     /// read check and the rows are loaded once for the whole list. A file that does not exist or that the caller cannot
     /// read gets, instead of keys, the refusal text <see cref="GetOwnFileKeysAsync{T}(T)"/> answers for it.

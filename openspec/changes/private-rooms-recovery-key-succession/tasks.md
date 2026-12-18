@@ -172,7 +172,7 @@ not expose").
   and `RecoveryKeySaasTests.cs::AKeyOfAFormerPair_IsReportedMissing_OnSaas`; rewrite the rows. Verify:
   `IT MissingKeysCurrentPairTests`, then `IT PrivateRoomFileKeysTests`, `IT PrivateRoomPlanningAndTypesTests` and
   `IT PrivateRoomMembershipKeySetTests`; `SAAS RecoveryKeySaasTests`
-- [ ] 4.2 Logic of `DELETE files/{fileId}/access/own` (decision 13). Integration tests for "A user removes their
+- [x] 4.2 Logic of `DELETE files/{fileId}/access/own` (decision 13). Integration tests for "A user removes their
   own file key": `OwnFileKeyDeleteTests.cs`. Verify: `IT OwnFileKeyDeleteTests`, proven red with
   `SomebodyOutsideTheRoom_Is403_AndEveryKeyStays` and with `OnlyTheCallersKeyIsDeleted`. Then the log entry of the
   group: the report changed on the branch, and the commit

@@ -1547,9 +1547,11 @@ public class FilesControllerCommon(
     [SwaggerResponse(403, "The caller cannot read the file, the room is archived, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The file is not found")]
     [HttpDelete("{fileId:int}/access/own")]
-    public NoContentResult DeleteOwnEncryptionInfo(FileIdRequestDto<int> inDto)
+    public async Task<NoContentResult> DeleteOwnEncryptionInfo(FileIdRequestDto<int> inDto)
     {
         DemandStandalone();
+
+        await fileStorageService.DeleteOwnFileKeyAsync(inDto.FileId);
 
         return NoContent();
     }
