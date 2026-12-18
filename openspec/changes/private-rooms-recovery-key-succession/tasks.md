@@ -84,7 +84,7 @@ not expose").
   replaced by a delete and an insert, so that it states the behaviour that is kept and nothing else. No other file
   outside this change is edited by the stage. Verify:
   `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.3.0 validate --all --strict`
-- [ ] 1.9 Report `date` of each pair in `GET privacyroom/recoveryKey/users/{userId}/keys` (decision 25). "The
+- [x] 1.9 Report `date` of each pair in `GET privacyroom/recoveryKey/users/{userId}/keys` (decision 25). "The
   public keys of the user to recover" (modified): the tests of `RecoveryUserKeysTests.cs` that its row of
   `verification.md` cites keep their names; add `RecoveryUserKeysTests.cs::EachPair_CarriesTheDateTheUserReads` and
   rewrite the row. Then write the log entry of the group on the stage page. Verify: `IT RecoveryUserKeysTests`

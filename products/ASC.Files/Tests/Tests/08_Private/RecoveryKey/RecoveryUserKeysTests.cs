@@ -62,6 +62,23 @@ public class RecoveryUserKeysTests(AspireAppFixture fixture) : RecoveryKeyTestBa
     }
 
     [Fact]
+    public async Task EachPair_CarriesTheDateTheUserReads()
+    {
+        var scene = await RecoveryRoomOfAnother(withRecoveryKey: true);
+
+        await _filesClient.Authenticate(scene.Member);
+        await SetFakeKeys(Guid.NewGuid(), "member-second");
+        var own = (await _privacyRoomApi.GetUserKeysAsync(TestContext.Current.CancellationToken)).Response.ToDictionary(k => k.Id, k => k.Date);
+        own.Values.Distinct().Should().HaveCount(2, "the two pairs were written at different times");
+
+        await _filesClient.Authenticate(Owner);
+        var (status, answer) = await RecoveryRoute($"users/{scene.Member.Id}/keys");
+
+        status.Should().Be(200);
+        answer.EnumerateArray().ToDictionary(k => k.GetProperty("id").GetGuid(), k => k.GetProperty("date").GetDateTime()).Should().BeEquivalentTo(own);
+    }
+
+    [Fact]
     public async Task AUserWithoutAKeyPair_IsAnEmptyList()
     {
         var user = await InviteContact(EmployeeType.User);

@@ -178,6 +178,14 @@ public class RecoveryUserKeyDto
     /// </summary>
     /// <example>MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA...</example>
     public required string PublicKey { get; set; }
+
+    /// <summary>
+    /// When the key material of the pair was written, the same value `GET api/2.0/privacyroom/keys` reports to the user
+    /// for it. The user's own client chooses the pair it works with by this date, so choose the pair for the user by the
+    /// same rule. A pair stored before key sets existed (the all-zero `id`) reports `0001-01-01T00:00:00`.
+    /// </summary>
+    /// <example>2026-12-18T10:15:00</example>
+    public required DateTime Date { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]

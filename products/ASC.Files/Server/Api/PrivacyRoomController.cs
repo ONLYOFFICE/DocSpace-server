@@ -303,9 +303,9 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Returns the key pairs a user holds now, with their ids and public halves. Private halves are never returned. The
-    /// app of the recovery administrator encrypts each file key for one of these pairs. It sends the `id` of that pair
-    /// as `publicKeyId`. A user without a key pair gets an empty list. Only a recovery administrator can call it, the
+    /// Returns the key pairs a user holds now, with their ids, public halves and dates. Private halves are never
+    /// returned. The app of the recovery administrator encrypts each file key for one of these pairs. It picks the pair
+    /// by its date, as the user's own app does. It sends the `id` of that pair as `publicKeyId`. A user without a key pair gets an empty list. Only a recovery administrator can call it, the
     /// portal owner included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication
     /// also gets 403. On an installation that is not self-hosted, every caller gets 403. The call returns 404 while the
     /// private rooms app is off. It also returns 404 if the portal has no active recovery key or `userId` is not an
