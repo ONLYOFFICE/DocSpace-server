@@ -477,6 +477,28 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         await apps.SetEnabledAsync("e2e-rooms", new SetAppEnabledRequest(enabled), TestContext.Current.CancellationToken);
     }
 
+    /// <summary>The wrong attempts the sign-in of the test portal tolerates, read from its settings.</summary>
+    protected async Task<int> AttemptCount()
+    {
+        await _webApiClient.Authenticate(Owner);
+
+        return (await _loginSettingsApi.GetLoginSettingsAsync(TestContext.Current.CancellationToken)).Response.AttemptCount;
+    }
+
+    /// <summary>
+    /// Stores the list of recovery administrators straight in the database, for a portal without a key, where the route of
+    /// the list does not take it. Call it before anything reads the list, which the settings cache would keep.
+    /// </summary>
+    protected Task StoreAdmins(params Guid[] userIds) => ExecuteSql(
+        $"INSERT INTO webstudio_settings (TenantID, ID, UserID, Data) VALUES ({TenantId}, 'f2374c64-6b8c-48d8-b8ca-13936f959d13', " +
+        $"'00000000-0000-0000-0000-000000000000', '{JsonSerializer.Serialize(new { UserIds = userIds })}') ON DUPLICATE KEY UPDATE Data = VALUES(Data);");
+
+    /// <summary>The <c>error.type</c> of a refusal the recovery key routes answered; empty when it has none.</summary>
+    protected static string ErrorType(JsonElement answer) =>
+        answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("error", out var error) && error.TryGetProperty("type", out var type)
+            ? type.GetString() ?? ""
+            : "";
+
     /// <summary>Runs <paramref name="sql"/> in the database of the stand: for triggers of the tests that make a store fail.</summary>
     protected async Task ExecuteSql(string sql)
     {

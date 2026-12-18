@@ -162,12 +162,4 @@ public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTes
     private Task<(int Status, JsonElement Response)> Send(bool replace, object body) => replace ? ReplaceRecoveryKey(body) : CreateRecoveryKey(body);
 
     private async Task<Guid?> CurrentKeyId() => (await RecoveryKeyInSettings())?.GetProperty("id").GetGuid();
-
-    /// <summary>The wrong attempts the sign-in of the test portal tolerates, read from its settings.</summary>
-    private async Task<int> AttemptCount()
-    {
-        await _webApiClient.Authenticate(Owner);
-
-        return (await _loginSettingsApi.GetLoginSettingsAsync(TestContext.Current.CancellationToken)).Response.AttemptCount;
-    }
 }

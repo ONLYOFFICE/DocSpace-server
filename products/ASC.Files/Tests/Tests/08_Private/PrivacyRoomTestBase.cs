@@ -85,7 +85,7 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         using var request = new HttpRequestMessage(method, CreatePath);
         if (body != null)
         {
-            request.Content = body is string json ? new StringContent(json, Encoding.UTF8, "application/json") : JsonContent.Create(WithOwnerPassword(body));
+            request.Content = body is string json ? new StringContent(json, Encoding.UTF8, "application/json") : JsonContent.Create(WithCallerPassword(body));
         }
 
         using var response = await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
@@ -96,16 +96,19 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return ((int)response.StatusCode, answer);
     }
 
+    /// <summary>The caller whose password the recovery key routes get when a body names none; the portal owner when unset.</summary>
+    protected User? RecoveryCaller { get; set; }
+
     /// <summary>
-    /// The body with the owner's password added when it names no <c>passwordHash</c>, so the tests of other refusals pass
+    /// The body with the caller's password added when it names no <c>passwordHash</c>, so the tests of other refusals pass
     /// the password check. A body that names it, null included, is sent as it is; a raw string is never changed.
     /// </summary>
-    private JsonObject WithOwnerPassword(object body)
+    private JsonObject WithCallerPassword(object body)
     {
         var json = JsonSerializer.SerializeToNode(body)!.AsObject();
         if (!json.ContainsKey("passwordHash"))
         {
-            json["passwordHash"] = Initializer.GetClientPassword(Owner.Password);
+            json["passwordHash"] = Initializer.GetClientPassword((RecoveryCaller ?? Owner).Password);
         }
 
         return json;

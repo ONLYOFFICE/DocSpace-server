@@ -117,7 +117,7 @@ not expose").
   `RecoveryAdminsListTests.cs::ALongerListStoredEarlier_IsRead_AndOnlyAShorterOneIsSaved` (the record written into
   the test database) and rewrite the row. Verify: `UT RecoveryAdminsTests`, `IT RecoveryAdminsListTests`; the limit
   red under `--mutate` one step on each side
-- [ ] 3.2 Write the check of decision 7, the portal owner or a recovery administrator as stored with the caller's
+- [x] 3.2 Write the check of decision 7, the portal owner or a recovery administrator as stored with the caller's
   own password, in its order, with the two exceptions of its own for a refused password and for blocked attempts,
   the second caught before the refusal of the sign-in. Integration tests for "A refused password has refusals of
   its own": `RecoveryPasswordRefusalTypesTests.cs` (the key; the list joins with 3.3, the deletion with 6.3). Use the check in the creation and the replacement of

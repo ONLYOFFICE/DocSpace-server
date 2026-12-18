@@ -108,7 +108,7 @@ public class RecoveryKeyManager(
 
     public async Task<RecoveryKeySettings> CreateAsync(string publicKey, string passwordHash)
     {
-        await DemandOwnerWithPasswordAsync(publicKey, passwordHash);
+        await DemandManagerWithPasswordAsync(publicKey, passwordHash);
 
         return await RunLockedAsync(async () =>
         {
@@ -135,7 +135,7 @@ public class RecoveryKeyManager(
     /// </summary>
     public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey, string passwordHash)
     {
-        await DemandOwnerWithPasswordAsync(publicKey, passwordHash);
+        await DemandManagerWithPasswordAsync(publicKey, passwordHash);
 
         RecoveryKeySettings former = null;
 
@@ -688,34 +688,65 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// The checks of a creation and a replacement before the store is read: the owner, a usable key, then the owner's
-    /// password as the sign-in checks it. The attempts are counted under the owner's id with the limits of the sign-in,
-    /// and only a call that reaches the password counts. A wrong password is a 403: the caller is signed in and stays so.
+    /// The checks of a creation and a replacement before the store is read, in this order: the portal owner or a
+    /// recovery administrator as stored (403), a usable key (400), then the caller's own password (see
+    /// <see cref="DemandPasswordAsync"/>).
     /// </summary>
-    private async Task DemandOwnerWithPasswordAsync(string publicKey, string passwordHash)
+    private async Task DemandManagerWithPasswordAsync(string publicKey, string passwordHash)
     {
-        DemandOwner();
+        await DemandManagerAsync();
 
         if (!CanonicalBase64.Is(publicKey, PublicKeySize) || !GivesUsableExchange(publicKey))
         {
             throw new ArgumentException(null, nameof(publicKey));
         }
 
+        await DemandPasswordAsync(passwordHash);
+    }
+
+    /// <summary>
+    /// Refuses with 403 on an installation that is not self-hosted, and a caller who is neither the portal owner nor a
+    /// recovery administrator on the list read past the cache.
+    /// </summary>
+    private async Task DemandManagerAsync()
+    {
+        DemandStandalone();
+
+        var callerId = authContext.CurrentAccount.ID;
+        var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+        if (callerId != ownerId && !RecoveryAdmins.Is(callerId, ownerId, await ReadAdminsAsync(), (await ActiveAdminsAsync()).Contains))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+    }
+
+    /// <summary>
+    /// The caller's own password as the sign-in checks it: absent is 400; then the attempts, counted under the caller's
+    /// id with the limits of the sign-in, so another caller's attempts never block this one. Blocked attempts throw
+    /// <see cref="RecoveryKeyPasswordBlockedException"/>, a wrong password <see cref="RecoveryKeyPasswordRefusedException"/>,
+    /// both 403: the caller is signed in and stays so. Another user's password, the owner's included, is a wrong one.
+    /// </summary>
+    private async Task DemandPasswordAsync(string passwordHash)
+    {
         if (string.IsNullOrEmpty(passwordHash))
         {
             throw new ArgumentException(null, nameof(passwordHash));
         }
 
         var login = authContext.CurrentAccount.ID.ToString();
-        var owner = await userManager.GetUsersByPasswordHashAsync(tenantManager.GetCurrentTenantId(), login, passwordHash);
+        var caller = await userManager.GetUsersByPasswordHashAsync(tenantManager.GetCurrentTenantId(), login, passwordHash);
 
         try
         {
-            await bruteForceLoginManager.AttemptAsync(login, RecaptchaType.Default, null, owner);
+            await bruteForceLoginManager.AttemptAsync(login, RecaptchaType.Default, null, caller);
+        }
+        catch (BruteForceCredentialException)
+        {
+            throw new RecoveryKeyPasswordBlockedException();
         }
         catch (AuthenticationException)
         {
-            throw new SecurityException("The password is wrong");
+            throw new RecoveryKeyPasswordRefusedException();
         }
     }
 
