@@ -34,67 +34,51 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// What the tariff event hands to the socket service. The tariff service sends it from inside its own read of the
-/// tariff, under the lock of that read and with the cached tariff just cleared; an event that read the tariff again
-/// waited on that lock until it timed out, so the event must take the state it is given and never read the tariff.
+/// What the tariff events hand to the socket service. The tariff service sends them from inside its own read of the
+/// tariff, under the lock of that read, and from background jobs with no current tenant: the events take the portal
+/// they are given and read neither the tariff nor the current tenant.
 /// </summary>
 /// <remarks>
-/// The tariff service is a stub that fails any call, and the channel is the one the socket service reads, so the test
-/// sees the queued request without a socket service running.
+/// The tenant manager is absent, and the channel is the one the socket service reads, so the test sees the queued
+/// event without a socket service running.
 /// </remarks>
 public sealed class QuotaSocketManagerTests
 {
     [Fact]
-    public async Task ChangeTariffAsync_GivenTheState_QueuesTheEventWithoutReadingTheTariff()
+    public async Task ChangeTariffAsync_GivenThePortal_QueuesTheEventForItsQuotaRoom()
     {
         var (manager, channel) = CreateManager();
 
-        await manager.ChangeTariffAsync(5, TariffState.Trial);
+        await manager.ChangeTariffAsync(5);
 
         channel.Reader.TryRead(out var queued).Should().BeTrue();
-        using var request = queued!.RequestMessage;
-        request.RequestUri!.AbsolutePath.Should().Be("/controller/files/change-tariff");
-        (await request.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be("""{"room":"5-quota"}""");
-        queued.TariffState.Should().Be(TariffState.Trial);
+        $"{queued!.Hub}/{queued.Method}".Should().Be("files/change-tariff");
+        Encoding.UTF8.GetString(queued.Body).Should().Be("""{"room":"5-quota"}""");
     }
 
     [Theory]
     [InlineData(1024L, """{"room":"7-quota","featureId":"total_size","value":1024}""")]
     [InlineData(true, """{"room":"7-quota","featureId":"total_size","value":true}""")]
-    public async Task ChangeQuotaFeatureValueAsync_GivenThePortalAndTheState_QueuesTheEventWithoutReadingTheTariff(object value, string body)
+    public async Task ChangeQuotaFeatureValueAsync_GivenThePortal_QueuesTheEventForItsQuotaRoom(object value, string body)
     {
         // The quota values of a tariff write go to the portal the write names, with no current tenant (a background
-        // job has none) and without reading the tariff. The tariff service hands the values over boxed, as objects.
+        // job has none). The tariff service hands the values over boxed, as objects.
         var (manager, channel) = CreateManager();
 
-        await manager.ChangeQuotaFeatureValueAsync(7, "total_size", value, TariffState.Paid);
+        await manager.ChangeQuotaFeatureValueAsync(7, "total_size", value);
 
         channel.Reader.TryRead(out var queued).Should().BeTrue();
-        using var request = queued!.RequestMessage;
-        request.RequestUri!.AbsolutePath.Should().Be("/controller/files/change-quota-feature-value");
-        (await request.Content!.ReadAsStringAsync(TestContext.Current.CancellationToken)).Should().Be(body);
-        queued.TariffState.Should().Be(TariffState.Paid);
+        $"{queued!.Hub}/{queued.Method}".Should().Be("files/change-quota-feature-value");
+        Encoding.UTF8.GetString(queued.Body).Should().Be(body);
     }
 
     /// <summary>
-    /// A notifier with no current tenant (the tenant manager is absent) and a tariff service that fails any call.
+    /// A notifier with no current tenant: the tenant manager is absent.
     /// </summary>
     private static (QuotaSocketManager Manager, System.Threading.Channels.Channel<SocketData> Channel) CreateManager()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["web:hub:internal"] = "http://localhost:9899/",
-                ["core:machinekey"] = "test-machine-key"
-            })
-            .Build();
         var channel = System.Threading.Channels.Channel.CreateUnbounded<SocketData>();
-        var manager = new QuotaSocketManager(
-            StubProxy<ITariffService>.Create([]),
-            null!,
-            channel.Writer,
-            new MachinePseudoKeys(configuration),
-            configuration);
+        var manager = new QuotaSocketManager(null!, channel.Writer);
 
         return (manager, channel);
     }
