@@ -65,7 +65,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain(FrontmatterMissingError);
+        ShouldHaveMessage(exception, FrontmatterMissingError);
         (await FileTitlesAsync(roomId)).Should().BeEmpty();
     }
 
@@ -86,7 +86,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain(NameInvalidError);
+        ShouldHaveMessage(exception, NameInvalidError);
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain(NameInvalidError);
+        ShouldHaveMessage(exception, NameInvalidError);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain(DescriptionInvalidError);
+        ShouldHaveMessage(exception, DescriptionInvalidError);
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain(DescriptionInvalidError);
+        ShouldHaveMessage(exception, DescriptionInvalidError);
     }
 
     [Theory]
@@ -152,7 +152,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain(MarkdownOnlyError);
+        ShouldHaveMessage(exception, MarkdownOnlyError);
     }
 
     [Fact]
@@ -230,7 +230,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain(NameInvalidError);
+        ShouldHaveMessage(exception, NameInvalidError);
         (await FileTitlesAsync(roomId)).Should().BeEmpty();
     }
 
@@ -248,7 +248,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain(NameTakenError);
+        ShouldHaveMessage(exception, NameTakenError("pdf-review"));
         (await FileTitlesAsync(roomId)).Should().Equal("first.md");
     }
 
@@ -283,7 +283,7 @@ public class SkillUploadTests(AspireAppFixture fixture) : InstructionsRoomTestBa
 
         // Assert
         exception.ErrorCode.Should().Be(400);
-        exception.ErrorContent!.ToString().Should().Contain(NameTakenError);
+        ShouldHaveMessage(exception, NameTakenError("pdf-review"));
         (await GetFile(second.Id)).Version.Should().Be(1);
     }
 
