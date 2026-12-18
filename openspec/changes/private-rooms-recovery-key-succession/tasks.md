@@ -146,7 +146,7 @@ not expose").
   with a list that is refused); rewrite the rows. Verify: `IT RecoveryAdminsListTests`,
   `IT RecoveryAdminsPasswordTests`, then `IT RecoveryAdminsStandingTests` and `IT RecoveryAdminsEventTests`; proven
   red with `SomebodyElse_CannotChangeTheList` and with `RecoveryAdminsPasswordTests.cs::AWrongPassword_Is403_AndTheListStays`
-- [ ] 3.4 Report `isRecoveryAdmin` in the settings answer to a listed administrator while the portal has no key
+- [x] 3.4 Report `isRecoveryAdmin` in the settings answer to a listed administrator while the portal has no key
   (decision 10). "The recovery key is reported with the file settings" (modified): the tests its row cites stay as
   they are (`RecoveryKeySettingsTests.cs::PortalWithoutAKey_HasNoField`,
   `ACreatedKey_IsReportedToEverySignedInCaller`, `AVisitorOfALink_WhoIsNotSignedIn_GetsNoField`,

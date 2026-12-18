@@ -111,11 +111,53 @@ public class RecoveryKeySettingsTests(AspireAppFixture fixture) : RecoveryKeyTes
         var created = await CreateRecoveryKeyAsOwner();
         (await SetAdmins(listed.Id)).Status.Should().Be(200);
 
-        created.GetProperty("isRecoveryAdmin").GetBoolean().Should().BeTrue("only the portal owner creates the key");
+        created.GetProperty("isRecoveryAdmin").GetBoolean().Should().BeTrue("the portal owner created the key");
         (await IsRecoveryAdminInSettings(Owner)).Should().BeTrue();
         (await IsRecoveryAdminInSettings(listed)).Should().BeTrue();
         (await IsRecoveryAdminInSettings(unlisted)).Should().BeNull("the field is absent for anybody else");
         (await IsRecoveryAdminInSettings(user)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task AListedAdministrator_ReadsTheRoleBeforeTheKey_AndNobodyElseDoes()
+    {
+        var (listed, unlisted) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        var user = await InviteMember(EmployeeType.User);
+        await _filesClient.Authenticate(Owner);
+        (await SetAdmins(listed.Id)).Status.Should().Be(200);
+
+        (await RoleWithoutAKey(listed)).Should().BeTrue();
+        (await RecoveryKeyInSettings()).Should().BeNull("the portal has no key yet");
+        (await RoleWithoutAKey(Owner)).Should().BeNull("the owner knows the role from the profile");
+        (await RoleWithoutAKey(unlisted)).Should().BeNull();
+        (await RoleWithoutAKey(user)).Should().BeNull();
+
+        await _filesClient.Authenticate(listed);
+        RecoveryCaller = listed;
+        (await CreateRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(201);
+        (await RoleWithoutAKey(listed)).Should().BeNull("with a key the role is in recoveryKey");
+        (await IsRecoveryAdminInSettings(listed)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task APortalWithoutAList_HasNeitherField()
+    {
+        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
+
+        foreach (var caller in new[] { Owner, admin })
+        {
+            (await RoleWithoutAKey(caller)).Should().BeNull();
+            (await RecoveryKeyInSettings()).Should().BeNull();
+        }
+    }
+
+    /// <summary>The <c>isRecoveryAdmin</c> of the settings answer itself, read as <paramref name="caller"/>; null when absent.</summary>
+    private async Task<bool?> RoleWithoutAKey(User caller)
+    {
+        await _filesClient.Authenticate(caller);
+        var settings = await FilesSettingsJson();
+
+        return settings.TryGetProperty("isRecoveryAdmin", out var value) && value.ValueKind != JsonValueKind.Null ? value.GetBoolean() : null;
     }
 
     private async Task<bool?> IsRecoveryAdminInSettings(User caller)

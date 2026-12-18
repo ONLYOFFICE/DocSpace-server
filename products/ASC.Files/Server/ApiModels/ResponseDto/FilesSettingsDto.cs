@@ -525,20 +525,35 @@ public class FilesSettingsDtoConverter(
     AuthContext authContext,
     RecoveryKeyManager recoveryKeyManager)
 {
-    /// <summary>The recovery key for a signed-in caller, with <c>isRecoveryAdmin</c> set for a recovery administrator.</summary>
-    private async Task<RecoveryKeyDto> GetRecoveryKeyAsync()
+    /// <summary>
+    /// The recovery key for a signed-in caller, with <c>isRecoveryAdmin</c> set for a recovery administrator; without a key,
+    /// the role of a listed administrator, true or absent.
+    /// </summary>
+    private async Task<(RecoveryKeyDto Key, bool? IsRecoveryAdmin)> GetRecoveryKeyAsync()
     {
-        var key = authContext.IsAuthenticated ? (await recoveryKeyManager.GetAsync())?.Map() : null;
-        if (key != null && await recoveryKeyManager.IsRecoveryAdminAsync())
+        if (!authContext.IsAuthenticated)
+        {
+            return (null, null);
+        }
+
+        var key = (await recoveryKeyManager.GetAsync())?.Map();
+        if (key == null)
+        {
+            return (null, await recoveryKeyManager.IsListedAdminAsync() ? true : null);
+        }
+
+        if (await recoveryKeyManager.IsRecoveryAdminAsync())
         {
             key.IsRecoveryAdmin = true;
         }
 
-        return key;
+        return (key, null);
     }
 
     public async Task<FilesSettingsDto> Get()
     {
+        var (recoveryKey, isRecoveryAdmin) = await GetRecoveryKeyAsync();
+
         return new FilesSettingsDto
         {
             ExtsImagePreviewed = fileUtility.ExtsImagePreviewed,
@@ -578,7 +593,8 @@ public class FilesSettingsDtoConverter(
             EnableThirdParty = await filesSettingsHelper.GetEnableThirdParty(),
             ExternalShare = await filesSettingsHelper.GetExternalShare(),
             PrivateRoomLinks = await filesSettingsHelper.GetPrivateRoomLinks(),
-            RecoveryKey = await GetRecoveryKeyAsync(),
+            RecoveryKey = recoveryKey,
+            IsRecoveryAdmin = isRecoveryAdmin,
             ExternalShareSocialMedia = await filesSettingsHelper.GetExternalShareSocialMedia(),
             StoreOriginalFiles = await filesSettingsHelper.GetStoreOriginalFiles(),
             KeepNewFileName = await filesSettingsHelper.GetKeepNewFileName(),

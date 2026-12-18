@@ -262,6 +262,20 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
+    /// Whether the caller is a listed active DocSpace admin on a self-hosted installation, the portal owner left out. The
+    /// list is read from the cache, as for <see cref="IsRecoveryAdminAsync"/>.
+    /// </summary>
+    public async Task<bool> IsListedAdminAsync()
+    {
+        if (!coreBaseSettings.Standalone || authContext.CurrentAccount.ID == tenantManager.GetCurrentTenant().OwnerId)
+        {
+            return false;
+        }
+
+        return await IsRecoveryAdminAsync();
+    }
+
+    /// <summary>
     /// Whether the caller is a recovery administrator: the portal owner, or a listed active DocSpace admin. The list is
     /// read from the cache, as the key is read for the file settings.
     /// </summary>

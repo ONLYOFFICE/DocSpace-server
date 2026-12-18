@@ -409,6 +409,36 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
     }
 
+    /// <summary>A stored list of recovery administrators that names a DocSpace admin gives them no role on SaaS.</summary>
+    [Fact]
+    public async Task AStoredList_ReportsNoRoleOnSaas()
+    {
+        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
+        await using (var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken))
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText =
+                """
+                INSERT INTO webstudio_settings (TenantID, ID, UserID, Data, last_modified)
+                VALUES (@tenant, 'f2374c64-6b8c-48d8-b8ca-13936f959d13', @user, @data, UTC_TIMESTAMP());
+                """;
+            command.Parameters.AddWithValue("@tenant", TenantId);
+            command.Parameters.AddWithValue("@user", Guid.Empty.ToString());
+            command.Parameters.AddWithValue("@data", JsonSerializer.Serialize(new { UserIds = new[] { admin.Id } }));
+            await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        }
+
+        await Fixture.WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await _filesClient.Authenticate(admin);
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync("api/2.0/files/settings", TestContext.Current.CancellationToken);
+        var settings = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        settings.TryGetProperty("extsDocument", out _).Should().BeTrue("the admin reads the settings");
+        settings.TryGetProperty("isRecoveryAdmin", out _).Should().BeFalse();
+        settings.TryGetProperty("recoveryKey", out _).Should().BeFalse();
+    }
+
     private async Task StoreRecoveryKeyRecord(Guid keyId)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
