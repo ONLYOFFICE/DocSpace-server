@@ -195,7 +195,7 @@ public class TariffServiceDepositTests
 
         exception.Should().BeOfType(expected);
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("a deposit of unknown outcome is not sent again");
-        logger.Errors.Should().BeEmpty("the caller that gets the exception logs it");
+        logger.ErrorExceptions.Should().BeEmpty("the caller that gets the exception logs it");
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public class TariffServiceDepositTests
 
         covered.Should().BeFalse("the balance never reached the required amount");
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("one deposit of unknown outcome is the last");
-        logger.Errors.OfType<PaymentServiceContractException>().Should().ContainSingle("the failure does not reach the caller, so it is logged here");
+        logger.ErrorExceptions.OfType<PaymentServiceContractException>().Should().ContainSingle("the failure does not reach the caller, so it is logged here");
     }
 
     // The accounting service fails the first read of the poll after an accepted deposit, then shows the old amount: the
@@ -472,7 +472,7 @@ public class TariffServiceDepositTests
 
     // The top-up events of a portal, recorded instead of sent, then failed when asked to; nothing else of the socket
     // client is used.
-    private sealed class RecordingQuotaSocketManager(bool fails) : QuotaSocketManager(null!, null!, null!, null!, null!)
+    private sealed class RecordingQuotaSocketManager(bool fails) : QuotaSocketManager(null!, null!)
     {
         public List<bool> TopUps { get; } = [];
 

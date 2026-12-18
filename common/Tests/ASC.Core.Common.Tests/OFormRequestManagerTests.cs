@@ -2100,13 +2100,13 @@ public sealed class OFormRequestManagerTests : IDisposable
         /// <summary>
         /// Writes the answer to a request whose headers have been read; <paramref name="stopped"/> ends with the test.
         /// </summary>
-        protected abstract Task AnswerAsync(Socket connection, CancellationToken stopped);
+        protected abstract Task AnswerAsync(System.Net.Sockets.Socket connection, CancellationToken stopped);
 
         private async Task AcceptAsync()
         {
             while (true)
             {
-                Socket connection;
+                System.Net.Sockets.Socket connection;
 
                 try
                 {
@@ -2122,7 +2122,7 @@ public sealed class OFormRequestManagerTests : IDisposable
             }
         }
 
-        private async Task ServeAsync(Socket connection)
+        private async Task ServeAsync(System.Net.Sockets.Socket connection)
         {
             using (connection)
             {
@@ -2167,7 +2167,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     /// </summary>
     private sealed class TruncatingServer(bool stall) : RawServer
     {
-        protected override async Task AnswerAsync(Socket connection, CancellationToken stopped)
+        protected override async Task AnswerAsync(System.Net.Sockets.Socket connection, CancellationToken stopped)
         {
             await connection.SendAsync(Encoding.ASCII.GetBytes(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 4096\r\n\r\n{\"data\":[{\"id\":1"));
@@ -2185,7 +2185,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     /// </summary>
     private sealed class RetryAfterServer(int seconds) : RawServer
     {
-        protected override async Task AnswerAsync(Socket connection, CancellationToken stopped)
+        protected override async Task AnswerAsync(System.Net.Sockets.Socket connection, CancellationToken stopped)
         {
             await connection.SendAsync(Encoding.ASCII.GetBytes(
                 $"HTTP/1.1 503 Service Unavailable\r\nRetry-After: {seconds}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
@@ -2200,7 +2200,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     /// </summary>
     private sealed class RawFileServer(string head, long? contentLength, long padding, bool stall, byte paddingByte = 0) : RawServer
     {
-        protected override async Task AnswerAsync(Socket connection, CancellationToken stopped)
+        protected override async Task AnswerAsync(System.Net.Sockets.Socket connection, CancellationToken stopped)
         {
             var length = contentLength is { } value ? $"Content-Length: {value}\r\n" : "Connection: close\r\n";
             await connection.SendAsync(Encoding.ASCII.GetBytes(

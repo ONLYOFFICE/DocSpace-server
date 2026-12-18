@@ -113,31 +113,20 @@ describe("applyAiProjectChatContext outside a project", () => {
     expect(getRoomsSkills).toHaveBeenCalledWith(["7"]);
   });
 
-  it("keeps the skills sent for a room the catalog leaves out", async () => {
+  it("gives no skills to a room the catalog leaves out, whatever was sent", async () => {
     getRoomsSkills.mockResolvedValue(new Map());
     const sent = [{ id: "f1", name: "old", description: "" }];
     const body = { actionArgs: { contextRooms: [{ cloud: "docspace", id: "7", skills: sent }] } };
     expect(await applyAiProjectChatContext(body)).toBeNull();
-    expect(body.actionArgs.contextRooms[0]?.skills).toEqual(sent);
+    expect(body.actionArgs.contextRooms[0]?.skills).toEqual([]);
   });
 
-  it("keeps the skills sent when the catalog cannot be read", async () => {
+  it("fails the round when the catalog cannot be read", async () => {
     getRoomsSkills.mockRejectedValue(new Error("500"));
     const sent = [{ id: "f1", name: "old", description: "" }];
     const body = { actionArgs: { contextRooms: [{ cloud: "docspace", id: "7", skills: sent }] } };
-    expect(await applyAiProjectChatContext(body)).toBeNull();
+    await expect(applyAiProjectChatContext(body)).rejects.toThrow("500");
     expect(body.actionArgs.contextRooms[0]?.skills).toEqual(sent);
-  });
-
-  it("keeps the skills sent when the catalog read rejects with something other than an Error", async () => {
-    getRoomsSkills.mockRejectedValue("down");
-    const sent = [{ id: "f1", name: "old", description: "" }];
-    const body = { actionArgs: { contextRooms: [{ cloud: "docspace", id: "7", skills: sent }] } };
-    expect(await applyAiProjectChatContext(body)).toBeNull();
-    expect(body.actionArgs.contextRooms[0]?.skills).toEqual(sent);
-    expect(vi.mocked(logger.warn).mock.calls).toEqual([
-      ["context rooms 7: skills not refreshed, the round keeps the ones sent: down"],
-    ]);
   });
 
   it("leaves a body without context rooms alone", async () => {
@@ -208,7 +197,7 @@ describe("applyAiProjectChatContext inside a project", () => {
     expect(filesApiGet).toHaveBeenCalledWith("rooms/42/skills");
   });
 
-  it("runs the round without the skills when the catalog cannot be read", async () => {
+  it("fails the round when the skills catalog of the project cannot be read", async () => {
     filesApiGet.mockImplementation(async (path: string) => {
       if (path === "rooms/42") return projectRoom();
       if (path === "rooms/42/sources") return sources;
@@ -216,28 +205,7 @@ describe("applyAiProjectChatContext inside a project", () => {
       throw new Error("500");
     });
     const body: Record<string, unknown> = { entityId: "42", actionArgs: {} };
-    expect(await applyAiProjectChatContext(body)).toBeNull();
-    expect((body["actionArgs"] as Record<string, unknown>)["contextRooms"]).toEqual([
-      { cloud: "docspace", id: "7", skills: [] },
-    ]);
-  });
-
-  it("runs the round without the skills when the catalog read rejects with something other than an Error", async () => {
-    const notAnError: unknown = "down";
-    filesApiGet.mockImplementation((path: string) => {
-      if (path === "rooms/42") return Promise.resolve(projectRoom());
-      if (path === "rooms/42/sources") return Promise.resolve(sources);
-      if (path === "rooms/42/model") return Promise.resolve({ profileId: null });
-      return Promise.reject(notAnError as Error);
-    });
-    const body: Record<string, unknown> = { entityId: "42", actionArgs: {} };
-    expect(await applyAiProjectChatContext(body)).toBeNull();
-    expect((body["actionArgs"] as Record<string, unknown>)["contextRooms"]).toEqual([
-      { cloud: "docspace", id: "7", skills: [] },
-    ]);
-    expect(vi.mocked(logger.warn).mock.calls).toEqual([
-      ["AI project 42: skills not read, the round runs without them: down"],
-    ]);
+    await expect(applyAiProjectChatContext(body)).rejects.toThrow("500");
   });
 
   it("keeps the folder the caller picked as the scope", async () => {

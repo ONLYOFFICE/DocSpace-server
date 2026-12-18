@@ -71,7 +71,7 @@ public class HttpStubTests
             {
                 Interlocked.Increment(ref connections);
 
-                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                var socket = new System.Net.Sockets.Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
 
                 try
                 {

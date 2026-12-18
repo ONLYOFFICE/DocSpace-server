@@ -36,6 +36,9 @@ namespace ASC.Data.Storage;
 [Singleton]
 public class StorageFactoryConfig(IConfiguration configuration, StorageConfigExtension storageConfigExtension)
 {
+    /// <summary>The module with the logs of the data import, one file per job.</summary>
+    public const string MigrationLogModule = "migration_log";
+
     public IEnumerable<string> GetModuleList(string region = "current", bool exceptDisabledMigration = false)
     {
         return GetStorage(region).Module

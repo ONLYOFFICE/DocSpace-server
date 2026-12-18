@@ -1349,14 +1349,14 @@ and never fails the write.
 - **WHEN** the quota of a written tariff cannot be read
 - **THEN** the portals receive `s:change-tariff` without quota feature values, and a warning is logged
 
-#### Scenario: Portals or state unreadable
+#### Scenario: Portals unreadable
 
-- **WHEN** the portals of a written tariff, or its state, cannot be read
+- **WHEN** the portals of a written tariff cannot be read
 - **THEN** nothing is sent, a warning is logged, and the write stands
 
-#### Scenario: Socket service address unusable
+#### Scenario: Event cannot be queued
 
-- **WHEN** a tariff write cannot build the request to the socket service
+- **WHEN** a tariff write cannot queue the event for a portal
 - **THEN** the write stands and one warning names the number of portals not told
 
 ### Requirement: Yearly administrators plan paid from the wallet

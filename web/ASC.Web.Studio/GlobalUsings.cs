@@ -31,8 +31,11 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Diagnostics.Metrics;
 global using System.Globalization;
+global using System.IdentityModel.Tokens.Jwt;
 global using System.Net;
+global using System.Security.Authentication;
 global using System.Security.Cryptography;
 global using System.Text;
 global using System.Text.Json;
@@ -41,11 +44,14 @@ global using System.Threading.Channels;
 
 global using ASC.AI.Integration.Extensions;
 global using ASC.Api.Core;
+global using ASC.Api.Core.Auth;
 global using ASC.Api.Core.Extensions;
+global using ASC.Api.Core.Middleware;
 global using ASC.Common;
 global using ASC.Common.Log;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
 global using ASC.Common.Threading.DistributedLock.Common;
+global using ASC.Common.Utils;
 global using ASC.Core;
 global using ASC.Core.Billing;
 global using ASC.Core.Common.EF;
@@ -54,6 +60,7 @@ global using ASC.Core.Common.Hosting;
 global using ASC.Core.Common.Quota;
 global using ASC.Core.Common.Quota.Features;
 global using ASC.Core.Common.Settings;
+global using ASC.Core.Notify.Socket;
 global using ASC.Core.Tenants;
 global using ASC.Core.Users;
 global using ASC.Data.Storage;
@@ -63,9 +70,14 @@ global using ASC.FederatedLogin;
 global using ASC.Files.Core.Core;
 global using ASC.Files.Core.EF;
 global using ASC.Files.Core.ExternalDatabase;
+global using ASC.Files.Core.Helpers;
+global using ASC.Files.Core.Security;
 global using ASC.MessagingSystem.Core;
 global using ASC.Migration.Core;
 global using ASC.Migration.Core.Core;
+global using ASC.Socket.Server;
+global using ASC.Web.Api.Routing;
+global using ASC.Web.Core;
 global using ASC.Web.Core.HttpHandlers;
 global using ASC.Web.Core.PublicResources;
 global using ASC.Web.Core.Quota;
@@ -74,6 +86,7 @@ global using ASC.Web.Studio;
 global using ASC.Web.Studio.Core.Notify;
 global using ASC.Web.Studio.IntegrationEvents;
 global using ASC.Web.Studio.IntegrationEvents.EventHandling;
+global using ASC.Web.Studio.Socket;
 global using ASC.Web.Studio.Utility;
 global using ASC.Webhooks;
 global using ASC.Webhooks.Core;
@@ -84,11 +97,19 @@ global using ASC.Webhooks.Service.Services;
 
 global using Autofac;
 
+global using Microsoft.AspNetCore.Authentication;
+global using Microsoft.AspNetCore.Authentication.JwtBearer;
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.AspNetCore.Hosting;
 global using Microsoft.AspNetCore.Http;
+global using Microsoft.AspNetCore.Mvc.Controllers;
+global using Microsoft.AspNetCore.Mvc.Infrastructure;
+global using Microsoft.AspNetCore.Routing;
 global using Microsoft.EntityFrameworkCore;
+global using Microsoft.Extensions.DependencyInjection.Extensions;
 global using Microsoft.Extensions.Hosting.WindowsServices;
 global using Microsoft.Extensions.Logging;
+global using Microsoft.IdentityModel.Tokens;
+global using Microsoft.Net.Http.Headers;
 
 global using ZiggyCreatures.Caching.Fusion;

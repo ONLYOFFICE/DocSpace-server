@@ -32,6 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ToolsEngine } from "@onlyoffice/ai-chat/core";
 import {
   delay,
   docspace,
@@ -43,6 +44,7 @@ import {
 import { getChatContextMisses } from "../../requestContext.js";
 import { AiServiceHttpError } from "../httpClient.js";
 import { HttpToolPrefsStorage } from "../toolPrefsStorage.js";
+import { storage as storages } from "../index.js";
 import { inRound, scopeOf, snapshotOf } from "../../__tests__/fixtures/chatContext.js";
 
 // GET internal/ai/tool-prefs, PUT internal/ai/tool-prefs/disabled, PUT
@@ -454,6 +456,31 @@ describe("the allow-always writes", () => {
     },
   );
 
+  it("groups the engine's `tool:` tokens on the slash, next to the older ones, each tool once", async () => {
+    upstream.use(http.get("*/internal/ai/tool-prefs", noContent));
+    acceptPuts();
+
+    await storage.upsertAllowAlways([
+      "jira_get_issue",
+      "tool:jira/get_issue",
+      "tool:jira/list",
+      "tool:a%2Fb%25c/t",
+      "tool:web-search/search/web",
+      "tool:nosegment",
+      "tool:/leading",
+      "tool:trailing/",
+    ]);
+
+    expect(upstream.seen[1]?.body).toEqual({
+      allowAlways: {
+        jira: ["get_issue", "list"],
+        "a/b%c": ["t"],
+        "web-search": ["search/web"],
+      },
+      entityId: null,
+    });
+  });
+
   it("puts the tokens as given when the stored list is empty (204)", async () => {
     upstream.use(http.get("*/internal/ai/tool-prefs", noContent));
     acceptPuts();
@@ -495,5 +522,76 @@ describe("the allow-always writes", () => {
       entityId: null,
     });
     expect([...snapshot.stale]).toEqual(["toolPrefs"]);
+  });
+});
+
+// The engine of the installed @onlyoffice/ai-chat, not a mock: it composes the token it writes and
+// reads the list back by its own rules, so a token form this storage does not take shows here. The
+// AI service is the stub: its PUT replaces the list of each server type the body names
+// (ToolPreferenceStorageController.cs), which is all the storage relies on.
+describe("the engine's allow-always calls over this storage", () => {
+  const engine = new ToolsEngine({ storage: storages });
+
+  function aiServiceKeeping(stored: Record<string, { allowAlways: string[] }>) {
+    upstream.use(
+      http.get("*/internal/ai/tool-prefs", () => docspace(stored as never)),
+      http.put("*/internal/ai/tool-prefs/allow-always", async ({ request }) => {
+        const body = (await request.json()) as { allowAlways: Record<string, string[]> };
+        for (const [serverType, tools] of Object.entries(body.allowAlways)) {
+          stored[serverType] = { allowAlways: tools };
+        }
+        return noContent();
+      }),
+    );
+  }
+
+  it.each([
+    ["a name without an underscore", "alpha", "t1", "alpha_t1"],
+    ["a name with underscores", "docspace", "delete_file", "docspace_delete_file"],
+    ["a server type with a slash", "a/b", "t1", "a/b_t1"],
+  ])("pins and finds a tool: %s", async (_case, serverType, toolName, token) => {
+    const stored: Record<string, { allowAlways: string[] }> = {};
+    aiServiceKeeping(stored);
+
+    await engine.setAllowAlways(serverType, toolName, true);
+    await engine.setAllowAlways(serverType, toolName, true);
+
+    expect(stored).toEqual({ [serverType]: { allowAlways: [toolName] } });
+    await expect(engine.isAllowAlways(serverType, toolName)).resolves.toBe(true);
+    await expect(engine.getAllowAlways()).resolves.toEqual([token]);
+  });
+
+  it("keeps a tool of a server type that reads like a token of the other form", async () => {
+    const stored: Record<string, { allowAlways: string[] }> = {
+      "tool:jira": { allowAlways: ["get"] },
+      "tool:a/b": { allowAlways: ["t"] },
+      my_srv: { allowAlways: ["a"] },
+    };
+    aiServiceKeeping(stored);
+
+    await engine.setAllowAlways("x", "y", true);
+
+    expect(stored).toEqual({
+      "tool:jira": { allowAlways: ["get"] },
+      "tool:a/b": { allowAlways: ["t"] },
+      my_srv: { allowAlways: ["a"] },
+      x: { allowAlways: ["y"] },
+    });
+  });
+
+  it("revokes one tool and leaves the others, pinned before the engine's token changed or after", async () => {
+    const stored = { alpha: { allowAlways: ["t1", "t2"] }, beta: { allowAlways: ["t1"] } };
+    aiServiceKeeping(stored);
+
+    await engine.setAllowAlways("beta", "t2", true);
+    await engine.setAllowAlways("alpha", "t1", false);
+
+    expect(stored).toEqual({
+      alpha: { allowAlways: ["t2"] },
+      beta: { allowAlways: ["t1", "t2"] },
+    });
+    await expect(engine.isAllowAlways("alpha", "t1")).resolves.toBe(false);
+    await expect(engine.isAllowAlways("alpha", "t2")).resolves.toBe(true);
+    await expect(engine.isAllowAlways("beta", "t2")).resolves.toBe(true);
   });
 });
