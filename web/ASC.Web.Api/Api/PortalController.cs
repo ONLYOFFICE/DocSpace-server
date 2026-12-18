@@ -60,6 +60,7 @@ public class PortalController(
     TenantManager tenantManager,
     TenantUtil tenantUtil,
     ITariffService tariffService,
+    WalletCurrencyHelper walletCurrencyHelper,
     CommonLinkUtility commonLinkUtility,
     IUrlShortener urlShortener,
     AuthContext authContext,
@@ -622,6 +623,7 @@ public class PortalController(
         var source = await tariffService.GetTariffAsync(tenant.Id, refresh: inDto.Refresh);
 
         var result = new List<UpcomingPaymentDto>();
+        string walletCurrency = null;
 
         foreach (var quota in source.Quotas)
         {
@@ -643,6 +645,11 @@ public class PortalController(
 
             var (_, title, unitOfMeasure) = WalletServiceDescriptionManager.GetServiceTitleAndUom(definition.ServiceName ?? definition.Name, []);
 
+            // a wallet service is charged in the currency of the account, at its price in it when it has one
+            var (price, currency, _) = quota.Wallet
+                ? await walletCurrencyHelper.GetWalletPriceAsync(definition, walletCurrency ??= await walletCurrencyHelper.GetWalletCurrencyAsync(tenant.Id))
+                : (definition.Price, definition.PriceISOCurrencySymbol, definition.PriceCurrencySymbol);
+
             result.Add(new UpcomingPaymentDto
             {
                 Id = quotaId,
@@ -652,8 +659,8 @@ public class PortalController(
                 Quantity = quantity,
                 Wallet = quota.Wallet,
                 DueDate = apiDateTimeHelper.Get(quota.DueDate ?? source.DueDate),
-                Amount = definition.Price * quantity,
-                Currency = definition.PriceISOCurrencySymbol
+                Amount = price * quantity,
+                Currency = currency
             });
         }
 

@@ -63,6 +63,7 @@ public class PaymentController(
     IQuotaService quotaService,
     SecurityContext securityContext,
     RegionHelper regionHelper,
+    WalletCurrencyHelper walletCurrencyHelper,
     QuotaHelper tariffHelper,
     IConfiguration configuration,
     MessageService messageService,
@@ -224,7 +225,7 @@ public class PaymentController(
     /// the call returns 404. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the
     /// installation has no billing service. An `Add` call spends money. Do not repeat an `Add` call. Each call buys
     /// the units again. You can repeat a `Set` call with the same body. With `Add`, the call needs a wallet
-    /// sub-account or a bonus in the accounting currency. A bonus counts only until it ends. Without either, the call
+    /// sub-account or a bonus in the currency of the wallet account. The call pays in that currency, at the price of the service in it, or else at the base price converted by the accounting service. A bonus counts only until it ends. Without either, the call
     /// returns 404. A wallet that was never topped up has no sub-account. If the bonus cannot be read, the call goes
     /// on. If the wallet balance cannot be read, the call returns 404. The wallet money and the bonus balance together must cover the price. The bonus is spent first. If the
     /// billing service declines the purchase, fails, or cannot be reached, the call returns 402. The call returns 402
@@ -257,7 +258,7 @@ public class PaymentController(
     [SwaggerResponse(400, "The request body cannot be read or has no `quantity`, `quantity` does not hold exactly one product, the quantity type is not `Set` or `Add`, the product is not a wallet service, the quantity is below the minimum for it or is empty or zero where a purchase needs one, that service is already set, or in the `Add` form the portal has the other administrators plan and its period has not ended")]
     [SwaggerResponse(402, "The tariff of the portal is restricted and the requested service is an add-on to it, or in the `Add` form the billing service declines the purchase, answers with an error or cannot be reached, also when it is asked for the current plans before an administrators plan is bought")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
-    [SwaggerResponse(404, "This portal has no billing customer, or in the `Add` form the wallet balance cannot be read or the portal is known to have neither a wallet sub-account nor a bonus that has not ended in the accounting currency")]
+    [SwaggerResponse(404, "This portal has no billing customer, or in the `Add` form the wallet balance cannot be read or the portal is known to have neither a wallet sub-account nor a bonus that has not ended in the currency of the wallet account")]
     [SwaggerResponse(409, "In the `Add` form, another purchase of an administrators plan is still running for this portal; nothing was bought")]
     [HttpPut("updatewallet")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
@@ -393,21 +394,19 @@ public class PaymentController(
             throw new ArgumentException("Invalid quantity");
         }
 
-        // TODO: support other currencies
-        var defaultCurrency = tariffService.GetSupportedAccountingCurrencies().First();
-
-        await paymentHelper.DemandWalletOrBonusAsync(tenantId, defaultCurrency, refresh: true);
+        // the purchase is paid in the currency of the account
+        var currency = await paymentHelper.DemandWalletOrBonusAsync(tenantId, refresh: true);
 
         var quantity = new Dictionary<string, int> { { quota.Name, productQty } };
 
-        return await paymentHelper.PaymentChangeAsync(tenantId, quantity, ProductQuantityType.Add, defaultCurrency, false, securityContext.CurrentAccount.ID.ToString(), true);
+        return await paymentHelper.PaymentChangeAsync(tenantId, quantity, ProductQuantityType.Add, currency, false, securityContext.CurrentAccount.ID.ToString(), true);
     }
 
     /// <remarks>
     /// Returns the price of a wallet service purchase without making it. Use it to show the amount before the user
     /// confirms the purchase. The call returns 400 if `productQuantityType` is not `Add` or the quantity is not above
     /// zero. It also returns 400 if the product is not a wallet service. The call returns 404 without a billing
-    /// customer. The call needs a wallet sub-account or a bonus in the accounting currency. A bonus counts only until it
+    /// customer. The call needs a wallet sub-account or a bonus in the currency of the wallet account, which the amount is in. A bonus counts only until it
     /// ends. Without either, the call returns 404. If the bonus cannot be read, the call goes on. If the wallet
     /// balance cannot be read, the call returns 404, also for up to 10 minutes after that. Requires a DocSpace
     /// admin. Other callers get 403. The call also returns 403 if the installation has no billing service. The call is read-only and buys
@@ -423,7 +422,7 @@ public class PaymentController(
     [SwaggerResponse(200, "The amount the purchase would cost, its currency and the quantity it was calculated for, or an empty body when the billing service failed", typeof(PaymentCalculationDto))]
     [SwaggerResponse(400, "The request body cannot be read or has no `quantity`, `quantity` does not hold exactly one product, the quantity type is not `Add`, the quantity is not greater than zero, or the product is not a wallet service")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
-    [SwaggerResponse(404, "This portal has no billing customer, the wallet balance cannot be read, or the portal is known to have neither a wallet sub-account nor a bonus that has not ended in the accounting currency")]
+    [SwaggerResponse(404, "This portal has no billing customer, the wallet balance cannot be read, or the portal is known to have neither a wallet sub-account nor a bonus that has not ended in the currency of the wallet account")]
     [HttpPut("calculatewallet")]
     public async Task<PaymentCalculationDto> CalculateWalletPayment(WalletQuantityRequestDto inDto)
     {
@@ -447,14 +446,11 @@ public class PaymentController(
             throw new ArgumentException("Invalid quantity");
         }
 
-        // TODO: support other currencies
-        var defaultCurrency = tariffService.GetSupportedAccountingCurrencies().First();
-
-        await paymentHelper.DemandWalletOrBonusAsync(tenantId, defaultCurrency);
+        var currency = await paymentHelper.DemandWalletOrBonusAsync(tenantId);
 
         var quantity = new Dictionary<string, int> { { productName, productQty.Value } };
 
-        var result = await tariffService.PaymentCalculateAsync(tenantId, quantity, inDto.ProductQuantityType, defaultCurrency);
+        var result = await tariffService.PaymentCalculateAsync(tenantId, quantity, inDto.ProductQuantityType, currency);
 
         return result?.Map();
     }
@@ -571,13 +567,13 @@ public class PaymentController(
 
         var productId = subscriptionQuota.ProductId;
 
-        // TODO: support other currencies
-        var defaultCurrency = tariffService.GetSupportedAccountingCurrencies().First();
+        var currency = tariffService.GetAccountingWalletCurrency(await tariffService.GetCustomerBalanceAsync(tenant.Id, true));
         var participant = securityContext.CurrentAccount.ID.ToString();
 
-        // Calculate the cost of the requested admins from the quota price (price * quantity). The price is read from
-        // the quota itself: the payer need not be a DocSpace admin, and QuotaHelper empties the price for anyone else.
-        var requiredAmount = quota.Price * productQty;
+        // Calculate the cost of the requested admins in the currency of the account (price * quantity), before any
+        // money moves. The price is read from the quota itself: the payer need not be a DocSpace admin, and
+        // QuotaHelper empties the price for anyone else.
+        var requiredAmount = await walletCurrencyHelper.GetWalletAmountAsync(quota, productQty, currency);
 
         // Move the unused subscription balance to the wallet.
         await paymentHelper.SubscriptionBalanceToWalletAsync(tenant.Id, productId);
@@ -587,13 +583,13 @@ public class PaymentController(
         var siteName = tenant.GetTenantDomain(coreSettings);
         var allowTopUp = !customerInfo.IsDelayedPaymentMethod;
 
-        if (!await tariffService.EnsureWalletBalanceAsync(tenant.Id, requiredAmount, defaultCurrency, participant, siteName, false, null, allowTopUp))
+        if (!await tariffService.EnsureWalletBalanceAsync(tenant.Id, requiredAmount, currency, participant, siteName, false, null, allowTopUp))
         {
             throw new BillingException("Insufficient balance");
         }
 
         // Purchase the requested admins from the wallet.
-        return await paymentHelper.PaymentChangeAsync(tenant.Id, inDto.Quantity, ProductQuantityType.Add, defaultCurrency, false, participant);
+        return await paymentHelper.PaymentChangeAsync(tenant.Id, inDto.Quantity, ProductQuantityType.Add, currency, false, participant);
     }
 
     /// <remarks>
@@ -759,7 +755,8 @@ public class PaymentController(
     /// does not sell the service. It also returns 404 for AI tools and AI search while AI is turned off for the
     /// portal. If `service` is empty or is not a wallet service, the call returns 400. The item has the fields of an
     /// item of `GET api/2.0/portal/payment/walletservices`. Unlike that list, it does not group the variants of a
-    /// service in `innerServices`. The price is in the currency of the request.
+    /// service in `innerServices`. For a DocSpace admin the price is in the currency of the wallet account of the portal, or of the
+    /// account it would open now, when the service has a price in it; otherwise it is the base price in its own currency.
     /// </remarks>
     /// <summary>
     /// Get a wallet service
@@ -966,8 +963,9 @@ public class PaymentController(
     /// callers get 403. The call also returns 403 if the installation has no billing service. The call spends money.
     /// Do not repeat it. Each call charges the payment method again. If the call returns `false` or times out, check
     /// the balance before you repeat it. With a delayed payment method, the balance shows the money only after the
-    /// transfer settles. The call returns 400 if `currency` is not a supported accounting currency or `amount` is out
-    /// of range. The call returns `true` if the payment provider accepted the charge. To read the new balance, use
+    /// transfer settles. The call returns 400 if `currency` is not a currency the accounting service opens accounts in,
+    /// or not the currency of the wallet account once it has one (`accountCurrency` of
+    /// `GET api/2.0/portal/payment/customer/balance`), or `amount` is out of range. The call returns `true` if the payment provider accepted the charge. To read the new balance, use
     /// `GET api/2.0/portal/payment/customer/balance`. By default, the limit is 10 calls a minute per user. More calls
     /// return 429.
     /// </remarks>
@@ -977,7 +975,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/deposit</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "`true` when the payment provider accepted the charge; with a delayed payment method the wallet is credited only after the transfer settles", typeof(bool))]
-    [SwaggerResponse(400, "`currency` is not one of the supported accounting currencies, or `amount` is outside 1 to 999999")]
+    [SwaggerResponse(400, "`currency` is not one of the currencies the accounting service opens accounts in or not the currency of the wallet account, or `amount` is outside 1 to 999999")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set")]
     [SwaggerResponse(404, "This portal has no billing customer yet")]
     [HttpPost("deposit")]
@@ -986,7 +984,7 @@ public class PaymentController(
     {
         paymentHelper.DemandConfigured();
 
-        var supportedCurrencies = tariffService.GetSupportedAccountingCurrencies();
+        var supportedCurrencies = await tariffService.GetAccountingAccountCurrenciesAsync() ?? tariffService.GetSupportedAccountingCurrencies();
         if (!supportedCurrencies.Contains(inDto.Currency))
         {
             throw new ArgumentException("Unsupported currency");
@@ -995,6 +993,14 @@ public class PaymentController(
         var tenant = tenantManager.GetCurrentTenant();
 
         var customerInfo = await paymentHelper.DemandCustomerPayerAsync(tenant.Id);
+
+        // The wallet is topped up in the currency of its account: a top-up in another one would be converted on the
+        // way. A balance that cannot be read, or names no currency, leaves the check above alone.
+        var accountCurrency = (await tariffService.GetCustomerBalanceAsync(tenant.Id))?.AccountCurrency;
+        if (!string.IsNullOrEmpty(accountCurrency) && accountCurrency != inDto.Currency)
+        {
+            throw new ArgumentException("Unsupported currency");
+        }
 
         if (customerInfo.PaymentMethodStatus != PaymentMethodStatus.Set)
         {
@@ -1903,7 +1909,8 @@ public class PaymentController(
     /// Get currencies from the accounting service
     /// </summary>
     /// <remarks>
-    /// Returns the list of available currencies from the accounting service.
+    /// Returns the currencies the accounting service opens wallet accounts in, the default currency first, or those of
+    /// the setting `core:accounting:currencies` with an accounting service that does not mark its currencies.
     /// </remarks>
     /// <path>api/2.0/portal/payment/accounting/currencies</path>
     [ApiExplorerSettings(IgnoreApi = true)]
@@ -1917,7 +1924,7 @@ public class PaymentController(
 
         await paymentHelper.DemandAdminAsync();
 
-        var supportedCurrencies = tariffService.GetSupportedAccountingCurrencies();
+        var supportedCurrencies = await tariffService.GetAccountingAccountCurrenciesAsync() ?? tariffService.GetSupportedAccountingCurrencies();
 
         var allCurrencies = await tariffService.GetAllAccountingCurrenciesAsync();
 

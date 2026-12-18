@@ -551,8 +551,9 @@ public class RenewSubscriptionService(
                 { targetQuota.Name, nextQuantity }
             };
 
-            // TODO: support other currencies
-            var defaultCurrency = tariffService.GetSupportedAccountingCurrencies().First();
+            // The renewal is paid in the currency of the account. A balance that cannot be read leaves the default
+            // currency of the setting, as before accounts in other currencies.
+            var currency = tariffService.GetAccountingWalletCurrency(await tariffService.GetCustomerBalanceAsync(data.TenantId, true));
 
             var metadata = new Dictionary<string, string> { { BillingClient.MetadataDetails, Resource.AutoRenewal } };
 
@@ -572,7 +573,8 @@ public class RenewSubscriptionService(
             {
                 // The user subscription is paid from the wallet, so make sure the wallet and the bonus cover the
                 // renewal cost (priced off the target quota), topping the wallet up for the missing amount if necessary.
-                var requiredAmount = targetQuota.Price * nextQuantity;
+                var walletCurrencyHelper = scope.ServiceProvider.GetRequiredService<WalletCurrencyHelper>();
+                var requiredAmount = await walletCurrencyHelper.GetWalletAmountAsync(targetQuota, nextQuantity, currency);
 
                 var coreSettings = scope.ServiceProvider.GetRequiredService<CoreSettings>();
                 var siteName = tenant.GetTenantDomain(coreSettings);
@@ -590,7 +592,7 @@ public class RenewSubscriptionService(
 
                 try
                 {
-                    covered = await tariffService.EnsureWalletBalanceAsync(data.TenantId, requiredAmount, defaultCurrency, null, siteName, true, metadata, allowTopUp, topUpLimit.Token);
+                    covered = await tariffService.EnsureWalletBalanceAsync(data.TenantId, requiredAmount, currency, null, siteName, true, metadata, allowTopUp, topUpLimit.Token);
                 }
                 catch (OperationCanceledException) when (topUpLimit.IsCancellationRequested)
                 {
@@ -641,7 +643,7 @@ public class RenewSubscriptionService(
             try
             {
                 // throwIfFailure lets the transport failure through, which is swallowed into "false" otherwise
-                result = await tariffService.PaymentChangeAsync(data.TenantId, quantity, productQuantityType, defaultCurrency, false, null, metadata, true);
+                result = await tariffService.PaymentChangeAsync(data.TenantId, quantity, productQuantityType, currency, false, null, metadata, true);
             }
             catch (Exception ex) when (ex is BillingTransportException or PaymentServiceContractException)
             {

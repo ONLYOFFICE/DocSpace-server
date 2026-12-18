@@ -128,7 +128,14 @@ public class TopUpWalletService(
                 return;
             }
 
-            var subAccount = balance.SubAccounts.FirstOrDefault(x => x.Currency == settings.Currency);
+            // The thresholds carry no currency: they are read in the currency of the account. A stored currency that
+            // is not the account's (the account changed its currency before any money of its own reached it) gives
+            // way to the account's; an empty one still tops nothing up, as before.
+            var currency = string.IsNullOrEmpty(settings.Currency) || string.IsNullOrEmpty(balance.AccountCurrency)
+                ? settings.Currency
+                : balance.AccountCurrency;
+
+            var subAccount = balance.SubAccounts?.FirstOrDefault(x => x.Currency == currency);
             if (subAccount == null || subAccount.Amount >= settings.MinBalance)
             {
                 return;
@@ -170,12 +177,12 @@ public class TopUpWalletService(
 
             var siteName = tenant.GetTenantDomain(coreSettings);
 
-            var result = await tariffService.TopUpDepositAsync(data.TenantId, amount, settings.Currency, null, siteName, metadata, true);
+            var result = await tariffService.TopUpDepositAsync(data.TenantId, amount, currency, null, siteName, metadata, true);
 
             if (result)
             {
                 var messageService = scope.ServiceProvider.GetRequiredService<MessageService>();
-                var description = BillingAudit.Amount(amount, settings.Currency);
+                var description = BillingAudit.Amount(amount, currency);
                 messageService.Send(MessageInitiator.PaymentService, MessageAction.CustomerWalletToppedUp, description);
 
                 // The wallet is topped up by now: a failure to tell the clients must not reach the catch below, which
@@ -226,7 +233,9 @@ public class TopUpWalletService(
                 return;
             }
 
-            var currency = string.IsNullOrEmpty(settings.Currency) ? tariffService.GetSupportedAccountingCurrencies().First() : settings.Currency;
+            var currency = string.IsNullOrEmpty(settings.Currency) || !string.IsNullOrEmpty(balance.AccountCurrency)
+                ? tariffService.GetAccountingWalletCurrency(balance)
+                : settings.Currency;
             var subAccount = balance.SubAccounts?.FirstOrDefault(x => x.Currency == currency);
             if (subAccount == null)
             {

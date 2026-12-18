@@ -81,6 +81,35 @@ public class RegionHelper(TenantManager tenantManager,
         return defaultRegion;
     }
 
+    /// <summary>
+    /// The currency of the region of the portal, whatever products are priced in: from the country of the request,
+    /// its IP address, or the language of the portal owner, and EUR anywhere in Europe, as the plans are shown.
+    /// </summary>
+    public async Task<string> GetRegionCurrencyAsync()
+    {
+        var geoInfo = await geolocationHelper.GetIPGeolocationFromHttpContextAsync();
+
+        if (geoInfo != null && geoInfo.Continent == "EU")
+        {
+            return "EUR";
+        }
+
+        var region = GetRegionInfo(httpContextAccessor.HttpContext?.Request.Query["country"]) ?? GetRegionInfo(geoInfo?.Key);
+
+        if (region == null)
+        {
+            var tenant = tenantManager.GetCurrentTenant(false);
+            if (tenant != null)
+            {
+                var owner = await userManager.GetUsersAsync(tenant.OwnerId);
+                var culture = string.IsNullOrEmpty(owner.CultureName) ? tenant.GetCulture() : owner.GetCulture();
+                region = GetRegionInfo(culture.Name);
+            }
+        }
+
+        return (region ?? GetDefaultRegionInfo()).ISOCurrencySymbol;
+    }
+
     public RegionInfo GetDefaultRegionInfo()
     {
         return GetRegionInfo("US");

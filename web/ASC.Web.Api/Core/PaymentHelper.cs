@@ -207,13 +207,13 @@ public class PaymentHelper(
     }
 
     /// <summary>
-    /// Demands that a purchase from the wallet in the given currency (defaults to the first supported accounting
-    /// currency) has something to be paid with: a wallet sub-account or a bonus that has not ended. The bonus is read
+    /// Demands that a purchase from the wallet in the given currency (defaults to the currency of the account, or the
+    /// first supported accounting currency when the balance names none) has something to be paid with: a wallet sub-account or a bonus that has not ended. The bonus is read
     /// only when the wallet has no sub-account in the currency. A bonus that could not be read lets the purchase go on,
-    /// and billing decides.
+    /// and billing decides. Returns the currency it checked, the one to pay in.
     /// </summary>
     /// <exception cref="ItemNotFoundException">Thrown when the balance cannot be read, or the portal is known to have neither.</exception>
-    public async Task DemandWalletOrBonusAsync(int tenantId, string currency = null, bool refresh = false)
+    public async Task<string> DemandWalletOrBonusAsync(int tenantId, string currency = null, bool refresh = false)
     {
         var balance = await tariffService.GetCustomerBalanceAsync(tenantId, refresh);
         if (balance == null)
@@ -221,11 +221,11 @@ public class PaymentHelper(
             throw new ItemNotFoundException("Balance could not be found");
         }
 
-        currency ??= tariffService.GetSupportedAccountingCurrencies().First();
+        currency ??= tariffService.GetAccountingWalletCurrency(balance);
 
         if (GoodwillBalance.CanPayFromWallet(balance, null, goodwillUnknown: false, currency, DateTime.UtcNow))
         {
-            return;
+            return currency;
         }
 
         var (goodwill, known) = await tariffService.ReadCustomerGoodwillAsync(tenantId);
@@ -234,6 +234,8 @@ public class PaymentHelper(
         {
             throw new ItemNotFoundException("Subaccount could not be found");
         }
+
+        return currency;
     }
 
     /// <summary>

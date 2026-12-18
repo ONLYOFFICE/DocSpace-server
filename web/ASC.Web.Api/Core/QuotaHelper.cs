@@ -40,8 +40,11 @@ public class QuotaHelper(
     CoreBaseSettings coreBaseSettings,
     SettingsManager settingsManager,
     UserManager userManager,
-    AuthContext authContext)
+    AuthContext authContext,
+    WalletCurrencyHelper walletCurrencyHelper)
 {
+    private string _walletCurrency;
+
     public async IAsyncEnumerable<QuotaDto> GetQuotasAsync(bool all = false, bool? additional = null, bool? wallet = null)
     {
         var quotaList = await tenantManager.GetTenantQuotasAsync(all, additional, wallet);
@@ -126,6 +129,10 @@ public class QuotaHelper(
         // agent and personal limits - so every caller gets them.
         var isAdmin = employeeType == EmployeeType.DocSpaceAdmin;
 
+        (decimal Price, string Currency, string CurrencySymbol) price = isAdmin && quota.Wallet && !coreBaseSettings.Standalone
+            ? await walletCurrencyHelper.GetWalletPriceAsync(quota, await GetWalletCurrencyAsync())
+            : (quota.Price, quota.PriceISOCurrencySymbol, quota.PriceCurrencySymbol);
+
         var result = new QuotaDto
         {
             Id = quota.TenantId,
@@ -138,9 +145,9 @@ public class QuotaHelper(
             Price = isAdmin
                 ? new PriceDto
                 {
-                    Value = quota.Price,
-                    CurrencySymbol = quota.PriceCurrencySymbol,
-                    ISOCurrencySymbol = quota.PriceISOCurrencySymbol
+                    Value = price.Price,
+                    CurrencySymbol = price.CurrencySymbol,
+                    ISOCurrencySymbol = price.Currency
                 }
                 : new PriceDto(),
 
@@ -164,6 +171,12 @@ public class QuotaHelper(
         }
 
         return result;
+    }
+
+    // A wallet service is shown in the currency of the portal's wallet, read once per request.
+    private async Task<string> GetWalletCurrencyAsync()
+    {
+        return _walletCurrency ??= await walletCurrencyHelper.GetWalletCurrencyAsync(tenantManager.GetCurrentTenantId());
     }
 
     private async IAsyncEnumerable<TenantQuotaFeatureDto> GetFeatures(TenantQuota quota, EmployeeType employeeType, bool getUsed, List<TenantWalletService> enabledWalletServices, TenantQuota currentQuota)
