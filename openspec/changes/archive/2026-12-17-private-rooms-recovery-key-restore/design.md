@@ -329,10 +329,9 @@ How the modified requirements stay consistent for existing data:
 - [The write reads the stored rows of the named recipients on every call] → one query by the key of the file keys
   table; the manager check and the key sets are read only when another recipient's row exists, which an upload never
   meets. The key sets of all such recipients of a file are read in one query.
-- [A stored key is replaced by a delete and an insert, not on the condition that the row read before is still
-  there] → a key written for a current pair in the moment between the read and the write of another caller can be
-  replaced; the member's client issues it again. Kept so by the developer on 2026-12-17, for the member write and the
-  recovery write alike.
+- [A stored key is replaced by a delete and an insert] → of two writes for one recipient, the later one is stored,
+  and the member's client issues the key again when it finds none for its current pair. Kept so by the developer on
+  2026-12-17, for the member write and the recovery write alike.
 - [A replacement of the recovery key deletes the wraps of files the coverage does not count, a file of a private
   room in the trash included] → such a file restored from the trash has no wrap until a member issues its keys again.
   Kept so by the developer on 2026-12-17.

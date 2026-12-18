@@ -79,7 +79,7 @@ not expose").
   requirement: `RecoveryFilesTests.cs::Anonymous_Gets401` (both lists), `RecoveryWrapsTests.cs::Anonymous_Gets401`,
   `RecoveryUserKeysTests.cs::Anonymous_Gets401`, `RecoveryWriteTests.cs::Anonymous_Gets401`. Verify: `IT` of each of
   the four classes
-- [ ] 1.8 Reword one sentence of
+- [x] 1.8 Reword one sentence of
   `openspec/changes/archive/2026-12-17-private-rooms-recovery-key-restore/design.md`, the risk about a stored key
   replaced by a delete and an insert, so that it states the behaviour that is kept and nothing else. No other file
   outside this change is edited by the stage. Verify:
