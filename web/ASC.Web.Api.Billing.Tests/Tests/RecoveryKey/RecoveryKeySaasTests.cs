@@ -339,6 +339,39 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         (await StoredKeys(fileId, creator.Id)).Should().Equal("own-later");
     }
 
+    /// <summary>
+    /// The report of missing file keys takes no edition: on SaaS too a member who replaced their key pair lacks the files
+    /// issued for the former pair. The room is made private in the database, as above.
+    /// </summary>
+    [Fact]
+    public async Task AKeyOfAFormerPair_IsReportedMissing_OnSaas()
+    {
+        var member = await KeyedMember();
+        var files = await FilesAsOwner();
+        await _privacyRoomApi.SetKeysAsync(new EncryptionKeyRequestDto(Guid.Empty, $"pk-{Guid.NewGuid():N}", $"prv-{Guid.NewGuid():N}"), TestContext.Current.CancellationToken);
+        var roomId = (await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto($"Autotest Private {Guid.NewGuid():N}", roomType: RoomType.CustomRoom), TestContext.Current.CancellationToken)).Response.Id;
+        await MarkRoomPrivate(roomId);
+        await _roomsApi.SetRoomSecurityAsync(roomId, new RoomInvitationRequest
+        {
+            Invitations = [new RoomInvitation { Id = member.Id, Access = FileShare.Read }],
+            Notify = false
+        }, cancellationToken: TestContext.Current.CancellationToken);
+        var content = new byte[1024];
+        var session = (await _filesOperationsApi.CreateUploadSessionInFolderAsync(roomId, new SessionRequest($"{Guid.NewGuid()}.docx", content.Length, encrypted: true), TestContext.Current.CancellationToken)).Response;
+        await _filesOperationsApi.UploadAsyncSessionAsync(roomId, session.Id, 1, new FileParameter(new MemoryStream(content)), TestContext.Current.CancellationToken);
+        var fileId = (await _filesOperationsApi.FinalizeSessionAsync(roomId, session.Id, TestContext.Current.CancellationToken)).Response.Id;
+        (await WriteFileKeys(files, fileId, (member.Id, "wrap"))).Status.Should().Be(200);
+        (await _privacyRoomApi.GetRoomMissingFileKeysAsync(roomId, [member.Id], TestContext.Current.CancellationToken)).Response.Should().BeEmpty();
+
+        await files.Authenticate(member);
+        await _privacyRoomApi.SetKeysAsync(new EncryptionKeyRequestDto(Guid.NewGuid(), $"pk-{Guid.NewGuid():N}", $"prv-{Guid.NewGuid():N}"), TestContext.Current.CancellationToken);
+        await _privacyRoomApi.DeleteKeysAsync(Guid.Empty, TestContext.Current.CancellationToken);
+        await files.Authenticate(Owner);
+
+        var missing = (await _privacyRoomApi.GetRoomMissingFileKeysAsync(roomId, [member.Id], TestContext.Current.CancellationToken)).Response;
+        missing.Should().ContainSingle().Which.FileIds.Should().Equal(fileId);
+    }
+
     /// <summary>A User holding one key pair with the all-zero id, so a key written for that id is a current one.</summary>
     private async Task<User> KeyedMember()
     {

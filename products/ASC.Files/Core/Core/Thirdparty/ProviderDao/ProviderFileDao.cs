@@ -852,6 +852,11 @@ internal class ProviderFileDao(
         return Task.FromResult(new List<int>());
     }
 
+    public Task<List<int>> GetFilesWithoutCurrentKeyAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, bool anyKey)
+    {
+        return Task.FromResult(new List<int>());
+    }
+
     public Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
         return Task.FromResult(new List<RecoveryWrap>());

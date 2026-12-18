@@ -408,7 +408,8 @@ public class EncryptionKeyPairDtoHelper(
     /// <summary>
     /// Says which encrypted files of a private room each user cannot open yet, so that a client can
     /// write the missing keys without trying every file. Without <paramref name="userIds"/> it covers
-    /// the members of the room; a user who has everything is left out of the answer.
+    /// the members of the room; a user who has everything is left out of the answer. A user lacks a file
+    /// with no key under a current pair of theirs; a link lacks one with no wrap.
     /// </summary>
     public async Task<List<RoomMissingFileKeysDto>> GetMissingFileKeysAsync(int roomId, IReadOnlyCollection<Guid> userIds)
     {
@@ -426,8 +427,10 @@ public class EncryptionKeyPairDtoHelper(
 
         var fileDao = daoFactory.GetFileDao<int>();
         var result = new List<RoomMissingFileKeysDto>();
+        var subjectIds = subjects.Distinct().ToList();
+        var keySets = await encryptionLoginProvider.GetKeysAsync(subjectIds.Where(id => !links.Contains(id)).ToList());
 
-        foreach (var subjectId in subjects.Distinct())
+        foreach (var subjectId in subjectIds)
         {
             if (links.Contains(subjectId))
             {
@@ -445,7 +448,8 @@ public class EncryptionKeyPairDtoHelper(
                 continue;
             }
 
-            var fileIds = await DocSpaceHelper.GetEncryptedFilesWithoutKeyAsync(fileDao, roomId, subjectId);
+            var (keyIds, unreadable) = CurrentKeyIds(keySets, subjectId);
+            var fileIds = await fileDao.GetFilesWithoutCurrentKeyAsync(roomId, subjectId, keyIds, unreadable);
             if (fileIds.Count != 0)
             {
                 result.Add(new RoomMissingFileKeysDto { UserId = subjectId, FileIds = fileIds });
@@ -453,6 +457,32 @@ public class EncryptionKeyPairDtoHelper(
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The ids of the key pairs the user holds now, none without a key set; a set that cannot be decrypted or parsed is
+    /// flagged, and then any key the user holds counts.
+    /// </summary>
+    private static (List<Guid> KeyIds, bool Unreadable) CurrentKeyIds(Dictionary<Guid, string> keySets, Guid userId)
+    {
+        if (!keySets.TryGetValue(userId, out var keys))
+        {
+            return ([], false);
+        }
+
+        if (keys == null)
+        {
+            return ([], true);
+        }
+
+        try
+        {
+            return (keys.Length == 0 ? [] : ParseKeyIds(keys, userId), false);
+        }
+        catch (JsonException)
+        {
+            return ([], true);
+        }
     }
 
     /// <summary>

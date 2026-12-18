@@ -159,7 +159,7 @@ not expose").
 
 ## 4. Missing file keys by current pairs
 
-- [ ] 4.1 Add a precompiled query of its own for the encrypted current files of a room for which a user holds no
+- [x] 4.1 Add a precompiled query of its own for the encrypted current files of a room for which a user holds no
   row of a current pair (decision 12; `.claude/rules/ef-compiled-queries.md`): the key ids and the flag for an
   unreadable set as parameters, ids only. Only the report's call for a user goes to it:
   `DocSpaceHelper.GetEncryptedFilesWithoutKeyAsync` and `GetFileIdsWithKeyAsync` are not edited, so the entries

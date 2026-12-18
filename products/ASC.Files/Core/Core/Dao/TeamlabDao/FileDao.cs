@@ -3052,6 +3052,14 @@ internal class FileDao(
         return await filesDbContext.RecoveryFilesAsync(tenantId, roomId, userId, keyIds, recoveryKeyId, afterFileId, count).ToListAsync();
     }
 
+    public async Task<List<int>> GetFilesWithoutCurrentKeyAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, bool anyKey)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.FilesWithoutCurrentKeyAsync(tenantId, roomId, userId, keyIds, anyKey).ToListAsync();
+    }
+
     public async Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();

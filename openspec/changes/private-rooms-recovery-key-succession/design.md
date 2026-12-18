@@ -266,6 +266,13 @@ Decided by the server developer on 2026-12-17.
     call, not a batch: a client finds such a row when it opens one file, and a single call needs no error per item.
     The report of decision 12 reads the store, so it names the file for the caller with the next call.
 
+Query log of one report call (task 4.1, 2026-12-18, MySQL general log of the test stack, a temporary test not kept):
+a private room with 3 encrypted files and one member, `getRoomMissingFileKeys` for that member. The call ran one read
+of the key sets (`account_links`, all users of the call at once), one read of the link keys (`files_security` joined
+with `files_share_link_keys`), the room and app checks, and one query on `files_file`: the precompiled
+`FilesWithoutCurrentKey`, `files_folder_tree` and `files_file_keys` in `EXISTS` subqueries, ids only. No other query
+read `files_file` or `files_file_keys`, so the files of the room are not loaded; the answer named the 3 files.
+
 ### Successor and rooms without an owner
 
 Decided by the plan owner on 2026-12-17: any recovery administrator, any private room.

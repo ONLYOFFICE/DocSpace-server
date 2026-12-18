@@ -604,6 +604,12 @@ public interface IFileDao<T>
     Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count);
 
     /// <summary>
+    /// The encrypted current files of the room, at any depth, for which <paramref name="userId"/> holds no key under one of
+    /// <paramref name="keyIds"/>, ascending; with <paramref name="anyKey"/>, those for which the user holds no key at all.
+    /// </summary>
+    Task<List<int>> GetFilesWithoutCurrentKeyAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, bool anyKey);
+
+    /// <summary>
     /// The wraps of <paramref name="recoveryKeyId"/> of those of <paramref name="fileIds"/> that are encrypted current
     /// files of the room, at any depth, for which <paramref name="userId"/> holds no key under one of
     /// <paramref name="keyIds"/>.

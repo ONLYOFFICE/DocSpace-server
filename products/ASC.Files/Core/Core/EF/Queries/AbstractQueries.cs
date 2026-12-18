@@ -205,6 +205,16 @@ public partial class FilesDbContext
     /// The encrypted current files of a room, at any depth, that need recovery for the user and hold a wrap for the
     /// recovery key, after a file id, ascending.
     /// </summary>
+    /// <summary>
+    /// The encrypted current files of a room, at any depth, for which the user holds no key under one of the key ids, or no
+    /// key at all with <paramref name="anyKey"/>, ascending by id.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> FilesWithoutCurrentKeyAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, bool anyKey)
+    {
+        return AbstractQueries.FilesWithoutCurrentKeyAsync(this, tenantId, roomId, userId, keyIds, anyKey);
+    }
+
     [PreCompileQuery]
     public IAsyncEnumerable<int> RecoveryFilesAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count)
     {
@@ -323,6 +333,16 @@ static file class AbstractQueries
                                                                 !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId)) &&
                                                                 ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == recoveryKeyId))
                     }));
+
+    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, bool, IAsyncEnumerable<int>> FilesWithoutCurrentKeyAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, bool anyKey) =>
+                ctx.Files
+                    .Where(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted)
+                    .Where(f => ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId))
+                    .Where(f => !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && (anyKey || keyIds.Contains(k.PublicKeyId))))
+                    .OrderBy(f => f.Id)
+                    .Select(f => f.Id));
 
     public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, Guid, int, int, IAsyncEnumerable<int>> RecoveryFilesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

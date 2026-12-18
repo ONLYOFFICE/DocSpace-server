@@ -364,9 +364,10 @@ public class PrivateRoomFileKeysTests(AspireAppFixture fixture) : PrivacyRoomTes
         var (room, fileId) = await CreateRoomWithEncryptedFile();
         await InviteToRoom(room.Id, member, FileShare.Read);
 
+        // The member's key is made for the pair they hold, the all-zero id, so the report counts it.
         var written = memberFirst
-            ? await WriteFileKeys(fileId, (member.Id, "wrapped"), (gone.Id, "wrapped"))
-            : await WriteFileKeys(fileId, (gone.Id, "wrapped"), (member.Id, "wrapped"));
+            ? await WriteFileKeys(fileId, (member.Id, Guid.Empty, "wrapped"), (gone.Id, Guid.Empty, "wrapped"))
+            : await WriteFileKeys(fileId, (gone.Id, Guid.Empty, "wrapped"), (member.Id, Guid.Empty, "wrapped"));
 
         written.Skipped.Should().BeEquivalentTo([gone.Id]);
         written.AlreadyWritten.Should().BeEmpty();
