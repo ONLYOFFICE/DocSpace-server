@@ -39,17 +39,40 @@ vi.mock("../../storage/index.js", () => ({
 }));
 vi.mock("../../storage/docspaceFilesApi.js", () => ({ getFolderInfo: vi.fn() }));
 vi.mock("../../storage/docspaceFileTransfer.js", () => ({ uploadFile: vi.fn() }));
+vi.mock("../../storage/roomSkills.js", () => ({ getRoomSkills: vi.fn() }));
 vi.mock("../../forms/suggestedQuestions.js", () => ({ extractText: vi.fn() }));
 
 const { getFolderInfo } = await import("../../storage/docspaceFilesApi.js");
 const { uploadFile } = await import("../../storage/docspaceFileTransfer.js");
-const { buildSkillTemplate, createSkill, MAX_TITLE_LENGTH } = await import("../createSkill.js");
+const { getRoomSkills } = await import("../../storage/roomSkills.js");
+const { buildSkillTemplate, createSkill, freeSkillName, MAX_TITLE_LENGTH } =
+  await import("../createSkill.js");
 
 const INSTRUCTIONS_ROOM = { folderType: 38, roomType: 10, canCreate: true };
 
 beforeEach(() => {
   vi.mocked(getFolderInfo).mockReset().mockResolvedValue(INSTRUCTIONS_ROOM);
   vi.mocked(uploadFile).mockReset().mockResolvedValue({ id: "77", title: "Sales report.md" });
+  vi.mocked(getRoomSkills).mockReset().mockResolvedValue([]);
+});
+
+const skill = (name: string) => ({ id: name, name, description: "" });
+
+describe("freeSkillName", () => {
+  it("keeps a name no skill of the room carries", () => {
+    expect(freeSkillName("sales-report", new Set(["other"]))).toBe("sales-report");
+  });
+
+  it("numbers a taken name with the first free number", () => {
+    expect(freeSkillName("sales-report", new Set(["sales-report", "sales-report-2"]))).toBe(
+      "sales-report-3",
+    );
+  });
+
+  it("cuts a name at the limit so the number fits, leaving no hyphen before it doubled", () => {
+    const name = `${"a".repeat(61)}-bc`;
+    expect(freeSkillName(name, new Set([name]))).toBe(`${"a".repeat(61)}-2`);
+  });
 });
 
 describe("buildSkillTemplate", () => {
@@ -72,6 +95,24 @@ describe("createSkill", () => {
     const [folderId, title, bytes, mediaType] = vi.mocked(uploadFile).mock.calls[0]!;
     expect([folderId, title, mediaType]).toEqual(["12", "Sales report.md", "text/markdown"]);
     expect(new TextDecoder().decode(bytes)).toBe(buildSkillTemplate("Sales report"));
+  });
+
+  // The Files service numbers the title of a same-titled file and refuses a second skill of one
+  // name: with the title's own name the second create was answered 400.
+  it("numbers the name when a skill of the room already carries it", async () => {
+    vi.mocked(getRoomSkills).mockResolvedValue([skill("Sales-Report"), skill("other")]);
+    await createSkill({ destId: "12", title: "Sales report" });
+    expect(getRoomSkills).toHaveBeenCalledWith("12");
+    const bytes = vi.mocked(uploadFile).mock.calls[0]![2];
+    expect(new TextDecoder().decode(bytes)).toContain('name: "sales-report-2"');
+  });
+
+  it("saves nothing when the room's skills cannot be read", async () => {
+    vi.mocked(getRoomSkills).mockRejectedValue(Object.assign(new Error("503"), { status: 503 }));
+    await expect(createSkill({ destId: "12", title: "Sales report" })).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(uploadFile).not.toHaveBeenCalled();
   });
 
   it.each([

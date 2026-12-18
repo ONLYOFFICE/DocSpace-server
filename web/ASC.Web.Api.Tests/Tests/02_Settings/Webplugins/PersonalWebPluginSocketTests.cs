@@ -59,7 +59,7 @@ public class PersonalWebPluginSocketTests(
         const string pluginName = "personal-socket";
         var pluginOwner = await InviteMember(EmployeeType.User);
         var otherUser = await InviteMember(EmployeeType.User);
-        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await Fixture.WaitForSocketHubAsync().WaitAsync(Ct);
         await using var ownerSocket = await Clients.ConnectSocketAsync(pluginOwner, Ct);
         await using var otherSocket = await Clients.ConnectSocketAsync(otherUser, Ct);
         await otherSocket.SubscribeAsync(false, Ct, "quota");
@@ -86,7 +86,7 @@ public class PersonalWebPluginSocketTests(
         const string pluginName = "personal-socket-members";
         var pluginOwner = await InviteMember(EmployeeType.User);
         var otherUser = await InviteMember(EmployeeType.User);
-        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await Fixture.WaitForSocketHubAsync().WaitAsync(Ct);
         await using var adminSocket = await Clients.ConnectSocketAsync(Owner, Ct);
         await using var otherSocket = await Clients.ConnectSocketAsync(otherUser, Ct);
         await adminSocket.SubscribeAsync(false, Ct, "members-webplugins", "quota");
@@ -113,7 +113,7 @@ public class PersonalWebPluginSocketTests(
         const string pluginName = "personal-socket-demoted";
         var pluginOwner = await InviteMember(EmployeeType.User);
         var demoted = await InviteMember(EmployeeType.DocSpaceAdmin);
-        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await Fixture.WaitForSocketHubAsync().WaitAsync(Ct);
         await using var oldSocket = await Clients.ConnectSocketAsync(demoted, Ct);
         await oldSocket.SubscribeAsync(false, Ct, "members-webplugins");
         await _peopleClient.Authenticate(Owner);
@@ -141,7 +141,7 @@ public class PersonalWebPluginSocketTests(
         const string pluginName = "personal-socket-nested";
         var pluginOwner = await InviteMember(EmployeeType.User);
         var otherUser = await InviteMember(EmployeeType.User);
-        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await Fixture.WaitForSocketHubAsync().WaitAsync(Ct);
         await using var otherSocket = await Clients.ConnectSocketAsync(otherUser, Ct);
         await otherSocket.SubscribeAsync(false, Ct, "quota");
         await otherSocket.SubscribeWithNestedPartsAsync(Ct, "members-webplugins", "backup");
@@ -165,7 +165,7 @@ public class PersonalWebPluginSocketTests(
         var pluginOwner = await InviteMember(EmployeeType.User);
         await UploadPersonalAsync(pluginOwner, pluginName);
         await UploadPersonalAsync(pluginOwner, markerName);
-        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await Fixture.WaitForSocketHubAsync().WaitAsync(Ct);
         await using var adminSocket = await Clients.ConnectSocketAsync(Owner, Ct);
         await adminSocket.SubscribeAsync(false, Ct, "members-webplugins");
         await _webApiClient.Authenticate(Owner);

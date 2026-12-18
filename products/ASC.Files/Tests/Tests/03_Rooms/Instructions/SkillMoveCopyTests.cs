@@ -170,4 +170,39 @@ public class SkillMoveCopyTests(AspireAppFixture fixture) : InstructionsRoomTest
         (await GetFile(file.Id)).FolderId.Should().Be(roomId);
         (await FileTitlesAsync(trashId)).Should().NotContain("pdf-review.md");
     }
+
+    [Fact]
+    public async Task CopyFile_NameOfASkillOfTheRoom_DoesNotLandInRoom()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var roomId = await CreateInstructionsRoomAsync("Autotest Skills Copy Name Taken");
+        var myId = await GetUserFolderIdAsync(Owner);
+        await UploadAsync(roomId, Skill("pdf-review"), "first.md");
+        var source = await UploadAsync(myId, Skill("pdf-review"), "second.md");
+
+        // Act
+        await CopyAsync(roomId, source.Id);
+
+        // Assert
+        (await FileTitlesAsync(roomId)).Should().Equal("first.md");
+    }
+
+    [Fact]
+    public async Task MoveFile_NameOfASkillOfTheTargetRoom_StaysWhereItWas()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var fromId = await CreateInstructionsRoomAsync("Autotest Skills Move Name Taken From");
+        var toId = await CreateInstructionsRoomAsync("Autotest Skills Move Name Taken To");
+        await UploadAsync(toId, Skill("pdf-review"), "first.md");
+        var file = await UploadAsync(fromId, Skill("pdf-review"), "second.md");
+
+        // Act
+        await MoveAsync(toId, file.Id);
+
+        // Assert
+        (await GetFile(file.Id)).FolderId.Should().Be(fromId);
+        (await FileTitlesAsync(toId)).Should().Equal("first.md");
+    }
 }

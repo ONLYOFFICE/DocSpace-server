@@ -60,11 +60,15 @@ public static class WebStudioServiceExtensions
 
         services.RegisterQueue<RemovePortalOperation>();
         services.RegisterQueue<MigrationOperation>(timeUntilUnregisterInSeconds: 60 * 60 * 24);
+        services.AddActivePassiveHostedService<MigrationFolderCleanerService>(configuration);
 
         services.AddActivePassiveHostedService<TopUpWalletService>(configuration);
         services.AddActivePassiveHostedService<RenewSubscriptionService>(configuration);
 
         services.AddWebhookSenderHttpClient();
+
+        // The Socket.IO hub the frontend connects to, in place of the Node service common/ASC.Socket.IO.
+        services.AddDocSpaceSocket();
 
         return services;
     }

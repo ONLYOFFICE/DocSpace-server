@@ -652,6 +652,9 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Názov zručnosti musí mať 1 až 64 znakov, môže obsahovať iba malé písmená, číslice a jednotlivé pomlčky a nesmie začínať ani končiť pomlčkou</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Zručnosť s názvom {0} v tejto miestnosti už existuje. Použite iný názov</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Server dokumentov pripojený k tomuto portálu nemôže pracovať so šifrovanými súbormi</value>
   </data>

@@ -39,20 +39,17 @@ namespace ASC.Webhooks.Core;
 /// it through <c>GET api/2.0/settings/webhook</c> or <c>GET api/2.0/settings/webhooks/log</c>. A subscription is not a
 /// file or a folder, so there is no room of the entry to send to: the event goes to the users who may read the
 /// subscription under the rule of those endpoints - the DocSpace admins and the owner, while the owner may use the
-/// developer tools - each in the private room <c>{tenantId}-private-{userId}</c> the socket service puts them in.
+/// developer tools - each in the private room <c>{tenantId}-private-{userId}</c> the socket hub puts them in.
 /// The payload carries ids only.
 /// </summary>
 [Scope]
 public class WebhookSocketManager(
-    ITariffService tariffService,
     TenantManager tenantManager,
     ChannelWriter<SocketData> channelWriter,
-    MachinePseudoKeys machinePseudoKeys,
-    IConfiguration configuration,
     UserManager userManager,
     SettingsManager settingsManager,
     ILogger<WebhookSocketManager> logger)
-    : SocketServiceClient(tariffService, tenantManager, channelWriter, machinePseudoKeys, configuration)
+    : SocketServiceClient(tenantManager, channelWriter)
 {
     protected override string Hub => "files";
 
@@ -134,7 +131,7 @@ public class WebhookSocketManager(
 
             foreach (var batch in userIds.Chunk(1000))
             {
-                await MakeRequest(method, new { tenantId, userIds = batch, data }, tenantId);
+                await MakeRequest(method, new { tenantId, userIds = batch, data });
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)

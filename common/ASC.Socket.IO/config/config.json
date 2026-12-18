@@ -1,7 +1,0 @@
-{
-	"app":{
-	  "port": 9899,
-	  "appsettings": "../../../../buildtools/config",
-	  "environment": "Development"
-	}
-}
