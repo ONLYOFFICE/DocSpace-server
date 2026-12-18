@@ -1748,7 +1748,8 @@ public class TariffService(
 
         if (waitForChanges)
         {
-            oldBalanceAmount = GetSubAccountAmount(await GetCustomerBalanceAsync(tenantId), currency);
+            // null when the balance could not be read
+            oldBalanceAmount = (await GetCustomerBalanceAsync(tenantId))?.SubAccountAmount(currency);
         }
 
         var cacheKey = GetAccountingBalanceCacheKey(tenantId);
@@ -1790,7 +1791,7 @@ public class TariffService(
             {
                 updated = await pipeline.ExecuteAsync(async _ =>
                 {
-                    var newBalanceAmount = GetSubAccountAmount(await GetCustomerBalanceAsync(tenantId, true), currency);
+                    var newBalanceAmount = (await GetCustomerBalanceAsync(tenantId, true))?.SubAccountAmount(currency);
 
                     // A balance that could not be read, before the deposit or now, shows no change: taken for one, it
                     // would confirm a deposit that has not reached the wallet, and the caller would charge again.
@@ -1820,21 +1821,6 @@ public class TariffService(
         }
 
         return (outcome, result, failure);
-    }
-
-    /// <summary>
-    /// The amount of the wallet sub-account in <paramref name="currency"/>, or null when the balance could not be read.
-    /// A customer who has linked a card but never topped up the wallet has no sub-account, also with a bonus credited:
-    /// that is an empty wallet, 0, so the bonus still counts and the shortfall is topped up.
-    /// </summary>
-    private static decimal? GetSubAccountAmount(Balance balance, string currency)
-    {
-        if (balance == null)
-        {
-            return null;
-        }
-
-        return balance.SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount ?? 0;
     }
 
     /// <summary>
@@ -1947,9 +1933,11 @@ public class TariffService(
 
     private async Task<decimal> GetWalletBalanceAmountAsync(int tenantId, string currency)
     {
-        var amount = GetSubAccountAmount(await GetCustomerBalanceAsync(tenantId, true), currency);
+        var balance = await GetCustomerBalanceAsync(tenantId, true);
 
-        return amount ?? throw new ItemNotFoundException("Balance could not be found");
+        // A wallet without a sub-account in the currency is an empty one, so the bonus still counts and the shortfall
+        // is topped up.
+        return balance?.SubAccountAmount(currency) ?? throw new ItemNotFoundException("Balance could not be found");
     }
 
     #region Accounting

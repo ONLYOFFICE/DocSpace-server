@@ -813,6 +813,15 @@ public class Balance
     {
         return AccountNumber == 0 && SubAccounts == null;
     }
+
+    /// <summary>
+    /// The amount of the sub-account in <paramref name="currency"/>, or 0 when the account has none in it: a customer who
+    /// has linked a card but never topped up the wallet has no wallet sub-account, also with a bonus credited.
+    /// </summary>
+    public decimal SubAccountAmount(string currency)
+    {
+        return SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount ?? 0;
+    }
 }
 
 /// <summary>
@@ -889,7 +898,7 @@ public class GoodwillBalance : Balance
     /// </summary>
     public decimal SpendableAmount(string currency, DateTime utcNow)
     {
-        var account = Math.Max(SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount ?? 0, 0);
+        var account = Math.Max(SubAccountAmount(currency), 0);
 
         if (Lots == null)
         {
