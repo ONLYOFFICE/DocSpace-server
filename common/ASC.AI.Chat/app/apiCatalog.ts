@@ -76,6 +76,12 @@ const ATTACHMENTS_ROUTES: Readonly<Record<string, RouteSpec>> = {
   getSuggestedQuestions: { method: "POST", path: "attachments/suggested-questions" },
 };
 
+// `search` and `crawl` call the portal's web-search provider on the portal's key with no model
+// round, so they are not served under the prefix, where any member of the portal could reach
+// them. The server crawls a page through `POST /internal/web-search/crawl` instead
+// (`routes.ts`), which the portal's nginx does not pass from outside.
+const { search: _search, crawl: _crawl, ...WEB_SEARCH_ROUTES } = DEFAULT_WEB_SEARCH_ROUTES;
+
 // Engine groups backed by an `@onlyoffice/ai-chat` service. `name` is the
 // controller key used in `routes.ts`; `tag`/`description` drive the docs.
 export const ENGINE_DOCS: ReadonlyArray<EngineDoc> = [
@@ -139,7 +145,7 @@ export const ENGINE_DOCS: ReadonlyArray<EngineDoc> = [
     name: "webSearch",
     tag: "Web search",
     description: "Web-search provider configuration.",
-    routes: DEFAULT_WEB_SEARCH_ROUTES,
+    routes: WEB_SEARCH_ROUTES,
   },
 ];
 

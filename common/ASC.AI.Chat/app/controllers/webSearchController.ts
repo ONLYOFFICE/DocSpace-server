@@ -39,12 +39,23 @@ import { isObject, readProp } from "../narrow.js";
 import { assertSafeBaseUrl } from "../security.js";
 import { assertEntityAccessible } from "../storage/docspaceFilesApi.js";
 import { badRequest } from "../httpErrors.js";
+import { markForwardHeadersToProvider } from "../requestContext.js";
+import { assertModelCallAccess } from "../storage/modelCallAccess.js";
+import logger from "../log.js";
 
 async function checkConfigUrl(config: WebSearchConfig): Promise<void> {
   await assertSafeBaseUrl(config.baseUrl);
 }
 
 const engine = new WebSearchEngine({ storage });
+
+// The texts of `WebSearchEngine.crawl` for a portal without a web-search configuration and for a
+// configuration whose provider the engine has no request for.
+const NOT_CONFIGURED = "Web search is not configured.";
+const UNSUPPORTED_PROVIDER = "Unsupported web search provider.";
+
+// The library's `SourceMeta`, which its core entry does not export.
+type CrawlSource = NonNullable<Parameters<WebSearchEngine["crawl"]>[2]>;
 
 // The write routes reach the C# storage only after validating the body and
 // (configure) probing the provider, and testConnection never reaches it at
@@ -159,6 +170,43 @@ function asEntityId(value: unknown): string | undefined {
   return value.trim() ? value : undefined;
 }
 
+/** Reads the body of `POST /internal/web-search/crawl`, or rejects the request with 400. */
+function asCrawlRequest(body: unknown): { url: string; source: CrawlSource | undefined } {
+  const fields = isObject(body) ? body : {};
+  const url = fields["url"];
+  if (typeof url !== "string" || !url.trim()) {
+    badRequest("url is required and must be a non-empty string");
+  }
+  return { url, source: asSource(fields["source"]) };
+}
+
+// The entry the crawl is billed to: only the ONLYOFFICE gateway reads it, as the request's
+// `metadata`. Only the fields the library's `SourceMeta` names are passed on.
+function asSource(value: unknown): CrawlSource | undefined {
+  if (!isSet(value)) {
+    return undefined;
+  }
+  if (!isObject(value)) {
+    badRequest("source must be an object");
+  }
+  const { id, type, title } = value;
+  if (typeof id !== "string" || !id.trim()) {
+    badRequest("source.id is required and must be a non-empty string");
+  }
+  const source: CrawlSource = { id };
+  if (typeof type === "string") {
+    source.type = type;
+  } else if (isSet(type)) {
+    badRequest("source.type must be a string");
+  }
+  if (typeof title === "string") {
+    source.title = title;
+  } else if (isSet(title)) {
+    badRequest("source.title must be a string");
+  }
+  return source;
+}
+
 export const webSearchController = {
   getActiveConfig: asyncHandler(async (req, res) => {
     await assertWebSearchAccess();
@@ -213,6 +261,43 @@ export const webSearchController = {
     await checkConfigUrl(config);
     await engine.setActiveConfig(config, entityId);
     res.json({ success: true });
+  }),
+
+  // `POST /internal/web-search/crawl`: the text of one page, fetched by the portal's provider on
+  // the portal's key, for the server (a website of a knowledge base). Registered outside the API
+  // prefix in `routes.ts`, not bound from the catalog.
+  crawlPage: asyncHandler(async (req, res) => {
+    await assertWebSearchAccess();
+    // An ONLYOFFICE configuration then goes through the AI gateway with the caller's headers,
+    // as in a chat round (`withWebSearchProviderOverrides`).
+    markForwardHeadersToProvider();
+    await assertModelCallAccess();
+    const { url, source } = asCrawlRequest(req.body);
+    const result = await engine.crawl([url], undefined, source);
+    if (!("error" in result)) {
+      if (!Array.isArray(result.data)) {
+        logger.error("web-search crawl: the provider answered no list of results");
+        res.status(502).json({ error: "Upstream request failed" });
+        return;
+      }
+      res.json({ data: result.data });
+      return;
+    }
+    if (result.error === NOT_CONFIGURED) {
+      res.status(409).json({ error: NOT_CONFIGURED });
+      return;
+    }
+    // A provider status is relayed with the engine's text for it ("Network error: 429"); any
+    // other text but the engine's own is an exception of the request and stays in the log.
+    if (typeof result.error === "number" || result.error === UNSUPPORTED_PROVIDER) {
+      res.status(502).json({
+        error: result.error,
+        ...(result.message !== undefined ? { message: result.message } : {}),
+      });
+      return;
+    }
+    logger.error(`web-search crawl: the provider request failed: ${result.error}`);
+    res.status(502).json({ error: "Upstream request failed" });
   }),
 
   clear: asyncHandler(async (_req, res) => {

@@ -74,6 +74,8 @@ import { roundQueueController } from "./controllers/roundQueue.js";
 
 export { API_PREFIX };
 
+const INTERNAL_WEB_SEARCH_CRAWL_PATH = "/internal/web-search/crawl";
+
 type ControllerMap = Readonly<Record<string, RequestHandler>>;
 
 // Controller per engine, keyed by `EngineDoc.name`. The route/method data
@@ -126,6 +128,28 @@ function bindEngine(router: Router, binding: EngineDoc): void {
   }
 }
 
+// Auth gate: this service does no auth of its own and blindly forwards the
+// caller's credentials downstream, so an unauthenticated request would
+// reach the engine / .NET integration with no DocSpace session. Reject
+// anything that carries neither the `asc_auth_key` session cookie (what the
+// browser sends) nor an `Authorization` header (Bearer/API-key callers)
+// up front with 401, before any engine work. The actual credential is
+// validated downstream; `httpClient` / MCP forwarding relay both. Health
+// endpoints stay open.
+const requireCredentials: RequestHandler = (req, res, next) => {
+  const cookies = (req as { cookies?: Record<string, unknown> }).cookies;
+  const authKey = cookies?.["asc_auth_key"];
+  const hasCookie = typeof authKey === "string" && authKey.trim().length > 0;
+  const authHeader = req.headers.authorization;
+  const hasHeader = typeof authHeader === "string" && authHeader.trim().length > 0;
+  if (!hasCookie && !hasHeader) {
+    logger.warn(`Unauthenticated request rejected: ${req.method} ${req.originalUrl}`);
+    res.status(401).json({ error: "Unauthorized" });
+    return;
+  }
+  next();
+};
+
 export default function registerRoutes(app: Application): void {
   app.get("/isLife", (_req, res) => {
     res.sendStatus(200);
@@ -161,27 +185,7 @@ export default function registerRoutes(app: Application): void {
     res.type("html").send(docsHtml(`${API_PREFIX}/openapi.json`));
   });
 
-  // Auth gate: this service does no auth of its own and blindly forwards the
-  // caller's credentials downstream, so an unauthenticated request would
-  // reach the engine / .NET integration with no DocSpace session. Reject
-  // anything that carries neither the `asc_auth_key` session cookie (what the
-  // browser sends) nor an `Authorization` header (Bearer/API-key callers)
-  // up front with 401, before any engine work. The actual credential is
-  // validated downstream; `httpClient` / MCP forwarding relay both. Health
-  // endpoints above stay open.
-  router.use((req, res, next) => {
-    const cookies = (req as { cookies?: Record<string, unknown> }).cookies;
-    const authKey = cookies?.["asc_auth_key"];
-    const hasCookie = typeof authKey === "string" && authKey.trim().length > 0;
-    const authHeader = req.headers.authorization;
-    const hasHeader = typeof authHeader === "string" && authHeader.trim().length > 0;
-    if (!hasCookie && !hasHeader) {
-      logger.warn(`Unauthenticated request rejected: ${req.method} ${req.originalUrl}`);
-      res.status(401).json({ error: "Unauthorized" });
-      return;
-    }
-    next();
-  });
+  router.use(requireCredentials);
 
   // GET responses are user/entity-scoped and must never be cached by the
   // browser or any intermediate proxy — switching account or `entityId`
@@ -280,6 +284,12 @@ export default function registerRoutes(app: Application): void {
   // The package registry a plugin task's sandbox installs from: outside the API prefix for the
   // same reason, with the token of a running task as its gate.
   registerPluginAgentRegistry(app);
+
+  // The server's own call for the text of a web page (a website of a knowledge base), outside the
+  // API prefix: the portal's nginx passes only `/api/2.0/...` to this service, so the route is
+  // reached from inside the installation only. It is not in the catalog for the same reason; the
+  // caller's credentials are checked downstream by the web-search configuration read.
+  app.post(INTERNAL_WEB_SEARCH_CRAWL_PATH, requireCredentials, webSearchController.crawlPage);
 
   app.use(API_PREFIX, router);
 
