@@ -57,6 +57,7 @@ global using System.Text.Json.Nodes;
 global using System.Text.RegularExpressions;
 global using System.Xml.Linq;
 
+global using ASC.AI.Service;
 global using ASC.AI.Worker.Extensions;
 global using ASC.AnyDoc;
 global using ASC.Api.Core.Auth;

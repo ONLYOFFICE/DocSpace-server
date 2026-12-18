@@ -50,9 +50,9 @@ public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes,
     /// <c>.md</c> or <c>.json</c> file is read as UTF-8, a UTF-8, UTF-16 or UTF-32 byte order mark honoured, and never
     /// reaches the extractor. Such a file is <see langword="null"/> with a warning when it is larger than the size limit
     /// of the extraction: by its size before it is opened, or, whatever size the storage reports, once one byte over
-    /// the limit is read. It is <see langword="null"/> when its first 8192 characters hold a control character other
-    /// than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape, decided before the rest is
-    /// decoded.
+    /// the limit is read. It is <see langword="null"/> when its first 8192 characters hold a C0 control character
+    /// (U+0000 to U+001F) other than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape,
+    /// decided before the rest is decoded.
     /// </summary>
     public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
     {

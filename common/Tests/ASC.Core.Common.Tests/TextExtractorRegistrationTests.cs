@@ -91,6 +91,39 @@ public sealed class TextExtractorRegistrationTests
     }
 
     [Theory]
+    [InlineData(ExtractionPriority.Interactive)]
+    [InlineData(ExtractionPriority.Background)]
+    public async Task AddTextExtractor_DocumentTextExtractor_PassesADocumentToTheExtractorOfItsOwnPriority(ExtractionPriority priority)
+    {
+        var provider = BuildProvider([], services =>
+        {
+            services.AddKeyedSingleton<ITextExtractor>(ExtractionPriority.Interactive, new NamingExtractor(nameof(ExtractionPriority.Interactive)));
+            services.AddKeyedSingleton<ITextExtractor>(ExtractionPriority.Background, new NamingExtractor(nameof(ExtractionPriority.Background)));
+        });
+
+        var extracted = await provider.GetRequiredKeyedService<DocumentTextExtractor>(priority)
+            .ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(new MemoryStream()), 1, ".docx"), TestContext.Current.CancellationToken);
+
+        extracted.Should().Be(priority.ToString());
+    }
+
+    public static TheoryData<Type, ExtractionPriority> DocumentTextExtractorConsumers => new()
+    {
+        { typeof(AttachmentsStorageService), ExtractionPriority.Interactive },
+        { typeof(GenericDocumentProcessingStrategy), ExtractionPriority.Background },
+        { typeof(MarkdownDocumentProcessingStrategy), ExtractionPriority.Background }
+    };
+
+    [Theory]
+    [MemberData(nameof(DocumentTextExtractorConsumers))]
+    public void DocumentTextExtractorConsumer_TakesTheExtractorOfItsPriority(Type consumer, ExtractionPriority priority)
+    {
+        var parameter = consumer.GetConstructors().Single().GetParameters().Single(parameter => parameter.ParameterType == typeof(DocumentTextExtractor));
+
+        parameter.GetCustomAttribute<FromKeyedServicesAttribute>()!.Key.Should().Be(priority);
+    }
+
+    [Theory]
     [InlineData(true, ExtractionPriority.Interactive)]
     [InlineData(true, ExtractionPriority.Background)]
     [InlineData(false, ExtractionPriority.Interactive)]
@@ -142,7 +175,7 @@ public sealed class TextExtractorRegistrationTests
         return await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(new MemoryStream(content)), length, ".txt"), TestContext.Current.CancellationToken);
     }
 
-    private static IServiceProvider BuildProvider(Dictionary<string, string?> values)
+    private static IServiceProvider BuildProvider(Dictionary<string, string?> values, Action<IServiceCollection>? configure = null)
     {
         values["ConnectionStrings:0:name"] = "default";
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
@@ -159,10 +192,19 @@ public sealed class TextExtractorRegistrationTests
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<MarkdownDocumentProcessingStrategy>();
 
+        configure?.Invoke(services);
         services.AddTextExtractor();
 
         var factory = new AutofacServiceProviderFactory();
 
         return factory.CreateServiceProvider(factory.CreateBuilder(services));
+    }
+
+    private sealed class NamingExtractor(string name) : ITextExtractor
+    {
+        public Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
+        {
+            return Task.FromResult<string?>(name);
+        }
     }
 }

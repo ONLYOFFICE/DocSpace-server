@@ -20,7 +20,7 @@ OpenSearch-dependent logic to replace; full-text search itself is a separate cha
   outside the server build into a NuGet package placed in `.nuget/packages`.
 - One entry point for both callers: chat attachments go through the same plain-text path as vectorization, so
   `.txt`, `.md`, `.json` and `.csv` are read as UTF-8 and never reach either extractor. The plain-text path
-  refuses a file whose first 8192 characters hold a control character (binary bytes under a text name) and a
+  refuses a file whose first 8192 characters hold a C0 control character (binary bytes under a text name) and a
   file larger than the extraction size limit, whichever extractor the process has.
 - Knowledge vectorization of a `.md` file whose text cannot be extracted ends `Failed`, as it already does for
   every other format, instead of `Completed` with no chunks.
@@ -42,8 +42,10 @@ OpenSearch-dependent logic to replace; full-text search itself is a separate cha
   - With the built-in extraction only: a document of another format over the extraction size limit, or one
     whose parsing exceeds the memory or time limit, answers 400; the draft text is Markdown rather than OpenSearch's plain text.
   - Who sees it: the AI chat (the web client's attachment picker and the `ASC.AI.Chat` service that calls these
-    operations). The operations are internal: no published SDK, OpenAPI document, webhook or socket event
-    changes.
+    operations), and every caller of the published API: both operations are in `docspace-backend.yaml` of
+    `sdk/docspace-api-spec`, in the SDKs and in the Postman collection. The branch changes their descriptions and
+    400 texts in `common/ASC.AI.Chat/app/openapi.ts` and `aichat_2.0.json`; the documents of `sdk/` are
+    regenerated in a separate pass. No webhook or socket event changes.
 - **Vectorization of knowledge** (`aiVectorizationStartTask`; modified with one scenario): a `.txt` or `.md`
   file with binary bytes now ends `Failed`; before, it was cut into chunks of garbage and ended `Completed`.
   A `.txt` or `.md` file larger than the extraction size limit (64 MiB unless configured otherwise) now ends

@@ -144,6 +144,37 @@ mod tests {
         );
     }
 
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn module_built_for_x86_64_v2_is_refused_on_a_cpu_without_one_of_its_features() {
+        thread_local! {
+            static MISSING: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") };
+        }
+
+        fn detect(feature: &str) -> Option<bool> {
+            Some(MISSING.with(|missing| missing.get()) != feature)
+        }
+
+        for feature in ["sse3", "ssse3", "sse4.1", "sse4.2", "popcnt"] {
+            MISSING.with(|missing| missing.set(feature));
+            let mut config = engine::config(WINDOWS);
+
+            // SAFETY: the engine only loads the module, it runs none of its code.
+            unsafe { config.detect_host_feature(detect) };
+
+            let Err(failure) = Runtime::new(&config) else {
+                panic!("the module was accepted without {feature}");
+            };
+
+            assert_eq!(failure.status, Status::ModuleLoad, "{feature}");
+            assert!(
+                failure.message.contains("not available on the host"),
+                "{feature}: {}",
+                failure.message
+            );
+        }
+    }
+
     #[test]
     fn traps_are_raised_by_the_cpu_everywhere_but_on_windows() {
         for windows in [true, false] {

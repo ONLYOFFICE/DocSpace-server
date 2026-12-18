@@ -39,7 +39,7 @@ use pdf_inspector::{
 use std::{mem, ptr};
 
 // A region far larger than any real page, in PDF points: region extraction takes a rectangle, and the page
-// sizes are unknown without parsing the document again. Finite, as pdf-inspector does arithmetic on the bounds.
+// sizes are unknown without parsing the document again.
 const WHOLE_PAGE: [f32; 4] = [-1.0e6, -1.0e6, 1.0e6, 1.0e6];
 
 const PAGE_MARKER_START: &str = "<!-- Page ";

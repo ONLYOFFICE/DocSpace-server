@@ -35,7 +35,7 @@ namespace ASC.AI.Tests.Tests.AttachmentTests;
 
 /// <summary>
 /// The text of a <c>.txt</c>, <c>.md</c>, <c>.json</c> or <c>.csv</c> attachment: the file's bytes read as UTF-8 by the
-/// portal itself, never handed to an extractor, and refused when the first 8192 characters hold a control character
+/// portal itself, never handed to an extractor, and refused when the first 8192 characters hold a C0 control character
 /// that text files do not carry.
 /// </summary>
 [Trait("Category", "Attachments")]

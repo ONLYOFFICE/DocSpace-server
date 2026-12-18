@@ -115,13 +115,36 @@ public sealed class TextExtractionSettingsTests
     [InlineData("1048575", 1 * MiB, true)]
     [InlineData("1048576", 1 * MiB, false)]
     [InlineData("10485760", 10 * MiB, false)]
-    [InlineData("1073741824", 1024 * MiB, false)]
-    [InlineData("1073741825", 1024 * MiB, true)]
-    public void MaxInputBytes_IsReadWithin1MiBAnd1GiB(string value, long expected, bool warned)
+    [InlineData("268435456", 256 * MiB, false)]
+    [InlineData("268435457", 256 * MiB, true)]
+    [InlineData("1073741824", 256 * MiB, true)]
+    public void MaxInputBytes_IsReadWithin1MiBAndHalfOfTheDefaultMemoryLimit(string value, long expected, bool warned)
     {
         var logger = new RecordingLogger<TextExtractionSettings>();
 
         var settings = new TextExtractionSettings(Configuration(TextExtractionSettings.MaxInputBytesKey, value), logger);
+
+        settings.MaxInputBytes.Should().Be(expected);
+        logger.Warnings.Should().HaveCount(warned ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("67108864", null, 32 * MiB, false)]
+    [InlineData("67108864", "33554432", 32 * MiB, false)]
+    [InlineData("67108864", "33554433", 32 * MiB, true)]
+    [InlineData("1073741824", null, 64 * MiB, false)]
+    [InlineData("1073741824", "536870912", 512 * MiB, false)]
+    [InlineData("1073741824", "536870913", 512 * MiB, true)]
+    public void MaxInputBytes_IsAtMostHalfOfMaxMemoryBytes(string maxMemoryBytes, string? maxInputBytes, long expected, bool warned)
+    {
+        var logger = new RecordingLogger<TextExtractionSettings>();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            [TextExtractionSettings.MaxMemoryBytesKey] = maxMemoryBytes,
+            [TextExtractionSettings.MaxInputBytesKey] = maxInputBytes
+        }).Build();
+
+        var settings = new TextExtractionSettings(configuration, logger);
 
         settings.MaxInputBytes.Should().Be(expected);
         logger.Warnings.Should().HaveCount(warned ? 1 : 0);

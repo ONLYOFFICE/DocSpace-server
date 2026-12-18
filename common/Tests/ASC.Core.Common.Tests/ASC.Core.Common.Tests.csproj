@@ -54,6 +54,9 @@
     <ProjectReference Include="..\..\..\products\ASC.People\Server\ASC.People.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.AI\Worker\ASC.AI.Worker.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.Files\Server\ASC.Files.csproj" />
+    <!-- ASC.AI (AI.Server) carries AttachmentsStorageService: TextExtractorRegistrationTests checks the extraction
+         priority it takes. -->
+    <ProjectReference Include="..\..\..\products\ASC.AI\Server\ASC.AI.csproj" />
     <ProjectReference Include="..\..\ASC.Socket.Server\ASC.Socket.Server.csproj" />
     <!-- ASC.Web.Studio carries SocketHost, the hub of each Web.Studio process: SocketMultiNodeTests runs two of them on one
          transport. -->

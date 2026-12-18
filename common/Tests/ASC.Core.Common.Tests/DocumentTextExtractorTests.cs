@@ -35,7 +35,7 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// The plain-text path of <see cref="DocumentTextExtractor"/>: <c>.txt</c>, <c>.csv</c>, <c>.md</c> and <c>.json</c>
-/// are read as UTF-8 and never reach the extractor, and a file whose first 8192 characters hold a control character
+/// are read as UTF-8 and never reach the extractor, and a file whose first 8192 characters hold a C0 control character
 /// that real text files do not carry is refused as binary. A plain-text file larger than the size limit is refused,
 /// whatever size the storage reports for it.
 /// </summary>
@@ -129,6 +129,29 @@ public class DocumentTextExtractorTests
     {
         const string text = "UTF-16 текст";
         var encoding = new UnicodeEncoding(bigEndian, byteOrderMark: true);
+
+        var extracted = await ExtractAsync([.. encoding.GetPreamble(), .. encoding.GetBytes(text)], ".txt");
+
+        extracted.Should().Be(text);
+    }
+
+    [Fact]
+    public async Task ExtractAsync_Utf8WithByteOrderMark_IsDecodedWithoutTheMark()
+    {
+        const string text = "UTF-8 текст";
+
+        var extracted = await ExtractAsync([.. Encoding.UTF8.GetPreamble(), .. Encoding.UTF8.GetBytes(text)], ".txt");
+
+        extracted.Should().Be(text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExtractAsync_Utf32WithByteOrderMark_IsDecoded(bool bigEndian)
+    {
+        const string text = "UTF-32 текст";
+        var encoding = new UTF32Encoding(bigEndian, byteOrderMark: true);
 
         var extracted = await ExtractAsync([.. encoding.GetPreamble(), .. encoding.GetBytes(text)], ".txt");
 

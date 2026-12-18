@@ -54,7 +54,8 @@ public sealed class TextExtractionSettings
         Threads = configuration.ReadInt(ThreadsKey, 2, 1, 16, logger);
         MaxMemoryBytes = configuration.ReadLong(MaxMemoryBytesKey, 512 * MiB, 64 * MiB, 1024 * MiB, logger);
         Timeout = configuration.ReadInterval(TimeoutKey, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(600), logger);
-        MaxInputBytes = configuration.ReadLong(MaxInputBytesKey, 64 * MiB, 1 * MiB, 1024 * MiB, logger);
+        var maxInputBytes = MaxMemoryBytes / 2;
+        MaxInputBytes = configuration.ReadLong(MaxInputBytesKey, Math.Min(64 * MiB, maxInputBytes), 1 * MiB, maxInputBytes, logger);
     }
 
     /// <summary>
@@ -77,7 +78,9 @@ public sealed class TextExtractionSettings
 
     /// <summary>
     /// The largest document that is parsed, and the largest plain-text file that is read whether or not OpenSearch is
-    /// configured, in bytes: 1 MiB up to 1 GiB, by default 64 MiB; a larger one is not read. Example: <c>67108864</c>.
+    /// configured, in bytes: 1 MiB up to half of <see cref="MaxMemoryBytes"/>, since the document is held in the memory
+    /// of its parse; by default 64 MiB, or that half when it is smaller. A larger one is not read. Example:
+    /// <c>67108864</c>.
     /// </summary>
     public long MaxInputBytes { get; init; }
 

@@ -6,7 +6,7 @@
 
 A draft that `aiAttachmentsSaveFile` or `aiAttachmentsSaveFilesMany` makes from a `.txt`, `.md`, `.json` or
 `.csv` file SHALL carry the file's bytes read as UTF-8, a UTF-8, UTF-16 or UTF-32 byte order mark honoured. Such
-a file SHALL answer 400 when its first 8192 characters hold a control character other than tab, line feed,
+a file SHALL answer 400 when its first 8192 characters hold a C0 control character (U+0000 to U+001F) other than tab, line feed,
 vertical tab, form feed, carriage return, Ctrl-Z (U+001A) or escape (U+001B). A file of any other format is
 extracted by the portal.
 
@@ -101,7 +101,7 @@ socket update report progress; an unreadable file ends `Failed`.
 
 #### Scenario: Binary bytes under a text name
 
-- **WHEN** a `.txt` or `.md` file whose first 8192 characters hold a control character other than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape is vectorized
+- **WHEN** a `.txt` or `.md` file whose first 8192 characters hold a C0 control character (U+0000 to U+001F) other than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape is vectorized
 - **THEN** its `vectorizationStatus` becomes `Failed` and no chunk of it is stored
 
 #### Scenario: File without text

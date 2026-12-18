@@ -318,7 +318,8 @@ empty text still yields no chunks. Otherwise a binary `.md` would end `Completed
 
 Section `files:textExtraction`, read by the built-in extractor and, for `maxInputBytes`, by the plain-text path
 (D10), through `ConfigurationValueExtensions` with bounds: `threads` (default 2, 1..16),
-`maxMemoryBytes` (512 MiB, 64 MiB..1 GiB), `timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..1 GiB). An
+`maxMemoryBytes` (512 MiB, 64 MiB..1 GiB), `timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..half of `maxMemoryBytes`, the default lowered to that half when it is smaller:
+the document is held in the sandbox's memory beside its parse). An
 unreadable value falls back to the default and an out-of-range one to the nearest bound, each with a warning;
 neither stops the host.
 
