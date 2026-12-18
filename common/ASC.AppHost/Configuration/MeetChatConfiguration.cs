@@ -194,6 +194,17 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
             """);
 
+        // The portal's meetings page has a header of its own, with the meeting's name: no watermark in the corner, whose
+        // link would leave the portal for the product's site.
+        var interfaceConfig = Path.Combine(GeneratedDir, "custom-interface_config.js");
+        File.WriteAllText(interfaceConfig,
+            """
+            /* global interfaceConfig */
+            // Written by the DocSpace AppHost (MeetChatConfiguration).
+            interfaceConfig.SHOW_JITSI_WATERMARK = false;
+
+            """);
+
         var meetConf = Path.Combine(GeneratedDir, "custom-meet.conf");
         File.WriteAllText(meetConf,
             $"""
@@ -254,6 +265,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("XMPP_MUC_MODULES", "token_affiliation")
             .WithEnvironment("GLOBAL_CONFIG", $"prosody_password_public_key_repo_url = \"{gateKeys}/system-keys\"")
             .WithBindMount(config, "/config/custom-config.js", isReadOnly: true)
+            .WithBindMount(interfaceConfig, "/config/custom-interface_config.js", isReadOnly: true)
             .WithBindMount(meetConf, "/config/nginx/custom-meet.conf", isReadOnly: true)
             .WithBindMount(Path.Combine(certDir, DevCertificateGenerator.CrtFileName), "/config/keys/cert.crt", isReadOnly: true)
             .WithBindMount(Path.Combine(certDir, DevCertificateGenerator.KeyFileName), "/config/keys/cert.key", isReadOnly: true)
@@ -419,6 +431,15 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 "# Written by the DocSpace AppHost (MeetChatConfiguration): the meeting under /meet/ needs the camera.\n"
                 + "~. \"autoplay=(), geolocation=(), camera=(self), interest-cohort=()\";\n");
             openResty.WithBindMount(policy, "/etc/nginx/includes/permissions-policy-meet.map", isReadOnly: true);
+
+            // The meeting's files keep their names from one build to the next (libs/app.bundle.min.js?v=139,
+            // chunks/<id>.min.js): the router's year-long caching of .js and .css would keep the old app after an
+            // update. They are revalidated instead (map $cache_control in onlyoffice.conf).
+            var cache = Path.Combine(GeneratedDir, "cache-control-meet.map");
+            File.WriteAllText(cache,
+                "# Written by the DocSpace AppHost (MeetChatConfiguration): the meeting's files are revalidated.\n"
+                + "~^/meet/ \"no-cache, no-transform\";\n");
+            openResty.WithBindMount(cache, "/etc/nginx/includes/cache-control-meet.map", isReadOnly: true);
         }
 
         var file = Path.Combine(GeneratedDir, "server-dashboards-meet-chat.conf");
