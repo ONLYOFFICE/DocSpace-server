@@ -53,9 +53,19 @@
     <ProjectReference Include="..\..\..\products\ASC.People\Server\ASC.People.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.AI\Worker\ASC.AI.Worker.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.Files\Server\ASC.Files.csproj" />
-    <!-- ASC.Migration.Core carries the events and contracts of the data import: ProtoContractSubTypesTests checks them
-         with the contracts of the other assemblies. -->
+    <ProjectReference Include="..\..\ASC.Socket.Server\ASC.Socket.Server.csproj" />
+    <!-- ASC.Web.Studio carries SocketHost, the hub of each Web.Studio process: SocketMultiNodeTests runs two of them on one
+         transport. -->
+    <ProjectReference Include="..\..\..\web\ASC.Web.Studio\ASC.Web.Studio.csproj" />
+    <!-- ASC.Migration.Core carries the data import: MigrationFolderCleanerTests runs the pass that deletes its
+         abandoned upload folders, ProtoContractSubTypesTests checks its events and contracts. -->
     <ProjectReference Include="..\..\ASC.Migration\ASC.Migration.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- SocketHubRefusalsTests checks this reader of the integration suites against the real log message. The file alone:
+         ASC.Tests.Common would bring the Aspire AppHost. -->
+    <Compile Include="..\ASC.Tests.Common\ApiFactories\SocketHubRefusals.cs" Link="SocketHubRefusals.cs" />
   </ItemGroup>
 
   <ItemGroup>

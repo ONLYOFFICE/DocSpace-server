@@ -1432,17 +1432,11 @@ public class TariffService(
         }
 
         QuotaSocketManager quotaSocketManager;
-        TariffState state;
         List<int> portals;
 
         try
         {
             quotaSocketManager = serviceProvider.GetRequiredService<QuotaSocketManager>();
-
-            // The state only picks the queue of the socket service. It is calculated on a copy, which leaves the
-            // caller's tariff as it is. A deleted tariff has no state until the next read creates one, so the state of
-            // the default tariff is used
-            state = tariff == null ? TariffState.Paid : (await CalculateTariffAsync(tenant, CopyForState(tariff))).LaneState;
 
             portals = tenant != Tenant.DefaultTenant
                 ? [tenant]
@@ -1472,28 +1466,15 @@ public class TariffService(
         var (failedPortals, firstFailure) = await TariffChangeNotification.SendAsync(
             portals,
             features,
-            portal => quotaSocketManager.ChangeTariffAsync(portal, state),
-            (portal, feature, value) => quotaSocketManager.ChangeQuotaFeatureValueAsync(portal, feature, value, state));
+            portal => quotaSocketManager.ChangeTariffAsync(portal),
+            (portal, feature, value) => quotaSocketManager.ChangeQuotaFeatureValueAsync(portal, feature, value));
 
-        // The sends only queue the requests for the socket service, which logs a request it cannot deliver. What fails
-        // here is building a request (a malformed address of the socket service), the same for every portal, so one
-        // line for all of them
+        // The sends only queue the events; what becomes of them later is logged by SocketCluster and SocketPublishQueue.
+        // What fails here is queueing an event (a value that does not serialize), the same for every portal, so one line
+        // for all of them
         if (failedPortals > 0)
         {
             logger.WarningTariffChangedNotificationPortals(tenant, failedPortals, firstFailure);
-        }
-
-        static Tariff CopyForState(Tariff tariff)
-        {
-            return new Tariff
-            {
-                Id = tariff.Id,
-                DueDate = tariff.DueDate,
-                DelayDueDate = tariff.DelayDueDate,
-                LicenseDate = tariff.LicenseDate,
-                CustomerId = tariff.CustomerId,
-                Quotas = [.. tariff.Quotas]
-            };
         }
     }
 
@@ -1707,7 +1688,7 @@ public class TariffService(
 
         try
         {
-            await serviceProvider.GetRequiredService<QuotaSocketManager>().ChangeTariffAsync(tenantId, TariffState.Delay);
+            await serviceProvider.GetRequiredService<QuotaSocketManager>().ChangeTariffAsync(tenantId);
         }
         catch (Exception ex)
         {
