@@ -40,7 +40,7 @@ not expose").
   `codegraph sync`, check every statement of "Found with CodeGraph" of design.md against the merged code and write the
   date there. Record in design.md, "Tests failing on the base", the tests of `08_Private` and `07_Settings` that fail
   on the merged base. Verify: the build of `ASC.Files` passes; `VALIDATE`
-- [ ] 1.2 Agree the open questions of design.md with the client team on the contract page (names, one file per call
+- [x] 1.2 Agree the open questions of design.md with the client team on the contract page (names, one file per call
   for the own file key, 4096 bytes and 50 files for the header read, the roles of a successor and the statuses of
   its refusals, the field of the settings answer, `date` of a key pair) and write the answers into design.md and the delta before task 2.1.
   Verify: `VALIDATE`

@@ -456,7 +456,8 @@ their order, and what a mock has to mirror.
 Decided by the plan owner on 2026-12-17 and no longer open: the routes of the key take a browser session only, by
 the scheme of the request (decision 3); the deletion of wraps asks for the caller's password (decision 23).
 
-Proposed answers of the server team, to agree with the client team in the journal of the contract page (task 1.2).
+Answers of the server team, written into the journal of the contract page on 2026-12-18 (task 1.2); they stand as
+below, the delta carries them, and the code of group 2 is the contract from then on.
 
 1. Names: the routes and operationIds of decision 27; fields `passwordHash` (list, deletion of wraps),
    `isRecoveryAdmin` (settings), `rooms`, `total`, `hasMore`, `afterRoomId`, `roomId`, `title`, `ownerId`,
