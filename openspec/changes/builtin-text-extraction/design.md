@@ -135,8 +135,10 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   renders nothing for a document it classifies as scanned or image-based, and its detection over-reports short text
   pages, so the guest sets the detection's text page ratio threshold to zero: every document goes through its
   extraction. That extraction renders visible text only, so a scanned page with an invisible text layer (an OCR
-  layer) gets none of its text, and pdf-inspector reports such a page with `invisible_text_layer`. The guest reads
-  those pages again with pdf-inspector's region extraction over the whole page, every page when the rendered text is
+  layer) gets none of its text, and pdf-inspector reports such a page with `invisible_text_layer`; in a mixed PDF
+  whose first visible text is mostly not letters and digits it renders those layers too, under the page marks of their
+  pages, and still reports the pages. The guest reads the reported pages that have no page mark in the rendered text
+  again with pdf-inspector's region extraction over the whole page, every page when the rendered text is
   empty, and puts each page's text before the text of the next page that has some, by the page marks pdf-inspector
   writes when asked for page numbers; the guest removes the marks, which change nothing else in the text. A
   text-based PDF gets no second pass. The guest keeps the text of a page read again even when pdf-inspector flags it as

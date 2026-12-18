@@ -730,8 +730,70 @@ fn pdf_whose_text_pdf_inspector_drops_as_garbage_converts_to_no_text() {
     assert_eq!(converted.output, "");
 }
 
+fn mixed_pdf_with_garbage_visible_text() -> Vec<u8> {
+    pdf_of_pages(&[
+        PdfPage::Text(symbols()),
+        PdfPage::Scan(prose("Scan two")),
+        PdfPage::Scan(prose("Scan three")),
+        PdfPage::Scan(prose("Scan four")),
+    ])
+}
+
 #[test]
-fn pdf_inspector_reports_the_text_layer_pages_of_a_mixed_pdf_and_renders_none_of_their_text() {
+fn mixed_pdf_whose_visible_text_is_garbage_keeps_each_line_of_its_text_layer_once() {
+    let converted = convert(&mixed_pdf_with_garbage_visible_text(), "pdf");
+    assert_eq!(converted.status, Status::Ok, "error: {}", converted.error);
+
+    for tag in ["Scan two", "Scan three", "Scan four"] {
+        for line in prose(tag) {
+            assert_eq!(
+                converted.output.matches(&line).count(),
+                1,
+                "{line}: {}",
+                converted.output
+            );
+        }
+    }
+}
+
+#[test]
+fn pdf_inspector_renders_the_text_layer_pages_of_a_mixed_pdf_under_their_markers_when_its_visible_text_is_garbage()
+ {
+    let options = zero_text_page_ratio().markdown(pdf_inspector::MarkdownOptions {
+        include_page_numbers: true,
+        ..pdf_inspector::MarkdownOptions::default()
+    });
+    let result = pdf_inspector::process_pdf_mem_with_options(
+        &mixed_pdf_with_garbage_visible_text(),
+        options,
+    )
+    .unwrap();
+
+    assert_eq!(result.pdf_type, pdf_inspector::PdfType::Mixed);
+    let layer_pages: Vec<u32> = result
+        .ocr_reasons_by_page
+        .iter()
+        .filter(|page| {
+            page.reasons
+                .iter()
+                .any(|reason| reason == pdf_inspector::OCR_REASON_INVISIBLE_TEXT_LAYER)
+        })
+        .map(|page| page.page)
+        .collect();
+    assert_eq!(layer_pages, [2, 3, 4]);
+
+    let markdown = result.markdown.unwrap();
+    for (page, tag) in [(2, "Scan two"), (3, "Scan three"), (4, "Scan four")] {
+        assert!(
+            markdown.contains(&format!("<!-- Page {page} -->\n\n{tag} line 1 ")),
+            "{markdown}"
+        );
+    }
+}
+
+#[test]
+fn pdf_inspector_reports_the_text_layer_pages_of_a_mixed_pdf_and_renders_none_of_their_text_while_its_visible_text_is_readable()
+ {
     let result =
         pdf_inspector::process_pdf_mem_with_options(&mixed_pdf(), zero_text_page_ratio()).unwrap();
 

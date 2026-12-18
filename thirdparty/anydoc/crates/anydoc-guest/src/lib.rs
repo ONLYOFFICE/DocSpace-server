@@ -211,13 +211,16 @@ fn pdf_to_markdown(document: &[u8]) -> Result<String, ConvertError> {
     };
 
     let pages: Vec<u32> = if has_text(&markdown) {
+        let rendered = marked_pages(&markdown);
         result
             .ocr_reasons_by_page
             .iter()
             .filter(|page| {
-                page.reasons
-                    .iter()
-                    .any(|reason| reason == OCR_REASON_INVISIBLE_TEXT_LAYER)
+                !rendered.contains(&page.page)
+                    && page
+                        .reasons
+                        .iter()
+                        .any(|reason| reason == OCR_REASON_INVISIBLE_TEXT_LAYER)
             })
             .map(|page| page.page)
             .collect()
@@ -283,6 +286,18 @@ fn with_pages_in_order(markdown: &str, pages: &[(u32, String)]) -> String {
     output.drain(..leading);
 
     output
+}
+
+fn marked_pages(markdown: &str) -> Vec<u32> {
+    let mut pages = Vec::new();
+    let mut rest = markdown;
+
+    while let Some((_, end, page)) = next_page_marker(rest) {
+        pages.push(page);
+        rest = &rest[end..];
+    }
+
+    pages
 }
 
 fn next_page_marker(text: &str) -> Option<(usize, usize, u32)> {
