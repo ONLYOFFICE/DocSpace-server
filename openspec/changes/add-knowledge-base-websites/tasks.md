@@ -84,6 +84,28 @@ Depends on: 2, 4.
 - [x] 10.3 Track `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted` in the room history: the tracked set, an interpreter with a history `data` DTO of `id` and `url` (documented per `openapi-dto-docs.md`, a derived type of the history data), both actions in the actions folded by minute; verify `--no-dependencies --no-incremental` builds of ASC.Files.Core and ASC.Files.Server show no new warning
 - [x] 10.4 Write the action text of the two actions with the address in the folder history report only (a resource text per action, applied where the report path builds its events); the portal audit trail keeps its text
 
+## 11. Reading a page through the AI chat service
+
+Nothing calls the client yet (design §7). Depends on: 7.
+
+- [ ] 11.1 AI chat service: `POST /internal/web-search/crawl` outside the API prefix, body `{ url, source? }`, the
+  answers of design §7 (400, 401, 403 with the scope check of a provider call, 409, 502 also for an answer with no
+  list of results); `search` and `crawl` of the library's web-search routes not served under `/api/2.0/ai`;
+  unit tests of each answer
+- [ ] 11.2 AI chat service: the route described in `common/ASC.AI.Chat/README.md`
+- [x] 11.3 `ConfigurationValueExtensions.ReadHttpUri` (an absolute `http`/`https` address or none, with a
+  warning for anything else) and its rows in `ConfigurationValueExtensionsTests`
+- [x] 11.4 `WebCrawlClient` and `AiChatServiceAddress` in `products/ASC.AI/Core/WebSearch`: `ai:chat:url`, the
+  current user's cookie in `Authorization`, `Origin` and `X-Forwarded-Host`/`-Proto` from the portal's address,
+  the typed result of design §7, `customHttpClientNoCookie`, a 16 MiB answer limit
+- [x] 11.5 Unit tests in `common/Tests/ASC.Core.Common.Tests/WebCrawlClientTests.cs` on a stub handler: the
+  request (route, cookie decrypted to the tenant and the user, portal headers, body with and without `source`),
+  each status of the contract, unreadable 200 and 502 bodies, a dropped connection, a timeout, the caller's
+  cancellation, the answer limit and one byte above, no address, no portal or no signed-in user; red under a
+  mutation of each decision
+- [x] 11.6 `ai:chat:url` for ASC.AI and ASC.AI.Worker in the AppHost (Docker and not), from the address of the AI
+  chat resource; `http://127.0.0.1:9837` in `buildtools/config/appsettings.json`
+
 ## Workflow follow-up
 
 - Tell the web client team which event to subscribe to (`s:modify-knowledge-website`, room `{tenant}-DIR-{roomId}`) and that `count` and `total` of a Knowledge room include websites.

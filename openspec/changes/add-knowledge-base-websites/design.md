@@ -42,7 +42,8 @@ See proposal.md for the motivation. The parts of today's server the design build
 **Non-Goals:**
 
 - A title, a description, a fetched page title or a preview of a website (a product decision).
-- Fetching, storing or vectorizing page content; `onlyoffice_knowledge_search` does not find websites.
+- Storing or vectorizing page content; `onlyoffice_knowledge_search` does not find websites. The server has a
+  client that reads one page through the AI chat service (§7), but nothing calls it yet: no page is loaded.
 - Websites in an agent's Knowledge folder, in any room type other than Knowledge, or in a third-party room.
 - A filter value that lists websites only (`FilterType`); added later if the product asks for it, refused
   outside a Knowledge room.
@@ -204,6 +205,44 @@ A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearc
 The table is declared for backup and restore per `.claude/rules/backup-tables.md`, with `room_id` mapped to the
 restored folder ids and `create_by` to the users.
 
+### 7. Reading a page: an internal route of the AI chat service and a client in ASC.AI.Core
+
+The page text for a later vectorization comes from the portal's web-search provider, which the AI chat service
+owns (provider, key, billing metadata). The server does not call the provider itself; it calls the AI chat
+service, which exposes one route for it outside the API prefix:
+
+- `POST {ai:chat:url}/internal/web-search/crawl`, body `{ "url": string, "source"?: { "id": string, "type"?,
+  "title"? } }`, one page per request (one link is one vectorization task later). `source` is the entry the
+  request is billed to, passed only to the ONLYOFFICE gateway.
+- Answers: 200 `{ "data": [...] }` (the provider's results: `url`, `title`, `text`, ...); 400 a body that is not
+  that shape; 401 no credentials; 403 a Guest, AI off, a cookie of another portal, or a key without the scope
+  the provider call needs (`POST internal/ai/modelCalls`); 409 `{ "error": "Web search is not configured." }`;
+  502 `{ "error": string | number, "message"? }` when the provider failed or answered no list of results.
+- The route is not under `/api/2.0`, which is all the portal's nginx passes to the service
+  (`buildtools/config/nginx/onlyoffice.conf`), so only a caller inside the installation reaches it.
+
+`WebCrawlClient` (`products/ASC.AI/Core/WebSearch`) is the server's side:
+
+- **Address.** `ai:chat:url`, an absolute `http`/`https` address read once per process
+  (`AiChatServiceAddress`, through `ConfigurationValueExtensions.ReadHttpUri`). Empty or invalid: the call
+  answers `Unavailable` without a request and the host starts as usual (an invalid value is warned). Set by
+  `buildtools/config/appsettings.json` (`http://127.0.0.1:9837`, the address the nginx map uses) and by the
+  AppHost for ASC.AI and ASC.AI.Worker, from the address the AI chat resource gets.
+- **Who calls.** The current portal and user: an auth cookie made for them by `CookieStorage.EncryptCookieAsync`
+  (login event 0) goes in `Authorization`, as `MailMergeTask` does; the AI chat service forwards it to the AI
+  service, which checks it like a browser's. No current portal or no signed-in user: `Forbidden`, no request.
+  No new trust between the services.
+- **Which portal.** `Origin`, `X-Forwarded-Host` and `X-Forwarded-Proto` from the portal's own address
+  (`BaseCommonLinkUtility.ServerRootPath`), as a browser behind the router sends them.
+- **Answers.** A typed `WebCrawlResult`: `Ok` (pages of `Url`, `Title`, `Text`, each null when left out; a null
+  element dropped), `Invalid` (400), `Forbidden` (401, 403), `NotConfigured` (409), `ProviderFailed` (502 with a
+  text or numeric `error`), and `Unavailable` for everything unknown: no address, no connection, no answer within
+  the standard client's timeout, another status, an unreadable body or one above 16 MiB. An unknown answer is
+  never a refusal. The call throws only on its own cancellation, and when the portal's cookie settings or
+  address cannot be read before the request.
+- **HTTP.** The standard `customHttpClientNoCookie` (one handler serves every portal) with its timeout; no new
+  client or setting.
+
 ## Risks / Trade-offs
 
 - [The listing of a Knowledge room gets one more query per page] → Only that branch; the query is on an index
@@ -221,6 +260,12 @@ restored folder ids and `create_by` to the users.
 - [The AI chat service and the server are deployed apart] → An older AI chat service sends no flag, read as
   false: no websites in the chat until it is updated, never addresses the model cannot open.
 - [Two spellings of one address are two websites] → Accepted for now (no normalization).
+- [The AI chat service to AI service hop may not be a trusted proxy] → `forwardedHeadersOptions` trusts
+  `127.0.0.1` only (`buildtools/config/appsettings.json`, `knownNetworks` empty). Where the AI chat service
+  reaches the AI service from another address (separate hosts, containers), `X-Forwarded-Host` is ignored and the
+  AI service finds the portal by `Origin` (SaaS: the host of the request first, then `Origin`; Standalone: the
+  default portal when neither names one). Not a problem until a caller of the client exists; a deployment that
+  separates the two services adds the AI chat service's address to the known proxies.
 - [The stored audit event holds the address] → The audit text shows the id only, but the stored event row
   and an event forwarded to a syslog collector carry the address. Accepted: the room history needs it after the
   website is deleted, and every reader of that history may read the room (decided 2026-12-17).
