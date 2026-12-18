@@ -652,6 +652,9 @@ Paras yhteensopivuus docx:n, xlsx:n, pptx:n kanssa.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Taidon nimen on oltava 1–64 merkkiä pitkä, se saa sisältää vain pieniä kirjaimia, numeroita ja yksittäisiä yhdysmerkkejä, eikä se saa alkaa tai päättyä yhdysmerkkiin</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Tässä huoneessa on jo taito nimeltä {0}. Käytä toista nimeä</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Tähän portaaliin yhdistetty asiakirjapalvelin ei voi käsitellä salattuja tiedostoja</value>
   </data>

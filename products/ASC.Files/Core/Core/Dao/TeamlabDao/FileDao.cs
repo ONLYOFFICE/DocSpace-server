@@ -833,7 +833,7 @@ internal class FileDao(
                                 await EnsureSkillsLimitAsync(filesDbContext, tenantId, file.ParentId);
                             }
 
-                            previousSkill = await SaveSkillAsync(filesDbContext, tenantId, file.Id, skill);
+                            previousSkill = await SaveSkillAsync(filesDbContext, tenantId, file.ParentId, file.Id, skill);
                         }
 
                         await filesDbContext.SaveChangesAsync();
@@ -1143,7 +1143,7 @@ internal class FileDao(
 
                 if (skill != null)
                 {
-                    previousSkill = await SaveSkillAsync(context, tenantId, file.Id, skill);
+                    previousSkill = await SaveSkillAsync(context, tenantId, file.ParentId, file.Id, skill);
                 }
 
                 await context.SaveChangesAsync();
@@ -1669,6 +1669,7 @@ internal class FileDao(
                 if (skill != null && fromRoomId != toRoomId)
                 {
                     await EnsureSkillsLimitAsync(context, tenantId, toFolderId);
+                    await EnsureSkillNameFreeAsync(context, tenantId, toFolderId, fileId, skill.Name);
                 }
 
                 if (trashId.Equals(toFolderId))
@@ -1704,7 +1705,7 @@ internal class FileDao(
 
                 if (skill != null)
                 {
-                    await SaveSkillAsync(context, tenantId, fileId, skill);
+                    await SaveSkillAsync(context, tenantId, toFolderId, fileId, skill, checkName: false);
                     await context.SaveChangesAsync();
                 }
                 else if (needDeleteSkill)
@@ -4013,9 +4014,19 @@ internal class FileDao(
         return q;
     }
 
-    private static async Task<DbFilesSkill> SaveSkillAsync(FilesDbContext filesDbContext, int tenantId, int fileId, SkillFrontmatter skill)
+    /// <summary>
+    /// Writes the skill of a file into the index and answers the one it replaces. A name another skill of the room
+    /// carries is refused, unless the file keeps the name it already had: a room that got two skills of one name
+    /// before the check existed can still have either of them edited.
+    /// </summary>
+    private static async Task<DbFilesSkill> SaveSkillAsync(FilesDbContext filesDbContext, int tenantId, int roomId, int fileId, SkillFrontmatter skill, bool checkName = true)
     {
         var previousSkill = await filesDbContext.SkillAsync(tenantId, fileId);
+
+        if (checkName && previousSkill?.Name != skill.Name)
+        {
+            await EnsureSkillNameFreeAsync(filesDbContext, tenantId, roomId, fileId, skill.Name);
+        }
 
         await filesDbContext.AddOrUpdateAsync(
             x => x.Skills,
@@ -4114,6 +4125,14 @@ internal class FileDao(
         if (await filesDbContext.SkillsCountAsync(tenantId, roomId) >= Skill.MaxPerRoom)
         {
             throw new ArgumentException(string.Format(FilesCommonResource.ErrorMessage_InstructionsRoomSkillsLimit, Skill.MaxPerRoom));
+        }
+    }
+
+    private static async Task EnsureSkillNameFreeAsync(FilesDbContext filesDbContext, int tenantId, int roomId, int fileId, string name)
+    {
+        if (await filesDbContext.SkillNameTakenAsync(tenantId, roomId, fileId, name))
+        {
+            throw new ArgumentException(string.Format(FilesCommonResource.ErrorMessage_SkillNameTaken, name));
         }
     }
 
