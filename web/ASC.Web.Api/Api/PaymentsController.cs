@@ -88,6 +88,11 @@ public class PaymentController(
     ILogger<PaymentController> logger)
     : ControllerBase
 {
+    // An accounting service that fails these reads fails them for every portal, so each of them logs one error a minute,
+    // per process.
+    private static readonly WarningThrottle _topUpsReadFailures = new();
+    private static readonly WarningThrottle _topUpReadFailures = new();
+
     /// <remarks>
     /// Starts the purchase of a monthly paid plan for the portal and returns the URL of the hosted checkout page.
     /// Nothing is bought until the buyer completes that page. The plan becomes active after the payment provider
@@ -1314,7 +1319,10 @@ public class PaymentController(
         catch (AccountingException exception)
         {
             // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
-            logger.ErrorTopUpsNotRead(tenant.Id, exception);
+            if (_topUpsReadFailures.ShouldLog())
+            {
+                logger.ErrorTopUpsNotRead(tenant.Id, exception);
+            }
 
             // Answered as the invoice of a top-up answers it, with the retryable 402, rather than taken for a portal
             // without top-ups.
@@ -1379,7 +1387,10 @@ public class PaymentController(
         catch (AccountingException exception)
         {
             // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
-            logger.ErrorTopUpNotRead(tenant.Id, inDto.Id, exception);
+            if (_topUpReadFailures.ShouldLog())
+            {
+                logger.ErrorTopUpNotRead(tenant.Id, inDto.Id, exception);
+            }
 
             // A failed accounting read is answered like a failed billing request, with the retryable 402, rather
             // than taken for a missing top-up.
