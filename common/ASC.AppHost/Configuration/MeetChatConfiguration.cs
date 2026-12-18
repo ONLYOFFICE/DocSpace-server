@@ -113,7 +113,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
         }
 
         var password = builder.AddParameter("onlyoffice-meet-postgres-password", "dev-only-meet-postgres", secret: true);
+        // kept between runs, as the portals are: a portal keeps its tenant and its meetings
         var postgres = builder.AddPostgres(GatePostgresContainer, password: password)
+            .WithDataVolume("onlyoffice-meet-postgres-data")
             .WithEnvironment("POSTGRES_DB", "gate");
         var owner = $"postgresql://postgres:dev-only-meet-postgres@{GatePostgresContainer}:5432/gate";
 
@@ -249,7 +251,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
         }
 
         var password = builder.AddParameter("onlyoffice-chat-postgres-password", "dev-only-chat-postgres", secret: true);
+        // kept between runs, as the portals are: a portal keeps its tenant, its members and their messages
         var postgres = builder.AddPostgres(ChatPostgresContainer, password: password)
+            .WithDataVolume("onlyoffice-chat-postgres-data")
             .WithEnvironment("POSTGRES_DB", "chat");
 
         // the migration builds the image (or takes CHAT_IMAGE), the chat then runs the same one
