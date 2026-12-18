@@ -292,8 +292,8 @@ public class CustomerMonthlyUsageDto
     public int Month { get; set; }
 
     /// <summary>
-    /// The currency `totalAmount` is expressed in, as a three-letter ISO 4217 code - the accounting currency of
-    /// the wallet.
+    /// The currency `totalAmount` is expressed in, as a three-letter ISO 4217 code - the currency of the operations,
+    /// one row per month and currency.
     /// </summary>
     /// <example>USD</example>
     public string Currency { get; set; }
@@ -303,6 +303,23 @@ public class CustomerMonthlyUsageDto
     /// </summary>
     /// <example>199.98</example>
     public decimal TotalAmount { get; set; }
+
+    /// <summary>
+    /// What the same operations took from the wallet, in the currency of the wallet account (`accountCurrency`). It
+    /// equals `totalAmount` when the operations are in that currency; for a service bought at its base price in another
+    /// currency it is the converted amount, the one to show next to the wallet balance. Missing with an accounting
+    /// service that does not send it.
+    /// </summary>
+    /// <example>199.98</example>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? AccountAmount { get; set; }
+
+    /// <summary>
+    /// The currency of the wallet account `accountAmount` is in, as a three-letter ISO 4217 code.
+    /// </summary>
+    /// <example>EUR</example>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string AccountCurrency { get; set; }
 
     /// <summary>
     /// How many separate movements that total was added up from, for a client that wants to show the weight
@@ -317,6 +334,8 @@ public class CustomerMonthlyUsageDto
         Month = usage.Month;
         Currency = usage.Currency;
         TotalAmount = usage.TotalAmount;
+        AccountAmount = usage.AccountAmount;
+        AccountCurrency = usage.AccountCurrency;
         OperationCount = usage.OperationCount;
     }
 }
@@ -362,7 +381,8 @@ public class CustomerServiceUsageDto
     public string ServiceUnit { get; set; }
 
     /// <summary>
-    /// The currency `totalAmount` and `price` are expressed in, as a three-letter ISO 4217 code.
+    /// The currency `totalAmount` is expressed in, as a three-letter ISO 4217 code: the currency of the operations,
+    /// so a service bought both at its base price and at its price in the account currency has a row per currency.
     /// </summary>
     /// <example>USD</example>
     public string Currency { get; set; }
@@ -381,6 +401,23 @@ public class CustomerServiceUsageDto
     public decimal TotalAmount { get; set; }
 
     /// <summary>
+    /// What the same operations took from the wallet, in the currency of the wallet account (`accountCurrency`). It
+    /// equals `totalAmount` when the operations are in that currency; for a service bought at its base price in another
+    /// currency it is the converted amount, the one to show next to the wallet balance. Missing with an accounting
+    /// service that does not send it.
+    /// </summary>
+    /// <example>49.99</example>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public decimal? AccountAmount { get; set; }
+
+    /// <summary>
+    /// The currency of the wallet account `accountAmount` is in, as a three-letter ISO 4217 code.
+    /// </summary>
+    /// <example>EUR</example>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string AccountCurrency { get; set; }
+
+    /// <summary>
     /// How many separate charges the total was added up from. The charges themselves are in
     /// `GET api/2.0/portal/payment/customer/operations`.
     /// </summary>
@@ -393,6 +430,14 @@ public class CustomerServiceUsageDto
     /// </summary>
     /// <example>0.14</example>
     public decimal Price { get; set; }
+
+    /// <summary>
+    /// The currency `price` is in, the base currency of the service, as a three-letter ISO 4217 code; missing when
+    /// the service is no longer on the price list.
+    /// </summary>
+    /// <example>USD</example>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string PriceCurrency { get; set; }
 
     /// <summary>
     /// Whether the service is billed as a standing subscription rather than per unit consumed. It is derived
@@ -431,8 +476,11 @@ public class CustomerServiceUsageDto
         Currency = usage.Currency;
         TotalQuantity = usage.TotalQuantity;
         TotalAmount = usage.TotalAmount;
+        AccountAmount = usage.AccountAmount;
+        AccountCurrency = usage.AccountCurrency;
         OperationCount = usage.OperationCount;
         Price = quota?.Price ?? 0;
+        PriceCurrency = quota?.PriceISOCurrencySymbol;
         Subscription = !string.IsNullOrEmpty(quota?.ProductId);
         Byok = WalletServiceDescriptionManager.IsByokService(usage.Service);
         Sources = usage.Sources?.Map();

@@ -311,6 +311,9 @@ public class PaymentHelper(
                 Currency = g.Key.Currency,
                 TotalQuantity = g.Sum(r => r.TotalQuantity),
                 TotalAmount = g.Sum(r => r.TotalAmount),
+                // a total without the amount taken from the account leaves the merged one without it, as the split
+                AccountAmount = g.All(r => r.AccountAmount.HasValue) ? g.Sum(r => r.AccountAmount.Value) : null,
+                AccountCurrency = g.Select(r => r.AccountCurrency).FirstOrDefault(c => !string.IsNullOrEmpty(c)),
                 OperationCount = g.Sum(r => r.OperationCount),
                 Sources = MergeSources(g)
             })

@@ -870,6 +870,19 @@ public class CurrencyTotalAmount : CurrencyCode
     /// </summary>
     /// <example>1500.75</example>
     public decimal TotalAmount { get; init; }
+
+    /// <summary>
+    /// What the same operations took from the customer account, in the currency of the account; null from an
+    /// accounting service that does not send it.
+    /// </summary>
+    /// <example>1500.75</example>
+    public decimal? AccountAmount { get; init; }
+
+    /// <summary>
+    /// The currency of the account <see cref="AccountAmount"/> is in.
+    /// </summary>
+    /// <example>"USD"</example>
+    public string AccountCurrency { get; init; }
 }
 
 /// <summary>
