@@ -40,7 +40,8 @@ public static class TextExtractorServiceExtensions
     /// Registers the <see cref="ITextExtractor"/> and the <see cref="DocumentTextExtractor"/> of the process, keyed by
     /// <see cref="ExtractionPriority"/>: <see cref="OpenSearchTextExtractor"/> for both keys when an OpenSearch connection
     /// is configured (<see cref="Settings.IsConfigured"/>), otherwise a <see cref="BuiltinTextExtractor"/> per key, both
-    /// on the one <see cref="TextExtractionPool"/>. The choice is made when an extractor is first resolved and kept for the
+    /// on the one <see cref="TextExtractionPool"/>. The <see cref="DocumentTextExtractor"/> takes the size limit of
+    /// <see cref="TextExtractionSettings.MaxInputBytes"/> for its plain-text files with either. The choice is made when an extractor is first resolved and kept for the
     /// life of the process: an OpenSearch that is configured but down is not replaced by the built-in extractor. A second
     /// call does nothing, so the Monolith, which runs the AI server and the AI worker in one process, gets one thread pool.
     /// </summary>
@@ -58,6 +59,9 @@ public static class TextExtractorServiceExtensions
             ? provider.GetRequiredService<OpenSearchTextExtractor>()
             : ActivatorUtilities.CreateInstance<BuiltinTextExtractor>(provider, priority));
 
-        services.TryAddKeyedSingleton(priority, (provider, _) => new DocumentTextExtractor(provider.GetRequiredKeyedService<ITextExtractor>(priority)));
+        services.TryAddKeyedSingleton(priority, (provider, _) => new DocumentTextExtractor(
+            provider.GetRequiredKeyedService<ITextExtractor>(priority),
+            provider.GetRequiredService<TextExtractionSettings>().MaxInputBytes,
+            provider.GetRequiredService<ILogger<DocumentTextExtractor>>()));
     }
 }

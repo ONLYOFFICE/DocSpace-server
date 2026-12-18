@@ -133,7 +133,7 @@ public class JsonDocumentProcessingStrategyTests
     public async Task TextProcessor_ShouldRouteJsonToJsonStrategy()
     {
         var services = new ServiceCollection()
-            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FakeTextExtractor()))
+            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, NullLogger<DocumentTextExtractor>.Instance))
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<CsvDocumentProcessingStrategy>()
             .AddSingleton<JsonDocumentProcessingStrategy>()

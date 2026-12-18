@@ -90,6 +90,28 @@ public sealed class TextExtractorRegistrationTests
         background.Should().NotBeSameAs(interactive);
     }
 
+    [Theory]
+    [InlineData(true, ExtractionPriority.Interactive)]
+    [InlineData(true, ExtractionPriority.Background)]
+    [InlineData(false, ExtractionPriority.Interactive)]
+    [InlineData(false, ExtractionPriority.Background)]
+    public async Task AddTextExtractor_DocumentTextExtractor_RefusesAPlainTextFileOverTheConfiguredSizeLimit(bool openSearch, ExtractionPriority priority)
+    {
+        const int limit = 1024 * 1024;
+        var values = new Dictionary<string, string?> { [TextExtractionSettings.MaxInputBytesKey] = limit.ToString(CultureInfo.InvariantCulture) };
+        if (openSearch)
+        {
+            values["elastic:Scheme"] = "http";
+            values["elastic:Host"] = "localhost";
+            values["elastic:Port"] = "9200";
+        }
+
+        var extractor = BuildProvider(values).GetRequiredKeyedService<DocumentTextExtractor>(priority);
+
+        (await ExtractAsync(extractor, limit)).Should().HaveLength(limit);
+        (await ExtractAsync(extractor, limit + 1)).Should().BeNull();
+    }
+
     [Fact]
     public void AddTextExtractor_VectorizationStrategies_ResolveWithTheBackgroundExtractor()
     {
@@ -110,6 +132,14 @@ public sealed class TextExtractorRegistrationTests
         services.Where(descriptor => descriptor.ServiceType == typeof(ITextExtractor))
             .Select(descriptor => descriptor.ServiceKey)
             .Should().BeEquivalentTo(new object[] { ExtractionPriority.Interactive, ExtractionPriority.Background });
+    }
+
+    private static async Task<string?> ExtractAsync(DocumentTextExtractor extractor, int length)
+    {
+        var content = new byte[length];
+        content.AsSpan().Fill((byte)'a');
+
+        return await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(new MemoryStream(content)), length, ".txt"), TestContext.Current.CancellationToken);
     }
 
     private static IServiceProvider BuildProvider(Dictionary<string, string?> values)

@@ -38,8 +38,8 @@ extracted by the portal.
 ### Requirement: Built-in text extraction limits
 
 When the portal has no full-text search service configured, a document that is not plain text SHALL be
-extracted in-process into Markdown. A file larger than the extraction size limit (64 MiB unless configured
-otherwise), or one whose parsing exceeds the extraction memory or time limit, SHALL answer 400 in
+extracted in-process into Markdown. Such a document larger than the extraction size limit (64 MiB unless
+configured otherwise), or one whose parsing exceeds the extraction memory or time limit, SHALL answer 400 in
 `aiAttachmentsSaveFile` and `aiAttachmentsSaveFilesMany`, and SHALL end `Failed` when it is vectorized.
 
 #### Scenario: File at the size limit
@@ -65,7 +65,24 @@ otherwise), or one whose parsing exceeds the extraction memory or time limit, SH
 #### Scenario: Search service configured
 
 - **WHEN** the portal has a full-text search service configured
-- **THEN** documents are extracted by that service and the built-in size, memory and time limits do not apply
+- **THEN** documents that are not plain text are extracted by that service, and the built-in size, memory and time limits do not apply to them
+
+### Requirement: Size limit of plain-text files
+
+A `.txt`, `.md`, `.json` or `.csv` file larger than the extraction size limit (64 MiB unless configured
+otherwise) SHALL answer 400 in `aiAttachmentsSaveFile` and `aiAttachmentsSaveFilesMany` and store no draft,
+whether or not a full-text search service is configured, and also when its storage reports no size for it. A
+`.txt` or `.md` file over that limit SHALL end `Failed` when it is vectorized.
+
+#### Scenario: Plain-text file at the size limit
+
+- **WHEN** the owner attaches a `.txt` file of exactly the size limit
+- **THEN** the system answers 200 with the file's text
+
+#### Scenario: Plain-text file over the size limit
+
+- **WHEN** the owner attaches a `.txt` file one byte over the size limit, on a portal with or without a full-text search service
+- **THEN** the system answers 400 and stores no draft
 
 ## MODIFIED Requirements
 

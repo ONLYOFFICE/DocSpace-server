@@ -45,7 +45,6 @@ See proposal.md - Why. Current state the design builds on:
 - New supported formats: `ai:vectorization:supportedFormats` is unchanged, although anydoc also reads odt, ods,
   odp, rtf, epub and doc.
 - Encoding detection on the plain-text path (Windows-1251 and other single-byte encodings without BOM).
-- A size limit on the plain-text path; the new size limit applies to the built-in extractor only.
 - Moving attachment extraction out of the request (an attachment status and a readiness event): the request
   still waits for the text.
 - CI for the native package: there are no Windows, macOS or ARM runners on Gitea.
@@ -281,7 +280,14 @@ passes the token to its request.
   (DOS end of file), ESC (ANSI colours in logs). Checked on decoded text, not bytes, so UTF-16 text with a BOM
   passes. A prefix, not the whole file: binary formats show their signature and NUL bytes at the start, and one
   stray control character deep in a large log would otherwise refuse the file. The check runs before the rest
-  of the file is read.
+  of the file is decoded; its bytes are read first, within the size limit below.
+- Size limit: a plain-text file is held to `maxInputBytes` (D12) whichever extractor the process has. `Length`
+  over it → `null` and a warning before the stream is opened; otherwise the stream is read into a managed buffer
+  of at most `maxInputBytes` + 1 bytes (`StreamExtensions.ReadAtMostAsync`, as in D9), and one byte over →
+  `null` and a warning, also when the storage reported no size or a smaller one. The first version of the path
+  read the file whole, with no limit, on the request thread of an attachment (review R2). The CSV and JSON
+  strategies of vectorization read the stream themselves and are not held to it; what a Knowledge room admits
+  is bounded by `ai:vectorization:maxContentLengthBytes`.
 - Why the check exists: "Creating chat attachments" refuses archive bytes under a text name
   (`SaveFile_ZipMagicBytesUnderATxtName_AreRefused`); OpenSearch did that by failing to parse them, the plain-text
   path would otherwise store them as text.
@@ -296,10 +302,18 @@ empty text still yields no chunks. Otherwise a binary `.md` would end `Completed
 
 ### D12. Configuration
 
-Section `files:textExtraction`, read only by the built-in extractor through `ConfigurationValueExtensions` with
-bounds: `threads` (default `max(1, cores / 2)`, 1..cores), `maxMemoryBytes` (512 MiB, 64 MiB..4 GiB),
-`timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..1 GiB). An unreadable value falls back to the default and an
-out-of-range one to the nearest bound, each with a warning; neither stops the host.
+Section `files:textExtraction`, read by the built-in extractor and, for `maxInputBytes`, by the plain-text path
+(D10), through `ConfigurationValueExtensions` with bounds: `threads` (default `max(1, cores / 2)`, 1..cores),
+`maxMemoryBytes` (512 MiB, 64 MiB..1 GiB), `timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..1 GiB). An
+unreadable value falls back to the default and an out-of-range one to the nearest bound, each with a warning;
+neither stops the host.
+
+The Markdown is a range of the sandbox's memory (`State::convert` in `anydoc-host` `session.rs`), so `maxMemoryBytes` bounds
+it. The upper bound was 4 GiB, the most a 32-bit wasm memory holds; review R2 lowered it to 1 GiB. Markdown of
+2 GiB or more failed `checked((int)length)` in `NativeMethods.ReadUtf8` with an `OverflowException` that no
+fault code covers: a 500 for an attachment. Markdown of more than about 1 GiB of characters is longer than the
+longest .NET string (0x3FFFFFDF characters; checked by hand on .NET 10, not by a test). With the 1 GiB bound
+neither is reached, since the module's own memory takes part of it.
 
 ### D13. Existing data
 
@@ -323,6 +337,9 @@ by the new path only when it is attached or vectorized again.
   N × `maxInputBytes` for the documents that are read or wait for a thread, whose sandboxes hold only the input
   (2N documents have a turn, N per priority, and N threads parse; a document of unknown size also has its
   managed buffer while it is read); the defaults give cores/2 × (512 + 64) MiB; the threads setting is the knob.
+- [Memory: plain-text files are read outside the pool] → each holds at most `maxInputBytes` + 1 bytes and the
+  text decoded from them while it is read; how many are read at once is bounded by the requests and the
+  vectorization queue, not by the threads setting.
 - [False positives of the binary check] → prefix of 8192 characters and an allow-list of the control characters
   real text files carry.
 - [Windows-1251 CSV attachments now come back garbled, SaaS included] → accepted (Non-Goals); a charset

@@ -36,11 +36,14 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// The plain-text path of <see cref="DocumentTextExtractor"/>: <c>.txt</c>, <c>.csv</c>, <c>.md</c> and <c>.json</c>
 /// are read as UTF-8 and never reach the extractor, and a file whose first 8192 characters hold a control character
-/// that real text files do not carry is refused as binary.
+/// that real text files do not carry is refused as binary. A plain-text file larger than the size limit is refused,
+/// whatever size the storage reports for it.
 /// </summary>
 public class DocumentTextExtractorTests
 {
     private const string ExtractedByBackend = "extracted by the backend";
+
+    private const int SizeLimit = 16384;
 
     [Theory]
     [InlineData(".txt")]
@@ -142,12 +145,82 @@ public class DocumentTextExtractorTests
         extracted.Should().Be("a;" + new string('\uFFFD', privet.Length));
     }
 
-    private static async Task<string?> ExtractAsync(byte[] content, string extension)
+    [Theory]
+    [InlineData(".txt", SizeLimit)]
+    [InlineData(".json", 0)]
+    public async Task ExtractAsync_PlainTextFileOfExactlyTheSizeLimit_ReturnsItsText(string extension, long reportedLength)
     {
-        var extractor = new DocumentTextExtractor(new FixedTextExtractor());
+        var text = new string('a', SizeLimit);
+        var logger = new RecordingLogger<DocumentTextExtractor>();
+
+        var extracted = await ExtractAsync(Encoding.UTF8.GetBytes(text), extension, reportedLength, logger);
+
+        extracted.Should().Be(text);
+        logger.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_PlainTextFileOneByteOverTheSizeLimit_ReturnsNoTextWithoutOpeningIt()
+    {
+        var logger = new RecordingLogger<DocumentTextExtractor>();
+        var opened = 0;
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, logger);
+
+        var extracted = await extractor.ExtractAsync(new DocumentContent(_ =>
+        {
+            opened++;
+
+            return Task.FromResult<Stream>(new MemoryStream(new byte[SizeLimit + 1]));
+        }, SizeLimit + 1, ".md"), TestContext.Current.CancellationToken);
+
+        extracted.Should().BeNull();
+        opened.Should().Be(0);
+        logger.Warnings.Should().ContainSingle();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task ExtractAsync_PlainTextFileOverTheSizeLimitOfUnknownOrStaleSize_ReturnsNoTextAfterReadingOneByteOverIt(long reportedLength)
+    {
+        var logger = new RecordingLogger<DocumentTextExtractor>();
+        var stream = new CountingStream(Encoding.UTF8.GetBytes(new string('a', SizeLimit * 4)));
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, logger);
+
+        var extracted = await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), reportedLength, ".csv"), TestContext.Current.CancellationToken);
+
+        extracted.Should().BeNull();
+        stream.BytesRead.Should().Be(SizeLimit + 1);
+        logger.Warnings.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_DocumentOfAnotherFormatOverTheSizeLimit_GoesToTheExtractor()
+    {
+        var extracted = await ExtractAsync(new byte[SizeLimit + 1], ".docx");
+
+        extracted.Should().Be(ExtractedByBackend);
+    }
+
+    private static async Task<string?> ExtractAsync(byte[] content, string extension, long? reportedLength = null, ILogger<DocumentTextExtractor>? logger = null)
+    {
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, logger ?? NullLogger<DocumentTextExtractor>.Instance);
         await using var stream = new MemoryStream(content);
 
-        return await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, extension), TestContext.Current.CancellationToken);
+        return await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), reportedLength ?? stream.Length, extension), TestContext.Current.CancellationToken);
+    }
+
+    private sealed class CountingStream(byte[] data) : MemoryStream(data)
+    {
+        public long BytesRead { get; private set; }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = base.Read(buffer, offset, count);
+            BytesRead += read;
+
+            return read;
+        }
     }
 
     private sealed class FixedTextExtractor : ITextExtractor

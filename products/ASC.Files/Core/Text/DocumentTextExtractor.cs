@@ -34,7 +34,7 @@
 #nullable enable
 namespace ASC.Files.Core.Text;
 
-public class DocumentTextExtractor(ITextExtractor extractor)
+public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes, ILogger<DocumentTextExtractor> logger)
 {
     private const int BinaryCheckLength = 8192;
 
@@ -48,8 +48,11 @@ public class DocumentTextExtractor(ITextExtractor extractor)
     /// <summary>
     /// The text of a document, with the contract of <see cref="ITextExtractor.ExtractAsync"/>. A <c>.txt</c>, <c>.csv</c>,
     /// <c>.md</c> or <c>.json</c> file is read as UTF-8, a UTF-8, UTF-16 or UTF-32 byte order mark honoured, and never
-    /// reaches the extractor; it is <see langword="null"/> when its first 8192 characters hold a control character other
-    /// than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape, decided before the rest is read.
+    /// reaches the extractor. Such a file is <see langword="null"/> with a warning when it is larger than the size limit
+    /// of the extraction: by its size before it is opened, or, whatever size the storage reports, once one byte over
+    /// the limit is read. It is <see langword="null"/> when its first 8192 characters hold a control character other
+    /// than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape, decided before the rest is
+    /// decoded.
     /// </summary>
     public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
     {
@@ -58,8 +61,24 @@ public class DocumentTextExtractor(ITextExtractor extractor)
             return await extractor.ExtractAsync(document, cancellationToken);
         }
 
+        if (document.Length > maxInputBytes)
+        {
+            logger.WarningPlainTextFileTooLarge(document.Length, maxInputBytes);
+
+            return null;
+        }
+
         await using var stream = await document.Open(cancellationToken);
-        using var reader = new StreamReader(stream, Encoding.UTF8, leaveOpen: true);
+        await using var content = await stream.ReadAtMostAsync(maxInputBytes, cancellationToken);
+
+        if (content.Length > maxInputBytes)
+        {
+            logger.WarningPlainTextFileOverTheLimit(maxInputBytes);
+
+            return null;
+        }
+
+        using var reader = new StreamReader(content, Encoding.UTF8);
 
         var buffer = new char[BinaryCheckLength];
         var read = await reader.ReadBlockAsync(buffer, cancellationToken);

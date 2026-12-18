@@ -35,7 +35,8 @@
 namespace ASC.Files.TextExtraction;
 
 /// <summary>
-/// The limits of the built-in text extraction, section <c>files:textExtraction</c>. A missing value takes its default;
+/// The limits of the built-in text extraction and the size limit of plain-text files, section
+/// <c>files:textExtraction</c>. A missing value takes its default;
 /// an unreadable one takes the default and a value out of bounds the nearest bound, each with a warning.
 /// </summary>
 [Singleton]
@@ -53,7 +54,7 @@ public sealed class TextExtractionSettings
         var cores = Environment.ProcessorCount;
 
         Threads = configuration.ReadInt(ThreadsKey, Math.Max(1, cores / 2), 1, cores, logger);
-        MaxMemoryBytes = configuration.ReadLong(MaxMemoryBytesKey, 512 * MiB, 64 * MiB, 4096 * MiB, logger);
+        MaxMemoryBytes = configuration.ReadLong(MaxMemoryBytesKey, 512 * MiB, 64 * MiB, 1024 * MiB, logger);
         Timeout = configuration.ReadInterval(TimeoutKey, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(600), logger);
         MaxInputBytes = configuration.ReadLong(MaxInputBytesKey, 64 * MiB, 1 * MiB, 1024 * MiB, logger);
     }
@@ -65,7 +66,8 @@ public sealed class TextExtractionSettings
     public int Threads { get; init; }
 
     /// <summary>
-    /// The memory one parse may use, the document included, in bytes: 64 MiB up to 4 GiB, by default 512 MiB.
+    /// The memory one parse may use, the document and its Markdown included, in bytes: 64 MiB up to 1 GiB, by default
+    /// 512 MiB. The Markdown is read from that memory, so the bound keeps it within the longest string .NET makes.
     /// Example: <c>536870912</c>.
     /// </summary>
     public long MaxMemoryBytes { get; init; }
@@ -76,8 +78,8 @@ public sealed class TextExtractionSettings
     public TimeSpan Timeout { get; init; }
 
     /// <summary>
-    /// The largest document that is parsed, in bytes: 1 MiB up to 1 GiB, by default 64 MiB; a larger one is not read.
-    /// Example: <c>67108864</c>.
+    /// The largest document that is parsed, and the largest plain-text file that is read whether or not OpenSearch is
+    /// configured, in bytes: 1 MiB up to 1 GiB, by default 64 MiB; a larger one is not read. Example: <c>67108864</c>.
     /// </summary>
     public long MaxInputBytes { get; init; }
 }

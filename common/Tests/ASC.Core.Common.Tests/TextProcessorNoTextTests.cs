@@ -135,10 +135,22 @@ public class TextProcessorNoTextTests
         chunks.Should().NotBeEmpty();
     }
 
-    private static TextProcessor CreateProcessor(string? extracted)
+    [Theory]
+    [InlineData(".txt")]
+    [InlineData(".md")]
+    public async Task ProcessAsync_TextFileOverTheSizeLimit_Throws(string extension)
+    {
+        var processor = CreateProcessor("Hello knowledge base", maxInputBytes: 8);
+
+        var act = () => ReadAllAsync(processor, "plain text", extension);
+
+        await act.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    private static TextProcessor CreateProcessor(string? extracted, long maxInputBytes = 1024 * 1024)
     {
         var services = new ServiceCollection()
-            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FixedTextExtractor(extracted)))
+            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FixedTextExtractor(extracted), maxInputBytes, NullLogger<DocumentTextExtractor>.Instance))
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<CsvDocumentProcessingStrategy>()
             .AddSingleton<JsonDocumentProcessingStrategy>()

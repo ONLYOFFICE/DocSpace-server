@@ -85,10 +85,11 @@ public sealed class TextExtractionSettingsTests
     [InlineData("x", 512 * MiB, true)]
     [InlineData("67108863", 64 * MiB, true)]
     [InlineData("67108864", 64 * MiB, false)]
+    [InlineData("536870912", 512 * MiB, false)]
     [InlineData("1073741824", 1024 * MiB, false)]
-    [InlineData("4294967296", 4096 * MiB, false)]
-    [InlineData("4294967297", 4096 * MiB, true)]
-    public void MaxMemoryBytes_IsReadWithin64MiBAnd4GiB(string value, long expected, bool warned)
+    [InlineData("1073741825", 1024 * MiB, true)]
+    [InlineData("4294967296", 1024 * MiB, true)]
+    public void MaxMemoryBytes_IsReadWithin64MiBAnd1GiB(string value, long expected, bool warned)
     {
         var logger = new RecordingLogger<TextExtractionSettings>();
 
