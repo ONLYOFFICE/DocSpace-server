@@ -41,4 +41,7 @@ internal static partial class PaymentControllerLogger
 
     [LoggerMessage(LogLevel.Error, "The top-up {depositId} of tenant {tenantId} could not be read from the accounting service")]
     public static partial void ErrorTopUpNotRead(this ILogger<PaymentController> logger, int tenantId, long depositId, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "The invoice link of the top-up {depositId} of tenant {tenantId} could not be read from the billing service")]
+    public static partial void ErrorInvoiceLinkNotRead(this ILogger<PaymentController> logger, int tenantId, long depositId, Exception exception);
 }

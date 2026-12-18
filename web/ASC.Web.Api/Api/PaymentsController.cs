@@ -88,10 +88,12 @@ public class PaymentController(
     ILogger<PaymentController> logger)
     : ControllerBase
 {
-    // A failure of the accounting service itself fails these reads for every portal, so each of them logs it once a minute
-    // per process; a refusal of one request is logged every time (AccountingException.ShouldLog).
+    // A failure of the accounting or the billing service itself fails these reads for every portal, so each of them logs it
+    // once a minute per process; a refusal of one request is logged every time (AccountingException.ShouldLog,
+    // BillingException.ShouldLog).
     private static readonly WarningThrottle _topUpsReadFailures = new();
     private static readonly WarningThrottle _topUpReadFailures = new();
+    private static readonly WarningThrottle _invoiceLinkFailures = new();
 
     /// <remarks>
     /// Starts the purchase of a monthly paid plan for the portal and returns the URL of the hosted checkout page.
@@ -1412,6 +1414,12 @@ public class PaymentController(
         }
         catch (BillingException exception)
         {
+            // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
+            if (exception.ShouldLog(_invoiceLinkFailures))
+            {
+                logger.ErrorInvoiceLinkNotRead(tenant.Id, inDto.Id, exception);
+            }
+
             // The message of a billing failure holds the status and the body billing answered with, which are not for the
             // caller: it gets a fixed text, and the failure stays inside for the log.
             throw new BillingException("The invoice link could not be read from the billing service", exception);
