@@ -21,9 +21,20 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="" />
+    <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="contentFiles/any/any/ASC.AnyDoc.THIRD-PARTY-NOTICES.txt" PackageCopyToOutput="true" />
     <None Include="runtimes\**\native\*" Exclude="runtimes\**\*.pdb" Pack="true" PackagePath="runtimes" />
     <None Update="runtimes\$(NETCoreSdkPortableRuntimeIdentifier)\native\*" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
   </ItemGroup>
+
+  <ItemGroup>
+    <AnyDocNative Include="runtimes\win-x64\native\anydoc_host.dll" />
+    <AnyDocNative Include="runtimes\linux-x64\native\libanydoc_host.so" />
+    <AnyDocNative Include="runtimes\linux-arm64\native\libanydoc_host.so" />
+    <AnyDocNative Include="runtimes\osx-arm64\native\libanydoc_host.dylib" />
+  </ItemGroup>
+
+  <Target Name="CheckAnyDocNatives" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('%(AnyDocNative.FullPath)')" Text="%(AnyDocNative.Identity) is missing: build it with cargo xtask build-native before packing." />
+  </Target>
 
 </Project>

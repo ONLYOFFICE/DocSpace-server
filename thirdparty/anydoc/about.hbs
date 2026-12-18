@@ -1,0 +1,12 @@
+ASC.AnyDoc contains code of the following projects.
+{{#each licenses}}
+
+================================================================================
+{{{name}}}, used by:
+{{#each used_by}}
+    {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+================================================================================
+
+{{{text}}}
+{{/each}}

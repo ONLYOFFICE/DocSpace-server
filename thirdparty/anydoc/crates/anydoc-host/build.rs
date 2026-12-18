@@ -112,6 +112,23 @@ fn build_guest(workspace: &Path, out_dir: &Path) -> PathBuf {
         command.args(["--features", "test-hooks"]);
     }
 
+    let remaps: Vec<String> = env::var("CARGO_ENCODED_RUSTFLAGS")
+        .unwrap_or_default()
+        .split('\x1f')
+        .filter(|flag| flag.starts_with("--remap-path-prefix="))
+        .map(|flag| {
+            assert!(!flag.contains('\''), "a quote in {flag}");
+            format!("'{flag}'")
+        })
+        .collect();
+
+    if !remaps.is_empty() {
+        command.arg("--config").arg(format!(
+            "target.{GUEST_TARGET}.rustflags=[{}]",
+            remaps.join(",")
+        ));
+    }
+
     for name in CARGO_ENV_OF_THE_OUTER_BUILD {
         command.env_remove(name);
     }

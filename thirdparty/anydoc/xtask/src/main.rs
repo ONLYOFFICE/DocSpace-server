@@ -41,9 +41,15 @@ use std::{
 
 const GLIBC: &str = "2.27";
 
+const ZIG_VERSION: &str = "0.17.1";
+
+const ZIGBUILD_VERSION: &str = "0.25.0";
+
 const HOST_PACKAGE: &str = "anydoc-host";
 
 const RUNTIMES_DIR: &str = "src/ASC.AnyDoc/runtimes";
+
+const NOTICES: &str = "src/ASC.AnyDoc/THIRD-PARTY-NOTICES.txt";
 
 struct Rid {
     name: &'static str,
@@ -86,7 +92,8 @@ const RIDS: [Rid; 4] = [
 ];
 
 const USAGE: &str =
-    "usage: cargo xtask build-native --rid <win-x64|linux-x64|linux-arm64|osx-arm64>";
+    "usage: cargo xtask build-native --rid <win-x64|linux-x64|linux-arm64|osx-arm64>
+       cargo xtask notices";
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
@@ -114,6 +121,7 @@ fn run(args: Vec<OsString>) -> Result<(), String> {
         .as_slice()
     {
         ["build-native", "--rid", rid] => build_native(find_rid(rid)?),
+        ["notices"] => notices(),
         _ => Err(USAGE.to_owned()),
     }
 }
@@ -127,6 +135,7 @@ fn find_rid(name: &str) -> Result<&'static Rid, String> {
 
 fn build_native(rid: &Rid) -> Result<(), String> {
     let workspace = workspace();
+    let target_dir = workspace.join("target");
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut command = Command::new(cargo);
 
@@ -136,20 +145,21 @@ fn build_native(rid: &Rid) -> Result<(), String> {
             rid.triple.to_owned()
         }
         Linker::Zig => {
-            command.arg("zigbuild");
+            check_zigbuild()?;
+            command
+                .arg("zigbuild")
+                .env("CARGO_ZIGBUILD_ZIG_COMMAND", zig()?);
             format!("{}.{GLIBC}", rid.triple)
         }
     };
 
     command
         .current_dir(&workspace)
-        .args([
-            "--release",
-            "--locked",
-            "--package",
-            HOST_PACKAGE,
-            "--target",
-        ])
+        .env("CARGO_ENCODED_RUSTFLAGS", remap_path_prefixes(&workspace)?)
+        .args(["--release", "--locked", "--package", HOST_PACKAGE])
+        .arg("--target-dir")
+        .arg(&target_dir)
+        .arg("--target")
         .arg(&target);
 
     let status = command
@@ -162,14 +172,111 @@ fn build_native(rid: &Rid) -> Result<(), String> {
         ));
     }
 
-    let built = workspace
-        .join("target")
+    let built = target_dir
         .join(rid.triple)
         .join("release")
         .join(rid.library);
     let destination = workspace.join(RUNTIMES_DIR).join(rid.name).join("native");
 
     copy(&built, &destination)
+}
+
+fn notices() -> Result<(), String> {
+    let workspace = workspace();
+    let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+
+    let status = Command::new(cargo)
+        .current_dir(&workspace)
+        .args([
+            "about",
+            "generate",
+            "--workspace",
+            "--locked",
+            "--fail",
+            "--config",
+            "about.toml",
+            "--output-file",
+            NOTICES,
+            "about.hbs",
+        ])
+        .status()
+        .map_err(|error| format!("cargo could not be started: {error}"))?;
+
+    if !status.success() {
+        return Err(format!("cargo about failed: {status}"));
+    }
+
+    println!("{}", workspace.join(NOTICES).display());
+    Ok(())
+}
+
+fn remap_path_prefixes(workspace: &Path) -> Result<String, String> {
+    let cargo_home = env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|home| home.join(".cargo")))
+        .ok_or("the cargo home could not be found")?;
+
+    Ok([(cargo_home.as_path(), "/cargo"), (workspace, "/anydoc")]
+        .iter()
+        .map(|(from, to)| format!("--remap-path-prefix={}={to}", from.display()))
+        .collect::<Vec<_>>()
+        .join("\x1f"))
+}
+
+fn check_zigbuild() -> Result<(), String> {
+    let version = run_for_output(Path::new("cargo-zigbuild"), "--version")?;
+    let expected = format!("cargo-zigbuild {ZIGBUILD_VERSION}");
+
+    if version != expected {
+        return Err(format!("{expected} is required, found {version}"));
+    }
+
+    Ok(())
+}
+
+fn zig() -> Result<PathBuf, String> {
+    let name = env::var_os("CARGO_ZIGBUILD_ZIG_PATH").unwrap_or_else(|| "zig".into());
+    let zig = find_program(Path::new(&name))
+        .ok_or_else(|| format!("{} could not be found", name.display()))?;
+    let version = run_for_output(&zig, "version")?;
+
+    if version != ZIG_VERSION {
+        return Err(format!(
+            "zig {ZIG_VERSION} is required, {} is {version}",
+            zig.display()
+        ));
+    }
+
+    Ok(zig)
+}
+
+fn find_program(name: &Path) -> Option<PathBuf> {
+    if name.components().count() > 1 {
+        return std::path::absolute(name).ok().filter(|path| path.is_file());
+    }
+
+    let file = format!("{}{}", name.display(), env::consts::EXE_SUFFIX);
+
+    env::split_paths(&env::var_os("PATH")?)
+        .map(|directory| directory.join(&file))
+        .find(|path| path.is_file())
+}
+
+fn run_for_output(program: &Path, arg: &str) -> Result<String, String> {
+    let output = Command::new(program)
+        .arg(arg)
+        .output()
+        .map_err(|error| format!("{} could not be started: {error}", program.display()))?;
+
+    if !output.status.success() {
+        return Err(format!(
+            "{} {arg} failed: {}",
+            program.display(),
+            output.status
+        ));
+    }
+
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
 }
 
 fn copy(file: &Path, directory: &Path) -> Result<(), String> {
