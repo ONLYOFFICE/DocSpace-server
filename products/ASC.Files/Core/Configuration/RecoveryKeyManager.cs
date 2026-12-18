@@ -121,7 +121,7 @@ public class RecoveryKeyManager(
             return (await SaveNewAsync(publicKey), true);
         }, async key =>
         {
-            messageService.Send(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), key.Id.ToString());
+            await RecordAsync(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), [key.Id.ToString()]);
             await AnnounceAsync(key);
         });
     }
@@ -162,7 +162,7 @@ public class RecoveryKeyManager(
             return (await SaveNewAsync(publicKey), true);
         }, async key =>
         {
-            messageService.Send(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString()]);
+            await RecordAsync(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString()]);
             await AnnounceAsync(key);
         });
     }
@@ -405,25 +405,35 @@ public class RecoveryKeyManager(
         }
 
         var wraps = await daoFactory.GetFileDao<int>().GetRecoveryWrapsAsync(room.Id, userId, keyIds, key.Id, ids);
-        RecordRecovery(MessageAction.RecoveryKeyWrapsIssued, userId, room.Id, wraps.Select(w => w.FileId));
 
-        return wraps;
+        return await RecoveryAudit.AfterStoredAsync(() => RecordRecoveryAsync(MessageAction.RecoveryKeyWrapsIssued, userId, room.Id, wraps.Select(w => w.FileId)), wraps);
     }
 
     /// <summary>
-    /// One audit record of a recovery call that served files, with the user as the target; through the message service
-    /// and not the file messages, so no history of a file or a room gets an entry. Nothing is recorded for no file.
+    /// One audit record of a recovery call that served files, with the user as the target, stored in the call; through
+    /// the message service and not the file messages, so no history of a file or a room gets an entry. Nothing is
+    /// recorded for no file, which answers 0 as nothing to store; otherwise as <see cref="MessageService.SendStoredAsync"/>.
     /// </summary>
-    private void RecordRecovery(MessageAction action, Guid userId, int roomId, IEnumerable<int> fileIds)
+    private async Task<int?> RecordRecoveryAsync(MessageAction action, Guid userId, int roomId, IEnumerable<int> fileIds)
     {
         var ids = fileIds.ToList();
         if (ids.Count == 0)
         {
-            return;
+            return 0;
         }
 
         var files = $"{ids.Count.ToString(CultureInfo.InvariantCulture)} ({string.Join(", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
-        messageService.Send(action, MessageTarget.Create(userId), [userId.ToString(), roomId.ToString(CultureInfo.InvariantCulture), files]);
+
+        return await messageService.SendStoredAsync(action, MessageTarget.Create(userId), [userId.ToString(), roomId.ToString(CultureInfo.InvariantCulture), files]);
+    }
+
+    /// <summary>An event of a change of the key, stored in the call after the change; one that was not stored is logged.</summary>
+    private async Task RecordAsync(MessageAction action, MessageTarget target, string[] description)
+    {
+        if (await messageService.SendStoredAsync(action, target, description) == null)
+        {
+            logger.ErrorRecoveryAuditNotStored(action);
+        }
     }
 
     /// <summary>
@@ -474,7 +484,10 @@ public class RecoveryKeyManager(
         }
         finally
         {
-            RecordRecovery(MessageAction.RecoveryKeyAccessRestored, userId, room.Id, result.Where(r => r.Error == null).Select(r => r.FileId));
+            if (await RecordRecoveryAsync(MessageAction.RecoveryKeyAccessRestored, userId, room.Id, result.Where(r => r.Error == null).Select(r => r.FileId)) == null)
+            {
+                logger.ErrorRecoveryAuditNotStored(MessageAction.RecoveryKeyAccessRestored);
+            }
         }
 
         return result;
@@ -599,8 +612,8 @@ public class RecoveryKeyManager(
         }, async change =>
         {
             var removed = change.stored.Except(change.sent).ToList();
-            messageService.Send(MessageAction.RecoveryKeyAdminsChanged, MessageTarget.Create(change.sent.Concat(removed).ToList()),
-                AuditIds(change.sent), AuditIds(removed));
+            await RecordAsync(MessageAction.RecoveryKeyAdminsChanged, MessageTarget.Create(change.sent.Concat(removed).ToList()),
+                [AuditIds(change.sent), AuditIds(removed)]);
             await AnnounceAdminsAsync([ownerId, .. change.sent, .. change.stored]);
         });
 

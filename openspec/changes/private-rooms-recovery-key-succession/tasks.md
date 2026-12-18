@@ -59,7 +59,7 @@ not expose").
   `RecoveryNeedsKeyPairTests.cs` (the scenarios of the requirement; a stored key set of the test database made
   unreadable for the second case). Verify: `IT RecoveryNeedsKeyPairTests`, then `IT RecoveryWrapsTests` and
   `IT RecoveryWriteTests`; proven red with `AUserWithoutAKeyPair_Is409_AndNothingIsHandedOutOrStored`
-- [ ] 1.5 Store the events of the recovery key in the call (decision 2), in the messaging system and its two
+- [x] 1.5 Store the events of the recovery key in the call (decision 2), in the messaging system and its two
   callers: add the actions to the set stored in the call; add to `MessageService` an awaited send with a
   description and references that returns the id of the stored record, and no id for a message that was not
   stored; add to `FilesMessageService` an awaited path to it; make the recovery key manager await it, answer the

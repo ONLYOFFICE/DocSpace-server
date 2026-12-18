@@ -153,6 +153,36 @@ public class MessageService(
         SendRequestMessage(action, target, loginName);
     }
 
+    /// <summary>
+    /// Sends an event of an action that is stored in the call and waits for the store. Returns the id of the stored
+    /// record; 0 while the audit trail is off or the message policy keeps the event out, when nothing is to be stored;
+    /// and null when the event was to be stored and was not: no HTTP request, or the store failed.
+    /// </summary>
+    public async Task<int?> SendStoredAsync(MessageAction action, MessageTarget target, string[] description, IEnumerable<FilesAuditReference> references = null)
+    {
+        if (Sender == null)
+        {
+            return 0;
+        }
+
+        if (Request == null)
+        {
+            logger.DebugEmptyHttpRequest(action);
+
+            return null;
+        }
+
+        var message = messageFactory.Create(Request, null, null, action, target, references, description);
+        if (!messagePolicy.Check(message))
+        {
+            return 0;
+        }
+
+        var id = await Sender.SendAsync(message);
+
+        return id > 0 ? id : null;
+    }
+
     #endregion
 
     private void SendRequestMessage(MessageAction action, MessageTarget target = null, string loginName = null, DateTime? dateTime = null,

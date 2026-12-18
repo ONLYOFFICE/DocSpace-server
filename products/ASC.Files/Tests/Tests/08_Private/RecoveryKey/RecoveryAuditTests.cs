@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// A recovery call that hands out or stores something is recorded once in the audit trail, with the user as the target,
-/// and in no history of a file; one that serves nothing records nothing.
+/// and in no history of a file; one that serves nothing records nothing. The record is there when the call answers.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
@@ -59,6 +59,21 @@ public class RecoveryAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         row.UserId.Should().Be(Owner.Id);
         row.Target.Should().Contain(scene.Member.Id.ToString());
         row.Description.Should().Contain(scene.Member.Id.ToString()).And.Contain(scene.RoomId.ToString()).And.Contain($"2 ({first}, {second})");
+    }
+
+    [Fact]
+    public async Task TheEventIsThere_WhenTheCallAnswers()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+
+        await _filesClient.Authenticate(Owner);
+        (await RecoveryWraps(scene.Member.Id, scene.RoomId, fileId)).Wraps.Should().ContainSingle();
+
+        // Read once, with no polling: the event is stored before the call answers.
+        await _webApiClient.Authenticate(Owner);
+        var events = (await _auditTrailDataApi.GetLastAuditEventsAsync(TestContext.Current.CancellationToken)).Response ?? [];
+        events.Where(e => (int?)e.ActionId == WrapsIssued).Should().ContainSingle();
     }
 
     [Fact]

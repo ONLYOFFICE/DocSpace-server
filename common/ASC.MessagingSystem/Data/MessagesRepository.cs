@@ -56,7 +56,17 @@ public class MessagesRepository(
         MessageAction.SkillSetCreated,
         MessageAction.KnowledgeBaseCreated,
         MessageAction.FileOpenedForChange,
-        MessageAction.FormOpenedForFilling
+        MessageAction.FormOpenedForFilling,
+        MessageAction.RecoveryKeyCreated,
+        MessageAction.RecoveryKeyReplaced,
+        MessageAction.RecoveryKeyAdminsChanged,
+        MessageAction.RecoveryKeyWrapsIssued,
+        MessageAction.RecoveryKeyAccessRestored,
+        MessageAction.RoomUserAddedByOrganization,
+        MessageAction.RecoveryKeyRoomOwnerAssigned,
+        MessageAction.RecoveryKeyHeadersRead,
+        MessageAction.RecoveryKeyWrapsDeleted,
+        MessageAction.RecoveryKeyVerified
     ];
 
     public async Task<int> AddAsync(EventMessage message)

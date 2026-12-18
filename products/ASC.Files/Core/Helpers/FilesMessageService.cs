@@ -102,6 +102,20 @@ public class FilesMessageService(
         await SendAsync(action, entry, null, userId, currentRole, desc.ToArray());
     }
 
+    /// <summary>
+    /// An event of a role given in a room to <paramref name="userId"/>, stored in the call with the references of the
+    /// room's history: the id of the stored record, 0 when nothing is to be stored, and null when the event was to be
+    /// stored and was not (<see cref="MessageService.SendStoredAsync"/>).
+    /// </summary>
+    public async Task<int?> SendStoredAsync<T>(MessageAction action, Folder<T> room, Guid userId, FileShare role, params string[] description)
+    {
+        var isAgent = room.FolderType == FolderType.AiRoom;
+        var additionalParam = await GetAdditionalEntryDataAsync(room, action, null, userId, role);
+        description = Append(Append(description, FileShareExtensions.GetAccessString(role, true, isAgent)), additionalParam.DescriptionPart);
+
+        return await messageService.SendStoredAsync(action, MessageTarget.Create(room.Id), description, additionalParam.References);
+    }
+
     private async Task SendAsync<T>(MessageAction action, FileEntry<T> entry, IDictionary<string, StringValues> headers, string oldTitle = null, Guid userId = default,
         FileShare userRole = FileShare.None, params string[] description)
     {

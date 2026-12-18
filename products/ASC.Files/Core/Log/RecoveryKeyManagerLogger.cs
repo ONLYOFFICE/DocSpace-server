@@ -36,6 +36,9 @@ namespace ASC.Files.Core.Log;
 
 internal static partial class RecoveryKeyManagerLogger
 {
+    [LoggerMessage(LogLevel.Error, "The audit event {action} of the recovery key was not stored")]
+    public static partial void ErrorRecoveryAuditNotStored(this ILogger<RecoveryKeyManager> logger, MessageAction action);
+
     [LoggerMessage(LogLevel.Warning, "Could not tell the clients that the recovery key of the portal changed")]
     public static partial void WarningRecoveryKeySocketFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
 

@@ -277,8 +277,9 @@ public class PrivacyRoomControllerCommon(
     /// also gets 403. On an installation that is not self-hosted, every caller gets 403. The checks of the user and the
     /// room are those of `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`. So the call returns
     /// 404 for an unknown user or room, and 400 for a room that is not private. It also returns 400 for a missing or
-    /// too long `fileIds`. A user without a readable key pair returns 409. The call is read-only, and you can repeat
-    /// it. Then, to write the file keys, use
+    /// too long `fileIds`. A user without a readable key pair returns 409. The audit trail records the call before the
+    /// answer. If that record cannot be saved, the call returns 500 without wraps. The call is read-only, and you can
+    /// repeat it. Then, to write the file keys, use
     /// `PUT api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access`.
     /// </remarks>
     /// <summary>
@@ -291,6 +292,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
     [SwaggerResponse(409, "The user holds no key pair, or their key set cannot be read")]
+    [SwaggerResponse(500, "The audit record of the call could not be saved; no wrap is returned")]
     [SessionOnly]
     [HttpPost("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/wraps")]
     public async Task<List<RecoveryWrapDto>> GetRecoveryWraps(GetRecoveryWrapsRequestDto inDto)
