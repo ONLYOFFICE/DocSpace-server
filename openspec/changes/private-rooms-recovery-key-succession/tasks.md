@@ -44,7 +44,7 @@ not expose").
   for the own file key, 4096 bytes and 50 files for the header read, the roles of a successor and the statuses of
   its refusals, the field of the settings answer, `date` of a key pair) and write the answers into design.md and the delta before task 2.1.
   Verify: `VALIDATE`
-- [ ] 1.3 Add the attribute of decision 3, which reads the scheme of the request through
+- [x] 1.3 Add the attribute of decision 3, which reads the scheme of the request through
   `HttpContext.AuthenticateAsync()`, admits `Cookies` and answers 403 to any other, and put it on the routes of
   stage 3a: `POST` and `PUT privacyroom/recoveryKey`, both routes of the list, the coverage summary and the five
   routes under `recoveryKey/users/{userId}`. Integration tests for "The routes of the recovery key take a browser
@@ -105,7 +105,7 @@ not expose").
   `RecoveryKeySaasTests.cs::TheRoutesOfTheSuccessionStage_Are403ForThePortalOwner` and the eight routes added to
   `AStoredKeyRecord_ChangesNothingOnSaas`. Verify: the build of `ASC.Files` passes; `SAAS RecoveryKeySaasTests`,
   proven red with the first test; `IT RecoveryKeyAuditTests` for the mappers
-- [ ] 2.2 `codegraph sync`, then write the log entry of the group on the stage page: shapes landed and the commit
+- [x] 2.2 `codegraph sync`, then write the log entry of the group on the stage page: shapes landed and the commit
 
 ## 3. Who manages the key and the list
 
@@ -261,7 +261,7 @@ not expose").
   `RecoveryVerifiedTests.cs::TheSummary_ReportsTheTime_AndANewKeyStartsWithoutIt`. Verify:
   `IT RecoveryVerifiedTests`, `IT RecoveryVerificationAuditTests`, then `IT RecoveryKeyCoverageTests`; proven red
   with `AnotherKeysId_Is409_AndStoresNothing`
-- [ ] 6.5 Put the attribute of task 1.3 on the seven routes of this stage under `privacyroom/recoveryKey` and add
+- [x] 6.5 Put the attribute of task 1.3 on the seven routes of this stage under `privacyroom/recoveryKey` and add
   them to `RecoverySessionOnlyTests.cs`; `DELETE files/{fileId}/access/own` stays open to an API key and joins the
   case of the routes that do. Verify: `IT RecoverySessionOnlyTests`
 - [ ] 6.6 Run the folder of the recovery key once for the group, then write the log entry of the group: logic

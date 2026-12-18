@@ -53,12 +53,13 @@ public class PrivacyRoomControllerCommon(
     /// <remarks>
     /// Creates the recovery key of the portal from its public half and returns it with the id the server issues.
     /// Clients then wrap the keys of files of private rooms for this key. Only the portal owner can call it. Other
-    /// callers get 403. The key exists on a self-hosted installation only. On other installations, every caller gets
-    /// 403. The call changes data. A portal holds one recovery key, so a repeated call returns 409. The call returns
-    /// 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small order also returns 400. The
-    /// `passwordHash` field is the owner's password hashed as for the sign-in. A missing or empty one returns 400. A wrong one
-    /// returns 403. Wrong attempts are limited as at the sign-in; while they are blocked, the call returns 403. To read
-    /// the key later, use the `recoveryKey` field of `GET api/2.0/files/settings`.
+    /// callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. The key
+    /// exists on a self-hosted installation only. On other installations, every caller gets 403. The call changes data.
+    /// A portal holds one recovery key, so a repeated call returns 409. The call returns 400 if `publicKey` is missing
+    /// or is not 32 bytes in canonical base64. A point of small order also returns 400. The `passwordHash` field is the
+    /// owner's password hashed as for the sign-in. A missing or empty one returns 400. A wrong one returns 403. Wrong
+    /// attempts are limited as at the sign-in; while they are blocked, the call returns 403. To read the key later, use
+    /// the `recoveryKey` field of `GET api/2.0/files/settings`.
     /// </remarks>
     /// <summary>
     /// Create the recovery key
@@ -66,8 +67,9 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey</path>
     [SwaggerResponse(201, "The recovery key is created, with the id the server issued", typeof(RecoveryKeyDto))]
     [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty")]
-    [SwaggerResponse(403, "The caller is not the portal owner, the installation is not self-hosted, the password is wrong, or wrong attempts are blocked")]
+    [SwaggerResponse(403, "The caller is not the portal owner, the installation is not self-hosted, the password is wrong, or wrong attempts are blocked; or the request is not signed in with a browser session")]
     [SwaggerResponse(409, "The portal already has a recovery key")]
+    [SessionOnly]
     [HttpPost("recoveryKey")]
     public async Task<ActionResult<RecoveryKeyDto>> CreateRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CreateRecoveryKeyRequestDto inDto)
     {
@@ -80,14 +82,15 @@ public class PrivacyRoomControllerCommon(
     /// <remarks>
     /// Replaces the recovery key of the portal with a new key made from `publicKey`. The answer holds the new `id`.
     /// Wraps of files that are no longer in a private room are deleted with the former key. Only the portal owner can
-    /// call it. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. The call
-    /// changes data. If `publicKey` equals the current one, the call changes nothing and returns the current key. So
-    /// you can repeat it with the same body. If a file of a private room has a wrap for the current key, the call
-    /// returns 409. A portal without a recovery key returns 404. The call returns 400 if `publicKey` is missing or is
-    /// not 32 bytes in canonical base64. A point of small order also returns 400. The field `passwordHash` holds the owner's
-    /// password hashed as for the sign-in. A missing or empty one returns 400. A wrong one returns 403. Wrong attempts
-    /// are limited as at the sign-in; while they are blocked, the call returns 403.
-    /// To create the first key, use `POST api/2.0/privacyroom/recoveryKey`.
+    /// call it. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets
+    /// 403. On an installation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey`
+    /// equals the current one, the call changes nothing and returns the current key. So you can repeat it with the same
+    /// body. If a file of a private room has a wrap for the current key, the call returns 409. A portal without a
+    /// recovery key returns 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64.
+    /// A point of small order also returns 400. The field `passwordHash` holds the owner's password hashed as for the
+    /// sign-in. A missing or empty one returns 400. A wrong one returns 403. Wrong attempts are limited as at the
+    /// sign-in; while they are blocked, the call returns 403. To create the first key, use
+    /// `POST api/2.0/privacyroom/recoveryKey`.
     /// </remarks>
     /// <summary>
     /// Replace the recovery key
@@ -95,9 +98,10 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey</path>
     [SwaggerResponse(200, "The recovery key is replaced and has a new id, or the current key when `publicKey` is unchanged", typeof(RecoveryKeyDto))]
     [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty")]
-    [SwaggerResponse(403, "The caller is not the portal owner, the installation is not self-hosted, the password is wrong, or wrong attempts are blocked")]
+    [SwaggerResponse(403, "The caller is not the portal owner, the installation is not self-hosted, the password is wrong, or wrong attempts are blocked; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The portal has no recovery key")]
     [SwaggerResponse(409, "A file of a private room has a wrap for the current recovery key")]
+    [SessionOnly]
     [HttpPut("recoveryKey")]
     public async Task<RecoveryKeyDto> ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
     {
@@ -137,9 +141,10 @@ public class PrivacyRoomControllerCommon(
     /// lists the rooms that still have files without one, in ascending order of `roomId`. The totals cover all private
     /// rooms, archived ones included, whatever the page. Use `startIndex` and `count` to read the list in pages. The
     /// list shows the title of a room even when the portal owner is not a member. Only the portal owner can call it.
-    /// Other callers get 403. On an installation that is not self-hosted, every caller gets 403. The call is read-only.
-    /// A portal without a recovery key returns 404. While the end-to-end encrypted rooms app is turned off, the portal
-    /// owner gets 404. The call returns 400 if `count` or `startIndex` is out of range or not a number.
+    /// Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an
+    /// installation that is not self-hosted, every caller gets 403. The call is read-only. A portal without a recovery
+    /// key returns 404. While the end-to-end encrypted rooms app is turned off, the portal owner gets 404. The call
+    /// returns 400 if `count` or `startIndex` is out of range or not a number.
     /// </remarks>
     /// <summary>
     /// Get recovery key coverage
@@ -147,8 +152,9 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/coverage</path>
     [SwaggerResponse(200, "The totals of the portal and one page of the rooms with files without a wrap", typeof(RecoveryKeyCoverageDto))]
     [SwaggerResponse(400, "`count` or `startIndex` is out of range or not a number")]
-    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The portal has no recovery key, or the end-to-end encrypted rooms app is turned off")]
+    [SessionOnly]
     [HttpGet("recoveryKey/coverage")]
     public async Task<RecoveryKeyCoverageDto> GetRecoveryKeyCoverage(GetRecoveryKeyCoverageRequestDto inDto)
     {
@@ -159,9 +165,10 @@ public class PrivacyRoomControllerCommon(
     /// Returns the portal owner and the listed recovery administrators who are active DocSpace admins now. A recovery
     /// administrator restores access to private room files for a user who lost their personal key. The routes for this
     /// are under `api/2.0/privacyroom/recoveryKey/users/{userId}`. Only the portal owner and the recovery
-    /// administrators can call it. Other callers get 403. On an installation that is not self-hosted, every caller gets
-    /// 403. A portal without an active recovery key returns 404. The call also takes ids that are no recovery
-    /// administrators now out of the stored list. A later promotion does not bring them back. To change the list, use
+    /// administrators can call it. Other callers get 403. A sign-in with an API key, an OAuth token, or basic
+    /// authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. A portal
+    /// without an active recovery key returns 404. The call also takes ids that are no recovery administrators now out
+    /// of the stored list. A later promotion does not bring them back. To change the list, use
     /// `PUT api/2.0/privacyroom/recoveryKey/admins`.
     /// </remarks>
     /// <summary>
@@ -169,8 +176,9 @@ public class PrivacyRoomControllerCommon(
     /// </summary>
     /// <path>api/2.0/privacyroom/recoveryKey/admins</path>
     [SwaggerResponse(200, "The portal owner and the listed recovery administrators", typeof(RecoveryKeyAdminsDto))]
-    [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The portal has no active recovery key")]
+    [SessionOnly]
     [HttpGet("recoveryKey/admins")]
     public async Task<RecoveryKeyAdminsDto> GetRecoveryKeyAdmins()
     {
@@ -184,9 +192,10 @@ public class PrivacyRoomControllerCommon(
     /// active DocSpace admin. If one is not, the call returns 400 and the list stays. The list holds 0 to 100 ids. An
     /// id sent twice is stored once. The portal owner is always a recovery administrator and is not stored. A listed
     /// user who is no longer an active DocSpace admin is no longer a recovery administrator. Only the portal owner can
-    /// call it. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. A portal
-    /// without an active recovery key returns 404. The call changes data. You can repeat it with the same body. To
-    /// read the list, use `GET api/2.0/privacyroom/recoveryKey/admins`.
+    /// call it. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets
+    /// 403. On an installation that is not self-hosted, every caller gets 403. A portal without an active recovery key
+    /// returns 404. The call changes data. You can repeat it with the same body. To read the list, use
+    /// `GET api/2.0/privacyroom/recoveryKey/admins`.
     /// </remarks>
     /// <summary>
     /// Set recovery administrators
@@ -194,8 +203,9 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/admins</path>
     [SwaggerResponse(200, "The list is stored", typeof(RecoveryKeyAdminsDto))]
     [SwaggerResponse(400, "`userIds` is missing, has more than 100 ids, an id that is not a GUID, or an id that is no active DocSpace admin")]
-    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The portal has no active recovery key")]
+    [SessionOnly]
     [HttpPut("recoveryKey/admins")]
     public async Task<RecoveryKeyAdminsDto> SetRecoveryKeyAdmins([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyAdminsRequestDto inDto)
     {
@@ -210,10 +220,11 @@ public class PrivacyRoomControllerCommon(
     /// key pair. Each room has its title and the number of such files with a wrap for the recovery key. Only those
     /// files can be restored. Archived rooms and rooms the user cannot read are not listed. Only a recovery
     /// administrator can call it, the portal owner included. The caller need not be a member of the room. Other callers
-    /// get 403. On an installation that is not self-hosted, every caller gets 403. The call returns 404 while the
-    /// private rooms app is off. It also returns 404 if the portal has no active recovery key or `userId` is not an
-    /// active user. A `count` or `startIndex` out of range returns 400. The call is read-only. Then, to list the files
-    /// of a room, use `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`.
+    /// get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an installation
+    /// that is not self-hosted, every caller gets 403. The call returns 404 while the private rooms app is off. It also
+    /// returns 404 if the portal has no active recovery key or `userId` is not an active user. A `count` or
+    /// `startIndex` out of range returns 400. The call is read-only. Then, to list the files of a room, use
+    /// `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`.
     /// </remarks>
     /// <summary>
     /// Get rooms to recover
@@ -221,8 +232,9 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/users/{userId}/rooms</path>
     [SwaggerResponse(200, "One page of the rooms with files to recover", typeof(RecoveryRoomsDto))]
     [SwaggerResponse(400, "`count` or `startIndex` is out of range or not a number")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the user is not an active user")]
+    [SessionOnly]
     [HttpGet("recoveryKey/users/{userId:guid}/rooms")]
     public async Task<RecoveryRoomsDto> GetRecoveryRooms(GetRecoveryRoomsRequestDto inDto)
     {
@@ -234,11 +246,12 @@ public class PrivacyRoomControllerCommon(
     /// files in all folders of the room. Such a file is encrypted and has a wrap for the recovery key. The user holds
     /// no file key for it under a current key pair. Ids are ascending. While `hasMore` is true, pass the last id as
     /// `afterFileId` for the next page. Only a recovery administrator can call it, the portal owner included. Other
-    /// callers get 403. On an installation that is not self-hosted, every caller gets 403. The call returns 404 while
-    /// the private rooms app is off. It also returns 404 if the portal has no active recovery key or `userId` is not an
-    /// active user. An unknown room also returns 404. It returns 400 if the room is not a private room or a query value
-    /// is out of range. It returns 403 if the room is archived or the user cannot read it. The call is read-only. Then,
-    /// to get the wraps, use `POST api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/wraps`.
+    /// callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an
+    /// installation that is not self-hosted, every caller gets 403. The call returns 404 while the private rooms app is
+    /// off. It also returns 404 if the portal has no active recovery key or `userId` is not an active user. An unknown
+    /// room also returns 404. It returns 400 if the room is not a private room or a query value is out of range. It
+    /// returns 403 if the room is archived or the user cannot read it. The call is read-only. Then, to get the wraps,
+    /// use `POST api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/wraps`.
     /// </remarks>
     /// <summary>
     /// Get files to recover
@@ -246,8 +259,9 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files</path>
     [SwaggerResponse(200, "One page of the file ids to recover", typeof(RecoveryFilesDto))]
     [SwaggerResponse(400, "The room is not a private room, or `count` or `afterFileId` is out of range or not a number")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
+    [SessionOnly]
     [HttpGet("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/files")]
     public async Task<RecoveryFilesDto> GetRecoveryFiles(GetRecoveryFilesRequestDto inDto)
     {
@@ -259,12 +273,12 @@ public class PrivacyRoomControllerCommon(
     /// recovery administrator opens them. Then it encrypts the file keys for the user again. The call answers only
     /// files of the room that need recovery for the user and have a wrap. It leaves any other id out. An id sent twice
     /// counts once, and `fileIds` holds at most 200 different ids. Only a recovery administrator can call it, the
-    /// portal owner included. Other callers get 403. On an installation that is not self-hosted, every caller gets 403.
-    /// The checks of the user and the room are those of `GET
-    /// api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`. So the call returns 404 for an unknown
-    /// user or room, and 400 for a room that is not private. It also returns 400 for a missing or too long `fileIds`.
-    /// The call changes no data. Then, to write the file keys, use `PUT
-    /// api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access`.
+    /// portal owner included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication
+    /// also gets 403. On an installation that is not self-hosted, every caller gets 403. The checks of the user and the
+    /// room are those of `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`. So the call returns
+    /// 404 for an unknown user or room, and 400 for a room that is not private. It also returns 400 for a missing or
+    /// too long `fileIds`. The call changes no data. Then, to write the file keys, use
+    /// `PUT api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access`.
     /// </remarks>
     /// <summary>
     /// Get wraps to recover
@@ -273,8 +287,9 @@ public class PrivacyRoomControllerCommon(
     /// <collection>list</collection>
     [SwaggerResponse(200, "One item per file that needs recovery and has a wrap", typeof(IEnumerable<RecoveryWrapDto>))]
     [SwaggerResponse(400, "`fileIds` is missing, has more than 200 different ids or an id that is not a number, or the room is not a private room")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
+    [SessionOnly]
     [HttpPost("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/wraps")]
     public async Task<List<RecoveryWrapDto>> GetRecoveryWraps(GetRecoveryWrapsRequestDto inDto)
     {
@@ -287,9 +302,10 @@ public class PrivacyRoomControllerCommon(
     /// Returns the key pairs a user holds now, with their ids and public halves. Private halves are never returned. The
     /// app of the recovery administrator encrypts each file key for one of these pairs. It sends the `id` of that pair
     /// as `publicKeyId`. A user without a key pair gets an empty list. Only a recovery administrator can call it, the
-    /// portal owner included. Other callers get 403. On an installation that is not self-hosted, every caller gets 403.
-    /// The call returns 404 while the private rooms app is off. It also returns 404 if the portal has no active
-    /// recovery key or `userId` is not an active user. The call is read-only.
+    /// portal owner included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication
+    /// also gets 403. On an installation that is not self-hosted, every caller gets 403. The call returns 404 while the
+    /// private rooms app is off. It also returns 404 if the portal has no active recovery key or `userId` is not an
+    /// active user. The call is read-only.
     /// </remarks>
     /// <summary>
     /// Get user keys to recover
@@ -297,8 +313,9 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/users/{userId}/keys</path>
     /// <collection>list</collection>
     [SwaggerResponse(200, "The key pairs of the user, without their private halves", typeof(IEnumerable<RecoveryUserKeyDto>))]
-    [SwaggerResponse(403, "The caller is not a recovery administrator, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the user is not an active user")]
+    [SessionOnly]
     [HttpGet("recoveryKey/users/{userId:guid}/keys")]
     public async Task<List<RecoveryUserKeyDto>> GetRecoveryUserKeys(GetRecoveryUserKeysRequestDto inDto)
     {
@@ -314,12 +331,12 @@ public class PrivacyRoomControllerCommon(
     /// no encrypted file of the room. It is Conflict when the file needs no recovery for the user. It is Bad Request
     /// when `publicKeyId` is no current key pair of the user. It is also Bad Request when `privateKeyEnc` is empty or
     /// too long. It is Internal Server Error when the store failed. The call still handles the other items. The list
-    /// holds 0 to 200 items, each with a numeric `fileId` named once.
-    /// Otherwise the call returns 400 and stores nothing. Only a recovery administrator can call it, the portal owner
-    /// included. Other callers get 403. On an installation that is not self-hosted, every caller gets 403. The checks
-    /// of the user and the room are those of `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`.
-    /// So the call returns 404 when the user is not an active user or the room is not found.
-    /// The call changes data. Repeating it stores nothing new.
+    /// holds 0 to 200 items, each with a numeric `fileId` named once. Otherwise the call returns 400 and stores
+    /// nothing. Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in
+    /// with an API key, an OAuth token, or basic authentication also gets 403. On an installation that is not
+    /// self-hosted, every caller gets 403. The checks of the user and the room are those of
+    /// `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`. So the call returns 404 when the user is
+    /// not an active user or the room is not found. The call changes data. Repeating it stores nothing new.
     /// </remarks>
     /// <summary>
     /// Restore file access
@@ -328,8 +345,9 @@ public class PrivacyRoomControllerCommon(
     /// <collection>list</collection>
     [SwaggerResponse(200, "One item per file in the order sent, with `error` for a file whose key was not stored", typeof(IEnumerable<RecoveryAccessWrittenDto>))]
     [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice or has a file id that is not a number, or the room is not a private room")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted; or the request is not signed in with a browser session")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
+    [SessionOnly]
     [HttpPut("recoveryKey/users/{userId:guid}/rooms/{roomId:int}/access")]
     public async Task<List<RecoveryAccessWrittenDto>> SetRecoveryAccess(SetRecoveryAccessRequestDto inDto)
     {
@@ -345,10 +363,11 @@ public class PrivacyRoomControllerCommon(
     /// those without a wrap in `uncoveredFiles`. Archived rooms and rooms without files are listed too. The rooms come
     /// in ascending order of `roomId`. While `hasMore` is true, send the last `roomId` as `afterRoomId` for the next
     /// page. The caller need not be a member of a room. Only a recovery administrator can call it, the portal owner
-    /// included. Other callers get 403. A sign-in with an API key or an OAuth token also gets 403. On an installation
-    /// that is not self-hosted, every caller gets 403. The call is read-only. It returns 404 while the private rooms
-    /// app is off. A portal without an active recovery key also returns 404. A `count` or `afterRoomId` out of range
-    /// returns 400. To add a member to a room, use `PUT api/2.0/privacyroom/recoveryKey/rooms/{roomId}/members`.
+    /// included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets
+    /// 403. On an installation that is not self-hosted, every caller gets 403. The call is read-only. It returns 404
+    /// while the private rooms app is off. A portal without an active recovery key also returns 404. A `count` or
+    /// `afterRoomId` out of range returns 400. To add a member to a room, use
+    /// `PUT api/2.0/privacyroom/recoveryKey/rooms/{roomId}/members`.
     /// </remarks>
     /// <summary>
     /// Get rooms of the recovery key
@@ -358,6 +377,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "`count` or `afterRoomId` is out of range or not a number")]
     [SwaggerResponse(403, "The caller is not a recovery administrator or did not sign in with a browser session, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, or the portal has no active recovery key")]
+    [SessionOnly]
     [HttpGet("recoveryKey/rooms")]
     public RecoveryKeyRoomsDto GetRecoveryKeyRooms(GetRecoveryKeyRoomsRequestDto inDto)
     {
@@ -372,13 +392,13 @@ public class PrivacyRoomControllerCommon(
     /// user must be an active user with a personal key, and not a guest. The role in `access` can be any role the room
     /// offers the type of the user, except the owner. After this call, the encrypted files of the room need recovery
     /// for the user. To give the user the keys, use `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms`. Only a
-    /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key
-    /// or an OAuth token also gets 403. On an installation that is not self-hosted, every caller gets 403. The call
-    /// changes data. A repeated call returns 409. If the user is the owner or already has a role in the room, the call
-    /// returns 409. A guest returns 422. A user without a personal key returns 403. The call returns 400 if `userId`
-    /// names no active user or a group. It also returns 400 if the room does not offer `access` to the user, or the
-    /// room is not private. It returns 403 for an archived room. It returns 404 while the private rooms app is off. It
-    /// also returns 404 for an unknown room or a portal without an active recovery key.
+    /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key,
+    /// an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
+    /// gets 403. The call changes data. A repeated call returns 409. If the user is the owner or already has a role in
+    /// the room, the call returns 409. A guest returns 422. A user without a personal key returns 403. The call returns
+    /// 400 if `userId` names no active user or a group. It also returns 400 if the room does not offer `access` to the
+    /// user, or the room is not private. It returns 403 for an archived room. It returns 404 while the private rooms
+    /// app is off. It also returns 404 for an unknown room or a portal without an active recovery key.
     /// </remarks>
     /// <summary>
     /// Add a room member for the organization
@@ -390,6 +410,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SwaggerResponse(409, "The user is the owner of the room or already has a role in it")]
     [SwaggerResponse(422, "The user is a guest")]
+    [SessionOnly]
     [HttpPut("recoveryKey/rooms/{roomId:int}/members")]
     public RecoveryRoomMemberDto AddRecoveryRoomMember(AddRecoveryRoomMemberRequestDto inDto)
     {
@@ -405,10 +426,11 @@ public class PrivacyRoomControllerCommon(
     /// personal key. Anybody else returns 403. The new owner must also hold the key of every file of the room that has
     /// a wrap. Such a key counts only under a key pair the new owner holds now. If one is missing, the call returns
     /// 409. Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with
-    /// an API key or an OAuth token also gets 403. On an installation that is not self-hosted, every caller gets 403.
-    /// The call changes data. A repeated call returns 422, because the room then has an acting owner. The call returns
-    /// 403 for an archived room and 400 for a room that is not private. It returns 404 while the private rooms app is
-    /// off. It also returns 404 for an unknown room or a portal without an active recovery key.
+    /// an API key, an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted,
+    /// every caller gets 403. The call changes data. A repeated call returns 422, because the room then has an acting
+    /// owner. The call returns 403 for an archived room and 400 for a room that is not private. It returns 404 while
+    /// the private rooms app is off. It also returns 404 for an unknown room or a portal without an active recovery
+    /// key.
     /// </remarks>
     /// <summary>
     /// Assign a room owner for the organization
@@ -420,6 +442,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SwaggerResponse(409, "The user holds no key of a file of the room that has a wrap")]
     [SwaggerResponse(422, "The account of the current owner of the room is active")]
+    [SessionOnly]
     [HttpPut("recoveryKey/rooms/{roomId:int}/owner")]
     public RecoveryRoomOwnerDto SetRecoveryRoomOwner(SetRecoveryRoomOwnerRequestDto inDto)
     {
@@ -433,12 +456,12 @@ public class PrivacyRoomControllerCommon(
     /// folders of the room. Each wrap has the id of the user whose app made it. With the recovery key, the app of a
     /// recovery administrator checks that each wrap opens. Wraps come in ascending order of `fileId`. While `hasMore`
     /// is true, send the last `fileId` as `afterFileId` for the next page. The caller need not be a member. Only a
-    /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key
-    /// or an OAuth token also gets 403. On an installation that is not self-hosted, every caller gets 403. The call is
-    /// read-only. It returns 403 for an archived room and 400 for a room that is not private. A `count` or
-    /// `afterFileId` out of range also returns 400. It returns 404 while the private rooms app is off. It also returns
-    /// 404 for an unknown room or a portal without an active recovery key. Then, to read the first bytes of the files,
-    /// use `POST api/2.0/privacyroom/recoveryKey/rooms/{roomId}/headers`.
+    /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key,
+    /// an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
+    /// gets 403. The call is read-only. It returns 403 for an archived room and 400 for a room that is not private. A
+    /// `count` or `afterFileId` out of range also returns 400. It returns 404 while the private rooms app is off. It
+    /// also returns 404 for an unknown room or a portal without an active recovery key. Then, to read the first bytes
+    /// of the files, use `POST api/2.0/privacyroom/recoveryKey/rooms/{roomId}/headers`.
     /// </remarks>
     /// <summary>
     /// Get room wraps of the recovery key
@@ -448,6 +471,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "The room is not private, or `count` or `afterFileId` is out of range or not a number")]
     [SwaggerResponse(403, "The caller is not a recovery administrator or did not sign in with a browser session, the room is archived, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
+    [SessionOnly]
     [HttpGet("recoveryKey/rooms/{roomId:int}/wraps")]
     public RecoveryKeyRoomWrapsDto GetRecoveryKeyRoomWraps(GetRecoveryKeyRoomWrapsRequestDto inDto)
     {
@@ -461,12 +485,12 @@ public class PrivacyRoomControllerCommon(
     /// encrypted name of a file, which the key from its wrap opens. A shorter file is returned whole. The call answers
     /// only encrypted files of the room that have a wrap for the recovery key. It leaves any other id out. An id sent
     /// twice counts once, and `fileIds` holds at most 50 different ids. The caller need not be a member. Only a
-    /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key
-    /// or an OAuth token also gets 403. On an installation that is not self-hosted, every caller gets 403. The call is
-    /// read-only, and you can repeat it. It returns 400 for a missing or too long `fileIds`, or for a room that is not
-    /// private. It returns 403 for an archived room. It returns 404 while the private rooms app is off. It also returns
-    /// 404 for an unknown room or a portal without an active recovery key. If the storage does not answer, the call
-    /// returns 500.
+    /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key,
+    /// an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
+    /// gets 403. The call is read-only, and you can repeat it. It returns 400 for a missing or too long `fileIds`, or
+    /// for a room that is not private. It returns 403 for an archived room. It returns 404 while the private rooms app
+    /// is off. It also returns 404 for an unknown room or a portal without an active recovery key. If the storage does
+    /// not answer, the call returns 500.
     /// </remarks>
     /// <summary>
     /// Get file headers for the recovery key
@@ -478,6 +502,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator or did not sign in with a browser session, the room is archived, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SwaggerResponse(500, "The storage did not answer; nothing is served")]
+    [SessionOnly]
     [HttpPost("recoveryKey/rooms/{roomId:int}/headers")]
     public List<RecoveryKeyFileHeaderDto> GetRecoveryKeyFileHeaders(GetRecoveryKeyFileHeadersRequestDto inDto)
     {
@@ -491,13 +516,13 @@ public class PrivacyRoomControllerCommon(
     /// broken. The answer names the files that lost a wrap. The recovery key no longer covers such a file. No other key
     /// of a file is deleted. An id sent twice counts once, and `fileIds` holds at most 200 different ids. Send the
     /// caller's password in `passwordHash`, hashed as for the sign-in. Only a recovery administrator can call it, the
-    /// portal owner included. Other callers get 403. A sign-in with an API key or an OAuth token also gets 403. On an
-    /// installation that is not self-hosted, every caller gets 403. The call changes data and cannot be undone. A
-    /// repeated call deletes nothing more and returns an empty `fileIds`. The call returns 400 for a missing or too
-    /// long `fileIds`. It also returns 400 for a missing `passwordHash` or a room that is not private. A wrong password
-    /// returns 403. Wrong attempts are limited as at the sign-in. While they are blocked, the call returns 403. It also
-    /// returns 403 for an archived room. It returns 404 while the private rooms app is off. It also returns 404 for an
-    /// unknown room or a portal without an active recovery key.
+    /// portal owner included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication
+    /// also gets 403. On an installation that is not self-hosted, every caller gets 403. The call changes data and
+    /// cannot be undone. A repeated call deletes nothing more and returns an empty `fileIds`. The call returns 400 for
+    /// a missing or too long `fileIds`. It also returns 400 for a missing `passwordHash` or a room that is not private.
+    /// A wrong password returns 403. Wrong attempts are limited as at the sign-in. While they are blocked, the call
+    /// returns 403. It also returns 403 for an archived room. It returns 404 while the private rooms app is off. It
+    /// also returns 404 for an unknown room or a portal without an active recovery key.
     /// </remarks>
     /// <summary>
     /// Delete room wraps of the recovery key
@@ -507,6 +532,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "`fileIds` is missing, has more than 200 different ids or an id that is not a number, `passwordHash` is missing or empty, or the room is not private")]
     [SwaggerResponse(403, "The caller is not a recovery administrator or did not sign in with a browser session, the password is wrong, wrong attempts are blocked, the room is archived, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
+    [SessionOnly]
     [HttpDelete("recoveryKey/rooms/{roomId:int}/wraps")]
     public RecoveryKeyWrapsDeletedDto DeleteRecoveryKeyWraps(DeleteRecoveryKeyWrapsRequestDto inDto)
     {
@@ -520,11 +546,11 @@ public class PrivacyRoomControllerCommon(
     /// not archived was checked. Send the id of the key the verification checked in `id`. The server stores its own
     /// time, and the answer returns it. After this call, `verifiedOn` of `GET api/2.0/privacyroom/recoveryKey/rooms`
     /// shows that time. The coverage summary shows it too. A replaced key starts without a time. Only a recovery
-    /// administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key or an
-    /// OAuth token also gets 403. On an installation that is not self-hosted, every caller gets 403. The call changes
-    /// data. You can repeat it, and each call stores a later time. If `id` is not the current recovery key, the call
-    /// returns 409. A missing `id` returns 400. It returns 404 while the private rooms app is off. A portal without an
-    /// active recovery key also returns 404.
+    /// administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key, an OAuth
+    /// token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403.
+    /// The call changes data. You can repeat it, and each call stores a later time. If `id` is not the current recovery
+    /// key, the call returns 409. A missing `id` returns 400. It returns 404 while the private rooms app is off. A
+    /// portal without an active recovery key also returns 404.
     /// </remarks>
     /// <summary>
     /// Record a recovery key verification
@@ -535,6 +561,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator or did not sign in with a browser session, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, or the portal has no active recovery key")]
     [SwaggerResponse(409, "`id` is not the id of the current recovery key")]
+    [SessionOnly]
     [HttpPut("recoveryKey/verified")]
     public RecoveryKeyVerifiedDto SetRecoveryKeyVerified([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyVerifiedRequestDto inDto)
     {
@@ -654,8 +681,8 @@ public class PrivacyRoomControllerCommon(
     /// can call it. The call is read-only. If the caller has no key yet, the answer is an empty list or has no body. A
     /// guest cannot create keys, so a guest gets this empty answer unless they had keys before. A user without a key
     /// cannot be invited to a private room. To create a key, use `POST api/2.0/privacyroom/keys`. To get the keys of a
-    /// private room, use `GET api/2.0/privacyroom/{roomId}/access`. To get the keys of one file, use `GET
-    /// api/2.0/files/file/{fileId}/publickeys`.
+    /// private room, use `GET api/2.0/privacyroom/{roomId}/access`. To get the keys of one file, use
+    /// `GET api/2.0/files/file/{fileId}/publickeys`.
     /// </remarks>
     /// <summary>
     /// Get own encryption keys
