@@ -73,6 +73,7 @@ global using SocketIOClient;
 global using SocketIOClient.Common;
 
 global using Xunit;
+global using Xunit.Sdk;
 global using Xunit.v3;
 
 // Aliased, not imported: the AppHost namespace also has a `Constants` that would collide.

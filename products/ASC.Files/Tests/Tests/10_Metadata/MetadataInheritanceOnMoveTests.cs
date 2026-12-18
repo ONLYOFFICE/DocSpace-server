@@ -41,6 +41,7 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// entry's own values. The file move has two paths (the batch inside a room and the per-file fallback), both are covered.
 /// </summary>
 [Trait("Category", "Metadata")]
+[SlowClass]
 public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     private const string ClientField = "Client";

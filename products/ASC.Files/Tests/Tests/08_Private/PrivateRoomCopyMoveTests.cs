@@ -44,6 +44,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Operations")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomCopyMoveTests(AspireAppFixture fixture) : PrivateRoomContentTestBase(fixture)
 {
     private static readonly (string Item, string From, string To)[] _cases =

@@ -40,9 +40,14 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
 {
     // Web.Studio hosts the only subscriber that persists audit events, which the file and folder
     // history suites read back, and serves the stored files under /storage, which the storage access
-    // suite requests directly. Nextcloud is the storage the third-party suites connect to rooms.
+    // suite requests directly. The identity services answer the deletion of a member: a test that deletes one before
+    // they are up gets 502 "The OAuth service failed".
     protected override IEnumerable<string> Resources =>
-        [ResourceNames.Files, ResourceNames.People, ResourceNames.WebStudio, ResourceNames.Nextcloud];
+        [ResourceNames.Files, ResourceNames.People, ResourceNames.WebStudio, ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization];
+
+    // The storage the third-party tests connect to rooms. It installs itself on every start, longer than the rest of the
+    // stack takes to come up, and only those tests need it, so they wait for it themselves (NeedsLazyResources).
+    protected override IEnumerable<string> LazyResources => [ResourceNames.Nextcloud];
 
     protected override PortalClients CreateClients(PortalContext context)
     {

@@ -124,6 +124,11 @@ public class BaseTest(
     {
         var setupSw = Stopwatch.StartNew();
 
+        if (NeedsLazyResources)
+        {
+            await WaitForLazyResourcesAsync();
+        }
+
         // Register a brand-new portal for this test and bind a fresh set of clients to it.
         _clients = await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
 
@@ -173,6 +178,20 @@ public class BaseTest(
     }
 
     /// <summary>
+    /// True for a test class that needs the services of <see cref="AspireAppFixture"/> the run does not wait for.
+    /// </summary>
+    protected virtual bool NeedsLazyResources => false;
+
+    /// <summary>
+    /// Waits for the services the run does not wait for, for a single test of a class the others do not need them in. The
+    /// wait is shared by every test that needs them, so it is not cancelled itself: this test just stops waiting.
+    /// </summary>
+    protected Task WaitForLazyResourcesAsync()
+    {
+        return fixture.WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Whether the portal gets an AI model profile before the test runs. The integration-test stack has neither an AI
     /// gateway nor the AI service, and without a profile the portal refuses to create an AI project.
     /// </summary>
@@ -188,6 +207,24 @@ public class BaseTest(
         // Each test owns its portal and clients; nothing is shared, so just dispose the clients.
         _clients.Dispose();
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Moves the expiration date of an external link of this portal into the past, so a test of an expired link does not
+    /// wait for one to expire. Written to the database, since the API takes no past date. MySQL only. That a link does
+    /// expire by the server's clock is <c>FileShareTests.PrimaryExternalLink_WithDateExpired_ReturnsFileData</c>.
+    /// </summary>
+    protected async Task ExpireLinkAsync(Guid linkId)
+    {
+        await using var connection = await fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_security SET options = JSON_SET(options, '$.ExpirationDate', @date) WHERE tenant_id = @tenant AND subject = @link";
+        command.Parameters.AddWithValue("@date", DateTime.UtcNow.AddMinutes(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@link", linkId.ToString());
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1, "the link has one record");
     }
 
     /// <summary>

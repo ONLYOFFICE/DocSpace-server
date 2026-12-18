@@ -38,6 +38,7 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// as a whole. The listing takes the conditions as a JSON string, the typed search as a body; both roads are checked.
 /// </summary>
 [Trait("Category", "Metadata")]
+[SlowClass]
 public class MetadataFilterOperatorsTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     private const string ClientField = "Client";

@@ -59,6 +59,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     private IResourceBuilder<RedisResource>? RedisResource { get; set; }
     private bool BrokersForContainersOnly { get; set; }
     private IResourceBuilder<ProjectResource>? MigrateResource { get; set; }
+    private IResourceBuilder<ContainerResource>? SchemaDumpResource { get; set; }
     private IResourceBuilder<ContainerResource>? EditorResource { get; set; }
     private IResourceBuilder<MailPitContainerResource>? MailResource { get; set; }
     private IResourceBuilder<ContainerResource>? OpensearchResource { get; set; }
@@ -87,6 +88,27 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     private bool DevTools => string.Compare(builder.Configuration["DEV_TOOLS"], "false", StringComparison.OrdinalIgnoreCase) != 0;
 
 
+    /// <summary>
+    /// In a test run on free ports (<see cref="HostPorts"/>) publishes the container's port on the host itself instead
+    /// of behind Aspire's proxy, which every SQL statement, cache call and event would otherwise pass: the proxy took
+    /// about one core of a whole run. The address is 127.0.0.1, not localhost: Docker publishes on IPv4 only, and
+    /// Windows tries ::1 first, ~2 s per new connection. A development stack and the docker mode keep the proxy.
+    /// </summary>
+    private static IResourceBuilder<T> PublishDirectlyInTests<T>(IResourceBuilder<T> container, int defaultPort) where T : ContainerResource
+    {
+        if (!HostPorts.FreePorts)
+        {
+            return container;
+        }
+
+        return container.WithEndpoint("tcp", endpoint =>
+        {
+            endpoint.Port = HostPorts.Of(defaultPort);
+            endpoint.IsProxied = false;
+            endpoint.TargetHost = IPAddress.Loopback.ToString();
+        });
+    }
+
     public ConnectionStringManager AddMySql(bool withDbGate = false, bool withDataVolume = true, bool withTmpfs = false)
     {
         var mysqlRootPassword = builder.AddParameter("mysql-root-password", "root", secret: true);
@@ -98,6 +120,8 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // Every service keeps a pool of its own (Maximum Pool Size in MySqlPoolOptions), and together they run past the
             // server default of 151 connections during a full run of the Files tests; 1000 is what the installers set.
             .WithArgs("--performance-schema=OFF", "--innodb-buffer-pool-size=128M", "--max_connections=1000");
+
+        mysqlResourceBuilder = PublishDirectlyInTests(mysqlResourceBuilder, Constants.MySqlPort);
 
         // The datadir lives in exactly one place: a data volume when asked for, otherwise tmpfs when asked
         // for, otherwise the container's writable layer. The same flag drives the cap below, so a caller
@@ -113,7 +137,11 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // Keep the whole MySQL datadir in RAM: throwaway databases (integration tests) pay a lot
             // for InnoDB fsync-heavy init and migrations when the datadir sits on the virtualized
             // Docker Desktop disk. Data disappears with the container, which is fine without a volume.
-            mysqlResourceBuilder = mysqlResourceBuilder.WithContainerRuntimeArgs("--tmpfs", "/var/lib/mysql");
+            // For the same reason nothing is written for a recovery that never happens: no binary log, no flush and no
+            // doublewrite per commit. Transactions, locks and isolation stay those of the default configuration.
+            mysqlResourceBuilder = mysqlResourceBuilder
+                .WithContainerRuntimeArgs("--tmpfs", "/var/lib/mysql")
+                .WithArgs("--skip-log-bin", "--innodb-flush-log-at-trx-commit=0", "--innodb-doublewrite=OFF");
         }
 
         // The cap stays off the tmpfs variant: tmpfs pages are charged to the container's cgroup, so a cap
@@ -126,6 +154,21 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         if (withDbGate && DevTools)
         {
             mysqlResourceBuilder = mysqlResourceBuilder.WithDbGate();
+        }
+
+        // Only the throwaway database of a test stack, whose server the dump container reaches by a port of its own.
+        var isStandalone = string.Compare(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase) == 0;
+        var mysqlImage = mysqlResourceBuilder.Resource.TryGetContainerImageName(out var imageName) ? imageName : null;
+        var snapshot = datadirOnTmpfs && HostPorts.FreePorts && mysqlImage != null
+            ? SchemaSnapshot.Find(basePath, new ASC_Migration_Runner().ProjectPath, mysqlImage, isStandalone)
+            : null;
+        // asked once: another run can write or remove the file while this one builds its graph
+        var snapshotExists = snapshot is { Exists: true };
+
+        if (snapshotExists)
+        {
+            // the image loads it while it initializes the server, before the server is reachable
+            mysqlResourceBuilder = mysqlResourceBuilder.WithInitFiles(snapshot.FilePath);
         }
 
         MySqlDatabaseResource = mysqlResourceBuilder.AddDatabase("docspace");
@@ -144,15 +187,49 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
 
         MigrateResource = builder
             .AddProject<ASC_Migration_Runner>("migrate")
-            .WithReference(MySqlDatabaseResource)
-            .WaitFor(MySqlDatabaseResource);
+            .WithoutCliTelemetry()
+            .WithReference(MySqlDatabaseResource);
 
-        var isStandalone = string.Compare(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase) == 0;
+        if (snapshotExists)
+        {
+            // the database is in the dump, so the runner does not wait for the health check of it, seconds after the server's
+            MigrateResource.WaitFor(mysqlResourceBuilder);
+        }
+        else
+        {
+            MigrateResource.WaitFor(MySqlDatabaseResource);
+        }
 
         MigrateResource.WithEnvironment("standalone", isStandalone ? "true" : "");
 
+        if (snapshot != null && !snapshotExists)
+        {
+            AddSchemaDump(snapshot, mysqlImage!, mysqlRootPassword);
+        }
 
         return this;
+    }
+
+    /// <summary>
+    /// Dumps the migrated database for the next runs (<see cref="SchemaSnapshot"/>) before any service writes to it. The
+    /// file appears under its final name only when it is complete. A dump that fails costs the next run its time, not
+    /// this one its stack, so the command always ends well; a container that cannot be created at all, for instance
+    /// when the runtime cannot mount the folder, still fails the services that wait for it.
+    /// </summary>
+    private void AddSchemaDump(SchemaSnapshot snapshot, string image, IResourceBuilder<ParameterResource> rootPassword)
+    {
+        var separator = image.LastIndexOf(':');
+
+        SchemaDumpResource = builder
+            .AddContainer("schema-dump", image[..separator], image[(separator + 1)..])
+            .WithBindMount(snapshot.Directory, "/snapshot")
+            .WithEnvironment("MYSQL_PWD", rootPassword)
+            .WithEntrypoint("sh")
+            .WithArgs("-c",
+                $"f=/snapshot/{snapshot.FileName}; t=$f.$(hostname); " +
+                $"mysqldump -h {Constants.HostDockerInternal} -P {HostPorts.Of(Constants.MySqlPort).ToString(CultureInfo.InvariantCulture)} -u root " +
+                "--databases docspace --routines --triggers --events --skip-dump-date --set-gtid-purged=OFF > $t && mv $t $f || rm -f $t; exit 0")
+            .WaitForCompletion(MigrateResource!);
     }
 
     /// <summary>
@@ -225,6 +302,8 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         RabbitMqResource = builder
             .AddRabbitMQ("messaging");
 
+        RabbitMqResource = PublishDirectlyInTests(RabbitMqResource, Constants.RabbitMqPort);
+
         if (withManagementPlugin && DevTools)
         {
             // Enabling the plugin at boot costs a few seconds and memory, and nothing opens the UI
@@ -255,6 +334,8 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             .WithPassword(null)
             .WithoutHttpsCertificate();
 #pragma warning restore ASPIRECERTIFICATES001
+
+        RedisResource = PublishDirectlyInTests(RedisResource, Constants.RedisPort);
 
         if (withRedisInsight && DevTools)
         {
@@ -749,6 +830,11 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             resourceBuilder.WaitForCompletion(MigrateResource);
         }
 
+        if (includeMigrate && SchemaDumpResource != null)
+        {
+            resourceBuilder.WaitForCompletion(SchemaDumpResource);
+        }
+
         if (includeRabbitMq && RabbitMqResource != null)
         {
             resourceBuilder.WaitFor(RabbitMqResource);
@@ -828,6 +914,10 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // An encrypted file could not really be edited on this stack.
             resourceBuilder.WithEnvironment("files:docservice:encryption-assume-supported", "true");
 
+            // 2 retries instead of 6: the tests of an address that does not answer wait for all of them, 26 to 47
+            // seconds with 6 (measured 2026-12-18)
+            resourceBuilder.WithEnvironment("files:docservice:try", "2");
+
             // a blacklist the receiver passes (Constants.WebhookTestBlacklist), only for the services that reach the
             // receiver: it replaces the default list for every UrlValidator caller of a service, not only for webhooks
             if (Constants.WebhookTestBlacklistServices.Contains(resourceBuilder.Resource.Name))
@@ -841,8 +931,10 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             }
 
             // Retries due at once rather than after minutes to hours, so the tests can watch a delivery being
-            // retried and given up on: four attempts in all. The sender still notices a due retry only on its
-            // next poll (every 5 seconds), so a shorter interval would gain nothing.
+            // retried and given up on: four attempts in all. The sender notices a due retry only on its next poll, so
+            // it polls more often as well.
+            resourceBuilder.WithEnvironment("webhooks:pollPeriod", Constants.WebhookTestPollPeriod.ToString());
+
             for (var i = 0; i < Constants.WebhookTestRetryCount; i++)
             {
                 resourceBuilder.WithEnvironment(
@@ -976,7 +1068,10 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         AddWaitFor(resourceBuilder, includeFormsPostgres: false);
     }
 
-    public static string? SubstituteLocalhost(string? host) => host?.Replace(KnownHostNames.Localhost, KnownHostNames.DockerDesktopHostBridge);
+    /// <summary>An address of this machine as a container reaches it: the loopback, by name or by its IPv4 address, becomes the host's name.</summary>
+    public static string? SubstituteLocalhost(string? host) => host?
+        .Replace(KnownHostNames.Localhost, KnownHostNames.DockerDesktopHostBridge)
+        .Replace("127.0.0.1", KnownHostNames.DockerDesktopHostBridge);
 }
 
 internal static class EditorsResourceBuilderExtensions

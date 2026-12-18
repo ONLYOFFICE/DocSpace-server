@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.Statuses;
 /// </summary>
 [Trait("Category", "Operations")]
 [Trait("Feature", "Files")]
+[SlowClass]
 public class OperationStatusListingTests(
     AspireAppFixture fixture)
     : OperationFlowTestBase(fixture)

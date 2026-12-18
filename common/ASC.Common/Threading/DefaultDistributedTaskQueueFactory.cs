@@ -74,11 +74,20 @@ public static class DefaultDistributedTaskQueueFactoryExtension
         // How many tasks of the queue run at once is fixed in code; an installation can raise it for one queue with
         // core:queue:<task type name>:maxThreadsCount (e.g. core:queue:AuditReportTask:maxThreadsCount=4).
         services.AddOptions<DistributedTaskQueueFactoryOptions>(typeof(T).FullName ?? typeof(T).Name)
-            .Configure<IConfiguration>((options, configuration) =>
+            .Configure<IConfiguration, ILogger<DistributedTaskQueueFactoryOptions>>((options, configuration, logger) =>
             {
                 if (int.TryParse(configuration[$"core:queue:{typeof(T).Name}:maxThreadsCount"], out var configured) && configured > 0)
                 {
                     options.MaxThreadsCount = configured;
+                }
+
+                // How long a task stays readable after its last change, in seconds: 1 to 86400 (a day), e.g. 30. Without
+                // the key the value of the registration stays as it is.
+                var lifetimeKey = $"core:queue:{typeof(T).Name}:timeUntilUnregisterInSeconds";
+                if (configuration[lifetimeKey] != null)
+                {
+                    options.TimeUntilUnregisterInSeconds = configuration.ReadInt(
+                        lifetimeKey, Math.Clamp(options.TimeUntilUnregisterInSeconds, 1, 86400), 1, 86400, logger);
                 }
             });
     }

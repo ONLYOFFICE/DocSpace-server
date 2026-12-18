@@ -139,9 +139,67 @@ public sealed class DocumentServiceHttpClientTests : IDisposable
         primary.Attempts.Should().Be(2);
     }
 
+    /// <summary>
+    /// A refusal the same request would meet again is answered at once; everything that can pass is retried.
+    /// </summary>
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, 1)]
+    [InlineData(HttpStatusCode.Unauthorized, 1)]
+    [InlineData(HttpStatusCode.PaymentRequired, 1)]
+    [InlineData(HttpStatusCode.Forbidden, 1)]
+    [InlineData(HttpStatusCode.MethodNotAllowed, 1)]
+    [InlineData(HttpStatusCode.NotAcceptable, 1)]
+    [InlineData(HttpStatusCode.Gone, 1)]
+    [InlineData(HttpStatusCode.LengthRequired, 1)]
+    [InlineData(HttpStatusCode.RequestEntityTooLarge, 1)]
+    [InlineData(HttpStatusCode.RequestUriTooLong, 1)]
+    [InlineData(HttpStatusCode.UnsupportedMediaType, 1)]
+    [InlineData(HttpStatusCode.UnprocessableEntity, 1)]
+    [InlineData(HttpStatusCode.NotFound, 2)]
+    [InlineData(HttpStatusCode.RequestTimeout, 2)]
+    [InlineData(HttpStatusCode.Conflict, 2)]
+    [InlineData(HttpStatusCode.Locked, 2)]
+    [InlineData((HttpStatusCode)425, 2)]
+    [InlineData(HttpStatusCode.TooManyRequests, 2)]
+    [InlineData(HttpStatusCode.InternalServerError, 2)]
+    [InlineData(HttpStatusCode.BadGateway, 2)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, 2)]
+    public async Task ErrorStatus_IsRetriedUnlessItRefusesTheRequestItself(HttpStatusCode status, int attempts)
+    {
+        var name = DocumentService.GetHttpClientName(sslVerification: true);
+        var primary = new AlwaysAnswersHandler(status);
+        var services = new ServiceCollection();
+
+        services.AddDocumentServiceHttpClient(Configuration(timeout: null, @try: "1"));
+        services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => primary);
+
+        await using var provider = services.BuildServiceProvider();
+        var client = provider.GetRequiredService<IHttpClientFactory>().CreateClient(name);
+
+        using var response = await client.GetAsync("http://docservice.test/", TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(status);
+        primary.Attempts.Should().Be(attempts);
+    }
+
     public void Dispose()
     {
         _provider.Dispose();
+    }
+
+    /// <summary>Gives every request the same status.</summary>
+    private sealed class AlwaysAnswersHandler(HttpStatusCode status) : HttpMessageHandler
+    {
+        private int _attempts;
+
+        public int Attempts => _attempts;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _attempts);
+
+            return Task.FromResult(new HttpResponseMessage(status));
+        }
     }
 
     /// <summary>

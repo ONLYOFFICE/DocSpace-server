@@ -291,8 +291,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         appHost.Configuration["DOTNET_DASHBOARD_OTLP_ENDPOINT_URL"] = "";
         appHost.Configuration["ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL"] = "";
 
+        KillContainersOnStop(appHost.Resources);
+
         _app = await appHost.BuildAsync();
+        using var startUpTrace = StartUpTrace.Begin(_app);
         await _app.StartAsync();
+        startUpTrace.Mark("app.started");
 
         // Wait for services to be healthy
         var resourceNotifications = _app.ResourceNotifications;
@@ -304,7 +308,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         try
         {
-            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
+            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
         }
         catch (OperationCanceledException) when (startUp.IsCancellationRequested)
         {
@@ -313,6 +317,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
                 + $"waited on for: {string.Join(", ", resources)}. The log of whichever of them never "
                 + "went healthy is the one to read, not this.");
         }
+
+        startUpTrace.Mark("resources.healthy");
 
         foreach (var resource in resources.Union(LazyResources))
         {
@@ -349,6 +355,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         // open, cache population). That thundering herd of cold registrations contends heavily and can
         // stall. Paying those one-time costs once here keeps the parallel flood hitting warm code paths.
         await WarmUpAsync();
+
+        startUpTrace.Mark("warmed.up");
     }
 
     /// <summary>
@@ -832,6 +840,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     private async Task WaitForDocumentServerStartAsync()
     {
+        // Says at once that a container could not start; the waits below would go on for minutes.
+        await WaitForHealthyAsync([ResourceNames.Editors, ASC.AppHost.Configuration.Constants.OpenRestyContainer]);
+
         await WaitForDocumentServerRestartAsync();
         await PollDocumentServerAsync();
     }
@@ -874,6 +885,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     private async Task PollRouterAsync()
     {
+        // Says at once that the container could not start; the poll below would ask it for the whole start-up budget.
+        await WaitForHealthyAsync([ASC.AppHost.Configuration.Constants.OpenRestyContainer]);
+
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
         var probe = new Uri(RouterAddress, "api/2.0/people/@self");
@@ -950,7 +964,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         try
         {
-            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
+            // A resource that failed to start or exited ends the wait at once: it never becomes healthy.
+            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
         }
         catch (OperationCanceledException) when (startUp.IsCancellationRequested)
         {
@@ -988,6 +1003,51 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         return client;
     }
 
+    /// <summary>
+    /// Makes the runtime kill the containers instead of asking them to stop. Their data goes with them, and the ask cost
+    /// every run 10 seconds: Redis runs under a shell that passes no signal on, so it is killed after the grace period (measured 2026-12-18).
+    /// </summary>
+    private static void KillContainersOnStop(IEnumerable<IResource> resources)
+    {
+        foreach (var container in resources.OfType<ContainerResource>())
+        {
+            container.Annotations.Add(new ContainerRuntimeArgsCallbackAnnotation(args =>
+            {
+                args.Add("--stop-signal");
+                args.Add("SIGKILL");
+            }));
+        }
+    }
+
+    /// <summary>
+    /// Ends the Node services before the stack stops. They run under yarn, which does not end on the signal the stack
+    /// sends, so the stop waited out a grace period of some 10 seconds for them; the .NET services end within a second
+    /// and are left to it (measured 2026-12-18). Best effort: what is not ended here the stop of the stack ends.
+    /// </summary>
+    private async Task KillNodeServicesAsync()
+    {
+        foreach (var service in _app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ExecutableResource>())
+        {
+            try
+            {
+                // only a running one: the id of a process that ended may belong to any other by now
+                if (_app.ResourceNotifications.TryGetCurrentState(service.Name, out var state)
+                    && state.Snapshot.State?.Text == KnownResourceStates.Running
+                    && state.Snapshot.Properties.FirstOrDefault(property => property.Name == "executable.pid")?.Value is { } pid)
+                {
+                    using var process = Process.GetProcessById(Convert.ToInt32(pid, CultureInfo.InvariantCulture));
+
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                // ended a moment ago, or no right to end it
+                await Console.Error.WriteLineAsync($"{service.Name} was not ended before the stack: {ex.Message}");
+            }
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         try
@@ -1009,6 +1069,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         // all of them. Measured separately so a regression there is visible instead of invisible.
         try
         {
+            await KillNodeServicesAsync();
             await Timing.Measure("teardown.stop", async () => await _app.StopAsync());
             await Timing.Measure("teardown.dispose", async () => await _app.DisposeAsync());
         }

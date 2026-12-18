@@ -45,6 +45,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomForbiddenOperationsTests(AspireAppFixture fixture) : PrivateRoomContentTestBase(fixture)
 {
     private static readonly byte[] _rtf = Encoding.UTF8.GetBytes("{\\rtf1\\ansi Forbidden operations probe}");
@@ -71,8 +72,8 @@ public class PrivateRoomForbiddenOperationsTests(AspireAppFixture fixture) : Pri
     /// </summary>
     private async Task<Kit> BuildKit(string role)
     {
-        User admin = Owner;
-        User actor = Owner;
+        var admin = Owner;
+        var actor = Owner;
 
         switch (role)
         {

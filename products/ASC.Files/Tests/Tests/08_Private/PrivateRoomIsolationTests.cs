@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMembersTestBase(fixture)
 {
     private const string KeyMarker = "ISOLATION-FILEKEY-";

@@ -71,10 +71,31 @@ public sealed class DocumentServiceHttpClientSettings
                             .Handle<HttpRequestException>()
                             .Handle<TaskCanceledException>()
                             .Handle<TimeoutRejectedException>()
-                            .HandleResult(response => !response.IsSuccessStatusCode),
+                            .HandleResult(response => !response.IsSuccessStatusCode && !IsDefiniteRefusal(response.StatusCode)),
 
             DelayGenerator = args => ValueTask.FromResult<TimeSpan?>(delays[args.AttemptNumber])
         };
+    }
+
+    /// <summary>
+    /// A refusal of the request itself, which the same request meets again: retrying it only held the caller for the
+    /// whole backoff. The other client errors are retried as before: 404 and 409 can pass when a file is still being
+    /// written or copied to a node, 408, 423, 425 and 429 ask for a later attempt.
+    /// </summary>
+    private static bool IsDefiniteRefusal(HttpStatusCode status)
+    {
+        return status is HttpStatusCode.BadRequest
+            or HttpStatusCode.Unauthorized
+            or HttpStatusCode.PaymentRequired
+            or HttpStatusCode.Forbidden
+            or HttpStatusCode.MethodNotAllowed
+            or HttpStatusCode.NotAcceptable
+            or HttpStatusCode.Gone
+            or HttpStatusCode.LengthRequired
+            or HttpStatusCode.RequestEntityTooLarge
+            or HttpStatusCode.RequestUriTooLong
+            or HttpStatusCode.UnsupportedMediaType
+            or HttpStatusCode.UnprocessableEntity;
     }
 
     /// <summary>

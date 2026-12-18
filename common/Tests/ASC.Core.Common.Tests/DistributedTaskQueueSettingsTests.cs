@@ -1,0 +1,85 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Core.Common.Tests;
+
+/// <summary>
+/// How long a finished task of a queue stays readable: the value of the registration, unless the installation sets
+/// <c>core:queue:&lt;task type name&gt;:timeUntilUnregisterInSeconds</c> for that queue.
+/// </summary>
+public sealed class DistributedTaskQueueSettingsTests
+{
+    [Theory]
+    [InlineData(null, 60)]
+    [InlineData("15", 15)]
+    [InlineData("x", 60)]
+    [InlineData("0", 1)]
+    [InlineData("100000", 86400)]
+    public void TimeUntilUnregister_IsTheConfiguredValueWithinItsBounds(string? configured, int expected)
+    {
+        Options(configured, registered: 60).TimeUntilUnregisterInSeconds.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(0)]
+    [InlineData(200000)]
+    public void TimeUntilUnregister_NotConfigured_IsTheValueOfTheRegistration(int registered)
+    {
+        Options(configured: null, registered).TimeUntilUnregisterInSeconds.Should().Be(registered);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(200000, 86400)]
+    public void TimeUntilUnregister_UnreadableValueOverARegistrationOutOfBounds_IsTheNearestBound(int registered, int expected)
+    {
+        Options("x", registered).TimeUntilUnregisterInSeconds.Should().Be(expected);
+    }
+
+    private static ASC.Common.Threading.DistributedTaskQueueFactoryOptions Options(string? configured, int registered)
+    {
+        var services = new ServiceCollection();
+
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["core:queue:DistributedTask:timeUntilUnregisterInSeconds"] = configured })
+            .Build());
+        ASC.Common.Threading.DefaultDistributedTaskQueueFactoryExtension.RegisterQueue<ASC.Common.Threading.DistributedTask>(services, timeUntilUnregisterInSeconds: registered);
+
+        using var provider = services.BuildServiceProvider();
+
+        return provider.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<ASC.Common.Threading.DistributedTaskQueueFactoryOptions>>()
+            .Get(typeof(ASC.Common.Threading.DistributedTask).FullName);
+    }
+}

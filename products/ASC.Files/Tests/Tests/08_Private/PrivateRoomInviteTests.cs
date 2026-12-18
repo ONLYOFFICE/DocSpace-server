@@ -41,6 +41,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomInviteTests(AspireAppFixture fixture) : PrivateRoomMembersTestBase(fixture)
 {
     public static TheoryData<EmployeeType, FileShare> JoiningRoles => new()

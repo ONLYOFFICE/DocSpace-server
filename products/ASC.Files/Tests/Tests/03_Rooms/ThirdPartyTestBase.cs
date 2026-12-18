@@ -56,14 +56,17 @@ namespace ASC.Files.Tests.Tests._03_Rooms;
 /// delete the folder it is rooted in.
 /// </para>
 /// <para>
-/// The suites that actually write to the storage share the <c>Nextcloud</c> test collection and so
-/// run one after another: the account is a single external host with a 10-second request timeout
-/// on the portal side, and three classes creating and deleting folders in it at once trip that
-/// timeout on plain folder creation.
+/// The classes run in parallel like any other: the stack's Nextcloud is a local container, and every
+/// test keeps to folders of its own. Against a slow external host set by the variables above, run them
+/// with <c>--max-threads 1</c>: the portal side gives a request 10 seconds, and several classes creating and
+/// deleting folders at once can exceed that there.
 /// </para>
 /// </remarks>
 public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fixture)
 {
+    // Nextcloud is up later than the rest of the stack
+    protected override bool NeedsLazyResources => true;
+
     /// <summary>
     /// A password that is never correct, used to assert that credentials are actually verified.
     /// </summary>

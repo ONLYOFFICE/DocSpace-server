@@ -41,6 +41,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Editing")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomEditorTests(AspireAppFixture fixture) : PrivacyRoomTestBase(fixture)
 {
     private const string Refusal = "permissions to edit";

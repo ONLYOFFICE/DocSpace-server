@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomRoomOperationsTests(AspireAppFixture fixture) : PrivateRoomMembersTestBase(fixture)
 {
     private sealed record Kit(User Actor, User Creator, int Plain, int Private);

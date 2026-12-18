@@ -41,6 +41,7 @@ namespace ASC.Files.Tests.Tests._01_Files.Versions;
 /// </summary>
 [Trait("Category", "Validation")]
 [Trait("Feature", "Files")]
+[SlowClass]
 public class RestoreVersionFromUrlTests(
     AspireAppFixture fixture)
     : VersionsTestBase(fixture)

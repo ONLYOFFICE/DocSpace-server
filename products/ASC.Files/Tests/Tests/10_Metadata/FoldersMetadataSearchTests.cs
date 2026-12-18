@@ -38,6 +38,7 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// the totals and the subtree ("pass-through") behaviour.
 /// </summary>
 [Trait("Category", "Metadata")]
+[SlowClass]
 public class FoldersMetadataSearchTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     private const string ClientField = "Client";
