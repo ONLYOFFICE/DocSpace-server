@@ -555,3 +555,368 @@ fn pdf_inspector_region_extraction_renders_an_image_page_as_a_placeholder_line()
     assert!(!region.needs_ocr);
     assert_eq!(region.text.trim(), "[Image: Im1]");
 }
+
+enum PdfPage {
+    Text(Vec<String>),
+    Scan(Vec<String>),
+    StampedScan(Vec<String>),
+    Image,
+}
+
+fn text_lines(lines: &[String], render_mode: u8, size: u8) -> String {
+    lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            format!(
+                "BT {render_mode} Tr /F1 {size} Tf 72 {} Td ({line}) Tj ET\n",
+                740 - 14 * index
+            )
+        })
+        .collect()
+}
+
+fn pdf_of_pages(pages: &[PdfPage]) -> Vec<u8> {
+    let pixels = vec![0x80u8; 64 * 64];
+    let kids: Vec<String> = (0..pages.len())
+        .map(|index| format!("{} 0 R", 5 + 2 * index))
+        .collect();
+
+    let mut objects = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        format!(
+            "<< /Type /Pages /Kids [{}] /Count {} >>",
+            kids.join(" "),
+            pages.len()
+        )
+        .into_bytes(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+            .to_vec(),
+        stream(
+            "/Type /XObject /Subtype /Image /Width 64 /Height 64 /ColorSpace /DeviceGray /BitsPerComponent 8",
+            &pixels,
+        ),
+    ];
+
+    for (index, page) in pages.iter().enumerate() {
+        let image = "q 600 0 0 780 6 6 cm /Im1 Do Q\n";
+        let contents = match page {
+            PdfPage::Text(lines) => text_lines(lines, 0, 12),
+            PdfPage::Scan(lines) => format!("{image}{}", text_lines(lines, 3, 10)),
+            PdfPage::StampedScan(lines) => format!(
+                "{image}BT /F1 8 Tf 400 770 Td (Received) Tj ET\n{}",
+                text_lines(lines, 3, 10)
+            ),
+            PdfPage::Image => image.to_owned(),
+        };
+
+        let images = match page {
+            PdfPage::Text(_) => "",
+            _ => "/XObject << /Im1 4 0 R >>",
+        };
+
+        objects.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> {images} >> /Contents {} 0 R >>", 6 + 2 * index).into_bytes());
+        objects.push(stream("", contents.as_bytes()));
+    }
+
+    pdf_of(&objects)
+}
+
+fn prose(tag: &str) -> Vec<String> {
+    (1..=5)
+        .map(|line| format!("{tag} line {line} tells about revenue growth in every region"))
+        .collect()
+}
+
+fn zero_text_page_ratio() -> pdf_inspector::PdfOptions {
+    pdf_inspector::PdfOptions::new().detection(pdf_inspector::DetectionConfig {
+        text_page_ratio_threshold: 0.0,
+        ..pdf_inspector::DetectionConfig::default()
+    })
+}
+
+fn mixed_pdf() -> Vec<u8> {
+    pdf_of_pages(&[
+        PdfPage::Scan(prose("Scan one")),
+        PdfPage::Text(prose("Native two")),
+        PdfPage::Scan(prose("Scan three")),
+        PdfPage::Image,
+        PdfPage::Scan(prose("Scan five")),
+        PdfPage::Text(prose("Native six")),
+        PdfPage::Scan(prose("Scan seven")),
+    ])
+}
+
+fn acronyms() -> Vec<String> {
+    (1..=20)
+        .map(|line| {
+            format!(
+                "Sprzt {line} XML HTTP JSON PDF DOCX XLSX PPTX CSV TXT RTF HTML CSS PNG JPG GIF SVG"
+            )
+        })
+        .collect()
+}
+
+fn symbols() -> Vec<String> {
+    (1..=5)
+        .map(|_| "@@@ ### $$$ %%% ^^^ &&& +++ === ~~~ !!! ??? <<< >>> ;;; :::".to_owned())
+        .collect()
+}
+
+#[test]
+fn mixed_pdf_keeps_the_text_layer_of_its_scanned_pages_in_page_order() {
+    let converted = convert(&mixed_pdf(), "pdf");
+    assert_eq!(converted.status, Status::Ok, "error: {}", converted.error);
+
+    let tags = [
+        "Scan one",
+        "Native two",
+        "Scan three",
+        "Scan five",
+        "Native six",
+        "Scan seven",
+    ];
+    let mut previous = 0;
+    for tag in tags {
+        for line in prose(tag) {
+            assert_eq!(
+                converted.output.matches(&line).count(),
+                1,
+                "{line}: {}",
+                converted.output
+            );
+        }
+        let position = converted.output.find(&format!("{tag} line 1 ")).unwrap();
+        assert!(position >= previous, "{tag}: {}", converted.output);
+        previous = position;
+    }
+    assert!(!converted.output.contains("<!--"), "{}", converted.output);
+    assert!(!converted.output.contains("[Image"), "{}", converted.output);
+}
+
+#[test]
+fn text_layer_pdf_inspector_flags_as_garbled_is_kept() {
+    let scanned = pdf_of_pages(&[PdfPage::Scan(prose("Scan one")), PdfPage::Scan(acronyms())]);
+    let mixed = pdf_of_pages(&[
+        PdfPage::Text(prose("Native one")),
+        PdfPage::Scan(acronyms()),
+    ]);
+
+    for pdf in [scanned, mixed] {
+        let converted = convert(&pdf, "pdf");
+
+        assert_eq!(converted.status, Status::Ok, "error: {}", converted.error);
+        for line in acronyms() {
+            assert!(
+                converted.output.contains(&line),
+                "{line}: {}",
+                converted.output
+            );
+        }
+    }
+}
+
+#[test]
+fn pdf_whose_text_pdf_inspector_drops_as_garbage_converts_to_no_text() {
+    let pdf = pdf_of_pages(&[
+        PdfPage::Text(symbols()),
+        PdfPage::Text(symbols()),
+        PdfPage::Text(symbols()),
+    ]);
+
+    let converted = convert(&pdf, "pdf");
+
+    assert_eq!(converted.status, Status::Ok, "error: {}", converted.error);
+    assert_eq!(converted.output, "");
+}
+
+#[test]
+fn pdf_inspector_reports_the_text_layer_pages_of_a_mixed_pdf_and_renders_none_of_their_text() {
+    let result =
+        pdf_inspector::process_pdf_mem_with_options(&mixed_pdf(), zero_text_page_ratio()).unwrap();
+
+    assert_eq!(result.pdf_type, pdf_inspector::PdfType::Mixed);
+    let layer_pages: Vec<u32> = result
+        .ocr_reasons_by_page
+        .iter()
+        .filter(|page| {
+            page.reasons
+                .iter()
+                .any(|reason| reason == pdf_inspector::OCR_REASON_INVISIBLE_TEXT_LAYER)
+        })
+        .map(|page| page.page)
+        .collect();
+    assert_eq!(layer_pages, [1, 3, 5, 7]);
+
+    let markdown = result.markdown.unwrap();
+    assert!(markdown.contains("Native two line 1"), "{markdown}");
+    assert!(!markdown.contains("Scan"), "{markdown}");
+}
+
+#[test]
+fn pdf_inspector_region_extraction_flags_a_readable_text_layer_as_garbled() {
+    let pdf = pdf_of_pages(&[PdfPage::Scan(acronyms())]);
+
+    let pages = pdf_inspector::extract_text_in_regions_mem(&pdf, &[(0, vec![WHOLE_PAGE])]).unwrap();
+
+    let region = &pages[0].regions[0];
+    assert!(region.needs_ocr);
+    assert_eq!(region.ocr_reason.as_deref(), Some("suspected_garbled_text"));
+    assert!(region.text.contains(&acronyms()[0]), "{}", region.text);
+}
+
+#[test]
+fn pdf_inspector_renders_no_markdown_for_a_text_based_pdf_whose_text_is_garbage() {
+    let pdf = pdf_of_pages(&[
+        PdfPage::Text(symbols()),
+        PdfPage::Text(symbols()),
+        PdfPage::Text(symbols()),
+    ]);
+
+    let result = pdf_inspector::process_pdf_mem_with_options(&pdf, zero_text_page_ratio()).unwrap();
+
+    assert_eq!(result.pdf_type, pdf_inspector::PdfType::TextBased);
+    assert_eq!(result.markdown, None);
+
+    let pages = pdf_inspector::extract_text_in_regions_mem(&pdf, &[(0, vec![WHOLE_PAGE])]).unwrap();
+    assert!(pages[0].regions[0].text.contains("@@@"));
+}
+
+#[test]
+fn pdf_inspector_page_numbers_mark_only_the_pages_with_text_and_change_nothing_else() {
+    let heading = "BT /F1 24 Tf 72 740 Td (Quarterly heading) Tj ET\n\
+        BT /F1 12 Tf 72 700 Td (- first bullet item) Tj ET\n\
+        BT /F1 12 Tf 72 686 Td (- second bullet item) Tj ET\n\
+        BT /F1 12 Tf 72 650 Td (A paragraph that breaks off at the end of the page and) Tj ET";
+    let pdf = pdf_of(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 6 0 R >> >> /Contents 7 0 R >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 8 0 R >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 6 0 R >> >> /Contents 9 0 R >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        stream("", heading.as_bytes()),
+        stream("", b""),
+        stream("", b"BT /F1 12 Tf 72 740 Td (continues on the third page in lower case.) Tj ET"),
+    ]);
+    let markdown = |include_page_numbers| {
+        let options = zero_text_page_ratio().markdown(pdf_inspector::MarkdownOptions {
+            include_page_numbers,
+            ..pdf_inspector::MarkdownOptions::default()
+        });
+        pdf_inspector::process_pdf_mem_with_options(&pdf, options)
+            .unwrap()
+            .markdown
+            .unwrap()
+    };
+
+    let numbered = markdown(true);
+
+    assert!(numbered.starts_with("<!-- Page 1 -->\n\n"), "{numbered}");
+    assert!(
+        numbered.contains("\n\n<!-- Page 3 -->\n\ncontinues"),
+        "{numbered}"
+    );
+    assert_eq!(numbered.matches("<!--").count(), 2, "{numbered}");
+    assert_eq!(
+        numbered
+            .replace("<!-- Page 1 -->\n\n", "")
+            .replace("<!-- Page 3 -->\n\n", ""),
+        markdown(false)
+    );
+}
+
+#[test]
+fn pdf_inspector_region_extraction_reads_a_text_layer_of_at_least_40_letters_and_digits() {
+    let layer = |alphanumerics: usize| {
+        let text: String = "abcdefghij".chars().cycle().take(alphanumerics).collect();
+        let words: Vec<String> = text
+            .as_bytes()
+            .chunks(5)
+            .map(|word| String::from_utf8(word.to_vec()).unwrap())
+            .collect();
+        pdf_of_pages(&[PdfPage::Scan(vec![words.join(" ")])])
+    };
+    let text = |pdf: Vec<u8>| {
+        let pages =
+            pdf_inspector::extract_text_in_regions_mem(&pdf, &[(0, vec![WHOLE_PAGE])]).unwrap();
+        pages[0].regions[0].text.clone()
+    };
+
+    assert_eq!(text(layer(39)).trim(), "[Image: Im1]");
+    assert!(
+        text(layer(40)).contains("abcde fghij"),
+        "{}",
+        text(layer(40))
+    );
+}
+
+#[test]
+fn page_texts_go_before_the_first_page_marker_after_them() {
+    let markdown = "<!-- Page 2 -->\n\nTwo\n\n<!-- Page 5 -->\n\nFive\n";
+    let pages = [
+        (1, "One".to_owned()),
+        (3, "Three".to_owned()),
+        (4, "Four".to_owned()),
+        (7, "Seven".to_owned()),
+    ];
+
+    assert_eq!(
+        with_pages_in_order(markdown, &pages),
+        "One\n\nTwo\n\nThree\n\nFour\n\nFive\n\nSeven"
+    );
+}
+
+#[test]
+fn text_that_only_resembles_a_page_marker_is_kept() {
+    let markdown = "<!-- Page 1 -->\n\nSee <!-- Page 2 --> here and <!-- Page x -->\n\n";
+
+    assert_eq!(
+        with_pages_in_order(markdown, &[]),
+        "See <!-- Page 2 --> here and <!-- Page x -->"
+    );
+}
+
+#[test]
+fn pdf_inspector_reports_no_text_layer_for_a_scanned_page_with_visible_text() {
+    let pdf = pdf_of_pages(&[
+        PdfPage::Text(prose("Native one")),
+        PdfPage::StampedScan(prose("Scan two")),
+    ]);
+
+    let result = pdf_inspector::process_pdf_mem_with_options(&pdf, zero_text_page_ratio()).unwrap();
+
+    assert!(
+        result.ocr_reasons_by_page.iter().all(|page| page
+            .reasons
+            .iter()
+            .all(|reason| reason != pdf_inspector::OCR_REASON_INVISIBLE_TEXT_LAYER)),
+        "{:?}",
+        result.ocr_reasons_by_page
+    );
+    let markdown = result.markdown.unwrap();
+    assert!(markdown.contains("Received"), "{markdown}");
+    assert!(!markdown.contains("Scan two"), "{markdown}");
+}
+
+#[test]
+fn pdf_inspector_renders_visible_text_it_flags_as_garbled() {
+    let mojibake: Vec<String> = (1..=20)
+        .map(|line| format!("Line{line} \\311\\322\\333\\344\\325\\326 \\330\\331\\332\\334 \\335\\336\\337\\340\\341 \\342\\343\\345\\346\\347"))
+        .collect();
+    let pdf = pdf_of_pages(&[PdfPage::Text(prose("Native one")), PdfPage::Text(mojibake)]);
+
+    let result = pdf_inspector::process_pdf_mem_with_options(&pdf, zero_text_page_ratio()).unwrap();
+
+    assert!(
+        result.ocr_reasons_by_page.iter().any(|page| page.page == 2
+            && page
+                .reasons
+                .iter()
+                .any(|reason| reason == "suspected_garbled_text")),
+        "{:?}",
+        result.ocr_reasons_by_page
+    );
+    let markdown = result.markdown.unwrap();
+    assert!(markdown.contains("Line1 ÉÒÛäÕÖ ØÙÚÜ"), "{markdown}");
+}

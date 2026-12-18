@@ -33,7 +33,9 @@
 
 use anydoc::{ConvertError, Format};
 use anydoc_abi::Status;
-use pdf_inspector::{DetectionConfig, PdfError, PdfOptions};
+use pdf_inspector::{
+    DetectionConfig, MarkdownOptions, OCR_REASON_INVISIBLE_TEXT_LAYER, PdfError, PdfOptions,
+};
 use std::{mem, ptr};
 
 pub const MAX_EXTENSION_LEN: usize = 64;
@@ -41,6 +43,9 @@ pub const MAX_EXTENSION_LEN: usize = 64;
 // A region far larger than any real page, in PDF points: region extraction takes a rectangle, and the page
 // sizes are unknown without parsing the document again. Finite, as pdf-inspector does arithmetic on the bounds.
 const WHOLE_PAGE: [f32; 4] = [-1.0e6, -1.0e6, 1.0e6, 1.0e6];
+
+const PAGE_MARKER_START: &str = "<!-- Page ";
+const PAGE_MARKER_END: &str = " -->\n\n";
 
 #[derive(Default)]
 pub enum Guest {
@@ -190,41 +195,127 @@ fn run(input: &Input) -> Result<String, Failure> {
 }
 
 fn pdf_to_markdown(document: &[u8]) -> Result<String, ConvertError> {
-    let detection = DetectionConfig {
-        text_page_ratio_threshold: 0.0,
-        ..DetectionConfig::default()
+    let options = PdfOptions::new()
+        .detection(DetectionConfig {
+            text_page_ratio_threshold: 0.0,
+            ..DetectionConfig::default()
+        })
+        .markdown(MarkdownOptions {
+            include_page_numbers: true,
+            ..MarkdownOptions::default()
+        });
+
+    let result =
+        pdf_inspector::process_pdf_mem_with_options(document, options).map_err(pdf_error)?;
+
+    let Some(markdown) = result.markdown else {
+        return Ok(String::new());
     };
 
-    let result = pdf_inspector::process_pdf_mem_with_options(
-        document,
-        PdfOptions::new().detection(detection),
-    )
-    .map_err(pdf_error)?;
+    let pages: Vec<u32> = if has_text(&markdown) {
+        result
+            .ocr_reasons_by_page
+            .iter()
+            .filter(|page| {
+                page.reasons
+                    .iter()
+                    .any(|reason| reason == OCR_REASON_INVISIBLE_TEXT_LAYER)
+            })
+            .map(|page| page.page)
+            .collect()
+    } else {
+        (1..=result.page_count).collect()
+    };
 
-    if let Some(markdown) = result.markdown.filter(|markdown| has_text(markdown)) {
-        return Ok(markdown);
-    }
+    let texts = pdf_page_texts(document, &pages)?;
 
-    pdf_text_page_by_page(document, result.page_count)
+    Ok(with_pages_in_order(&markdown, &texts))
 }
 
-fn pdf_text_page_by_page(document: &[u8], page_count: u32) -> Result<String, ConvertError> {
-    let whole_pages: Vec<_> = (0..page_count)
-        .map(|page| (page, vec![WHOLE_PAGE]))
+fn pdf_page_texts(document: &[u8], pages: &[u32]) -> Result<Vec<(u32, String)>, ConvertError> {
+    if pages.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let whole_pages: Vec<_> = pages
+        .iter()
+        .map(|page| (page - 1, vec![WHOLE_PAGE]))
         .collect();
 
     let pages =
         pdf_inspector::extract_text_in_regions_mem(document, &whole_pages).map_err(pdf_error)?;
 
-    let texts: Vec<String> = pages
+    Ok(pages
         .iter()
-        .flat_map(|page| &page.regions)
-        .filter(|region| !region.needs_ocr)
-        .map(|region| without_image_placeholders(&region.text))
-        .filter(|text| has_text(text))
-        .collect();
+        .map(|page| {
+            let texts: Vec<String> = page
+                .regions
+                .iter()
+                .map(|region| without_image_placeholders(&region.text))
+                .filter(|text| has_text(text))
+                .collect();
 
-    Ok(texts.join("\n\n"))
+            (page.page + 1, texts.join("\n\n"))
+        })
+        .filter(|(_, text)| has_text(text))
+        .collect())
+}
+
+fn with_pages_in_order(markdown: &str, pages: &[(u32, String)]) -> String {
+    let added: usize = pages.iter().map(|(_, text)| text.len() + 4).sum();
+    let mut output = String::with_capacity(markdown.len() + added);
+    let mut pages = pages.iter().peekable();
+    let mut rest = markdown;
+
+    while let Some((start, end, page)) = next_page_marker(rest) {
+        output.push_str(&rest[..start]);
+        while let Some((_, text)) = pages.next_if(|(number, _)| *number < page) {
+            push_block(&mut output, text);
+        }
+        rest = &rest[end..];
+    }
+
+    output.push_str(rest);
+    for (_, text) in pages {
+        push_block(&mut output, text);
+    }
+
+    output.truncate(output.trim_end().len());
+    let leading = output.len() - output.trim_start().len();
+    output.drain(..leading);
+
+    output
+}
+
+fn next_page_marker(text: &str) -> Option<(usize, usize, u32)> {
+    let mut from = 0;
+
+    while let Some(found) = text[from..].find(PAGE_MARKER_START) {
+        let start = from + found;
+        let number = &text[start + PAGE_MARKER_START.len()..];
+        let digits = number.bytes().take_while(u8::is_ascii_digit).count();
+
+        if number[digits..].starts_with(PAGE_MARKER_END)
+            && let Ok(page) = number[..digits].parse()
+        {
+            let end = start + PAGE_MARKER_START.len() + digits + PAGE_MARKER_END.len();
+            return Some((start, end, page));
+        }
+
+        from = start + PAGE_MARKER_START.len();
+    }
+
+    None
+}
+
+fn push_block(output: &mut String, block: &str) {
+    if !output.is_empty() {
+        let newlines = output.len() - output.trim_end_matches('\n').len();
+        output.push_str(&"\n\n"[newlines.min(2)..]);
+    }
+
+    output.push_str(block);
+    output.push_str("\n\n");
 }
 
 fn without_image_placeholders(text: &str) -> String {

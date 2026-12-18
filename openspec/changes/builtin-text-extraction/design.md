@@ -134,7 +134,16 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   the text of the text pages, and `""` when no page has text, as OpenSearch (Tika without OCR) does. pdf-inspector
   renders nothing for a document it classifies as scanned or image-based, and its detection over-reports short text
   pages, so the guest sets the detection's text page ratio threshold to zero: every document goes through its
-  extraction. Its per-page extraction is not used: it empties the pages it flags as garbled, readable text included.
+  extraction. That extraction renders visible text only, so a scanned page with an invisible text layer (an OCR
+  layer) gets none of its text, and pdf-inspector reports such a page with `invisible_text_layer`. The guest reads
+  those pages again with pdf-inspector's region extraction over the whole page, every page when the rendered text is
+  empty, and puts each page's text before the text of the next page that has some, by the page marks pdf-inspector
+  writes when asked for page numbers; the guest removes the marks, which change nothing else in the text. A
+  text-based PDF gets no second pass. The guest keeps the text of a page read again even when pdf-inspector flags it as
+  garbled: the flag also catches readable text, and garbled visible text reaches the output anyway. A document whose
+  text pdf-inspector drops as garbage gives `""` without a second pass. Not read: a layer of fewer than 40 letters and
+  digits, which region extraction ignores, and the layer of a page that pdf-inspector does not report with
+  `invisible_text_layer`, such as a scan with visible text over it.
 - A panic is a trap; the host reports it as `Internal`.
 - A `test-hooks` feature, for the host's tests only, makes `convert` spin for the extension `__spin__` and panic for
   `__panic__`, so the timeout, cancellation and trap tests run the real `convert` path. The build script of the
