@@ -391,9 +391,28 @@ public class EntryManager(IDaoFactory daoFactory,
     // off: the restore takes it off itself when it ends.
     private static readonly TimeSpan _updateMarkDuration = TimeSpan.FromMinutes(2);
 
-    private static string GetUpdateMarkCacheKey<T>(int tenantId, T fileId)
+    internal static string GetUpdateMarkCacheKey<T>(int tenantId, T fileId)
     {
         return string.Create(CultureInfo.InvariantCulture, $"filesUpdateList-{tenantId}-{fileId}");
+    }
+
+    /// <summary>
+    /// Whether a restore of a version holds the mark of the file, in this process or in another: the mark is a shared
+    /// value of the default cache.
+    /// </summary>
+    internal static async Task<bool> IsUpdateMarkedAsync(IFusionCache cache, string updateMarkKey)
+    {
+        return (await cache.TryGetSharedAsync<bool>(updateMarkKey)).HasValue;
+    }
+
+    internal static async Task MarkUpdateAsync(IFusionCache cache, string updateMarkKey)
+    {
+        await cache.SetSharedAsync(updateMarkKey, true, _updateMarkDuration);
+    }
+
+    internal static async Task UnmarkUpdateAsync(IFusionCache cache, string updateMarkKey)
+    {
+        await cache.RemoveSharedAsync(updateMarkKey);
     }
 
     /// <summary>
@@ -2147,7 +2166,7 @@ public class EntryManager(IDaoFactory daoFactory,
         }
 
         var updateMarkKey = GetUpdateMarkCacheKey(tenantManager.GetCurrentTenantId(), fileId);
-        var exists = (await hybridCache.TryGetSharedAsync<bool>(updateMarkKey)).HasValue;
+        var exists = await IsUpdateMarkedAsync(hybridCache, updateMarkKey);
         if (exists)
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_UpdateEditingFile);
@@ -2203,7 +2222,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
 
 
-        await hybridCache.SetSharedAsync(updateMarkKey, true, _updateMarkDuration);
+        await MarkUpdateAsync(hybridCache, updateMarkKey);
 
         try
         {
@@ -2294,7 +2313,7 @@ public class EntryManager(IDaoFactory daoFactory,
         }
         finally
         {
-            await hybridCache.RemoveSharedAsync(updateMarkKey);
+            await UnmarkUpdateAsync(hybridCache, updateMarkKey);
         }
     }
 

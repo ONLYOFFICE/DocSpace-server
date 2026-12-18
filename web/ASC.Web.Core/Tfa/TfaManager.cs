@@ -79,9 +79,36 @@ public class TfaManager(
     // How long the count of a user's code checks is kept after the last check
     private static readonly TimeSpan _attemptsCacheDuration = TimeSpan.FromMinutes(1);
 
-    private static string GetAttemptsCacheKey(int tenantId, Guid userId)
+    internal static string GetAttemptsCacheKey(int tenantId, Guid userId)
     {
         return "tfa/" + tenantId.ToString(CultureInfo.InvariantCulture) + "/" + userId;
+    }
+
+    /// <summary>
+    /// Counts one more check of a code under <paramref name="attemptsKey"/> and returns the number of checks counted
+    /// with this one, or null when it would be over <paramref name="limit"/>: such a check is not counted. The count is
+    /// a shared value of the default cache, so the checks the processes take add up.
+    /// </summary>
+    internal static async Task<int?> CountAttemptAsync(IFusionCache cache, string attemptsKey, int limit)
+    {
+        var counter = (await cache.TryGetSharedAsync<int>(attemptsKey)).GetValueOrDefault();
+        if (++counter > limit)
+        {
+            return null;
+        }
+
+        await cache.SetSharedAsync(attemptsKey, counter, _attemptsCacheDuration);
+
+        return counter;
+    }
+
+    /// <summary>
+    /// Takes a check that accepted its code off the count: <paramref name="counter"/> is what
+    /// <see cref="CountAttemptAsync"/> returned for that check.
+    /// </summary>
+    internal static async Task UncountAttemptAsync(IFusionCache cache, string attemptsKey, int counter)
+    {
+        await cache.SetSharedAsync(attemptsKey, counter - 1, _attemptsCacheDuration);
     }
 
     public async Task<SetupCode> GenerateSetupCodeAsync(UserInfo user)
@@ -112,16 +139,13 @@ public class TfaManager(
         }
 
         var attemptsKey = GetAttemptsCacheKey(tenantManager.GetCurrentTenantId(), user.Id);
-        var counter = (await hybridCache.TryGetSharedAsync<int>(attemptsKey)).GetValueOrDefault();
-
         var loginSettings = await settingsManager.LoadAsync<LoginSettings>();
-        var attemptsCount = loginSettings.AttemptCount;
 
-        if (++counter > attemptsCount)
+        var counter = await CountAttemptAsync(hybridCache, attemptsKey, loginSettings.AttemptCount);
+        if (counter == null)
         {
             throw new BruteForceCredentialException(Resource.TfaTooMuchError);
         }
-        await hybridCache.SetSharedAsync(attemptsKey, counter, _attemptsCacheDuration);
 
         if (!_tfa.ValidateTwoFactorPIN(await GenerateAccessTokenAsync(user), code))
         {
@@ -135,7 +159,7 @@ public class TfaManager(
             }
         }
 
-        await hybridCache.SetSharedAsync(attemptsKey, counter - 1, _attemptsCacheDuration);
+        await UncountAttemptAsync(hybridCache, attemptsKey, counter.Value);
 
         string token = null;
         

@@ -313,6 +313,7 @@ global using SubjectType = ASC.Files.Core.Security.SubjectType;
 global using SwaggerGenOptions = Swashbuckle.AspNetCore.SwaggerGen.SwaggerGenOptions;
 global using TenantLogoManager = ASC.Web.Core.WhiteLabel.TenantLogoManager;
 global using TenantWhiteLabelSettings = ASC.Web.Core.WhiteLabel.TenantWhiteLabelSettings;
+global using TfaManager = ASC.Web.Studio.Core.TFA.TfaManager;
 global using UploadError = Dropbox.Api.Files.UploadError;
 global using UploadSessionFinishError = Dropbox.Api.Files.UploadSessionFinishError;
 global using UploadWriteFailed = Dropbox.Api.Files.UploadWriteFailed;
