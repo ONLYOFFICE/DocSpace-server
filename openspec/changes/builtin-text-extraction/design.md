@@ -269,11 +269,16 @@ passes the token to its request.
   a managed buffer of at most `maxInputBytes` + 1 bytes, whose capacity stops there as well
   (`StreamExtensionsTests.cs::ReadAtMostAsync_StreamOverTheLimit_KeepsTheBufferAtTheLimitAndOneByteMore`): one
   byte over → `null` and a warning, otherwise the input is allocated at the length read. A stale size above 0 still gives `null` (the first line).
-- A read that brings no byte for 30 seconds ends the extraction with a `TimeoutException`
-  (`IdleTimeoutStream`): the extractor failed, the document is not at fault, so it is not `null`. The limit is
-  per read, not for the document: a large file over a slow connection is still read whole. It works through the
-  read's cancellation token, so a stream that does not watch the token is not interrupted. Without it, as many
-  stalled streams as the pool has threads would keep the turns of their priority for good.
+- A read that brings no byte for 30 seconds (`IdleTimeoutStream`), or a document that has not arrived whole
+  within `TextExtractionSettings.ReadTimeout` of its turn, its opening included (5 minutes, not configurable;
+  `TextExtractionSettingsTests.cs::EmptySection_GivesTheDefaultsWithoutAWarning`), ends the extraction with a
+  `TimeoutException`: the extractor failed, the document is not at fault, so it is not `null`. A large file over
+  a slow connection is read whole only when it arrives within those 5 minutes
+  (`BuiltinTextExtractorTests.cs::ExtractAsync_StorageSendsAByteAtATime_ThrowsTimeoutAfterTheReadTimeoutAndClosesTheStream`).
+  Both limits work through the read's cancellation token, so a stream that does not watch the token is not
+  interrupted while it reads; an opening that does not watch it is left to finish outside the turn
+  (`BuiltinTextExtractorTests.cs::ExtractAsync_StorageIgnoringTheTokenNeverOpensTheDocument_ThrowsTimeoutAfterTheReadTimeoutAndGivesTheTurnToTheNext`).
+  Without them, as many stalled streams as the pool has threads would keep the turns of their priority for good.
 - Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`,
   `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with the code (the
   document is at fault); `InvalidArgument`, `Io`, `ModuleLoad` (the CPU or the build cannot run the
