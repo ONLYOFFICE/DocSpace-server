@@ -279,6 +279,27 @@ public class UrlValidatorTests
         result.Transient.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(SocketError.HostNotFound, true)]
+    [InlineData(SocketError.NoData, true)]
+    [InlineData(SocketError.TryAgain, false)]
+    public void IsHostNotFound_SocketError_OnlyNoSuchHostAndNoAddressAreAnAnswer(SocketError error, bool expected)
+    {
+        UrlValidator.IsHostNotFound(new SocketException((int)error)).Should().Be(expected);
+    }
+
+    [Fact]
+    public void IsHostNotFound_Timeout_IsNotAnAnswer()
+    {
+        UrlValidator.IsHostNotFound(new OperationCanceledException()).Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsHostNotFound_OtherException_IsNotAnAnswer()
+    {
+        UrlValidator.IsHostNotFound(new InvalidOperationException()).Should().BeFalse();
+    }
+
     [Fact]
     public async Task ValidateAsync_CustomBlacklist_ShouldUseConfiguredRanges()
     {

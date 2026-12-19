@@ -41,6 +41,9 @@ public static partial class UrlValidatorLogger
     [LoggerMessage(LogLevel.Error, "DNS resolution failed for host {host}")]
     public static partial void ErrorDnsResolutionFailed(this ILogger<UrlValidator> logger, string host, Exception ex);
 
+    [LoggerMessage(LogLevel.Warning, "DNS found no such host or no address for host {host}")]
+    public static partial void WarningHostNotFound(this ILogger<UrlValidator> logger, string host, Exception ex);
+
     [LoggerMessage(LogLevel.Warning, "Invalid URL format: {url}")]
     public static partial void WarningInvalidUrlFormat(this ILogger<UrlValidator> logger, string url);
 }

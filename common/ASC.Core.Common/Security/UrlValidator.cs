@@ -76,7 +76,8 @@ public class UrlValidationOptions
 /// <param name="ParsedUri">Parsed URI object if validation succeeded.</param>
 /// <param name="ResolvedAddresses">IP addresses resolved during validation. Populated on success so callers can pin TCP connections to the already-checked IPs, preventing DNS rebinding.</param>
 /// <param name="Transient">True when the URL itself was not rejected, but its host could not be resolved (a failure or timeout of DNS): the same URL may pass a later validation.</param>
-public record UrlValidationResult(bool IsValid, string ErrorMessage = null, bool Blacklisted = false, Uri ParsedUri = null, IPAddress[] ResolvedAddresses = null, bool Transient = false);
+/// <param name="HostNotFound">True when DNS answered that the host does not exist or has no addresses (<see cref="UrlValidator.IsHostNotFound"/>, or an empty answer). <paramref name="Transient"/> is true as well.</param>
+public record UrlValidationResult(bool IsValid, string ErrorMessage = null, bool Blacklisted = false, Uri ParsedUri = null, IPAddress[] ResolvedAddresses = null, bool Transient = false, bool HostNotFound = false);
 
 [Singleton(typeof(IUrlValidator))]
 public class UrlValidator(
@@ -188,18 +189,27 @@ public class UrlValidator(
         IPAddress[] addresses;
         try
         {
-            addresses = await Dns.GetHostAddressesAsync(parsedUri.Host, cts.Token);
+            addresses = await Dns.GetHostAddressesAsync(parsedUri.IdnHost, cts.Token);
         }
         catch (Exception ex)
         {
-            logger.ErrorDnsResolutionFailed(parsedUri.Host, ex);
-            return new UrlValidationResult(false, $"DNS resolution failed for {parsedUri.Host}", Transient: true);
+            var hostNotFound = IsHostNotFound(ex);
+            if (hostNotFound)
+            {
+                logger.WarningHostNotFound(parsedUri.Host, ex);
+            }
+            else
+            {
+                logger.ErrorDnsResolutionFailed(parsedUri.Host, ex);
+            }
+
+            return new UrlValidationResult(false, $"DNS resolution failed for {parsedUri.Host}", Transient: true, HostNotFound: hostNotFound);
         }
 
         if (addresses.Length == 0)
         {
-            logger.ErrorDnsResolutionFailed(parsedUri.Host, new InvalidOperationException("No addresses returned"));
-            return new UrlValidationResult(false, $"DNS resolution returned no addresses for {parsedUri.Host}", Transient: true);
+            logger.WarningHostNotFound(parsedUri.Host, null);
+            return new UrlValidationResult(false, $"DNS resolution returned no addresses for {parsedUri.Host}", Transient: true, HostNotFound: true);
         }
 
         // 6. Check all resolved addresses against the blacklist
@@ -210,6 +220,15 @@ public class UrlValidator(
         }
 
         return new UrlValidationResult(true, ParsedUri: parsedUri, ResolvedAddresses: addresses);
+    }
+
+    /// <summary>
+    /// Whether an exception of the DNS lookup is the answer that the host does not exist (<see cref="SocketError.HostNotFound"/>)
+    /// or has no addresses (<see cref="SocketError.NoData"/>). Any other failure, a timeout included, is not an answer about the host.
+    /// </summary>
+    public static bool IsHostNotFound(Exception exception)
+    {
+        return exception is SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData };
     }
 
     private bool IsBlacklisted(IPAddress[] addresses, string[] customBlacklist, out IPAddress blockedAddress)
