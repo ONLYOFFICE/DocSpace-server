@@ -109,6 +109,9 @@ public class Startup : BaseStartup
 
     public override void Configure(IApplicationBuilder app, IWebHostEnvironment env)
     {
+        // Before every other step: a socket runs here once they have all let its request through and returned.
+        app.UseSocketIoSessions();
+
         base.Configure(app, env);
 
         app.UseWebApiMiddleware();
@@ -120,6 +123,7 @@ public class Startup : BaseStartup
         app.UseEndpoints(endpoints =>
         {
             endpoints.InitializeHttpHandlers();
+            endpoints.MapDocSpaceSocket();
         });
     }
 

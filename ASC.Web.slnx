@@ -32,6 +32,7 @@
   <Project Path="common/ASC.Identity.Core/ASC.Identity.Core.csproj" />
   <Project Path="common/ASC.MessagingSystem/ASC.MessagingSystem.csproj" />
   <Project Path="common/ASC.Migration/ASC.Migration.Core.csproj" />
+  <Project Path="common/ASC.Socket.Server/ASC.Socket.Server.csproj" />
   <Project Path="common/ASC.Webhooks.Core/ASC.Webhooks.Core.csproj" />
   <Project Path="common/services/ASC.ApiSystem/ASC.ApiSystem.csproj" />
   <Project Path="common/services/ASC.AuditTrail/ASC.AuditTrail.csproj" />

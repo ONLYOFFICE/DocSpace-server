@@ -652,6 +652,9 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Prasmes nosaukumam jābūt no 1 līdz 64 rakstzīmēm, tajā drīkst būt tikai mazie burti, cipari un atsevišķas defises, un tas nedrīkst sākties vai beigties ar defisi</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Šajā telpā jau ir prasme ar nosaukumu {0}. Izmantojiet citu nosaukumu</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Dokumentu serveris, kas savienots ar šo portālu, nevar strādāt ar šifrētiem failiem</value>
   </data>

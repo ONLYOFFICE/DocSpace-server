@@ -71,6 +71,7 @@ global using RabbitMQ.Client;
 
 global using SocketIOClient;
 global using SocketIOClient.Common;
+global using SocketIOClient.Exceptions;
 
 global using Xunit;
 global using Xunit.v3;

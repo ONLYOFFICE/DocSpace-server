@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A Socket.IO v5 / Engine.IO v4 compatible endpoint for ASP.NET Core: the unchanged socket.io-client of the
+       frontend talks to Web.Studio (or the monolith) the way it talked to the Node service common/ASC.Socket.IO. -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ASC.Socket.Server</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\ASC.Common\ASC.Common.csproj" />
+    <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
+  </ItemGroup>
+</Project>

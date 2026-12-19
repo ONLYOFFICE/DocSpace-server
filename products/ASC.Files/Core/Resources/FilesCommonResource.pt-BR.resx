@@ -652,6 +652,9 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>O nome da habilidade deve ter de 1 a 64 caracteres, conter apenas letras minúsculas, dígitos e hifens simples, e não pode começar nem terminar com hífen</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Já existe uma habilidade com o nome {0} nesta sala. Use outro nome</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>O servidor de documentos conectado a este portal não consegue trabalhar com arquivos criptografados</value>
   </data>

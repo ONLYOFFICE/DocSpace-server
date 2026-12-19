@@ -344,7 +344,9 @@ public static class NginxConfiguration
             },
             { "SERVICE_SSOAUTH", HostUrl(Constants.SsoAuthPort, isDocker) },
             { "SERVICE_AI_CHAT", HostUrl(Constants.AiChatPort, isDocker) },
-            { "SERVICE_SOCKET", HostUrl(Constants.SocketIoPort, isDocker) },
+            // Web.Studio (the monolith in preview) serves /socket.io. Only a buildtools checkout from before the Node
+            // service was removed reads this variable; the current one takes SERVICE_STUDIO.
+            { "SERVICE_SOCKET", BackendUrl<ASC_Web_Studio>(Constants.WebstudioPort, isDocker, isPreview) },
             { "SERVICE_LOGIN", HostUrl(5011, isDocker) },
             { "SERVICE_SDK", HostUrl(5099, isDocker) },
             { "DASHBOARDS_CONTAINER_NAME", HostUrl(5601, isDocker) },

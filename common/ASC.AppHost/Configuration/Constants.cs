@@ -51,7 +51,6 @@ public static class Constants
 
     public const int RestyPort = 8092;
     public const int RestyHttpsPort = 443;
-    public const int SocketIoPort = 9899;
     public const int SsoAuthPort = 9834;
     public const int AiChatPort = 9837;
     public const int DocumentAgentPort = 9838;
@@ -115,7 +114,6 @@ public static class Constants
     public const int FormsPostgresPort = 35432;
     public const string FormsDatabase = "forms";
     public const string FormsAdminUser = "forms_admin";
-    public const string SocketIoContainer = "onlyoffice-socketIO";
     public const string DocSpaceMcpContainer = "onlyoffice-docspace-mcp";
     public const string DocumentAgentContainer = "onlyoffice-document-agent";
     public const string OtelCollectorContainer = "onlyoffice-otel-collector";
