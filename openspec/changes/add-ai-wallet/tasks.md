@@ -26,7 +26,8 @@
 ## 4. Follow-up, needs a decision
 
 - [ ] 4.1 Who may move AI money and set `fallback`: any DocSpace admin or the payer, also because a transfer can lead to an automatic top-up
-- [ ] 4.2 The AI quota in the catalogue; blocked: its product, name and price are not decided
+- [ ] 4.2 The AI quota in the catalogue; blocked: its product, name and price are not decided. The row needs the `ProductId` of the product in the billing service, which links it to the service of the accounting service; whether `updateWalletPayment` should answer 404 for a bonus that does not pay is decided with the row
 - [ ] 4.3 Automatic top-up of the AI wallet or a low AI balance letter
 - [ ] 4.4 The billing service passes `goodwillNotApplied` on
 - [ ] 4.5 Whether an unspent AI quota keeps an unused portal longer
+- [ ] 4.6 Whether the renewal of an AI quota tops the wallet up from the card, without counting the bonus

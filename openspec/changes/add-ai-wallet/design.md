@@ -46,6 +46,13 @@ by the server itself.
 - Once the accounting service stops keeping AI money apart, the operations answer 404 and the retention job does not see
   the AI wallet, so what is left there is returned from the console of the accounting service only.
 - `goodwillNotApplied` reaches DocSpace only when the billing service passes it on from the accounting service.
+- `updateWalletPayment` checks only that the portal has something to pay with (a wallet sub-account or a bonus), not
+  whether it pays for the purchase. A portal with only a bonus passes it for an AI quota as well, and the accounting
+  service then declines the purchase: the billing service answers with an error body and the call returns 402, nothing
+  is taken. Telling such a bonus apart needs a calculation before the purchase or a mark on the catalogue row, which
+  waits for that row.
+- The renewal tops the wallet up from the card only for a plan without `Additional`. An AI quota is an add-on, so with
+  too little money on the wallet its renewal is declined and the failure letter is sent, also with automatic top-up on.
 
 ## Migration Plan
 
