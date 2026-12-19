@@ -46,7 +46,7 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
 
     private const int ByUser = 8;
 
-    private static readonly string[] _twoWebsites = ["https://a.example.com", "https://b.example.com"];
+    private static readonly string[] _twoWebsites = ["https://203.0.113.1/a", "https://203.0.113.1/b"];
 
     private static readonly string[] _threeFiles = ["a.docx", "b.docx", "c.docx"];
 
@@ -91,11 +91,11 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
     [Fact]
     public async Task Listing_FilterValue_TheMatchingWebsiteAndFile()
     {
-        var roomId = await CreateKnowledgeRoomAsync(["https://example.com/pricing", "https://example.com/help"], ["pricing.docx", "help.docx"]);
+        var roomId = await CreateKnowledgeRoomAsync(["https://203.0.113.1/pricing", "https://203.0.113.1/help"], ["pricing.docx", "help.docx"]);
 
         var page = await WaitForListingAsync(roomId, "?filterValue=pricing", p => p.Files.Count > 0);
 
-        page.WebsiteUrls.Should().Equal("https://example.com/pricing");
+        page.WebsiteUrls.Should().Equal("https://203.0.113.1/pricing");
         page.Files.Should().Equal("pricing.docx");
         page.Total.Should().Be(2);
     }
@@ -103,11 +103,11 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
     [Fact]
     public async Task Listing_FilterValueInOtherCase_MatchesTheAddress()
     {
-        var roomId = await CreateKnowledgeRoomAsync(["https://example.com/pricing", "https://example.com/help"], []);
+        var roomId = await CreateKnowledgeRoomAsync(["https://203.0.113.1/pricing", "https://203.0.113.1/help"], []);
 
         var page = await GetListingAsync(roomId, "?filterValue=PRICING");
 
-        page.WebsiteUrls.Should().Equal("https://example.com/pricing");
+        page.WebsiteUrls.Should().Equal("https://203.0.113.1/pricing");
         page.Total.Should().Be(1);
     }
 
@@ -118,7 +118,7 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
 
         var page = await GetListingAsync(roomId, $"?userIdOrGroupId={creator.Id}");
 
-        page.WebsiteUrls.Should().Equal("https://creator.example.com");
+        page.WebsiteUrls.Should().Equal("https://203.0.113.1/creator");
         page.Files.Should().BeEmpty();
         page.Total.Should().Be(1);
     }
@@ -130,7 +130,7 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
 
         var page = await GetListingAsync(roomId, $"?userIdOrGroupId={creator.Id}&excludeSubject=true");
 
-        page.WebsiteUrls.Should().Equal("https://owner.example.com");
+        page.WebsiteUrls.Should().Equal("https://203.0.113.1/owner");
         page.Files.Should().Equal("owner.docx");
         page.Total.Should().Be(2);
     }
@@ -138,11 +138,11 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
     [Fact]
     public async Task Listing_GroupFilter_TheWebsitesItsMembersAdded()
     {
-        var roomId = await CreateKnowledgeRoomAsync(["https://owner.example.com"], []);
+        var roomId = await CreateKnowledgeRoomAsync(["https://203.0.113.1/owner"], []);
         var first = await InviteContact(EmployeeType.User);
         var second = await InviteContact(EmployeeType.User);
         var other = await InviteContact(EmployeeType.User);
-        foreach (var (user, url) in new[] { (first, "https://first.example.com"), (second, "https://second.example.com"), (other, "https://other.example.com") })
+        foreach (var (user, url) in new[] { (first, "https://203.0.113.1/first"), (second, "https://203.0.113.1/second"), (other, "https://203.0.113.1/other") })
         {
             await InviteToRoom(roomId, user, FileShare.ContentCreator);
             await _filesClient.Authenticate(user);
@@ -155,19 +155,19 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
 
         var page = await GetListingAsync(roomId, $"?filterType={ByUser}&userIdOrGroupId={group.Id}");
 
-        page.WebsiteUrls.Should().BeEquivalentTo("https://first.example.com", "https://second.example.com");
+        page.WebsiteUrls.Should().BeEquivalentTo("https://203.0.113.1/first", "https://203.0.113.1/second");
         page.Total.Should().Be(2);
     }
 
     /// <summary>A Knowledge room with a website and a file of the owner and a website of a content creator.</summary>
     private async Task<(int RoomId, User Creator)> CreateRoomWithWebsitesOfTwoCreatorsAsync()
     {
-        var roomId = await CreateKnowledgeRoomAsync(["https://owner.example.com"], ["owner.docx"]);
+        var roomId = await CreateKnowledgeRoomAsync(["https://203.0.113.1/owner"], ["owner.docx"]);
         var creator = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
 
         await _filesClient.Authenticate(creator);
-        await AddWebsiteAsync(roomId, "https://creator.example.com");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/creator");
         await _filesClient.Authenticate(Owner);
 
         return (roomId, creator);

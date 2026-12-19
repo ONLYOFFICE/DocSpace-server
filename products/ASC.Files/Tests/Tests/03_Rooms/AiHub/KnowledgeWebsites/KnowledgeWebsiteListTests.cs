@@ -49,7 +49,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
 
         var page = await GetWebsitesAsync(roomId);
 
-        UrlsOf(page).Should().Equal("https://c.example.com", "https://b.example.com", "https://a.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/c", "https://203.0.113.1/b", "https://203.0.113.1/a");
         page.Total.Should().Be(3);
     }
 
@@ -58,13 +58,13 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var a = await AddWebsiteAsync(roomId, "https://a.example.com");
-        await AddWebsiteAsync(roomId, "https://b.example.com");
+        var a = await AddWebsiteAsync(roomId, "https://203.0.113.1/a");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/b");
         await SetCreatedAsync(a.Id, DateTime.UtcNow.AddDays(1));
 
         var page = await GetWebsitesAsync(roomId);
 
-        UrlsOf(page).Should().Equal("https://a.example.com", "https://b.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/a", "https://203.0.113.1/b");
     }
 
     [Fact]
@@ -72,44 +72,44 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var a = await AddWebsiteAsync(roomId, "https://a.example.com");
-        await AddWebsiteAsync(roomId, "https://b.example.com");
-        await AddWebsiteAsync(roomId, "https://c.example.com");
+        var a = await AddWebsiteAsync(roomId, "https://203.0.113.1/a");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/b");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/c");
         await SetCreatedAsync(a.Id, DateTime.UtcNow.AddDays(1));
 
         var page = await GetWebsitesAsync(roomId, "?sortBy=DateAndTime&sortOrder=0");
 
-        UrlsOf(page).Should().Equal("https://b.example.com", "https://c.example.com", "https://a.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/b", "https://203.0.113.1/c", "https://203.0.113.1/a");
     }
 
     [Fact]
     public async Task List_SortedByAddressAscending_AToC()
     {
-        var roomId = await CreateRoomWithThreeWebsitesAsync("https://b.example.com", "https://c.example.com", "https://a.example.com");
+        var roomId = await CreateRoomWithThreeWebsitesAsync("https://203.0.113.1/b", "https://203.0.113.1/c", "https://203.0.113.1/a");
 
         var page = await GetWebsitesAsync(roomId, "?sortBy=AZ&sortOrder=0");
 
-        UrlsOf(page).Should().Equal("https://a.example.com", "https://b.example.com", "https://c.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/a", "https://203.0.113.1/b", "https://203.0.113.1/c");
     }
 
     [Fact]
     public async Task List_SortedByAddressDescending_CToA()
     {
-        var roomId = await CreateRoomWithThreeWebsitesAsync("https://b.example.com", "https://c.example.com", "https://a.example.com");
+        var roomId = await CreateRoomWithThreeWebsitesAsync("https://203.0.113.1/b", "https://203.0.113.1/c", "https://203.0.113.1/a");
 
         var page = await GetWebsitesAsync(roomId, "?sortBy=AZ&sortOrder=1");
 
-        UrlsOf(page).Should().Equal("https://c.example.com", "https://b.example.com", "https://a.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/c", "https://203.0.113.1/b", "https://203.0.113.1/a");
     }
 
     [Fact]
     public async Task List_SortByWithoutSortOrder_Ascending()
     {
-        var roomId = await CreateRoomWithThreeWebsitesAsync("https://b.example.com", "https://c.example.com", "https://a.example.com");
+        var roomId = await CreateRoomWithThreeWebsitesAsync("https://203.0.113.1/b", "https://203.0.113.1/c", "https://203.0.113.1/a");
 
         var page = await GetWebsitesAsync(roomId, "?sortBy=AZ");
 
-        UrlsOf(page).Should().Equal("https://a.example.com", "https://b.example.com", "https://c.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/a", "https://203.0.113.1/b", "https://203.0.113.1/c");
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
 
         var page = await GetWebsitesAsync(roomId, "?sortBy=Size&sortOrder=1");
 
-        UrlsOf(page).Should().Equal("https://c.example.com", "https://b.example.com", "https://a.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/c", "https://203.0.113.1/b", "https://203.0.113.1/a");
     }
 
     [Theory]
@@ -142,9 +142,9 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     {
         var roomId = await CreateRoomWithThreeWebsitesAsync();
 
-        var page = await GetWebsitesAsync(roomId, "?filterValue=B.EXAMPLE");
+        var page = await GetWebsitesAsync(roomId, "?filterValue=/B");
 
-        UrlsOf(page).Should().Equal("https://b.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/b");
         page.Total.Should().Be(1);
     }
 
@@ -167,7 +167,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
 
         var page = await GetWebsitesAsync(roomId, "?count=1&startIndex=1");
 
-        UrlsOf(page).Should().Equal("https://b.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/b");
         page.Total.Should().Be(3);
     }
 
@@ -189,7 +189,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
 
         var page = await GetWebsitesAsync(roomId, "?count=100&startIndex=0");
 
-        UrlsOf(page).Should().Equal("https://c.example.com", "https://b.example.com", "https://a.example.com");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/c", "https://203.0.113.1/b", "https://203.0.113.1/a");
     }
 
     [Theory]
@@ -234,7 +234,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
-        foreach (var url in urls.Length > 0 ? urls : ["https://a.example.com", "https://b.example.com", "https://c.example.com"])
+        foreach (var url in urls.Length > 0 ? urls : ["https://203.0.113.1/a", "https://203.0.113.1/b", "https://203.0.113.1/c"])
         {
             await AddWebsiteAsync(roomId, url);
         }

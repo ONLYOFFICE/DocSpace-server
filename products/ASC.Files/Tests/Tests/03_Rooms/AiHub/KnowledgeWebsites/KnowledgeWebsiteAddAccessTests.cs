@@ -57,10 +57,10 @@ public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : Knowledg
         await InviteToRoom(roomId, member, access);
 
         await _filesClient.Authenticate(member);
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
         website.CreatedBy.Id.Should().Be(member.Id);
-        (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/pricing");
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : Knowledg
         await InviteToRoom(roomId, viewer, FileShare.Read);
 
         await _filesClient.Authenticate(viewer);
-        using var response = await AddWebsiteResponseAsync(roomId, "https://example.com/pricing");
+        using var response = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/pricing");
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
@@ -87,7 +87,7 @@ public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : Knowledg
         var outsider = await InviteContact(EmployeeType.RoomAdmin);
 
         await _filesClient.Authenticate(outsider);
-        using var response = await AddWebsiteResponseAsync(roomId, "https://example.com/pricing");
+        using var response = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/pricing");
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
@@ -104,7 +104,7 @@ public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : Knowledg
         var roomId = await CreateInstructionsRoomAsync();
         await MakeKnowledgeRoomAsync(roomId);
 
-        using var response = await AddWebsiteResponseAsync(roomId, "https://example.com/pricing");
+        using var response = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/pricing");
         var upload = await Assert.ThrowsAsync<ApiException>(async () => await UploadSkillAsync(roomId, "pricing"));
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);

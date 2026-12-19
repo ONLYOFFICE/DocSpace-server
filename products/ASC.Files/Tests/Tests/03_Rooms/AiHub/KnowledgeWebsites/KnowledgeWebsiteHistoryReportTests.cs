@@ -47,7 +47,7 @@ public class KnowledgeWebsiteHistoryReportTests(AspireAppFixture fixture) : Know
         await SetUpVectorizationAsync();
         var title = $"report-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         await DeleteWebsiteAsync(roomId, website.Id);
         await PollHistoryAsync(roomId, h => WebsiteRecordsOf(h, KnowledgeWebsiteDeleted).Count > 0);
 
@@ -56,7 +56,7 @@ public class KnowledgeWebsiteHistoryReportTests(AspireAppFixture fixture) : Know
         report.Should().NotBeNull();
         report!.Error.Should().BeNullOrEmpty();
         var rows = Encoding.UTF8.GetString(await DownloadFileAsync(ResultFileIdOf(report))).Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);
-        rows.Should().ContainSingle(r => r.Contains($"Website https://example.com/pricing added to knowledge base {title}"));
-        rows.Should().ContainSingle(r => r.Contains($"Website https://example.com/pricing deleted from knowledge base {title}"));
+        rows.Should().ContainSingle(r => r.Contains($"Website https://203.0.113.1/pricing added to knowledge base {title}"));
+        rows.Should().ContainSingle(r => r.Contains($"Website https://203.0.113.1/pricing deleted from knowledge base {title}"));
     }
 }

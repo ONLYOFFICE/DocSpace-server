@@ -49,7 +49,7 @@ public class KnowledgeWebsiteAddAuditTests(AspireAppFixture fixture) : Knowledge
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
 
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
         var text = AddedText(title, website.Id);
         var events = await PollAuditEventsAsync(all => all.Exists(e => e.Action == text));
@@ -65,10 +65,10 @@ public class KnowledgeWebsiteAddAuditTests(AspireAppFixture fixture) : Knowledge
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
-        using var repeated = await AddWebsiteResponseAsync(roomId, "https://example.com/pricing");
-        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
+        using var repeated = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/pricing");
+        var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
 
         repeated.StatusCode.Should().Be(HttpStatusCode.Conflict);
         var laterText = AddedText(title, later.Id);
@@ -87,9 +87,9 @@ public class KnowledgeWebsiteAddAuditTests(AspireAppFixture fixture) : Knowledge
         await InviteToRoom(roomId, viewer, FileShare.Read);
 
         await _filesClient.Authenticate(viewer);
-        using var refused = await AddWebsiteResponseAsync(roomId, "https://example.com/refused");
+        using var refused = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/refused");
         await _filesClient.Authenticate(Owner);
-        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
+        var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
 
         refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         var laterText = AddedText(title, later.Id);

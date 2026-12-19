@@ -47,8 +47,8 @@ public class KnowledgeWebsiteRoomDeleteTests(AspireAppFixture fixture) : Knowled
     {
         await SetUpVectorizationAsync();
         var deletedRoomId = await CreateKnowledgeRoomAsync();
-        await AddWebsiteAsync(deletedRoomId, "https://example.com/pricing");
-        await AddWebsiteAsync(deletedRoomId, "https://example.com/help");
+        await AddWebsiteAsync(deletedRoomId, "https://203.0.113.1/pricing");
+        await AddWebsiteAsync(deletedRoomId, "https://203.0.113.1/help");
         (await StoredUrlsAsync(deletedRoomId)).Should().HaveCount(2);
 
         await DeleteRoomAndWaitAsync(deletedRoomId);

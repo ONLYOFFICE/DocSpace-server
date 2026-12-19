@@ -50,13 +50,13 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
         var creator = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
         await _filesClient.Authenticate(creator);
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
-        var kept = await AddWebsiteAsync(roomId, "https://example.com/kept");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
+        var kept = await AddWebsiteAsync(roomId, "https://203.0.113.1/kept");
 
         await DeleteWebsiteAsync(roomId, website.Id);
 
         var page = await GetWebsitesAsync(roomId);
-        UrlsOf(page).Should().Equal("https://example.com/kept");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/kept");
         page.Response!.Single().Id.Should().Be(kept.Id);
     }
 
@@ -70,7 +70,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
         await InviteToRoom(roomId, manager, FileShare.RoomManager);
         await _filesClient.Authenticate(creator);
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
         await _filesClient.Authenticate(manager);
         await DeleteWebsiteAsync(roomId, website.Id);
@@ -86,7 +86,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
         var creator = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
         await _filesClient.Authenticate(creator);
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
         await _filesClient.Authenticate(Owner);
         await DeleteWebsiteAsync(roomId, website.Id);
@@ -104,14 +104,14 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
         await InviteToRoom(roomId, another, FileShare.ContentCreator);
         await _filesClient.Authenticate(creator);
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
         await _filesClient.Authenticate(another);
         using var response = await DeleteWebsiteResponseAsync(roomId, website.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
-        (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/pricing");
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, viewer, FileShare.Read);
 
@@ -128,7 +128,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
-        (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/pricing");
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
         var creator = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
         await _filesClient.Authenticate(creator);
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         await _filesClient.Authenticate(Owner);
         await InviteToRoom(roomId, creator, FileShare.Read);
 
@@ -148,7 +148,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
-        (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/pricing");
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     {
         var roomId = await CreateInstructionsRoomAsync();
         await MakeKnowledgeRoomAsync(roomId);
-        var websiteId = await InsertWebsiteAsync(roomId, "https://example.com/pricing", Owner.Id);
+        var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id);
 
         await DeleteWebsiteAsync(roomId, websiteId);
 
@@ -168,7 +168,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var outsider = await InviteContact(EmployeeType.RoomAdmin);
 
         await _filesClient.Authenticate(outsider);
@@ -176,7 +176,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
-        (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/pricing");
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -185,13 +185,13 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
         await SetUpVectorizationAsync();
         var roomA = await CreateKnowledgeRoomAsync();
         var roomB = await CreateKnowledgeRoomAsync();
-        var website = await AddWebsiteAsync(roomB, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomB, "https://203.0.113.1/pricing");
 
         using var response = await DeleteWebsiteResponseAsync(roomA, website.Id);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await ErrorMessageAsync(response)).Should().Be(NoWebsiteMessage);
-        (await StoredUrlsAsync(roomB)).Should().Equal("https://example.com/pricing");
+        (await StoredUrlsAsync(roomB)).Should().Equal("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -199,7 +199,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         await DeleteWebsiteAsync(roomId, website.Id);
 
         using var response = await DeleteWebsiteResponseAsync(roomId, website.Id);
@@ -216,7 +216,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     {
         await SetUpVectorizationAsync();
         var knowledgeRoomId = await CreateKnowledgeRoomAsync();
-        var website = await AddWebsiteAsync(knowledgeRoomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(knowledgeRoomId, "https://203.0.113.1/pricing");
         var id = kind switch
         {
             "Instructions" => await CreateInstructionsRoomAsync(),
@@ -228,6 +228,6 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await ErrorMessageAsync(response)).Should().Be(NoRoomMessage);
-        (await StoredUrlsAsync(knowledgeRoomId)).Should().Equal("https://example.com/pricing");
+        (await StoredUrlsAsync(knowledgeRoomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 }

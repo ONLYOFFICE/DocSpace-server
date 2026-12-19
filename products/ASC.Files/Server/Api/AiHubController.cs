@@ -271,7 +271,7 @@ public class AiHubController(
     /// <remarks>
     /// Adds the address of a public web page to a knowledge base and returns the new website.
     /// An AI chat that uses the knowledge base can then open the page.
-    /// The portal stores the address only and never requests it.
+    /// The portal checks the host in DNS but never requests the address.
     /// Requires the right to create content in the knowledge base. Other callers get 403.
     /// If vectorization is turned off on the portal, the call also returns 403.
     /// The call changes data, and a repeated call with the same address returns 409.
@@ -280,6 +280,10 @@ public class AiHubController(
     /// The call returns 400 for a missing, empty, or too long address.
     /// An address that is not an absolute `http` or `https` URL with a host also returns 400.
     /// User names, spaces, and control characters also return 400.
+    /// A host that does not exist also returns 400.
+    /// A private, loopback, or other blocked host address also returns 400.
+    /// This includes a host name that resolves to such an address.
+    /// If DNS fails or takes over 3 seconds, the call still adds the address.
     /// If the ID is not a knowledge base, the call returns 404.
     /// It also returns 403 if AI features are turned off on the portal.
     /// </remarks>
@@ -287,7 +291,7 @@ public class AiHubController(
     /// <path>api/2.0/files/rooms/{id}/websites</path>
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The website added to the knowledge base", typeof(KnowledgeWebsiteDto))]
-    [SwaggerResponse(400, "The address is missing, empty, longer than 2048 characters without the surrounding spaces, not an absolute http or https URL with a host, or holds a user name, a space or a control character")]
+    [SwaggerResponse(400, "The address is missing, empty, longer than 2048 characters without the surrounding spaces, not an absolute http or https URL with a host, or holds a user name, a space or a control character, or its host does not exist or is or resolves to an address the portal blocks")]
     [SwaggerResponse(403, "The caller may not create content in the knowledge base, vectorization is turned off, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No knowledge base has this id")]
     [SwaggerResponse(409, "The knowledge base already holds this address")]

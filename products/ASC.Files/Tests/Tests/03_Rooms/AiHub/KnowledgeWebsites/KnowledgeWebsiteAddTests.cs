@@ -48,13 +48,13 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
         var roomId = await CreateKnowledgeRoomAsync();
         var before = DateTimeOffset.UtcNow;
 
-        var website = await AddWebsiteAsync(roomId, "https://partner-portal.example.com/help");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/help");
 
         website.Id.Should().BePositive();
-        website.Url.Should().Be("https://partner-portal.example.com/help");
+        website.Url.Should().Be("https://203.0.113.1/help");
         website.CreatedBy.Id.Should().Be(Owner.Id);
         website.Created.Should().BeCloseTo(before, TimeSpan.FromMinutes(1));
-        (await StoredUrlsAsync(roomId)).Should().Equal("https://partner-portal.example.com/help");
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/help");
     }
 
     [Fact]
@@ -63,10 +63,10 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
-        var website = await AddWebsiteAsync(roomId, " https://example.com/pricing ");
+        var website = await AddWebsiteAsync(roomId, " https://203.0.113.1/pricing ");
 
-        website.Url.Should().Be("https://example.com/pricing");
-        (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/pricing");
+        website.Url.Should().Be("https://203.0.113.1/pricing");
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -135,13 +135,13 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
-        using var response = await AddWebsiteResponseAsync(roomId, "https://example.com/pricing");
+        using var response = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/pricing");
 
         response.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await ErrorMessageAsync(response)).Should().Be(ExistsMessage);
-        (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/pricing");
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -149,11 +149,11 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
-        await AddWebsiteAsync(roomId, "https://example.com/Pricing");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/Pricing");
 
-        (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/pricing", "https://example.com/Pricing");
+        (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/pricing", "https://203.0.113.1/Pricing");
     }
 
     [Fact]
@@ -163,11 +163,11 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
         var firstRoomId = await CreateKnowledgeRoomAsync();
         var secondRoomId = await CreateKnowledgeRoomAsync();
 
-        await AddWebsiteAsync(firstRoomId, "https://example.com/pricing");
-        await AddWebsiteAsync(secondRoomId, "https://example.com/pricing");
+        await AddWebsiteAsync(firstRoomId, "https://203.0.113.1/pricing");
+        await AddWebsiteAsync(secondRoomId, "https://203.0.113.1/pricing");
 
-        (await StoredUrlsAsync(firstRoomId)).Should().Equal("https://example.com/pricing");
-        (await StoredUrlsAsync(secondRoomId)).Should().Equal("https://example.com/pricing");
+        (await StoredUrlsAsync(firstRoomId)).Should().Equal("https://203.0.113.1/pricing");
+        (await StoredUrlsAsync(secondRoomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -177,13 +177,13 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
         var roomId = await CreateKnowledgeRoomAsync();
 
         var responses = await Task.WhenAll(
-            AddWebsiteResponseAsync(roomId, "https://example.com/race"),
-            AddWebsiteResponseAsync(roomId, "https://example.com/race"));
+            AddWebsiteResponseAsync(roomId, "https://203.0.113.1/race"),
+            AddWebsiteResponseAsync(roomId, "https://203.0.113.1/race"));
 
         try
         {
             responses.Select(r => r.StatusCode).Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.Conflict]);
-            (await StoredUrlsAsync(roomId)).Should().Equal("https://example.com/race");
+            (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/race");
         }
         finally
         {
@@ -210,7 +210,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
             _ => int.MaxValue
         };
 
-        using var response = await AddWebsiteResponseAsync(id, "https://example.com/pricing");
+        using var response = await AddWebsiteResponseAsync(id, "https://203.0.113.1/pricing");
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await ErrorMessageAsync(response)).Should().Be(NoRoomMessage);

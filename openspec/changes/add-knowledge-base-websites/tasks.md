@@ -110,19 +110,19 @@ Nothing calls the client yet (design §7). Depends on: 7.
 
 Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
 
-- [ ] 12.1 `UrlValidator` (`common/ASC.Core.Common/Security`): a flag of `UrlValidationResult` for a host that does
+- [x] 12.1 `UrlValidator` (`common/ASC.Core.Common/Security`): a flag of `UrlValidationResult` for a host that does
   not exist, decided by a pure function over the resolver's exception (`SocketError.HostNotFound`,
   `SocketError.NoData`) and set for an empty answer; `Transient` kept true for it; such a host logged as a
   warning, other DNS failures unchanged; the host resolved as `Uri.IdnHost` (decided 2026-12-20: Linux does not
   resolve a Unicode name). Unit tests in `UrlValidatorTests` on constructed exceptions (both
   codes, `TryAgain`, a cancellation, another exception), red under a mutation of each branch; the webhook and
   People callers checked for their use of `Transient` and `IsValid`, unchanged
-- [ ] 12.2 `AiHubService.AddKnowledgeWebsiteAsync`: `IUrlValidator.ValidateAsync` with `RequireHttps` off after the
+- [x] 12.2 `AiHubService.AddKnowledgeWebsiteAsync`: `IUrlValidator.ValidateAsync` with `RequireHttps` off after the
   right and the form are checked and before the insert; a host that does not exist and a blocked address answer
   400 with one text, any other DNS failure stores the address, no log of its own; the remarks and the 400
   response text of `addKnowledgeWebsite` per `openapi-endpoint-docs.md`; verify `--no-dependencies
   --no-incremental` builds of ASC.Core.Common and ASC.Files.Core show no new warning
-- [ ] 12.3 Tests that add a website through the API (`ASC.Files.Tests` `KnowledgeWebsites/`, `ASC.AI.Tests`
+- [x] 12.3 Tests that add a website through the API (`ASC.Files.Tests` `KnowledgeWebsites/`, `ASC.AI.Tests`
   `KnowledgeWebsitesTests/`): every address becomes an IP literal of `203.0.113.0/24` with a path, so no test
   resolves a name, and the scenario values of the spec follow; new tests of "The host of an added website is
   checked through DNS": `http://127.0.0.1/`, `http://10.0.0.1/`, `http://[::1]/` answer 400 and add nothing,
@@ -130,7 +130,10 @@ Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
 - [ ] 12.4 At archive, the `verification.md` rows of the new requirement: the blocked literals by their tests; a
   host that does not exist, the one text and a stored address on a DNS failure as CODE-ONLY
   (`AiHubService.cs::AddKnowledgeWebsiteAsync`); the platform's mapping of NXDOMAIN and NoData checked by hand
-  on Windows and in a Linux container and written under Known limitations of the PR
+  on Windows and in a Linux container and written under Known limitations of the PR. Checked by hand on
+  2026-12-20 with .NET 11.0.1: on Windows 11 `nothing.invalid` came as `HostNotFound` and `a.example.com` (a name
+  without A or AAAA records) as `NoData`; in `mcr.microsoft.com/dotnet/sdk:11.0` (Ubuntu 26.04) both came as
+  `HostNotFound`. The rows wait for the archive
 
 ## Workflow follow-up
 

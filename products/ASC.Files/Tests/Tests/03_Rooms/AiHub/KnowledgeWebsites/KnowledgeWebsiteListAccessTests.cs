@@ -46,14 +46,14 @@ public class KnowledgeWebsiteListAccessTests(AspireAppFixture fixture) : Knowled
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, viewer, FileShare.Read);
 
         await _filesClient.Authenticate(viewer);
         var page = await GetWebsitesAsync(roomId);
 
-        UrlsOf(page).Should().Equal("https://example.com/pricing");
+        UrlsOf(page).Should().Equal("https://203.0.113.1/pricing");
         page.Total.Should().Be(1);
     }
 
@@ -62,14 +62,14 @@ public class KnowledgeWebsiteListAccessTests(AspireAppFixture fixture) : Knowled
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var outsider = await InviteContact(EmployeeType.User);
 
         var ownersPage = await GetWebsitesAsync(roomId);
         await _filesClient.Authenticate(outsider);
         using var response = await GetWebsitesResponseAsync(roomId);
 
-        UrlsOf(ownersPage).Should().Equal("https://example.com/pricing");
+        UrlsOf(ownersPage).Should().Equal("https://203.0.113.1/pricing");
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
     }
@@ -83,19 +83,19 @@ public class KnowledgeWebsiteListAccessTests(AspireAppFixture fixture) : Knowled
         var roomId = await CreateKnowledgeRoomAsync();
         var member = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, member, FileShare.ContentCreator);
-        await AddWebsiteAsync(roomId, "https://owner-1.example.com");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/owner-1");
         await _filesClient.Authenticate(member);
-        await AddWebsiteAsync(roomId, "https://member.example.com");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/member");
         await _filesClient.Authenticate(Owner);
-        await AddWebsiteAsync(roomId, "https://owner-2.example.com");
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/owner-2");
 
         var page = await GetWebsitesAsync(roomId, $"?sortBy=Author&sortOrder={sortOrder}");
 
         List<(Guid Creator, string Url)> added =
         [
-            (Owner.Id, "https://owner-1.example.com"),
-            (member.Id, "https://member.example.com"),
-            (Owner.Id, "https://owner-2.example.com")
+            (Owner.Id, "https://203.0.113.1/owner-1"),
+            (member.Id, "https://203.0.113.1/member"),
+            (Owner.Id, "https://203.0.113.1/owner-2")
         ];
         var expected = sortOrder == 0
             ? added.Select((w, i) => (w.Creator, w.Url, i)).OrderBy(w => w.Creator.ToString(), StringComparer.Ordinal).ThenBy(w => w.i)

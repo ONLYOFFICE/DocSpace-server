@@ -44,7 +44,7 @@ public class KnowledgeRoomListingTests(AspireAppFixture fixture) : KnowledgeWebs
 {
     private const string ByAddressAscending = "&sortBy=AZ&sortOrder=0";
 
-    private static readonly string[] _twoWebsites = ["https://a.example.com", "https://b.example.com"];
+    private static readonly string[] _twoWebsites = ["https://203.0.113.1/a", "https://203.0.113.1/b"];
 
     private static readonly string[] _threeFiles = ["a.docx", "b.docx", "c.docx"];
 
@@ -66,13 +66,13 @@ public class KnowledgeRoomListingTests(AspireAppFixture fixture) : KnowledgeWebs
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var added = await AddWebsiteAsync(roomId, "https://partner-portal.example.com/help");
+        var added = await AddWebsiteAsync(roomId, "https://203.0.113.1/help");
 
         var page = await GetListingAsync(roomId);
 
         var website = page.Websites.Should().ContainSingle().Subject;
         website.Id.Should().Be(added.Id);
-        website.Url.Should().Be("https://partner-portal.example.com/help");
+        website.Url.Should().Be("https://203.0.113.1/help");
         website.CreatedBy.Id.Should().Be(Owner.Id);
         website.Created.Should().BeCloseTo(added.Created, TimeSpan.FromSeconds(1));
     }
@@ -97,7 +97,7 @@ public class KnowledgeRoomListingTests(AspireAppFixture fixture) : KnowledgeWebs
 
         var page = await GetListingAsync(roomId, "?count=2&startIndex=1" + ByAddressAscending);
 
-        page.WebsiteUrls.Should().Equal("https://b.example.com");
+        page.WebsiteUrls.Should().Equal("https://203.0.113.1/b");
         page.Files.Should().Equal("a.docx");
         page.Total.Should().Be(5);
     }
@@ -146,18 +146,18 @@ public class KnowledgeRoomListingTests(AspireAppFixture fixture) : KnowledgeWebs
 
         var page = await GetListingAsync(roomId, "?sortBy=AZ&sortOrder=1");
 
-        page.WebsiteUrls.Should().Equal("https://b.example.com", "https://a.example.com");
+        page.WebsiteUrls.Should().Equal("https://203.0.113.1/b", "https://203.0.113.1/a");
         page.Files.Should().Equal("c.docx", "b.docx", "a.docx");
     }
 
     [Fact]
     public async Task Listing_SortedByCreationTime_WebsitesNewestFirst()
     {
-        var roomId = await CreateKnowledgeRoomAsync(["https://a.example.com", "https://b.example.com", "https://c.example.com"], []);
+        var roomId = await CreateKnowledgeRoomAsync(["https://203.0.113.1/a", "https://203.0.113.1/b", "https://203.0.113.1/c"], []);
 
         var page = await GetListingAsync(roomId, "?sortBy=DateAndTimeCreation&sortOrder=1");
 
-        page.WebsiteUrls.Should().Equal("https://c.example.com", "https://b.example.com", "https://a.example.com");
+        page.WebsiteUrls.Should().Equal("https://203.0.113.1/c", "https://203.0.113.1/b", "https://203.0.113.1/a");
     }
 
     [Fact]

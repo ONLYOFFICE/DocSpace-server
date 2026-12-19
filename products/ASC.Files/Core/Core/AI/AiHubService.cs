@@ -52,6 +52,7 @@ public class AiHubService(
     FilesMessageService filesMessageService,
     SocketManager socketManager,
     WebhookManager webhookManager,
+    IUrlValidator urlValidator,
     ILogger<AiHubService> logger)
 {
     public const int MaxRoomsPerType = 20;
@@ -322,6 +323,12 @@ public class AiHubService(
 
         var address = KnowledgeWebsite.NormalizeUrl(url)
             ?? throw new ArgumentException(string.Format(FilesCommonResource.ErrorMessage_KnowledgeWebsiteInvalidUrl, KnowledgeWebsite.MaxUrlLength), nameof(url));
+
+        var hostCheck = await urlValidator.ValidateAsync(address, new UrlValidationOptions { RequireHttps = false });
+        if (hostCheck.Blacklisted || hostCheck.HostNotFound)
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteHostNotAllowed, nameof(url));
+        }
 
         var website = await aiProjectRoomDao.AddKnowledgeWebsiteAsync(tenantManager.GetCurrentTenantId(), room.Id, address, authContext.CurrentAccount.ID);
         if (website is null)

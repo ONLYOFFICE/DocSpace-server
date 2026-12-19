@@ -49,7 +49,7 @@ public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : Knowle
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
         await DeleteWebsiteAsync(roomId, website.Id);
 
@@ -68,8 +68,8 @@ public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : Knowle
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
-        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
+        var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
         await DeleteWebsiteAsync(roomId, website.Id);
 
         using var repeated = await DeleteWebsiteResponseAsync(roomId, website.Id);
@@ -89,8 +89,8 @@ public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : Knowle
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
-        var refusedWebsite = await AddWebsiteAsync(roomId, "https://example.com/refused");
-        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
+        var refusedWebsite = await AddWebsiteAsync(roomId, "https://203.0.113.1/refused");
+        var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
         var another = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, another, FileShare.ContentCreator);
 

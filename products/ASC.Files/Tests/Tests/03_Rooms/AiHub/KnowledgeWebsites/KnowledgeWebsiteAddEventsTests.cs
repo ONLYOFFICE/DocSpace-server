@@ -57,7 +57,7 @@ public class KnowledgeWebsiteAddEventsTests(AspireAppFixture fixture) : Knowledg
         await using var socket = await ConnectAndWatchAsync(viewer, roomId);
 
         await _filesClient.Authenticate(creator);
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
         var created = await socket.WaitForAsync(ModifyKnowledgeWebsite, Created(website.Id), cancellationToken: TestContext.Current.CancellationToken);
         created.Payload.GetProperty("roomId").GetInt32().Should().Be(roomId);
@@ -70,11 +70,11 @@ public class KnowledgeWebsiteAddEventsTests(AspireAppFixture fixture) : Knowledg
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await using var socket = await ConnectAndWatchAsync(Owner, roomId);
-        var first = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var first = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         await socket.WaitForAsync(ModifyKnowledgeWebsite, Created(first.Id), cancellationToken: TestContext.Current.CancellationToken);
 
-        using var repeated = await AddWebsiteResponseAsync(roomId, "https://example.com/pricing");
-        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
+        using var repeated = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/pricing");
+        var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
         await socket.WaitForAsync(ModifyKnowledgeWebsite, Created(later.Id), cancellationToken: TestContext.Current.CancellationToken);
 
         repeated.StatusCode.Should().Be(HttpStatusCode.Conflict);
@@ -92,9 +92,9 @@ public class KnowledgeWebsiteAddEventsTests(AspireAppFixture fixture) : Knowledg
         await using var socket = await ConnectAndWatchAsync(viewer, roomId);
 
         await _filesClient.Authenticate(viewer);
-        using var refused = await AddWebsiteResponseAsync(roomId, "https://example.com/refused");
+        using var refused = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/refused");
         await _filesClient.Authenticate(Owner);
-        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
+        var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
         await socket.WaitForAsync(ModifyKnowledgeWebsite, Created(later.Id), cancellationToken: TestContext.Current.CancellationToken);
 
         refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);

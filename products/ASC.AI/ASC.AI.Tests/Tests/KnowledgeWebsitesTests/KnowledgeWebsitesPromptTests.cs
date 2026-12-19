@@ -119,7 +119,7 @@ public class KnowledgeWebsitesPromptTests(AspireAppFixture fixture) : KnowledgeW
     [Fact]
     public async Task List_VectorizationOff_NamesTheRoomAndOffersTheToolAlthoughTheKnowledgeSearchIsNotOffered()
     {
-        var room = await CreateKnowledgeRoomWithoutVectorizationAsync("https://a.example.com/help", "https://b.example.com/pricing");
+        var room = await CreateKnowledgeRoomWithoutVectorizationAsync("https://203.0.113.1/a/help", "https://203.0.113.1/b/pricing");
 
         var round = await ListToolsAsync(Round(true, room.Id));
 

@@ -65,7 +65,7 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : Base
             TestContext.Current.CancellationToken);
 
         var roomId = room.Response.Id;
-        prefix ??= $"https://{roomId}.example.com/page-";
+        prefix ??= $"https://203.0.113.1/{roomId}/page-";
         List<string> urls = [];
 
         for (var i = 0; i < count; i++)

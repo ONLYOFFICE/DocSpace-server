@@ -49,7 +49,7 @@ public class KnowledgeWebsiteHistoryTests(AspireAppFixture fixture) : KnowledgeW
         var roomId = await CreateKnowledgeRoomAsync();
         var manager = await InviteContact(EmployeeType.RoomAdmin);
         await InviteToRoom(roomId, manager, FileShare.RoomManager);
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
         await _filesClient.Authenticate(manager);
         await DeleteWebsiteAsync(roomId, website.Id);
@@ -60,12 +60,12 @@ public class KnowledgeWebsiteHistoryTests(AspireAppFixture fixture) : KnowledgeW
         deleted.Action.Key.Should().Be("KnowledgeWebsiteDeleted");
         deleted.Initiator.Id.Should().Be(manager.Id);
         deleted.WebsiteId.Should().Be(website.Id);
-        deleted.WebsiteUrl.Should().Be("https://example.com/pricing");
+        deleted.WebsiteUrl.Should().Be("https://203.0.113.1/pricing");
         var added = WebsiteRecordsOf(history, KnowledgeWebsiteAdded).Should().ContainSingle().Subject;
         added.Action.Key.Should().Be("KnowledgeWebsiteAdded");
         added.Initiator.Id.Should().Be(Owner.Id);
         added.WebsiteId.Should().Be(website.Id);
-        added.WebsiteUrl.Should().Be("https://example.com/pricing");
+        added.WebsiteUrl.Should().Be("https://203.0.113.1/pricing");
     }
 
     [Fact]
@@ -75,8 +75,8 @@ public class KnowledgeWebsiteHistoryTests(AspireAppFixture fixture) : KnowledgeW
         var roomId = await CreateKnowledgeRoomAsync();
         await WaitForTheStartOfAMinuteIfItEndsSoonAsync();
 
-        var first = await AddWebsiteAsync(roomId, "https://example.com/first");
-        var second = await AddWebsiteAsync(roomId, "https://example.com/second");
+        var first = await AddWebsiteAsync(roomId, "https://203.0.113.1/first");
+        var second = await AddWebsiteAsync(roomId, "https://203.0.113.1/second");
 
         var history = await PollHistoryAsync(roomId, h => WebsiteRecordsOf(h, KnowledgeWebsiteAdded).Count >= 2);
         var entry = history.Where(e => e.Action.Id == KnowledgeWebsiteAdded).Should().ContainSingle().Subject;
@@ -91,21 +91,21 @@ public class KnowledgeWebsiteHistoryTests(AspireAppFixture fixture) : KnowledgeW
         var roomId = await CreateKnowledgeRoomAsync();
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, viewer, FileShare.Read);
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
         await _filesClient.Authenticate(viewer);
-        using var forbidden = await AddWebsiteResponseAsync(roomId, "https://example.com/refused");
+        using var forbidden = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/refused");
         await _filesClient.Authenticate(Owner);
-        using var conflict = await AddWebsiteResponseAsync(roomId, "https://example.com/pricing");
-        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
+        using var conflict = await AddWebsiteResponseAsync(roomId, "https://203.0.113.1/pricing");
+        var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
 
         forbidden.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         conflict.StatusCode.Should().Be(HttpStatusCode.Conflict);
         var history = await PollHistoryAsync(roomId, h => WebsiteRecordsOf(h, KnowledgeWebsiteAdded).Exists(r => r.WebsiteId == later.Id));
         WebsiteRecordsOf(history, KnowledgeWebsiteAdded).Select(r => (r.WebsiteId, r.WebsiteUrl, r.Initiator.Id)).Should().BeEquivalentTo(
         [
-            ((int?)website.Id, "https://example.com/pricing", Owner.Id),
-            ((int?)later.Id, "https://example.com/later", Owner.Id)
+            ((int?)website.Id, "https://203.0.113.1/pricing", Owner.Id),
+            ((int?)later.Id, "https://203.0.113.1/later", Owner.Id)
         ]);
     }
 

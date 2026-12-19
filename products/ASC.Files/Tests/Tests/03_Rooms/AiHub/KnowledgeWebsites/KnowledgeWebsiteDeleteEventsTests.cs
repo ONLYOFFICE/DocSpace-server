@@ -49,7 +49,7 @@ public class KnowledgeWebsiteDeleteEventsTests(AspireAppFixture fixture) : Knowl
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var manager = await InviteContact(EmployeeType.RoomAdmin);
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, manager, FileShare.RoomManager);
@@ -68,8 +68,8 @@ public class KnowledgeWebsiteDeleteEventsTests(AspireAppFixture fixture) : Knowl
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var website = await AddWebsiteAsync(roomId, "https://example.com/pricing");
-        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
+        var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
+        var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
         await using var socket = await ConnectAndWatchAsync(Owner, roomId);
         await DeleteWebsiteAsync(roomId, website.Id);
         await socket.WaitForAsync(ModifyKnowledgeWebsite, Deleted(website.Id), cancellationToken: TestContext.Current.CancellationToken);
@@ -88,8 +88,8 @@ public class KnowledgeWebsiteDeleteEventsTests(AspireAppFixture fixture) : Knowl
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var refusedWebsite = await AddWebsiteAsync(roomId, "https://example.com/refused");
-        var later = await AddWebsiteAsync(roomId, "https://example.com/later");
+        var refusedWebsite = await AddWebsiteAsync(roomId, "https://203.0.113.1/refused");
+        var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
         var another = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, another, FileShare.ContentCreator);
         await using var socket = await ConnectAndWatchAsync(Owner, roomId);
