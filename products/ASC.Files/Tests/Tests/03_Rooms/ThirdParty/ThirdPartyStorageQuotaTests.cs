@@ -210,16 +210,11 @@ public class ThirdPartyStorageQuotaTests(
 
     private async Task<(string DavUrl, string Login, string Password)> CreateNextcloudUserWithoutSpace()
     {
-        var login = $"dsquota{Guid.NewGuid():N}"[..20];
-        var password = $"Qx!{Guid.NewGuid():N}";
-        var davUrl = $"{NextcloudOrigin}/remote.php/dav/files/{login}/";
-
         using var admin = CreateNextcloudClient(NextcloudLogin, NextcloudPassword);
 
-        using var created = await admin.PostAsync(
-            "ocs/v2.php/cloud/users?format=json",
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["userid"] = login, ["password"] = password }),
-            TestContext.Current.CancellationToken);
+        var (created, login, password) = await CreateNextcloudUserAgainWhenBusy(admin, "dsquota", _nextcloudUsersToDelete);
+        using var _ = created;
+        var davUrl = $"{NextcloudOrigin}/remote.php/dav/files/{login}/";
 
         // Only a refusal of the right itself (a non-admin account set through NEXTCLOUD_*) is an environment
         // this test cannot run in. On the integration-test stack the account is the container's admin, so a
@@ -229,8 +224,6 @@ public class ThirdPartyStorageQuotaTests(
         created.IsSuccessStatusCode.Should().BeTrue(
             "the Nextcloud admin must be able to create a user: {0} {1}",
             (int)created.StatusCode, await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-
-        _nextcloudUsersToDelete.Add(login);
 
         // The first sign-in prepares the user's home (and copies the skeleton files, if any) while the
         // quota is still unlimited; only then is the quota cut, so the home exists and has no space left.
@@ -242,10 +235,10 @@ public class ThirdPartyStorageQuotaTests(
             home.IsSuccessStatusCode.Should().BeTrue("the new Nextcloud user must be able to sign in");
         }
 
-        using var quota = await admin.PutAsync(
+        using var quota = await SendToNextcloudAgainWhenBusy(() => admin.PutAsync(
             $"ocs/v2.php/cloud/users/{login}?format=json",
             new FormUrlEncodedContent(new Dictionary<string, string> { ["key"] = "quota", ["value"] = "1 B" }),
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken));
 
         quota.IsSuccessStatusCode.Should().BeTrue("the admin must be able to set the quota of the user it created");
 

@@ -112,6 +112,62 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
         return client;
     }
 
+    /// <summary>
+    /// Sends a request of the test's own preparation to Nextcloud again when it is refused for no reason of the request.
+    /// </summary>
+    /// <remarks>
+    /// The Nextcloud of the stack keeps its data in SQLite, which refuses a write while another one runs: the
+    /// provisioning API then answers 400 with "database is locked" in its log, seen for one to three of twelve users
+    /// created at once (2026-12-18). A refusal of the account itself (401, 403, 404) is returned at once.
+    /// </remarks>
+    protected static async Task<HttpResponseMessage> SendToNextcloudAgainWhenBusy(Func<Task<HttpResponseMessage>> send)
+    {
+        const int attempts = 6;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var response = await send();
+
+            if (response.IsSuccessStatusCode
+                || response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+                || attempt == attempts)
+            {
+                return response;
+            }
+
+            response.Dispose();
+            await Task.Delay(150 * attempt, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Creates a Nextcloud user as the given admin, under a new login when Nextcloud refuses for no reason of the request.
+    /// </summary>
+    /// <remarks>
+    /// A creation refused because the database was locked can leave the user behind: the same login then answers
+    /// "User already exists" (seen 2026-12-18), so each attempt takes a new one. Every login tried is added to
+    /// <paramref name="logins"/>, for the caller to delete afterwards.
+    /// </remarks>
+    protected static async Task<(HttpResponseMessage Response, string Login, string Password)> CreateNextcloudUserAgainWhenBusy(
+        HttpClient admin, string loginPrefix, ICollection<string> logins)
+    {
+        var password = $"Qx!{Guid.NewGuid():N}";
+        var login = "";
+
+        var response = await SendToNextcloudAgainWhenBusy(() =>
+        {
+            login = $"{loginPrefix}{Guid.NewGuid():N}"[..20];
+            logins.Add(login);
+
+            return admin.PostAsync(
+                "ocs/v2.php/cloud/users?format=json",
+                new FormUrlEncodedContent(new Dictionary<string, string> { ["userid"] = login, ["password"] = password }),
+                TestContext.Current.CancellationToken);
+        });
+
+        return (response, login, password);
+    }
+
     private readonly List<string> _foldersToDelete = [];
     private readonly List<string> _roomFolderTitlesToDelete = [];
 
