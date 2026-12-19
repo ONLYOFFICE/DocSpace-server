@@ -11,4 +11,8 @@ $CONFIG = [
   'hashingThreads' => 1,
   'hashingMemoryCost' => 8,
   'hashingTimeCost' => 1,
+  // A new account's first request copies the sample files into its home: 3.5 to 5.7 s of a test that creates an
+  // account in a full run of the Files suite (measured 2026-12-19). No test reads those files.
+  'skeletondirectory' => '',
+  'templatedirectory' => '',
 ];

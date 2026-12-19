@@ -170,16 +170,37 @@ public class PrivateRoomRoomOperationsTests(AspireAppFixture fixture) : PrivateR
         new("updateRoom (indexing together with allowed settings)", id => Update(id, new UpdateRoomRequest("mixed", indexing: true, tags: ["mixed"])), RefusedAs: 400)
     ];
 
+    private const int OperationCount = 9;
+
+    /// <summary>Every role with every operation: a case for each, so a case stays short and names what it refused.</summary>
+    public static TheoryData<string, int> RolesAndOperations()
+    {
+        var data = new TheoryData<string, int>();
+
+        foreach (var role in (string[])["owner", "manager", "dsaMember", "portalOwnerMember"])
+        {
+            for (var operation = 0; operation < OperationCount; operation++)
+            {
+                data.Add(role, operation);
+            }
+        }
+
+        return data;
+    }
+
+    [Fact]
+    public void EveryOperation_HasItsCases()
+    {
+        Operations().Should().HaveCount(OperationCount, "RolesAndOperations lists the operations by their position");
+    }
+
     [Theory]
-    [InlineData("owner")]
-    [InlineData("manager")]
-    [InlineData("dsaMember")]
-    [InlineData("portalOwnerMember")]
-    public async Task ThisRole_CannotSaveAPrivateRoomAsATemplateDuplicateItShareItByLinkOrIndexIt(string role)
+    [MemberData(nameof(RolesAndOperations))]
+    public async Task ThisRole_CannotSaveAPrivateRoomAsATemplateDuplicateItShareItByLinkOrIndexIt(string role, int operationIndex)
     {
         var kit = await BuildKit(role);
 
-        foreach (var operation in Operations())
+        foreach (var operation in Operations().Skip(operationIndex).Take(1))
         {
             // The control: the same call works on the ordinary room for this caller.
             await _filesClient.Authenticate(kit.Actor);

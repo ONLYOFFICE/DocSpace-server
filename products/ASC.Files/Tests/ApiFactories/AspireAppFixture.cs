@@ -66,12 +66,36 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
         // warms that path too (the one every test hits right after registration).
         await clients.FoldersApi.GetRootFoldersAsync(cancellationToken: TestContext.Current.CancellationToken);
 
+        await WarmUpWebhookAsync(clients);
+
         // Waited for no longer than the late services usually take; past that it goes on while the run starts.
         var conversion = WarmUpConversionAsync();
         await Task.WhenAny(conversion, Task.Delay(_conversionWarmUpWait, TestContext.Current.CancellationToken));
     }
 
     private static readonly TimeSpan _conversionWarmUpWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Subscribes the warm-up portal to a webhook, so the first subscription of the run is not a test's: the portal
+    /// asks the target before it stores one, the target is a server inside this process that starts on first use, and
+    /// that first subscription took a test 4.3 s against the usual 50 ms (measured 2026-12-19). Best effort, like the
+    /// conversion below.
+    /// </summary>
+    private static async Task WarmUpWebhookAsync(PortalClients clients)
+    {
+        try
+        {
+            await Timing.Measure("warmup.webhook", async () =>
+            {
+                await clients.WebApiHttpClient.Authenticate(clients.Owner);
+                await clients.WebhooksApi.CreateWebhookAsync(Tests.WebhookTarget.Subscription(WebhookTrigger.FormSubmit), TestContext.Current.CancellationToken);
+            });
+        }
+        catch (Exception e)
+        {
+            Timing.Write($"warmup.webhook.failed({e.GetType().Name}: {e.Message})", 0);
+        }
+    }
 
     /// <summary>
     /// Converts one document on a portal of its own, so the first conversions of the run are not a test's: they took a

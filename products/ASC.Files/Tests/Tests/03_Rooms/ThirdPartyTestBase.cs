@@ -399,22 +399,25 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
                 return titles;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
     /// <summary>
-    /// Deletes a third-party folder from the storage and waits for the operation to finish. A
-    /// folder that is already gone is not an error.
+    /// Deletes a third-party folder from the storage and, unless <paramref name="wait"/> is false, waits for the
+    /// operation to finish. A folder that is already gone is not an error.
     /// </summary>
-    protected async Task DeleteThirdPartyFolder(string folderId)
+    protected async Task DeleteThirdPartyFolder(string folderId, bool wait = true)
     {
         try
         {
             var results = (await _foldersApi.DeleteFolderAsync(
                 folderId, new DeleteFolderRequest(false, true), TestContext.Current.CancellationToken)).Response;
 
-            await WaitLongOperation(results.FirstOrDefault()?.Id);
+            if (wait)
+            {
+                await WaitLongOperation(results.FirstOrDefault()?.Id);
+            }
         }
         catch (ApiException e) when (e.ErrorCode == 404)
         {
@@ -448,19 +451,21 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
                 return 200;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
     public override async ValueTask DisposeAsync()
     {
         // The remote account outlives the portal, so the working folders are removed while the
-        // clients are still bound to it. A failure here must not mask the test's own outcome.
+        // clients are still bound to it. A failure here must not mask the test's own outcome. The deletions are
+        // started and not waited for: the worker carries them out whatever becomes of the test, and the wait was
+        // over a second of every test of these classes (measured in a full run of the suite, 2026-12-19).
         foreach (var folderId in _foldersToDelete)
         {
             try
             {
-                await DeleteThirdPartyFolder(folderId);
+                await DeleteThirdPartyFolder(folderId, wait: false);
             }
             catch (ApiException)
             {
@@ -479,7 +484,7 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
 
                 foreach (var title in _roomFolderTitlesToDelete)
                 {
-                    await DeleteThirdPartyFolder(WebDavFolderId(cleanup.Id, $"/{title}"));
+                    await DeleteThirdPartyFolder(WebDavFolderId(cleanup.Id, $"/{title}"), wait: false);
                 }
             }
             catch (ApiException)

@@ -212,13 +212,28 @@ public class PrivateRoomForbiddenOperationsTests(AspireAppFixture fixture) : Pri
             Links: true, NotForCreator: true)
     ];
 
+    /// <summary>Every role with each half of the operations: two cases a role, so that a case stays short.</summary>
+    public static TheoryData<string, int> RolesAndHalves()
+    {
+        var data = new TheoryData<string, int>();
+
+        foreach (var role in Roles)
+        {
+            data.Add(role.Data, 0);
+            data.Add(role.Data, 1);
+        }
+
+        return data;
+    }
+
     [Theory]
-    [MemberData(nameof(Roles))]
-    public async Task ThisRole_CannotConvertShareOrFillAFileOfAPrivateRoom(string role)
+    [MemberData(nameof(RolesAndHalves))]
+    public async Task ThisRole_CannotConvertShareOrFillAFileOfAPrivateRoom(string role, int half)
     {
         var kit = await BuildKit(role);
 
-        foreach (var op in Ops())
+        // the operations at even positions in one case, the ones at odd positions in the other
+        foreach (var op in Ops().Where((_, position) => position % 2 == half))
         {
             if (op.NotForCreator && role == "a ContentCreator who authored the file")
             {

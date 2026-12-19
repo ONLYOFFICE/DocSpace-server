@@ -306,8 +306,6 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         appHost.Configuration["DOTNET_DASHBOARD_OTLP_ENDPOINT_URL"] = "";
         appHost.Configuration["ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL"] = "";
 
-        KillContainersOnStop(appHost.Resources);
-
         _app = await appHost.BuildAsync();
         using var startUpTrace = StartUpTrace.Begin(_app);
         await _app.StartAsync();
@@ -1047,7 +1045,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     {
         // disposeHandler: false — the shared connection pool outlives individual clients and is
         // disposed once with the fixture. Disposing a per-test client must NOT tear down the pool.
-        var client = new HttpClient(handler, disposeHandler: false) { BaseAddress = baseAddress };
+        var client = new HttpClient(RequestTrace.Over(handler), disposeHandler: false) { BaseAddress = baseAddress };
 
         if (!string.IsNullOrEmpty(origin))
         {
@@ -1063,53 +1061,10 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         return client;
     }
 
-    /// <summary>
-    /// Makes the runtime kill the containers instead of asking them to stop. Their data goes with them, and the ask cost
-    /// every run 10 seconds: Redis runs under a shell that passes no signal on, so it is killed after the grace period (measured 2026-12-18).
-    /// </summary>
-    private static void KillContainersOnStop(IEnumerable<IResource> resources)
-    {
-        foreach (var container in resources.OfType<ContainerResource>())
-        {
-            container.Annotations.Add(new ContainerRuntimeArgsCallbackAnnotation(args =>
-            {
-                args.Add("--stop-signal");
-                args.Add("SIGKILL");
-            }));
-        }
-    }
-
-    /// <summary>
-    /// Ends the Node services before the stack stops. They run under yarn, which does not end on the signal the stack
-    /// sends, so the stop waited out a grace period of some 10 seconds for them; the .NET services end within a second
-    /// and are left to it (measured 2026-12-18). Best effort: what is not ended here the stop of the stack ends.
-    /// </summary>
-    private async Task KillNodeServicesAsync()
-    {
-        foreach (var service in _app.Services.GetRequiredService<DistributedApplicationModel>().Resources.OfType<ExecutableResource>())
-        {
-            try
-            {
-                // only a running one: the id of a process that ended may belong to any other by now
-                if (_app.ResourceNotifications.TryGetCurrentState(service.Name, out var state)
-                    && state.Snapshot.State?.Text == KnownResourceStates.Running
-                    && state.Snapshot.Properties.FirstOrDefault(property => property.Name == "executable.pid")?.Value is { } pid)
-                {
-                    using var process = Process.GetProcessById(Convert.ToInt32(pid, CultureInfo.InvariantCulture));
-
-                    process.Kill(entireProcessTree: true);
-                }
-            }
-            catch (Exception ex)
-            {
-                // ended a moment ago, or no right to end it
-                await Console.Error.WriteLineAsync($"{service.Name} was not ended before the stack: {ex.Message}");
-            }
-        }
-    }
-
     public async ValueTask DisposeAsync()
     {
+        RequestTrace.Flush();
+
         try
         {
             // First: what a suite stood up in OnStartedAsync can still hold handles into the running app.
@@ -1129,7 +1084,6 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         // all of them. Measured separately so a regression there is visible instead of invisible.
         try
         {
-            await KillNodeServicesAsync();
             await Timing.Measure("teardown.stop", async () => await _app.StopAsync());
             await Timing.Measure("teardown.dispose", async () => await _app.DisposeAsync());
         }

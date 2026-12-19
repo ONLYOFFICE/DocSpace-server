@@ -46,23 +46,115 @@ public class IndexEventProcessingService(
     // ahead of it. Without it the index shows the write at its next periodic refresh (index.refresh_interval, 1 s).
     private const bool RefreshImmediately = false;
 
+    // One reader applied about 80 events a second, and a server that raised more let the channel fill up: an entry
+    // then became searchable some 15 s after it was written (measured 2026-12-19). The events of one file or folder
+    // stay in one lane, so they are applied in the order they were raised; the others do not wait for them. An event
+    // of another entry needs no order: apart from a deletion, an event writes what the database holds when it is
+    // applied, and a deletion is raised after the row is gone.
+    private const int Lanes = 4;
+
+    // The lanes together hold what the channel holds, so a full lane stops the reading of the channel as a full
+    // channel stops the event handlers.
+    private const int LaneCapacity = 250;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var @event in channelReader.ReadAllAsync(stoppingToken))
+        var lanes = Enumerable.Range(0, Lanes)
+            .Select(_ => Channel.CreateBounded<IntegrationEvent>(new BoundedChannelOptions(LaneCapacity)
+            {
+                FullMode = BoundedChannelFullMode.Wait,
+                SingleReader = true,
+                SingleWriter = true
+            }))
+            .ToArray();
+
+        var readers = lanes.Select(lane => ProcessLaneAsync(lane.Reader, stoppingToken)).ToArray();
+
+        try
         {
-            try
+            await foreach (var @event in channelReader.ReadAllAsync(stoppingToken))
             {
-                await ProcessEventAsync(@event);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception e)
-            {
-                logger.ErrorWithException(e);
+                foreach (var (lane, laneEvent) in Route(@event, Lanes))
+                {
+                    await lanes[lane].Writer.WriteAsync(laneEvent, stoppingToken);
+                }
             }
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // the host stops: what the lanes still hold is dropped with the channel, as before
+        }
+        finally
+        {
+            foreach (var lane in lanes)
+            {
+                lane.Writer.TryComplete();
+            }
+
+            await Task.WhenAll(readers);
+        }
+    }
+
+    private async Task ProcessLaneAsync(ChannelReader<IntegrationEvent> lane, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await foreach (var @event in lane.ReadAllAsync(stoppingToken))
+            {
+                try
+                {
+                    await ProcessEventAsync(@event);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception e)
+                {
+                    logger.ErrorWithException(e);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // the host stops
+        }
+    }
+
+    /// <summary>
+    /// The lane of each entry an event is about. A deletion of several folders is split into one event per folder, so
+    /// each is applied after the events raised for that folder before it.
+    /// </summary>
+    internal static IEnumerable<(int Lane, IntegrationEvent Event)> Route(IntegrationEvent @event, int lanes)
+    {
+        switch (@event)
+        {
+            case FileIndexIntegrationEvent fileEvent:
+                yield return (LaneOf(fileEvent.TenantId, FileEntryType.File, fileEvent.FileId, lanes), fileEvent);
+                break;
+            case FolderIndexIntegrationEvent { Action: FolderIndexAction.Delete, FolderIds.Count: > 1 } folderEvent:
+                foreach (var folderId in folderEvent.FolderIds)
+                {
+                    yield return (LaneOf(folderEvent.TenantId, FileEntryType.Folder, folderId, lanes), folderEvent with { FolderIds = [folderId] });
+                }
+
+                break;
+            case FolderIndexIntegrationEvent { Action: FolderIndexAction.Delete, FolderIds.Count: 1 } folderEvent:
+                yield return (LaneOf(folderEvent.TenantId, FileEntryType.Folder, folderEvent.FolderIds[0], lanes), folderEvent);
+                break;
+            case FolderIndexIntegrationEvent folderEvent:
+                yield return (LaneOf(folderEvent.TenantId, FileEntryType.Folder, folderEvent.FolderId, lanes), folderEvent);
+                break;
+            default:
+                yield return (0, @event);
+                break;
+        }
+    }
+
+    private static int LaneOf(int tenantId, FileEntryType entryType, int entryId, int lanes)
+    {
+        // a plain sum: the ids of a portal's new files follow each other, so they spread over the lanes evenly
+        return (int)((uint)(tenantId * 31 + entryId + (int)entryType) % (uint)lanes);
     }
 
     private async Task ProcessEventAsync(IntegrationEvent @event)

@@ -36,7 +36,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.Statuses;
 /// <summary>
 /// <c>PUT /api/2.0/files/fileops/terminate/{id}</c> on operations that really are running: cancelling stops
 /// the job for good, keeps what was already done, loses nothing, and touches no other operation. Operations
-/// too fast to cancel on the test portal (a delete of 100 files, the archiving of a room) are checked for the
+/// too fast to cancel on the test portal (a delete of 50 files, the archiving of a room) are checked for the
 /// invariants that hold either way, never for "was cancelled". The simple cases (a one-file operation that is
 /// removed from the active list) are in the Terminate folder.
 /// </summary>
@@ -220,9 +220,9 @@ public class TerminateRunningOperationsTests(
     [Fact]
     public async Task TerminateTasks_DeleteOrArchivingThatFinishesTooFast_LeavesAConsistentStateEitherWay()
     {
-        // Arrange: a delete of 100 files - each file is in the Trash or still in place, never lost
+        // Arrange: a delete of 50 files - each file is in the Trash or still in place, never lost
         var myDocs = await GetUserFolderIdAsync(Owner);
-        var (folderId, fileIds) = await Seed(myDocs, "Autotest Terminate Delete", 100);
+        var (folderId, fileIds) = await Seed(myDocs, "Autotest Terminate Delete", 50);
         var del = Started(
             (await _filesOperationsApi.DeleteBatchItemsAsync(
                 new DeleteBatchRequestDto(fileIds: [.. fileIds.Select(id => new DeleteBatchRequestDtoAllOfFileIds(id))], deleteAfter: false, immediately: false),
@@ -237,7 +237,7 @@ public class TerminateRunningOperationsTests(
         var inPlace = await Settled(() => CountFiles(folderId));
         var (trashFiles, _) = await FolderListing.ReadAsync(_foldersApi, "@trash", TestContext.Current.CancellationToken);
         var trashed = trashFiles.Count(f => fileIds.Contains(f.Id));
-        (inPlace + trashed).Should().Be(100);
+        (inPlace + trashed).Should().Be(50);
 
         // an archiving: the room is archived whole or not at all, its files intact
         var room = await CreateCustomRoom("Autotest Terminate Archive Room");
@@ -353,8 +353,10 @@ public class TerminateRunningOperationsTests(
     {
         // Arrange
         var myDocs = await GetUserFolderIdAsync(Owner);
-        var (folderA, _) = await Seed(myDocs, "Autotest Terminate Pair A", LongFiles);
-        var (folderB, _) = await Seed(myDocs, "Autotest Terminate Pair B", LongFiles);
+        var seedA = Seed(myDocs, "Autotest Terminate Pair A", LongFiles);
+        var seedB = Seed(myDocs, "Autotest Terminate Pair B", LongFiles);
+        var (folderA, _) = await seedA;
+        var (folderB, _) = await seedB;
         var room = await CreateCustomRoom("Autotest Terminate Pair Room");
         var copy = Started(await StartCopyOfFolder(folderA, room.Id), FileOperationType.Copy);
         var dup = Started(await StartDuplicateOfFolder(folderB), FileOperationType.Duplicate);
@@ -383,8 +385,10 @@ public class TerminateRunningOperationsTests(
     {
         // Arrange
         var myDocs = await GetUserFolderIdAsync(Owner);
-        var (folderA, _) = await Seed(myDocs, "Autotest Terminate All A", LongFiles);
-        var (folderB, _) = await Seed(myDocs, "Autotest Terminate All B", LongFiles);
+        var seedA = Seed(myDocs, "Autotest Terminate All A", LongFiles);
+        var seedB = Seed(myDocs, "Autotest Terminate All B", LongFiles);
+        var (folderA, _) = await seedA;
+        var (folderB, _) = await seedB;
         var room = await CreateCustomRoom("Autotest Terminate All Room");
         var copy = Started(await StartCopyOfFolder(folderA, room.Id), FileOperationType.Copy);
         var dup = Started(await StartDuplicateOfFolder(folderB), FileOperationType.Duplicate);

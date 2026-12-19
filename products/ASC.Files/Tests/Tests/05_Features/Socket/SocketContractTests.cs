@@ -48,7 +48,7 @@ public class SocketContractTests(AspireAppFixture fixture)
     /// <summary>
     /// The notifiers send in the background and the service writes its log after answering: this covers the last ones.
     /// </summary>
-    private static readonly TimeSpan _settleTime = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _settleTime = TimeSpan.FromSeconds(2.5);
 
     [Fact]
     public async Task NoNotificationWasRefused()

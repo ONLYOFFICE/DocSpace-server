@@ -296,7 +296,7 @@ public class FileLinkSetTests(
                 return link;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 

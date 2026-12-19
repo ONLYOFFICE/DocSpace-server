@@ -42,19 +42,23 @@ public abstract class OperationFlowTestBase(
     AspireAppFixture fixture)
     : OperationsStatusesTestBase(fixture)
 {
-    /// <summary>Enough files for a copy or duplication to be observable mid-flight.</summary>
-    protected const int LongFiles = 60;
+    /// <summary>
+    /// Enough files for a copy or duplication to be observable mid-flight: an operation takes about 50 ms a file on
+    /// an idle stand and about 100 ms in a full run of the suite (measured 2026-12-19), so this many last a second or
+    /// two, and a file is 5 % of the progress: the tests wait for 15 % at most before they act.
+    /// </summary>
+    protected const int LongFiles = 20;
 
-    /// <summary>A folder with <paramref name="count"/> empty documents, created ten at a time.</summary>
+    /// <summary>A folder with <paramref name="count"/> empty documents, created twenty at a time.</summary>
     protected async Task<(int FolderId, List<int> FileIds)> Seed(int parentId, string title, int count)
     {
         var folder = await CreateFolder(title, parentId);
         var fileIds = new List<int>();
 
-        for (var i = 0; i < count; i += 10)
+        for (var i = 0; i < count; i += 20)
         {
             var batch = await Task.WhenAll(
-                Enumerable.Range(i, Math.Min(10, count - i)).Select(n => CreateFile($"file {n}.docx", folder.Id)));
+                Enumerable.Range(i, Math.Min(20, count - i)).Select(n => CreateFile($"file {n}.docx", folder.Id)));
 
             fileIds.AddRange(batch.Select(f => f.Id));
         }
@@ -84,7 +88,10 @@ public abstract class OperationFlowTestBase(
         }
     }
 
-    /// <summary>Waits until a count stops changing and returns it; on the deadline returns the last value read.</summary>
+    /// <summary>
+    /// Waits until a count stops changing and returns it; on the deadline returns the last value read. The reads are
+    /// 200 ms apart, so the count is the same over 600 ms and more: a running operation moves several files in that time.
+    /// </summary>
     protected async Task<int> Settled(Func<Task<int>> read, int quietReads = 4)
     {
         var deadline = DateTime.UtcNow.AddSeconds(40);
@@ -102,7 +109,7 @@ public abstract class OperationFlowTestBase(
                 return last;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 

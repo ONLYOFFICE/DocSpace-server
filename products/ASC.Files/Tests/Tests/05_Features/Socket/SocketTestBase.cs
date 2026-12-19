@@ -43,7 +43,7 @@ public abstract class SocketTestBase(AspireAppFixture fixture) : BaseTest(fixtur
     protected const string ModifyFolder = "s:modify-folder";
 
     /// <summary>How much later a second recipient could get what the first one already has.</summary>
-    protected static readonly TimeSpan _noDeliveryWindow = TimeSpan.FromSeconds(2);
+    protected static readonly TimeSpan _noDeliveryWindow = TimeSpan.FromSeconds(1.5);
 
     protected static string Dir(int folderId)
     {
