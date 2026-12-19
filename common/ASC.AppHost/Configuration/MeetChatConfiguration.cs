@@ -192,6 +192,10 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 config.bridgeChannel = Object.assign({}, config.bridgeChannel, { preferSctp: true });
                 // the portal's session gives the token before the meeting connects; without one the person is a guest
                 config.portalSessionToken = '/gate/v1/session-token';
+                // the meetings page is for the portal's people: a person without a session signs in first
+                config.portalSignInUrl = '/login?referenceUrl=%2Fmeet%2F';
+                // a portal's meeting is entered by the portal's session or a moderator's leave, never by a password
+                config.securityUi = Object.assign({}, config.securityUi, { disableLobbyPassword: true, enableLobbyLock: true });
             }
 
             """);
