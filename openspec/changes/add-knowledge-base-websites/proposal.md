@@ -11,6 +11,8 @@ Knowledge room, a public website, listed above the files and opened by the model
 - A Knowledge room gets websites: an absolute `http`/`https` address, who added it and when. No title, no
   stored page content, no indexing. Websites live on the top level of the room (the room is flat) and are
   deleted with it.
+- Adding a website resolves its host through DNS, without a request to the address: a host that does not exist
+  or an internal address answers 400; a DNS failure does not stop the add.
 - New operations, valid for a Knowledge room only: `getKnowledgeWebsites` (`GET files/rooms/{id}/websites`,
   paged and sorted), `addKnowledgeWebsite` (`POST files/rooms/{id}/websites`) and `deleteKnowledgeWebsite`
   (`DELETE files/rooms/{id}/websites/{websiteId}`). Rights follow the files of the room: who may add a file
@@ -68,11 +70,14 @@ None for existing data and callers; the effects below appear only once a room ho
 - Room history (`getFolderHistory`, `createReportFolderHistory`) of a Knowledge room: two new action keys,
   `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`, with `data` `{ id, url }`. A client that does not know
   them yet has to skip or show them generically; the web client adds their wording.
+- Webhooks and People (photo from a URL): what is accepted, refused or retried does not change; a host that does
+  not exist is logged as a warning instead of an error.
 
 No row of `openspec/deviations.md` is touched.
 
 ## Impact
 
+- Core: `UrlValidator` (ASC.Core.Common) tells a host that does not exist from a DNS failure.
 - Files: a new EF entity and table (one MySQL SaaS migration, design.md "Migration Plan") with a cascading
   foreign key to the room; a DAO with precompiled queries; `EntryManager.GetEntriesAsync` (the Knowledge room
   branch only); `FolderContentDto` (`websites`); three actions in `AiHubController`; `FileSecurity` reused for

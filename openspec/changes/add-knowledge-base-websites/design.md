@@ -130,7 +130,30 @@ more.
   with a share), or the creator of the website while they hold the Create right, as the creator of a file does.
 - **Validation.** Absolute URI, scheme `http` or `https`, a host, no user name, no whitespace or control
   character inside, at most 2 048 characters after trimming; otherwise 400. The address is stored as sent, so
-  what is refused here never reaches a reader, a client link or the chat. No request to the address is made.
+  what is refused here never reaches a reader, a client link or the chat. Then the host is checked through DNS; no request to the
+  address is made.
+- **DNS check.** After the room, the right and the form are checked and before the insert, the host goes through
+  `IUrlValidator.ValidateAsync` with `RequireHttps` off: the check of user-supplied addresses that webhooks and
+  People use, with its blacklist (`webhooks:blacklist`) and its 3 s DNS timeout. A host that does not exist and a
+  blocked address (an IP literal or any resolved address) answer 400 with one text, so the route does not tell an
+  internal name from a missing one. Any other DNS failure is an unknown answer, never a refusal: the address is
+  stored. The check follows the right, so a caller without it cannot use the route to resolve names. A duplicate
+  is found by the insert, so adding a stored address again resolves it again.
+  - `UrlValidator` reports every DNS failure as `Transient` today. It gains a flag for a host that does not
+    exist (`SocketError.HostNotFound`, `SocketError.NoData`, an empty answer), decided by a pure function over
+    the resolver's exception. `Transient` stays true for it, so webhooks keep retrying such a host and People
+    keep refusing it. The validator logs such a host as a warning and other DNS failures as errors, as today;
+    the service adds no log of its own.
+  - The validator resolves the host in its ASCII form (`Uri.IdnHost`, decided 2026-12-20). It passed `Uri.Host`,
+    which keeps an internationalized name in Unicode: Windows resolves such a name, Linux answers that it does not
+    exist (checked by hand with `пример.рф`), so every such website would have been refused. Webhooks and People
+    resolve such hosts on Linux from then on as well.
+  - Why DNS only, not a request (decided 2026-12-20): a `HEAD` through `pinnedHttpClient` would be as safe as
+    the webhook probe, but many sites refuse requests from servers (403, 405). A non-2xx answer then could not
+    refuse the add, so the probe would add little to DNS, while costing up to 10 s per call and making the tests
+    depend on the Internet. The page is read later by the portal's web-search provider, outside the server.
+  - Why `http` stays allowed (decided 2026-12-20): the server makes no request to the address, and pages served
+    over `http` only still exist.
 - **Audit.** New `MessageAction` values for add and delete, written after the change. The event's description is
   the room title, the website id and the address; the audit text uses the first two, so the portal audit trail
   shows the id, not the address (decided 2026-12-17).
@@ -250,8 +273,19 @@ service, which exposes one route for it outside the API prefix:
 - [Clients that page by `files.length + folders.length`] → The web client is changed with the feature; the
   OpenAPI texts of `count` and `total` say that websites are included; existing rooms hold no websites until a
   client that can add them exists.
-- [The address is not checked against internal hosts] → The server never requests it; the crawling goes through
-  the portal's web-search provider, outside the server.
+- [The DNS answer is a snapshot] → A stored host may later resolve elsewhere, an internal address included. The
+  server never requests a stored address; a later server-side fetch has to validate it again and pin the
+  connection to the checked address (`pinnedHttpClient`, `PinnedIpKey`), as webhook delivery does.
+- [A closed network] → An installation whose DNS answers "no such name" for every outside host refuses every
+  website. Accepted (decided 2026-12-20): such an installation cannot read the pages either.
+- [Which resolver errors mean "no such host"] → That NXDOMAIN and a name without addresses come as
+  `HostNotFound` and `NoData` is the platform's behaviour; no test pins it, as that needs a DNS server (decided
+  2026-12-20: no network dependency in tests). Checked by hand on Windows and in a Linux container; listed under
+  Known limitations of the PR.
+- [The blacklist is shared and named for webhooks] → `webhooks:blacklist` governs websites too. Its matcher
+  compares the first 32 bits of an IPv6 address and leaves multicast, `198.18.0.0/15` and NAT64 open: a defect
+  of the shared check, not fixed here.
+- [Adding is slower] → Up to 3 s more when DNS does not answer.
 - [No cap on websites per room] → The prompt names the counts only and the tool pages; a cap can be added if a
   room grows unreasonably.
 - [The model does not open the list on its own] → Seen with the first wording; the block's rules now ask for

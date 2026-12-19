@@ -3,7 +3,7 @@
 Each numbered group is one slice for one session: it starts from a tree where the groups it depends on are done,
 and it ends with its own tests green, the batch check of `.claude/rules/fixing-findings.md` §6 run and a commit.
 Read proposal.md, design.md and specs/ai-agents/spec.md first; the requirement names below are those of the spec.
-Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done.
+Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20.
 
 ## 1. Storage
 
@@ -105,6 +105,32 @@ Nothing calls the client yet (design §7). Depends on: 7.
   mutation of each decision
 - [x] 11.6 `ai:chat:url` for ASC.AI and ASC.AI.Worker in the AppHost (Docker and not), from the address of the AI
   chat resource; `http://127.0.0.1:9837` in `buildtools/config/appsettings.json`
+
+## 12. DNS check of an added address
+
+Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
+
+- [ ] 12.1 `UrlValidator` (`common/ASC.Core.Common/Security`): a flag of `UrlValidationResult` for a host that does
+  not exist, decided by a pure function over the resolver's exception (`SocketError.HostNotFound`,
+  `SocketError.NoData`) and set for an empty answer; `Transient` kept true for it; such a host logged as a
+  warning, other DNS failures unchanged; the host resolved as `Uri.IdnHost` (decided 2026-12-20: Linux does not
+  resolve a Unicode name). Unit tests in `UrlValidatorTests` on constructed exceptions (both
+  codes, `TryAgain`, a cancellation, another exception), red under a mutation of each branch; the webhook and
+  People callers checked for their use of `Transient` and `IsValid`, unchanged
+- [ ] 12.2 `AiHubService.AddKnowledgeWebsiteAsync`: `IUrlValidator.ValidateAsync` with `RequireHttps` off after the
+  right and the form are checked and before the insert; a host that does not exist and a blocked address answer
+  400 with one text, any other DNS failure stores the address, no log of its own; the remarks and the 400
+  response text of `addKnowledgeWebsite` per `openapi-endpoint-docs.md`; verify `--no-dependencies
+  --no-incremental` builds of ASC.Core.Common and ASC.Files.Core show no new warning
+- [ ] 12.3 Tests that add a website through the API (`ASC.Files.Tests` `KnowledgeWebsites/`, `ASC.AI.Tests`
+  `KnowledgeWebsitesTests/`): every address becomes an IP literal of `203.0.113.0/24` with a path, so no test
+  resolves a name, and the scenario values of the spec follow; new tests of "The host of an added website is
+  checked through DNS": `http://127.0.0.1/`, `http://10.0.0.1/`, `http://[::1]/` answer 400 and add nothing,
+  red without 12.2 (`prove-red.sh`); not `127.0.0.2`, which the Monolith's test blacklist lets through
+- [ ] 12.4 At archive, the `verification.md` rows of the new requirement: the blocked literals by their tests; a
+  host that does not exist, the one text and a stored address on a DNS failure as CODE-ONLY
+  (`AiHubService.cs::AddKnowledgeWebsiteAsync`); the platform's mapping of NXDOMAIN and NoData checked by hand
+  on Windows and in a Linux container and written under Known limitations of the PR
 
 ## Workflow follow-up
 

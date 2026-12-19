@@ -7,17 +7,17 @@
 `addKnowledgeWebsite` SHALL add an address to a Knowledge room and answer it with `id`, `url`, `createdBy` and
 `created`. The address SHALL be an absolute `http` or `https` URL with a host and no user name, space or control
 character, at most 2 048 characters after trimming, else 400; the same address twice in a room SHALL answer 409. It SHALL need the right to add a file to
-the room (403) and answer 404 for any id that is no Knowledge room. The server SHALL NOT request the address.
+the room (403) and answer 404 for any id that is no Knowledge room.
 
 #### Scenario: Website added
 
-- **WHEN** the owner adds `https://partner-portal.example.com/help` to a Knowledge room
+- **WHEN** the owner adds `https://203.0.113.1/help` to a Knowledge room
 - **THEN** the answer holds a positive `id`, that `url`, the owner as `createdBy` and the time of the call as `created`
 
 #### Scenario: Address with surrounding spaces
 
-- **WHEN** the owner adds ` https://example.com/pricing ` to a Knowledge room
-- **THEN** the stored `url` is `https://example.com/pricing`
+- **WHEN** the owner adds ` https://203.0.113.1/pricing ` to a Knowledge room
+- **THEN** the stored `url` is `https://203.0.113.1/pricing`
 
 #### Scenario: Longest address
 
@@ -42,12 +42,12 @@ the room (403) and answer 404 for any id that is no Knowledge room. The server S
 
 #### Scenario: Same address twice
 
-- **WHEN** the owner adds `https://example.com/pricing` to a Knowledge room that already holds it
+- **WHEN** the owner adds `https://203.0.113.1/pricing` to a Knowledge room that already holds it
 - **THEN** the system answers 409 and the room still holds one such website
 
 #### Scenario: Same address in two rooms
 
-- **WHEN** the owner adds `https://example.com/pricing` to two Knowledge rooms
+- **WHEN** the owner adds `https://203.0.113.1/pricing` to two Knowledge rooms
 - **THEN** both calls answer 200
 
 #### Scenario: Who may add
@@ -65,6 +65,30 @@ the room (403) and answer 404 for any id that is no Knowledge room. The server S
 - **WHEN** vectorization is switched off and the owner adds a website to an existing Knowledge room
 - **THEN** the system answers 403, as adding a file there does
 
+### Requirement: The host of an added website is checked through DNS
+
+`addKnowledgeWebsite` SHALL resolve the host of a well-formed address after the room and the right are checked
+and before the address is stored, and SHALL NOT request the address itself. A host that does not exist and a
+host that is or resolves to a blocked address (`webhooks:blacklist`) SHALL answer 400 with one text for both.
+When DNS does not answer within 3 s or fails otherwise, the address SHALL be stored.
+
+#### Scenario: Loopback and private addresses
+
+- **WHEN** `webhooks:blacklist` is not set (the loopback, private, shared, link-local and `0.0.0.0/8` ranges are
+  blocked) and the owner adds `http://127.0.0.1/`, `http://10.0.0.1/` or `http://[::1]/` to a Knowledge room
+- **THEN** each call answers 400 and nothing is added
+
+#### Scenario: Host that does not exist
+
+- **WHEN** the owner adds `https://nothing.invalid/` and DNS answers that no such name exists, or that the name has
+  no addresses
+- **THEN** the system answers 400 with the text of a blocked address and nothing is added
+
+#### Scenario: DNS without an answer
+
+- **WHEN** the owner adds an address whose host DNS does not resolve within 3 s
+- **THEN** the system answers 200 and the website is stored
+
 ### Requirement: Listing the websites of a Knowledge room
 
 `getKnowledgeWebsites` SHALL answer one page of a Knowledge room's websites with the number that match as the
@@ -74,7 +98,7 @@ else 400.
 
 #### Scenario: Filtered by address
 
-- **WHEN** the owner lists the same websites with `filterValue` `B.EXAMPLE`
+- **WHEN** the owner lists the same websites with `filterValue` `/B`
 - **THEN** the page holds b only and the total is 1
 
 #### Scenario: Room without websites
@@ -140,7 +164,7 @@ A `sortBy` that is not a file sort field SHALL answer 400.
 
 #### Scenario: Newest first
 
-- **WHEN** the owner adds `https://a.example.com`, `https://b.example.com` and `https://c.example.com` in that order and lists the websites with no sort
+- **WHEN** the owner adds `https://203.0.113.1/a`, `https://203.0.113.1/b` and `https://203.0.113.1/c` in that order and lists the websites with no sort
 - **THEN** the page holds c, b and a in that order and the total is 3
 
 #### Scenario: Sorted by address
@@ -247,7 +271,7 @@ creator as it selects files by theirs, a group by the creators among its members
 
 #### Scenario: Search text
 
-- **WHEN** the owner lists a Knowledge room holding `https://example.com/pricing` and a file `pricing.docx` with `filterValue` `pricing`
+- **WHEN** the owner lists a Knowledge room holding `https://203.0.113.1/pricing` and a file `pricing.docx` with `filterValue` `pricing`
 - **THEN** the page holds that website and that file and `total` is 2
 
 #### Scenario: Creator filter
@@ -324,7 +348,7 @@ one minute of the clock SHALL fold into one entry, the others in `related`. A re
 
 #### Scenario: Add and delete in the history
 
-- **WHEN** the owner adds `https://example.com/pricing` and a Room manager deletes it
+- **WHEN** the owner adds `https://203.0.113.1/pricing` and a Room manager deletes it
 - **THEN** the room history holds `KnowledgeWebsiteDeleted` by the Room manager and `KnowledgeWebsiteAdded` by the owner, each with `data.id` the website id and `data.url` the address
 
 #### Scenario: Two adds within one minute
@@ -344,8 +368,8 @@ deleted website SHALL name the address and the room. The portal audit trail SHAL
 
 #### Scenario: Report of a room with an added and a deleted website
 
-- **WHEN** the owner adds `https://example.com/pricing`, deletes it and exports the room history as CSV
-- **THEN** the report has a row of the add and a row of the delete, each naming `https://example.com/pricing` and the room title
+- **WHEN** the owner adds `https://203.0.113.1/pricing`, deletes it and exports the room history as CSV
+- **THEN** the report has a row of the add and a row of the delete, each naming `https://203.0.113.1/pricing` and the room title
 
 ### Requirement: Websites of the Knowledge rooms in a chat
 
