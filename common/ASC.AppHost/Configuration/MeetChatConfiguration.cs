@@ -272,7 +272,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             // meeting's lobby, which every meeting opens, until a moderator lets them in; a token of the portal's
             // people says lobby_bypass and goes straight in. A guest cannot start a meeting: they wait for its host.
             .WithEnvironment("ENABLE_GUESTS", "1")
-            .WithEnvironment("XMPP_MUC_MODULES", "token_affiliation,token_lobby_autostart,token_lobby_bypass")
+            // moderator_succession: a meeting whose last moderator is gone for 10 seconds gets the portal's person
+            // who has been in it longest as its moderator, never a guest
+            .WithEnvironment("XMPP_MUC_MODULES", "token_affiliation,token_lobby_autostart,token_lobby_bypass,moderator_succession")
             // a guest has no token: the room check of a portal's tokens leaves the guests' host alone
             .WithEnvironment("XMPP_MUC_CONFIGURATION", "token_verification_allowlist = { \"guest.meet.jitsi\" }")
             .WithEnvironment("GLOBAL_CONFIG", $"prosody_password_public_key_repo_url = \"{gateKeys}/system-keys\"")
