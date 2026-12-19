@@ -42,8 +42,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// </summary>
 [Trait("Category", "Metadata")]
 [SlowClass]
-public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture) : BaseTest(fixture)
+public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string ClientField = "Client";
     private const string DepartmentField = "Department";
 

@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// number that is no whole number within the range. Also that a batch with one invalid value writes none of them.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataValueBatchTests(AspireAppFixture fixture) : MetadataFieldTypeTestBase(fixture)
+public class MetadataValueBatchTests(AspireAppFixture fixture, SharedPortal shared) : MetadataFieldTypeTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     public static TheoryData<MetadataEntryKind> Kinds => MetadataKindData.Kinds();
 
     public static TheoryData<MetadataEntryKind, string> EveryType => MetadataKindData.Both(StringField, NumberField, DateField, SingleChoiceField, MultiChoiceField);

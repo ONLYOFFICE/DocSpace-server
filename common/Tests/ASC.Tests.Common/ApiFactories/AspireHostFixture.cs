@@ -275,6 +275,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     public async ValueTask InitializeAsync()
     {
+        // The first seconds of a run start hundreds of tests at once, and the thread pool adds threads slowly above
+        // its minimum, the processor count. A server inside the test process (the webhook receiver) then did not answer
+        // the portal's probe for 15 s, past the probe's 10 s timeout (measured from outside the process, 2026-12-19).
+        ThreadPool.GetMinThreads(out var minWorkers, out var minCompletionPorts);
+        ThreadPool.SetMinThreads(Math.Max(minWorkers, 256), Math.Max(minCompletionPorts, 256));
+
         // Before anything reads a port, the stubs of OnStartingAsync included: the listeners with a port of their own -
         // services, router, socket, published container ports, stubs - take a free one (HostPorts), the proxied
         // endpoints get one from DCP, so a run of another checkout or a development stack can run at the same time.

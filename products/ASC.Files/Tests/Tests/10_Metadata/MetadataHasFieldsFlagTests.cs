@@ -40,8 +40,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// <c>assignedMetadataTemplates</c>, which lists the hidden templates and never the custom fields.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataHasFieldsFlagTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataHasFieldsFlagTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task Flag_OnAPortalWithoutTemplates_IsFalseNotAbsent()
     {

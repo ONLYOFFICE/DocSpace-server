@@ -39,8 +39,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// </summary>
 [Trait("Category", "Metadata")]
 [SlowClass]
-public class MetadataFilterOperatorsTests(AspireAppFixture fixture) : BaseTest(fixture)
+public class MetadataFilterOperatorsTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string ClientField = "Client";
     private const string AmountField = "Amount";
     private const string SignedField = "Signed";
