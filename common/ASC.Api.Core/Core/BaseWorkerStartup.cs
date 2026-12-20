@@ -98,7 +98,6 @@ public class BaseWorkerStartup(IConfiguration configuration)
         services.AddSingleton(svc => svc.GetRequiredService<Channel<SocketData>>().Reader);
         services.AddSingleton(svc => svc.GetRequiredService<Channel<SocketData>>().Writer);
         services.AddHostedService<SocketService>();
-        services.AddSocketHttpClient(Configuration);
         services.AddTransient<DistributedTaskProgress>();
 
         services.AddBillingHttpClient(Configuration);

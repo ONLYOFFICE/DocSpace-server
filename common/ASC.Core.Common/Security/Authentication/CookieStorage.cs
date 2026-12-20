@@ -105,7 +105,7 @@ public class CookieStorage(InstanceCrypto instanceCrypto,
         }
         catch (Exception err)
         {
-            logger.AuthenticateError(cookie, tenant, userid, indexTenant, expire.ToString(DateTimeFormat, CultureInfo.InvariantCulture), loginEventId, err);
+            logger.AuthenticateError(tenant, userid, indexTenant, expire.ToString(DateTimeFormat, CultureInfo.InvariantCulture), loginEventId, err);
         }
 
         return false;
@@ -138,7 +138,7 @@ public class CookieStorage(InstanceCrypto instanceCrypto,
         }
         catch (Exception err)
         {
-            logger.ErrorLoginEvent(cookie, loginEventId, err);
+            logger.ErrorLoginEvent(loginEventId, err);
         }
 
         return (loginEventId, expiration);

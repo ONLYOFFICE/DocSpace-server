@@ -286,6 +286,7 @@ Active SHALL refuse every request but a short list of operations allowed in that
 - **THEN** every request answers 404 but the ones marked as allowed while suspended: `continuePortal` and the colour theme
 - **AND** a Blocked portal answers 404 to everything but the ones allowed while blocked: `unblockPortal` and the colour theme
 - **AND** a Transfering, Restoring or Encryption portal answers 403 to everything but the progress, settings, theme, logo, build and `@self` paths
+- **AND** there a signed-in user's live-update connection opens, and a share visitor's does not
 
 #### Scenario: Blocked portal answers almost nothing
 
@@ -403,7 +404,8 @@ change nothing, write no audit event and answer 200 without a body.
 
 `deletePortal` with the PortalRemove link SHALL check the owner (403) and the last-space rule (400),
 rename the alias to `<alias>_deleted` (a number appended while taken), set the status Remove pending
-and queue the purge: every storage module, the database row and the search index of the portal. It
+and queue the purge: the portal's files in the storage (an uploaded import backup: data-import, "Uploads
+left behind"), the database row and the search index. It
 SHALL answer 200 with the address of the "registration cancelled" feedback page. Nothing can undo it.
 
 #### Scenario: What else the deletion does

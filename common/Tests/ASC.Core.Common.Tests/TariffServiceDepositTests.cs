@@ -313,7 +313,7 @@ public class TariffServiceDepositTests
 
     // The top-up events of a portal, recorded instead of sent, then failed when asked to; nothing else of the socket
     // client is used.
-    private sealed class RecordingQuotaSocketManager(bool fails) : QuotaSocketManager(null!, null!, null!, null!, null!)
+    private sealed class RecordingQuotaSocketManager(bool fails) : QuotaSocketManager(null!, null!)
     {
         public List<bool> TopUps { get; } = [];
 

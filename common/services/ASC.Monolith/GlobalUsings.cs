@@ -46,6 +46,7 @@ global using ASC.EventBus.Abstractions;
 global using ASC.Files.Extension;
 global using ASC.Files.Worker.Extension;
 global using ASC.Notify.Extension;
+global using ASC.Socket.Server;
 global using ASC.TelegramService.Extension;
 global using ASC.Web.Files.Utils;
 global using ASC.Webhooks.Extension;

@@ -38,8 +38,8 @@ namespace ASC.Web.Api.Tests.Tests;
 public class LastInRunCollection;
 
 /// <summary>
-/// The contract between the C# notifiers and the routes of <c>ASC.Socket.IO</c>, checked on everything this run really
-/// sent, whichever test caused it. Some method names are built at run time, so it cannot be read from the sources.
+/// The contract between the C# notifiers and the methods of the socket hub (<c>DocSpaceEvents</c>), checked on everything
+/// this run really sent, whichever test caused it. Some method names are built at run time, so it cannot be read from the sources.
 /// </summary>
 [Trait("Category", "Socket")]
 [Collection(nameof(LastInRunCollection))]

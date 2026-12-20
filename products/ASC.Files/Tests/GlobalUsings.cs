@@ -74,6 +74,8 @@ global using Microsoft.EntityFrameworkCore.Migrations.Operations;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
 
+global using SocketIOClient.Exceptions;
+
 
 global using Xunit;
 
