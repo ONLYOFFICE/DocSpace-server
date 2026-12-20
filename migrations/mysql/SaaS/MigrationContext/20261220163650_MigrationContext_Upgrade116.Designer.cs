@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace ASC.Migrations.MySql.SaaS.Migrations;
 
 [DbContext(typeof(MigrationContext))]
-[Migration("20261214133630_MigrationContext_Upgrade116")]
-partial class _20261214133630_MigrationContext_Upgrade116
+[Migration("20261220163650_MigrationContext_Upgrade116")]
+partial class _20261220163650_MigrationContext_Upgrade116
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -4801,9 +4801,11 @@ partial class _20261214133630_MigrationContext_Upgrade116
                     .UseCollation("utf8_general_ci")
                     .HasAnnotation("MySql:CharSet", "utf8");
 
-                b.HasKey("Id");
+                b.Property<int>("VectorizationStatus")
+                    .HasColumnType("int")
+                    .HasColumnName("vectorization_status");
 
-                b.HasIndex("RoomId");
+                b.HasKey("Id");
 
                 b.HasIndex("TenantId", "RoomId", "CreateOn")
                     .HasDatabaseName("idx_knowledge_website_created");
@@ -7768,19 +7770,11 @@ partial class _20261214133630_MigrationContext_Upgrade116
 
         modelBuilder.Entity("ASC.Files.Core.EF.DbFilesKnowledgeWebsite", b =>
             {
-                b.HasOne("ASC.Files.Core.EF.DbFolder", "Room")
-                    .WithMany()
-                    .HasForeignKey("RoomId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
                 b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
                     .WithMany()
                     .HasForeignKey("TenantId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
-
-                b.Navigation("Room");
 
                 b.Navigation("Tenant");
             });

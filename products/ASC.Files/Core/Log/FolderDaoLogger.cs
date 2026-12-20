@@ -38,4 +38,7 @@ internal static partial class FolderDaoLogger
 {
     [LoggerMessage(LogLevel.Warning, "The folder index event was not published: action = {action}, folderId = {folderId}, folderIds = {folderIds}")]
     public static partial void WarningPublishFolderIndexEvent(this ILogger logger, FolderIndexAction action, int folderId, string folderIds, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The chunks of the websites of the deleted rooms were not deleted: roomIds = {roomIds}")]
+    public static partial void WarningKnowledgeWebsiteChunksNotDeleted(this ILogger logger, string roomIds, Exception exception);
 }

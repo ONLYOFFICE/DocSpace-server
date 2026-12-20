@@ -42,9 +42,9 @@ public class DbFilesKnowledgeWebsite : BaseEntity
     public required string UrlHash { get; set; }
     public Guid CreateBy { get; set; }
     public DateTime CreateOn { get; set; }
+    public VectorizationStatus VectorizationStatus { get; set; }
 
     public DbTenant Tenant { get; set; }
-    public DbFolder Room { get; set; }
 
     public override object[] GetKeys()
     {
@@ -60,7 +60,6 @@ public static class DbFilesKnowledgeWebsiteExtension
     public static ModelBuilderWrapper AddDbFilesKnowledgeWebsite(this ModelBuilderWrapper modelBuilder)
     {
         modelBuilder.Entity<DbFilesKnowledgeWebsite>().Navigation(e => e.Tenant).AutoInclude(false);
-        modelBuilder.Entity<DbFilesKnowledgeWebsite>().Navigation(e => e.Room).AutoInclude(false);
 
         modelBuilder
             .Add(MySqlAddDbFilesKnowledgeWebsite, Provider.MySql)
@@ -109,17 +108,15 @@ public static class DbFilesKnowledgeWebsiteExtension
                     .HasColumnName("create_on")
                     .HasColumnType("datetime");
 
+                entity.Property(e => e.VectorizationStatus)
+                    .HasColumnName("vectorization_status");
+
                 entity.HasIndex(e => new { e.TenantId, e.RoomId, e.UrlHash })
                     .IsUnique()
                     .HasDatabaseName("uq_knowledge_website_url");
 
                 entity.HasIndex(e => new { e.TenantId, e.RoomId, e.CreateOn })
                     .HasDatabaseName("idx_knowledge_website_created");
-
-                entity.HasOne(e => e.Room)
-                    .WithMany()
-                    .HasForeignKey(e => e.RoomId)
-                    .OnDelete(DeleteBehavior.Cascade);
             });
         }
 
@@ -160,17 +157,16 @@ public static class DbFilesKnowledgeWebsiteExtension
                     .HasColumnName("create_on")
                     .HasColumnType("timestamptz");
 
+                entity.Property(e => e.VectorizationStatus)
+                    .HasColumnName("vectorization_status")
+                    .HasColumnType("integer");
+
                 entity.HasIndex(e => new { e.TenantId, e.RoomId, e.UrlHash })
                     .IsUnique()
                     .HasDatabaseName("uq_knowledge_website_url");
 
                 entity.HasIndex(e => new { e.TenantId, e.RoomId, e.CreateOn })
                     .HasDatabaseName("idx_knowledge_website_created");
-
-                entity.HasOne(e => e.Room)
-                    .WithMany()
-                    .HasForeignKey(e => e.RoomId)
-                    .OnDelete(DeleteBehavior.Cascade);
             });
         }
     }

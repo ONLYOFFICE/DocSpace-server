@@ -53,6 +53,7 @@ public class AiHubService(
     SocketManager socketManager,
     WebhookManager webhookManager,
     IUrlValidator urlValidator,
+    KnowledgeWebsiteVectors knowledgeWebsiteVectors,
     ILogger<AiHubService> logger)
 {
     public const int MaxRoomsPerType = 20;
@@ -404,6 +405,15 @@ public class AiHubService(
         catch (Exception e)
         {
             logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
+        }
+
+        try
+        {
+            await knowledgeWebsiteVectors.DeleteByWebsiteAsync(tenantId, website.Id);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteChunksNotDeleted(e, room.Id, website.Id);
         }
     }
 

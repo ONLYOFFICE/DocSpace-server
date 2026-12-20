@@ -78,6 +78,11 @@ public class VectorStoreCollection<TRecord>(
         ExistingCollectionsCache.Add(name);
     }
 
+    public async Task<bool> ExistsAsync(CancellationToken cancellationToken = default)
+    {
+        return openSearchClient is not null && await CollectionExistsAsync(cancellationToken);
+    }
+
     public async Task UpsertAsync(List<TRecord> records, CancellationToken cancellationToken = default)
     {
         EnsureClientConfigured();

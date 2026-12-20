@@ -114,6 +114,12 @@ public partial class FilesDbContext
     {
         return KnowledgeWebsiteQueries.DeleteKnowledgeWebsiteAsync(this, tenantId, roomId, id);
     }
+
+    [PreCompileQuery]
+    public Task<int> DeleteKnowledgeWebsitesByRoomsAsync(int tenantId, IEnumerable<int> roomIds)
+    {
+        return KnowledgeWebsiteQueries.DeleteKnowledgeWebsitesByRoomsAsync(this, tenantId, roomIds);
+    }
 }
 
 public class KnowledgeWebsitesCount
@@ -222,5 +228,12 @@ static file class KnowledgeWebsiteQueries
             (FilesDbContext ctx, int tenantId, int roomId, int id) =>
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id)
+                    .ExecuteDelete());
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> DeleteKnowledgeWebsitesByRoomsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId))
                     .ExecuteDelete());
 }

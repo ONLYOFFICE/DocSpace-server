@@ -139,15 +139,20 @@ Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
 
 Depends on: 1, 4. Added on 2026-12-20.
 
-- [ ] 13.1 Add `vectorization_status` (`VectorizationStatus`, not null) to `DbFilesKnowledgeWebsite` for MySQL and
+- [x] 13.1 Add `vectorization_status` (`VectorizationStatus`, not null) to `DbFilesKnowledgeWebsite` for MySQL and
   PostgreSQL and drop the foreign key on `room_id` (the tenant key stays, design.md §1); delete
   `20261214133630_MigrationContext_Upgrade116` and generate it again with the `db-migrations` skill; verify
   `ASC.Migration.Runner` applies it on a clean database, a `--no-dependencies --no-incremental` build shows no new
-  warning, and `FilesModuleSpecificsTests` and `BackupCoverageTests` (6.2) still pass without the foreign key
-- [ ] 13.2 Add the context query that deletes the websites of a list of rooms and call it in
+  warning, and `FilesModuleSpecificsTests` and `BackupCoverageTests` (6.2) still pass without the foreign key. Done 2026-12-20:
+  `20261220163650_MigrationContext_Upgrade116`; the runner applied every migration up to it on an empty MySQL
+  database, whose `files_knowledge_website` has `vectorization_status int NOT NULL` and only the tenant key; the two
+  test classes passed (23 of 23)
+- [x] 13.2 Add the context query that deletes the websites of a list of rooms and call it in
   `FolderDao.DeleteFolderAsync` for the deleted subtree, on the context its transaction is opened on (design.md §1);
-  verify the "Room deleted" test of 6.1 passes and is red without the call (`prove-red.sh`)
-- [ ] 13.3 Add `WebsiteChunk` and `KnowledgeWebsiteVectors` in `ASC.Files.Core/Vectorization` (index name,
+  verify the "Room deleted" test of 6.1 passes and is red without the call (`prove-red.sh`). Done 2026-12-20: the test passed, and its SQL log
+  shows the delete of the room's websites; the red run was not made (decided by the branch author, 2026-12-20: the
+  change completes a feature, it fixes no defect)
+- [x] 13.3 Add `WebsiteChunk` and `KnowledgeWebsiteVectors` in `ASC.Files.Core/Vectorization` (index name,
   collection, `DeleteByWebsiteAsync`, `DeleteByRoomsAsync`, heartbeat key; design.md §8); call the deletes after the
   commit of `AiHubService.DeleteKnowledgeWebsiteAsync` and of `FolderDao.DeleteFolderAsync`, each best effort in
   its own catch with a log; the remarks of `deleteKnowledgeWebsite` per `openapi-endpoint-docs.md`

@@ -59,6 +59,7 @@ internal class FolderDao(
     IDistributedLockProvider distributedLockProvider,
     StorageFactory storageFactory,
     IEventBus eventBus,
+    KnowledgeWebsiteVectors knowledgeWebsiteVectors,
     ILogger<FolderDao> logger)
     : AbstractDao(dbContextManager,
               userManager,
@@ -1368,6 +1369,7 @@ internal class FolderDao(
 
         var tenantId = _tenantManager.GetCurrentTenantId();
         List<int> deletedFolderIds = null;
+        List<int> deletedKnowledgeRoomIds = null;
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
         var strategy = filesDbContext.Database.CreateExecutionStrategy();
@@ -1388,6 +1390,7 @@ internal class FolderDao(
             var folderToDelete = await filesDbContext.DbFoldersForDeleteAsync(tenantId, subfolders).ToListAsync();
 
             deletedFolderIds = folderToDelete.Select(f => f.Id).ToList();
+            deletedKnowledgeRoomIds = folderToDelete.Where(f => f.FolderType == FolderType.KnowledgeRoom).Select(f => f.Id).ToList();
 
             context.Folders.RemoveRange(folderToDelete);
 
@@ -1433,6 +1436,11 @@ internal class FolderDao(
                     break;
             }
 
+            if (deletedKnowledgeRoomIds.Count > 0)
+            {
+                await context.DeleteKnowledgeWebsitesByRoomsAsync(tenantId, deletedKnowledgeRoomIds);
+            }
+
             await context.SaveChangesAsync();
             await tx.CommitAsync();
             await RecalculateFoldersCountAsync(parent, tenantId);
@@ -1446,6 +1454,18 @@ internal class FolderDao(
                 FolderIds = deletedFolderIds,
                 Action = FolderIndexAction.Delete
             });
+        }
+
+        if (deletedKnowledgeRoomIds is { Count: > 0 })
+        {
+            try
+            {
+                await knowledgeWebsiteVectors.DeleteByRoomsAsync(tenantId, deletedKnowledgeRoomIds);
+            }
+            catch (Exception e)
+            {
+                logger.WarningKnowledgeWebsiteChunksNotDeleted(string.Join(",", deletedKnowledgeRoomIds), e);
+            }
         }
     }
 
@@ -3395,6 +3415,7 @@ internal class CacheFolderDao(
     IDistributedLockProvider distributedLockProvider,
     StorageFactory storageFactory,
     IEventBus eventBus,
+    KnowledgeWebsiteVectors knowledgeWebsiteVectors,
     ILogger<FolderDao> logger,
     IHttpContextAccessor httpContextAccessor)
     : FolderDao(
@@ -3422,6 +3443,7 @@ internal class CacheFolderDao(
         distributedLockProvider,
         storageFactory,
         eventBus,
+        knowledgeWebsiteVectors,
         logger), ICacheFolderDao<int>
 {
     private readonly ConcurrentDictionary<int, Folder<int>> _cache = new();

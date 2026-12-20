@@ -47,4 +47,7 @@ public static partial class AiHubServiceLogger
 
     [LoggerMessage(LogLevel.Warning, "The event of website {websiteId} of room {roomId} was not sent")]
     public static partial void WarningKnowledgeWebsiteEventNotSent(this ILogger logger, Exception exception, int roomId, int websiteId);
+
+    [LoggerMessage(LogLevel.Warning, "The chunks of website {websiteId} deleted from room {roomId} were not deleted")]
+    public static partial void WarningKnowledgeWebsiteChunksNotDeleted(this ILogger logger, Exception exception, int roomId, int websiteId);
 }

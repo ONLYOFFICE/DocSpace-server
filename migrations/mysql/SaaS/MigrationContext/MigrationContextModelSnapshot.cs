@@ -16,7 +16,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261214133630_MigrationContext_Upgrade116";
+    public override string LastMigrationId => "20261220163650_MigrationContext_Upgrade116";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4803,9 +4803,11 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                     .UseCollation("utf8_general_ci")
                     .HasAnnotation("MySql:CharSet", "utf8");
 
-                b.HasKey("Id");
+                b.Property<int>("VectorizationStatus")
+                    .HasColumnType("int")
+                    .HasColumnName("vectorization_status");
 
-                b.HasIndex("RoomId");
+                b.HasKey("Id");
 
                 b.HasIndex("TenantId", "RoomId", "CreateOn")
                     .HasDatabaseName("idx_knowledge_website_created");
@@ -7770,19 +7772,11 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
 
         modelBuilder.Entity("ASC.Files.Core.EF.DbFilesKnowledgeWebsite", b =>
             {
-                b.HasOne("ASC.Files.Core.EF.DbFolder", "Room")
-                    .WithMany()
-                    .HasForeignKey("RoomId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
                 b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
                     .WithMany()
                     .HasForeignKey("TenantId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
-
-                b.Navigation("Room");
 
                 b.Navigation("Tenant");
             });
