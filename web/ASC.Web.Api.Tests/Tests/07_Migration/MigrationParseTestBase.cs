@@ -77,10 +77,12 @@ public abstract class MigrationParseTestBase(
         {
             var status = (await _migrationApi.GetMigrationStatusAsync(TestContext.Current.CancellationToken)).Response;
 
-            if (status is { IsCompleted: true } || DateTime.UtcNow >= deadline)
+            if (status is { IsCompleted: true })
             {
                 return status;
             }
+
+            DateTime.UtcNow.Should().BeBefore(deadline, "the parse has to end before the deadline of the wait");
 
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }
@@ -115,10 +117,12 @@ public abstract class MigrationParseTestBase(
         {
             var status = (await _migrationApi.GetMigrationStatusAsync(TestContext.Current.CancellationToken)).Response;
 
-            if (status is { IsCompleted: true, ParseResult.Operation: "migration" } || DateTime.UtcNow >= deadline)
+            if (status is { IsCompleted: true, ParseResult.Operation: "migration" })
             {
                 return status;
             }
+
+            DateTime.UtcNow.Should().BeBefore(deadline, "the import has to end before the deadline of the wait");
 
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }

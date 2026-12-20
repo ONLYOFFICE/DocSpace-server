@@ -99,7 +99,7 @@ public abstract class MigrationTestBase(
     {
         await _migrationApi.UploadAndInitializeMigrationAsync(migratorName, TestContext.Current.CancellationToken);
 
-        return await WaitForStatus(s => s is { IsCompleted: true, ParseResult.Operation: "parse" } && (until == null || until(s)));
+        return AssertEnded(await WaitForStatus(s => s is { IsCompleted: true, ParseResult.Operation: "parse" } && (until == null || until(s))));
     }
 
     /// <summary>Queues an import of <paramref name="info"/> and waits until an import job has finished.</summary>
@@ -107,7 +107,16 @@ public abstract class MigrationTestBase(
     {
         await _migrationApi.StartMigrationAsync(info, TestContext.Current.CancellationToken);
 
-        return await WaitForStatus(s => s is { IsCompleted: true, ParseResult.Operation: "migration" }, 120);
+        return AssertEnded(await WaitForStatus(s => s is { IsCompleted: true, ParseResult.Operation: "migration" }, 120));
+    }
+
+    // The wait gives back the last status also at its deadline: a job stuck halfway already has a migrator and no error.
+    private static MigrationStatusDto AssertEnded(MigrationStatusDto? status)
+    {
+        status.Should().NotBeNull();
+        status!.IsCompleted.Should().BeTrue("the job has to end before the deadline of the wait");
+
+        return status;
     }
 
     protected async Task<MigrationStatusDto?> WaitForStatus(Func<MigrationStatusDto?, bool> until, int seconds = 60)
