@@ -201,7 +201,7 @@ public class BaseTest(
     /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
     protected async Task<PortalSocket> ConnectSocket(User user)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
     }
@@ -209,7 +209,7 @@ public class BaseTest(
     /// <summary>Connects with the given auth cookie, or with none: for what the service does with a bad one.</summary>
     protected async Task<PortalSocket> ConnectSocket(string? token)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await PortalSocket.ConnectAsync(_clients.PortalName, token, TestContext.Current.CancellationToken);
     }
@@ -755,5 +755,31 @@ public class BaseTest(
         response.IsSuccessStatusCode.Should().BeTrue($"the file {fileId} should be downloadable");
 
         return bytes;
+    }
+
+    /// <summary>The file entries of a .tar.gz archive with their bytes; its folder entries are left out.</summary>
+    protected static async Task<List<(string Name, byte[] Bytes)>> ReadTarGzEntries(byte[] bytes)
+    {
+        var entries = new List<(string Name, byte[] Bytes)>();
+
+        await using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
+        await using var reader = new TarReader(gzip);
+        while (await reader.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)
+        {
+            if (entry.EntryType == TarEntryType.Directory)
+            {
+                continue;
+            }
+
+            using var copy = new MemoryStream();
+            if (entry.DataStream is not null)
+            {
+                await entry.DataStream.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            }
+
+            entries.Add((entry.Name, copy.ToArray()));
+        }
+
+        return entries;
     }
 }

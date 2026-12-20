@@ -35,12 +35,9 @@ namespace ASC.Core.Notify.Socket;
 
 [Scope]
 public class PluginSocketManager(
-    ITariffService tariffService,
     TenantManager tenantManager,
-    ChannelWriter<SocketData> channelWriter,
-    MachinePseudoKeys machinePseudoKeys,
-    IConfiguration configuration)
-    : SocketServiceClient(tariffService, tenantManager, channelWriter, machinePseudoKeys, configuration)
+    ChannelWriter<SocketData> channelWriter)
+    : SocketServiceClient(tenantManager, channelWriter)
 {
     protected override string Hub => "files";
 
@@ -52,7 +49,6 @@ public class PluginSocketManager(
     /// <param name="message">Passed to the client as is.</param>
     public async Task SendAsync(int tenantId, string module, string room, Guid? userId, string eventName, string message)
     {
-        // one source for the tenant: the room prefix and the tariff check both use the same tenantId
-        await MakeRequest("plugin-event", new { tenantId, module, room, userId, @event = eventName, message }, tenantId);
+        await MakeRequest("plugin-event", new { tenantId, module, room, userId, @event = eventName, message });
     }
 }

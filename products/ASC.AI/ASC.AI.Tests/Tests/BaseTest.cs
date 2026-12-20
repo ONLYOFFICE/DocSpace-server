@@ -185,7 +185,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
     protected async Task<PortalSocket> ConnectSocket(User user)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
     }

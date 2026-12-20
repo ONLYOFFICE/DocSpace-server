@@ -51,7 +51,7 @@ var isMonolithTest = launchProfile == "integration-test-monolith";
 // A test run binds free ports instead of the fixed ones of a development stack, so runs from checkouts on different
 // branches, and a test run next to a development stack, do not compete for them (HostPorts). Before anything reads a
 // port; the test fixture has already switched them on in its own process, which this AppHost runs in. Not in the
-// docker mode: the socket and the other unproxied listeners keep their constants there (the testing builder still
+// docker mode: the unproxied listeners keep their constants there (the testing builder still
 // re-ports the proxied ones, the service containers included), and the fixture passes the same Docker value it
 // decided by.
 if (isIntegrationTest && !isDocker)
@@ -114,12 +114,12 @@ switch (launchProfile)
             // EventDataIntegrationEvent is registered in Web.Studio (WebStudioServiceExtensions).
             // Without it nothing persists them and every history endpoint - GET /files/file/{id}/log
             // and GET /files/folder/{id}/log - answers with an empty list whatever the test did.
+            // It also serves the sockets (/socket.io and the socket events the other services publish).
             .AddProject<ASC_Web_Studio>(Constants.WebstudioPort)
             // The backup API (schedule, history, start/restore requests) for ASC.Data.Backup.Tests, and
             // the worker that receives the requested backups from the bus and writes the archives.
             .AddProject<ASC_Data_Backup>(Constants.BackupPort)
             .AddProject<ASC_Data_Backup_Worker>(Constants.BackupWorkerPort)
-            .AddSocketIO()
             .AddIdentity()
             // The chat surface (/api/2.0/ai) for the AI chat tests, which stand in for the model with a WireMock.
             .AddAiChat();
@@ -145,8 +145,8 @@ switch (launchProfile)
             .AllowPortalRegistration();
 
         configurator
+            // It also serves the sockets, as Web.Studio does in integration-test.
             .AddProject<ASC_Monolith>(Constants.MonolithPort)
-            .AddSocketIO()
             .AddIdentity()
             .AddAiChat();
 
@@ -209,8 +209,7 @@ switch (launchProfile)
             .AddOpensearch(withDashboard: false);
 
         configurator
-            .AddProject<ASC_Monolith>(Constants.MonolithPort)
-            .AddSocketIO();
+            .AddProject<ASC_Monolith>(Constants.MonolithPort);
 
         break;
     case "frontend-dev":
@@ -234,7 +233,6 @@ switch (launchProfile)
             .AddProject<ASC_AI>(Constants.AiPort)
             .AddProject<ASC_AI_Worker>(Constants.AiWorkerPort)
             .AddProject<ASC_TelegramService>(Constants.TelegramPort)
-            .AddSocketIO()
             .AddSsoAuth()
             .AddDocumentAgent()
             .AddAiChat();
@@ -272,7 +270,6 @@ switch (launchProfile)
             .AddProject<ASC_AI>(Constants.AiPort)
             .AddProject<ASC_AI_Worker>(Constants.AiWorkerPort)
             .AddProject<ASC_TelegramService>(Constants.TelegramPort)
-            .AddSocketIO()
             .AddSsoAuth()
             .AddDocumentAgent()
             .AddAiChat()

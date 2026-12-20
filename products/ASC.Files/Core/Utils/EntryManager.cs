@@ -363,7 +363,6 @@ public class EntryManager(IDaoFactory daoFactory,
     LockerManager lockerManager,
     SettingsManager settingsManager,
     IServiceProvider serviceProvider,
-    ICache cache,
     FileHelper fileHelper,
     FileTrackerHelper fileTracker,
     EntryStatusManager entryStatusManager,
@@ -389,7 +388,33 @@ public class EntryManager(IDaoFactory daoFactory,
     WebhookManager webhookManager,
     AiProjectRoomDao aiProjectRoomDao)
 {
-    private const string UpdateList = "filesUpdateList";
+    // How long the mark of a version being restored holds back another restore of the same file when it is not taken
+    // off: the restore takes it off itself when it ends.
+    private static readonly TimeSpan _updateMarkDuration = TimeSpan.FromMinutes(2);
+
+    internal static string GetUpdateMarkCacheKey<T>(int tenantId, T fileId)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"filesUpdateList-{tenantId}-{fileId}");
+    }
+
+    /// <summary>
+    /// Whether a restore of a version holds the mark of the file, in this process or in another: the mark is a shared
+    /// value of the default cache.
+    /// </summary>
+    internal static async Task<bool> IsUpdateMarkedAsync(IFusionCache cache, string updateMarkKey)
+    {
+        return (await cache.TryGetSharedAsync<bool>(updateMarkKey)).HasValue;
+    }
+
+    internal static async Task MarkUpdateAsync(IFusionCache cache, string updateMarkKey)
+    {
+        await cache.SetSharedAsync(updateMarkKey, true, _updateMarkDuration);
+    }
+
+    internal static async Task UnmarkUpdateAsync(IFusionCache cache, string updateMarkKey)
+    {
+        await cache.RemoveSharedAsync(updateMarkKey);
+    }
 
     /// <summary>
     /// Whether the list of files a listing is about to read can be their count, so that the count is not asked
@@ -2185,7 +2210,8 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_NotSupportedFormat);
         }
 
-        var exists = cache.Get<string>(UpdateList + fileId) != null;
+        var updateMarkKey = GetUpdateMarkCacheKey(tenantManager.GetCurrentTenantId(), fileId);
+        var exists = await IsUpdateMarkedAsync(hybridCache, updateMarkKey);
         if (exists)
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_UpdateEditingFile);
@@ -2241,7 +2267,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
 
 
-        cache.Insert(UpdateList + fileId, fileId.ToString(), TimeSpan.FromMinutes(2));
+        await MarkUpdateAsync(hybridCache, updateMarkKey);
 
         try
         {
@@ -2332,7 +2358,7 @@ public class EntryManager(IDaoFactory daoFactory,
         }
         finally
         {
-            cache.Remove(UpdateList + file.Id);
+            await UnmarkUpdateAsync(hybridCache, updateMarkKey);
         }
     }
 

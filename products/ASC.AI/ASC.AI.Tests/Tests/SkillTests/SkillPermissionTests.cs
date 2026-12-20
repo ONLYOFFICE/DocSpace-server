@@ -135,6 +135,32 @@ public class SkillPermissionTests(AspireAppFixture fixture) : SkillTestBase(fixt
     }
 
     [Fact]
+    public async Task Outsider_SendingTheVictimRoomsCatalogue_IsOfferedNoSkillOfIt()
+    {
+        using var ownerProvider = new StubModelProvider();
+        using var attackerProvider = new StubModelProvider();
+        var seed = await SeedAsync(ownerProvider);
+        var attackerProfile = await CreateProfileOnAsync(attackerProvider);
+
+        var attacker = await InviteContact(EmployeeType.User, TestContext.Current.CancellationToken);
+        await FilesHttpClient.Authenticate(attacker);
+        var ownFolderId = (await FoldersApi.GetMyFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response.Current.Id;
+
+        await _aiChatClient.Authenticate(attacker);
+        var thread = await CreateThreadAsync(profileId: attackerProfile.Id, entityId: ownFolderId.ToString());
+
+        // The catalogue the widget would send for a room the caller cannot read: the round takes its skills from the
+        // Files service, which leaves that room out, so the index the model gets does not name the skill.
+        var round = await SendWithSkillsAsync(thread.ThreadId, "What can you do?", attackerProfile.Id, ownFolderId.ToString(), seed.SkillRoomId, [seed.Skill]);
+
+        var context = $"{round}\n{attackerProvider.Describe()}";
+        round.StatusCode.Should().Be(HttpStatusCode.OK, context);
+        round.StreamError.Should().BeNull(context);
+        ChatRequests(attackerProvider).Should().NotBeEmpty($"the round must have asked the model; {context}")
+            .And.NotContain(r => r.Contains(QaSkillName, StringComparison.Ordinal), $"a room the caller cannot read gives the round no skill; {context}");
+    }
+
+    [Fact]
     public async Task Anonymous_Gets401_AndTheSkillNeverReachesTheModel()
     {
         using var provider = new StubModelProvider();
@@ -220,12 +246,13 @@ public class SkillPermissionTests(AspireAppFixture fixture) : SkillTestBase(fixt
         await _aiChatClient.Authenticate(Owner);
         await ShareAsync(seed.SkillRoomId, user.Id, FileShare.None);
 
-        // The widget still holds the catalogue it read earlier and sends it back; the body read must fail all the same.
+        // The widget still holds the catalogue it read earlier and sends it back. The round takes its skills from the
+        // Files service, which no longer lists the room for this user, so the call the model makes is answered an error.
         await _aiChatClient.Authenticate(user);
         var after = await SendReadSkillRoundAsync(provider, seed, thread.ThreadId, "Done.", [seed.Skill]);
 
         var context = $"{after}\n{provider.Describe()}";
         after.Raw.Should().NotContain(Canary, context);
-        after.Raw.Should().Contain("Reading skill", $"the tool answered an error instead of the body; {context}");
+        after.Raw.Should().Contain("""\"read_skill\\\" is not available""", $"the round has no skill, so the tool is not on offer; {context}");
     }
 }

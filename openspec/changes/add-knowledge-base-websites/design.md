@@ -179,10 +179,12 @@ more.
 ### 4. Socket: a new event, not `s:modify-folder`
 
 `SocketManager.CreateKnowledgeWebsiteAsync` / `DeleteKnowledgeWebsiteAsync` send `create-knowledge-website` and
-`delete-knowledge-website` to `{tenant}-DIR-{roomId}` for the readers of the room (`WhoCanRead`), after the
-commit, awaited, best effort. Node: routes in `controllers/files.js`, emits `s:modify-knowledge-website`
-`{ cmd: "create" | "delete", id, roomId }` in `hubs/files.js`. The payload is the ids of the website and the room
-for both, so a client reads the website through `getKnowledgeWebsites`.
+`delete-knowledge-website` for the readers of the room (`WhoCanRead`), after the commit, awaited, best effort. The
+hub entries of these methods in `common/ASC.Socket.Server/DocSpaceEvents.cs` emit `s:modify-knowledge-website`
+`{ cmd: "create" | "delete", id, roomId }` to `{tenant}-DIR-{roomId}-{userId}` of each reader, and nothing without
+readers; `SocketEventsTableTests` has a case for each. The payload is the ids of the website and the room for both,
+so a client reads the website through `getKnowledgeWebsites`. The entries were first a route and an emit of the Node
+service `common/ASC.Socket.IO`; they moved to the hub on 2026-12-20, when the base removed that service.
 
 - **Why not `s:modify-folder` with a new `type`.** The web client chooses the list by
   `opt.type === "file" ? files : folders`; a website would be taken for a folder, and with ids from its own
@@ -190,11 +192,11 @@ for both, so a client reads the website through `getKnowledgeWebsites`.
 - **Why not `update-folder` of the room.** It refreshes the room's own card, not the list.
 - The room's deletion already notifies its readers; websites deleted with their room send no event.
 - **`update` when the indexing ends (§8).** `SocketManager.UpdateKnowledgeWebsiteAsync` sends
-  `update-knowledge-website`, emitted as `s:modify-knowledge-website` `{ cmd: "update", id, roomId,
-  vectorizationStatus }`. Unlike create and delete, the state goes in the payload: only that field changes, and the
-  API has no read of one website, so a client would re-read a page of `getKnowledgeWebsites` for every website
-  that ends, for every open client of the room. The status is the same for every reader. No event when the website
-  was deleted meanwhile.
+  `update-knowledge-website`, which its hub entry emits as `s:modify-knowledge-website` `{ cmd: "update", id, roomId,
+  vectorizationStatus }`, to the same rooms. Unlike create and delete, the state goes in the payload: only that
+  field changes, and the API has no read of one website, so a client would re-read a page of `getKnowledgeWebsites`
+  for every website that ends, for every open client of the room. The status is the same for every reader. No event
+  when the website was deleted meanwhile.
 
 ### 5. AI: a websites tool, gated by the crawling tool
 

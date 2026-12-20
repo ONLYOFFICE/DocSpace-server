@@ -6,6 +6,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Remove="callback.htm" />
   </ItemGroup>
 

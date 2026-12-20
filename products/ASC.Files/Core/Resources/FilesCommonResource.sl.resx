@@ -652,6 +652,9 @@ Najvišja združljivost z docx, xlsx, pptx.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Ime veščine mora imeti od 1 do 64 znakov, vsebovati sme le male črke, števke in posamezne vezaje ter se ne sme začeti ali končati z vezajem</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Veščina z imenom {0} v tej sobi že obstaja. Uporabite drugo ime</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Strežnik dokumentov, povezan s tem portalom, ne more delati s šifriranimi datotekami</value>
   </data>

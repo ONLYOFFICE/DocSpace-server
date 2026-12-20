@@ -34,7 +34,7 @@
 namespace ASC.Files.Tests.Tests._05_Features.Socket;
 
 /// <summary>
-/// Shared by the suites that watch the real socket service through a <see cref="PortalSocket"/>: what the client
+/// Shared by the suites that watch the real socket hub through a <see cref="PortalSocket"/>: what the client
 /// subscribes to and what it expects, in the terms of the contract with the frontend (<c>SocketEvents</c> in the
 /// client's ui-kit).
 /// </summary>

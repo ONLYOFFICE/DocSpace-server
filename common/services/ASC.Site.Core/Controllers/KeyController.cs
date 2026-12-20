@@ -78,7 +78,7 @@ public class KeyController(
 
             var cacheKey = $"{inDto.Page}{inDto.LinkKey}";
 
-            var result = validationKeyProvider.ValidateKey(cacheKey, inDto.EmailKey, inDto.LinkKey);
+            var result = await validationKeyProvider.ValidateKeyAsync(cacheKey, inDto.EmailKey, inDto.LinkKey);
 
             if (result == KeyValidationResult.Invalid)
             {

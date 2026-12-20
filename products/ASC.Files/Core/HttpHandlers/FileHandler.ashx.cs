@@ -180,7 +180,17 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
         }
         else
         {
-            filename = await instanceCrypto.DecryptAsync(Uri.UnescapeDataString(filename));
+            try
+            {
+                filename = await instanceCrypto.DecryptAsync(Uri.UnescapeDataString(filename), InstanceCryptoPurpose.DownloadName);
+            }
+            catch (Exception e) when (e is CryptographicException or FormatException)
+            {
+                // Not a name this installation wrote into a download address in the current format. The status is
+                // set here as for the refusals below: the exception handler answers an HttpException with 500.
+                context.Response.StatusCode = (int)HttpStatusCode.BadRequest;
+                return;
+            }
         }
 
         string path;

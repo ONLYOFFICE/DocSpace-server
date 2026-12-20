@@ -439,11 +439,6 @@ public class CachedUserService : IUserService
         return await _service.GetUserAsync(tenant, id, exp);
     }
 
-    public async Task<IEnumerable<string>> GetDavUserEmailsAsync(int tenant)
-    {
-        return await _service.GetDavUserEmailsAsync(tenant);
-    }
-
     public async Task<InvitationLink> CreateInvitationLinkAsync(int tenantId, EmployeeType employeeType, DateTime expiration, int? maxUseCount)
     {
         return await _service.CreateInvitationLinkAsync(tenantId, employeeType, expiration, maxUseCount);

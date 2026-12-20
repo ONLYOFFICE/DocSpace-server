@@ -40,6 +40,8 @@ internal class RecordingLogger : ILogger
 {
     public List<string> Warnings { get; } = [];
 
+    public List<string> Errors { get; } = [];
+
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
     public bool IsEnabled(LogLevel logLevel) => true;
@@ -49,6 +51,10 @@ internal class RecordingLogger : ILogger
         if (logLevel == LogLevel.Warning)
         {
             Warnings.Add(formatter(state, exception));
+        }
+        else if (logLevel == LogLevel.Error)
+        {
+            Errors.Add(formatter(state, exception));
         }
     }
 }

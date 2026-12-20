@@ -89,7 +89,7 @@ No row of `openspec/deviations.md` is touched.
   key to the room, its rows deleted by `FolderDao.DeleteFolderAsync` with the room's subtree, and a
   `vectorization_status` column; a DAO with precompiled queries; `EntryManager.GetEntriesAsync` (the Knowledge room
   branch only); `FolderContentDto` (`websites`); three actions in `AiHubController`; `FileSecurity` reused for
-  the rights; `SocketManager` plus the Node route and hub function in `common/ASC.Socket.IO`; audit actions;
+  the rights; `SocketManager` plus the hub entries in `common/ASC.Socket.Server/DocSpaceEvents.cs`; audit actions;
   backup declarations; the room history: two tracked actions, their `data` and the text of their report rows.
 - Vectorization: a distributed task per website in ASC.AI.Core, its handler and queue in ASC.AI.Worker (and the
   Monolith), a new OpenSearch index `knowledge_website_embeddings`, the room's indexing state over its websites.

@@ -1258,6 +1258,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to A skill named {0} already exists in this room. Use another name.
+        /// </summary>
+        public static string ErrorMessage_SkillNameTaken {
+            get {
+                return ResourceManager.GetString("ErrorMessage_SkillNameTaken", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to File editing start error.
         /// </summary>
         public static string ErrorMessage_StartEditing {

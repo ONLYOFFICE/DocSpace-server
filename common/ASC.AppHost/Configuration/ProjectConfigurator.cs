@@ -145,9 +145,6 @@ public class ProjectConfigurator(
                 .WithEnvironment("log__dir", AppPaths.GetTestLogsDirectory(builder.AppHostDirectory))
                 .WithEnvironment("web:temp", AppPaths.GetTestTempDirectory(builder.AppHostDirectory))
 
-                // The socket service of this run (AddSocketIO): buildtools/config names its fixed port.
-                .WithEnvironment("web:hub:internal", new UriBuilder(Uri.UriSchemeHttp, "localhost", HostPorts.Of(Constants.SocketIoPort)).ToString())
-
                 // Read by HostOptions.Initialize — the generic host's grace period for hosted services
                 // to observe their stopping token. The default is 30 s, and ASC.Files.Worker reaches it
                 // exactly: its ElasticSearch indexer is usually mid-IndexAll when the run ends, and that
@@ -229,7 +226,6 @@ public class ProjectConfigurator(
             .WithBindMount(projectBasePath, "/app")
             .WithEnvironment("log:name", $"/{name.ToLower()["asc-".Length..].Replace('_', '.')}")
             .WithEnvironment("$STORAGE_ROOT", "/data")
-            .WithEnvironment("web:hub:internal", new UriBuilder(Uri.UriSchemeHttp, Constants.SocketIoContainer, Constants.SocketIoPort).ToString())
             .WithEnvironment("core:hosting:singletonMode", true.ToString())
             .WithEnvironment("pathToConf", "/buildtools/config/")
             .WithEnvironment("ai:mcp:0:endpoint", new UriBuilder(Uri.UriSchemeHttp, Constants.DocSpaceMcpContainer, Constants.DocSpaceMcpPort, "mcp").Uri.ToString())
@@ -299,64 +295,6 @@ public class ProjectConfigurator(
         ApplyCustomOtlpEndpoint(resourceBuilder);
     }
 
-    public ProjectConfigurator AddSocketIO()
-    {
-        var name = Constants.SocketIoContainer;
-        var path = Path.Combine("..", "ASC.Socket.IO");
-        var port = Constants.SocketIoPort;
-
-        var redisEnabled = connectionManager.Redis != null;
-
-        if (isDocker)
-        {
-            var resourceBuilder = builder
-                .AddDockerfile(name, path)
-                .WithImageTag("dev")
-                .WithEnvironment("log:dir", "/logs")
-                .WithEnvironment("log:name", "socketIO")
-                .WithEnvironment("API_HOST", new UriBuilder(Uri.UriSchemeHttp, Constants.OpenRestyContainer, Constants.RestyPort).ToString())
-                .WithEnvironment("Redis:Hosts:0:Host", () => ConnectionStringManager.SubstituteLocalhost(connectionManager.Redis?.Host) ?? string.Empty)
-                .WithEnvironment("Redis:Hosts:0:Port", () => connectionManager.Redis?.Port ?? string.Empty)
-                .WithEnvironment("REDIS_ENABLED", redisEnabled.ToString().ToLower())
-                .WithHttpEndpoint(port, port, isProxied: false)
-                .WithHttpHealthCheck("/health")
-                .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
-
-            AddBaseBind(resourceBuilder);
-            connectionManager.AddWaitFor(resourceBuilder);
-            ApplyServiceName(resourceBuilder);
-        }
-        else
-        {
-            // The port the service listens on (its config.json `app.port`), this run's own: the services, the router
-            // and the tests' socket clients reach it there, not through the proxy.
-            var listenPort = HostPorts.Of(port);
-
-            var resourceBuilder = builder.AddJavaScriptApp(name, path, "start")
-                .WithYarn()
-                .WithEnvironment("NODE_ENV", "development")
-                .WithEnvironment("app:appsettings", AppPaths.GetConfigDirectory(basePath))
-                .WithEnvironment("app:port", listenPort.ToString(CultureInfo.InvariantCulture))
-                .WithEnvironment("API_HOST", $"http://localhost:{HostPorts.Of(Constants.AppHostPort).ToString(CultureInfo.InvariantCulture)}")
-                .WithEnvironment("Redis:Hosts:0:Host", () => connectionManager.Redis?.Host ?? string.Empty)
-                .WithEnvironment("Redis:Hosts:0:Port", () => connectionManager.Redis?.Port ?? string.Empty)
-                .WithEnvironment("REDIS_ENABLED", redisEnabled.ToString().ToLower())
-                .WithHttpEndpoint(targetPort: listenPort)
-                .WithHttpHealthCheck("/health")
-                .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
-
-            if (isIntegrationTest)
-            {
-                // Same idea as for the projects, but socket.io reads its own `logPath` key.
-                resourceBuilder.WithEnvironment("logPath", AppPaths.GetTestLogsDirectory(builder.AppHostDirectory));
-            }
-
-            connectionManager.AddWaitFor(resourceBuilder);
-            ApplyServiceName(resourceBuilder);
-        }
-
-        return this;
-    }
 
     public ProjectConfigurator AddSsoAuth()
     {

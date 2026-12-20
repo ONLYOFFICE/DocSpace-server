@@ -19,7 +19,7 @@ Depends on: 1.
 
 - [x] 2.1 Add to the DAO (precompiled queries, `.claude/rules/ef-compiled-queries.md`) the insert, with the duplicate key turned into a conflict, also when two requests race
 - [x] 2.2 Add `AiHubService.AddKnowledgeWebsiteAsync`: 404 for an id that is no Knowledge room, the room's Create right through `FileSecurity` on the stored room, address validation (absolute, `http`/`https`, a host, no user name, no whitespace or control character, at most 2 048 after trimming), 409 on the conflict; then the audit record (new `MessageAction`) and the socket event, each best effort after the commit
-- [x] 2.3 Add the socket event of a created website: the `SocketManager` method (readers of the room, awaited, own try/catch), the Node route in `common/ASC.Socket.IO/app/controllers/files.js` and the emit `s:modify-knowledge-website` with `cmd: "create"` in `app/hubs/files.js`
+- [x] 2.3 Add the socket event of a created website: the `SocketManager` method (readers of the room, awaited, own try/catch), the hub entry `create-knowledge-website` in `common/ASC.Socket.Server/DocSpaceEvents.cs` emitting `s:modify-knowledge-website` with `cmd: "create"`, with its case in `SocketEventsTableTests` (done first as a route and an emit of the Node service `common/ASC.Socket.IO`, moved to the hub on 2026-12-20 when the base removed that service)
 - [x] 2.4 Add the `addKnowledgeWebsite` action (`POST files/rooms/{id}/websites`) in `AiHubController`, its request and response DTOs in `ApiModels` with a Mapperly mapper, documented per `openapi-endpoint-docs.md` and `openapi-dto-docs.md`; verify `--no-dependencies --no-incremental` builds of ASC.Files.Core and ASC.Files.Server show no new warning
 - [x] 2.5 Integration tests of "Adding a website to a Knowledge room" in `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/` following `.claude/rules/tests.md`: every scenario, the 2 048 and 2 049 boundaries proven red with `prove-red.sh --mutate`, the role matrix, the 404 ids, vectorization off, two concurrent adds of one address leaving one row; plus the add scenarios of "Clients are told when a website is added or deleted" and "Adding and deleting websites are audited" (event received, no event and no audit on 409 and 403)
 
@@ -36,7 +36,7 @@ Depends on: 2.
 Depends on: 2.
 
 - [x] 4.1 Add to the DAO the delete of one website by room and id, answering whether a row went
-- [x] 4.2 Add `AiHubService.DeleteKnowledgeWebsiteAsync` (404 for an id that is no Knowledge room or a website the room does not hold; allowed to whoever may delete any file of the room and to the creator of the website while they hold the Create right), the audit record and the socket event with `cmd: "delete"` (C# method, Node route and emit) only when a row went, and the `deleteKnowledgeWebsite` action (`DELETE files/rooms/{id}/websites/{websiteId}`); verify the builds of 2.4 show no new warning
+- [x] 4.2 Add `AiHubService.DeleteKnowledgeWebsiteAsync` (404 for an id that is no Knowledge room or a website the room does not hold; allowed to whoever may delete any file of the room and to the creator of the website while they hold the Create right), the audit record and the socket event with `cmd: "delete"` (C# method and hub entry `delete-knowledge-website` with its case in `SocketEventsTableTests`; first a Node route and emit, moved like 2.3) only when a row went, and the `deleteKnowledgeWebsite` action (`DELETE files/rooms/{id}/websites/{websiteId}`); verify the builds of 2.4 show no new warning
 - [x] 4.3 Integration tests of "Deleting a website of a Knowledge room" and the delete scenarios of "Clients are told when a website is added or deleted" and "Adding and deleting websites are audited": creator, Room manager, the owner deleting a website they added while vectorization is off, another Content creator, a website of another room, a second delete, the event and the audit row only for the delete that removed something
 
 ## 5. Listing of a Knowledge room
@@ -177,9 +177,10 @@ Depends on: 11, 13.
 
 Depends on: 14.
 
-- [ ] 15.1 Add `SocketManager.UpdateKnowledgeWebsiteAsync` (readers of the room, awaited, own try/catch), the Node
-  route in `common/ASC.Socket.IO/app/controllers/files.js` and the emit `s:modify-knowledge-website` with
-  `cmd: "update"`, `id`, `roomId`, `vectorizationStatus` in `app/hubs/files.js`; send it from the task's outcome and
+- [ ] 15.1 Add `SocketManager.UpdateKnowledgeWebsiteAsync` (readers of the room, awaited, own try/catch) and the hub
+  entry `update-knowledge-website` in `common/ASC.Socket.Server/DocSpaceEvents.cs` emitting
+  `s:modify-knowledge-website` with `cmd: "update"`, `id`, `roomId`, `vectorizationStatus`, with its case in
+  `SocketEventsTableTests`; send it from the task's outcome and
   from the failed publish of 14.1, not for a website deleted meanwhile
 - [ ] 15.2 Count the websites in the room's indexing state: the precompiled query by room and status, merged with
   the files' rows before `AggregateVectorizationStatuses` (design.md §8 "The room's state"); `update-folder` of the

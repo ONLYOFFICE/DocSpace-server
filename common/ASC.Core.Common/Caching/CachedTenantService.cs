@@ -33,148 +33,19 @@
 
 namespace ASC.Core.Caching;
 
-[Singleton]
-internal class TenantServiceCache
-{
-    private const string Key = "tenants";
-    private readonly TimeSpan _cacheExpiration;
-    internal readonly ICache Cache;
-    internal readonly ICacheNotify<TenantCacheItem> CacheNotifyItem;
-
-    public TenantServiceCache(
-        CoreBaseSettings coreBaseSettings,
-        ICacheNotify<TenantCacheItem> cacheNotifyItem,
-        ICache cache)
-    {
-        CacheNotifyItem = cacheNotifyItem;
-        Cache = cache;
-        _cacheExpiration = TimeSpan.FromMinutes(2);
-
-        cacheNotifyItem.Subscribe(t =>
-        {
-            var tenants = GetTenantStore();
-            tenants.Remove(t.TenantId);
-            tenants.Clear(coreBaseSettings);
-        }, CacheNotifyAction.InsertOrUpdate);
-    }
-
-    internal TenantStore GetTenantStore()
-    {
-        var store = Cache.Get<TenantStore>(Key);
-        if (store == null)
-        {
-            store = new TenantStore();
-            Cache.Insert(Key, store, DateTime.UtcNow.Add(_cacheExpiration));
-        }
-
-        return store;
-    }
-
-    internal class TenantStore
-    {
-        private readonly Dictionary<int, Tenant> _byId = new();
-        private readonly Dictionary<string, Tenant> _byDomain = new();
-        private readonly Lock _locker = new();
-
-        public Tenant Get(int id)
-        {
-            Tenant t;
-            lock (_locker)
-            {
-                _byId.TryGetValue(id, out t);
-            }
-
-            return t;
-        }
-
-        public Tenant Get(string domain)
-        {
-            if (string.IsNullOrEmpty(domain))
-            {
-                return null;
-            }
-
-            Tenant t;
-            lock (_locker)
-            {
-                _byDomain.TryGetValue(domain, out t);
-            }
-
-            return t;
-        }
-
-        public void Insert(Tenant t, string ip = null)
-        {
-            if (t == null)
-            {
-                return;
-            }
-
-            Remove(t.Id);
-            lock (_locker)
-            {
-                _byId[t.Id] = t;
-                _byDomain[t.Alias] = t;
-                if (!string.IsNullOrEmpty(t.MappedDomain))
-                {
-                    _byDomain[t.MappedDomain] = t;
-                }
-
-                if (!string.IsNullOrEmpty(ip))
-                {
-                    _byDomain[ip] = t;
-                }
-            }
-        }
-
-        public void Remove(int id)
-        {
-            var t = Get(id);
-            if (t != null)
-            {
-                lock (_locker)
-                {
-                    _byId.Remove(id);
-                    _byDomain.Remove(t.Alias);
-                    if (!string.IsNullOrEmpty(t.MappedDomain))
-                    {
-                        _byDomain.Remove(t.MappedDomain);
-                    }
-                }
-            }
-        }
-
-        internal void Clear(CoreBaseSettings coreBaseSettings)
-        {
-            if (!coreBaseSettings.Standalone)
-            {
-                return;
-            }
-
-            lock (_locker)
-            {
-                _byId.Clear();
-                _byDomain.Clear();
-            }
-        }
-    }
-}
-
 [Scope(typeof(ITenantService))]
 internal class CachedTenantService : ITenantService
 {
     private readonly DbTenantService _service;
-    private readonly ICacheNotify<TenantCacheItem> _cacheNotifyItem;
-    private readonly TenantServiceCache _tenantServiceCache;
+    private readonly TenantCache _tenantCache;
     private static readonly TimeSpan _settingsExpiration = TimeSpan.FromMinutes(2);
     private readonly IFusionCache _fusionCache;
 
-    public CachedTenantService(DbTenantService service, TenantServiceCache tenantServiceCache, IFusionCacheProvider cacheProvider)
+    public CachedTenantService(DbTenantService service, TenantCache tenantCache, IFusionCacheProvider cacheProvider)
     {
         _fusionCache = cacheProvider.GetMemoryCache();
         _service = service ?? throw new ArgumentNullException(nameof(service));
-        _tenantServiceCache = tenantServiceCache;
-        _cacheNotifyItem = tenantServiceCache.CacheNotifyItem;
+        _tenantCache = tenantCache;
     }
 
     public async Task ValidateDomainAsync(string domain)
@@ -215,95 +86,49 @@ internal class CachedTenantService : ITenantService
     public async Task<Tenant> RestoreTenantAsync(Tenant oldTenant, Tenant newTenant, CoreSettings coreSettings)
     {
         newTenant = await _service.RestoreTenantAsync(oldTenant, newTenant, coreSettings);
-        await _cacheNotifyItem.PublishAsync(new TenantCacheItem { TenantId = oldTenant.Id }, CacheNotifyAction.InsertOrUpdate);
-        await _cacheNotifyItem.PublishAsync(new TenantCacheItem { TenantId = newTenant.Id }, CacheNotifyAction.InsertOrUpdate);
+        await _tenantCache.ResetAsync(oldTenant.Id);
+        await _tenantCache.ResetAsync(newTenant.Id);
         return newTenant;
     }
 
     public async Task<Tenant> GetTenantAsync(int id)
     {
-        var tenants = _tenantServiceCache.GetTenantStore();
-        var t = tenants.Get(id);
-        if (t == null)
-        {
-            t = await _service.GetTenantAsync(id);
-            if (t != null)
-            {
-                tenants.Insert(t);
-            }
-        }
-
-        return t;
+        return await _tenantCache.GetOrLoadAsync(id, () => _service.GetTenantAsync(id));
     }
 
     public async Task<Tenant> GetTenantAsync(string domain)
     {
-        var tenants = _tenantServiceCache.GetTenantStore();
-        var t = tenants.Get(domain);
-        if (t == null)
-        {
-            t = await _service.GetTenantAsync(domain);
-            if (t != null)
-            {
-                tenants.Insert(t);
-            }
-        }
-
-        return t;
+        // the cache has no entry for no name, and the service answers such a request itself
+        return string.IsNullOrEmpty(domain)
+            ? await _service.GetTenantAsync(domain)
+            : await _tenantCache.GetOrLoadAsync(domain, () => _service.GetTenantAsync(domain));
     }
 
     public Tenant GetTenant(string domain)
     {
-        var tenants = _tenantServiceCache.GetTenantStore();
-        var t = tenants.Get(domain);
-        if (t == null)
-        {
-            t = _service.GetTenant(domain);
-            if (t != null)
-            {
-                tenants.Insert(t);
-            }
-        }
-
-        return t;
+        return string.IsNullOrEmpty(domain)
+            ? _service.GetTenant(domain)
+            : _tenantCache.GetOrLoad(domain, () => _service.GetTenant(domain));
     }
 
     public Tenant GetTenantForStandaloneWithoutAlias(string ip)
     {
-        var tenants = _tenantServiceCache.GetTenantStore();
-        var t = tenants.Get(ip);
-        if (t == null)
-        {
-            t = _service.GetTenantForStandaloneWithoutAlias(ip);
-            if (t != null)
-            {
-                tenants.Insert(t, ip);
-            }
-        }
-
-        return t;
+        return string.IsNullOrEmpty(ip)
+            ? _service.GetTenantForStandaloneWithoutAlias(ip)
+            : _tenantCache.GetOrLoad(ip, () => _service.GetTenantForStandaloneWithoutAlias(ip));
     }
 
     public async Task<Tenant> GetTenantForStandaloneWithoutAliasAsync(string ip)
     {
-        var tenants = _tenantServiceCache.GetTenantStore();
-        var t = tenants.Get(ip);
-        if (t == null)
-        {
-            t = await _service.GetTenantForStandaloneWithoutAliasAsync(ip);
-            if (t != null)
-            {
-                tenants.Insert(t, ip);
-            }
-        }
-
-        return t;
+        return string.IsNullOrEmpty(ip)
+            ? await _service.GetTenantForStandaloneWithoutAliasAsync(ip)
+            : await _tenantCache.GetOrLoadAsync(ip, () => _service.GetTenantForStandaloneWithoutAliasAsync(ip));
     }
 
     public async Task<Tenant> SaveTenantAsync(CoreSettings coreSettings, Tenant tenant)
     {
         tenant = await _service.SaveTenantAsync(coreSettings, tenant);
-        await _cacheNotifyItem.PublishAsync(new TenantCacheItem { TenantId = tenant.Id }, CacheNotifyAction.InsertOrUpdate);
+        await _tenantCache.ResetAsync(tenant.Id);
 
         return tenant;
     }
@@ -317,13 +142,13 @@ internal class CachedTenantService : ITenantService
     public async Task RemoveTenantAsync(Tenant tenant, bool auto = false)
     {
         await _service.RemoveTenantAsync(tenant, auto);
-        await _cacheNotifyItem.PublishAsync(new TenantCacheItem { TenantId = tenant.Id }, CacheNotifyAction.InsertOrUpdate);
+        await _tenantCache.ResetAsync(tenant.Id);
     }
 
     public async Task PermanentlyRemoveTenantAsync(int id)
     {
         await _service.PermanentlyRemoveTenantAsync(id);
-        await _cacheNotifyItem.PublishAsync(new TenantCacheItem { TenantId = id }, CacheNotifyAction.Remove);
+        await _tenantCache.ResetAsync(id);
     }
 
     public async Task<IEnumerable<TenantVersion>> GetTenantVersionsAsync()

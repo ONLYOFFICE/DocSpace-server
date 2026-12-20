@@ -351,7 +351,8 @@ public class TextileStyler(CoreBaseSettings coreBaseSettings,
 
         var site = externalResourceSettingsHelper.Site.GetDefaultRegionalDomain();
 
-        var input = await instanceCrypto.EncryptAsync(Encoding.UTF8.GetBytes(mail.ToLowerInvariant()));
+        // The site reads this id, so it keeps the format the site knows.
+        var input = await instanceCrypto.EncryptFormerFormatAsync(Encoding.UTF8.GetBytes(mail.ToLowerInvariant()));
         return string.Format(format, site, WebEncoders.Base64UrlEncode(input));
     }
 }
