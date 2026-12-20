@@ -267,14 +267,6 @@ public class SsoHandlerService
         context.Response.Redirect("/login/error?messageKey=" + messageKey, false);
     }
 
-    //TODO
-    private async Task WriteErrorToResponse(HttpContext context, MessageKey messageKey)
-    {
-        context.Response.StatusCode = 500;
-        context.Response.ContentType = "text/plain";
-        await context.Response.WriteAsync(((int)messageKey).ToString());
-    }
-
     private async Task<UserInfo> AddUserAsync(UserInfo userInfo, EmployeeType employeeType)
     {
         UserInfo newUserInfo;

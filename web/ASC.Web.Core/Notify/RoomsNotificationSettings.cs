@@ -50,7 +50,7 @@ public class RoomsNotificationSettings : ISettings<RoomsNotificationSettings>
 }
 
 [Scope]
-public class RoomsNotificationSettingsHelper(SettingsManager settingsManager, AuthContext authContext)
+public class RoomsNotificationSettingsHelper(SettingsManager settingsManager)
 {
     public async Task<IEnumerable<string>> GetDisabledRoomsForCurrentUserAsync()
     {
@@ -67,11 +67,6 @@ public class RoomsNotificationSettingsHelper(SettingsManager settingsManager, Au
     public async Task<RoomsNotificationSettings> GetSettingsForCurrentUserAsync()
     {
         return await settingsManager.LoadForCurrentUserAsync<RoomsNotificationSettings>();
-    }
-
-    public Task<bool> CheckMuteForRoomAsync(object roomsId)
-    {
-        return CheckMuteForRoomAsync(roomsId, authContext.CurrentAccount.ID);
     }
 
     public async Task<bool> CheckMuteForRoomAsync(object roomsId, Guid userId)

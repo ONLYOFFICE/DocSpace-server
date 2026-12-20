@@ -34,9 +34,6 @@
 namespace ASC.Common.Log;
 internal static partial class KafkaCacheNotifyLogger
 {
-    [LoggerMessage(LogLevel.Error, "KafkaCacheNotify Publish")]
-    public static partial void ErrorKafkaCacheNotifyPublish(this ILogger logger, Exception exception);
-
     [LoggerMessage(LogLevel.Error, "KafkaCacheNotify PublishAsync")]
     public static partial void ErrorKafkaCacheNotifyPublishAsync(this ILogger logger, Exception exception);
 

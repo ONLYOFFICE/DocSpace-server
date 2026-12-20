@@ -36,13 +36,11 @@ namespace ASC.Files.Thirdparty.ProviderDao;
 internal class ProviderDaoBase(IServiceProvider serviceProvider,
         TenantManager tenantManager,
         CrossDao crossDao,
-        SelectorFactory selectorFactory,
-        ISecurityDao<string> securityDao)
+        SelectorFactory selectorFactory)
     : ThirdPartyProviderDao
 {
     protected readonly IServiceProvider _serviceProvider = serviceProvider;
     protected readonly TenantManager _tenantManager = tenantManager;
-    protected readonly ISecurityDao<string> _securityDao = securityDao;
     protected readonly SelectorFactory _selectorFactory = selectorFactory;
     protected readonly CrossDao _crossDao = crossDao;
 
@@ -54,21 +52,6 @@ internal class ProviderDaoBase(IServiceProvider serviceProvider,
         }
 
         return !Equals(_selectorFactory.GetSelector(id1).GetIdCode(id1), _selectorFactory.GetSelector(id2).GetIdCode(id2));
-    }
-
-    protected async Task SetSharedPropertyAsync(IEnumerable<FileEntry<string>> entries)
-    {
-        var pureShareRecords = await _securityDao.GetPureShareRecordsAsync(entries).ToListAsync();
-        var ids = pureShareRecords
-            //.Where(x => x.Owner == SecurityContext.CurrentAccount.ID)
-            .Select(x => x.EntryId).Distinct();
-
-        foreach (var id in ids)
-        {
-            var firstEntry = entries.FirstOrDefault(y => y.Id.Equals(id));
-
-            firstEntry?.Shared = true;
-        }
     }
 
     /// <summary>

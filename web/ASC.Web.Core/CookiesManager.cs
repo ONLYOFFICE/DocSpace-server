@@ -403,11 +403,6 @@ public class CookiesManager(
         return GetFullCookiesName(CookiesType.ConfirmKey, itemId);
     }
 
-    public static string GetAnonymousSessionKeyCookiesName()
-    {
-        return GetCookiesName(CookiesType.AnonymousSessionKey);
-    }
-
     private string GetFullCookiesName(CookiesType type, string itemId = null)
     {
         var name = GetCookiesName(type);

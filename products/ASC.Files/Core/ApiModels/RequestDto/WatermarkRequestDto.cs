@@ -93,22 +93,3 @@ public class WatermarkRequestDto
     /// <example>200.0</example>
     public double ImageWidth { get; set; }
 }
-
-/// <summary>
-/// The request parameters for adding watermarks.
-/// </summary>
-public class WatermarkRequestDto<T>
-{
-    /// <summary>
-    /// The room ID.
-    /// </summary>
-    /// <example>1</example>
-    [FromRoute(Name = "id")]
-    public required T Id { get; set; }
-
-    /// <summary>
-    /// The watermark settings.
-    /// </summary>
-    [FromBody]
-    public required WatermarkRequestDto Watermark { get; set; }
-}

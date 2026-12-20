@@ -37,14 +37,13 @@ namespace ASC.Files.Thirdparty.ProviderDao;
 internal class ProviderFolderDao(SetupInfo setupInfo,
         IServiceProvider serviceProvider,
         TenantManager tenantManager,
-        ISecurityDao<string> securityDao,
         CrossDao crossDao,
         GlobalFolderHelper globalFolderHelper,
         IProviderDao providerDao,
         IDbContextFactory<FilesDbContext> dbContextFactory,
         AuthContext authContext,
         SelectorFactory selectorFactory)
-    : ProviderDaoBase(serviceProvider, tenantManager, crossDao, selectorFactory, securityDao), IFolderDao<string>
+    : ProviderDaoBase(serviceProvider, tenantManager, crossDao, selectorFactory), IFolderDao<string>
 {
     public async Task<Folder<string>> GetFolderAsync(string folderId)
     {
@@ -860,23 +859,6 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var folderDao = selector.GetFolderDao(folder.Id);
 
         return folderDao.SetWatermarkSettings(watermarkSettings, folder);
-    }
-
-    public async Task<WatermarkSettings> GetWatermarkSettings(Folder<string> room)
-    {
-        ArgumentNullException.ThrowIfNull(room);
-        var selector = _selectorFactory.GetSelector(room.Id);
-        var folderDao = selector.GetFolderDao(room.Id);
-
-        return await folderDao.GetWatermarkSettings(room);
-    }
-    public Task<Folder<string>> DeleteWatermarkSettings(Folder<string> room)
-    {
-        ArgumentNullException.ThrowIfNull(room);
-        var selector = _selectorFactory.GetSelector(room.Id);
-        var folderDao = selector.GetFolderDao(room.Id);
-
-        return folderDao.DeleteWatermarkSettings(room);
     }
     public Task<Folder<string>> DeleteLifetimeSettings(Folder<string> room)
     {

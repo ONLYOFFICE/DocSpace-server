@@ -57,18 +57,6 @@ public class DbSubscriptionService(IDbContextFactory<UserDbContext> dbContextFac
         return GetSubscriptions(q, tenant);
     }
 
-    public async Task<IEnumerable<SubscriptionRecord>> GetSubscriptionsAsync(int tenant, string sourceId, string actionId, string recipientId, string objectId)
-    {
-        ArgumentNullException.ThrowIfNull(sourceId);
-        ArgumentNullException.ThrowIfNull(actionId);
-
-        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
-
-        var q = Queries.SubscriptionsByRecipientIdAsync(userDbContext, tenant, sourceId, actionId, recipientId, objectId ?? string.Empty);
-
-        return GetSubscriptions(await q.ToListAsync(), tenant);
-    }
-
     public async Task<SubscriptionRecord> GetSubscriptionAsync(int tenant, string sourceId, string actionId, string recipientId, string objectId)
     {
         ArgumentNullException.ThrowIfNull(recipientId);
@@ -93,17 +81,6 @@ public class DbSubscriptionService(IDbContextFactory<UserDbContext> dbContextFac
         return await Queries.AnySubscriptionsByRecipientAsync(userDbContext, tenant, sourceId, actionId, recipientId, objectId ?? string.Empty);
     }
 
-    public async Task<string[]> GetSubscriptionsAsync(int tenant, string sourceId, string actionId, string recipientId, bool checkSubscribe)
-    {
-        ArgumentNullException.ThrowIfNull(recipientId);
-        ArgumentNullException.ThrowIfNull(sourceId);
-        ArgumentNullException.ThrowIfNull(actionId);
-
-        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
-
-        return await Queries.ObjectsAsync(userDbContext, tenant, sourceId, actionId, recipientId, checkSubscribe).ToArrayAsync();
-    }
-
     public async Task SaveSubscriptionAsync(SubscriptionRecord s)
     {
         ArgumentNullException.ThrowIfNull(s);
@@ -121,27 +98,6 @@ public class DbSubscriptionService(IDbContextFactory<UserDbContext> dbContextFac
         await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
         await userDbContext.AddOrUpdateAsync(q => q.Subscriptions, subs);
         await userDbContext.SaveChangesAsync();
-    }
-
-    public async Task RemoveSubscriptionsAsync(int tenant, string sourceId, string actionId)
-    {
-        await RemoveSubscriptionsAsync(tenant, sourceId, actionId, string.Empty);
-    }
-
-    public async Task RemoveSubscriptionsAsync(int tenant, string sourceId, string actionId, string objectId)
-    {
-        ArgumentNullException.ThrowIfNull(sourceId);
-        ArgumentNullException.ThrowIfNull(actionId);
-
-        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
-
-        var sub = await Queries.SubscriptionsByObjectAsync(userDbContext, tenant, sourceId, actionId, objectId ?? string.Empty);
-
-        if (sub != null)
-        {
-            userDbContext.Subscriptions.Remove(sub);
-            await userDbContext.SaveChangesAsync();
-        }
     }
 
 
@@ -176,37 +132,6 @@ public class DbSubscriptionService(IDbContextFactory<UserDbContext> dbContextFac
         }
 
         return result;
-    }
-
-    public async Task SetSubscriptionMethodAsync(SubscriptionMethod m)
-    {
-        ArgumentNullException.ThrowIfNull(m);
-
-        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
-
-        if (m.Methods == null || m.Methods.Length == 0)
-        {
-            var sm = await Queries.DbSubscriptionMethodAsync(userDbContext, m.Tenant, m.Source, m.Action, m.Recipient);
-
-            if (sm != null)
-            {
-                userDbContext.SubscriptionMethods.Remove(sm);
-            }
-        }
-        else
-        {
-            var sm = new DbSubscriptionMethod
-            {
-                Action = m.Action,
-                Recipient = m.Recipient,
-                Source = m.Source,
-                TenantId = m.Tenant,
-                Sender = string.Join("|", m.Methods)
-            };
-            await userDbContext.AddOrUpdateAsync(q => q.SubscriptionMethods, sm);
-        }
-
-        await userDbContext.SaveChangesAsync();
     }
 
     private List<SubscriptionRecord> GetSubscriptions(List<Subscription> subs, int tenant)
@@ -285,41 +210,6 @@ static file class Queries
                     .Where(r => r.Unsubscribed)
                     .Any(r => (!string.IsNullOrEmpty(objectId) && (r.Object == objectId || r.Object == string.Empty)) || (string.IsNullOrEmpty(objectId) && r.Object == string.Empty)));
 
-    public static readonly Func<UserDbContext, int, string, string, string, bool, IAsyncEnumerable<string>>
-        ObjectsAsync = EF.CompileAsyncQuery(
-            (UserDbContext ctx, int tenantId, string sourceId, string actionId, string recipientId,
-                    bool checkSubscribe) =>
-                ctx.Subscriptions
-                    .Where(r => r.Source == sourceId)
-                    .Where(r => r.Action == actionId)
-                    .Where(r => r.TenantId == -1 || r.TenantId == tenantId)
-                    .Where(r => r.Recipient == recipientId)
-                    .Where(r => !checkSubscribe || !r.Unsubscribed)
-                    .Distinct()
-                    .OrderBy(r => r.TenantId)
-                    .Select(r => r.Object));
-
-    public static readonly Func<UserDbContext, int, string, string, string, Task<Subscription>>
-        SubscriptionsByObjectAsync = EF.CompileAsyncQuery(
-            (UserDbContext ctx, int tenantId, string sourceId, string actionId, string objectId) =>
-                ctx.Subscriptions
-                    .Where(r => r.Source == sourceId)
-                    .Where(r => r.Action == actionId)
-                    .Where(r => r.TenantId == tenantId)
-                    .FirstOrDefault(r => objectId.Length == 0 || r.Object == objectId));
-
-    public static readonly Func<UserDbContext, int, string, string, string, string, IAsyncEnumerable<Subscription>>
-        SubscriptionsByRecipientIdAsync = EF.CompileAsyncQuery(
-            (UserDbContext ctx, int tenantId, string sourceId, string actionId, string recipientId, string objectId) =>
-                ctx.Subscriptions
-                    .Where(r => r.Source == sourceId)
-                    .Where(r => r.Action == actionId)
-                    .Where(r => r.TenantId == -1 || r.TenantId == tenantId)
-                    .Where(r => recipientId != null && r.Recipient == recipientId ||
-                                recipientId == null && r.Object == objectId)
-                    .OrderBy(r => r.TenantId)
-                    .AsQueryable());
-
     public static readonly Func<UserDbContext, int, string, string, IAsyncEnumerable<DbSubscriptionMethod>>
         DbSubscriptionMethodsAsync = EF.CompileAsyncQuery(
             (UserDbContext ctx, int tenantId, string sourceId, string recipientId) =>
@@ -330,10 +220,4 @@ static file class Queries
                     .OrderBy(r => r.TenantId)
                     .Distinct()
                     .AsQueryable());
-
-    public static readonly Func<UserDbContext, int, string, string, string, Task<DbSubscriptionMethod>>
-        DbSubscriptionMethodAsync = EF.CompileAsyncQuery(
-            (UserDbContext ctx, int tenantId, string sourceId, string actionId, string recipientId) =>
-                ctx.SubscriptionMethods
-                    .FirstOrDefault(r => r.TenantId == tenantId && r.Source == sourceId && r.Action == actionId && r.Recipient == recipientId));
 }

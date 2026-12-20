@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -31,18 +31,14 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Web.HealthChecks.UI.Extension;
+namespace ASC.Web.Core.Utility;
 
-public static class ConfigurationManagerExtension
+public class FileUploadResult
 {
-    public static ConfigurationManager AddHealthChecksUIConfiguration(
-    this ConfigurationManager config,
-    IHostEnvironment env)
-    {
-        config
-              .AddJsonFile("healthcheck.json", optional: false, reloadOnChange: true)
-              .AddJsonFile($"healthcheck.{env.EnvironmentName}.json", optional: true, reloadOnChange: true);
 
-        return config;
-    }
+    public bool Success { get; set; }
+    public object Data { get; set; }
+    public string Message { get; set; }
+    public string FileName { get; set; }
+    public string FileURL { get; set; }
 }

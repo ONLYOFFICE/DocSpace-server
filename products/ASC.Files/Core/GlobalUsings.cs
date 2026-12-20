@@ -193,7 +193,6 @@ global using ASC.Web.Core.Utility.Settings;
 global using ASC.Web.Core.Utility.Skins;
 global using ASC.Web.Core.WhiteLabel;
 global using ASC.Web.Files;
-global using ASC.Web.Files.Api;
 global using ASC.Web.Files.Classes;
 global using ASC.Web.Files.Configuration;
 global using ASC.Web.Files.Core;

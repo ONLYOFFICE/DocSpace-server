@@ -106,17 +106,6 @@ public static class TagValues
         return new TagValue("TrulyYours", sb.ToString());
     }
 
-    public static ITagValue TableTop()
-    {
-        return new TagValue("TableItemsTop",
-                            "<table cellpadding=\"0\" cellspacing=\"0\" style=\"margin: 20px 0 0; border-spacing: 0; empty-cells: show; width: 520px; font-size: 18px;\">");
-    }
-
-    public static ITagValue TableBottom()
-    {
-        return new TagValue("TableItemsBtm", "</table>");
-    }
-
     public static ITagValue Image(StudioNotifyHelper studioNotifyHelper, int id, string imageFileName)
     {
         var imgSrc = studioNotifyHelper.GetNotificationImageUrl(imageFileName);

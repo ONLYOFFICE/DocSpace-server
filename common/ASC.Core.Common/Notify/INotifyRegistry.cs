@@ -37,5 +37,4 @@ public interface INotifyRegistry
 {
     ISenderChannel GetSender(string senderName);
     void RegisterSender(DispatchEngine dispatchEngine, string senderName, ISink senderSink);
-    void UnregisterSender(string senderName);
 }

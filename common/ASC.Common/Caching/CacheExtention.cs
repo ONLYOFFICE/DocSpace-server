@@ -185,16 +185,6 @@ public static class CacheExtention
         return $"userphoto-{tenant}-{userId}";
     }
 
-    public static string GetSettingsTag(int tenant, string settingName)
-    {
-        return $"settings-{tenant}-{settingName}";
-    }
-
-    public static string GetSettingsTag(int tenant, Guid userId, string settingName)
-    {
-        return $"settings-{tenant}-{userId}-{settingName}";
-    }
-
     public static string GetTenantQuotaTag(string key)
     {
         return $"quota-{key}";

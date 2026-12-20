@@ -138,22 +138,6 @@ public class StorageHandler(string storagePath, string module, string domain, bo
             return;
         }
 
-        //if (!String.IsNullOrEmpty(context.Request.Query["_"]))
-        //{
-        //    context.Response.Headers["Cache-Control"] = "public, max-age=31536000";
-        //}
-
-        //var etag = await storage.GetFileEtagAsync(_domain, path);
-
-        //if (string.Equals(context.Request.Headers["If-None-Match"], etag))
-        //{
-        //    context.Response.StatusCode = (int)HttpStatusCode.NotModified;
-
-        //    return;
-        //}
-
-        //context.Response.Headers.ETag = etag;
-
         string encoding = null;
 
         if (storage is DiscDataStore && await storage.IsFileAsync(domain, path + ".gz"))

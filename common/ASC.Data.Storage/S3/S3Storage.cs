@@ -54,7 +54,6 @@ public class S3Storage(TempStream tempStream,
 {
     public override bool IsSupportCdnUri => true;
     public static long ChunkSize => 1000 * 1024 * 1024;
-    public override bool IsSupportChunking => true;
 
     private readonly List<string> _domains = [];
     private Dictionary<string, S3CannedACL> _domainsAcl;
@@ -360,8 +359,6 @@ public class S3Storage(TempStream tempStream,
 
             token.ThrowIfCancellationRequested();
 
-            //await InvalidateCloudFrontAsync(MakePath(domain, path));
-
             await QuotaUsedAddAsync(domain, buffered.Length, ownerId, allowQuotaGrace: allowQuotaGrace);
 
             return await GetUriAsync(domain, path);
@@ -383,11 +380,6 @@ public class S3Storage(TempStream tempStream,
     public override Task<Uri> SaveAsync(string domain, string path, Stream stream, CancellationToken token = default)
     {
         return SaveAsync(domain, path, stream, string.Empty, string.Empty, token);
-    }
-
-    public override Task<Uri> SaveAsync(string domain, string path, Stream stream, string contentEncoding, int cacheDays, CancellationToken token = default)
-    {
-        return SaveAsync(domain, path, stream, string.Empty, string.Empty, ACL.Auto, contentEncoding, cacheDays, token);
     }
 
     public override Task<Uri> SaveAsync(string domain, string path, Stream stream, ACL acl, CancellationToken token = default)
@@ -480,7 +472,6 @@ public class S3Storage(TempStream tempStream,
         {
             var s3 = GetClient();
             await s3.CompleteMultipartUploadAsync(request);
-            //    await InvalidateCloudFrontAsync(MakePath(domain, path));
 
             if (QuotaController != null)
             {
@@ -667,75 +658,6 @@ public class S3Storage(TempStream tempStream,
         }
     }
 
-    public override async Task DeleteFilesAsync(string domain, string path, DateTime fromDate, DateTime toDate)
-    {
-        var obj = await GetS3ObjectsAsync(domain, path);
-        var objToDel = obj.Where(x => x.LastModified >= fromDate && x.LastModified <= toDate).ToList();
-
-        if (objToDel.Count == 0)
-        {
-            return;
-        }
-
-        var client = GetClient();
-        var keysToDel = new List<KeyVersion>();
-        long quotaUsed = 0;
-
-        foreach (var s3Object in objToDel)
-        {
-            await RecycleAsync(client, domain, s3Object.Key);
-
-            keysToDel.Add(new KeyVersion { Key = s3Object.Key });
-            quotaUsed += s3Object.Size.GetValueOrDefault();
-        }
-
-        foreach (var chunk in keysToDel.Chunk(1000))
-        {
-            var deleteRequest = new DeleteObjectsRequest
-            {
-                BucketName = _bucket,
-                Objects = [.. chunk]
-            };
-
-            await client.DeleteObjectsAsync(deleteRequest);
-        }
-
-        if (quotaUsed > 0)
-        {
-            await QuotaUsedDeleteAsync(domain, quotaUsed);
-        }
-    }
-
-    public override async Task MoveDirectoryAsync(string srcDomain, string srcDir, string newDomain, string newDir)
-    {
-        var srckey = MakePath(srcDomain, srcDir);
-        var dstkey = MakePath(newDomain, newDir);
-
-        var s3Objects = (await GetS3ObjectsByPathAsync(srcDomain, srckey)).ToList();
-
-        if (s3Objects.Count == 0)
-        {
-            return;
-        }
-
-        var client = GetClient();
-
-        await Parallel.ForEachAsync(s3Objects,
-            new ParallelOptions { MaxDegreeOfParallelism = 3 },
-            async (s3Object, _) => await CopyFileAsync(client, s3Object.Key, s3Object.Key.Replace(srckey, dstkey), newDomain));
-
-        foreach (var chunk in s3Objects.Select(o => new KeyVersion { Key = o.Key }).Chunk(1000))
-        {
-            var deleteRequest = new DeleteObjectsRequest
-            {
-                BucketName = _bucket,
-                Objects = [.. chunk]
-            };
-
-            await client.DeleteObjectsAsync(deleteRequest);
-        }
-    }
-
     public override async Task<Uri> MoveAsync(string srcDomain, string srcPath, string newDomain, string newPath, bool quotaCheckFileSize = true)
     {
         return await MoveAsync(srcDomain, srcPath, newDomain, newPath, Guid.Empty, quotaCheckFileSize);
@@ -756,12 +678,6 @@ public class S3Storage(TempStream tempStream,
         return await GetUriAsync(newDomain, newPath);
     }
 
-    public override async Task<(Uri, string)> SaveTempAsync(string domain, Stream stream, CancellationToken token = default)
-    {
-        var assignedPath = Guid.NewGuid().ToString();
-        return (await SaveAsync(domain, assignedPath, stream, token), assignedPath);
-    }
-
     public override async IAsyncEnumerable<string> ListDirectoriesRelativeAsync(string domain, string path, bool recursive)
     {
         var tmp = await GetS3ObjectsAsync(domain, path);
@@ -772,58 +688,6 @@ public class S3Storage(TempStream tempStream,
         {
             yield return e;
         }
-    }
-
-    public override async Task<string> SavePrivateAsync(string domain, string path, Stream stream, DateTime expires, CancellationToken token = default)
-    {
-        var client = GetClient();
-        using var uploader = new TransferUtility(client);
-        var objectKey = MakePath(domain, path);
-        var (buffered, isNew) = await _tempStream.TryGetBufferedAsync(stream);
-        try
-        {
-            var request = new TransferUtilityUploadRequest
-            {
-                BucketName = _bucket,
-                Key = objectKey,
-                CannedACL = S3CannedACL.BucketOwnerFullControl,
-                ContentType = "application/octet-stream",
-                InputStream = buffered,
-                Headers =
-                    {
-                        CacheControl = $"public, maxage={(int)TimeSpan.FromDays(5).TotalSeconds}",
-                        Expires = DateTime.UtcNow.Add(TimeSpan.FromDays(5)),
-                        ContentDisposition = "attachment"
-                    }
-            };
-
-            request.Metadata.Add("private-expire", expires.ToFileTimeUtc().ToString(CultureInfo.InvariantCulture));
-
-            await uploader.UploadAsync(request, token);
-
-            token.ThrowIfCancellationRequested();
-        }
-        finally
-        {
-            if (isNew)
-            {
-                await buffered.DisposeAsync();
-            }
-        }
-
-        //Get presigned url
-        var pUrlRequest = new GetPreSignedUrlRequest
-        {
-            BucketName = _bucket,
-            Expires = expires,
-            Key = objectKey,
-            Protocol = Protocol.HTTP,
-            Verb = HttpVerb.GET
-        };
-
-        var url = await client.GetPreSignedURLAsync(pUrlRequest);
-        //TODO: CNAME!
-        return url;
     }
 
     public override async Task DeleteExpiredAsync(string domain, string path, TimeSpan oldThreshold)
@@ -863,86 +727,6 @@ public class S3Storage(TempStream tempStream,
 
             await client.DeleteObjectAsync(deleteObjectRequest);
         }
-    }
-
-    public override string GetUploadUrl()
-    {
-        return GetUriInternal(string.Empty).ToString();
-    }
-
-    public override string GetPostParams(string domain, string directoryPath, long maxUploadSize, string contentType,
-                                         string contentDisposition)
-    {
-        var key = MakePath(domain, directoryPath) + "/";
-        //Generate policy
-        var policyBase64 = GetPolicyBase64(key, string.Empty, contentType, contentDisposition, maxUploadSize,
-                                              out var sign);
-        var postBuilder = new StringBuilder();
-        postBuilder.Append('{');
-        postBuilder.Append("\"key\":\"").Append(key).Append("${{filename}}\",");
-        postBuilder.Append("\"acl\":\"public-read\",");
-        postBuilder.Append($"\"key\":\"{key}\",");
-        postBuilder.Append("\"success_action_status\":\"201\",");
-
-        if (!string.IsNullOrEmpty(contentType))
-        {
-            postBuilder.Append($"\"Content-Type\":\"{contentType}\",");
-        }
-
-        if (!string.IsNullOrEmpty(contentDisposition))
-        {
-            postBuilder.Append($"\"Content-Disposition\":\"{contentDisposition}\",");
-        }
-
-        postBuilder.Append($"\"AWSAccessKeyId\":\"{_accessKeyId}\",");
-        postBuilder.Append($"\"Policy\":\"{policyBase64}\",");
-        postBuilder.Append($"\"Signature\":\"{sign}\"");
-        postBuilder.Append("\"SignatureVersion\":\"2\"");
-        postBuilder.Append("\"SignatureMethod\":\"HmacSHA1\"");
-        postBuilder.Append('}');
-
-        return postBuilder.ToString();
-    }
-
-    public override string GetUploadForm(string domain, string directoryPath, string redirectTo, long maxUploadSize,
-                                         string contentType, string contentDisposition, string submitLabel)
-    {
-        var destBucket = GetUploadUrl();
-        var key = MakePath(domain, directoryPath) + "/";
-        //Generate policy
-        var policyBase64 = GetPolicyBase64(key, redirectTo, contentType, contentDisposition, maxUploadSize,
-                                              out var sign);
-
-        var formBuilder = new StringBuilder();
-        formBuilder.Append($"<form action=\"{destBucket}\" method=\"post\" enctype=\"multipart/form-data\">");
-        formBuilder.Append($"<input type=\"hidden\" name=\"key\" value=\"{key}${{filename}}\" />");
-        formBuilder.Append("<input type=\"hidden\" name=\"acl\" value=\"public-read\" />");
-        if (!string.IsNullOrEmpty(redirectTo))
-        {
-            formBuilder.Append($"<input type=\"hidden\" name=\"success_action_redirect\" value=\"{redirectTo}\" />");
-        }
-
-        formBuilder.Append($"<input type=\"hidden\" name=\"success_action_status\" value=\"{201}\" />");
-
-        if (!string.IsNullOrEmpty(contentType))
-        {
-            formBuilder.Append($"<input type=\"hidden\" name=\"Content-Type\" value=\"{contentType}\" />");
-        }
-
-        if (!string.IsNullOrEmpty(contentDisposition))
-        {
-            formBuilder.Append($"<input type=\"hidden\" name=\"Content-Disposition\" value=\"{contentDisposition}\" />");
-        }
-
-        formBuilder.Append($"<input type=\"hidden\" name=\"AWSAccessKeyId\" value=\"{_accessKeyId}\"/>");
-        formBuilder.Append($"<input type=\"hidden\" name=\"Policy\" value=\"{policyBase64}\" />");
-        formBuilder.Append($"<input type=\"hidden\" name=\"Signature\" value=\"{sign}\" />");
-        formBuilder.Append("<input type=\"hidden\" name=\"SignatureVersion\" value=\"2\" />");
-        formBuilder.Append("<input type=\"hidden\" name=\"SignatureMethod\" value=\"HmacSHA1{0}\" />");
-        formBuilder.Append("<input type=\"file\" name=\"file\" />");
-        formBuilder.Append($"<input type=\"submit\" name=\"submit\" value=\"{submitLabel}\" /></form>");
-
-        return formBuilder.ToString();
     }
 
     public override async IAsyncEnumerable<string> ListFilesRelativeAsync(string domain, string path, string pattern, bool recursive)
@@ -1027,39 +811,6 @@ public class S3Storage(TempStream tempStream,
         }
     }
 
-    public override async Task<long> GetDirectorySizeAsync(string domain, string path)
-    {
-        if (!await IsDirectoryAsync(domain, path))
-        {
-            throw new FileNotFoundException("directory not found", path);
-        }
-
-        var tmp = await GetS3ObjectsAsync(domain, path);
-        return tmp.Where(x => Wildcard.IsMatch("*.*", Path.GetFileName(x.Key)))
-        .Sum(x => x.Size.GetValueOrDefault());
-    }
-
-    public override async Task<long> ResetQuotaAsync(string domain)
-    {
-        if (QuotaController != null)
-        {
-            var objects = await GetS3ObjectsAsync(domain);
-            var size = objects.Sum(s3Object => s3Object.Size);
-            await QuotaController.QuotaUsedSetAsync(Modulename, domain, DataList.GetData(domain), size.GetValueOrDefault());
-
-            return size.GetValueOrDefault();
-        }
-
-        return 0;
-    }
-
-    public override async Task<long> GetUsedQuotaAsync(string domain)
-    {
-        var objects = await GetS3ObjectsAsync(domain);
-
-        return objects.Sum(s3Object => s3Object.Size.GetValueOrDefault());
-    }
-
     public override async Task<Uri> CopyAsync(string srcDomain, string srcpath, string newDomain, string newPath)
     {
         var srcKey = MakePath(srcDomain, srcpath);
@@ -1071,33 +822,6 @@ public class S3Storage(TempStream tempStream,
         await QuotaUsedAddAsync(newDomain, size);
 
         return await GetUriAsync(newDomain, newPath);
-    }
-
-    public override async Task CopyDirectoryAsync(string srcDomain, string srcdir, string newDomain, string newDir)
-    {
-        var srckey = MakePath(srcDomain, srcdir);
-        var dstkey = MakePath(newDomain, newDir);
-
-        var s3Objects = (await GetS3ObjectsByPathAsync(srcDomain, srckey)).ToList();
-
-        if (s3Objects.Count == 0)
-        {
-            return;
-        }
-
-        var client = GetClient();
-
-        // warm up the quota running total on this thread so the concurrent QuotaUsedAddAsync calls
-        // below only contend on the controller's in-memory arithmetic, not the blocking DB seed
-        QuotaController?.PreloadCurrentSize();
-
-        await Parallel.ForEachAsync(s3Objects,
-            new ParallelOptions { MaxDegreeOfParallelism = 3 },
-            async (s3Object, _) =>
-            {
-                await CopyFileAsync(client, s3Object.Key, s3Object.Key.Replace(srckey, dstkey), newDomain);
-                await QuotaUsedAddAsync(newDomain, s3Object.Size.GetValueOrDefault());
-            });
     }
 
     public override Task<IDataStore> ConfigureAsync(string tenant, Handler handlerConfig, Module moduleConfig, IDictionary<string, string> props, IDataStoreValidator dataStoreValidator)
@@ -1211,11 +935,6 @@ public class S3Storage(TempStream tempStream,
 
         return Task.FromResult<IDataStore>(this);
     }
-
-    protected override Task<Uri> SaveWithAutoAttachmentAsync(string domain, string path, Stream stream, string attachmentFileName, CancellationToken token = default)
-    {
-        return SaveWithAutoAttachmentAsync(domain, path, Guid.Empty, stream, attachmentFileName, false, token);
-    }
     protected override Task<Uri> SaveWithAutoAttachmentAsync(string domain, string path, Guid ownerId, Stream stream, string attachmentFileName, bool allowQuotaGrace, CancellationToken token = default)
     {
         var contentDisposition = $"attachment; filename={HttpUtility.UrlPathEncode(attachmentFileName)};";
@@ -1255,77 +974,6 @@ public class S3Storage(TempStream tempStream,
         var baseUri = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase) ? _bucketSSlRoot : _bucketRoot;
 
         return preSignedURL.StartsWith(baseUri.ToString()) ? uri : new UnencodedUri(baseUri, signedPart);
-    }
-
-    private async ValueTask InvalidateCloudFrontAsync(params string[] paths)
-    {
-        if (!_cdnEnabled || string.IsNullOrEmpty(CdnDistributionDomain))
-        {
-            return;
-        }
-
-        using var cfClient = GetCloudFrontClient();
-        var invalidationRequest = new CreateInvalidationRequest
-        {
-            DistributionId = CdnDistributionDomain,
-            InvalidationBatch = new InvalidationBatch
-            {
-                CallerReference = Guid.NewGuid().ToString(),
-
-                Paths = new Paths
-                {
-                    Items = paths.ToList(),
-                    Quantity = paths.Length
-                }
-            }
-        };
-
-        await cfClient.CreateInvalidationAsync(invalidationRequest);
-    }
-
-    private string GetPolicyBase64(string key, string redirectTo, string contentType, string contentDisposition,
-                                   long maxUploadSize, out string sign)
-    {
-        var policyBuilder = new StringBuilder();
-
-        var minutes = DateTime.UtcNow.AddMinutes(15).ToString(AWSSDKUtils.ISO8601DateFormat,
-                                                                           CultureInfo.InvariantCulture);
-
-        policyBuilder.Append($"{{\"expiration\": \"{minutes}\",\"conditions\":[");
-        policyBuilder.Append($"{{\"bucket\": \"{_bucket}\"}},");
-        policyBuilder.Append($"[\"starts-with\", \"$key\", \"{key}\"],");
-        policyBuilder.Append("{\"acl\": \"public-read\"},");
-        if (!string.IsNullOrEmpty(redirectTo))
-        {
-            policyBuilder.Append($"{{\"success_action_redirect\": \"{redirectTo}\"}},");
-        }
-        policyBuilder.Append("{{\"success_action_status\": \"201\"}},");
-        if (!string.IsNullOrEmpty(contentType))
-        {
-            policyBuilder.Append($"[\"eq\", \"$Content-Type\", \"{contentType}\"],");
-        }
-        if (!string.IsNullOrEmpty(contentDisposition))
-        {
-            policyBuilder.Append($"[\"eq\", \"$Content-Disposition\", \"{contentDisposition}\"],");
-        }
-        policyBuilder.Append($"[\"content-length-range\", 0, {maxUploadSize}]");
-        policyBuilder.Append("]}");
-
-        var policyBase64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(policyBuilder.ToString()));
-        //sign = AWSSDKUtils.HMACSign(policyBase64, _secretAccessKeyId, new HMACSHA1());
-        using var algorithm = new HMACSHA1();
-        algorithm.Key = Encoding.UTF8.GetBytes(_secretAccessKeyId);
-        try
-        {
-            algorithm.Key = Encoding.UTF8.GetBytes(key);
-            sign = Convert.ToBase64String(algorithm.ComputeHash(Encoding.UTF8.GetBytes(policyBase64)));
-        }
-        finally
-        {
-            algorithm.Clear();
-        }
-
-        return policyBase64;
     }
 
 
@@ -1832,13 +1480,6 @@ public class S3Storage(TempStream tempStream,
             eTags.Add(new PartETag(1, (await s3.UploadPartAsync(uploadRequest, token).ConfigureAwait(false)).ETag));
             return (initResponse.UploadId, eTags, 2);
         }
-    }
-
-    private AmazonCloudFrontClient GetCloudFrontClient()
-    {
-        var cfg = new AmazonCloudFrontConfig { MaxErrorRetry = 3 };
-
-        return new AmazonCloudFrontClient(_accessKeyId, _secretAccessKeyId, cfg);
     }
 
     private IAmazonS3 GetClient()

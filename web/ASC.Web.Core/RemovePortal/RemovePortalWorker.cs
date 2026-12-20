@@ -64,14 +64,4 @@ public class RemovePortalWorker(
             await item.PublishChanges();
         }
     }
-
-    public async Task Stop()
-    {
-        var tasks = await _queue.GetAllTasks(DistributedTaskQueue<RemovePortalOperation>.INSTANCE_ID);
-
-        foreach (var t in tasks)
-        {
-            await _queue.DequeueTask(t.Id);
-        }
-    }
 }

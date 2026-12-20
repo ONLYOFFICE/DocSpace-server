@@ -130,8 +130,6 @@ global using Autofac.Builder;
 global using Autofac.Core;
 global using Autofac.Extensions.DependencyInjection;
 
-global using Confluent.Kafka;
-
 global using HealthChecks.UI.Client;
 
 global using Medallion.Threading.Redis;
