@@ -201,6 +201,44 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
         post.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    /// <summary>The proxy finds the process by the mark, which every later request of the session carries.</summary>
+    [Fact]
+    public async Task NodeAddress_Set_MarksTheSessionIdAndTheSessionWorks()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var logger = new RecordingLogger<SocketHost>();
+        await using var node = await Node.StartAsync(_events, _broadcasts, "10.244.1.126", logger);
+        var url = $"{node.Address}/socket.io/?EIO=4&transport=polling";
+
+        var open = await _http.GetStringAsync(url, ct);
+        var sid = JsonDocument.Parse(open[1..]).RootElement.GetProperty("sid").GetString();
+        using var connect = await _http.PostAsync($"{url}&sid={sid}", new StringContent("40"), ct);
+        var answer = await _http.GetStringAsync($"{url}&sid={sid}", ct);
+        using var upgrade = new ClientWebSocket();
+        await upgrade.ConnectAsync(new Uri($"{node.Address.Replace("http", "ws", StringComparison.Ordinal)}/socket.io/?EIO=4&transport=websocket&sid={sid}"), ct);
+
+        sid.Should().MatchRegex(@"^d457819a\.[A-Za-z0-9_-]{20}$");
+        connect.StatusCode.Should().Be(HttpStatusCode.OK);
+        answer.Should().StartWith("40{");
+        upgrade.State.Should().Be(WebSocketState.Open);
+        logger.Warnings.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("studio-0", true)]
+    public async Task NodeAddress_MissingOrInvalid_LeavesTheSessionIdUnmarked(string? address, bool warns)
+    {
+        var logger = new RecordingLogger<SocketHost>();
+        await using var node = await Node.StartAsync(_events, _broadcasts, address, logger);
+
+        var open = await _http.GetStringAsync($"{node.Address}/socket.io/?EIO=4&transport=polling", TestContext.Current.CancellationToken);
+
+        JsonDocument.Parse(open[1..]).RootElement.GetProperty("sid").GetString().Should().MatchRegex("^[A-Za-z0-9_-]{20}$");
+        logger.Warnings.Should().HaveCount(warns ? 1 : 0);
+    }
+
     /// <summary>One Web.Studio process: its <see cref="SocketHost"/>, the endpoint and the <see cref="SocketService"/>.</summary>
     private sealed class Node : IAsyncDisposable
     {
@@ -214,13 +252,18 @@ public sealed class SocketMultiNodeTests : IAsyncLifetime
 
         public string Address { get; }
 
-        public static async Task<Node> StartAsync(ICacheNotify<SocketEventItem> events, ICacheNotify<SocketBroadcastItem> broadcasts)
+        public static async Task<Node> StartAsync(ICacheNotify<SocketEventItem> events, ICacheNotify<SocketBroadcastItem> broadcasts, string? address = null, ILogger<SocketHost>? logger = null)
         {
             // Not the environment of the test run: an IDE may set Development, where the host checks at its start that every
             // service can be built, and the ones that read the caller from the portal are not registered here.
             var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Logging.ClearProviders();
+            builder.Configuration["SOCKET_NODE_ADDRESS"] = address;
+            if (logger is not null)
+            {
+                builder.Services.AddSingleton(logger);
+            }
             builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(30));
 
             // The services of Web.Studio as it registers them, so that they start and stop in the host's own order.

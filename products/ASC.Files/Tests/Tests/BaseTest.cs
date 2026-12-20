@@ -759,4 +759,30 @@ public class BaseTest(
 
         return entries;
     }
+
+    /// <summary>The file entries of a .tar.gz archive with their bytes; its folder entries are left out.</summary>
+    protected static async Task<List<(string Name, byte[] Bytes)>> ReadTarGzEntries(byte[] bytes)
+    {
+        var entries = new List<(string Name, byte[] Bytes)>();
+
+        await using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
+        await using var reader = new TarReader(gzip);
+        while (await reader.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)
+        {
+            if (entry.EntryType == TarEntryType.Directory)
+            {
+                continue;
+            }
+
+            using var copy = new MemoryStream();
+            if (entry.DataStream is not null)
+            {
+                await entry.DataStream.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            }
+
+            entries.Add((entry.Name, copy.ToArray()));
+        }
+
+        return entries;
+    }
 }

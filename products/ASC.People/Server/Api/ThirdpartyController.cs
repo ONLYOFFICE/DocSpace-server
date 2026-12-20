@@ -323,8 +323,9 @@ public class ThirdpartyController(
 
     /// <summary>
     /// Reads the <c>serializedProfile</c> the login flow issued. A value it did not issue - not Base64url, not
-    /// encrypted with the key of the installation, not a list of profile fields - is the caller's input and is refused
-    /// with 400, like a profile of another portal; decrypting and splitting it threw exceptions that came back as 500.
+    /// encrypted with the key of the installation for this use - is the caller's input and is refused with 400. So is
+    /// a value without the part of the portal or without a field, and a profile of another portal or of none: the
+    /// reader refuses those with an <see cref="ArgumentException"/> of its own.
     /// </summary>
     private async Task<LoginProfile> ReadProfileAsync(string serializedProfile)
     {
@@ -332,7 +333,7 @@ public class ThirdpartyController(
         {
             return await loginProfileTransport.FromTransport(serializedProfile);
         }
-        catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException or IndexOutOfRangeException)
+        catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
         {
             throw new ArgumentException("The serialized profile was not issued by the sign-in of this portal", nameof(serializedProfile), e);
         }

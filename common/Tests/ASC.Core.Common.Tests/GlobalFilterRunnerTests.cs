@@ -123,7 +123,7 @@ public class GlobalFilterRunnerTests
         accessor.HttpContext.Request.Host = new HostString("portal.example.com");
         var authContext = new AuthContext(accessor);
         var configuration = new ConfigurationBuilder().Build();
-        var users = new UserManager(Stub<IUserService>.Create(new Dictionary<string, UserGroupRef>()), tenantManager, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ASC.Core.Users.Constants(configuration), null!, null!, null!, null!, null!, null!, null!);
+        var users = new UserManager(Stub<IUserService>.Create(new Dictionary<string, UserGroupRef>()), tenantManager, null!, null!, null!, null!, null!, new ASC.Core.Users.Constants(configuration), null!, null!, null!, null!, null!, null!, null!);
         var ipSecurity = new ASC.IPSecurity.IPSecurity(configuration, accessor, authContext, tenantManager,
             new ASC.IPSecurity.IPRestrictionsService(null!, cache), users, settings, NullLogger<ASC.IPSecurity.IPSecurity>.Instance);
 

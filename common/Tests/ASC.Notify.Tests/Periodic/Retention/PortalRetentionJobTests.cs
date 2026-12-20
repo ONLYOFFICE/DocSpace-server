@@ -91,7 +91,7 @@ public class PortalRetentionJobTests
         var services = new ServiceCollection();
         services.AddMemoryCache();
         services.AddSingleton<IConfiguration>(configuration);
-        services.AddSingleton(typeof(ICache), typeof(AscCache));
+        services.AddMemoryCache(connection: null!);
         services.AddScoped<AccountingClient>();
         services.AddFusionCache();
         services.AddAccountingHttpClient(configuration);

@@ -38,6 +38,7 @@ extern alias ASCWebApi;
 
 global using System.Data.Common;
 global using System.Diagnostics;
+global using System.Formats.Tar;
 global using System.Globalization;
 global using System.IO.Compression;
 global using System.Net;

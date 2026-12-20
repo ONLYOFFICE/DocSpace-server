@@ -31,7 +31,6 @@
     <PackageReference Include="Google.Apis.Storage.v1" />
     <PackageReference Include="Google.Cloud.Storage.V1" />
     <PackageReference Include="Rackspace" />
-    <PackageReference Include="SharpZipLib" />
   </ItemGroup>
 
   <ItemGroup>
