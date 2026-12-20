@@ -53,8 +53,9 @@ public sealed partial class DocSpaceEvents
             ["stop-edit"] = b => Emit(Room(b), "s:stop-edit-file", w => JsValue.WriteElement(w, Get(b, "fileId"))),
             ["create-file"] = b => ModifyFolder(b, "create", "file"),
             ["create-thread-file"] = CreateThreadFile,
-            ["create-knowledge-website"] = b => ModifyKnowledgeWebsite(b, "create"),
-            ["delete-knowledge-website"] = b => ModifyKnowledgeWebsite(b, "delete"),
+            ["create-knowledge-website"] = b => ModifyKnowledgeWebsite(b, "create", false),
+            ["update-knowledge-website"] = b => ModifyKnowledgeWebsite(b, "update", true),
+            ["delete-knowledge-website"] = b => ModifyKnowledgeWebsite(b, "delete", false),
             ["create-form"] = CreateForm,
             ["create-folder"] = b => ModifyFolder(b, "create", "folder"),
             ["update-file"] = b => ModifyFolder(b, "update", "file"),
@@ -353,10 +354,11 @@ public sealed partial class DocSpaceEvents
     }
 
     /// <summary>
-    /// A website of a Knowledge room was created or deleted: to <c>{room}-{userId}</c> of each user, nothing without
-    /// userIds. The payload holds the ids of the website and the room.
+    /// A website of a Knowledge room was created or deleted, or its indexing ended: to <c>{room}-{userId}</c> of each user,
+    /// nothing without userIds. The payload holds the ids of the website and the room, and the state of the indexing only
+    /// for an update.
     /// </summary>
-    private void ModifyKnowledgeWebsite(JsonElement body, string cmd)
+    private void ModifyKnowledgeWebsite(JsonElement body, string cmd, bool withVectorizationStatus)
     {
         var room = Str(body, "room");
         ForEach(Get(body, "userIds"), userId => Emit($"{room}-{JsValue.ToJsString(userId)}", "s:modify-knowledge-website", w =>
@@ -365,6 +367,10 @@ public sealed partial class DocSpaceEvents
             w.WriteString("cmd", cmd);
             JsValue.WriteProperty(w, "id", Get(body, "id"));
             JsValue.WriteProperty(w, "roomId", Get(body, "roomId"));
+            if (withVectorizationStatus)
+            {
+                JsValue.WriteProperty(w, "vectorizationStatus", Get(body, "vectorizationStatus"));
+            }
             w.WriteEndObject();
         }));
     }

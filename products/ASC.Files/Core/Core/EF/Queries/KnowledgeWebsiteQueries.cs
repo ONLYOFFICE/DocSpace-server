@@ -104,6 +104,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<AiRoomVectorizationStatus> KnowledgeWebsitesVectorizationStatusesAsync(int tenantId, IEnumerable<int> roomIds)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsitesVectorizationStatusesAsync(this, tenantId, roomIds);
+    }
+
+    [PreCompileQuery]
     public Task<DbFilesKnowledgeWebsite> KnowledgeWebsiteAsync(int tenantId, int roomId, int id)
     {
         return KnowledgeWebsiteQueries.KnowledgeWebsiteAsync(this, tenantId, roomId, id);
@@ -215,6 +221,14 @@ static file class KnowledgeWebsiteQueries
                     .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId))
                     .GroupBy(r => r.RoomId)
                     .Select(g => new KnowledgeWebsitesCount { RoomId = g.Key, Count = g.Count() }));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<AiRoomVectorizationStatus>> KnowledgeWebsitesVectorizationStatusesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId))
+                    .GroupBy(r => new { r.RoomId, r.VectorizationStatus })
+                    .Select(g => new AiRoomVectorizationStatus { RoomId = g.Key.RoomId, Status = g.Key.VectorizationStatus }));
 
     public static readonly Func<FilesDbContext, int, int, string, bool, IEnumerable<Guid>, bool, Task<int>> KnowledgeWebsitesTotalAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

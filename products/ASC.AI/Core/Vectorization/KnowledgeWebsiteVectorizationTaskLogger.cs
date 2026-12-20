@@ -55,4 +55,10 @@ internal static partial class KnowledgeWebsiteVectorizationTaskLogger
 
     [LoggerMessage(LogLevel.Warning, "The status {status} of website {websiteId} was not written")]
     public static partial void WarningKnowledgeWebsiteStatusNotWritten(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, VectorizationStatus status, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The update event of website {websiteId} was not sent")]
+    public static partial void WarningKnowledgeWebsiteEventNotSent(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The update of room {roomId} after the indexing of its website {websiteId} was not sent")]
+    public static partial void WarningKnowledgeWebsiteRoomUpdateNotSent(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int roomId, int websiteId, Exception exception);
 }

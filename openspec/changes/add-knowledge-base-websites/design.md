@@ -327,10 +327,11 @@ search over the chunks is not part of this change.
   comes after the delete's commit and the task deletes them, or the commit comes after the task's upsert and the
   delete, which refreshes the index before its `delete_by_query` (`VectorStoreCollection.DeleteAsync`), sees them.
 - **The room's state.** "Indexing state of a Knowledge room" counts the websites: a second precompiled query
-  (`files_knowledge_website`, `tenant_id` and `room_id in (...)`, grouped by room and status) on the prefix of
-  `(tenant_id, room_id, create_on)`, once per page of rooms, merged in C# with the files' rows before
-  `AggregateVectorizationStatuses`; the files' query does not change. No UNION and no new index, unless the MySQL
-  plan shows a need, then `vectorization_status` joins the index. The task sends `update-folder` of the room after
+  (`files_knowledge_website`, `tenant_id` and `room_id in (...)`, grouped by room and status) on the prefix
+  `(tenant_id, room_id)` that both indexes of the table share, once per page of rooms, merged in C# with the files'
+  rows in `AiProjectRoomDao.GetVectorizationStatusesAsync` before `AggregateVectorizationStatuses`; the files' query
+  does not change. No UNION and no new index: the MySQL plan reads only the rows of the page's rooms (checked
+  2026-12-20 on MySQL 9.7.1, see tasks.md 15.2). The task sends `update-folder` of the room after
   its outcome, as `VectorizationTask` does.
 - **Tests.** The integration stacks have no web-search provider, so a crawl answers `NotConfigured`: the tests add a
   website and see it reach `Failed`, with the update event and the room's state; this proves the publish, the

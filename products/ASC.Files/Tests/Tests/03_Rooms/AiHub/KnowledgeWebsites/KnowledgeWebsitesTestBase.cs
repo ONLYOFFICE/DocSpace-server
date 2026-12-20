@@ -144,17 +144,18 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
 
     /// <summary>
     /// Writes a website of the room into the table, for a portal without vectorization, where adding one through the API
-    /// is refused. The hash is the one the server stores: SHA-256 of the address, lower-case hex.
+    /// is refused. The hash is the one the server stores: SHA-256 of the address, lower-case hex. The state of the indexing
+    /// is <c>InProgress</c> (0), the one an add stores, unless <paramref name="vectorizationStatus"/> says otherwise.
     /// </summary>
-    protected async Task<int> InsertWebsiteAsync(int roomId, string url, Guid createBy)
+    protected async Task<int> InsertWebsiteAsync(int roomId, string url, Guid createBy, int vectorizationStatus = 0)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
 
         command.CommandText =
             """
-            INSERT INTO files_knowledge_website (tenant_id, room_id, url, url_hash, create_by, create_on)
-            VALUES (@tenantId, @roomId, @url, @urlHash, @createBy, UTC_TIMESTAMP());
+            INSERT INTO files_knowledge_website (tenant_id, room_id, url, url_hash, create_by, create_on, vectorization_status)
+            VALUES (@tenantId, @roomId, @url, @urlHash, @createBy, UTC_TIMESTAMP(), @vectorizationStatus);
             SELECT LAST_INSERT_ID();
             """;
         command.Parameters.AddWithValue("@tenantId", TenantId);
@@ -162,6 +163,7 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         command.Parameters.AddWithValue("@url", url);
         command.Parameters.AddWithValue("@urlHash", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url))));
         command.Parameters.AddWithValue("@createBy", createBy.ToString());
+        command.Parameters.AddWithValue("@vectorizationStatus", vectorizationStatus);
 
         return Convert.ToInt32(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }

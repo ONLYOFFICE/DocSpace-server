@@ -177,19 +177,29 @@ Depends on: 11, 13.
 
 Depends on: 14.
 
-- [ ] 15.1 Add `SocketManager.UpdateKnowledgeWebsiteAsync` (readers of the room, awaited, own try/catch) and the hub
+- [x] 15.1 Add `SocketManager.UpdateKnowledgeWebsiteAsync` (readers of the room, awaited, own try/catch) and the hub
   entry `update-knowledge-website` in `common/ASC.Socket.Server/DocSpaceEvents.cs` emitting
   `s:modify-knowledge-website` with `cmd: "update"`, `id`, `roomId`, `vectorizationStatus`, with its case in
   `SocketEventsTableTests`; send it from the task's outcome and
-  from the failed publish of 14.1, not for a website deleted meanwhile
-- [ ] 15.2 Count the websites in the room's indexing state: the precompiled query by room and status, merged with
+  from the failed publish of 14.1, not for a website deleted meanwhile. Done 2026-12-20: both send it, and then
+  `update-folder` of the room, only when the write of the outcome answers that the row still exists;
+  `SocketEventsTableTests` passed (87 of 87)
+- [x] 15.2 Count the websites in the room's indexing state: the precompiled query by room and status, merged with
   the files' rows before `AggregateVectorizationStatuses` (design.md §8 "The room's state"); `update-folder` of the
   room after the task's outcome; check the MySQL plan of the query (`EXPLAIN`) on the prefix of the
-  `(tenant_id, room_id, create_on)` index
-- [ ] 15.3 Integration tests of "Clients are told when the indexing of a website ends" (a Viewer receives `update`
+  `(tenant_id, room_id, create_on)` index. Done 2026-12-20: `KnowledgeWebsitesVectorizationStatusesAsync`, merged in
+  `AiProjectRoomDao.GetVectorizationStatusesAsync`; `update-folder` is sent with the update event of 15.1. On MySQL
+  9.7.1 with 200 000 rows (1 000 per tenant, 20 per room) the plan is an index lookup for one room and an index range
+  scan for 50 rooms, estimated at 20 and 1 000 rows, both on the prefix `(tenant_id, room_id)` of
+  `uq_knowledge_website_url`, which the optimizer took over `idx_knowledge_website_created`; no index is added
+- [x] 15.3 Integration tests of "Clients are told when the indexing of a website ends" (a Viewer receives `update`
   with `Failed` and nothing else) and of the website scenarios of "Indexing state of a Knowledge room" (a room with
   only a failed website is `Failed` in `getRoomsFolder` and `getRoomInfo`; `update-folder` once the indexing ends),
-  each proven red without its change
+  each proven red without its change. Written 2026-12-20: `KnowledgeWebsiteIndexingEventsTests` and
+  `KnowledgeWebsiteVectorizationTests.cs::VectorizationStatus_OnlyAFailedWebsite_IsFailedInTheSectionAndInTheRoom`; the
+  red runs are not made (decided by the branch author, 2026-12-20: the change completes a feature, it fixes no defect);
+  with `KnowledgeWebsiteVectorizationTests` and `KnowledgeWebsiteDeleteTests` (whose `InsertWebsiteAsync` now writes
+  `vectorization_status`) they passed, 18 of 18
 - [ ] 15.4 At archive, the `verification.md` rows of "Vectorization of a website", "Chunks of a deleted website" and
   "Clients are told when the indexing of a website ends": the `Failed` cases by their tests; `Completed`, the stored
   chunks, the deletes and a delete during a run as CODE-ONLY (`KnowledgeWebsiteVectorizationTask`,

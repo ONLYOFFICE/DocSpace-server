@@ -102,7 +102,7 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
                 outcome = Outcome.Failed;
             }
 
-            await EndAsync(outcome, websiteDao, vectors, logger);
+            await EndAsync(outcome, services, websiteDao, vectors, logger);
         }
         finally
         {
@@ -229,7 +229,8 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         return Outcome.Completed;
     }
 
-    private async Task EndAsync(Outcome outcome, AiProjectRoomDao websiteDao, KnowledgeWebsiteVectors vectors, ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    private async Task EndAsync(Outcome outcome, IServiceProvider services, AiProjectRoomDao websiteDao, KnowledgeWebsiteVectors vectors,
+        ILogger<KnowledgeWebsiteVectorizationTask> logger)
     {
         if (outcome is Outcome.Deleted)
         {
@@ -255,11 +256,52 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
 
         try
         {
-            await websiteDao.SetKnowledgeWebsiteVectorizationStatusAsync(_tenantId, _roomId, _websiteId, status);
+            if (!await websiteDao.SetKnowledgeWebsiteVectorizationStatusAsync(_tenantId, _roomId, _websiteId, status))
+            {
+                return;
+            }
         }
         catch (Exception e)
         {
             logger.WarningKnowledgeWebsiteStatusNotWritten(_websiteId, status, e);
+            return;
+        }
+
+        await NotifyAsync(status, services, logger);
+    }
+
+    private async Task NotifyAsync(VectorizationStatus status, IServiceProvider services, ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    {
+        var socketManager = services.GetRequiredService<SocketManager>();
+        Folder<int>? room = null;
+
+        try
+        {
+            room = await services.GetRequiredService<IDaoFactory>().GetFolderDao<int>().GetFolderAsync(_roomId);
+            if (room is null)
+            {
+                return;
+            }
+
+            await socketManager.UpdateKnowledgeWebsiteAsync(room, _websiteId, status);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteEventNotSent(_websiteId, e);
+        }
+
+        if (room is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await socketManager.UpdateFolderAsync(room);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteRoomUpdateNotSent(_roomId, _websiteId, e);
         }
     }
 

@@ -103,6 +103,11 @@ public class SocketManager(
         await MakeKnowledgeWebsiteRequest("delete-knowledge-website", room, websiteId);
     }
 
+    public async Task UpdateKnowledgeWebsiteAsync(Folder<int> room, int websiteId, VectorizationStatus vectorizationStatus)
+    {
+        await MakeKnowledgeWebsiteRequest("update-knowledge-website", room, websiteId, vectorizationStatus);
+    }
+
     public async Task UpdateFileAsync<T>(File<T> file, IEnumerable<Guid> users = null)
     {
         await MakeRequest("update-file", file, true, users: users);
@@ -389,7 +394,7 @@ public class SocketManager(
         entry.ParentId = parentId;
     }
 
-    private async Task MakeKnowledgeWebsiteRequest(string method, Folder<int> room, int websiteId)
+    private async Task MakeKnowledgeWebsiteRequest(string method, Folder<int> room, int websiteId, VectorizationStatus? vectorizationStatus = null)
     {
         var (users, sharedUsers) = await WhoCanRead(room, room.Id);
         var socketRoom = FolderRoom(room.Id);
@@ -401,6 +406,7 @@ public class SocketManager(
                 room = socketRoom,
                 id = websiteId,
                 roomId = room.Id,
+                vectorizationStatus,
                 userIds
             });
         }

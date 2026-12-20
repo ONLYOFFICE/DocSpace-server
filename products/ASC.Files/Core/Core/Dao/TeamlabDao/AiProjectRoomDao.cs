@@ -71,11 +71,18 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return await filesDbContext.AiRoomProjectsCountsAsync(tenantId, roomIds).ToDictionaryAsync(r => r.RoomId, r => r.Count);
     }
 
+    /// <summary>
+    /// Returns, once per room and state, each indexing state that a website of the rooms or a current file version queued
+    /// for indexing and not taken out of the index is in.
+    /// </summary>
     public async Task<List<AiRoomVectorizationStatus>> GetVectorizationStatusesAsync(int tenantId, IEnumerable<int> roomIds)
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.AiRoomsVectorizationStatusesAsync(tenantId, roomIds).ToListAsync();
+        var statuses = await filesDbContext.AiRoomsVectorizationStatusesAsync(tenantId, roomIds).ToListAsync();
+        statuses.AddRange(await filesDbContext.KnowledgeWebsitesVectorizationStatusesAsync(tenantId, roomIds).ToListAsync());
+
+        return statuses;
     }
 
     public async Task<List<Folder<int>>> GetProjectsAsync(int tenantId, int roomId, int roomsFolderId, Guid userId, int offset, int count)

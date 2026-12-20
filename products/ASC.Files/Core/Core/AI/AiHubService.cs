@@ -374,14 +374,7 @@ public class AiHubService(
 
             website = website with { VectorizationStatus = VectorizationStatus.Failed };
 
-            try
-            {
-                await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, website.Id, VectorizationStatus.Failed);
-            }
-            catch (Exception exception)
-            {
-                logger.WarningKnowledgeWebsiteFailedStatusNotWritten(exception, room.Id, website.Id);
-            }
+            await FailKnowledgeWebsiteVectorizationAsync(tenantId, room, website.Id);
         }
 
         return website;
@@ -469,6 +462,33 @@ public class AiHubService(
         var websites = await aiProjectRoomDao.GetKnowledgeWebsitesAsync(tenantId, room.Id, text, null, false, orderBy, startIndex, count);
 
         return (websites, total);
+    }
+
+    private async Task FailKnowledgeWebsiteVectorizationAsync(int tenantId, Folder<int> room, int websiteId)
+    {
+        try
+        {
+            if (!await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, websiteId, VectorizationStatus.Failed))
+            {
+                return;
+            }
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteFailedStatusNotWritten(e, room.Id, websiteId);
+            return;
+        }
+
+        try
+        {
+            await socketManager.UpdateKnowledgeWebsiteAsync(room, websiteId, VectorizationStatus.Failed);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, websiteId);
+        }
+
+        await NotifyRoomsUpdatedAsync([room]);
     }
 
     private async Task NotifyRoomsUpdatedAsync(List<Folder<int>> rooms)

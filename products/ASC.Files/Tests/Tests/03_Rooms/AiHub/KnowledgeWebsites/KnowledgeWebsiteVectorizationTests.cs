@@ -36,9 +36,9 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 /// <summary>
 /// The indexing of a website added to a Knowledge room: the answer of <c>addKnowledgeWebsite</c> carries the state the
 /// row is stored with, and the task the AI worker runs writes its outcome, which <c>getKnowledgeWebsites</c> and
-/// <c>getFolderByFolderId</c> show. The portal of a test cannot index a page: the embedding key that
-/// <see cref="AiHubTestBase.SetUpVectorizationAsync"/> plants is not a real one, and the portal has no web-search provider,
-/// so the indexing ends <c>Failed</c>.
+/// <c>getFolderByFolderId</c> show; the room's own <c>vectorizationStatus</c> counts its websites. The portal of a test
+/// cannot index a page: the embedding key that <see cref="AiHubTestBase.SetUpVectorizationAsync"/> plants is not a real
+/// one, and the portal has no web-search provider, so the indexing ends <c>Failed</c>.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]
@@ -73,6 +73,27 @@ public class KnowledgeWebsiteVectorizationTests(AspireAppFixture fixture) : Know
         var listing = await GetListingAsync(roomId);
 
         listing.Websites!.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((added.Id, Failed));
+    }
+
+    [Fact]
+    public async Task VectorizationStatus_OnlyAFailedWebsite_IsFailedInTheSectionAndInTheRoom()
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        await InsertWebsiteAsync(roomId, "https://203.0.113.1/failed", Owner.Id, Failed);
+
+        StatusOf((await GetAiHubSectionAsync()).GetProperty("folders").EnumerateArray().Single(f => f.GetProperty("id").GetInt32() == roomId))
+            .Should().Be(Failed);
+
+        using var room = await GetRoomResponseAsync(roomId);
+        StatusOf(await Files.ReadAsync<JsonElement>(room, TestContext.Current.CancellationToken)).Should().Be(Failed);
+    }
+
+    private static int? StatusOf(JsonElement folder)
+    {
+        return folder.TryGetProperty("vectorizationStatus", out var status) && status.ValueKind != JsonValueKind.Null
+            ? status.GetInt32()
+            : null;
     }
 
     /// <summary>
