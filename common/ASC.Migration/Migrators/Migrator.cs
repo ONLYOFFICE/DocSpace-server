@@ -462,7 +462,7 @@ public abstract class Migrator(
 
                     if (groupId != Guid.Empty)
                     {
-                        await UserManager.AddUserIntoGroupAsync(saved.Id, groupId, true);
+                        await UserManager.AddUserIntoGroupAsync(saved.Id, groupId);
                     }
                     else if (user.UserType == EmployeeType.RoomAdmin)
                     {

@@ -77,6 +77,31 @@ public class RestoreVersionTests(
         after.Count.Should().BeGreaterThan(countBefore);
     }
 
+    /// <summary>
+    /// A restore holds a mark of the file while it runs and refuses a second restore meanwhile; it takes the mark off
+    /// when it ends, so the next restore of the same file is not refused.
+    /// </summary>
+    [Fact]
+    public async Task RestoreVersion_SameFileRightAfterARestore_IsNotRefusedAsBeingUpdated()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var file = await CreateFileWithSecondVersion("Autotest Restore Twice");
+        var first = (await _filesApi.RestoreFileVersionWithHttpInfoAsync(
+            file.Id,
+            version: 1,
+            cancellationToken: TestContext.Current.CancellationToken)).Data.Response;
+
+        // Act
+        var second = (await _filesApi.RestoreFileVersionWithHttpInfoAsync(
+            file.Id,
+            version: 2,
+            cancellationToken: TestContext.Current.CancellationToken)).Data.Response;
+
+        // Assert
+        second.Count.Should().Be(first.Count + 1);
+    }
+
     [Fact]
     public async Task RestoreVersion_ReturnsCorrectEditHistoryStructure()
     {

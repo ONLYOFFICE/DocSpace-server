@@ -64,7 +64,7 @@ public class LdapController(
 
         var settings = await settingsManager.LoadAsync<LdapSettings>();
 
-        settings = settings.Clone() as LdapSettings; // clone LdapSettings object for clear password (potencial AscCache.Memory issue)
+        settings = settings.Clone() as LdapSettings; // clone LdapSettings object for clear password
 
         if (settings == null)
         {

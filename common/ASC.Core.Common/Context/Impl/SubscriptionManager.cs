@@ -36,10 +36,10 @@ using AuthConstants = ASC.Common.Security.Authorizing.AuthConstants;
 namespace ASC.Core;
 
 [Scope]
-public class SubscriptionManager(CachedSubscriptionService service, TenantManager tenantManager, ICache cache)
+public class SubscriptionManager(CachedSubscriptionService service, TenantManager tenantManager, IFusionCacheProvider cacheProvider)
 {
     private readonly CachedSubscriptionService _service = service ?? throw new ArgumentNullException(nameof(service));
-    private static readonly SemaphoreSlim _semaphore = new(1);
+    private static readonly TimeSpan _defaultMethodsCacheDuration = TimeSpan.FromDays(1);
     public static readonly List<Guid> Groups = Groups =
     [
         AuthConstants.DocSpaceAdmin.ID,
@@ -192,23 +192,16 @@ public class SubscriptionManager(CachedSubscriptionService service, TenantManage
 
     private async Task<IEnumerable<SubscriptionMethod>> GetDefaultSubscriptionMethodsFromCacheAsync(string sourceID, string actionID, string recepient)
     {
-        try
-        {
-            await _semaphore.WaitAsync();
-            var key = $"subs|-1{sourceID}{actionID}{recepient}";
-            var result = cache.Get<IEnumerable<SubscriptionMethod>>(key);
-            if (result == null)
-            {
-                result = await _service.GetSubscriptionMethodsAsync(-1, sourceID, actionID, recepient);
-                cache.Insert(key, result, DateTime.UtcNow.AddDays(1));
-            }
+        return await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(
+            GetDefaultSubscriptionMethodsCacheKey(sourceID, actionID, recepient),
+            async _ => await _service.GetSubscriptionMethodsAsync(Tenant.DefaultTenant, sourceID, actionID, recepient),
+            _defaultMethodsCacheDuration);
+    }
 
-            return result;
-        }
-        finally
-        {
-            _semaphore.Release();
-        }
+    // The default methods are the rows of the default tenant, the same for every portal.
+    private static string GetDefaultSubscriptionMethodsCacheKey(string sourceId, string actionId, string recipientId)
+    {
+        return "subs|" + Tenant.DefaultTenant.ToString(CultureInfo.InvariantCulture) + sourceId + actionId + recipientId;
     }
 
     private int GetTenant()

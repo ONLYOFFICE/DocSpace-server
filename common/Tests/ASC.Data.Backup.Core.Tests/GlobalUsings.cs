@@ -37,6 +37,7 @@ global using ASC.Core.Billing;
 global using ASC.Core.Tenants;
 global using ASC.Data.Backup.Contracts;
 global using ASC.Data.Backup.Core.IntegrationEvents.Events;
+global using ASC.Data.Backup.Services;
 global using ASC.Data.Backup.Tasks;
 global using ASC.Data.Backup.Tasks.Data;
 global using ASC.Data.Backup.Tasks.Modules;

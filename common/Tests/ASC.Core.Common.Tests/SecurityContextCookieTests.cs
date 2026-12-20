@@ -99,7 +99,7 @@ public class SecurityContextCookieTests
         tenantManager.SetCurrentTenant(new Tenant(1, "portal"));
         var settings = new TenantCookieSettingsHelper(new TenantCookieSettingsConfig(configuration), null!);
         var cookies = new ASC.Core.Security.Authentication.CookieStorage(new InstanceCrypto(new MachinePseudoKeys(configuration)), settings, _logger);
-        var users = new UserManager(FailingUsers.Create(readingTheUser), tenantManager, null!, new UserManagerConstants(new ASC.Core.Users.Constants(configuration)), null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
+        var users = new UserManager(FailingUsers.Create(readingTheUser), tenantManager, null!, new UserManagerConstants(new ASC.Core.Users.Constants(configuration)), null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
         return (new SecurityContext(null!, users, null!, null!, tenantManager, new UserFormatter(configuration), cookies, settings, _logger, null!), cookies);
     }
 

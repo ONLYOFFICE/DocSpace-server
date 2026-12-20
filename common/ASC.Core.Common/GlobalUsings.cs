@@ -74,8 +74,6 @@ global using ASC.Common.Log;
 global using ASC.Common.Logging;
 global using ASC.Common.Notify.Engine;
 global using ASC.Common.Notify.Patterns;
-global using ASC.Common.Radicale;
-global using ASC.Common.Radicale.Core;
 global using ASC.Common.Security;
 global using ASC.Common.Security.Authentication;
 global using ASC.Common.Security.Authorizing;

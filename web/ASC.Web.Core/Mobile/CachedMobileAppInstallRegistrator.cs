@@ -38,13 +38,13 @@ public class CachedMobileAppInstallRegistrator(
     MobileAppInstallRegistrator registrator,
     TimeSpan cacheExpiration,
     TenantManager tenantManager,
-    ICache cache)
+    IFusionCacheProvider cacheProvider)
     : IMobileAppInstallRegistrator
 {
     private readonly MobileAppInstallRegistrator _registrator = registrator ?? throw new ArgumentNullException(nameof(registrator));
 
-    public CachedMobileAppInstallRegistrator(MobileAppInstallRegistrator registrator, TenantManager tenantManager, ICache cache)
-        : this(registrator, TimeSpan.FromMinutes(30), tenantManager, cache)
+    public CachedMobileAppInstallRegistrator(MobileAppInstallRegistrator registrator, TenantManager tenantManager, IFusionCacheProvider cacheProvider)
+        : this(registrator, TimeSpan.FromMinutes(30), tenantManager, cacheProvider)
     {
     }
 
@@ -56,8 +56,10 @@ public class CachedMobileAppInstallRegistrator(
         }
 
         await _registrator.RegisterInstallAsync(userEmail, appType);
-        cache.Insert(GetCacheKey(userEmail, null), true, cacheExpiration);
-        cache.Insert(GetCacheKey(userEmail, appType), true, cacheExpiration);
+
+        var memoryCache = cacheProvider.GetMemoryCache();
+        await memoryCache.SetAsync(GetCacheKey(userEmail, null), true, cacheExpiration);
+        await memoryCache.SetAsync(GetCacheKey(userEmail, appType), true, cacheExpiration);
     }
 
     public async Task<bool> IsInstallRegisteredAsync(string userEmail, MobileAppType? appType)
@@ -67,17 +69,9 @@ public class CachedMobileAppInstallRegistrator(
             return false;
         }
 
-        var fromCache = cache.Get<string>(GetCacheKey(userEmail, appType));
-
-
-        if (bool.TryParse(fromCache, out var cachedValue))
-        {
-            return cachedValue;
-        }
-
-        var isRegistered = await _registrator.IsInstallRegisteredAsync(userEmail, appType);
-        cache.Insert(GetCacheKey(userEmail, appType), isRegistered.ToString(), cacheExpiration);
-        return isRegistered;
+        return await cacheProvider.GetMemoryCache().GetOrSetAsync(GetCacheKey(userEmail, appType),
+            async _ => await _registrator.IsInstallRegisteredAsync(userEmail, appType),
+            cacheExpiration);
     }
 
     private string GetCacheKey(string userEmail, MobileAppType? appType)

@@ -404,7 +404,9 @@ public class FactoryIndexer
 {
     public ILogger Log { get; }
 
-    private readonly ICache _cache;
+    private static readonly TimeSpan _stateCacheDuration = TimeSpan.FromMinutes(15);
+
+    private readonly IFusionCache _cache;
     private readonly IServiceProvider _serviceProvider;
     private readonly FactoryIndexerHelper _factoryIndexerHelper;
     private readonly Client _client;
@@ -416,9 +418,9 @@ public class FactoryIndexer
         Client client,
         ILoggerFactory loggerFactory,
         CoreBaseSettings coreBaseSettings,
-        ICache cache)
+        IFusionCacheProvider cacheProvider)
     {
-        _cache = cache;
+        _cache = cacheProvider.GetMemoryCache();
         _serviceProvider = serviceProvider;
         _factoryIndexerHelper = factoryIndexerHelper;
         _client = client;
@@ -436,67 +438,44 @@ public class FactoryIndexer
 
     public bool CheckState(bool cacheState = true)
     {
-        const string key = "elasticsearch";
+        return cacheState
+            ? _cache.GetOrSet(GetStateCacheKey(), _ => Ping(), _stateCacheDuration)
+            : Ping();
+    }
 
-        if (cacheState)
-        {
-            var cacheValue = _cache.Get<string>(key);
-            if (!string.IsNullOrEmpty(cacheValue))
-            {
-                return Convert.ToBoolean(cacheValue);
-            }
-        }
+    public async ValueTask<bool> CheckStateAsync(bool cacheState = true)
+    {
+        return cacheState
+            ? await _cache.GetOrSetAsync(GetStateCacheKey(), async _ => await PingAsync(), _stateCacheDuration)
+            : await PingAsync();
+    }
 
-        var cacheTime = DateTime.UtcNow.AddMinutes(15);
+    // Whether the search engine answers is a fact of the installation, not of a portal: the key carries no tenant id.
+    private static string GetStateCacheKey()
+    {
+        return "elasticsearch";
+    }
 
+    private bool Ping()
+    {
         try
         {
-            var isValid = _client.Ping();
-
-            if (cacheState)
-            {
-                _cache.Insert(key, isValid.ToString(CultureInfo.InvariantCulture).ToLower(), cacheTime);
-            }
-
-            return isValid;
+            return _client.Ping();
         }
         catch (Exception e)
         {
-            if (cacheState)
-            {
-                _cache.Insert(key, "false", cacheTime);
-            }
-
             Log.ErrorPingFalse(e);
 
             return false;
         }
     }
 
-    public async ValueTask<bool> CheckStateAsync(bool cacheState = true)
+    private async Task<bool> PingAsync()
     {
-        const string key = "elasticsearch";
-
-        if (cacheState)
-        {
-            var cacheValue = _cache.Get<string>(key);
-            if (!string.IsNullOrEmpty(cacheValue))
-            {
-                return Convert.ToBoolean(cacheValue);
-            }
-        }
-
-        var cacheTime = DateTime.UtcNow.AddMinutes(15);
-
         try
         {
             if (_client.Instance == null)
             {
-                if (cacheState)
-                {
-                    _cache.Insert(key, "false", cacheTime);
-                }
-
                 Log.DebugCheckStatePing("Client instance is null");
 
                 return false;
@@ -504,24 +483,12 @@ public class FactoryIndexer
 
             var result = await _client.Instance.PingAsync(new PingRequest());
 
-            var isValid = result.IsValid;
-
             Log.DebugCheckStatePing(result.DebugInformation);
 
-            if (cacheState)
-            {
-                _cache.Insert(key, isValid.ToString(CultureInfo.InvariantCulture).ToLower(), cacheTime);
-            }
-
-            return isValid;
+            return result.IsValid;
         }
         catch (Exception e)
         {
-            if (cacheState)
-            {
-                _cache.Insert(key, "false", cacheTime);
-            }
-
             Log.ErrorPingFalse(e);
 
             return false;
