@@ -158,6 +158,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("MEET_GATE_ROOM_MEETINGS", "true")
             // a portal's meetings on its own host, /meet/<room>, as the chat is under /chat/
             .WithEnvironment("MEET_GATE_PORTAL_PATH", "true")
+            // a room's meeting may let guests start it before the host: the meeting service below lets guests in
+            .WithEnvironment("MEET_GATE_GUEST_START", "true")
             .WithEnvironment("MEET_GATE_ROOM_NAME_KEY_FILE", "/keys/meet/room-names.key")
             .WithEnvironment("MEET_GATE_CHAT_ADMIN_URL", $"http://{ChatContainer}:8081")
             .WithEnvironment("MEET_GATE_CHAT_ADMIN_TOKEN_FILE", "/keys/shared/chat-admin.token")
@@ -417,6 +419,11 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                     proxy_pass $meet_gate;
                 }
                 location = /gate/v1/meeting/invite {
+                    set $meet_gate http://{{GateContainer}}:8100;
+                    proxy_pass $meet_gate;
+                }
+                # the settings of a room's meeting, from its card
+                location = /gate/v1/meeting/settings {
                     set $meet_gate http://{{GateContainer}}:8100;
                     proxy_pass $meet_gate;
                 }
