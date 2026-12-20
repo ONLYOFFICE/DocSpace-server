@@ -35,6 +35,9 @@ namespace ASC.Web.Studio.Socket;
 
 internal static partial class SocketLogger
 {
+    [LoggerMessage(LogLevel.Warning, "{key} is not an IP address: '{address}'. The session IDs carry no node mark, so a proxy cannot route long polling by it")]
+    public static partial void WarningSocketNodeAddressInvalid(this ILogger<SocketHost> logger, string key, string address);
+
     [LoggerMessage(LogLevel.Debug, "Socket {socketId} connected: user {userId}, tenant {tenantId}")]
     public static partial void DebugSocketConnected(this ILogger<SocketHost> logger, string socketId, string userId, int tenantId);
 

@@ -583,6 +583,20 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 - **WHEN** the credentials are valid and the account signs in without SMS codes
 - **THEN** the answer is 405 with the message "SMS settings are not available" and no code is sent
 
+### Requirement: Sign-in with a third-party profile
+
+`authenticateMe` with `serializedProfile` SHALL take the value only from the sign-in of the same portal: a profile written for another portal, or for none, SHALL answer 401 "User authentication failed". A profile of this portal whose email names an account with no link to that identity SHALL answer 401 "User with this email is already registered".
+
+#### Scenario: Profile of another portal
+
+- **WHEN** an anonymous caller sends a `serializedProfile` written for another portal or for no portal
+- **THEN** the answer is 401 "User authentication failed"
+
+#### Scenario: Profile of this portal without a link
+
+- **WHEN** the `serializedProfile` was written for this portal and its email is that of an account the identity is not linked to
+- **THEN** the answer is 401 "User with this email is already registered"
+
 ### Requirement: Password reminder for a signed-in caller
 
 `sendUserPassword` SHALL answer a signed-in caller 200 with a message naming the address when the caller asks for their own account, when a DocSpace administrator asks for a member who is neither owner nor administrator, or when the owner asks. Every other pairing SHALL answer 403 "Access denied".

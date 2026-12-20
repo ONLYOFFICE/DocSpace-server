@@ -64,6 +64,31 @@ public sealed class EngineIoOptions
 
     /// <summary>How long a closed WebSocket waits for the peer's close frame before it is aborted.</summary>
     public TimeSpan CloseGracePeriod { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The mark of this node at the start of every session ID it issues (<c>&lt;mark&gt;.&lt;random&gt;</c>), so that a
+    /// proxy in front of several nodes can send the requests of a session to the node that opened it. Empty: the session
+    /// IDs carry no mark.
+    /// </summary>
+    public string NodeMark { get; set; } = "";
+
+    /// <summary>
+    /// The mark of the node with this address: the first 8 hexadecimal digits, lower case, of the MD5 of the address as
+    /// <see cref="IPAddress.ToString"/> writes it (IPv4 dotted, IPv6 compressed, without brackets). The proxy finds the
+    /// node by computing the same from the addresses it resolves, so the format is a contract with it. Empty for an empty
+    /// or invalid address.
+    /// </summary>
+    public static string NodeMarkFor(string? address)
+    {
+        if (!IPAddress.TryParse(address?.Trim(), out var ip))
+        {
+            return "";
+        }
+
+        // Not a security measure: the mark only names a node, the random part keeps the session ID unguessable.
+        var hash = MD5.HashData(Encoding.ASCII.GetBytes(ip.ToString()));
+        return Convert.ToHexStringLower(hash, 0, 4);
+    }
 }
 
 /// <summary>The answer to a new session: whether it may open, and what the server keeps about its caller.</summary>
@@ -366,7 +391,9 @@ public sealed class EngineIoServer(EngineIoOptions options, ILogger logger)
 
     private EngineIoConnection Open(HandshakeDecision decision)
     {
-        var sid = Convert.ToBase64String(RandomNumberGenerator.GetBytes(15)).Replace('+', '-').Replace('/', '_');
+        var random = Convert.ToBase64String(RandomNumberGenerator.GetBytes(15)).Replace('+', '-').Replace('/', '_');
+        // '.' is outside the base64url alphabet, so the mark cannot be mistaken for a part of the random string.
+        var sid = Options.NodeMark.Length == 0 ? random : $"{Options.NodeMark}.{random}";
         var connection = new EngineIoConnection(this, sid) { State = decision.State };
         _connections[sid] = connection;
         OnConnection?.Invoke(connection);

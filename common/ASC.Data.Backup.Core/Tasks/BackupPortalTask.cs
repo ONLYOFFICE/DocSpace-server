@@ -501,6 +501,7 @@ public partial class BackupPortalTask(
     private async Task ArchiveDir(IDataWriteOperator writer, string subDir)
     {
         logger.DebugArchiveDirStart(subDir);
+        var progress = new BestEffortProgress(async () => await SetStepCompleted(), logger.WarningProgressNotReported);
         foreach (var enumerateFile in Directory.EnumerateFiles(subDir, "*", SearchOption.AllDirectories))
         {
             var f = enumerateFile;
@@ -510,7 +511,7 @@ public partial class BackupPortalTask(
             }
 
             await using var tmpFile = new FileStream(f, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read, 4096, FileOptions.DeleteOnClose);
-            await writer.WriteEntryAsync(enumerateFile[subDir.Length..], tmpFile, async () => await SetStepCompleted());
+            await writer.WriteEntryAsync(enumerateFile[subDir.Length..], tmpFile, progress.ReportAsync);
         }
 
         logger.DebugArchiveDirEnd(subDir);
@@ -546,6 +547,7 @@ public partial class BackupPortalTask(
 
     private async Task DoBackupModule(IDataWriteOperator writer, List<IModuleSpecifics> modules, Func<Task> progressAction)
     {
+        progressAction = new BestEffortProgress(progressAction, logger.WarningProgressNotReported).ReportAsync;
         var backupCorrection = await GetBackupCorrection(TenantId);
 
         foreach (var module in modules)
@@ -608,6 +610,7 @@ public partial class BackupPortalTask(
 
     private async Task DoBackupStorageAsync(IDataWriteOperator writer, List<BackupFileInfo> files, Func<Task> progressAction, bool dump = false)
     {
+        progressAction = new BestEffortProgress(progressAction, logger.WarningProgressNotReported).ReportAsync;
         logger.DebugBeginBackupStorage();
 
         await using var tmpFile = tempStream.Create();

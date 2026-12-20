@@ -718,6 +718,42 @@ public class SocketServerTests
         connection.Close("test end");
     }
 
+    [Theory]
+    [InlineData("10.244.1.126", "d457819a")]
+    [InlineData(" 10.244.1.126 ", "d457819a")]
+    [InlineData(null, "")]
+    [InlineData("", "")]
+    [InlineData("  ", "")]
+    [InlineData("not-an-address", "")]
+    public void NodeMarkFor_Address_IsTheStartOfItsMd5(string? address, string expected)
+    {
+        EngineIoOptions.NodeMarkFor(address).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("fd00:10:244::1a")]
+    [InlineData("fd00:10:244:0:0:0:0:1a")]
+    [InlineData("[FD00:10:244::1A]")]
+    public void NodeMarkFor_Ipv6_IsTheMarkOfTheCompressedForm(string address)
+    {
+        var compressed = Convert.ToHexStringLower(MD5.HashData("fd00:10:244::1a"u8))[..8];
+
+        EngineIoOptions.NodeMarkFor(address).Should().Be(compressed);
+    }
+
+    [Theory]
+    [InlineData("", @"^[A-Za-z0-9_-]{20}$")]
+    [InlineData("d457819a", @"^d457819a\.[A-Za-z0-9_-]{20}$")]
+    public async Task Handshake_NodeMark_StartsTheSessionId(string mark, string expected)
+    {
+        var engine = new EngineIoServer(new EngineIoOptions { NodeMark = mark }, NullLogger.Instance);
+
+        await engine.HandleAsync(PollingRequest(null));
+
+        engine.Connections.Single().Sid.Should().MatchRegex(expected);
+        engine.Shutdown("test end");
+    }
+
     private static DefaultHttpContext PollingRequest(string? sid, string? body = null)
     {
         var context = new DefaultHttpContext();

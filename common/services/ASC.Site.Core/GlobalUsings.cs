@@ -31,6 +31,7 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Globalization;
 global using System.Security.Cryptography;
 global using System.Text;
 global using System.Text.Json;
@@ -83,5 +84,7 @@ global using Microsoft.Extensions.Hosting.WindowsServices;
 global using MySqlConnector;
 
 global using NLog;
+
+global using ZiggyCreatures.Caching.Fusion;
 
 global using LogLevel = Microsoft.Extensions.Logging.LogLevel;

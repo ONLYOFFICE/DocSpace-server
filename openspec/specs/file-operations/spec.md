@@ -1114,6 +1114,11 @@ resolves to nothing 404, an empty selection 200.
 - **THEN** the system answers 403 (bug 81822), 401 (bug 81823), 404 and 200
 - **AND** a Room manager, an Editing member, a Read member and a Guest with Read download the file
 
+#### Scenario: Address of the result with another name
+
+- **WHEN** the `url` of a finished download is fetched with its `filename` replaced by a value the server did not write, text that is no base64 or base64 of other bytes
+- **THEN** the answer is 400, while the address as issued answers 200
+
 ### Requirement: Converting a file
 
 `startFileConversion` (`PUT api/2.0/files/file/{fileId}/checkconversion`, `outputType`, `password`, `version`,
