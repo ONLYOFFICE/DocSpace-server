@@ -302,7 +302,7 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         public List<string>? WebsiteUrls => Websites?.Select(w => w.Url).ToList();
     }
 
-    protected record Website(int Id, string Url, Creator CreatedBy, DateTimeOffset Created);
+    protected record Website(int Id, string Url, Creator CreatedBy, DateTimeOffset Created, int? VectorizationStatus);
 
     protected record Creator(Guid Id);
 }

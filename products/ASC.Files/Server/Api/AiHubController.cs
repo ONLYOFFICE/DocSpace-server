@@ -271,7 +271,12 @@ public class AiHubController(
     /// <remarks>
     /// Adds the address of a public web page to a knowledge base and returns the new website.
     /// An AI chat that uses the knowledge base can then open the page.
-    /// The portal checks the host in DNS but never requests the address.
+    /// The portal checks the host in DNS but does not request the address itself.
+    /// The page is then read through the portal's web-search provider and indexed in the background.
+    /// The call returns the website with `vectorizationStatus` `InProgress`.
+    /// To see the result, repeat `GET api/2.0/files/rooms/{id}/websites` until the status is `Completed` or `Failed`.
+    /// If the indexing cannot be queued, the call returns the website as `Failed`.
+    /// The portal does not retry a failed indexing. To try again, delete the website and add it again.
     /// Requires the right to create content in the knowledge base. Other callers get 403.
     /// If vectorization is turned off on the portal, the call also returns 403.
     /// The call changes data, and a repeated call with the same address returns 409.

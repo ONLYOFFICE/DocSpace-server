@@ -35,6 +35,7 @@ global using ASC.AI.Core.Database.Legacy;
 global using ASC.AI.Core.Embedding;
 global using ASC.AI.Core.Resources;
 global using ASC.AI.Core.Settings;
+global using ASC.AI.Core.WebSearch;
 global using ASC.AI.Integration.Assignments;
 global using ASC.AI.Integration.Profiles;
 
@@ -43,6 +44,7 @@ global using ASC.Common.Log;
 global using ASC.Common.Threading;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
 global using ASC.Common.Threading.DistributedLock.Common;
+global using ASC.Common.Threading.HeartBeat.Abstractions;
 global using ASC.Common.Utils;
 global using ASC.Common.Web;
 
@@ -58,6 +60,7 @@ global using ASC.Core.Common.EF.Model.Ai.Legacy;
 global using ASC.Core.Common.Settings;
 global using ASC.Core.Notify.Socket;
 global using ASC.Core.Security.Authentication;
+global using ASC.Core.Tenants;
 global using ASC.Core.Users;
 
 global using ASC.EventBus.Abstractions;
@@ -65,6 +68,7 @@ global using ASC.EventBus.Events;
 
 global using ASC.Files.Core;
 global using ASC.Files.Core.Core.AI;
+global using ASC.Files.Core.Data;
 global using ASC.Files.Core.EF;
 global using ASC.Files.Core.ExternalDatabase;
 global using ASC.Files.Core.Helpers;
@@ -72,6 +76,7 @@ global using ASC.Files.Core.Resources;
 global using ASC.Files.Core.Security;
 global using ASC.Files.Core.Text;
 global using ASC.Files.Core.Utils;
+global using ASC.Files.Core.Vectorization;
 global using ASC.Files.Core.Vectorization.Data;
 global using ASC.Files.Core.Vectorization.Embedding;
 global using ASC.Files.Core.Vectorization.Settings;

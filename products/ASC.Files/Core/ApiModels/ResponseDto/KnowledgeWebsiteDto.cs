@@ -61,6 +61,13 @@ public class KnowledgeWebsiteDto
     /// </summary>
     /// <example>2026-12-14T16:39:57.0000000+03:00</example>
     public ApiDateTime Created { get; set; }
+
+    /// <summary>
+    /// How far the indexing of the page for AI search has got: `InProgress` from the moment the website is added,
+    /// then `Completed` when the page is indexed or `Failed` when it could not be.
+    /// </summary>
+    /// <example>1</example>
+    public required VectorizationStatus VectorizationStatus { get; set; }
 }
 
 [Scope]

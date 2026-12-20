@@ -50,6 +50,7 @@ public static class AiWorkerServiceExtensions
         services.AddDocumentServiceHttpClient(configuration);
 
         services.RegisterQueue<VectorizationTask>(20);
+        services.RegisterQueue<KnowledgeWebsiteVectorizationTask>(10);
         services.RegisterQueue<MdTextToDocxTask>(10);
         services.RegisterQueue<AsyncTaskData<int>>();
         services.RegisterQueue<AsyncTaskData<string>>();
@@ -77,6 +78,8 @@ public static class AiWorkerServiceExtensions
         await Task.WhenAll(
             eventBus.SubscribeAsync<VectorizationIntegrationEvent,
                 VectorizationIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<KnowledgeWebsiteVectorizationIntegrationEvent,
+                KnowledgeWebsiteVectorizationIntegrationEventHandler>(),
             eventBus.SubscribeAsync<VectorsDeletionIntegrationEvent,
                 VectorsDeletionIntegrationEventHandler>(),
             eventBus.SubscribeAsync<MdTextToDocxIntegrationEvent,

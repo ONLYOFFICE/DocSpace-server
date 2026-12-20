@@ -33,7 +33,7 @@
 
 namespace ASC.Files.Core.Core.AI;
 
-public record KnowledgeWebsite(int Id, int RoomId, string Url, Guid CreateBy, DateTime CreateOn)
+public record KnowledgeWebsite(int Id, int RoomId, string Url, Guid CreateBy, DateTime CreateOn, VectorizationStatus VectorizationStatus)
 {
     public const int MaxUrlLength = DbFilesKnowledgeWebsiteExtension.UrlMaxLength;
 

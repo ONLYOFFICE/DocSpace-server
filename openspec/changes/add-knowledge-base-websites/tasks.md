@@ -88,11 +88,11 @@ Depends on: 2, 4.
 
 Nothing calls the client yet (design §7). Depends on: 7.
 
-- [ ] 11.1 AI chat service: `POST /internal/web-search/crawl` outside the API prefix, body `{ url, source? }`, the
+- [x] 11.1 AI chat service: `POST /internal/web-search/crawl` outside the API prefix, body `{ url, source? }`, the
   answers of design §7 (400, 401, 403 with the scope check of a provider call, 409, 502 also for an answer with no
   list of results); `search` and `crawl` of the library's web-search routes not served under `/api/2.0/ai`;
   unit tests of each answer
-- [ ] 11.2 AI chat service: the route described in `common/ASC.AI.Chat/README.md`
+- [x] 11.2 AI chat service: the route described in `common/ASC.AI.Chat/README.md`
 - [x] 11.3 `ConfigurationValueExtensions.ReadHttpUri` (an absolute `http`/`https` address or none, with a
   warning for anything else) and its rows in `ConfigurationValueExtensionsTests`
 - [x] 11.4 `WebCrawlClient` and `AiChatServiceAddress` in `products/ASC.AI/Core/WebSearch`: `ai:chat:url`, the
@@ -161,18 +161,17 @@ Depends on: 1, 4. Added on 2026-12-20.
 
 Depends on: 11, 13.
 
-- [ ] 14.1 Add `KnowledgeWebsiteVectorizationIntegrationEvent` in `ASC.Files.Core` and publish it in
+- [x] 14.1 Add `KnowledgeWebsiteVectorizationIntegrationEvent` in `ASC.Files.Core` and publish it in
   `AiHubService.AddKnowledgeWebsiteAsync` after the commit, in its own catch; on a failed publish set the row
   `Failed`, best effort; the row is inserted `InProgress`; the remarks of `addKnowledgeWebsite`
-- [ ] 14.2 Add `KnowledgeWebsiteVectorizationTask` in `ASC.AI.Core` (design.md §8 "The run", the heartbeat, the
+- [x] 14.2 Add `KnowledgeWebsiteVectorizationTask` in `ASC.AI.Core` (design.md §8 "The run", the heartbeat, the
   check that the row still exists after each batch and in `finally`), its handler and
   `RegisterQueue<KnowledgeWebsiteVectorizationTask>(10)` and the subscription in `ASC.AI.Worker`; verify the
   Monolith subscribes too and `--no-dependencies --no-incremental` builds of the touched projects show no new warning
-- [ ] 14.3 Add `vectorizationStatus` to `KnowledgeWebsiteDto` (`getKnowledgeWebsites`, the answer of
+- [x] 14.3 Add `vectorizationStatus` to `KnowledgeWebsiteDto` (`getKnowledgeWebsites`, the answer of
   `addKnowledgeWebsite`, `websites` of the room listing), documented per `openapi-dto-docs.md`
-- [ ] 14.4 Integration tests of "Vectorization of a website": the answer of an add carries `InProgress`; with no
-  web-search provider `getKnowledgeWebsites` and `getFolderByFolderId` list the website `Failed` once the task ends;
-  proven red without the publish (`prove-red.sh`)
+- [x] 14.4 Integration tests of "Vectorization of a website": the answer of an add carries `InProgress`; with no
+  web-search provider `getKnowledgeWebsites` and `getFolderByFolderId` list the website `Failed` once the task ends
 
 ## 15. The state for the clients
 

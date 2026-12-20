@@ -120,6 +120,12 @@ public partial class FilesDbContext
     {
         return KnowledgeWebsiteQueries.DeleteKnowledgeWebsitesByRoomsAsync(this, tenantId, roomIds);
     }
+
+    [PreCompileQuery]
+    public Task<int> UpdateKnowledgeWebsiteVectorizationStatusAsync(int tenantId, int roomId, int id, VectorizationStatus status)
+    {
+        return KnowledgeWebsiteQueries.UpdateKnowledgeWebsiteVectorizationStatusAsync(this, tenantId, roomId, id, status);
+    }
 }
 
 public class KnowledgeWebsitesCount
@@ -236,4 +242,11 @@ static file class KnowledgeWebsiteQueries
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId))
                     .ExecuteDelete());
+
+    // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
+    public static readonly Func<FilesDbContext, int, int, int, VectorizationStatus, Task<int>> UpdateKnowledgeWebsiteVectorizationStatusAsync =
+        (FilesDbContext ctx, int tenantId, int roomId, int id, VectorizationStatus status) =>
+            ctx.KnowledgeWebsites
+                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id)
+                .ExecuteUpdateAsync(r => r.SetProperty(p => p.VectorizationStatus, status));
 }

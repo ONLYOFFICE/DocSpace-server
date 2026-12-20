@@ -37,7 +37,7 @@ using Microsoft.SemanticKernel.Text;
 
 namespace ASC.Files.Core.Text;
 
-internal static class TextChunkingHelper
+public static class TextChunkingHelper
 {
     public static IEnumerable<string> Split(string text, ChunkerSettings settings)
     {

@@ -54,6 +54,7 @@ public class AiHubService(
     WebhookManager webhookManager,
     IUrlValidator urlValidator,
     KnowledgeWebsiteVectors knowledgeWebsiteVectors,
+    IEventBus eventBus,
     ILogger<AiHubService> logger)
 {
     public const int MaxRoomsPerType = 20;
@@ -311,7 +312,8 @@ public class AiHubService(
     }
 
     /// <summary>
-    /// Adds the address to the Knowledge room and returns the stored website, or null when the room already holds it.
+    /// Adds the address to the Knowledge room, queues the indexing of its page and returns the stored website, or null when
+    /// the room already holds it. A website whose indexing could not be queued is returned <see cref="VectorizationStatus.Failed"/>.
     /// </summary>
     public async Task<KnowledgeWebsite> AddKnowledgeWebsiteAsync(int roomId, string url)
     {
@@ -331,7 +333,10 @@ public class AiHubService(
             throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteHostNotAllowed, nameof(url));
         }
 
-        var website = await aiProjectRoomDao.AddKnowledgeWebsiteAsync(tenantManager.GetCurrentTenantId(), room.Id, address, authContext.CurrentAccount.ID);
+        var tenantId = tenantManager.GetCurrentTenantId();
+        var userId = authContext.CurrentAccount.ID;
+
+        var website = await aiProjectRoomDao.AddKnowledgeWebsiteAsync(tenantId, room.Id, address, userId);
         if (website is null)
         {
             return null;
@@ -353,6 +358,30 @@ public class AiHubService(
         catch (Exception e)
         {
             logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
+        }
+
+        try
+        {
+            await eventBus.PublishAsync(new KnowledgeWebsiteVectorizationIntegrationEvent(userId, tenantId)
+            {
+                WebsiteId = website.Id,
+                RoomId = room.Id
+            });
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteVectorizationNotQueued(e, room.Id, website.Id);
+
+            website = website with { VectorizationStatus = VectorizationStatus.Failed };
+
+            try
+            {
+                await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, website.Id, VectorizationStatus.Failed);
+            }
+            catch (Exception exception)
+            {
+                logger.WarningKnowledgeWebsiteFailedStatusNotWritten(exception, room.Id, website.Id);
+            }
         }
 
         return website;

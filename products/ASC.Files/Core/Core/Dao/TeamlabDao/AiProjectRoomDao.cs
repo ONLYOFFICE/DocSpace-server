@@ -130,7 +130,8 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
             Url = url,
             UrlHash = KnowledgeWebsiteUrlHash(url),
             CreateBy = createBy,
-            CreateOn = DateTime.UtcNow
+            CreateOn = DateTime.UtcNow,
+            VectorizationStatus = VectorizationStatus.InProgress
         };
 
         filesDbContext.KnowledgeWebsites.Add(row);
@@ -213,6 +214,16 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return await filesDbContext.DeleteKnowledgeWebsiteAsync(tenantId, roomId, id) > 0;
     }
 
+    /// <summary>
+    /// Writes the state of the indexing of the website and answers whether the room still holds it.
+    /// </summary>
+    public async Task<bool> SetKnowledgeWebsiteVectorizationStatusAsync(int tenantId, int roomId, int id, VectorizationStatus status)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.UpdateKnowledgeWebsiteVectorizationStatusAsync(tenantId, roomId, id, status) > 0;
+    }
+
     private static string ToLowerText(string text)
     {
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim().ToLowerInvariant();
@@ -225,6 +236,6 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
 
     private static KnowledgeWebsite ToKnowledgeWebsite(DbFilesKnowledgeWebsite row)
     {
-        return new KnowledgeWebsite(row.Id, row.RoomId, row.Url, row.CreateBy, DateTime.SpecifyKind(row.CreateOn, DateTimeKind.Utc));
+        return new KnowledgeWebsite(row.Id, row.RoomId, row.Url, row.CreateBy, DateTime.SpecifyKind(row.CreateOn, DateTimeKind.Utc), row.VectorizationStatus);
     }
 }
