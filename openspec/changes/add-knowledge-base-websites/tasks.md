@@ -3,7 +3,7 @@
 Each numbered group is one slice for one session: it starts from a tree where the groups it depends on are done,
 and it ends with its own tests green, the batch check of `.claude/rules/fixing-findings.md` §6 run and a commit.
 Read proposal.md, design.md and specs/ai-agents/spec.md first; the requirement names below are those of the spec.
-Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20.
+Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20, groups 13-15 (the indexing of a website, design.md §8) on the same day.
 
 ## 1. Storage
 
@@ -135,9 +135,70 @@ Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
   without A or AAAA records) as `NoData`; in `mcr.microsoft.com/dotnet/sdk:11.0` (Ubuntu 26.04) both came as
   `HostNotFound`. The rows wait for the archive
 
+## 13. Indexing state and deletion with the room
+
+Depends on: 1, 4. Added on 2026-12-20.
+
+- [ ] 13.1 Add `vectorization_status` (`VectorizationStatus`, not null) to `DbFilesKnowledgeWebsite` for MySQL and
+  PostgreSQL and drop the foreign key on `room_id` (the tenant key stays, design.md §1); delete
+  `20261214133630_MigrationContext_Upgrade116` and generate it again with the `db-migrations` skill; verify
+  `ASC.Migration.Runner` applies it on a clean database, a `--no-dependencies --no-incremental` build shows no new
+  warning, and `FilesModuleSpecificsTests` and `BackupCoverageTests` (6.2) still pass without the foreign key
+- [ ] 13.2 Add the context query that deletes the websites of a list of rooms and call it in
+  `FolderDao.DeleteFolderAsync` for the deleted subtree, on the context its transaction is opened on (design.md §1);
+  verify the "Room deleted" test of 6.1 passes and is red without the call (`prove-red.sh`)
+- [ ] 13.3 Add `WebsiteChunk` and `KnowledgeWebsiteVectors` in `ASC.Files.Core/Vectorization` (index name,
+  collection, `DeleteByWebsiteAsync`, `DeleteByRoomsAsync`, heartbeat key; design.md §8); call the deletes after the
+  commit of `AiHubService.DeleteKnowledgeWebsiteAsync` and of `FolderDao.DeleteFolderAsync`, each best effort in
+  its own catch with a log; the remarks of `deleteKnowledgeWebsite` per `openapi-endpoint-docs.md`
+
+## 14. The indexing task
+
+Depends on: 11, 13.
+
+- [ ] 14.1 Add `KnowledgeWebsiteVectorizationIntegrationEvent` in `ASC.Files.Core` and publish it in
+  `AiHubService.AddKnowledgeWebsiteAsync` after the commit, in its own catch; on a failed publish set the row
+  `Failed`, best effort; the row is inserted `InProgress`; the remarks of `addKnowledgeWebsite`
+- [ ] 14.2 Add `KnowledgeWebsiteVectorizationTask` in `ASC.AI.Core` (design.md §8 "The run", the heartbeat, the
+  check that the row still exists after each batch and in `finally`), its handler and
+  `RegisterQueue<KnowledgeWebsiteVectorizationTask>(10)` and the subscription in `ASC.AI.Worker`; verify the
+  Monolith subscribes too and `--no-dependencies --no-incremental` builds of the touched projects show no new warning
+- [ ] 14.3 Add `vectorizationStatus` to `KnowledgeWebsiteDto` (`getKnowledgeWebsites`, the answer of
+  `addKnowledgeWebsite`, `websites` of the room listing), documented per `openapi-dto-docs.md`
+- [ ] 14.4 Integration tests of "Vectorization of a website": the answer of an add carries `InProgress`; with no
+  web-search provider `getKnowledgeWebsites` and `getFolderByFolderId` list the website `Failed` once the task ends;
+  proven red without the publish (`prove-red.sh`)
+
+## 15. The state for the clients
+
+Depends on: 14.
+
+- [ ] 15.1 Add `SocketManager.UpdateKnowledgeWebsiteAsync` (readers of the room, awaited, own try/catch), the Node
+  route in `common/ASC.Socket.IO/app/controllers/files.js` and the emit `s:modify-knowledge-website` with
+  `cmd: "update"`, `id`, `roomId`, `vectorizationStatus` in `app/hubs/files.js`; send it from the task's outcome and
+  from the failed publish of 14.1, not for a website deleted meanwhile
+- [ ] 15.2 Count the websites in the room's indexing state: the precompiled query by room and status, merged with
+  the files' rows before `AggregateVectorizationStatuses` (design.md §8 "The room's state"); `update-folder` of the
+  room after the task's outcome; check the MySQL plan of the query (`EXPLAIN`) on the prefix of the
+  `(tenant_id, room_id, create_on)` index
+- [ ] 15.3 Integration tests of "Clients are told when the indexing of a website ends" (a Viewer receives `update`
+  with `Failed` and nothing else) and of the website scenarios of "Indexing state of a Knowledge room" (a room with
+  only a failed website is `Failed` in `getRoomsFolder` and `getRoomInfo`; `update-folder` once the indexing ends),
+  each proven red without its change
+- [ ] 15.4 At archive, the `verification.md` rows of "Vectorization of a website", "Chunks of a deleted website" and
+  "Clients are told when the indexing of a website ends": the `Failed` cases by their tests; `Completed`, the stored
+  chunks, the deletes and a delete during a run as CODE-ONLY (`KnowledgeWebsiteVectorizationTask`,
+  `KnowledgeWebsiteVectors`)
+
 ## Workflow follow-up
 
 - Tell the web client team which event to subscribe to (`s:modify-knowledge-website`, room `{tenant}-DIR-{roomId}`) and that `count` and `total` of a Knowledge room include websites.
 - Tell the web client team the two new history actions (`KnowledgeWebsiteAdded`, `KnowledgeWebsiteDeleted` in `action.id` and `action.key`) and their `data` (`id`, `url`); the history refresh comes through `update-history` as for other actions.
 - Offer the `review-branch` hand-over check when the branch is finished.
 - Archive the change after the review requirements are satisfied.
+- Tell the web client team the `update` command of `s:modify-knowledge-website` (`vectorizationStatus` in the
+  payload), `vectorizationStatus` of a website, and that a Knowledge room's `vectorizationStatus` counts its websites.
+- Later change: soft deletion of websites with a sweep of their chunks, the chunks of a removed tenant, indexing a
+  failed website again (design.md §8, Risks).
+- Separate fix: the cleanups of `FolderDao.DeleteFolderAsync` and `FileDao.SetVectorizationStatusAsync` run on a
+  context other than the one their transaction is opened on.

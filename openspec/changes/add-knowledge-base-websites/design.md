@@ -38,12 +38,16 @@ See proposal.md for the motivation. The parts of today's server the design build
   different.
 - A chat round with Knowledge rooms can open their websites through the crawling tool.
 - Adding and deleting a website appear in the room history and in its report, with the address.
+- The page of each website is indexed into the vector store, one task per website, with its state on the website
+  and on the room (§8).
 
 **Non-Goals:**
 
 - A title, a description, a fetched page title or a preview of a website (a product decision).
-- Storing or vectorizing page content; `onlyoffice_knowledge_search` does not find websites. The server has a
-  client that reads one page through the AI chat service (§7), but nothing calls it yet: no page is loaded.
+- Searching page content: the page of each website is indexed (§8), but `onlyoffice_knowledge_search` does not
+  read its chunks yet, so a chat round finds websites only through the websites tool (§5).
+- Indexing a failed website again: it is deleted and added again (decided 2026-12-20).
+- Soft deletion of websites and a sweep of orphaned chunks: a later change (§8, "Deleting the chunks").
 - Websites in an agent's Knowledge folder, in any room type other than Knowledge, or in a third-party room.
 - A filter value that lists websites only (`FilterType`); added later if the product asks for it, refused
   outside a Knowledge room.
@@ -51,19 +55,24 @@ See proposal.md for the motivation. The parts of today's server the design build
 
 ## Decisions
 
-### 1. Storage: own table, cascade on the room
+### 1. Storage: own table, deleted with the room
 
-`files_knowledge_website`: `id` (auto), `tenant_id`, `room_id` (FK to `files_folder.id`, `ON DELETE CASCADE`),
-`url` (up to 2 048 characters), `url_hash`, `create_by`, `create_on`; unique `(tenant_id, room_id, url_hash)`,
-index `(tenant_id, room_id, create_on)`.
+`files_knowledge_website`: `id` (auto), `tenant_id` (FK to the tenant, `ON DELETE CASCADE`), `room_id` (no foreign
+key, revised 2026-12-20), `url` (up to 2 048 characters), `url_hash`, `create_by`, `create_on`,
+`vectorization_status` (`VectorizationStatus`, not null, §8); unique `(tenant_id, room_id, url_hash)`, index
+`(tenant_id, room_id, create_on)`.
 
 - **Why a table, not a kind of file.** A file row brings storage, versions, vectorization status, quota and
   every file code path; a website has none of that.
-- **Why the cascade.** Every path that removes a room row removes its websites, including ones that do not go
-  through `FolderDao.DeleteFolderAsync` (tenant data removal). The explicit cleanup list in
-  `DeleteFolderAsync` does not need a new call; `files_roomgroup` keeps both, for no documented reason, and
-  this table follows the cascade alone. To check during implementation: the backup restores the table after
-  `files_folder` (the foreign key orders it), as it does for `files_roomgroup`.
+- **Why no cascade on the room (revised 2026-12-20).** The first version had `ON DELETE CASCADE` on `room_id`. Rows
+  the database deletes on its own are seen by no code, so the chunks of their pages (§8) could neither be deleted
+  nor marked for a later sweep. `FolderDao.DeleteFolderAsync` deletes the websites of every room of the deleted
+  subtree in its transaction, next to `DeleteAiProjectRoomsByRoomAsync`, on the context the transaction is opened
+  on (the other cleanups of that method run on a second context, outside the transaction: an existing defect, not
+  fixed here), and their chunks after the commit. A restrict key would not do either: a later soft deletion keeps
+  marked rows, which would then stop the room's deletion. The tenant key keeps its cascade: removing a tenant row
+  removes its websites; their chunks stay (§8). To check during implementation: the backup still restores the
+  table after `files_folder` without the foreign key (the declared relation of §6 orders it).
 - **Third party later.** A third-party Knowledge room would get a nullable string column and a nullable
   foreign key, as `files_roomgroup` has; nothing is added now.
 - **Unique address.** The address is stored as sent, trimmed; a second add of the same string answers 409.
@@ -179,7 +188,13 @@ for both, so a client reads the website through `getKnowledgeWebsites`.
   `opt.type === "file" ? files : folders`; a website would be taken for a folder, and with ids from its own
   sequence an old client would remove or replace the folder that has the same id.
 - **Why not `update-folder` of the room.** It refreshes the room's own card, not the list.
-- The room's deletion already notifies its readers; websites deleted by the cascade send no event.
+- The room's deletion already notifies its readers; websites deleted with their room send no event.
+- **`update` when the indexing ends (§8).** `SocketManager.UpdateKnowledgeWebsiteAsync` sends
+  `update-knowledge-website`, emitted as `s:modify-knowledge-website` `{ cmd: "update", id, roomId,
+  vectorizationStatus }`. Unlike create and delete, the state goes in the payload: only that field changes, and the
+  API has no read of one website, so a client would re-read a page of `getKnowledgeWebsites` for every website
+  that ends, for every open client of the room. The status is the same for every reader. No event when the website
+  was deleted meanwhile.
 
 ### 5. AI: a websites tool, gated by the crawling tool
 
@@ -266,6 +281,60 @@ service, which exposes one route for it outside the API prefix:
 - **HTTP.** The standard `customHttpClientNoCookie` (one handler serves every portal) with its timeout; no new
   client or setting.
 
+### 8. Vectorization of a website
+
+Each added website is indexed by one distributed task, built on the file vectorization (`VectorizationTask`). The
+search over the chunks is not part of this change.
+
+- **Where the code lives.** `ASC.AI.Core` references `ASC.Files.Core`, not the other way. In `ASC.Files.Core`: the
+  integration event `KnowledgeWebsiteVectorizationIntegrationEvent` (`WebsiteId`, `RoomId`; tenant and creator from
+  the base event), published by `AiHubService`; the chunk class `WebsiteChunk`; `KnowledgeWebsiteVectors`; the
+  queries of the status. In `ASC.AI.Core`: `KnowledgeWebsiteVectorizationTask : DistributedTaskProgress`, which
+  needs `WebCrawlClient` (§7). In `ASC.AI.Worker`: the handler and `RegisterQueue<KnowledgeWebsiteVectorizationTask>(10)`
+  (fewer than the 20 of files: each task calls the web-search provider), in `AddAiWorkerServices`, which the
+  Monolith uses too.
+- **State.** `vectorization_status` of the website's row: `InProgress` on insert, `Completed` or `Failed` set by
+  the task. The publish runs after the commit in its own catch; when it fails, the row is set `Failed` and the
+  update event is sent, both best effort, so that no website stays `InProgress` without a task. If the event was
+  delivered after all, the task writes its own outcome over it.
+- **Heartbeat.** The task holds the heartbeat `knowledge_website_vectorization_{id}` (3 min timeout, 1 min pulse,
+  as files), not `vectorization_{id}`, whose ids are file ids. It keeps two runs of one website from writing at
+  once when the bus delivers an event twice; a run that finds it held ends without touching the row, as
+  `VectorizationTask` does.
+- **The run.** Set the tenant and sign in the creator (`CreateBy`); AI off or no embedding provider is `Failed`.
+  Read the page with `WebCrawlClient.CrawlAsync(url, source: { roomId, "Room", room title })`, the source the
+  provider's billing reads. Every answer other than `Ok` is `Failed`. The texts of the pages are joined with an
+  empty line; an empty result, or one longer than `ai:vectorization` `MaxContentLengthBytes`, is `Failed`. Then
+  delete the website's earlier chunks, split the text with `TextChunkingHelper.Split` and the chunker settings of
+  files, and embed and upsert the chunks in batches of `ChunksBatchSize` with the embedding generator of the room
+  (`EmbeddingGeneratorFactory.CreateAsync(room)`). A failure deletes the chunks written so far. No retry inside the
+  task.
+- **Index.** `knowledge_website_embeddings`, documents `WebsiteChunk { Id (Guid v7), TenantId, RoomId, WebsiteId,
+  Url, Title, TextEmbedding, Embedding }`, `Title` the page's title or the address; dimension and model from
+  `VectorizationGlobalSettings`, as for files. Not `files_embeddings`: a new field there leaves the documents of
+  every file without it, and the knowledge search maps every hit to a file editor link. The cost is for the later
+  search: two hybrid queries over two indexes give scores that do not compare directly.
+- **Deleting the chunks.** `KnowledgeWebsiteVectors` (singleton, `ASC.Files.Core/Vectorization`) is the one place of
+  the index's name, its collection, `DeleteByWebsiteAsync(tenantId, websiteId)`, `DeleteByRoomsAsync(tenantId,
+  roomIds)` and the heartbeat key. `AiHubService.DeleteKnowledgeWebsiteAsync` and `FolderDao.DeleteFolderAsync`
+  call it after their commit, best effort in their own catch, logged. No soft deletion yet: the row is gone at once,
+  so a failed delete leaves the chunks (Risks).
+- **Deleted while indexed.** A delete can come between two upserts of the task, after which a later upsert would
+  outlive it. After each batch and in its `finally` the task reads whether the row still exists; when it does not,
+  it deletes its chunks, sends no event and ends. One of the two always deletes the chunks: either the task's read
+  comes after the delete's commit and the task deletes them, or the commit comes after the task's upsert and the
+  delete, which refreshes the index before its `delete_by_query` (`VectorStoreCollection.DeleteAsync`), sees them.
+- **The room's state.** "Indexing state of a Knowledge room" counts the websites: a second precompiled query
+  (`files_knowledge_website`, `tenant_id` and `room_id in (...)`, grouped by room and status) on the prefix of
+  `(tenant_id, room_id, create_on)`, once per page of rooms, merged in C# with the files' rows before
+  `AggregateVectorizationStatuses`; the files' query does not change. No UNION and no new index, unless the MySQL
+  plan shows a need, then `vectorization_status` joins the index. The task sends `update-folder` of the room after
+  its outcome, as `VectorizationTask` does.
+- **Tests.** The integration stacks have no web-search provider, so a crawl answers `NotConfigured`: the tests add a
+  website and see it reach `Failed`, with the update event and the room's state; this proves the publish, the
+  subscription, the handler, the queue, the status write and the events. `Completed`, the chunks and a delete
+  during a run need a stand-in for the provider and the embeddings and are CODE-ONLY.
+
 ## Risks / Trade-offs
 
 - [The listing of a Knowledge room gets one more query per page] → Only that branch; the query is on an index
@@ -298,8 +367,16 @@ service, which exposes one route for it outside the API prefix:
   `127.0.0.1` only (`buildtools/config/appsettings.json`, `knownNetworks` empty). Where the AI chat service
   reaches the AI service from another address (separate hosts, containers), `X-Forwarded-Host` is ignored and the
   AI service finds the portal by `Origin` (SaaS: the host of the request first, then `Origin`; Standalone: the
-  default portal when neither names one). Not a problem until a caller of the client exists; a deployment that
+  default portal when neither names one). The indexing task (§8) is the client's caller: where the hop is not
+  trusted, the portal is found by `Origin`, which the client sets from the portal's own address. A deployment that
   separates the two services adds the AI chat service's address to the known proxies.
+- [Orphaned chunks] → The chunks of a website stay in the vector store when the store does not answer while the
+  website or its room is deleted, and when a tenant row is removed. Nothing sweeps them; a later change brings
+  soft deletion and a sweep (§8). Until the knowledge search reads the index, they are only stored.
+- [No retry] → A website whose indexing failed, also on a provider outage, stays `Failed` until it is deleted and
+  added again.
+- [Empty page] → A page that comes back without text is `Failed`, while a file without text is `Completed`
+  ("Vectorization of knowledge"): for a page it almost always means the provider could not extract it.
 - [The stored audit event holds the address] → The audit text shows the id only, but the stored event row
   and an event forwarded to a syslog collector carry the address. Accepted: the room history needs it after the
   website is deleted, and every reader of that history may read the room (decided 2026-12-17).
@@ -307,7 +384,9 @@ service, which exposes one route for it outside the API prefix:
 ## Migration Plan
 
 - One EF migration in `migrations/mysql/SaaS`, creating the table, the unique key, the index and the foreign
-  keys: `ASC.Migration.Creator` writes only the `*.SaaS` projects, and `ASC.Migration.Runner` applies the SaaS
+  key to the tenant (regenerated on 2026-12-20 for the status column and without the room key: it was never on
+  `release/v4.1.0`; a local database that applied the first version drops the table and its row of
+  `__EFMigrationsHistory` by hand): `ASC.Migration.Creator` writes only the `*.SaaS` projects, and `ASC.Migration.Runner` applies the SaaS
   migrations to a Standalone database before the Standalone ones, which hold data only. The PostgreSQL
   projects have not been generated since 2025-02 (`20250212114605_MigrationContextMigrate`); the model gets
   its PostgreSQL section like every other entity. No data migration. Rollback: drop the table; nothing else

@@ -300,6 +300,72 @@ rooms, and a restore SHALL bring them back in the restored rooms with their crea
 - **WHEN** a portal with a Knowledge room that holds two websites is backed up and restored
 - **THEN** `getKnowledgeWebsites` of the restored room lists the same two addresses with the same creators
 
+### Requirement: Vectorization of a website
+
+`addKnowledgeWebsite` SHALL queue the indexing of the page at the added address, read through the portal's
+web-search provider, and answer `vectorizationStatus` `InProgress`; `getKnowledgeWebsites` and the listing of the
+room SHALL carry the website's `vectorizationStatus`. The indexing SHALL end `Completed` with the page's chunks
+stored, or `Failed` with none stored, also when it cannot be queued. A failed website SHALL NOT be indexed again.
+
+#### Scenario: Website added
+
+- **WHEN** the owner adds a website
+- **THEN** the answer carries `vectorizationStatus` `InProgress`
+
+#### Scenario: Web search not configured
+
+- **WHEN** the owner adds a website while the portal has no web-search provider
+- **THEN** `getKnowledgeWebsites` and `getFolderByFolderId` of the room list it with `vectorizationStatus` `Failed`
+  once its indexing ends
+
+#### Scenario: Page indexed
+
+- **WHEN** the owner adds a website whose page the provider reads with text
+- **THEN** its `vectorizationStatus` becomes `Completed` and the chunks of the page are stored
+
+#### Scenario: Page without text
+
+- **WHEN** the provider reads the page of an added website and the page holds no text
+- **THEN** its `vectorizationStatus` becomes `Failed` and no chunk of it is stored
+
+### Requirement: Chunks of a deleted website
+
+Deleting a website or its Knowledge room SHALL delete the stored chunks of the website's page, also while its
+indexing runs, unless the vector store does not answer at that moment, which is logged and leaves the chunks.
+
+#### Scenario: Website deleted while indexed
+
+- **WHEN** the owner deletes a website while its indexing runs
+- **THEN** no chunk of its page stays once the indexing stops
+
+#### Scenario: Room deleted with indexed websites
+
+- **WHEN** the owner deletes a Knowledge room whose websites are indexed
+- **THEN** no chunk of their pages stays
+
+### Requirement: Clients are told when the indexing of a website ends
+
+When the indexing of a website ends, the clients of the accounts that may read the room SHALL receive the event
+that reports an updated website of that room, with the ids of the website and the room and its
+`vectorizationStatus`, and the readers of the AI rooms section `update-folder` of the room, unless the website was
+deleted meanwhile or the send fails, which is logged.
+
+#### Scenario: Indexing failed
+
+- **WHEN** the owner adds a website while the portal has no web-search provider and a Viewer of the room listens to it
+- **THEN** the Viewer's client receives the updated-website event with the command, the ids of the website and the
+  room and `vectorizationStatus` `Failed`, and nothing else
+
+#### Scenario: Indexing of a website ends
+
+- **WHEN** the owner watches the AI rooms section and adds a website to a Knowledge room
+- **THEN** the owner receives `update-folder` for the room once the website's indexing ends
+
+#### Scenario: Website deleted during indexing
+
+- **WHEN** the owner deletes a website while its indexing runs
+- **THEN** no updated-website event is sent for it
+
 ### Requirement: Clients are told when a website is added or deleted
 
 After `addKnowledgeWebsite` or `deleteKnowledgeWebsite` stores its change, the clients of the accounts that may
@@ -451,3 +517,33 @@ round's rooms SHALL get an error result and no address.
 
 - **WHEN** the model calls the tool with the id of a Knowledge room that is not one of the round's rooms
 - **THEN** the result is an error and holds no address
+
+## MODIFIED Requirements
+
+### Requirement: Indexing state of a Knowledge room
+
+A Knowledge room SHALL carry `vectorizationStatus` in `getRoomsFolder` and `getRoomInfo`, taken over its files and
+websites: `Failed` when the indexing of one failed, otherwise `InProgress` while one is indexed, otherwise
+`Completed`; null with no queued file and no website. A file taken out of the index SHALL NOT count. Another room
+type SHALL NOT carry it. `update-folder` SHALL be sent for the room when `aiVectorizationStartTask` queues its files
+and when the indexing of one of them ends.
+
+#### Scenario: One file failed
+
+- **WHEN** a Knowledge room holds a file indexed, one being indexed and one whose indexing failed
+- **THEN** the room carries `vectorizationStatus` `Failed` in `getRoomsFolder` with `searchArea=AiHub` and in `getRoomInfo`
+
+#### Scenario: Room without a queued file
+
+- **WHEN** no file of a Knowledge room is queued for indexing and the room holds no website
+- **THEN** the room carries no `vectorizationStatus`
+
+#### Scenario: Indexing of an uploaded file ends
+
+- **WHEN** the owner watches the AI rooms section and uploads a file into a Knowledge room
+- **THEN** the owner receives `update-folder` for the room once the file's indexing ends
+
+#### Scenario: Website failed
+
+- **WHEN** a Knowledge room holds no file and one website whose indexing failed
+- **THEN** the room carries `vectorizationStatus` `Failed` in `getRoomsFolder` with `searchArea=AiHub` and in `getRoomInfo`

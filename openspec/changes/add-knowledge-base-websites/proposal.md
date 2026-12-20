@@ -8,9 +8,12 @@ Knowledge room, a public website, listed above the files and opened by the model
 
 ## What Changes
 
-- A Knowledge room gets websites: an absolute `http`/`https` address, who added it and when. No title, no
-  stored page content, no indexing. Websites live on the top level of the room (the room is flat) and are
-  deleted with it.
+- A Knowledge room gets websites: an absolute `http`/`https` address, who added it and when. No title.
+  Websites live on the top level of the room (the room is flat) and are deleted with it.
+- The page of each added website is indexed into the vector store by one background task per website, read
+  through the portal's web-search provider; the website carries its `vectorizationStatus`, a socket event reports
+  when the indexing ends, and the Knowledge room's own `vectorizationStatus` counts its websites. Deleting a
+  website or its room deletes the indexed chunks. The knowledge search does not read them yet.
 - Adding a website resolves its host through DNS, without a request to the address: a host that does not exist
   or an internal address answers 400; a DNS failure does not stop the add.
 - New operations, valid for a Knowledge room only: `getKnowledgeWebsites` (`GET files/rooms/{id}/websites`,
@@ -41,8 +44,8 @@ None. Knowledge rooms, their listing and the knowledge a chat round gets are gov
   the listing of a Knowledge room through `getFolderByFolderId` (found by "The AI rooms section", "Prerequisites
   and settings of the AI rooms" and "Rights on a Knowledge room's files" of "Vectorization of knowledge"),
   and for the websites a chat round gets (found by "Searching knowledge in a chat", `aiContextGetKnowledgeFolders`,
-  and "Web-search passthrough", `aiWebSearchPassthroughContents`). No existing requirement is modified: they
-  are all ADDED.
+  and "Web-search passthrough", `aiWebSearchPassthroughContents`), and for the indexing of a website's page. One
+  existing requirement is MODIFIED: "Indexing state of a Knowledge room" counts the room's websites.
 - `history-and-audit`: "Actions that produce a history entry" is MODIFIED, its complete tracked set gains
   `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`; how those entries and their report rows read is an ADDED
   requirement of `ai-agents`.
@@ -59,7 +62,8 @@ None for existing data and callers; the effects below appear only once a room ho
   by `count`; the published SDKs and the OpenAPI document, which gain the field and three operations after
   regeneration. Listings of every other folder, room and section are unchanged (no `websites` field).
 - Webhooks: no trigger is added or changed; a website is not a file or a folder.
-- Socket events: one new event; no existing event changes its name, room or payload. `s:modify-folder` is not
+- Socket events: one new event, with the commands `create`, `delete` and `update` (the end of a website's
+  indexing); no existing event changes its name, room or payload. `s:modify-folder` is not
   reused, because the web client treats every entry of a type other than file as a folder and website ids
   would collide with folder ids.
 - Backup and restore: a new table is backed up and restored with the room. A backup made before the change
@@ -67,6 +71,9 @@ None for existing data and callers; the effects below appear only once a room ho
 - Portal migration (data import): imports carry no websites; nothing changes for them.
 - AI chat: a round with Knowledge rooms that hold no website, or without the crawling tool, gets the same
   prompt and tools as today.
+- `vectorizationStatus` of a Knowledge room (`getRoomsFolder`, `getRoomInfo`): a room that holds websites carries
+  it even with no file queued, and a website whose indexing failed makes the room `Failed` until it is deleted.
+  The web client shows that state as it does for files.
 - Room history (`getFolderHistory`, `createReportFolderHistory`) of a Knowledge room: two new action keys,
   `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`, with `data` `{ id, url }`. A client that does not know
   them yet has to skip or show them generically; the web client adds their wording.
@@ -78,11 +85,14 @@ No row of `openspec/deviations.md` is touched.
 ## Impact
 
 - Core: `UrlValidator` (ASC.Core.Common) tells a host that does not exist from a DNS failure.
-- Files: a new EF entity and table (one MySQL SaaS migration, design.md "Migration Plan") with a cascading
-  foreign key to the room; a DAO with precompiled queries; `EntryManager.GetEntriesAsync` (the Knowledge room
+- Files: a new EF entity and table (one MySQL SaaS migration, design.md "Migration Plan") without a foreign
+  key to the room, its rows deleted by `FolderDao.DeleteFolderAsync` with the room's subtree, and a
+  `vectorization_status` column; a DAO with precompiled queries; `EntryManager.GetEntriesAsync` (the Knowledge room
   branch only); `FolderContentDto` (`websites`); three actions in `AiHubController`; `FileSecurity` reused for
   the rights; `SocketManager` plus the Node route and hub function in `common/ASC.Socket.IO`; audit actions;
   backup declarations; the room history: two tracked actions, their `data` and the text of their report rows.
+- Vectorization: a distributed task per website in ASC.AI.Core, its handler and queue in ASC.AI.Worker (and the
+  Monolith), a new OpenSearch index `knowledge_website_embeddings`, the room's indexing state over its websites.
 - AI: a new `IAiToolFactory` next to the knowledge search, independent of vectorization; a new field of the
   tool context.
 - AI chat service (`common/ASC.AI.Chat`, TypeScript): sends whether the round's tool set has
