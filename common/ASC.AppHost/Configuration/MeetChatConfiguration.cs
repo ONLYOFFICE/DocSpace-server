@@ -32,6 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using System.IO.Compression;
+using System.Net.NetworkInformation;
 using System.Text.Json.Nodes;
 
 namespace ASC.AppHost.Configuration;
@@ -249,8 +250,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("MEET_SERVICE", "all")
             .WithEnvironment("PUBLIC_URL", MeetingUrl)
             .WithEnvironment("JVB_PORT", MeetMediaPort.ToString(CultureInfo.InvariantCulture))
-            // the address the browser sends media to: this computer
-            .WithEnvironment("JVB_ADVERTISE_IPS", "127.0.0.1")
+            // the addresses the browser sends media to: this computer, by its loopback address and by its address in the
+            // local network, since Firefox never offers media to a loopback address
+            .WithEnvironment("JVB_ADVERTISE_IPS", MediaAddresses())
             .WithEnvironment("ENABLE_AUTH", "1")
             .WithEnvironment("AUTH_TYPE", "jwt")
             .WithEnvironment("JWT_APP_ID", "meet-gate")
@@ -285,9 +287,30 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithBindMount(Path.Combine(certDir, DevCertificateGenerator.KeyFileName), "/config/keys/cert.key", isReadOnly: true)
             .WithContainerRuntimeArgs(
                 "-p", $"127.0.0.1:{MeetHttpsPort}:8443",
-                "-p", $"127.0.0.1:{MeetMediaPort}:{MeetMediaPort}/udp");
+                // on every interface: the address in the local network has to reach the bridge too
+                "-p", $"{MeetMediaPort}:{MeetMediaPort}/udp");
 
         return this;
+    }
+
+    /// <summary>
+    /// The addresses the meeting's bridge offers for media: the loopback address, which Chrome and Safari use, and
+    /// the computer's IPv4 address in its local network (the first interface that is up and has a gateway), which
+    /// Firefox uses: it never sends media to a loopback address. The local one is read at the AppHost's start, so a
+    /// change of network needs a restart.
+    /// </summary>
+    private static string MediaAddresses()
+    {
+        var local = NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == OperationalStatus.Up
+                && n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211)
+            .Select(n => n.GetIPProperties())
+            .Where(p => p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork))
+            .SelectMany(p => p.UnicastAddresses)
+            .Select(a => a.Address)
+            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
+
+        return local is null ? "127.0.0.1" : $"127.0.0.1,{local}";
     }
 
     /// <summary>A container of a named image (name:tag), or of the one <paramref name="build"/> makes.</summary>
