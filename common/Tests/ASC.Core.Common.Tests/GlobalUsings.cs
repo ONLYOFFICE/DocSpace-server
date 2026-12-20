@@ -33,6 +33,7 @@
 
 global using System.Collections.Concurrent;
 global using System.Collections.Frozen;
+global using System.Collections.Specialized;
 global using System.ComponentModel.DataAnnotations;
 global using System.Data.Common;
 global using System.Diagnostics;
@@ -56,6 +57,7 @@ global using System.Text.Json;
 global using System.Text.Json.Nodes;
 global using System.Text.RegularExpressions;
 global using System.Threading.Channels;
+global using System.Web;
 global using System.Xml.Linq;
 
 global using ASC.AI.Worker.Extensions;
@@ -216,6 +218,7 @@ global using DocumentBuilderFormFiller = ASC.Files.Core.Services.DocumentBuilder
 global using DocumentBuilderScriptRunner = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderScriptRunner;
 global using DocumentService = ASC.Files.Core.Helpers.DocumentService;
 global using DocumentServiceLicense = ASC.Files.Core.Helpers.DocumentServiceLicense;
+global using DocumentServicePolling = ASC.Web.Files.Services.DocumentService.DocumentServicePolling;
 global using ElasticClient = ASC.ElasticSearch.Client;
 global using ElasticSettings = ASC.ElasticSearch.Service.Settings;
 global using EntryAssignedProfile = ASC.AI.Integration.Database.EntryAssignedProfile;
@@ -229,6 +232,8 @@ global using FileDownloadOperation = ASC.Web.Files.Services.WCFService.FileOpera
 global using FileDownloadOperationsHolder = ASC.Web.Files.Services.WCFService.FileOperations.FileOperationsManagerHolder<ASC.Web.Files.Services.WCFService.FileOperations.FileDownloadOperation>;
 global using FileIdAllocator = ASC.Files.Core.Data.FileIdAllocator;
 global using FileMarker = ASC.Web.Files.Utils.FileMarker;
+global using FileMarkerQueue = ASC.Web.Files.Utils.FileMarkerHelper<int>;
+global using FileMarkerTask = ASC.Web.Files.Utils.AsyncTaskData<int>;
 global using FileOperationResult = ASC.Web.Files.Services.WCFService.FileOperations.FileOperationResult;
 global using FileOperationType = ASC.Web.Files.Services.WCFService.FileOperations.FileOperationType;
 global using FilesDbContext = ASC.Files.Core.EF.FilesDbContext;

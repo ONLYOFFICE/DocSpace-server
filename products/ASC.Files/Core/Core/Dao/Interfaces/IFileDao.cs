@@ -199,6 +199,18 @@ public interface IFileDao<T>
     /// </remarks>
     Task<File<T>> SaveFileAsync(File<T> file, Stream fileStream, bool allowQuotaGrace = false);
 
+    /// <summary>
+    /// Saves the file into the folder the caller has just read, without reading that folder again.
+    /// </summary>
+    /// <param name="file"></param>
+    /// <param name="fileStream"> </param>
+    /// <param name="parentFolder">The folder of the file as it is stored now; a folder with another id is not used</param>
+    /// <returns></returns>
+    Task<File<T>> SaveFileAsync(File<T> file, Stream fileStream, Folder<T> parentFolder)
+    {
+        return SaveFileAsync(file, fileStream);
+    }
+
     Task<File<T>> SaveThreadFileAsync(File<T> file, Stream fileStream, Guid threadId);
 
     /// <summary>

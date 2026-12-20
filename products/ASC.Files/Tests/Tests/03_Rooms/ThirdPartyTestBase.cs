@@ -52,8 +52,8 @@ namespace ASC.Files.Tests.Tests._03_Rooms;
 /// in about a second per request, so a test never works in the account root: it takes a room that
 /// is a fresh subfolder of its own, and its own uniquely named folder inside that, from
 /// <see cref="CreateWorkFolder"/>. The base class deletes the folder through the room after the
-/// test, and the room's folder through a second connection, since the room's own connection cannot
-/// delete the folder it is rooted in.
+/// test, and the room's folder in Nextcloud itself, since the room's own connection cannot delete the
+/// folder it is rooted in.
 /// </para>
 /// <para>
 /// The classes run in parallel like any other: the stack's Nextcloud is a local container, and every
@@ -254,7 +254,7 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
     /// the subfolder stays in the storage once the room is gone, so use it only where the room root
     /// itself is what the test acts on. With <paramref name="account"/> the room is on that account
     /// instead of the configured one; such a room cannot be a new subfolder, because the subfolder is
-    /// removed after the test through a connection to the configured account.
+    /// removed after the test from the configured account.
     /// </remarks>
     protected async Task<(int ProviderId, string FolderId, string RoomId)> CreateNextcloudRoom(
         string title, RoomType roomType = RoomType.CustomRoom, bool createAsNewFolder = false, bool denyDownload = false,
@@ -478,16 +478,17 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
             try
             {
                 // A room cannot delete the folder it is rooted in, and its connection may already be
-                // gone, so the room folders are removed through one more connection to the account.
-                await _filesClient.Authenticate(Owner);
-                var cleanup = await ConnectNextcloud(UniqueTitle("Cleanup"));
+                // gone, so the room folders are removed in Nextcloud itself: one request each, where one
+                // more connection of the portal took two of its own before the deletion.
+                using var nextcloud = CreateNextcloudClient(NextcloudLogin, NextcloudPassword);
 
                 foreach (var title in _roomFolderTitlesToDelete)
                 {
-                    await DeleteThirdPartyFolder(WebDavFolderId(cleanup.Id, $"/{title}"), wait: false);
+                    using var deleted = await SendToNextcloudAgainWhenBusy(() => nextcloud.DeleteAsync(
+                        $"{NextcloudUrl.TrimEnd('/')}/{Uri.EscapeDataString(title)}", TestContext.Current.CancellationToken));
                 }
             }
-            catch (ApiException)
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
             {
                 // Best effort as above.
             }

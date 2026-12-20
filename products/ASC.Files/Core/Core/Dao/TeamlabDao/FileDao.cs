@@ -482,6 +482,11 @@ internal class FileDao(
         return await SaveFileAsync(file, fileStream, true, true, null, allowQuotaGrace);
     }
 
+    public Task<File<int>> SaveFileAsync(File<int> file, Stream fileStream, Folder<int> parentFolder)
+    {
+        return SaveFileAsync(file, fileStream, true, true, null, false, null, parentFolder: parentFolder);
+    }
+
     public Task<File<int>> SaveThreadFileAsync(File<int> file, Stream fileStream, Guid threadId)
     {
         return SaveFileAsync(file, fileStream, true, true, null, false, threadId);
@@ -493,7 +498,15 @@ internal class FileDao(
     /// </summary>
     private async Task DemandEncryptedInPrivateRoomAsync(File<int> file, int roomId)
     {
-        if (!file.Encrypted && roomId != -1 && await daoFactory.GetCacheFolderDao<int>().GetFolderAsync(roomId) is { SettingsPrivate: true })
+        if (!file.Encrypted && roomId != -1)
+        {
+            DemandEncryptedInPrivateRoom(file, await daoFactory.GetCacheFolderDao<int>().GetFolderAsync(roomId));
+        }
+    }
+
+    private static void DemandEncryptedInPrivateRoom(File<int> file, Folder<int> room)
+    {
+        if (!file.Encrypted && room is { SettingsPrivate: true })
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
@@ -523,7 +536,8 @@ internal class FileDao(
         ChunkedUploadSession<int> uploadSession,
         bool allowQuotaGrace,
         Guid? threadId,
-        bool freeTitle = false)
+        bool freeTitle = false,
+        Folder<int> parentFolder = null)
     {
         ArgumentNullException.ThrowIfNull(file);
 
@@ -536,7 +550,7 @@ internal class FileDao(
 
         var folderDao = daoFactory.GetFolderDao<int>();
         var fileDao = daoFactory.GetFileDao<int>();
-        var currentFolder = await folderDao.GetFolderAsync(file.FolderIdDisplay)
+        var currentFolder = (parentFolder?.Id == file.FolderIdDisplay ? parentFolder : await folderDao.GetFolderAsync(file.FolderIdDisplay))
             ?? throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
 
         if (currentFolder is { FolderType: FolderType.Knowledge } &&
@@ -546,7 +560,16 @@ internal class FileDao(
         }
 
         var (roomId, _, roomType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(currentFolder);
-        await DemandEncryptedInPrivateRoomAsync(file, roomId);
+
+        // A file saved straight into a room has that room as its folder; for a deeper one the room is read once, for
+        // the check of a private room and for the quota.
+        Folder<int> currentRoom = null;
+        if (roomId != -1)
+        {
+            currentRoom = roomId == currentFolder.Id ? currentFolder : await folderDao.GetFolderAsync(roomId);
+        }
+
+        DemandEncryptedInPrivateRoom(file, currentRoom);
 
         var inKnowledgeRoom = roomType == FolderType.KnowledgeRoom;
         if (inKnowledgeRoom)
@@ -565,12 +588,9 @@ internal class FileDao(
         TenantEntityQuotaSettings roomQuotaSettings = null;
         TenantUserQuotaSettings userQuotaSettings = null;
 
-        Folder<int> currentRoom = null;
-
         if (roomId != -1)
         {
             quotaLockKey = $"room_{roomId}";
-            currentRoom = await folderDao.GetFolderAsync(roomId);
             // a room changes its type only when the agent migration turns an AI agent into a Knowledge room (ClaimAiAgentRoomAsync),
             // which takes no quota lock; an upload racing with that conversion may still be checked against the room quota settings
             roomQuotaSettings = currentRoom.FolderType.IsAiHubRoom()

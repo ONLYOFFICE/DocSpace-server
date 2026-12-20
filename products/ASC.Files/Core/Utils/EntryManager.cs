@@ -84,7 +84,7 @@ public class BreadCrumbsManager(
 
     public async Task<List<FileEntry>> GetBreadCrumbsAsync<T>(T folderId)
     {
-        var folderDao = daoFactory.GetFolderDao<T>();
+        var folderDao = daoFactory.GetCacheFolderDao<T>();
 
         return await GetBreadCrumbsAsync(folderId, folderDao);
     }
@@ -1715,7 +1715,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
     public async Task<File<T>> SaveEditingAsync<T>(T fileId, string fileExtension, string downloadUri, Stream stream, string comment = null, bool checkRight = true,
         bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null,
-        FormSubmissionClaim submissionClaim = null)
+        FormSubmissionClaim submissionClaim = null, bool failOnRefusedConnection = false)
     {
         var newExtension = string.IsNullOrEmpty(fileExtension)
                           ? FileUtility.GetFileExtension(downloadUri)
@@ -1871,6 +1871,8 @@ public class EntryManager(IDaoFactory daoFactory,
                 {
                     RequestUri = downloadAddress
                 };
+
+                request.Options.Set(DocumentServiceHttpClientSettings.FailOnRefusedConnectionKey, failOnRefusedConnection);
 
                 var httpClient = clientFactory.CreateClient(nameof(DocumentService));
                 HttpResponseMessage sent;

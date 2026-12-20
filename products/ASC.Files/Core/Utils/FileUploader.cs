@@ -153,7 +153,7 @@ public partial class FileUploader(
     private async Task<T> GetFolderIdAsync<T>(T folderId, IList<string> relativePath, bool chunked = false)
     {
         var folderDao = daoFactory.GetFolderDao<T>();
-        var folder = await folderDao.GetFolderAsync(folderId);
+        var folder = await daoFactory.GetCacheFolderDao<T>().GetFolderAsync(folderId);
 
         if (folder == null)
         {
@@ -279,7 +279,8 @@ public partial class FileUploader(
         file.CreateOn = createOn;
 
         var dao = daoFactory.GetFileDao<T>();
-        var folderDao = daoFactory.GetFolderDao<T>();
+        // a check of the folder before this call (GetFolderIdAsync) has read it, and the answer with the session lists its parents
+        var folderDao = daoFactory.GetCacheFolderDao<T>();
 
         var folder = await folderDao.GetFolderAsync(folderId);
 

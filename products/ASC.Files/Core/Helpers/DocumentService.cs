@@ -119,7 +119,7 @@ public static class DocumentService
     /// <param name="thumbnail">Thumbnail settings</param>
     /// <param name="spreadsheetLayout"></param>
     /// <param name="options"></param>
-    /// <param name="isAsync">Perform conversions asynchronously</param>
+    /// <param name="isAsync">Answer at once with the state of the conversion; otherwise wait until it has ended</param>
     /// <param name="signatureSecret">Secret key to generate the token</param>
     /// <param name="signatureHeader">Header to transfer the token</param>
     /// <param name="sslVerification">Enable SSL verification</param>
@@ -162,7 +162,17 @@ public static class DocumentService
             throw new ArgumentNullException(nameof(toExtension), "Extension for conversion is not known");
         }
 
-        return InternalGetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options, isAsync, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm);
+        // Always started asynchronously: a request that waits for the end looks at the result once a second on the service,
+        // so a conversion of 0.25 s answered after 1 s (10.0.5.1, 2026-12-20). The wait has the limit of such a request,
+        // the HttpClient.Timeout of the clients.
+        return isAsync
+            ? AskAsync()
+            : DocumentServicePolling.AskUntilEndedAsync(AskAsync, answer => answer.ResultPercent >= 100, TimeSpan.FromMilliseconds(DocumentServiceHttpClientSettings.DefaultTimeoutMilliseconds));
+
+        Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> AskAsync()
+        {
+            return InternalGetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options, true, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm);
+        }
     }
 
     private static async Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> InternalGetConvertedUriAsync(
@@ -525,9 +535,23 @@ public static class DocumentService
             body.Token = token;
         }
 
-        var bodyString = JsonSerializer.Serialize(body, _bodySettings);
-
-        request.Content = new StringContent(bodyString, Encoding.UTF8, "application/json");
+        if (string.IsNullOrEmpty(scriptUrl))
+        {
+            // A request without a script asks about a build that was started before, and has no body: the document service
+            // stores any body as the script of the build the key names, so a build still waiting in its queue ran the
+            // parameters of the request instead of its script and failed with error -3 (DocbuilderPollCharacterizationTests).
+            // The token stays in the address next to the header, as it was in the body: the header may be lost or renamed
+            // on the way.
+            request.RequestUri = new Uri(FilesLinkUtility.AddQueryString(docbuilderUrl, new Dictionary<string, string> {
+                { "async", isAsync ? "true" : "false" },
+                { "key", requestKey },
+                { "token", body.Token }
+            }), UriKind.RelativeOrAbsolute);
+        }
+        else
+        {
+            request.Content = new StringContent(JsonSerializer.Serialize(body, _bodySettings), Encoding.UTF8, "application/json");
+        }
 
         string dataResponse;
 

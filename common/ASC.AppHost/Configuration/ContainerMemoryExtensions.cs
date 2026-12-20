@@ -73,7 +73,8 @@ public static class ContainerMemoryExtensions
     /// Document Server: ~720 MiB anonymous memory idle once the broker and database live in the AppHost
     /// containers, the rest of its 1.5 GiB being page cache the cap lets the kernel reclaim. Conversions are
     /// what sets the cap: a 59 MB CSV to XLSX was OOM-killed under 1280m (x2t SIGKILL, DS error -3) and passed
-    /// under 2g in 35 s (2026-10-12).
+    /// under 2g in 35 s (2026-10-12). The developer edition of the test runs, capped at 4 converters, peaked at
+    /// 1.6 GiB under the form and builder classes of the Files suite (2026-12-20).
     /// </summary>
     public const string EditorsLimit = "2g";
 

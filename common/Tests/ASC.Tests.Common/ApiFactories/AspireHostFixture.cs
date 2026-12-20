@@ -846,7 +846,46 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     {
         lock (_lazyResourcesLock)
         {
-            return _lazyResourcesHealthy ??= WaitForHealthyAsync(LazyResources.ToList());
+            return _lazyResourcesHealthy ??= WaitForLazyResourcesOnceAsync();
+        }
+    }
+
+    private async Task WaitForLazyResourcesOnceAsync()
+    {
+        var resources = LazyResources.ToList();
+
+        await WaitForHealthyAsync(resources);
+
+        if (resources.Contains(ResourceNames.Nextcloud))
+        {
+            await WarmUpNextcloudAsync();
+        }
+    }
+
+    /// <summary>
+    /// Lists the account root once, so that no test pays for the first WebDAV request of a started Nextcloud: 290 ms
+    /// against 35 to 80 ms for the next ones (measured on the stack's image, 2026-12-19). The health check asks
+    /// <c>/status.php</c>, which loads none of that code. A failure is left to the tests.
+    /// </summary>
+    private async Task WarmUpNextcloudAsync()
+    {
+        try
+        {
+            var root = new Uri(Environment.GetEnvironmentVariable("NEXTCLOUD_URL")!);
+            var credentials = $"{Environment.GetEnvironmentVariable("NEXTCLOUD_LOGIN")}:{Environment.GetEnvironmentVariable("NEXTCLOUD_PASSWORD")}";
+
+            using var client = CreateExternalClient(root);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials)));
+
+            using var request = new HttpRequestMessage(new HttpMethod("PROPFIND"), root);
+            request.Headers.Add("Depth", "0");
+
+            using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        }
+        catch (Exception e)
+        {
+            Timing.Write($"warmup.nextcloud.failed({e.GetType().Name}: {e.Message})", 0);
         }
     }
 

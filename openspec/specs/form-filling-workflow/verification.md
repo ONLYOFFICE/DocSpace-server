@@ -195,10 +195,13 @@ A submission that completes the form also needs a signing key store in the docum
 (`DocumentBuilderFormFiller.cs::SignAsync`) fails with error -3 without one. The service reads it from
 `Data/signing-keystore.p12`, which the image does not ship (`ResaveScript_AskedToSign_SavesASignedPdf`: red on 10.0.5.33
 without the file, green with a self-signed one). The editors container of the AppHost makes a self-signed key store
-there when the bind-mounted Data folder has none (`ConnectionStringManager.cs::AddEditors`); CODE-ONLY: no test starts
-the stack and checks that the file is made.
-The integration stack keeps document service 10.0.0 (`onlyoffice/documentserver:latest`) until a public 10.0.5
-image is out, so `FillForm_LastVdrRole_CompletesFormAndPublishesSubmission` stays red there by decision (2026-12-09).
+there when the bind-mounted Data folder has none, and gives it to the user of the service on every start, since the
+editions run it under different user ids (`ConnectionStringManager.cs::AddEditors`); CODE-ONLY: no test starts
+the stack and checks that the file is made. With a key store left by the community image, the developer image 10.0.5.1
+failed `FillForm_LastVdrRole_CompletesFormAndPublishesSubmission` with error -3 and passed once the owner was set
+(2026-12-19).
+The integration stack runs the developer edition 10.0.5.1 (`ConnectionStringManager.cs::AddEditors`): the community
+edition has no 10.0.5 yet (2026-12-19). On 10.0.0 `FillForm_LastVdrRole_CompletesFormAndPublishesSubmission` is red.
 
 Prove-red on 2026-12-09: rethrowing the lock release error, changing the listing timeout from 429 to 503,
 and omitting the parent folder from the file stamp caused all four selected cases to fail. All four passed

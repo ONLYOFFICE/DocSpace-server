@@ -70,5 +70,31 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
 
         // Touch the settings path — the one every test hits right after signing in.
         await clients.CommonSettingsApi.GetPortalSettingsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        await WarmUpWebhookAsync(clients);
+    }
+
+    /// <summary>
+    /// Subscribes the warm-up portal to a webhook, so the receiver inside this process answers its first request here and
+    /// not under the first burst of tests: there it took 15 s, and every subscription asked for meanwhile was refused,
+    /// since the portal waits 10 s for its probe (measured 2026-12-20). Best effort: a failure is written to the timing
+    /// log and leaves the tests as they were.
+    /// </summary>
+    private static async Task WarmUpWebhookAsync(PortalClients clients)
+    {
+        try
+        {
+            await Timing.Measure("warmup.webhook", async () =>
+            {
+                var subscription = Tests._02_Settings.Webhooks.WebhooksTestData.CreateWebhookDto(enabled: true);
+                subscription.Uri = Tests._02_Settings.Webhooks.WebhookReceiver.Create().TargetUri;
+
+                await clients.WebhooksApi.CreateWebhookAsync(subscription, TestContext.Current.CancellationToken);
+            });
+        }
+        catch (Exception e)
+        {
+            Timing.Write($"warmup.webhook.failed({e.GetType().Name}: {e.Message})", 0);
+        }
     }
 }

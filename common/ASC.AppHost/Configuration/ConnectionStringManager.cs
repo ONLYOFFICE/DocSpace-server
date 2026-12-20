@@ -68,6 +68,9 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     /// <summary>The editing-state volume of a development stack (<see cref="AddEditors"/>).</summary>
     public const string EditorsStateVolume = "docspace-editors-state";
 
+    // how many conversions and builds the editors run at once
+    private const int EditorsConverters = 4;
+
     // Set by UsePaymentServices: the stub the billing, accounting and docscloud services are pointed at, "" for none;
     // null leaves the services with whatever buildtools/config says.
     private string? PaymentServicesUrl { get; set; }
@@ -441,22 +444,38 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         });
 
 
+    /// <summary>
+    /// Document Server. A test run takes the developer edition 10.0.5.1 unless APP_EDITION or APP_EDITOR_VERSION say
+    /// otherwise: the submission of a form with roles needs 10.0.5, and the community edition has none yet (2026-12-19).
+    /// Only the image changes: the services read APP_EDITION themselves. A development stack takes the latest
+    /// community image.
+    /// </summary>
     /// <param name="stateVolume">
     /// The named volume of the editing state (see below); <c>null</c> keeps the image's anonymous volume, which goes
     /// with the container. A test run passes <c>null</c>: its database lives only as long as the run, so there is no
     /// state to keep, and two runs, or a run and a development stack, never share the cached files of their documents.
     /// </param>
-    public ConnectionStringManager AddEditors(string? stateVolume = EditorsStateVolume, bool prebuiltFonts = false)
+    /// <param name="testRun">The stack of a test run: see above, and the image with the fonts prebuilt (see below).</param>
+    public ConnectionStringManager AddEditors(string? stateVolume = EditorsStateVolume, bool testRun = false)
     {
         var forTesting = builder.Configuration["APP_EDITOR_TEST"] == "true";
-        var image = builder.Configuration["APP_EDITION"] switch
+        var edition = builder.Configuration["APP_EDITION"];
+        var version = builder.Configuration["APP_EDITOR_VERSION"];
+
+        if (testRun && !forTesting && string.IsNullOrEmpty(edition) && string.IsNullOrEmpty(version))
+        {
+            edition = "developer";
+            version = "10.0.5.1";
+        }
+
+        var image = edition switch
         {
             "enterprise" => forTesting ? "onlyoffice/4testing-documentserver-ee" : "onlyoffice/documentserver-ee",
             "developer" => forTesting ? "onlyoffice/4testing-documentserver-de" : "onlyoffice/documentserver-de",
             _ => forTesting ? "onlyoffice/4testing-documentserver" : "onlyoffice/documentserver"
         };
 
-        var tag = builder.Configuration["APP_EDITOR_VERSION"] ?? "latest";
+        var tag = string.IsNullOrEmpty(version) ? "latest" : version;
 
         // Password of the editors' Admin Panel (/ds-vpath/admin). Generated once, kept in the AppHost user secrets
         // and shown under Parameters in the dashboard. The panel's own rules: 8+ chars, a digit, an uppercase letter
@@ -471,7 +490,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         // image built from this one with the generation done at build time (Dockerfiles/editors-fonts) and tells the
         // start script to skip it. The script generates anyway when AllFonts.js is missing, so an image that lost
         // the files costs time, not correctness.
-        var editors = prebuiltFonts
+        var editors = testRun
             ? builder
                 .AddDockerfile(Constants.EditorsContainer, Path.Combine(builder.AppHostDirectory, "Dockerfiles", "editors-fonts"))
                 // a name of its own: without one every start tags the build anew
@@ -496,13 +515,22 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // A submitted form is signed by the document service (DocumentBuilderFormFiller.SignAsync), which signs
             // with the key store at Data/signing-keystore.p12 and fails the build without one. The image ships none,
             // so a self-signed key store without a password is made once in the bind-mounted Data folder; an image
-            // without openssl skips it.
+            // without openssl skips it. Its owner is set on every start: the editions run the service under different user
+            // ids (100 in the community image, 104 in the developer one, 10.0.5.1), so a key store made under one of them
+            // could not be read under the other and every signed build failed.
+            // The paid editions run a converter per CPU ("maxprocesscount" is a share of them, rounded up), 24 of them on
+            // a 24-CPU machine, which do not fit in EditorsLimit: the service was killed at the start. The share is cut to
+            // EditorsConverters; a machine with no more CPUs than that keeps its own number.
             .WithEntrypoint("/bin/bash")
             .WithArgs("-c",
                 "k=/var/www/onlyoffice/Data/signing-keystore.p12; " +
                 "if [ ! -s \"$k\" ] && command -v openssl >/dev/null; then t=$(mktemp -d) && " +
                 "openssl req -x509 -newkey rsa:2048 -nodes -keyout \"$t/k.pem\" -out \"$t/c.pem\" -days 3650 -subj '/CN=DocSpace development signing' >/dev/null 2>&1 && " +
-                "openssl pkcs12 -export -inkey \"$t/k.pem\" -in \"$t/c.pem\" -out \"$k\" -passout pass: && chown ds:ds \"$k\" && chmod 600 \"$k\"; rm -rf \"$t\"; fi; " +
+                "openssl pkcs12 -export -inkey \"$t/k.pem\" -in \"$t/c.pem\" -out \"$k\" -passout pass:; rm -rf \"$t\"; fi; " +
+                "if [ -s \"$k\" ]; then chown ds:ds \"$k\" && chmod 600 \"$k\"; fi; " +
+                $"n=$(nproc); if [ \"$n\" -gt {EditorsConverters} ]; then " +
+                $"s=$(awk -v n=\"$n\" 'BEGIN {{ print ({EditorsConverters} - 0.5) / n }}'); " +
+                "sed -i -E \"s/(\\\"maxprocesscount\\\": )[0-9.]+/\\1$s/\" /etc/onlyoffice/documentserver/default.json; fi; " +
                 "( command -v documentserver-admin >/dev/null || exit 0; " +
                 "for i in $(seq 150); do supervisorctl status ds:adminpanel 2>/dev/null | grep -q RUNNING && break; sleep 2; done; " +
                 "f=$(mktemp) && chmod 644 \"$f\" && printf '%s' \"$ADMINPANEL_PASSWORD\" > \"$f\"; " +
@@ -566,6 +594,16 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             .WithEnvironment("discovery.type", "single-node")
             .WithEnvironment("OPENSEARCH_JAVA_OPTS", ContainerMemoryExtensions.OpensearchJavaOptions)
             .WithMemoryLimit(ContainerMemoryExtensions.OpensearchLimit);
+
+        if (!withDataVolume)
+        {
+            // Only the test runs go without the volume. They index thousands of entries within seconds, and the breaker
+            // counts the garbage the JVM has not collected yet: at 486 MB of the 512 MB heap OpenSearch answered 429, so
+            // the index lost entries and a form report its responses (167 refusals in one run of 13 test classes,
+            // 2026-12-20). Without the real usage only the memory the requests reserve is counted.
+            OpensearchResource = OpensearchResource
+                .WithEnvironment("indices.breaker.total.use_real_memory", "false");
+        }
 
         if (withDataVolume)
         {
@@ -998,6 +1036,13 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         if (isDocker)
         {
             resourceBuilder.WithEnvironment("files:docservice:url:internal", $"http://{Constants.EditorsContainer}");
+        }
+        else
+        {
+            // The router is published on IPv4 only, and Windows tries ::1 first for "localhost": each new connection of a
+            // service to the document server by the public address waited 2 s for the refusal (measured 2026-12-20).
+            resourceBuilder.WithEnvironment("files:docservice:url:internal",
+                $"http://{IPAddress.Loopback.ToString()}:{HostPorts.Of(Constants.AppHostPort).ToString(CultureInfo.InvariantCulture)}/ds-vpath");
         }
 
         if (RabbitMqResource != null && !BrokersForContainersOnly)

@@ -166,7 +166,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
     /// The lock of the queue, or none when it is not given or cannot be asked for (Redis does not answer): the pass of the converter, the read of a finished
     /// status and the removal of finished entries nobody read then write the queue without it rather than fail, as they
     /// did before the queue had a lock. The refusal is logged as a warning when it starts and at debug level after
-    /// that, until a lock is given again: the converter passes once a second.
+    /// that, until a lock is given again: the converter passes once a second, and more often while it converts.
     /// </summary>
     private async Task<IDistributedLockHandle> TakeLockOrNoneAsync(string cacheKey)
     {
