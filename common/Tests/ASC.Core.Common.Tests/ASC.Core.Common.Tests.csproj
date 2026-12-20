@@ -60,7 +60,7 @@
          transport. -->
     <ProjectReference Include="..\..\..\web\ASC.Web.Studio\ASC.Web.Studio.csproj" />
     <!-- ASC.Migration.Core carries the data import: MigrationFolderCleanerTests runs the pass that deletes its
-         abandoned upload folders. -->
+         abandoned upload folders, ProtoContractSubTypesTests checks its events and contracts. -->
     <ProjectReference Include="..\..\ASC.Migration\ASC.Migration.Core.csproj" />
   </ItemGroup>
 

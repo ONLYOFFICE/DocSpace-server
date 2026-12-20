@@ -487,10 +487,10 @@ public record FileTracker
     [ProtoContract]
     public class TrackInfo
     {
-        [ProtoMember(1)]
+        [ProtoMember(1, IsRequired = true)]
         public DateTime CheckRightTime { get; set; } = DateTime.UtcNow;
 
-        [ProtoMember(2)]
+        [ProtoMember(2, IsRequired = true)]
         public DateTime TrackTime { get; set; } = DateTime.UtcNow;
 
         [ProtoMember(3)]

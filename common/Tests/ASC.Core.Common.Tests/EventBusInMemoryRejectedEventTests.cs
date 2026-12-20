@@ -104,6 +104,7 @@ public sealed class EventBusInMemoryRejectedEventTests
         return (bus, deliveries);
     }
 
+    [ProtoBuf.ProtoContract]
     public sealed record TestEvent() : ASC.EventBus.Events.IntegrationEvent(Guid.NewGuid(), 1);
 
     /// <summary>
