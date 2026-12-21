@@ -96,7 +96,7 @@ No row of `openspec/deviations.md` is touched.
   backup declarations; the room history: two tracked actions, their `data` and the text of their report rows.
 - Vectorization: a distributed task per website in ASC.AI.Core, its handler and queue in ASC.AI.Worker (and the
   Monolith), a new OpenSearch index `knowledge_website_embeddings`, the room's indexing state over its websites.
-- AI: `KnowledgeSearchEngine` sends one hybrid query to both indexes (`VectorStoreCollection` over two index names,
-  `ignore_unavailable`); its hit gains `url` and loses `relativeUrl`; the knowledge search's description and prompt
+- AI: `KnowledgeSearchEngine` sends one hybrid query to both indexes (`VectorSearchView`, a search-only view over
+  several index names with `ignore_unavailable`); its hit gains `url` and loses `relativeUrl`; the knowledge search's description and prompt
   name websites.
 - SDKs and OpenAPI documents: regenerated for the new field and operations.

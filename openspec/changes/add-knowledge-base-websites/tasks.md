@@ -314,13 +314,21 @@ Depends on: 18. Added on 2026-12-21: the single-website action is replaced by on
 
 Depends on: 19. Added on 2026-12-21: the websites tool and the crawling flag are replaced by the search (design.md §5).
 
-- [ ] 20.1 Characterization test first (the prototype): on the stand's OpenSearch, two indexes with the mapping of
+- [x] 20.1 Characterization test first (the prototype): on the stand's OpenSearch, two indexes with the mapping of
   `Chunk` and `WebsiteChunk`, synthetic vectors, the hybrid query with `vector-hybrid-rrf` over both in one request:
   hits of both indexes in one list; the document nearer the query vector ranks first, each way round; the
   `TenantId`/`RoomId` filter leaves other rooms out; with one index missing and `ignore_unavailable`, the other's hits
-  and no error. Red: stop and go back to the user for the two-list fallback
-- [ ] 20.2 `VectorStoreCollection`: a hybrid search over several index names in one request with
-  `ignore_unavailable`; a search record of both documents (nullable `FileId`, `Url`); `KnowledgeSearchEngine` queries
+  and no error. Red: stop and go back to the user for the two-list fallback. Green on OpenSearch 3.5.0 of the
+  `integration-test` stack, 2026-12-21, 5 of 5: `KnowledgeHybridSearchOverTwoIndexesTests.cs` in
+  `products/ASC.AI/ASC.AI.Tests/Tests/KnowledgeSearchTests/` (`HybridSearch_PageNearerToTheQueryThanTheFile_ReturnsThePageThenTheFileInOneList`,
+  `HybridSearch_FileNearerToTheQueryThanThePage_ReturnsTheFileThenThePageInOneList`,
+  `HybridSearch_DocumentsOfAnotherRoomOrTenant_AreLeftOut`, `HybridSearch_WebsitesIndexMissing_ReturnsTheFilesHitsWithoutAnError`,
+  `HybridSearch_FilesIndexMissing_ReturnsThePagesHitsWithoutAnError`). The indexes are created by `VectorStoreCollection`
+  with the product's mapping, the query is sent by `VectorSearchView<KnowledgeChunk>` (20.2) with the parameters of
+  `KnowledgeSearchEngine`; the lexical part matches no document, so the order is the kNN part's
+- [ ] 20.2 `VectorSearchView` (`VectorStore.GetSearchView`): a search-only view over several index names, one
+  request with `ignore_unavailable`; the hybrid search moves there from `VectorStoreCollection`, which keeps the writes
+  of one index; the read record `KnowledgeChunk` of both documents (nullable `FileId`, `Url`); `KnowledgeSearchEngine` queries
   both indexes; `KnowledgeSearchResult` `{ Title, Text, Url, FileId? }`, `Url ?? GetFileWebEditorUrl(FileId)`
 - [ ] 20.3 Description and prompt of `onlyoffice_knowledge_search`: documents and websites, one citation rule `[Title](url)`
 - [ ] 20.4 A unit test of the hit mapping: a file's hit gets the editor link and its id, a page's hit its address and no id

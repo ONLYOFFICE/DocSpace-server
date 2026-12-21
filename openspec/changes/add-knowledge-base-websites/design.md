@@ -227,8 +227,8 @@ removed without a transition.
   instead of an error.
 - **The hit.** One search record holds the fields of both documents, `FileId` and `Url` nullable. The result is
   `{ title, text, url, fileId? }`: `url` is the website's address, or the file's editor link
-  (`FilesLinkUtility.GetFileWebEditorUrl`) when there is none; `fileId` only for a file; no score and no source
-  field. The index name of a hit (`_index`) is not read: the link is the only thing that differs, and the record
+  (`FilesLinkUtility.GetFileWebEditorUrl`) when there is none; `fileId` only for a file, a page's hit has no such field; no score
+  and no source field. The index name of a hit (`_index`) is not read: the link is the only thing that differs, and the record
   decides it by the field a page's document always has.
 - **The prompt.** The tool's description and rules speak of documents and websites; one citation rule,
   `[Title](url)`, for both.
