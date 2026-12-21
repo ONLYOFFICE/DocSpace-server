@@ -160,7 +160,7 @@
     <value>AI-agenten en -tools</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-wallet-top-up" xml:space="preserve">
-    <value>AI-wallet opwaarderen</value>
+    <value>Opwaardering van AI-wallet</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-wallet-return" xml:space="preserve">
     <value>Terugboeking uit de AI-wallet</value>

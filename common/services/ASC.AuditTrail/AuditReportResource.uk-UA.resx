@@ -1386,14 +1386,17 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Доставку вебхука повторено: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Оновлено, що платить за ШІ після гаманця ШІ: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>Після вичерпання гаманця AI роботу AI буде зупинено</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>Після вичерпання гаманця AI оплата AI відбуватиметься з гаманця</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
-    <value>Повернення з гаманця ШІ: {0}</value>
+    <value>Повернення з гаманця AI: {0}</value>
   </data>
   <data name="CustomerAiWalletToppedUp" xml:space="preserve">
-    <value>Поповнення гаманця ШІ: {0}</value>
+    <value>Поповнення гаманця AI: {0}</value>
   </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Промокод застосовано: {0}</value>

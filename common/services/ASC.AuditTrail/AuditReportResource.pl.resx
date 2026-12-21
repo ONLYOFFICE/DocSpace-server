@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Ponowiono dostarczenie webhooka: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Zaktualizowano źródło płatności za AI po portfelu AI: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>Po wyczerpaniu portfela AI usługi AI zostaną wstrzymane</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>Po wyczerpaniu portfela AI płatności za AI będą pobierane z portfela</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Zwrot z portfela AI: {0}</value>

@@ -625,7 +625,8 @@ public class PaymentHelper(
 
         balance = await ChangeAiMoneyAsync(tenantId, () => tariffService.UpdateCustomerAiFallbackAsync(tenantId, fallback));
 
-        messageService.Send(MessageAction.CustomerAiFallbackUpdated, fallback.ToString());
+        // One action per setting, so the trail names the setting in the language of its reader, not by its value.
+        messageService.Send(fallback == AiFallback.Stop ? MessageAction.CustomerAiFallbackSetToStop : MessageAction.CustomerAiFallbackSetToWallet);
 
         // The setting is a part of the AI balance the clients read, so they are told to read the money again.
         await NotifyWalletChangedAsync(tenantId);

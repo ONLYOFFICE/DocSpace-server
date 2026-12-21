@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Nouvelle tentative de livraison du webhook : {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Source de paiement de l’IA après le portefeuille IA mise à jour : {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>L’IA sera arrêtée une fois le portefeuille IA épuisé</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>L’IA sera payée par le portefeuille une fois le portefeuille IA épuisé</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Retour depuis le portefeuille IA : {0}</value>

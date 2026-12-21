@@ -1386,14 +1386,17 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Dostava webhooka je bila ponovno poskusena: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Posodobljen vir plačila za UI po denarnici UI: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>Ko je denarnica AI porabljena, se AI ustavi</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>Ko je denarnica AI porabljena, se AI plača iz denarnice</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
-    <value>Vračilo iz denarnice UI: {0}</value>
+    <value>Denar prenesen iz denarnice AI: {0}</value>
   </data>
   <data name="CustomerAiWalletToppedUp" xml:space="preserve">
-    <value>Polnjenje denarnice UI: {0}</value>
+    <value>Polnjenje denarnice AI: {0}</value>
   </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Promocijska koda je uporabljena: {0}</value>

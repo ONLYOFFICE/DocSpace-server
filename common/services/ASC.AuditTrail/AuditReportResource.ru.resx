@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Повторная попытка доставки вебхука: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Изменено, что платит за ИИ после кошелька ИИ: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>ИИ будет остановлен, когда кошелёк ИИ закончится</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>ИИ будет оплачиваться из кошелька, когда кошелёк ИИ закончится</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Деньги возвращены из кошелька ИИ: {0}</value>

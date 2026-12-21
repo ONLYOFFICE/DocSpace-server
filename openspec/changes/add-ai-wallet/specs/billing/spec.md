@@ -7,7 +7,8 @@
 `getCustomerAiBalance` SHALL answer a DocSpace admin (403 otherwise and without a billing service, 401 anonymous)
 with the money that pays for AI: `quota`, `bonus`, `wallet`, `main`, each with `balance` and `available`, the
 `quotaLots` in force now, the total `available` and `fallback`. It SHALL be empty while the accounting service does
-not know the portal, keeps no AI money apart or has no such route; a failed or unreadable read SHALL answer 502.
+not know the portal, keeps no AI money apart or has no such route; a failed read SHALL answer 502, an empty or
+unreadable answer 500.
 
 #### Scenario: AI money kept apart
 
@@ -21,8 +22,13 @@ not know the portal, keeps no AI money apart or has no such route; a failed or u
 
 #### Scenario: Accounting service fails
 
-- **WHEN** the accounting service does not answer, fails, or answers with a page that cannot be read
+- **WHEN** the accounting service fails with 500
 - **THEN** the system answers 502, not an empty result
+
+#### Scenario: Answer cannot be read
+
+- **WHEN** the accounting service answers 200 with an HTML page or with `null`
+- **THEN** the system answers 500 "could not be read", not an empty result
 
 #### Scenario: Billing service fails
 
@@ -41,19 +47,29 @@ not know the portal, keeps no AI money apart or has no such route; a failed or u
 
 ### Requirement: Moving money to and from the AI wallet
 
-`topUpAiWallet` SHALL move `amount` from the wallet to the AI wallet and `returnFromAiWallet` back, for a DocSpace
-admin (403 otherwise). `amount` SHALL be 0.0000000001 to 999999 with at most 10 digits after the point (400).
-Without an AI wallet the answer SHALL be 404 and nothing moves; without enough money free of debts and open
-requests 402. Each success SHALL write one audit event and send the wallet event with `auto` false.
+`topUpAiWallet` SHALL move `amount` from the wallet to the AI wallet and `returnFromAiWallet` back, for the payer
+only (403 otherwise, 404 without a billing customer). `amount` SHALL be 0.0000000001 to 999999 with at most 10 digits
+after the point (400). Without an AI wallet the answer SHALL be 404 and nothing moves; without enough free money 402.
+Each success SHALL write one audit event and send the wallet event with `auto` false.
 
 #### Scenario: Money moved
 
-- **WHEN** a DocSpace admin calls `topUpAiWallet` with `amount` 5.25 on a portal with an AI wallet
-- **THEN** the system answers 200 with `operationId`, `amount` 5.25 and `currency`
+- **WHEN** the payer calls `topUpAiWallet` with `amount` 5.25 on a portal with an AI wallet
+- **THEN** the system answers 200 with `operationId`, `amount` 5.25 and `currency`, and sends `sum` 5.25 to the accounting service
+
+#### Scenario: Payer below a DocSpace admin
+
+- **WHEN** a user with the User role who is the payer calls `topUpAiWallet`, `returnFromAiWallet` or `updateAiFallback`
+- **THEN** the call is not refused for the role
+
+#### Scenario: Not the payer
+
+- **WHEN** a DocSpace admin, a room admin, a user or a guest who is not the payer, or an owner who does not pay, calls one of them
+- **THEN** the system answers 403 "Access denied"
 
 #### Scenario: AI wallet not available
 
-- **WHEN** the accounting service keeps no AI money apart and an admin calls `topUpAiWallet`
+- **WHEN** the accounting service keeps no AI money apart and the payer calls `topUpAiWallet`
 - **THEN** the system answers 404 and asks the accounting service for no transfer
 
 #### Scenario: AI money switched off before the transfer
@@ -63,18 +79,18 @@ requests 402. Each success SHALL write one audit event and send the wallet event
 
 #### Scenario: Amount out of range
 
-- **WHEN** `amount` is missing, 0, negative or 1000000
-- **THEN** the system answers 400
+- **WHEN** `amount` is 0, -1 or 999999.0000000001
+- **THEN** the system answers 400 and asks the accounting service for no transfer
 
-#### Scenario: Largest amount
+#### Scenario: Amounts at the bounds
 
-- **WHEN** `amount` is 999999
-- **THEN** it is passed to the accounting service
+- **WHEN** `amount` is 0.0000000001, 999999 or 1.1234567891, 10 digits after the point
+- **THEN** it is passed to the accounting service as sent
 
 #### Scenario: Amount too precise
 
-- **WHEN** `amount` is 1.00000000001, 11 digits after the point
-- **THEN** the system answers 400 and asks the accounting service for no transfer
+- **WHEN** `amount` is 1.12345678901, 11 digits after the point
+- **THEN** the system answers 400 "Invalid amount" and asks the accounting service for no transfer
 
 #### Scenario: Not enough money
 
@@ -83,20 +99,30 @@ requests 402. Each success SHALL write one audit event and send the wallet event
 
 #### Scenario: Answer lost
 
-- **WHEN** the accounting service fails, does not answer the transfer, or gives an answer that cannot be read
+- **WHEN** the accounting service fails with 500 or does not answer the transfer
 - **THEN** the system answers 502 without an audit event, though the money may have been moved; a repeated call is a new transfer
+
+#### Scenario: Answer cannot be read
+
+- **WHEN** the accounting service answers the transfer with an HTML page or with `null`
+- **THEN** the system answers 500 "could not be read" without an audit event, though the money may have been moved
+
+#### Scenario: Refusal while the AI balance cannot be read
+
+- **WHEN** the accounting service refuses the transfer with 400 and the AI balance read after the refusal fails
+- **THEN** the system answers the refusal, 500 with its reason, not the 502 of the failed read
 
 ### Requirement: What pays for AI after the AI wallet
 
-`updateAiFallback` SHALL let a DocSpace admin (403 otherwise) set `fallback` to `MainBalance`, the
+`updateAiFallback` SHALL let the payer (403 otherwise, 404 without a billing customer) set `fallback` to `MainBalance`, the
 wallet pays, or `Stop`, AI requests are refused, and answer the AI balance after it. Another or a missing value
 SHALL answer 400, a portal without an AI wallet 404. A change SHALL write one audit event and send
 the wallet event with `auto` false; the value the portal already has SHALL be neither sent nor recorded.
 
 #### Scenario: Setting changed
 
-- **WHEN** a DocSpace admin sends `Stop` on a portal that has `MainBalance`
-- **THEN** the system answers 200 with `fallback` `Stop`
+- **WHEN** the payer sends `Stop` on a portal that has `MainBalance`
+- **THEN** the system answers 200 with `fallback` `Stop` and sends `Stop` to the accounting service
 
 #### Scenario: Same setting
 
@@ -111,8 +137,8 @@ the bought quota SHALL have `quantity` 0. Parts taken from an AI quota or the AI
 
 #### Scenario: Money moved to the AI wallet
 
-- **WHEN** the accounting service lists an `AiCredit` movement, which has no service
-- **THEN** it is described "AI wallet top-up" with `quantity` 0
+- **WHEN** the accounting service lists an `AiCredit` movement, as a credit or a debit, with or without a service
+- **THEN** it is described "AI wallet top-up" with `quantity` 0 and keeps its type
 
 #### Scenario: Quota written off
 
@@ -231,3 +257,58 @@ bonus not ended in the accounting currency; minimums: storage 100, Dev Pack 10, 
 
 - **WHEN** the billing service reports a `goodwillNotApplied` of 5 for a purchase and the wallet has a sub-account
 - **THEN** `calculateWalletPayment` answers the price with `goodwillNotApplied` 5; without such a report the field is absent
+
+### Requirement: Payment changes are announced
+
+When a re-read tariff differs from the cached one the server SHALL push the new storage, paid-user and room limits
+to the portal's clients as quota feature values, and the free flag when it changed; a top-up, AI money moved and a
+changed `fallback` push the balance; a switched AI tools service pushes the AI configuration; a changed AI spending
+limit sends `change-service-limits` (service group, limit id) to every user for a global limit, else to the
+administrators and the user concerned.
+
+#### Scenario: Plan bought
+
+- **WHEN** the billing service reports a bought plan with a larger storage allowance
+- **THEN** every connected client of the portal receives the new `total_size` and `manager` values
+
+#### Scenario: Personal limits set in bulk
+
+- **WHEN** a DocSpace admin sets a personal limit for a list of users
+- **THEN** each of those users and every administrator receives the re-read event in their personal room
+
+#### Scenario: AI money moved
+
+- **WHEN** the payer moves money to or from the AI wallet, or changes `fallback`
+- **THEN** the portal's clients get the wallet event with `auto` false
+
+### Requirement: Audit trail of payment changes
+
+A subscription change, a wallet top-up (manual or automatic), a change of the top-up settings, a switch of a wallet
+service, a change of the restricted AI models, a subscription balance moved to the wallet, money moved to or from the
+AI wallet, a changed `fallback`, a sales request, and any change of an AI spending limit SHALL each write one audit
+event; reads, prices and checkout URLs none. A resumed renewal SHALL write one when billing reports it extended.
+
+#### Scenario: Top-up audited
+
+- **WHEN** the payer tops the wallet up by 10 USD
+- **THEN** the audit trail of `history-and-audit` shows the top-up with "10 USD"
+
+#### Scenario: Renewal interrupted after its audit event
+
+- **WHEN** the service stops after writing the audit event of an automatic renewal and before closing that renewal
+- **THEN** the resumed renewal finds the subscription extended and writes the event again: two events for one renewal
+
+#### Scenario: Personal limit audited with its user
+
+- **WHEN** a personal AI spending limit is created, updated or deleted
+- **THEN** the audit record names the service group, the scope and the user's name, and targets the user's id
+
+#### Scenario: AI money moved audited
+
+- **WHEN** the payer moves 5.25 USD to the AI wallet
+- **THEN** the audit trail shows the transfer with "5.25 USD"
+
+#### Scenario: Changed fallback audited
+
+- **WHEN** the payer sets `fallback` to `Stop`
+- **THEN** the audit trail shows "AI set to stop once the AI wallet is spent", not the value `Stop`

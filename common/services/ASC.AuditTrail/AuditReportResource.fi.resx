@@ -1386,11 +1386,14 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-toimitusta yritettiin uudelleen: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Tekoälyn maksulähde tekoälylompakon jälkeen päivitetty: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>Tekoäly pysäytetään, kun tekoälylompakko on käytetty</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>Tekoäly maksetaan lompakosta, kun tekoälylompakko on käytetty</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
-    <value>Palautus tekoälylompakosta: {0}</value>
+    <value>Rahaa siirretty tekoälylompakosta: {0}</value>
   </data>
   <data name="CustomerAiWalletToppedUp" xml:space="preserve">
     <value>Tekoälylompakon lataus: {0}</value>

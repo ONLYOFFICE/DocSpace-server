@@ -592,11 +592,20 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to AI payment fallback updated: {0}.
+        ///   Looks up a localized string similar to AI set to stop once the AI wallet is spent.
         /// </summary>
-        public static string CustomerAiFallbackUpdated {
+        public static string CustomerAiFallbackSetToStop {
             get {
-                return ResourceManager.GetString("CustomerAiFallbackUpdated", resourceCulture);
+                return ResourceManager.GetString("CustomerAiFallbackSetToStop", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to AI set to be paid from the wallet once the AI wallet is spent.
+        /// </summary>
+        public static string CustomerAiFallbackSetToWallet {
+            get {
+                return ResourceManager.GetString("CustomerAiFallbackSetToWallet", resourceCulture);
             }
         }
         

@@ -321,8 +321,11 @@
   <data name="SubscriptionBalanceMovedToWallet" xml:space="preserve">
     <value>Subscription balance moved to wallet: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>AI payment fallback updated: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>AI set to stop once the AI wallet is spent</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>AI set to be paid from the wallet once the AI wallet is spent</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Money returned from the AI wallet: {0}</value>

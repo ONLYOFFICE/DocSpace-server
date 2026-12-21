@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Доставката на уеб куката е повторена: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Актуализирано е какво плаща за ИИ след ИИ портфейла: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>Зададено е ИИ да спира, след като ИИ портфейлът се изчерпи</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>Зададено е ИИ да се плаща от портфейла, след като ИИ портфейлът се изчерпи</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Връщане от ИИ портфейла: {0}</value>

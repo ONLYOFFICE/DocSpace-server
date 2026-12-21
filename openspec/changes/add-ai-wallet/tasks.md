@@ -11,21 +11,21 @@
 
 ## 2. Tests
 
-- [x] 2.1 Write unit tests: `AccountingClientAiBalanceTests.cs`, `WalletServiceDescriptionTests.cs::AiMoney_IsDescribedByItsKind`, `TariffServiceOwnMoneyTests.cs`
-- [x] 2.2 Write integration tests: `AiWalletTests.cs`, `AiWalletPermissionsTests.cs`, `AiWalletPermissionsControlTests.cs`, two in `TariffStateTests.cs`, one in `WalletPurchaseWithoutSubAccountTests.cs`; let the stub of `PortalRetentionJobTests.cs` answer the new request
-- [ ] 2.3 Run them; none was run. `ASC.Web.Api.Billing.Tests` does not build with the restored `DocSpace.API.SDK` 4.1.0, which has no `TenantWalletService.AdminYear`
-- [ ] 2.4 Tests not written: bounds and precision of `amount`; a successful return; a changed `fallback` and its wrong values; audit events; the socket event; an AI balance that fails or cannot be read (502); the operations while the billing service fails; an answer lost in transport; the retention job on a portal with money in the AI wallet only
+- [x] 2.1 Write unit tests: `AccountingClientAiBalanceTests.cs`, `WalletServiceDescriptionTests.cs::AiMoney_IsDescribedByItsKind, AiTransfer_EitherSideWithAService_IsDescribedByItsKind`, `TariffServiceOwnMoneyTests.cs`
+- [x] 2.2 Write integration tests: `AiWalletBalanceTests.cs`, `AiWalletTopUpTests.cs`, `AiWalletReturnTests.cs`, `AiWalletFallbackTests.cs`, `AiWalletAuditTests.cs`, `AiWalletPermissionsTests.cs`, `AiWalletPermissionsControlTests.cs`, two in `TariffStateTests.cs`, one in `WalletPurchaseWithoutSubAccountTests.cs`; let the stub of `PortalRetentionJobTests.cs` answer the new request
+- [x] 2.3 Run them: the `AiWallet` classes of `ASC.Web.Api.Billing.Tests` and the three unit classes pass
+- [ ] 2.4 Tests not written: the socket event (the billing stack runs no socket service); wrong values of `fallback`; the operations while the billing service fails; a transfer whose answer does not come in time; the retention job on a portal with money in the AI wallet only (its decision is covered by `TariffServiceOwnMoneyTests.cs`)
 
 ## 3. Documents
 
 - [ ] 3.1 Regenerate the OpenAPI documents and the SDKs
 - [ ] 3.2 Translator's check of the new operation descriptions and audit texts
 - [ ] 3.3 Update the rows of `verification.md` of `billing` and `notifications` for the modified requirements and add rows for the new ones, by test name
-- [ ] 3.4 Run `openspec validate --specs --no-interactive` and `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec billing` (and `notifications`); new operations and their tests over raw HTTP: `getCustomerAiBalance`, `topUpAiWallet`, `updateAiFallback` in `AiWalletTests.cs`, `returnFromAiWallet` in `AiWalletPermissionsControlTests.cs`
+- [ ] 3.4 Run `openspec validate --specs --no-interactive` and `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec billing` (and `notifications`); new operations and their tests over raw HTTP: `getCustomerAiBalance` in `AiWalletBalanceTests.cs`, `topUpAiWallet` in `AiWalletTopUpTests.cs`, `returnFromAiWallet` in `AiWalletReturnTests.cs`, `updateAiFallback` in `AiWalletFallbackTests.cs`
 
 ## 4. Follow-up, needs a decision
 
-- [ ] 4.1 Who may move AI money and set `fallback`: any DocSpace admin or the payer, also because a transfer can lead to an automatic top-up
+- [x] 4.1 Who may move AI money and set `fallback`: the payer only, decided on 2026-12-21
 - [ ] 4.2 The AI quota in the catalogue; blocked: its product, name and price are not decided. The row needs the `ProductId` of the product in the billing service, which links it to the service of the accounting service; whether `updateWalletPayment` should answer 404 for a bonus that does not pay is decided with the row
 - [ ] 4.3 Automatic top-up of the AI wallet or a low AI balance letter
 - [ ] 4.4 The billing service passes `goodwillNotApplied` on

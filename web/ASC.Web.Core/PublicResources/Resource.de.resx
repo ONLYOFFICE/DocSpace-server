@@ -160,7 +160,7 @@
     <value>KI-Agenten und Tools</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-wallet-top-up" xml:space="preserve">
-    <value>KI-Wallet aufladen</value>
+    <value>Aufladung des KI-Wallets</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-wallet-return" xml:space="preserve">
     <value>Rückbuchung aus dem KI-Wallet</value>

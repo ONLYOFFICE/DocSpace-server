@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Entrega del webhook reintentada: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Se ha actualizado qué paga la IA después del monedero de IA: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>La IA se detendrá cuando se agote el monedero de IA</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>La IA se pagará con el monedero cuando se agote el monedero de IA</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Devolución desde el monedero de IA: {0}</value>

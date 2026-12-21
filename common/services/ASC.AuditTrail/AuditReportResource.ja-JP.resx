@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook の配信を再試行しました: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>AIウォレットの次にAIの支払いに使う資金が更新されました: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>AIウォレットを使い切った後、AIを停止するよう設定されました</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>AIウォレットを使い切った後、AIの支払いをウォレットから行うよう設定されました</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>AIウォレットからの返却: {0}</value>

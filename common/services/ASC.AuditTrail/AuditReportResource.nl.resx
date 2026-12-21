@@ -1386,14 +1386,17 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-levering opnieuw geprobeerd: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Betaalbron voor AI na de AI-wallet bijgewerkt: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>AI wordt gestopt zodra de AI-wallet op is</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>AI wordt uit de wallet betaald zodra de AI-wallet op is</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
-    <value>Terugboeking uit de AI-wallet: {0}</value>
+    <value>Geld teruggeboekt uit de AI-wallet: {0}</value>
   </data>
   <data name="CustomerAiWalletToppedUp" xml:space="preserve">
-    <value>AI-wallet opwaarderen: {0}</value>
+    <value>AI-wallet opgewaardeerd: {0}</value>
   </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Promotiecode toegepast: {0}</value>

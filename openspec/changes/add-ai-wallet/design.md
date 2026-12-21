@@ -4,7 +4,7 @@
 
 See proposal.md - Why. The change relies on these requirements of `billing`:
 
-- "Who is the payer": operations that do not charge the payment method are open to any DocSpace admin.
+- "Who is the payer": the payer alone moves the portal's money and changes how it is paid; any DocSpace admin reads it.
 - "Wallet movements": a movement of an unknown kind is read as `Unknown` and does not break the page.
 - "Retention warnings before the block" of `notifications`: an unknown balance postpones the decision to the next run.
 - "Payment changes are announced" and "Audit trail of payment changes": the new operations use the same event and trail.
@@ -22,7 +22,8 @@ by the server itself.
   `wallet` means yes; without it, or on 404, the portal has none. Alternative: a configuration flag - rejected, it
   could disagree with the accounting service.
 - **A failed read is an error, not an empty result.** Empty hides the AI wallet; a short failure must not. An answer
-  that cannot be read is a failure too. For the same reason the operations do not ask the billing service whether the
+  that cannot be read is a failure too: 502 when the service fails, 500 when its answer is empty or cannot be read, as
+  for every payment service ("Unreadable answers of the payment services"). For the same reason the operations do not ask the billing service whether the
   portal is a customer: that read takes a failure for "no" and remembers it for 10 minutes. The accounting service
   answers 404 itself for a portal it does not know.
 - **A transfer refused with 400 reads the AI balance again.** Without an AI wallet now, the answer is 404, as before the
@@ -32,13 +33,16 @@ by the server itself.
   is asked for only when the wallet has none, so the job sends one more request for such a portal on the days a step
   may be due; both requests share the time limit of the balance read. The AI quota does not count: it ends with its
   period. Open, see tasks 4.5.
-- **Any DocSpace admin moves the money.** It stays the portal's money and buying from the wallet has the same rule.
-  Alternative: the payer only, as for the top-up settings. Against the first: with automatic top-up on, a transfer can
-  take the wallet below `minBalance` and so charge the payer's method, again after each top-up. Open, see tasks 4.1.
+- **Only the payer moves the money and sets `fallback`; any DocSpace admin reads the AI balance.** With automatic
+  top-up on, a transfer can take the wallet below `minBalance` and so charge the payer's method, again after each
+  top-up. Moving a subscription balance to the wallet and the top-up settings have the same rule. Alternative: any
+  DocSpace admin, as for buying from the wallet - rejected on 2026-12-21 for that reason.
 - **A transfer is sent once, with a new reference.** Accounting requests other than GET are not retried. After a lost
-  answer the caller gets 502 and reads the balance. Alternative: a reference given by the client - possible later.
+  answer the caller gets 502, or 500 for an answer that cannot be read, and reads the balance. Alternative: a reference given by the client - possible later.
 - **An unknown product is skipped only next to a known plan.** Skipped alone it could be the plan, and the portal would
   be taken for one that stopped paying.
+- **The audit trail names the setting by its action.** A changed `fallback` is one of two actions, so the trail shows
+  the setting in the language of the portal, not as the value the API takes.
 - **The existing wallet event is reused.** The client reads the money again on it. The socket service needs no change.
 
 ## Risks / Trade-offs
@@ -56,7 +60,18 @@ by the server itself.
 
 ## Migration Plan
 
-Deploying needs nothing: this change stores no data in the portal.
+Deploying needs nothing in the portal: this change stores no data there. The order:
+
+1. The accounting service with the AI balance, and this change; either may go first, since against an older accounting
+   service the operations answer that there is no AI wallet.
+2. The accounting service keeps AI money apart once its administrator chooses the AI service group, with every AI
+   service in it: a service outside the group is paid as before. Keep `MainBalance`.
+3. The client screens. Until then nobody sets `Stop`: AI would stop with nowhere to move the money.
+4. The AI quota is sold last, once it is in the accounting service, the billing service and the catalogue (tasks 4.2).
+
+Switching AI money off in the accounting service makes the operations answer 404 and hides the AI wallet from the
+retention job, so the money is returned before: from the portals with `MainBalance` before the group is removed, from
+those with `Stop` right after it, from the console of the accounting service.
 
 Rolling back to 4.1.0 takes away the operations, so nobody can return money from an AI wallet or lift `Stop` from the
 portal, and reads the movements of an AI quota as `Unknown`. While a bought quota is not in the catalogue, 4.1.0 also

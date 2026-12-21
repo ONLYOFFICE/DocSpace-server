@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Livrarea webhook-ului a fost reîncercată: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Sursa de plată pentru IA după portofelul IA a fost actualizată: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>IA va fi oprită după epuizarea portofelului IA</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>IA va fi plătită din portofel după epuizarea portofelului IA</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Returnare din portofelul IA: {0}</value>

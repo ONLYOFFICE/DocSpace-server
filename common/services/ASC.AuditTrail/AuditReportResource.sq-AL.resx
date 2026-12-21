@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Dërgimi i webhook-ut u riprovua: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>U përditësua burimi i pagesës për IA pas portofolit të IA: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>Pasi të harxhohet portofoli i IA, IA do të ndalet</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>Pasi të harxhohet portofoli i IA, IA do të paguhet nga portofoli</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Kthim nga portofoli i IA: {0}</value>

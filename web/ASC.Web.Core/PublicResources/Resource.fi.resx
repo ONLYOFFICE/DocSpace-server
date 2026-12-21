@@ -163,7 +163,7 @@
     <value>Tekoälylompakon lataus</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-wallet-return" xml:space="preserve">
-    <value>Palautus tekoälylompakosta</value>
+    <value>Siirto tekoälylompakosta</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Varmuuskopio</value>

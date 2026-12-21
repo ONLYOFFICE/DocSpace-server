@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Doručení webhooku bylo opakováno: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Aktualizováno, co platí za AI po peněžence AI: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>Po vyčerpání peněženky AI se AI zastaví</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>Po vyčerpání peněženky AI se bude AI platit z peněženky</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Vrácení z peněženky AI: {0}</value>

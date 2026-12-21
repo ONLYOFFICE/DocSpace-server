@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-ի առաքումը կրկին փորձարկվել է՝ {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>ԱԲ դրամապանակից հետո ԱԲ-ի վճարման աղբյուրը թարմացվել է՝ {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>ԱԲ դրամապանակը սպառվելուց հետո ԱԲ-ն կդադարեցվի</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>ԱԲ դրամապանակը սպառվելուց հետո ԱԲ-ն կվճարվի դրամապանակից</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Վերադարձ ԱԲ դրամապանակից՝ {0}</value>

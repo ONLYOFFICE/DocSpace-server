@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>已重试 Webhook 投递：{0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>已更新 AI 钱包之后的 AI 付款来源: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>AI 钱包用完后，AI 将停止</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>AI 钱包用完后，AI 费用将从钱包支付</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>从 AI 钱包退回: {0}</value>

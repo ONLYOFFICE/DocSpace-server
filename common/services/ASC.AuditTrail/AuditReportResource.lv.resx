@@ -1386,8 +1386,11 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Tika mēģināts atkārtoti piegādāt tīmekļa āķi: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Atjaunināts, kas maksā par MI pēc MI maka: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>Pēc MI maka iztērēšanas MI tiks apturēts</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>Pēc MI maka iztērēšanas MI tiks apmaksāts no maka</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
     <value>Atgriešana no MI maka: {0}</value>

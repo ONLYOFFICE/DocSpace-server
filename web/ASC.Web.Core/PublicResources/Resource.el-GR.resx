@@ -151,10 +151,10 @@
     <value>Υπηρεσία</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-quota" xml:space="preserve">
-    <value>Όριο AI</value>
+    <value>Ποσόστωση AI</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-quota-expiration" xml:space="preserve">
-    <value>Λήξη ορίου AI</value>
+    <value>Λήξη ποσόστωσης AI</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_ai-tools" xml:space="preserve">
     <value>AI πράκτορες και εργαλεία</value>

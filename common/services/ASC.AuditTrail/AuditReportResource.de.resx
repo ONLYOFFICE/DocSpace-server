@@ -1386,14 +1386,17 @@
   <data name="WebhookRetried" xml:space="preserve">
     <value>Webhook-Zustellung wiederholt: {0}</value>
   </data>
-  <data name="CustomerAiFallbackUpdated" xml:space="preserve">
-    <value>Zahlungsquelle für KI nach dem KI-Wallet aktualisiert: {0}</value>
+  <data name="CustomerAiFallbackSetToStop" xml:space="preserve">
+    <value>KI wird nach Verbrauch des KI-Wallets gestoppt</value>
+  </data>
+  <data name="CustomerAiFallbackSetToWallet" xml:space="preserve">
+    <value>KI wird nach Verbrauch des KI-Wallets aus dem Wallet bezahlt</value>
   </data>
   <data name="CustomerAiWalletReturned" xml:space="preserve">
-    <value>Rückbuchung aus dem KI-Wallet: {0}</value>
+    <value>Geld aus dem KI-Wallet zurückgebucht: {0}</value>
   </data>
   <data name="CustomerAiWalletToppedUp" xml:space="preserve">
-    <value>KI-Wallet aufladen: {0}</value>
+    <value>KI-Wallet aufgeladen: {0}</value>
   </data>
   <data name="CustomerPromoCodeApplied" xml:space="preserve">
     <value>Aktionscode angewendet: {0}</value>

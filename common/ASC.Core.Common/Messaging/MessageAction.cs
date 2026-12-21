@@ -1167,8 +1167,11 @@ public enum MessageAction
     [Description("Money returned from the AI wallet")]
     CustomerAiWalletReturned = 6135,
 
-    [Description("AI payment fallback updated")]
-    CustomerAiFallbackUpdated = 6136,
+    [Description("AI set to be paid from the wallet once the AI wallet is spent")]
+    CustomerAiFallbackSetToWallet = 6136,
+
+    [Description("AI set to stop once the AI wallet is spent")]
+    CustomerAiFallbackSetToStop = 6137,
 
     #endregion
 

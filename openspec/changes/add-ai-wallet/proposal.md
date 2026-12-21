@@ -9,8 +9,8 @@ DocSpace does not know, as an AI quota would be.
 
 ## What Changes
 
-- New operations for a DocSpace admin: `getCustomerAiBalance`, `topUpAiWallet`, `returnFromAiWallet`,
-  `updateAiFallback`.
+- New operations: `getCustomerAiBalance` for a DocSpace admin; `topUpAiWallet`, `returnFromAiWallet` and
+  `updateAiFallback` for the payer.
 - Movements of AI money have types and descriptions of their own.
 - A paid product outside the catalogue is left out of the tariff when a known plan is paid next to it.
 - `calculateWalletPayment` reports in `goodwillNotApplied` the bonus that does not pay for the purchase, and does not
@@ -37,9 +37,9 @@ While the accounting service keeps no AI money apart, only the first item below 
   wallet, so a charge reduces the balance only by the wallet's part. The accounting service decides this.
 - "Buying wallet services": a portal without a wallet sub-account gets 404 for a purchase its bonus cannot pay for,
   instead of a price.
-- "Who is the payer" stays, with a gap to decide on: no new operation charges the payment method itself, but with
-  automatic top-up on a transfer to the AI wallet can take the wallet below `minBalance`, and the next pass charges
-  the payer's method. Any DocSpace admin can cause it, and again after each top-up.
+- "Who is the payer" stays: no new operation charges the payment method itself, but with automatic top-up on a
+  transfer to the AI wallet can take the wallet below `minBalance`, and the next pass charges the payer's method. So
+  the transfers and `updateAiFallback` are the payer's, like moving a subscription balance to the wallet.
 - "Retention warnings before the block": an unused portal with an empty wallet and money in the AI wallet gets the
   long schedule instead of the short one.
 
@@ -51,7 +51,7 @@ Checked for each:
 - Socket events: the existing wallet event is sent in more cases.
 
 `openspec/deviations.md`: row W10 (a failed balance read looks like "no customer") is kept for the wallet balance;
-the AI balance answers 502 instead
+the AI balance answers 502 on a failed read, and 500 on an answer that cannot be read, instead
 and does not ask the billing service for the customer, whose failed read looks the same.
 
 ## Impact
