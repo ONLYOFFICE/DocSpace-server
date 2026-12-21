@@ -248,10 +248,12 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   decide nothing.
 - Disposing the pool waits for the threads 10 seconds in all, not 10 seconds for each
   (`TextExtractionPoolTests.cs::Dispose_JobsThatDoNotStop_WaitsForAllTheThreadsTogether`).
-- N is set explicitly, 5 by default, not derived from `ProcessorCount`: the memory of N parses (Risks) then does not
+- N is set explicitly, 3 by default, not derived from `ProcessorCount`: the memory of N parses (Risks) then does not
   grow with the cores of the host, and in a container or the monolith the processor count does not say what share
-  of the CPU parsing may take. The default of 5 is the decision of the branch's author (review round 3; it was 2
-  before); an administrator sets another value with `files:textExtraction:threads` (1..16).
+  of the CPU parsing may take. The default of 3 is the decision of the branch's author, MaksimChegulov (it was 2,
+  then 5 in review round 3): a parse loads the CPU, and more threads than the container has cores do not make it
+  faster. N is per process: in the microservices AI.Server and AI.Worker each have a pool of their own, in the
+  monolith there is one. An administrator sets another value with `files:textExtraction:threads` (1..16).
 
 ### D8. Extractor interface
 
@@ -289,9 +291,11 @@ passes the token to its request.
   Without them, as many stalled streams as the pool has threads would keep the turns of their priority for good.
   Both limits and the opening live in `DocumentContent.ReadAsync` (`ASC.Files.Core.Text`), which the plain-text path
   of D10 reads through too.
-- Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`,
+- Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`, `Io`,
   `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with the code (the
-  document is at fault); `InvalidArgument`, `Io` → throw;
+  document is at fault); `InvalidArgument` → throw. `Io` threw until review round 3 (R8): the input lies in the
+  sandbox's memory and no storage is read there, so `Io` comes from the document, a PDF stream with a PNG predictor
+  whose rows end early (`BuiltinTextExtractorTests.cs::ExtractAsync_PdfWhoseCrossReferenceStreamEndsBeforeItsRows_ReturnsNoTextAndOneWarningWithIo`);
   `Cancelled` → `OperationCanceledException`. A sandbox that cannot be created — a native library that does
   not load or implements another ABI version, `anydoc_init` failing (`ModuleLoad`: the CPU or the build cannot
   run the embedded module), limits the session refuses — fails every document alike, since the binding keeps the
@@ -348,18 +352,22 @@ empty text still yields no chunks. Otherwise a binary `.md` would end `Completed
 ### D12. Configuration
 
 Section `files:textExtraction`, read by the built-in extractor and, for `maxInputBytes`, by the plain-text path
-(D10), through `ConfigurationValueExtensions` with bounds: `threads` (default 5, 1..16),
-`maxMemoryBytes` (512 MiB, 64 MiB..1 GiB), `timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..half of `maxMemoryBytes`, the default lowered to that half when it is smaller:
+(D10), through `ConfigurationValueExtensions` with bounds: `threads` (default 3, 1..16),
+`maxMemoryBytes` (512 MiB, 64 MiB..768 MiB), `timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..half of `maxMemoryBytes`, the default lowered to that half when it is smaller:
 the document is held in the sandbox's memory beside its parse). An
 unreadable value falls back to the default and an out-of-range one to the nearest bound, each with a warning;
 neither stops the host.
 
 The Markdown is a range of the sandbox's memory (`State::convert` in `anydoc-host` `session.rs`), so `maxMemoryBytes` bounds
-it. The upper bound was 4 GiB, the most a 32-bit wasm memory holds; review R2 lowered it to 1 GiB. Markdown of
-2 GiB or more failed `checked((int)length)` in `NativeMethods.ReadUtf8` with an `OverflowException` that no
-fault code covers: a 500 for an attachment. Markdown of more than about 1 GiB of characters is longer than the
-longest .NET string (0x3FFFFFDF characters; checked by hand on .NET 10, not by a test). With the 1 GiB bound
-neither is reached, since the module's own memory takes part of it.
+it; it is read into one .NET string, and no limit of its own holds its length (the branch's author decided
+against one). The upper bound was 4 GiB, the most a 32-bit wasm memory holds; review R2 lowered it to 1 GiB and
+review round 3 (R4) to 768 MiB. Markdown of 2 GiB or more failed `checked((int)length)` in
+`NativeMethods.ReadUtf8` with an `OverflowException` that no fault code covers: a 500 for an attachment. Markdown
+of more than 0x3FFFFFDF characters is longer than the longest .NET string (checked by hand on .NET 11.0.1:
+0x3FFFFFDF characters allocate, 0x3FFFFFE0 throw `OutOfMemoryException`; not a test, it needs 2 GiB per run).
+The 1 GiB bound was 33 characters above that limit, and only the module's own memory, a part of the bound, kept
+the Markdown below it; 768 MiB stays 268435423 characters below it, about a quarter of the longest string.
+`maxInputBytes`, at most half of `maxMemoryBytes`, is then at most 384 MiB.
 
 ### D13. Existing data
 
@@ -388,9 +396,12 @@ by the new path only when it is attached or vectorized again.
   about twice that size while the sandbox still holds the Markdown (`AnyDocSession.ReadOutput`). With the default
   limits of `TextExtractionSettings` (`maxMemoryBytes` 512 MiB, `maxInputBytes` 64 MiB) all the terms come to about
   N × (512 + 1024 + 64 + 64) MiB: a parse, its output string, a document that waits in its sandbox and the buffer
-  of a document of unknown size. That is about 5 × 1664 MiB = 8320 MiB (8.1 GiB) with the default 5 threads and
-  about 16 × 1664 MiB = 26 GiB with 16. The sandboxes alone, without the output strings and the buffers, come to
-  5 × (512 + 64) MiB = 2880 MiB with the defaults and 16 × (512 + 64) MiB = 9 GiB with 16 threads. The threads
+  of a document of unknown size. That is about 3 × 1664 MiB = 4992 MiB (4.9 GiB) with the default 3 threads and
+  about 16 × 1664 MiB = 26 GiB with 16. At the upper bounds (16 threads, `maxMemoryBytes` 768 MiB, `maxInputBytes`
+  384 MiB) the terms come to 16 × (768 + 1536 + 384 + 384) MiB = 16 × 3072 MiB = 48 GiB. The sandboxes alone,
+  without the output strings and the buffers, come to 3 × (512 + 64) MiB = 1728 MiB with the defaults,
+  16 × (512 + 64) MiB = 9 GiB with 16 threads and 16 × (768 + 384) MiB = 18 GiB at the upper bounds. N is per
+  process: in the microservices AI.Server and AI.Worker each hold such a pool, the monolith one. The threads
   setting is the knob.
 - [Memory: plain-text files are read outside the pool] → each holds at most `maxInputBytes` + 1 bytes and the
   text decoded from them while it is read, and while its buffer grows also the smaller one it outgrows; how

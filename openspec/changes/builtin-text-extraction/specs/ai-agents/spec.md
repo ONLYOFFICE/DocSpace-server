@@ -99,6 +99,16 @@ request body limit. Guests 403; anonymous 401; AI off 403.
 - **WHEN** the owner attaches a stored document by its id
 - **THEN** the system answers 200 with a draft carrying the extracted text, and a file larger than the request body limit attaches whole
 
+#### Scenario: Server that cannot extract text
+
+- **WHEN** the built-in extraction cannot create its sandbox on the server and the owner attaches a document
+- **THEN** the system answers 503 with a fixed text, does not log it as critical, and stores no draft
+
+#### Scenario: Storage that does not send the file
+
+- **WHEN** the storage of the attached file does not send it within the read deadline of the extraction
+- **THEN** the system answers 502 and stores no draft, logged as critical for the portal's own storage and not for a connected one
+
 #### Scenario: Guest with a shared file
 
 - **WHEN** a Guest attaches a file shared with them

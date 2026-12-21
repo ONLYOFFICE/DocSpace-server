@@ -761,11 +761,19 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
     "400":
       "The attachment payload is malformed, `input.path` is missing or empty, or the portal extracts no text from the file: an archive, a format it does not read, a document it cannot parse or that holds no text, binary bytes under a plain-text name, or a file over the extraction size limit (64 MiB unless the portal configures it otherwise; with a full-text search service configured, only a `.txt`, `.md`, `.json` or `.csv` file is held to it).",
     "404": "`input.path` names an entry that does not exist or that the caller cannot read.",
+    "502":
+      "The storage of the file did not send it in time: no byte for 30 seconds, or not the whole file within 5 minutes of starting to read it. A connected storage and the portal's own storage both answer so; the status is relayed from the DocSpace AI service. A DocSpace service that answered with a body this service cannot read gives 502 as well.",
+    "503":
+      "The portal cannot extract text from any file now: the built-in extractor cannot start on this server, and the administrator has to look into it; relayed from the DocSpace AI service. A DocSpace AI service or Files API that is unavailable relays its 503 as well.",
   },
   aiAttachmentsSaveFilesMany: {
     "400":
       "`inputs` is not an array, names more than 100 files, one of its entries is malformed, or the portal extracts no text from one of the files, as on the single-file operation, a file over the extraction size limit included.",
     "404": "One of the entries does not exist or the caller cannot read it.",
+    "502":
+      "The storage of one of the files did not send it in time: no byte for 30 seconds, or not the whole file within 5 minutes of starting to read it. No draft of the batch is created; the status is relayed from the DocSpace AI service. A DocSpace service that answered with a body this service cannot read gives 502 as well.",
+    "503":
+      "The portal cannot extract text from any file now: the built-in extractor cannot start on this server, and the administrator has to look into it. No draft of the batch is created; the status is relayed from the DocSpace AI service. A DocSpace AI service or Files API that is unavailable relays its 503 as well.",
   },
   aiAttachmentsGet: { "400": "The attachment ID is missing." },
   aiAttachmentsGetSuggestedQuestions: { "400": "The attachment ID is missing." },

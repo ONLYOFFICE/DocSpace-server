@@ -2134,7 +2134,7 @@
             }
           },
           "502": {
-            "description": "The AI provider could not be reached or answered with a failure of its own, or a DocSpace service answered with a body this service cannot read.",
+            "description": "The storage of the file did not send it in time: no byte for 30 seconds, or not the whole file within 5 minutes of starting to read it. A connected storage and the portal's own storage both answer so; the status is relayed from the DocSpace AI service. A DocSpace service that answered with a body this service cannot read gives 502 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2144,7 +2144,7 @@
             }
           },
           "503": {
-            "description": "The DocSpace AI service or the Files API is unavailable; its status is relayed as it came.",
+            "description": "The portal cannot extract text from any file now: the built-in extractor cannot start on this server, and the administrator has to look into it; relayed from the DocSpace AI service. A DocSpace AI service or Files API that is unavailable relays its 503 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2250,7 +2250,7 @@
             }
           },
           "502": {
-            "description": "The AI provider could not be reached or answered with a failure of its own, or a DocSpace service answered with a body this service cannot read.",
+            "description": "The storage of one of the files did not send it in time: no byte for 30 seconds, or not the whole file within 5 minutes of starting to read it. No draft of the batch is created; the status is relayed from the DocSpace AI service. A DocSpace service that answered with a body this service cannot read gives 502 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2260,7 +2260,7 @@
             }
           },
           "503": {
-            "description": "The DocSpace AI service or the Files API is unavailable; its status is relayed as it came.",
+            "description": "The portal cannot extract text from any file now: the built-in extractor cannot start on this server, and the administrator has to look into it. No draft of the batch is created; the status is relayed from the DocSpace AI service. A DocSpace AI service or Files API that is unavailable relays its 503 as well.",
             "content": {
               "application/json": {
                 "schema": {
