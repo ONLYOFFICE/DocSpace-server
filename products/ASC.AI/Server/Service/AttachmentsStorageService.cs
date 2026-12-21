@@ -520,7 +520,16 @@ public class AttachmentsStorageService(
             throw new ArgumentException($"File '{file.Title}' has an unsupported format");
         }
 
-        var content = await textExtractor.ExtractAsync(new DocumentContent(_ => fileDao.GetFileStreamAsync(file), file.ContentLength, extension), cancellationToken);
+        string? content;
+        try
+        {
+            content = await textExtractor.ExtractAsync(new DocumentContent(_ => fileDao.GetFileStreamAsync(file), file.ContentLength, extension), cancellationToken);
+        }
+        catch (TimeoutException e)
+        {
+            throw StorageDidNotSend(file, e);
+        }
+
         if (string.IsNullOrEmpty(content))
         {
             throw new ArgumentException($"Failed to extract content from file '{file.Title}'");
@@ -534,6 +543,18 @@ public class AttachmentsStorageService(
             EntryId = internalEntryId,
             ThirdpartyEntryId = thirdpartyEntryId
         };
+    }
+
+    /// <summary>
+    /// The storage did not send the file within the read deadline of the extraction: not an answer about the file, so
+    /// 502, never a refusal of it. A third-party storage is an account a user connected, so its failure is not logged as
+    /// critical (<see cref="UserAddressFailedException"/>); the portal's own storage is ours to look into, so it is.
+    /// </summary>
+    internal static CustomHttpException StorageDidNotSend<T>(File<T> file, TimeoutException e)
+    {
+        return file is File<string>
+            ? new UserAddressFailedException($"The connected storage did not send the file '{file.Title}' in time", e)
+            : new CustomHttpException(HttpStatusCode.BadGateway, $"The storage of the portal did not send the file '{file.Title}' in time", e);
     }
 
     private static async Task<AttachmentResult> ToResultAsync<T>(IFileDao<T> fileDao, Attachment attachment, File<T> file, FormAnalysis? analysis = null)

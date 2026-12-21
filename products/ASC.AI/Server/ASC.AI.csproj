@@ -19,6 +19,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\..\..\common\ASC.AI.Integration\ASC.AI.Integration.csproj" />
         <ProjectReference Include="..\..\..\common\ASC.Analyzers\ASC.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
         <ProjectReference Include="..\..\..\common\ASC.Api.Core\ASC.Api.Core.csproj" />
