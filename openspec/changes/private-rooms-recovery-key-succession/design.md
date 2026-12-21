@@ -447,11 +447,39 @@ Moved by the developer on 2026-12-18 from task 1.1 to the wide runs of group 7 (
 merged base. Until then a task that meets a failure outside the tests it names checks it against the base before it
 counts it as its own.
 
+Taken by task 7.1 on 2026-12-21 on the merged base `b59110883f`, with the filters of 7.1 (`_08_Privacy*` and
+`_07_Settings*` of `ASC.Files.Tests`): 1451 tests, 9 failed:
+
+- `QuotaEnforcementTests`: `MoveFile_IntoAnotherAccountsFullMyDocuments_IsRefusedAndLeavesItsQuota`,
+  `MoveFile_IntoRoomWithoutRoomForIt_IsRefusedWithoutOverrun`, `UpdateRoomsQuota_AbovePortalQuota_Returns400`;
+- `PrivateRoomPresignedAddressTests`: `AfterTheMemberIsRemoved_NoNewAddressIsIssued_AndTheOldOneNeverOpensForTheirOwnCredentials`,
+  `BothPresignedMethods_ServeAMemberTheFile_TheSecondAddsADocumentServiceToken` (the connection to the storage timed out);
+- `PrivateRoomInviteTests`: `InvitingTheOwnersOwnId_DoesNotListTheOwnerTwice`, `ADeactivatedAndADeletedUser_AreNotInvited`;
+- `PrivateRoomMemberChangesTests.TheSameInvitationRemovalLeaveAndRoleChange_SentTwiceAtOnce_LeaveOneConsistentState`;
+- `ThirdPartyAccessPermissionsTests.ChangeAccessToThirdparty_DeletedDocSpaceAdmin_Unauthorized`.
+
+The SaaS suite `ASC.Web.Api.Billing.Tests.Tests.RecoveryKey` on the same base: 10 tests, none failed.
+
 ## Closing runs
 
 Written by the tasks of group 7: the totals and the date of the wide runs (7.1), the difference of the OpenAPI
 document (7.2), the order of steps and the results of the joint stand run (7.5), the run of the released client
 (7.4).
+
+### Wide runs (7.1), 2026-12-21
+
+On the branch at `3aacb7f70e`, on portals that never create a recovery key unless a test of `RecoveryKey` does:
+
+- `ASC.Files.Tests`, `_08_Privacy*` and `_07_Settings*`: 1570 tests, 7 failed. Six of them fail on the base too
+  (the three of `QuotaEnforcementTests`, the two of `PrivateRoomPresignedAddressTests`,
+  `InvitingTheOwnersOwnId_DoesNotListTheOwnerTwice`). The seventh, `RecoveryAuditTests.TheEventIsThere_WhenTheCallAnswers`,
+  read the event through the list of the last audit events, which ends at the moment of its own request; it now
+  reads the stored row once, with no polling, and its class passed three runs in a row (4 of 4 each).
+- The SaaS suite `ASC.Web.Api.Billing.Tests.Tests.RecoveryKey`: 13 tests, none failed.
+
+No test outside `08_Private/RecoveryKey` needed an edit beyond the classes this change names:
+`MissingKeysCurrentPairTests.cs` and `OwnFileKeyDeleteTests.cs` are new, `PrivateRoomFileKeysTests.cs` is named by
+task 4.1 and `PrivacyRoomTestBase.cs` gained helpers.
 
 ## Migration Plan
 

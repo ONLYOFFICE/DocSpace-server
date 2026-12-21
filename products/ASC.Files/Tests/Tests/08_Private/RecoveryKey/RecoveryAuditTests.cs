@@ -70,10 +70,9 @@ public class RecoveryAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         await _filesClient.Authenticate(Owner);
         (await RecoveryWraps(scene.Member.Id, scene.RoomId, fileId)).Wraps.Should().ContainSingle();
 
-        // Read once, with no polling: the event is stored before the call answers.
-        await _webApiClient.Authenticate(Owner);
-        var events = (await _auditTrailDataApi.GetLastAuditEventsAsync(TestContext.Current.CancellationToken)).Response ?? [];
-        events.Where(e => (int?)e.ActionId == WrapsIssued).Should().ContainSingle();
+        // Read the stored rows once, with no polling: the event is stored before the call answers. The rows are read
+        // directly, because the list of last events ends at the moment of its own request.
+        (await AuditRows(WrapsIssued)).Should().ContainSingle();
     }
 
     [Fact]

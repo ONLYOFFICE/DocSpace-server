@@ -269,7 +269,7 @@ not expose").
 
 ## 7. Closing: wide runs, documents and gate
 
-- [ ] 7.1 Run once the suites of `08_Private` and `07_Settings` on a portal that never creates a recovery key and
+- [x] 7.1 Run once the suites of `08_Private` and `07_Settings` on a portal that never creates a recovery key and
   names no recovery administrator, and the SaaS suite, and compare with the same suites on the merged base of task 1.1,
   whose failures it writes into "Tests failing on the base" first. Verify: no test
   outside `08_Private/RecoveryKey` and the classes this change names needed an edit; the totals and the date are
