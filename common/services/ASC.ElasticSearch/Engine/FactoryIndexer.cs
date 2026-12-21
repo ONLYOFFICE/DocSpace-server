@@ -161,7 +161,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.IndexAsync(data, immediately);
+            await TooManyRequestsRetry.RunAsync(() => _indexer.IndexAsync(data, immediately), Logger);
 
             return true;
         }
@@ -262,7 +262,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.UpdateAsync(data, action, field, immediately);
+            await TooManyRequestsRetry.RunAsync(() => _indexer.UpdateAsync(data, action, field, immediately), Logger);
 
             return true;
         }
@@ -285,7 +285,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
         try
         {
             var tenant = tenantManager.GetCurrentTenantId();
-            await _indexer.UpdateAsync(data, expression, tenant, immediately, fields);
+            await TooManyRequestsRetry.RunAsync(() => _indexer.UpdateAsync(data, expression, tenant, immediately, fields), Logger);
         }
         catch (Exception e)
         {
@@ -303,7 +303,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.IndexAsync(data, immediately);
+            await TooManyRequestsRetry.RunAsync(() => _indexer.IndexAsync(data, immediately), Logger);
         }
         catch (Exception e)
         {
@@ -320,7 +320,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.UpdateAsync(data, immediately, fields);
+            await TooManyRequestsRetry.RunAsync(() => _indexer.UpdateAsync(data, immediately, fields), Logger);
 
             return true;
         }
@@ -343,7 +343,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.DeleteAsync(expression, tenant, immediately);
+            await TooManyRequestsRetry.RunAsync(() => _indexer.DeleteAsync(expression, tenant, immediately), Logger);
 
             return true;
         }
@@ -364,7 +364,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.DeleteAsync(r => r, tenantId, immediately);
+            await TooManyRequestsRetry.RunAsync(() => _indexer.DeleteAsync(r => r, tenantId, immediately), Logger);
         }
         catch (Exception e)
         {

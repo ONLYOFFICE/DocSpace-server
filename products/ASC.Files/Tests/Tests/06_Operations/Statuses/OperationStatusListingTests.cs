@@ -129,8 +129,8 @@ public class OperationStatusListingTests(
         var (folderId, _) = await Seed(myDocs, "Autotest Status Isolation", LongFiles);
         var room = await CreateCustomRoom("Autotest Status Isolation Room");
 
-        // invited before the copy starts: the copy has to outlast the reads below, and an invitation takes a good
-        // part of the second the copy runs
+        // invited before the copy starts: the copy has to outlast the reads below, and an invitation would take a part
+        // of the few seconds the copy runs
         var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(Owner);
         var op = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy);

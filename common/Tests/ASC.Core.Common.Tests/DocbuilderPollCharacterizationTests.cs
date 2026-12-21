@@ -37,8 +37,8 @@ namespace ASC.Core.Common.Tests;
 /// What a request about a started build does to a build that still waits in the queue of a real document service: its
 /// body is stored as the script of the build, so the build runs the body, and a request without a body leaves the script
 /// alone, and that a request about a build takes its token from the header or from the address. More builds are started
-/// at once than the service runs at the same time (4 converters in the AppHost). Red and
-/// green the same on 10.0.0 and 10.0.5.1 (2026-12-19). Skipped unless DOCSPACE_TEST_DOCSERVICE_URL and
+/// at once than the service runs at the same time (4 converters in the AppHost). The tests of the body: red and
+/// green the same on 10.0.0 and 10.0.5.1 (2026-12-19); the test of the token: run on 10.0.5.1 only (2026-12-21). Skipped unless DOCSPACE_TEST_DOCSERVICE_URL and
 /// DOCSPACE_TEST_DOCSERVICE_SECRET are set, as <see cref="FillFormBuilderCharacterizationTests"/>; the name of the
 /// header of the token is DOCSPACE_TEST_DOCSERVICE_HEADER, AuthorizationJwt by default.
 /// </summary>

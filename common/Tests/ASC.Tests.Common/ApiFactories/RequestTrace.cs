@@ -51,7 +51,7 @@ internal sealed class RequestTrace(HttpMessageHandler inner, StreamWriter output
         {
             lock (_lock)
             {
-                output.Flush();
+                Write(output.Flush);
             }
         }
     }
@@ -76,7 +76,7 @@ internal sealed class RequestTrace(HttpMessageHandler inner, StreamWriter output
 
             lock (_lock)
             {
-                output.WriteLine(line);
+                Write(() => output.WriteLine(line));
             }
         }
     }
@@ -85,6 +85,34 @@ internal sealed class RequestTrace(HttpMessageHandler inner, StreamWriter output
     {
         var path = Environment.GetEnvironmentVariable("DOCSPACE_TEST_REQUEST_TRACE");
 
-        return string.IsNullOrEmpty(path) ? null : new StreamWriter(path, append: false);
+        if (string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return new StreamWriter(path, append: false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // a file another run holds open, or one that cannot be written: the run goes on without the trace
+            Console.Error.WriteLine($"The request trace is off: {e.Message}");
+
+            return null;
+        }
+    }
+
+    // a write that fails (a full disk) loses lines of the trace, never a request of a test
+    private static void Write(Action write)
+    {
+        try
+        {
+            write();
+        }
+        catch (IOException e)
+        {
+            Console.Error.WriteLine($"The request trace lost a line: {e.Message}");
+        }
     }
 }

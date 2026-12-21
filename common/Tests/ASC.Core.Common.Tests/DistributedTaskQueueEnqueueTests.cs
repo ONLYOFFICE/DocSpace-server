@@ -70,8 +70,13 @@ public sealed class DistributedTaskQueueEnqueueTests : IDisposable
     [Fact]
     public async Task EnqueueTask_JobEndsTheMomentTheTaskIsInTheChannel_TheFinalStateStays()
     {
+        // the worker reads the record as another process does, from the distributed level, not the object in memory
+        var distributed = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        using var cacheOfEnqueue = ServiceHybridCache.Create(distributed);
+        using var cacheOfWorker = ServiceHybridCache.Create(distributed);
         var worker = new WorkerThatEndsAtOnce();
-        var queue = CreateQueue(worker, _cache);
+        var queue = CreateQueue(worker, cacheOfEnqueue);
+        worker.Reader = CreateQueue(Channel.CreateUnbounded<ASC.Common.Threading.DistributedTaskProgress>().Writer, cacheOfWorker);
         var task = new ASC.Common.Threading.DistributedTaskProgress();
 
         await queue.EnqueueTask(task);
@@ -155,6 +160,9 @@ public sealed class DistributedTaskQueueEnqueueTests : IDisposable
     {
         public ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTaskProgress>? Queue { get; set; }
 
+        /// <summary>The queue the state at the start is read through; the queue of the enqueue when not set.</summary>
+        public ASC.Common.Threading.DistributedTaskQueue<ASC.Common.Threading.DistributedTaskProgress>? Reader { get; set; }
+
         /// <summary>A client reads the final state and removes the record, as the status endpoints do.</summary>
         public bool RecordIsRead { get; init; }
 
@@ -174,8 +182,9 @@ public sealed class DistributedTaskQueueEnqueueTests : IDisposable
 
         public override async ValueTask WriteAsync(ASC.Common.Threading.DistributedTaskProgress item, CancellationToken cancellationToken = default)
         {
-            RecordAtTheStart = (await Queue!.PeekTask(item.Id))?.Status;
-            KeysAtTheStart = await Queue.LoadKeysFromCache();
+            var reader = Reader ?? Queue!;
+            RecordAtTheStart = (await reader.PeekTask(item.Id))?.Status;
+            KeysAtTheStart = await reader.LoadKeysFromCache();
 
             item.IsCompleted = true;
             item.Status = DistributedTaskStatus.Completed;
@@ -183,7 +192,7 @@ public sealed class DistributedTaskQueueEnqueueTests : IDisposable
 
             if (RecordIsRead)
             {
-                await Queue.DequeueTask(item.Id);
+                await Queue!.DequeueTask(item.Id);
             }
         }
     }

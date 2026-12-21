@@ -82,7 +82,8 @@ public sealed class DocumentServicePollingTests
         var late = () => DocumentServicePolling.AskUntilEndedAsync(_ => Task.FromResult(++asked), _ => false, TimeSpan.FromMilliseconds(400));
 
         await late.Should().ThrowAsync<TimeoutException>();
-        // asked at the start and after the first pause of 250 ms; the second pause runs into the limit
+        // asked at the start and, unless the machine is slow, after the first pause of 250 ms; the second pause runs into
+        // the limit
         asked.Should().BeInRange(1, 2);
     }
 
@@ -100,6 +101,21 @@ public sealed class DocumentServicePollingTests
         await hanging.Should().ThrowAsync<TimeoutException>().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
+    [Fact]
+    public async Task Conversion_WhoseRequestHangs_EndsAtTheLimitOfTheWait()
+    {
+        var services = new ServiceCollection();
+        services.ConfigureHttpClientDefaults(builder => builder.ConfigurePrimaryHttpMessageHandler(() => new HangingHandler()));
+        await using var provider = services.BuildServiceProvider();
+
+        var converting = () => DocumentService.GetConvertedUriAsync("http://documentserver.test/converter", "http://portal.test/a.docx", ".docx", ".pdf", "key", null, null, null, null, null,
+            false, null, null, true, provider.GetRequiredService<IHttpClientFactory>(), false, TimeSpan.FromMilliseconds(200));
+
+        // the limit has to reach the request: without it the call would wait for the timeout of the client, here for
+        // this guard
+        await converting.Should().ThrowAsync<TimeoutException>().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
     private static async Task<(int ResultPercent, string Url, string FileType)> ConvertAsync(ConverterHandler handler, bool isAsync)
     {
         var services = new ServiceCollection();
@@ -108,6 +124,16 @@ public sealed class DocumentServicePollingTests
 
         return await DocumentService.GetConvertedUriAsync("http://documentserver.test/converter", "http://portal.test/a.docx", ".docx", ".pdf", "key", null, null, null, null, null,
             isAsync, null, null, true, provider.GetRequiredService<IHttpClientFactory>(), false);
+    }
+
+    private sealed class HangingHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
     }
 
     private sealed class ConverterHandler(params string[] answers) : HttpMessageHandler

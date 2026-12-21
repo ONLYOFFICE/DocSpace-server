@@ -99,7 +99,9 @@ public abstract class MigrationTestBase(
     {
         await _migrationApi.UploadAndInitializeMigrationAsync(migratorName, TestContext.Current.CancellationToken);
 
-        return AssertEnded(await WaitForStatus(s => s is { IsCompleted: true, ParseResult.Operation: "parse" } && (until == null || until(s))));
+        Func<MigrationStatusDto?, bool> parsed = s => s is { IsCompleted: true, ParseResult.Operation: "parse" } && (until == null || until(s));
+
+        return AssertEnded(await WaitForStatus(parsed), parsed);
     }
 
     /// <summary>Queues an import of <paramref name="info"/> and waits until an import job has finished.</summary>
@@ -107,16 +109,18 @@ public abstract class MigrationTestBase(
     {
         await _migrationApi.StartMigrationAsync(info, TestContext.Current.CancellationToken);
 
-        return AssertEnded(await WaitForStatus(s => s is { IsCompleted: true, ParseResult.Operation: "migration" }, 120));
+        Func<MigrationStatusDto?, bool> imported = s => s is { IsCompleted: true, ParseResult.Operation: "migration" };
+
+        return AssertEnded(await WaitForStatus(imported, 120), imported);
     }
 
-    // The wait gives back the last status also at its deadline: a job stuck halfway already has a migrator and no error.
-    private static MigrationStatusDto AssertEnded(MigrationStatusDto? status)
+    // The wait gives back the last status also at its deadline: a job stuck halfway already has a migrator and no error,
+    // and the finished parse still answers while an import is queued.
+    private static MigrationStatusDto AssertEnded(MigrationStatusDto? status, Func<MigrationStatusDto?, bool> ended)
     {
-        status.Should().NotBeNull();
-        status!.IsCompleted.Should().BeTrue("the job has to end before the deadline of the wait; its last status: {0}", System.Text.Json.JsonSerializer.Serialize(status));
+        ended(status).Should().BeTrue("the job has to end before the deadline of the wait; its last status: {0}", System.Text.Json.JsonSerializer.Serialize(status));
 
-        return status;
+        return status!;
     }
 
     protected async Task<MigrationStatusDto?> WaitForStatus(Func<MigrationStatusDto?, bool> until, int seconds = 60)

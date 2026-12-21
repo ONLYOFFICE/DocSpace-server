@@ -151,6 +151,33 @@ public static class DocumentService
        IHttpClientFactory clientFactory,
        bool toForm)
     {
+        return GetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options,
+            isAsync, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm, TimeSpan.FromMilliseconds(DocumentServiceHttpClientSettings.DefaultTimeoutMilliseconds));
+    }
+
+    /// <summary>
+    /// The conversion of the public overload, with <paramref name="waitLimit"/>: how long a conversion the caller waits
+    /// for may take, its requests included.
+    /// </summary>
+    internal static Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> GetConvertedUriAsync(
+        string documentConverterUrl,
+        string documentUri,
+        string fromExtension,
+        string toExtension,
+        string documentRevisionId,
+        string password,
+        string region,
+        ThumbnailData thumbnail,
+        SpreadsheetLayout spreadsheetLayout,
+        Options options,
+        bool isAsync,
+        string signatureSecret,
+        string signatureHeader,
+        bool sslVerification,
+        IHttpClientFactory clientFactory,
+        bool toForm,
+        TimeSpan waitLimit)
+    {
         fromExtension = string.IsNullOrEmpty(fromExtension) ? Path.GetExtension(documentUri) : fromExtension;
         if (string.IsNullOrEmpty(fromExtension))
         {
@@ -164,10 +191,11 @@ public static class DocumentService
 
         // Always started asynchronously: a request that waits for the end looks at the result once a second on the service,
         // so a conversion of 0.25 s answered after 1 s (10.0.5.1, 2026-12-20). The whole wait, its requests and the pauses
-        // between them, ends after DefaultTimeoutMilliseconds, the default limit of one attempt of such a request.
+        // between them, ends after the limit: DefaultTimeoutMilliseconds, the default limit of one attempt of such a
+        // request, for every caller of the public overload.
         return isAsync
             ? AskAsync(CancellationToken.None)
-            : DocumentServicePolling.AskUntilEndedAsync(AskAsync, answer => answer.ResultPercent >= 100, TimeSpan.FromMilliseconds(DocumentServiceHttpClientSettings.DefaultTimeoutMilliseconds));
+            : DocumentServicePolling.AskUntilEndedAsync(AskAsync, answer => answer.ResultPercent >= 100, waitLimit);
 
         Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> AskAsync(CancellationToken cancellationToken)
         {
@@ -542,7 +570,9 @@ public static class DocumentService
             // stores any body as the script of the build the key names, so a build still waiting in its queue ran the
             // parameters of the request instead of its script and failed with error -3 (DocbuilderPollCharacterizationTests).
             // The token goes in the header only: the service would take it from the address too, but an address is written
-            // to the access logs of the service and of the proxies on the way, and the token has no end of validity.
+            // to the access logs of the service and of the proxies on the way, and the token has no end of validity. The
+            // service takes it from the header: DocsBuilderRunTests poll through this request on the stand, whose document
+            // service checks tokens, and fail without the header.
             request.RequestUri = new Uri(FilesLinkUtility.AddQueryString(docbuilderUrl, new Dictionary<string, string> {
                 { "async", isAsync ? "true" : "false" },
                 { "key", requestKey }

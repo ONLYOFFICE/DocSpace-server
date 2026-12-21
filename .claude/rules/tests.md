@@ -55,8 +55,8 @@ A suite adds only its own two files: an `AspireAppFixture` (naming the Aspire re
 service and wires the typed SDK clients onto it. ApiSystem and Web.Api are always started — portal
 registration and authentication — so `WebApiHttpClient` and `WebApi` come from the base.
 Services only some classes need go in `LazyResources` instead: they start with the stack but the run
-does not wait for them, and a class that uses them overrides `NeedsLazyResources` (in the Web.Api and the
-AI `BaseTest`), which awaits `WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken)`
+does not wait for them, and a class that uses them overrides `NeedsLazyResources` (in the Files, the Web.Api and
+the AI `BaseTest`), which awaits `WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken)`
 before the portal is registered. A lazy Nextcloud still gets its `NEXTCLOUD_*` settings published at start-up.
 A service every test may need but the set-up and the warm-up do not goes into `LateResources`: the run
 waits for it while those go on (the Files suite: the identity services).
@@ -116,8 +116,8 @@ Portals are **not** deleted afterwards.
 A class may register one portal for all its tests: it takes `SharedPortal` as a class fixture
 (`IClassFixture<SharedPortal>`) and returns it from `BaseTest.Shared`. The tests of a class run one
 after another, so the shared clients are never used by two tests at once, and `InitializeAsync`
-signs the owner in again before each test. Measured on 12 classes of `01_Files/CopySave` and
-`01_Files/Create` on 2026-12-18: the summed time of their tests went from 51 s to 35 s.
+puts the clients back as the portal handed them out before each test. Measured on 11 classes of
+`01_Files/CopySave` and `01_Files/Create` on 2026-12-18: the summed time of their tests went from 51 s to 35 s.
 
 - Each test still creates the entries it acts on (its room, its file). What the class prepares once
   is what the tests only read or act as: a member per role through `BaseTest.SharedMember`, an entry
@@ -132,8 +132,11 @@ signs the owner in again before each test. Measured on 12 classes of `01_Files/C
 - A class keeps the portal per test when a test of it changes a setting, a quota, the tariff or a
   member of the portal; counts what the portal holds or expects a section to be empty; expects a
   title to be free in a folder another test of the class writes to (`FileCreateVariantsTests`:
-  four tests create `Autotest Document` in the owner's My documents); or changes a member it would
-  get from `SharedMember`.
+  four tests create `Autotest Document` in the owner's My documents); changes a member it would
+  get from `SharedMember`; or relies on the first state of the portal, before its first template, custom
+  field or first access of a kind (`MetadataFirstUseTests`: a portal without templates skips the
+  metadata queries, and another test of the class would have created one). Such a test can pass in every
+  order on a shared portal and still no longer reach the path it guards.
 
 ## Roles: invite, then authenticate
 

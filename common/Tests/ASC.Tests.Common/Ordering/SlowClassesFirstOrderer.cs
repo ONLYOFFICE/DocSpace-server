@@ -35,17 +35,20 @@ namespace ASC.Tests.Common.Ordering;
 
 /// <summary>
 /// Starts the collections of several classes and the classes marked <see cref="SlowClassAttribute"/> first, and everything
-/// else after them in a random order, as xUnit does by default. A suite turns it on with
+/// else after them, each group in a random order. A suite turns it on with
 /// <c>[assembly: TestCollectionOrderer(typeof(SlowClassesFirstOrderer))]</c>.
 /// </summary>
 /// <remarks>
 /// The order within each of the two groups stays random on purpose, so a test that only passes after another one still
-/// shows up. Collections that disable parallelization run after all the others, whatever this returns.
+/// shows up. The seed of that order is written to the error output; <c>DOCSPACE_TEST_COLLECTION_SEED</c> set to it repeats
+/// the order of a failed run. Collections that disable parallelization run after all the others, whatever this returns.
 /// </remarks>
 public sealed class SlowClassesFirstOrderer : ITestCollectionOrderer
 {
     // How xUnit names the collection it makes for a class that names none: "Test collection for <class> (id: ...)".
     private const string ClassCollectionPrefix = "Test collection for ";
+
+    public const string SeedVariable = "DOCSPACE_TEST_COLLECTION_SEED";
 
     private static readonly Lazy<HashSet<string>> _slowClasses = new(() =>
     [
@@ -59,10 +62,19 @@ public sealed class SlowClassesFirstOrderer : ITestCollectionOrderer
     public IReadOnlyCollection<TTestCollection> OrderTestCollections<TTestCollection>(IReadOnlyCollection<TTestCollection> testCollections)
         where TTestCollection : ITestCollection
     {
-        var shuffled = testCollections.ToArray();
-        Random.Shared.Shuffle(shuffled);
+        var seed = int.TryParse(Environment.GetEnvironmentVariable(SeedVariable), out var configured) ? configured : Random.Shared.Next();
+        Console.Error.WriteLine($"The collections start in the order of {SeedVariable}={seed}");
 
-        return [.. shuffled.OrderByDescending(collection => StartsFirst(collection.TestCollectionDisplayName, _slowClasses.Value))];
+        return Order(testCollections, collection => collection.TestCollectionDisplayName, _slowClasses.Value, seed);
+    }
+
+    /// <summary>The collections that start first, then the others, each group shuffled by the seed.</summary>
+    public static IReadOnlyCollection<T> Order<T>(IReadOnlyCollection<T> collections, Func<T, string> displayName, IReadOnlySet<string> slowClasses, int seed)
+    {
+        var shuffled = collections.ToArray();
+        new Random(seed).Shuffle(shuffled);
+
+        return [.. shuffled.OrderByDescending(collection => StartsFirst(displayName(collection), slowClasses))];
     }
 
     /// <summary>Whether the collection of this display name belongs to the group that starts first.</summary>

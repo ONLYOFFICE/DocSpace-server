@@ -40,7 +40,14 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 public class IndexEventProcessingServiceTests
 {
-    private const int Lanes = 4;
+    private const int Lanes = IndexEventProcessingService.Lanes;
+
+    [Fact]
+    public void Lanes_AreFour()
+    {
+        // a deletion of a tree becomes at most this many events, and what a stop drops is counted for this many
+        Lanes.Should().Be(4);
+    }
 
     [Fact]
     public void Route_EventsOfOneFile_ShareALane()

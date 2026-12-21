@@ -279,7 +279,8 @@ public partial class FileUploader(
         file.CreateOn = createOn;
 
         var dao = daoFactory.GetFileDao<T>();
-        // a check of the folder before this call (GetFolderIdAsync) has read it, and the answer with the session lists its parents
+        // a request that has read the folder already (GetFolderIdAsync of an upload) gets it from the cache DAO without a
+        // query; the answer with the session lists its parents
         var folderDao = daoFactory.GetCacheFolderDao<T>();
 
         var folder = await folderDao.GetFolderAsync(folderId);

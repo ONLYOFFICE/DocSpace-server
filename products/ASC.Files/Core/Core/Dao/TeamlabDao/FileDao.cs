@@ -561,8 +561,8 @@ internal class FileDao(
 
         var (roomId, _, roomType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(currentFolder);
 
-        // A file saved straight into a room has that room as its folder; for a deeper one the room is read once, for
-        // the check of a private room and for the quota.
+        // A file saved straight into a room has that room as its folder; for a deeper one the room is read here once,
+        // for the check of a private room and the quota settings. With a room quota it is read again inside the lock.
         Folder<int> currentRoom = null;
         if (roomId != -1)
         {

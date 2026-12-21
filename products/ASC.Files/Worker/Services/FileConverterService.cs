@@ -55,8 +55,9 @@ public class FileConverterService<T>(
 
     /// <summary>
     /// The wait before the next pass. An idle queue is looked at once a second: each pass asks the database whether
-    /// this instance is the active one. While a conversion runs, the document service is asked about it as often as
-    /// about a build (<see cref="DocumentServicePolling"/>).
+    /// this instance is the active one. While conversions run, the passes follow the pauses of the requests about a
+    /// build (<see cref="DocumentServicePolling"/>), counted from the first pass of the run that left one unfinished, not
+    /// per conversion: under a steady stream of conversions a conversion that comes later is asked about once a second.
     /// </summary>
     internal static TimeSpan GetPeriod(int convertingPasses)
     {

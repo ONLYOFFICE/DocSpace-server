@@ -200,7 +200,8 @@ public interface IFileDao<T>
     Task<File<T>> SaveFileAsync(File<T> file, Stream fileStream, bool allowQuotaGrace = false);
 
     /// <summary>
-    /// Saves the file into the folder the caller has just read, without reading that folder again.
+    /// Saves the file into the folder the caller has just read. The database DAO takes that folder instead of reading it
+    /// again; the others save as <see cref="SaveFileAsync(File{T}, Stream, bool)"/> does and read it themselves.
     /// </summary>
     /// <param name="file"></param>
     /// <param name="fileStream"> </param>

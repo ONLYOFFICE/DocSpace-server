@@ -35,7 +35,7 @@ namespace ASC.ClearEvents.Tests.Tests;
 
 /// <summary>
 /// The name xUnit gives the collection of a class that names none, which <see cref="SlowClassesFirstOrderer"/> reads
-/// the class from. The test lives in a suite because the harness has no test project of its own.
+/// the class from, and the order it gives. The tests live in a suite because the harness has no test project of its own.
 /// </summary>
 public sealed class SlowClassesFirstOrdererTests
 {
@@ -47,6 +47,20 @@ public sealed class SlowClassesFirstOrdererTests
 
         SlowClassesFirstOrderer.StartsFirst(displayName, new HashSet<string> { thisClass }).Should().BeTrue();
         SlowClassesFirstOrderer.StartsFirst(displayName, new HashSet<string>()).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Order_SlowClassesAndNamedCollections_StartFirst_AndOneSeedRepeatsTheOrder()
+    {
+        var names = Enumerable.Range(0, 20).Select(i => $"Test collection for Suite.Class{i} (id: {i})").Append("Nextcloud").ToArray();
+        var slow = new HashSet<string> { "Suite.Class3", "Suite.Class17" };
+
+        var order = SlowClassesFirstOrderer.Order(names, name => name, slow, seed: 7).ToList();
+
+        order.Take(3).Should().BeEquivalentTo(["Nextcloud", names[3], names[17]]);
+        order.Should().BeEquivalentTo(names);
+        SlowClassesFirstOrderer.Order(names, name => name, slow, seed: 7).Should().Equal(order);
+        SlowClassesFirstOrderer.Order(names, name => name, slow, seed: 8).Should().NotEqual(order, "another seed shuffles the rest otherwise");
     }
 
     [Fact]

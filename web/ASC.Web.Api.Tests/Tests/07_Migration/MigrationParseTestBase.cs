@@ -131,11 +131,11 @@ public abstract class MigrationParseTestBase(
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }
 
-        // the last status tells a job stuck halfway from one that ended with an error
-        status.Should().NotBeNull();
-        status!.IsCompleted.Should().BeTrue("the import has to end before the deadline of the wait; its last status: {0}", System.Text.Json.JsonSerializer.Serialize(status));
+        // the last status tells a job stuck halfway from one that ended with an error, and from the finished parse
+        (status is { IsCompleted: true, ParseResult.Operation: "migration" }).Should().BeTrue(
+            "the import has to end before the deadline of the wait; its last status: {0}", System.Text.Json.JsonSerializer.Serialize(status));
 
-        return status;
+        return status!;
     }
 
     /// <summary>

@@ -40,7 +40,7 @@ public class IndexEventProcessingService(
     ChannelReader<IntegrationEvent> channelReader)
     : BackgroundService
 {
-    // The events are applied one at a time for the whole server, long after the request that raised them has
+    // The events are applied in Lanes lanes, one at a time in each, long after the request that raised them has
     // answered, so nobody waits for a write here to become searchable. A forced refresh per write took about half
     // of the time of an event and let the channel fill up under load - a new entry then waited ~25 s for the ones
     // ahead of it. Without it the index shows the write at its next periodic refresh (index.refresh_interval, 1 s).
@@ -51,12 +51,12 @@ public class IndexEventProcessingService(
     // stay in one lane, so they are applied in the order they were raised; the others do not wait for them. An event
     // of another entry needs no order: apart from a deletion, an event writes what the database holds when it is
     // applied, and a deletion is raised after the row is gone.
-    private const int Lanes = 4;
+    internal const int Lanes = 4;
 
     // The lanes together hold what the channel holds, so a full lane stops the reading of the channel as a full
     // channel stops the event handlers. The events are in memory only: a stop of the host drops what the channel and
-    // the lanes hold, up to twice the capacity of the channel, and those entries stay out of the index until it is
-    // rebuilt.
+    // the lanes hold, up to twice the capacity of the channel and one more event in work in each lane and in the reading
+    // of the channel, and those entries stay out of the index until it is rebuilt.
     private const int LaneCapacity = 250;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

@@ -41,8 +41,10 @@ namespace ASC.AppHost.Configuration;
 /// <remarks>
 /// The dump only saves time, it decides nothing: the migration runner still runs against the loaded database, finds its
 /// migrations in the history table and applies the ones that are missing. The file name is a hash of the migration
-/// assemblies of the runner built last, of the EF provider that turns them into SQL, of the edition and of the server
-/// image, so a rebuilt migration gives another file. Without a dump the run makes one after its migrations, before any
+/// assemblies of the runner in the configuration of this AppHost (the one Aspire passes to <c>dotnet run</c> of the
+/// runner: <c>--configuration Debug</c> for a Debug AppHost, seen on 2026-12-21), of the EF provider that turns them into
+/// SQL, of the edition and of the server image, so a rebuilt migration gives another file and a runner built in
+/// another configuration is not read. Without a dump the run makes one after its migrations, before any
 /// service connects. <c>DOCSPACE_TEST_SCHEMA_SNAPSHOT=false</c> turns both off.
 /// </remarks>
 public sealed class SchemaSnapshot
@@ -79,7 +81,14 @@ public sealed class SchemaSnapshot
 
         try
         {
-            var bin = Path.Combine(Path.GetDirectoryName(runnerProjectPath)!, "bin");
+            // the configuration Aspire runs the runner in is the one of the AppHost assembly
+            var configuration = typeof(SchemaSnapshot).Assembly.GetCustomAttribute<AssemblyConfigurationAttribute>()?.Configuration;
+            if (string.IsNullOrEmpty(configuration))
+            {
+                return null;
+            }
+
+            var bin = Path.Combine(Path.GetDirectoryName(runnerProjectPath)!, "bin", configuration);
             var runner = System.IO.Directory.Exists(bin)
                 ? System.IO.Directory.EnumerateFiles(bin, "ASC.Migration.Runner.dll", SearchOption.AllDirectories)
                     .MaxBy(File.GetLastWriteTimeUtc)

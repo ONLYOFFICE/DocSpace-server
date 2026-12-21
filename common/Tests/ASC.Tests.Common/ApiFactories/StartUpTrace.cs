@@ -43,7 +43,7 @@ internal sealed class StartUpTrace : IDisposable
     private readonly Stopwatch _watch = Stopwatch.StartNew();
     private readonly CancellationTokenSource _stop = new();
     private readonly Lock _lock = new();
-    private readonly string? _path = Environment.GetEnvironmentVariable("DOCSPACE_TEST_STARTUP_TRACE");
+    private string? _path = Environment.GetEnvironmentVariable("DOCSPACE_TEST_STARTUP_TRACE");
     private readonly Dictionary<string, string> _last = [];
 
     private StartUpTrace() { }
@@ -69,7 +69,21 @@ internal sealed class StartUpTrace : IDisposable
 
         lock (_lock)
         {
-            File.AppendAllText(_path, $"{_watch.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)}\t{name}\n");
+            if (_path == null)
+            {
+                return;
+            }
+
+            try
+            {
+                File.AppendAllText(_path, $"{_watch.Elapsed.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture)}\t{name}\n");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // a file another run writes to, or one that cannot be written: the trace ends, the run goes on
+                Console.Error.WriteLine($"The start-up trace stopped: {e.Message}");
+                _path = null;
+            }
         }
     }
 

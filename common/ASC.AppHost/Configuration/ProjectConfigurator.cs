@@ -182,7 +182,7 @@ public class ProjectConfigurator(
 
             // A cancelled report stays readable until the queue drops it, a minute after its last change by default; the
             // test that waits for it to be gone does not have to wait that long. Half a minute is the lowest value the
-            // queue takes: a report that publishes nothing for that long is dropped and cancelled.
+            // queue takes: a running report that publishes nothing for that long is dropped and cancelled.
             project.WithEnvironment("core:queue:AuditReportTask:timeUntilUnregisterInSeconds", "30");
         }
 

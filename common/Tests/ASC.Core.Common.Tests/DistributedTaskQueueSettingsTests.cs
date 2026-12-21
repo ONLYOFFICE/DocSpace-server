@@ -40,17 +40,21 @@ namespace ASC.Core.Common.Tests;
 public sealed class DistributedTaskQueueSettingsTests
 {
     [Theory]
-    [InlineData(null, 60)]
-    [InlineData("45", 45)]
-    [InlineData("x", 60)]
-    [InlineData("30", 30)]
-    [InlineData("29", 30)]
-    [InlineData("0", 30)]
-    [InlineData("86400", 86400)]
-    [InlineData("86401", 86400)]
-    public void TimeUntilUnregister_IsTheConfiguredValueWithinItsBounds(string? configured, int expected)
+    [InlineData(null, 60, false)]
+    [InlineData("45", 45, false)]
+    [InlineData("x", 60, true)]
+    [InlineData("30", 30, false)]
+    [InlineData("29", 30, true)]
+    [InlineData("0", 30, true)]
+    [InlineData("-5", 30, true)]
+    [InlineData("86400", 86400, false)]
+    [InlineData("86401", 86400, true)]
+    public void TimeUntilUnregister_IsTheConfiguredValueWithinItsBounds(string? configured, int expected, bool warns)
     {
-        Options(configured, registered: 60).TimeUntilUnregisterInSeconds.Should().Be(expected);
+        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueFactoryOptions>();
+
+        Options(configured, registered: 60, logger).TimeUntilUnregisterInSeconds.Should().Be(expected);
+        logger.Warnings.Should().HaveCount(warns ? 1 : 0, "an unreadable value and one out of bounds are each reported once, a good one never");
     }
 
     [Theory]
@@ -59,7 +63,10 @@ public sealed class DistributedTaskQueueSettingsTests
     [InlineData(200000)]
     public void TimeUntilUnregister_NotConfigured_IsTheValueOfTheRegistration(int registered)
     {
-        Options(configured: null, registered).TimeUntilUnregisterInSeconds.Should().Be(registered);
+        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueFactoryOptions>();
+
+        Options(configured: null, registered, logger).TimeUntilUnregisterInSeconds.Should().Be(registered);
+        logger.Warnings.Should().BeEmpty();
     }
 
     [Theory]
@@ -67,14 +74,19 @@ public sealed class DistributedTaskQueueSettingsTests
     [InlineData(200000, 86400)]
     public void TimeUntilUnregister_UnreadableValueOverARegistrationOutOfBounds_IsTheNearestBound(int registered, int expected)
     {
-        Options("x", registered).TimeUntilUnregisterInSeconds.Should().Be(expected);
+        var logger = new RecordingLogger<ASC.Common.Threading.DistributedTaskQueueFactoryOptions>();
+
+        Options("x", registered, logger).TimeUntilUnregisterInSeconds.Should().Be(expected);
+        logger.Warnings.Should().ContainSingle();
     }
 
-    private static ASC.Common.Threading.DistributedTaskQueueFactoryOptions Options(string? configured, int registered)
+    private static ASC.Common.Threading.DistributedTaskQueueFactoryOptions Options(string? configured, int registered,
+        ILogger<ASC.Common.Threading.DistributedTaskQueueFactoryOptions> logger)
     {
         var services = new ServiceCollection();
 
         services.AddLogging();
+        services.AddSingleton(logger);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["core:queue:DistributedTask:timeUntilUnregisterInSeconds"] = configured })
             .Build());
