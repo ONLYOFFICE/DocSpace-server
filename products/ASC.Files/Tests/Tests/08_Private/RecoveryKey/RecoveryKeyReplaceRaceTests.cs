@@ -154,6 +154,38 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
         }
     }
 
+    /// <summary>
+    /// The deletion of the last wrap and a replacement of the key are sent at once by the owner. Whichever takes the lock
+    /// of the key first, no wrap stays under the id of a replaced key: the replacement either finds the wrap and answers
+    /// 409, after which the deletion removes it, or comes after the deletion and answers 200.
+    /// </summary>
+    [Fact]
+    public async Task ADeletionOfTheLastWrap_AndAReplacement_LeaveNoWrapUnderAFormerId()
+    {
+        var roomId = await OwnerRoom();
+        var fileId = await UploadEncryptedFile(roomId, "raced.docx");
+        var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        (await WriteFileKeys(fileId, (former, Wrap(Owner.Id)))).Status.Should().Be(200);
+
+        var delete = DeleteRoomWraps(roomId, Initializer.GetClientPassword(Owner.Password), fileId);
+        var replace = ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        await Task.WhenAll(delete, replace);
+
+        (await delete).Status.Should().Be(200);
+        (await replace).Status.Should().BeOneOf(200, 409);
+        (await RowsUnder(former)).Should().Be(0);
+        var current = (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid();
+        if ((await replace).Status == 200)
+        {
+            current.Should().NotBe(former);
+        }
+        else
+        {
+            current.Should().Be(former);
+            DeletedFiles((await delete).Answer).Should().Equal(fileId);
+        }
+    }
+
     /// <summary>Waits on a deadline until a trigger of the test holds the named lock: the held write has started.</summary>
     private async Task SaveStarted(string marker)
     {

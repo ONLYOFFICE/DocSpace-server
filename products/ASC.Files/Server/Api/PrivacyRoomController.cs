@@ -529,8 +529,9 @@ public class PrivacyRoomControllerCommon(
     /// cannot be undone. A repeated call deletes nothing more and returns an empty `fileIds`. The call returns 400 for
     /// a missing or too long `fileIds`. It also returns 400 for a missing `passwordHash` or a room that is not private.
     /// A wrong password returns 403. Wrong attempts are limited as at the sign-in. While they are blocked, the call
-    /// returns 403. It also returns 403 for an archived room. It returns 404 while the private rooms app is off. It
-    /// also returns 404 for an unknown room or a portal without an active recovery key.
+    /// returns 403. These two 403 answers carry their own `error.type`, and no other refusal does. It also returns 403
+    /// for an archived room. It returns 404 while the private rooms app is off. It also returns 404 for an unknown room
+    /// or a portal without an active recovery key.
     /// </remarks>
     /// <summary>
     /// Delete room wraps of the recovery key
@@ -538,15 +539,13 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps</path>
     [SwaggerResponse(200, "The files that lost their wrap", typeof(RecoveryKeyWrapsDeletedDto))]
     [SwaggerResponse(400, "`fileIds` is missing, has more than 200 different ids or an id that is not a number, `passwordHash` is missing or empty, or the room is not private")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator or did not sign in with a browser session, the password is wrong, wrong attempts are blocked, the room is archived, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator or did not sign in with a browser session, the password is wrong or wrong attempts are blocked, which `error.type` tells apart, the room is archived, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SessionOnly]
     [HttpDelete("recoveryKey/rooms/{roomId:int}/wraps")]
-    public RecoveryKeyWrapsDeletedDto DeleteRecoveryKeyWraps(DeleteRecoveryKeyWrapsRequestDto inDto)
+    public async Task<RecoveryKeyWrapsDeletedDto> DeleteRecoveryKeyWraps(DeleteRecoveryKeyWrapsRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
-
-        return new RecoveryKeyWrapsDeletedDto { FileIds = [] };
+        return new RecoveryKeyWrapsDeletedDto { FileIds = await recoveryKeyManager.DeleteRoomWrapsAsync(inDto.RoomId, inDto.Wraps?.FileIds, inDto.Wraps?.PasswordHash) };
     }
 
     /// <remarks>

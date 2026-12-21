@@ -245,7 +245,7 @@ not expose").
   `RecoveryHeadersTests.cs` and `RecoveryHeadersLimitsTests.cs`. Verify: both classes; proven red with
   `AFileWithoutAWrap_IsNotServed` and with `AFileOfAnotherRoom_IsNotServed`; the limit of 50 and the size of 4096 red
   under `--mutate` one step on each side
-- [ ] 6.3 Logic of `DELETE .../rooms/{roomId}/wraps` under the lock of the key, after the caller's password, with the event
+- [x] 6.3 Logic of `DELETE .../rooms/{roomId}/wraps` under the lock of the key, after the caller's password, with the event
   `RecoveryKeyWrapsDeleted` and the two refusals of the password that carry a type of their own (decision 23). Integration tests for "A recovery administrator deletes wraps of the recovery key" and "Deleting
   wraps needs the caller's password": `RecoveryWrapsDeleteTests.cs`, `RecoveryWrapsDeletePasswordTests.cs`, and
   `RecoveryKeyReplaceRaceTests.cs::ADeletionOfTheLastWrap_AndAReplacement_LeaveNoWrapUnderAFormerId`. Verify:

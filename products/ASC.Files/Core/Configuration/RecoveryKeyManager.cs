@@ -532,6 +532,59 @@ public class RecoveryKeyManager(
         return await RecoveryAudit.AfterStoredAsync(() => RecordRoomFilesAsync(MessageAction.RecoveryKeyHeadersRead, room.Id, headers.Select(h => h.FileId)), headers);
     }
 
+    /// <summary>
+    /// Deletes the wraps under the current id of the key of those of <paramref name="fileIds"/> that are encrypted current
+    /// files of the room, at any depth, and returns those files, ascending; no other file key is deleted. In this order:
+    /// the checks of <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>, the list (no list,
+    /// or more than <see cref="MaxWraps"/> different ids, is 400), then the caller's password (see
+    /// <see cref="DemandPasswordAsync"/>). The files are looked up and deleted under the lock under which
+    /// <see cref="ReplaceAsync"/> deletes and <see cref="StoreWrapIfCurrentAsync"/> stores, by the id the key has then.
+    /// A deletion is recorded once, with the room and the files.
+    /// </summary>
+    public async Task<List<int>> DeleteRoomWrapsAsync(int roomId, List<int> fileIds, string passwordHash)
+    {
+        await DemandRecoveryKeyAsync();
+        var room = await DemandRecoveryRoomAsync(roomId);
+
+        ArgumentNullException.ThrowIfNull(fileIds);
+        var ids = fileIds.Distinct().ToList();
+        if (ids.Count > MaxWraps)
+        {
+            throw new ArgumentException($"At most {MaxWraps} files are taken in one call");
+        }
+
+        await DemandPasswordAsync(passwordHash);
+
+        if (ids.Count == 0 || daoFactory.GetFileDao<int>() is not FileDao fileDao)
+        {
+            return [];
+        }
+
+        return await RunLockedAsync(async () =>
+        {
+            if (await ReadAsync() is not { State: RecoveryKeyState.Active } key)
+            {
+                return ([], false);
+            }
+
+            var wrapped = await fileDao.GetRoomWrappedFilesAsync(room.Id, key.Id, ids);
+            if (wrapped.Count == 0)
+            {
+                return (wrapped, false);
+            }
+
+            await fileDao.DeleteFileKeysAsync(wrapped, [key.Id]);
+
+            return (wrapped, true);
+        }, async deleted =>
+        {
+            if (await RecordRoomFilesAsync(MessageAction.RecoveryKeyWrapsDeleted, room.Id, deleted) == null)
+            {
+                logger.ErrorRecoveryAuditNotStored(MessageAction.RecoveryKeyWrapsDeleted);
+            }
+        });
+    }
+
     /// <summary>At most <see cref="HeaderSize"/> bytes from the start of the stream: a storage may give it to the end of the file.</summary>
     private static async Task<byte[]> ReadHeaderAsync(Stream stream)
     {

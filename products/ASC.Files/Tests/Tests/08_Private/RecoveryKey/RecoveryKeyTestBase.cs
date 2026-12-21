@@ -489,6 +489,27 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     protected Task<(int Status, List<(int FileId, byte[] Header)> Headers)> RoomHeaders(int roomId, params IEnumerable<int> fileIds) =>
         RoomHeaders(roomId, JsonSerializer.Serialize(new { fileIds }));
 
+    /// <summary><c>deleteRecoveryKeyWraps</c> as the current caller with the body as sent: the status and the answer, the refusal's body included.</summary>
+    protected async Task<(int Status, JsonElement Answer)> DeleteRoomWraps(int roomId, string json)
+    {
+        using var response = await SendRawPrivacyRoomRequest(HttpMethod.Delete, $"api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps", json);
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        return ((int)response.StatusCode, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone());
+    }
+
+    /// <summary><c>deleteRecoveryKeyWraps</c> for these ids with this password hash.</summary>
+    protected Task<(int Status, JsonElement Answer)> DeleteRoomWraps(int roomId, string passwordHash, params IEnumerable<int> fileIds) =>
+        DeleteRoomWraps(roomId, JsonSerializer.Serialize(new { fileIds, passwordHash }));
+
+    /// <summary>The files a deletion of wraps names: <c>fileIds</c> of the answer, unwrapped from the envelope when there is one.</summary>
+    protected static List<int> DeletedFiles(JsonElement answer)
+    {
+        var body = answer.TryGetProperty("response", out var inner) ? inner : answer;
+
+        return [.. body.GetProperty("fileIds").EnumerateArray().Select(e => e.GetInt32())];
+    }
+
     /// <summary><c>getRecoveryFiles</c> as the current caller: the status, the ids and <c>hasMore</c>.</summary>
     protected async Task<MissingPage> RecoveryFiles(Guid userId, int roomId, string query = "")
     {
