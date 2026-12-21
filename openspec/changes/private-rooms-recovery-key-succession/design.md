@@ -515,6 +515,75 @@ stay in the settings store, the first read by the code of stage 3a as it reads a
 Written by task 7.3: the commits of the stage, the limits as constants of the code, the refusals of each route in
 their order, and what a mock has to mirror.
 
+Written on 2026-12-21 from the code at `b2588c1050`. Names of fields and messages are read from the code at that
+commit; this section gives what a mock cannot guess.
+
+### Commits
+
+- Group 1 (follow-ups of stage 3a): `558cbbf2bc` merge of the base, `1f5a560598` session only, `321739e13e` a key pair
+  of the user, `e13b283fa0` events stored in the call, `ba142769a2`, `6274a391e0`, `4a2bcfa7d4`, `44c9c3538e` `date`
+  of the keys of a user.
+- Group 2 (shapes): `640ec3d804`. Group 3 (who manages): `9c171683f4`, `7c8d86f53c`, `d7a0a5623f`, `7ce12ae468`.
+- Group 4 (current pairs): `1a58540efe`, `456fcff7b1`. Group 5 (succession): `f94846cde3`, `68a111ee83`,
+  `7334b44752`, `b56a3b5e8a`, `d33601cb93`. Group 6 (verification): `9671a42ea6`, `854ac14299`, `80684e659d`,
+  `571a4e579c`, `3aacb7f70e`. Group 7: `0baebf9b4b`, `b2588c1050`.
+
+### Limits
+
+| Limit | Constant |
+|---|---|
+| Recovery administrators in the list, repeats and the owner left out | `RecoveryAdmins.Limit` = 4 |
+| Rooms per page of `getRecoveryKeyRooms` | `GetRecoveryKeyRoomsRequestDto.MaxCount` = 100 |
+| Wraps per page of `getRecoveryKeyRoomWraps` | `GetRecoveryKeyRoomWrapsRequestDto.MaxCount` = 200 |
+| Different file ids of `getRecoveryKeyFileHeaders` | `RecoveryKeyManager.MaxHeaders` = 50 |
+| Bytes of a header | `RecoveryKeyManager.HeaderSize` = 4096 |
+| Different file ids of `deleteRecoveryKeyWraps` and `getRecoveryWraps` | `RecoveryKeyManager.MaxWraps` = 200 |
+| Items of `setRecoveryAccess` | `RecoveryWriteRule.MaxItems` = 200 |
+
+### Refusals of each route, in their order
+
+Every route under `privacyroom/recoveryKey` except `pin` carries `[SessionOnly]`: without a sign-in 401, then a
+sign-in other than a browser session 403 with an empty body, before the body of the request is read. "Key checks" below is
+`RecoveryKeyManager.DemandRecoveryKeyAsync`: not self-hosted 403, not the owner nor a recovery administrator on the
+stored list 403, private rooms app off 404, no active key 404. "Room checks" is `DemandRecoveryRoomAsync`: not a room
+404, not private 400, archived 403. "Password" is `DemandPasswordAsync`: empty 400, blocked attempts 403
+`ASC.Files.Core.Helpers.RecoveryKeyPasswordBlockedException`, wrong password 403
+`ASC.Files.Core.Helpers.RecoveryKeyPasswordRefusedException`.
+
+- `createRecoveryKey`: not self-hosted 403, not owner nor listed administrator 403, unusable public key 400,
+  password, then under the lock a key exists 409.
+- `replaceRecoveryKey`: as creation up to the password, then under the lock no key 404, the same public key returns
+  the current key, a counted file with a wrap 409.
+- `getRecoveryKeyAdmins`: not self-hosted 403, neither owner nor on the current list 403. No key needed.
+- `setRecoveryKeyAdmins`: not self-hosted 403, not owner nor listed administrator 403, no list or a list over the limit 400,
+  password, then under the lock an id that is no active DocSpace admin 400. No key needed.
+- `getRecoveryKeyRooms`: paging 400, key checks.
+- `addRecoveryRoomMember`: key checks, room checks, no active user 400, a guest 422, a role the room does not offer
+  the user 400, the owner or a member 409; a user without a personal key is refused 403 with
+  `ASC.Web.Studio.Core.EncryptionKeyNotSetException` by the write of the role.
+- `setRecoveryRoomOwner`: key checks, room checks, then under the lock of the room: an active owner 422, no role or
+  no active account 400, a guest or a user 403, no personal key 403 `ASC.Web.Studio.Core.EncryptionKeyNotSetException`,
+  a file with a wrap whose key the user holds for no current pair 409.
+- `getRecoveryKeyRoomWraps`: paging 400, key checks, room checks.
+- `getRecoveryKeyFileHeaders`: key checks, room checks, no list 400, more than 50 different ids 400.
+- `deleteRecoveryKeyWraps`: key checks, room checks, no list 400, more than 200 different ids 400, password.
+- `setRecoveryKeyVerified`: key checks, no `id` 400, then under the lock another id than the active key 409.
+- `deleteOwnEncryptionInfo` (`files/{fileId}/access/own`, not session-only): not self-hosted 403, no file 404, not an
+  encrypted file of a private room 400, archived room or no read access 403.
+
+### What a mock has to mirror
+
+- 403 is told apart by `error.type`: only the two password refusals carry the types above, and only the personal
+  key refusal carries `EncryptionKeyNotSetException`; every other 403 is a refusal by role, room or sign-in.
+- The order above: a role refusal comes before a body or a password refusal, so a mock that checks the password
+  first gives the client a wrong reason.
+- Lists of ids are taken without repeats; ids that do not match (no wrap, another room) are left out of the answer,
+  not refused. Header bytes are base64 of at most 4096 bytes; a shorter file is returned whole.
+- A deletion returns the files that lost a wrap of the current key; the keys of members stay.
+- `verifiedOn` is empty until the first `setRecoveryKeyVerified` of the current key and empty again after a
+  replacement. Each `setRecoveryKeyVerified` stores a later time.
+- Paging: rooms by `afterRoomId`, wraps by `afterFileId`, both ascending, with `hasMore`; the rooms page has `total`.
+
 ## Open Questions
 
 Decided by the plan owner on 2026-12-17 and no longer open: the routes of the key take a browser session only, by

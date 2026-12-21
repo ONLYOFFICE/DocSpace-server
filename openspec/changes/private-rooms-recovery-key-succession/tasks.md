@@ -279,7 +279,7 @@ not expose").
   the settings, `verifiedOn` in the coverage summary, `date` in the keys of a user to recover, `passwordHash` in the deletion of
   wraps, the five actions, and nothing removed. Verify: the diff of
   `files_2.0.json` filtered to these names, written into design.md; the documents are not committed
-- [ ] 7.3 Fill "Hand-over" of design.md: the commits, the limits as they are in the code, the refusals of each
+- [x] 7.3 Fill "Hand-over" of design.md: the commits, the limits as they are in the code, the refusals of each
   route in their order, and what a mock has to mirror; write one log entry on the stage page that points to it.
   Verify: `VALIDATE`
 - [ ] 7.4 Run the client of `release/v4.1.0` against the branch together with the client team, on a portal without
