@@ -264,7 +264,7 @@ not expose").
 - [x] 6.5 Put the attribute of task 1.3 on the seven routes of this stage under `privacyroom/recoveryKey` and add
   them to `RecoverySessionOnlyTests.cs`; `DELETE files/{fileId}/access/own` stays open to an API key and joins the
   case of the routes that do. Verify: `IT RecoverySessionOnlyTests`
-- [ ] 6.6 Run the folder of the recovery key once for the group, then write the log entry of the group: logic
+- [x] 6.6 Run the folder of the recovery key once for the group, then write the log entry of the group: logic
   landed and the commit
 
 ## 7. Closing: wide runs, documents and gate
