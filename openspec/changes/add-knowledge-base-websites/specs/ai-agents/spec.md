@@ -518,84 +518,36 @@ deleted website SHALL name the address and the room. The portal audit trail SHAL
 
 ### Requirement: Websites of the Knowledge rooms in a chat
 
-A round with Knowledge rooms (the connected ones, those linked to its project or the one the chat is in,
-limited to the rooms the caller can read) and with the web crawling tool in its tool set SHALL get their websites through the websites
-tool: when those rooms hold at least one website, the prompt SHALL name each room that holds websites with its
-id and number of websites and list no address, and the round SHALL get the websites tool. This SHALL NOT
-depend on vectorization.
+The knowledge search of a round SHALL search the indexed pages of the websites of its Knowledge rooms together
+with their files, in the same query, and SHALL answer one list in the order the search index gives, at most 5
+hits of files and pages together. A hit SHALL hold the title, the text of the chunk and a link: the website's
+address for a page; the file's editor link and the file id for a file. Whether the round can open web pages
+SHALL NOT matter.
 
-#### Scenario: Rooms with websites
+#### Scenario: Files and pages in one list
 
-- **WHEN** a chat round with two connected Knowledge rooms holding 16 and 15 websites runs with the crawling tool
-- **THEN** the prompt names each room with its id and number of websites, lists no address, and the websites tool is offered
+- **WHEN** a connected Knowledge room holds a file and a website whose indexed texts both match the query
+- **THEN** one list holds hits of both, at most 5, and the page's hit links to the website's address with no file id
 
-#### Scenario: One website
+#### Scenario: Round without the crawling tool
 
-- **WHEN** a chat round with a connected Knowledge room holding one website runs with the crawling tool
-- **THEN** the prompt names the room with 1 website and the websites tool is offered
-
-#### Scenario: Rooms without websites
-
-- **WHEN** a chat round with connected Knowledge rooms that hold files only runs with the crawling tool
-- **THEN** the prompt and the tools are those of a round before this change
+- **WHEN** a round whose tool set has no web crawling tool searches a connected Knowledge room whose website's page matches
+- **THEN** the page's hit is in the list
 
 #### Scenario: Room the caller cannot read
 
 - **WHEN** a user chats with a connected Knowledge room they may not read
-- **THEN** the prompt does not name the room and the websites tool refuses its id
+- **THEN** no page of its websites is found
+
+#### Scenario: No website ever indexed
+
+- **WHEN** no website was ever indexed on the installation and a round searches its Knowledge rooms
+- **THEN** the search answers the files' hits and no error
 
 #### Scenario: Vectorization off
 
-- **WHEN** vectorization is switched off and a chat round with a connected Knowledge room holding websites runs with the crawling tool
-- **THEN** the prompt names the room and the websites tool is offered although the knowledge search is not
-
-### Requirement: No websites without the web crawling tool
-
-A round whose tool set has no web crawling tool SHALL get no websites block in the prompt and no websites tool, whatever its
-Knowledge rooms hold: no web-search provider on the portal, the tool switched off for the portal or the user,
-or a context that leaves the web tools out. A round whose tool context does not say whether it has
-the crawling tool SHALL be treated as one without it.
-
-#### Scenario: No provider
-
-- **WHEN** a portal with no web-search provider runs a chat round with a connected Knowledge room holding websites
-- **THEN** the prompt says nothing of the websites and the websites tool is not offered
-
-#### Scenario: Crawling switched off by the user
-
-- **WHEN** the user switched `web_crawling` off and chats with a connected Knowledge room holding websites
-- **THEN** the prompt says nothing of the websites and the websites tool is not offered
-
-### Requirement: The websites tool
-
-The websites tool SHALL answer one page of the addresses of one round room with that room's total, newest
-first. `limit` SHALL be 20 when omitted and taken as 1 below 1 and as 50 above 50; `offset` below 0 SHALL be taken as 0. A room that is not one of the
-round's rooms SHALL get an error result and no address.
-
-#### Scenario: One page
-
-- **WHEN** the model calls the tool for a room with 40 websites with no `limit` and no `offset`
-- **THEN** the result holds the 20 newest addresses and the total 40
-
-#### Scenario: Limit above the maximum
-
-- **WHEN** the model calls the tool with `limit` 100
-- **THEN** the result holds at most 50 addresses
-
-#### Scenario: Limit below the minimum
-
-- **WHEN** the model calls the tool with `limit` 0
-- **THEN** the result holds one address
-
-#### Scenario: Negative offset
-
-- **WHEN** the model calls the tool with `offset` -5
-- **THEN** the result starts at the newest address
-
-#### Scenario: Room outside the round
-
-- **WHEN** the model calls the tool with the id of a Knowledge room that is not one of the round's rooms
-- **THEN** the result is an error and holds no address
+- **WHEN** vectorization is switched off
+- **THEN** the knowledge search is not offered and nothing of the rooms' websites reaches the round
 
 ## MODIFIED Requirements
 
@@ -626,3 +578,21 @@ and when the indexing of one of them ends.
 
 - **WHEN** a Knowledge room holds no file and one website whose indexing failed
 - **THEN** the room carries `vectorizationStatus` `Failed` in `getRoomsFolder` with `searchArea=AiHub` and in `getRoomInfo`
+
+### Requirement: Searching knowledge in a chat
+
+A round SHALL search the Knowledge rooms the composer connected (`actionArgs.knowledgeRooms`, at most 20)
+or the linked Knowledge rooms of its project, limited to the rooms the caller can read, in one query across
+their files and their websites' pages; inside an agent its Knowledge folder is searched when it holds files. The
+search tool is offered only while vectorization is enabled and some room is searchable. `aiContextGetKnowledgeFolders` lists the
+Knowledge rooms the caller can connect.
+
+#### Scenario: Knowledge rooms to connect
+
+- **WHEN** `aiContextGetKnowledgeFolders` is called by a caller with no Knowledge room, anonymously, or while AI is off
+- **THEN** the answer is an empty list, 401 or 403 respectively
+
+#### Scenario: Other room's knowledge
+
+- **WHEN** a user with no access to Knowledge room A chats with room B connected
+- **THEN** the content indexed for room A is not found

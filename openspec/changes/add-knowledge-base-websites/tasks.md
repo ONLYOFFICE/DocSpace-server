@@ -3,7 +3,7 @@
 Each numbered group is one slice for one session: it starts from a tree where the groups it depends on are done,
 and it ends with its own tests green, the batch check of `.claude/rules/fixing-findings.md` §6 run and a commit.
 Read proposal.md, design.md and specs/ai-agents/spec.md first; the requirement names below are those of the spec.
-Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20, groups 13-15 (the indexing of a website, design.md §8) on the same day. Group 16 (deleting a website: a mark, then a sweep, design.md §9) was added on 2026-12-21. Group 17 (indexing a failed website again, design.md §10) was added on 2026-12-21.
+Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20, groups 13-15 (the indexing of a website, design.md §8) on the same day. Group 16 (deleting a website: a mark, then a sweep, design.md §9) was added on 2026-12-21. Group 17 (indexing a failed website again, design.md §10) was added on 2026-12-21. Group 20 (the knowledge search reads the websites' pages, design.md §5) was added on 2026-12-21; it removes the code of groups 7 and 8.
 
 ## 1. Storage
 
@@ -56,13 +56,13 @@ Depends on: 2.
 
 ## 7. Crawling flag in the AI chat service
 
-Depends on: nothing.
+Depends on: nothing. Superseded by group 20, which removes the flag.
 
 - [x] 7.1 In `common/ASC.AI.Chat`, send `webCrawlingAvailable` in the tool context, true only when `web_crawling` is in the round's tool set after the tool preferences and the context are applied; unit tests per `.claude/rules/ts-ai-tests.md`: provider missing, the tool switched off for the portal or the user, the editor context, the tool present
 
 ## 8. Websites in a chat
 
-Depends on: 3 (the DAO page); 7 for the end-to-end check (without it the flag is missing and reads as false).
+Depends on: 3 (the DAO page); 7 for the end-to-end check (without it the flag is missing and reads as false). Superseded by group 20, which removes the websites tool.
 
 - [x] 8.1 Add to the DAO the number of websites per room for a list of rooms, in one query
 - [x] 8.2 Read `WebCrawlingAvailable` in the server's tool context (missing reads as false) and add `KnowledgeWebsitesToolFactory`: the rooms of the knowledge search without the vectorization condition, Knowledge rooms only; when they hold websites, the prompt part names each room that holds websites with its id and count and lists no address, and the bundle has `onlyoffice_knowledge_websites` (`limit` 20 by default, clamped to 1-50, `offset` below 0 as 0, refusal of a room outside the round); no DAO read of the addresses of several rooms is left (design.md §5, revised 2026-12-15: the list of addresses up to 30 websites is dropped); verify a `--no-dependencies --no-incremental` build of ASC.AI shows no new warning
@@ -309,6 +309,27 @@ Depends on: 18. Added on 2026-12-21: the single-website action is replaced by on
   Done 2026-12-21: the two classes, 17 of 17 passed; the bound by 100 ids (404) and 101 ids (400); the queueing of
   the websites moved before an update that throws is CODE-ONLY (`AiHubService.cs::RetryKnowledgeWebsitesVectorizationAsync`);
   not proven red (decided by the branch author, 2026-12-21)
+
+## 20. The knowledge search reads the websites' pages
+
+Depends on: 19. Added on 2026-12-21: the websites tool and the crawling flag are replaced by the search (design.md §5).
+
+- [ ] 20.1 Characterization test first (the prototype): on the stand's OpenSearch, two indexes with the mapping of
+  `Chunk` and `WebsiteChunk`, synthetic vectors, the hybrid query with `vector-hybrid-rrf` over both in one request:
+  hits of both indexes in one list; the document nearer the query vector ranks first, each way round; the
+  `TenantId`/`RoomId` filter leaves other rooms out; with one index missing and `ignore_unavailable`, the other's hits
+  and no error. Red: stop and go back to the user for the two-list fallback
+- [ ] 20.2 `VectorStoreCollection`: a hybrid search over several index names in one request with
+  `ignore_unavailable`; a search record of both documents (nullable `FileId`, `Url`); `KnowledgeSearchEngine` queries
+  both indexes; `KnowledgeSearchResult` `{ Title, Text, Url, FileId? }`, `Url ?? GetFileWebEditorUrl(FileId)`
+- [ ] 20.3 Description and prompt of `onlyoffice_knowledge_search`: documents and websites, one citation rule `[Title](url)`
+- [ ] 20.4 A unit test of the hit mapping: a file's hit gets the editor link and its id, a page's hit its address and no id
+- [ ] 20.5 Remove `KnowledgeWebsitesToolFactory`, `WebCrawlingAvailable` (`ToolContext`, `ResolvedToolContext`), the
+  DAO count of websites per room if nothing else reads it, `KnowledgeWebsitesToolTests`, `KnowledgeWebsitesPromptTests`;
+  in `common/ASC.AI.Chat` `webCrawlingAvailable` of `httpToolsAdapter.ts` and its tests (`httpToolsAdapter.test.ts`,
+  `formAnalysisSubAgent.test.ts`); `--no-dependencies --no-incremental` builds of the touched projects show no new
+  warning; the TS tests pass
+- [ ] 20.6 `openspec validate add-knowledge-base-websites --strict` and `openspec validate --specs`
 
 ## Workflow follow-up
 

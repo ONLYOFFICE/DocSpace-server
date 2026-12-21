@@ -21,11 +21,6 @@ See proposal.md for the motivation. The parts of today's server the design build
   (`FolderId`, `KnowledgeRoomIds`, ...) to the server, whose `IAiToolFactory` implementations return a
   `ToolBundle` (a prompt part and tools). `KnowledgeSearchToolFactory` resolves the connected rooms, keeps the
   readable ones and is offered only while vectorization is on.
-- **Web pages in a chat**: `web_crawling` (tool group `web-search`) is a tool of the AI chat engine, backed by
-  the portal's web-search provider (`aiWebSearchPassthroughContents`, "Web-search passthrough"). Whether a
-  round has it depends on the provider, the caller's tool preferences ("Switching tools off"; the AI service
-  folds the portal's list into the user's, there is no agent or project scope) and the context (the editor
-  and the form-analysis sub-agent have no web tools). Only the AI chat service combines these.
 - **Room groups** (`files_roomgroup`) are the precedent for a table owned by a room: `internal_room_id`
   with a cascading foreign key to `files_folder`, and a separate string column for third-party rooms.
 
@@ -36,7 +31,8 @@ See proposal.md for the motivation. The parts of today's server the design build
 - Websites of a Knowledge room: add, list, delete, with the rights of the room's files.
 - The listing of a Knowledge room shows them above the files without making any other listing slower or
   different.
-- A chat round with Knowledge rooms can open their websites through the crawling tool.
+- The knowledge search of a chat round finds the indexed pages of its Knowledge rooms' websites together with
+  their files (§5, revised 2026-12-21).
 - Adding and deleting a website appear in the room history and in its report, with the address.
 - The page of each website is indexed into the vector store, one task per website, with its state on the website
   and on the room (§8).
@@ -47,8 +43,8 @@ See proposal.md for the motivation. The parts of today's server the design build
 **Non-Goals:**
 
 - A title, a description, a fetched page title or a preview of a website (a product decision).
-- Searching page content: the page of each website is indexed (§8), but `onlyoffice_knowledge_search` does not
-  read its chunks yet, so a chat round finds websites only through the websites tool (§5).
+- Ranking files and pages in the server: OpenSearch orders the one list (§5).
+- Hits split by source, or a filter by source: no caller needs one (decided 2026-12-21).
 - Soft deletion of websites and a sweep of orphaned chunks: a later change (§8, "Deleting the chunks").
 - Websites in an agent's Knowledge folder, in any room type other than Knowledge, or in a third-party room.
 - A filter value that lists websites only (`FilterType`); added later if the product asks for it, refused
@@ -207,47 +203,42 @@ service `common/ASC.Socket.IO`; they moved to the hub on 2026-12-20, when the ba
   for every website that ends, for every open client of the room. The status is the same for every reader. No event
   when the website was deleted meanwhile.
 
-### 5. AI: a websites tool, gated by the crawling tool
+### 5. AI: the knowledge search reads the websites' pages (revised 2026-12-21)
 
-A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearchToolFactory`:
+From 2026-12-15 to 2026-12-21 a round got the websites through a tool of their own, `onlyoffice_knowledge_websites`,
+which listed the addresses of a room page by page and was offered only when the AI chat service said that the
+round could open pages (`WebCrawlingAvailable` of the tool context); the model then opened them with
+`web_crawling`. Once the pages were indexed (§8), the knowledge search reads them instead, and one tool answers for
+files and websites. The feature has not been released, so that tool, the flag, the DAO count of websites per room it
+used (when nothing else reads it) and the two requirements of the tool ("No websites without the web crawling tool", "The websites tool") are
+removed without a transition.
 
-1. Returns nothing when the context says the round has no crawling tool, or for the form-analysis sub-agent.
-2. Takes the same rooms as the knowledge search (the connected ones or the project's linked ones, filtered by
-   read access; the agent's Knowledge folder has no websites), Knowledge rooms only, **without** the
-   vectorization condition.
-3. Reads the number of websites per room in one query. None: nothing. Otherwise the prompt part names each
-   room that holds websites with its id and its count and says that the knowledge search never returns
-   websites; its rules ask the model to list the addresses of each room for every question except greetings,
-   thanks and questions about its capabilities, in the same step as the knowledge search, to open the
-   relevant ones (up to 3 when the addresses say nothing about their content) with the crawling tool, to
-   prefer them to a web search and to cite each address; it lists no address. The tool's description repeats
-   that it goes with the knowledge search. A first wording, which asked for the list only "when a question may
-   concern these websites", was not followed: the model saw only counts, so it could not tell, and the knowledge
-   search rules, which ask for a search first for every question, won. The bundle has `onlyoffice_knowledge_websites(roomId, offset?,
-   limit?)`, which answers one page of addresses of that room (newest first; `limit` 20 by default, clamped to
-   1-50, `offset` below 0 taken as 0) plus the room's total, and refuses a room that is not one of the round's
-   rooms. The tool has no search: the model would have to guess a part of an address, which says little when
-   the domain does not name the content.
-
-- **Clamped tool arguments.** The caller is the model; a 400 would cost a round, a clamp does not.
-- **The crawling flag.** The AI chat service adds `WebCrawlingAvailable` to the tool context, true only when
-  the context has web tools, the portal has a web-search provider and the caller's tool preferences leave
-  `web_crawling` of group `web-search` on. The flag is needed before the engine builds its tool set (the
-  tools prompt is fetched first), so the adapter makes the engine's own two reads (provider, disabled tools)
-  rather than taking its result; inside a round both come from the chat-context snapshot. A failed read fails
-  the round's tool list instead of reading as false. Alternatives: the server checks the portal's provider
-  only (cheaper, but a user who switched crawling off still gets addresses the model cannot open), or the
-  server repeats the portal/user preference merge (a second copy of a rule the AI service owns).
-- **Why no addresses in the prompt.** An earlier draft listed every address up to 30 websites and switched to
-  the counts and the tool above that; it was dropped on 2026-12-15: two forms of the prompt and a change of the
-  model's behaviour at the 31st website, to save one tool call in the rounds that need a website. The cost is
-  that the model has to decide to open the list, guided by the block and its instruction; if it turns out not
-  to use the websites on its own, the addresses can return to the prompt.
-- **Why the block names the rooms with ids and counts.** That the round has websites the tool already says, as
-  it is offered only then; the block gives what the tool does not: the room id the tool needs, the title that
-  lets the model pick the room a question concerns, and the count that tells it whether one page holds them. A
-  tool without a room id, paging the addresses of all rooms, would need no block, but would leave the model
-  without the titles and the instruction to open the list.
+- **One query.** `KnowledgeSearchEngine` sends its hybrid query (BM25 over `Title` and `TextEmbedding`, kNN over
+  `Embedding`, filter `TenantId` and `RoomId` in the round's rooms) to `files_embeddings` and
+  `knowledge_website_embeddings` in one request, through the `vector-hybrid-rrf` pipeline. Each sub-query gives
+  one list across both indexes, and RRF merges the two lists by rank; the kNN distances of the two indexes compare,
+  because both hold vectors of the same model and dimension under the same mapping (§8). So the server ranks
+  nothing: `Top` stays 5 over the merged list and `K` 100, as for files alone.
+- **The prototype.** That OpenSearch runs this hybrid query and pipeline over two indexes whose documents have
+  different fields is the library behaviour the design rests on; the characterization test of tasks.md 20.1 settles
+  it first. If it does not hold, the fallback is two queries and two lists in the result, without a common order.
+- **A missing index.** `knowledge_website_embeddings` exists only once a website has been indexed, and
+  `files_embeddings` once a file has: the request sets `ignore_unavailable`, so a missing index gives no hits
+  instead of an error.
+- **The hit.** One search record holds the fields of both documents, `FileId` and `Url` nullable. The result is
+  `{ title, text, url, fileId? }`: `url` is the website's address, or the file's editor link
+  (`FilesLinkUtility.GetFileWebEditorUrl`) when there is none; `fileId` only for a file; no score and no source
+  field. The index name of a hit (`_index`) is not read: the link is the only thing that differs, and the record
+  decides it by the field a page's document always has.
+- **The prompt.** The tool's description and rules speak of documents and websites; one citation rule,
+  `[Title](url)`, for both.
+- **When.** Under the conditions of the search: vectorization on, not for the form-analysis sub-agent. Whether the
+  round can open pages does not matter. An agent's Knowledge folder holds no website, so the search of an agent
+  does not change. With vectorization off the round gets nothing of the websites, as of the files.
+- **No check of the hits against the database**, as for files. A deleted website is found until its chunks are
+  removed, at once after the commit or by the sweep of §9 (every 10 minutes by default). A website being indexed
+  again is found with only the chunks its task has written so far, since the task deletes the earlier ones first
+  (§8). A file has the same windows.
 
 ### 6. Backup
 
@@ -300,7 +291,7 @@ service, which exposes one route for it outside the API prefix:
 ### 8. Vectorization of a website
 
 Each added website is indexed by one distributed task, built on the file vectorization (`VectorizationTask`). The
-search over the chunks is not part of this change.
+knowledge search reads the chunks (§5).
 
 - **Where the code lives.** `ASC.AI.Core` references `ASC.Files.Core`, not the other way. In `ASC.Files.Core`: the
   integration event `KnowledgeWebsiteVectorizationIntegrationEvent` (`WebsiteId`, `RoomId`; tenant and creator from
@@ -330,8 +321,8 @@ search over the chunks is not part of this change.
 - **Index.** `knowledge_website_embeddings`, documents `WebsiteChunk { Id (Guid v7), TenantId, RoomId, WebsiteId,
   Url, Title, TextEmbedding, Embedding }`, `Title` the page's title or the address; dimension and model from
   `VectorizationGlobalSettings`, as for files. Not `files_embeddings`: a new field there leaves the documents of
-  every file without it, and the knowledge search maps every hit to a file editor link. The cost is for the later
-  search: two hybrid queries over two indexes give scores that do not compare directly.
+  every file without it, and the knowledge search maps every hit to a file editor link. The search sends one query
+  to both indexes, so no scores of two queries have to be compared (§5).
 - **Deleting the chunks.** `KnowledgeWebsiteVectors` (singleton, `ASC.Files.Core/Vectorization`) is the one place of
   the index's name, its collection, `DeleteByWebsiteAsync(tenantId, websiteId)`, `DeleteByRoomsAsync(tenantId,
   roomIds)` and the heartbeat key. A delete marks the row and removes the chunks later or at once (§9).
@@ -457,13 +448,12 @@ an add, which gave the website a new id and wrote both into the room history.
   compares the first 32 bits of an IPv6 address and leaves multicast, `198.18.0.0/15` and NAT64 open: a defect
   of the shared check, not fixed here.
 - [Adding is slower] → Up to 3 s more when DNS does not answer.
-- [No cap on websites per room] → The prompt names the counts only and the tool pages; a cap can be added if a
-  room grows unreasonably.
-- [The model does not open the list on its own] → Seen with the first wording; the block's rules now ask for
-  the list for every question, next to the knowledge search; if that is not enough,
-  the addresses can return to the prompt (§5, "Why no addresses in the prompt").
-- [The AI chat service and the server are deployed apart] → An older AI chat service sends no flag, read as
-  false: no websites in the chat until it is updated, never addresses the model cannot open.
+- [No cap on websites per room] → The search answers 5 hits whatever the rooms hold; a cap can be added if a room
+  grows unreasonably.
+- [Pages crowd the files out of the 5 hits] → OpenSearch orders by relevance; `Top` can be raised if the files of a
+  room with many websites stop being found.
+- [A deleted website is found for a while] → Until its chunks are removed (§5, "No check of the hits"), as a deleted
+  file.
 - [Two spellings of one address are two websites] → Accepted for now (no normalization).
 - [The AI chat service to AI service hop may not be a trusted proxy] → `forwardedHeadersOptions` trusts
   `127.0.0.1` only (`buildtools/config/appsettings.json`, `knownNetworks` empty). Where the AI chat service
@@ -473,8 +463,8 @@ an add, which gave the website a new id and wrote both into the room history.
   trusted, the portal is found by `Origin`, which the client sets from the portal's own address. A deployment that
   separates the two services adds the AI chat service's address to the known proxies.
 - [Orphaned chunks] → A failed removal of the chunks of a deleted website or room is repeated by the sweep (§9). The
-  chunks of a removed tenant stay: the tenant key cascades, so the marked rows go with the tenant row. Until the
-  knowledge search reads the index, they are only stored.
+  chunks of a removed tenant stay: the tenant key cascades, so the marked rows go with the tenant row. The search
+  filters by tenant, so they are never found.
 - [Marked rows] → Every read of the table has to skip them (§9); a new query that forgets the condition shows
   deleted websites.
 - [A retry calls the provider again] → Each website `retryKnowledgeWebsitesVectorization` queues has its page read
@@ -500,4 +490,3 @@ an add, which gave the website a new id and wrote both into the room history.
   projects have not been generated since 2025-02 (`20250212114605_MigrationContextMigrate`); the model gets
   its PostgreSQL section like every other entity. No data migration. Rollback: drop the table; nothing else
   refers to it.
-- Deploy the server before or with the AI chat service: the server reads a missing flag as false.

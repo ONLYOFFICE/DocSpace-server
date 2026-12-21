@@ -13,7 +13,7 @@ Knowledge room, a public website, listed above the files and opened by the model
 - The page of each added website is indexed into the vector store by one background task per website, read
   through the portal's web-search provider; the website carries its `vectorizationStatus`, a socket event reports
   when the indexing ends, and the Knowledge room's own `vectorizationStatus` counts its websites. Deleting a
-  website or its room deletes the indexed chunks. The knowledge search does not read them yet.
+  website or its room deletes the indexed chunks. The knowledge search reads them (below).
 - Adding a website resolves its host through DNS, without a request to the address: a host that does not exist
   or an internal address answers 400; a DNS failure does not stop the add.
 - New operations, valid for a Knowledge room only: `getKnowledgeWebsites` (`GET files/rooms/{id}/websites`,
@@ -27,10 +27,9 @@ Knowledge room, a public website, listed above the files and opened by the model
   keeps its own sort. A type filter (`filterType` other than ByUser) leaves the websites out; `filterValue` matches their
   address. No other folder, room or section changes.
 - A new socket event tells the readers of the room that a website was added or deleted.
-- AI chat: a round that searches Knowledge rooms also gets their websites, when the round can open web pages
-  (its tool set has the web crawling tool). The prompt names each connected room that holds websites with its
-  id and number of websites, and the model gets a tool that lists the addresses of a room page by page. The
-  AI chat service tells the server whether the round has the crawling tool.
+- AI chat: the knowledge search (`onlyoffice_knowledge_search`) of a round finds the indexed pages of its
+  Knowledge rooms' websites in the same query as their files; OpenSearch orders one list of both, and a page's
+  hit links to the website's address. No other tool; the AI chat service does not change.
 - Adding and deleting a website are recorded in the audit trail (by the website id) and in the room history
   and its report (with the address); the table is part of the portal backup.
 
@@ -45,9 +44,9 @@ None. Knowledge rooms, their listing and the knowledge a chat round gets are gov
 - `ai-agents`: new requirements for the websites of a Knowledge room (the four new operations above), for
   the listing of a Knowledge room through `getFolderByFolderId` (found by "The AI rooms section", "Prerequisites
   and settings of the AI rooms" and "Rights on a Knowledge room's files" of "Vectorization of knowledge"),
-  and for the websites a chat round gets (found by "Searching knowledge in a chat", `aiContextGetKnowledgeFolders`,
-  and "Web-search passthrough", `aiWebSearchPassthroughContents`), and for the indexing of a website's page. One
-  existing requirement is MODIFIED: "Indexing state of a Knowledge room" counts the room's websites.
+  and for the pages of websites the knowledge search of a chat round finds, and for the indexing of a website's
+  page. Two existing requirements are MODIFIED: "Indexing state of a Knowledge room" counts the room's websites,
+  and the query of "Searching knowledge in a chat" reads the pages of the rooms' websites.
 - `history-and-audit`: "Actions that produce a history entry" is MODIFIED, its complete tracked set gains
   `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`; how those entries and their report rows read is an ADDED
   requirement of `ai-agents`.
@@ -71,8 +70,9 @@ None for existing data and callers; the effects below appear only once a room ho
 - Backup and restore: a new table is backed up and restored with the room. A backup made before the change
   restores rooms without websites.
 - Portal migration (data import): imports carry no websites; nothing changes for them.
-- AI chat: a round with Knowledge rooms that hold no website, or without the crawling tool, gets the same
-  prompt and tools as today.
+- AI chat: a hit of the knowledge search carries `url` (for a file, the editor link it carried as `relativeUrl`)
+  and `fileId` only for a file; the tool's description and citation rule name websites. A round whose rooms hold
+  no website finds what it finds today.
 - `vectorizationStatus` of a Knowledge room (`getRoomsFolder`, `getRoomInfo`): a room that holds websites carries
   it even with no file queued, and a website whose indexing failed makes the room `Failed` until it is deleted or indexed again; a website whose
   indexing failed or stopped may be indexed again, which its `security` tells the caller.
@@ -96,8 +96,7 @@ No row of `openspec/deviations.md` is touched.
   backup declarations; the room history: two tracked actions, their `data` and the text of their report rows.
 - Vectorization: a distributed task per website in ASC.AI.Core, its handler and queue in ASC.AI.Worker (and the
   Monolith), a new OpenSearch index `knowledge_website_embeddings`, the room's indexing state over its websites.
-- AI: a new `IAiToolFactory` next to the knowledge search, independent of vectorization; a new field of the
-  tool context.
-- AI chat service (`common/ASC.AI.Chat`, TypeScript): sends whether the round's tool set has
-  `web_crawling`.
+- AI: `KnowledgeSearchEngine` sends one hybrid query to both indexes (`VectorStoreCollection` over two index names,
+  `ignore_unavailable`); its hit gains `url` and loses `relativeUrl`; the knowledge search's description and prompt
+  name websites.
 - SDKs and OpenAPI documents: regenerated for the new field and operations.
