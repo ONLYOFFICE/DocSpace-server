@@ -290,7 +290,7 @@ not expose").
   which the single write answers with 400; upload,
   invitation, link creation and owner change work as before, and no new request is sent. When the report is not
   empty after the write, stop and put it to the developer. Verify: the result with the date is in design.md
-- [ ] 7.5 Run the stage on a joint stand with the client team, as one acceptance of the stage: the owner names an
+- [x] 7.5 Run the stage on a joint stand with the client team, as one acceptance of the stage: the owner names an
   administrator on a portal without a key, who creates the key, adds a colleague and replaces a key without wraps;
   a successor is added to a room with an acting owner, gets the keys and opens a file, and the room shows the entry
   and its owner gets the letter; a room whose owner was removed gets an owner; a verification pass finds a wrap

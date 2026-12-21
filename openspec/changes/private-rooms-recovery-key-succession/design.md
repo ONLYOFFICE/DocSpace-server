@@ -583,6 +583,49 @@ Acceptance of the stage (7.5): the client of the paired client branch.
    deletes it after A confirms with A's password, and stores the time of the check. The coverage page shows the time;
    `s:change-recovery-key-coverage` reaches the owner and A, and `s:change-room-file-keys` reaches the room.
 
+#### Run of 7.5 on 2026-12-21: passed
+
+The developer's local stand (`localhost:8092`, self-hosted): the server of this branch at `1f50875b2b`, the client of
+the paired branch at `9644eb1183f`, DocSpace 3.1.0, Document Server 10.0.5.14, a portal with no recovery key, no
+recovery administrator and no private room. Run by the server session in the browser, without the client team;
+the users A, B (DocSpace admins), S, O (room admins) and M (user) were made for the run. Socket events were read
+by a socket.io client connected as each user, joined to `quota` and to the `DIR-` rooms of the run. Every step
+matched the step above.
+
+1. The owner added A with the owner's password; the list showed A. `s:change-recovery-key-admins` reached the
+   owner and A, not B, S, O or M. Audit: the list change by the owner.
+2. A created the key with A's password, added B (the event reached the owner, A and B) and replaced the key while
+   no file had a wrap: the fingerprint changed. Audit: created, list changed, replaced.
+3. O made a key pair, pinned the key, created a private room and uploaded two files: each got a wrap, the coverage
+   showed 2 of 2, and `s:change-recovery-key-coverage` reached the owner, A and B per stored wrap. S made a key
+   pair; A added S as room manager with the 24 words: "keys handed over for 2 files". The history showed
+   `RoomUserAddedByOrganization` by A; `s:change-room-file-keys` reached S and O; the audit had the addition and the
+   restored access. S unlocked, trusted the key and downloaded a decrypted copy with the uploaded text; the client
+   then rewrote S's two keys, and the room got one event. The letter to O went out once O's e-mail was
+   activated (accounts made through the API start unactivated, and the notify service has no address for them);
+   three later additions each sent it, with the room called "Encrypted room".
+4. Two more rooms of O with a file each; A added S to both; one was archived. Their owner was moved to a disabled
+   account in the database, as the tests do, since the People actions refuse to disable an owner of a private
+   room. The list marked both "owner disabled"; A made S the owner of each, the archived one included. History:
+   `RoomChangeOwner` by A; audit: the owner assigned with the recovery key, with the former owner. A removed
+   former owner was not run on the stand; `RecoveryOwnerAssignTests.cs::AFormerOwnerDisabledOrRemoved_GetsNoRecord_AndTheEventNamesTheirId`
+   covers it.
+5. A browser patch made O's client store, for one new file, the wrap of another file. A ran the check: rooms 2 of
+   3 (the archived one skipped), 4 files good, 1 bad written by O, 0 unchecked; the check time was stored
+   (`verifiedOn` in the coverage, "Last full check" on the page, `s:change-recovery-key` to every user). A deleted
+   the bad wrap with A's password: the wraps route lost that file, the coverage showed 1 uncovered,
+   `s:change-recovery-key-coverage` reached the owner, A and B, and `s:change-room-file-keys` reached S and O.
+   Audit: headers read per room, key verified, wraps deleted with the file id.
+
+Seen in the run, outside this stage: a single upload into a private room sends `s:change-room-file-keys` up to three
+times, once per write call of the client; the audit line of `RoomChangeOwner` has an empty text, as on the base.
+The pickers of "Add a member" and "Assign an owner" also list users the server refuses (the room owner, users who
+are not members); the button of the archived room's row is cut off at the window width used.
+
+#### Run of 7.4: not run
+
+The stand serves the paired client, not the client of `release/v4.1.0`; 7.4 needs that client and stays open.
+
 ## Migration Plan
 
 Nothing stored changes its form and nothing is migrated: the list keeps its record, the key's record gains an
