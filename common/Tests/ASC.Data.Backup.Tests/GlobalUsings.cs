@@ -51,6 +51,7 @@ global using FluentAssertions;
 global using Xunit;
 
 global using PaymentApi = DocSpace.API.SDK.Api.Portal.PaymentApi;
+global using AuditTrailDataApi = DocSpace.API.SDK.Api.Security.AuditTrailDataApi;
 global using SettingsAuthorizationApi = DocSpace.API.SDK.Api.Settings.AuthorizationApi;
 global using SettingsStorageApi = DocSpace.API.SDK.Api.Settings.StorageApi;
 global using Task = System.Threading.Tasks.Task;

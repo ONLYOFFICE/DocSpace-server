@@ -35,12 +35,9 @@ namespace ASC.Core.Common.Data;
 
 [Scope]
 public class AppsSocketManager(
-    ITariffService tariffService,
     TenantManager tenantManager,
-    ChannelWriter<SocketData> channelWriter,
-    MachinePseudoKeys machinePseudoKeys,
-    IConfiguration configuration)
-    : SocketServiceClient(tariffService, tenantManager, channelWriter, machinePseudoKeys, configuration)
+    ChannelWriter<SocketData> channelWriter)
+    : SocketServiceClient(tenantManager, channelWriter)
 {
     protected override string Hub => "files";
 

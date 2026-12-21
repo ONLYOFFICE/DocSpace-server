@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Diagnostics.CodeAnalysis;
-
 namespace ASC.FederatedLogin.Profile;
 
 [DebuggerDisplay("{DisplayName} ({Id})")]
@@ -46,7 +44,7 @@ public class LoginProfile
     {
         ArgumentNullException.ThrowIfNull(serialized);
 
-        _fields = serialized.Split(PairSeparator).ToDictionary(x => x.Split(KeyValueSeparator)[0], y => y.Split(KeyValueSeparator)[1]);
+        _fields = Parse(serialized);
         LinkId = linkId;
     }
 
@@ -58,7 +56,18 @@ public class LoginProfile
     public string Id
     {
         get => GetField(WellKnownFields.Id);
-        internal init => SetField(WellKnownFields.Id, value);
+        internal init
+        {
+            // The id is a key: HashId is taken from it. A separator of the serialized form is not replaced in an id
+            // that is set, as in the other fields, because two ids would then be one. A stored text is not read
+            // through here (Parse).
+            if (value != null && value.AsSpan().IndexOfAny(PairSeparator, KeyValueSeparator) >= 0)
+            {
+                throw new ArgumentException("The id of a profile holds a character it cannot be kept with.", nameof(value));
+            }
+
+            SetField(WellKnownFields.Id, value);
+        }
     }
 
     public string Link
@@ -171,6 +180,44 @@ public class LoginProfile
 
     private readonly Dictionary<string, string> _fields = new();
 
+    /// <summary>No field is set: the text it was read from held none, or nothing was set.</summary>
+    internal bool IsEmpty => _fields.Count == 0;
+
+    /// <summary>
+    /// Reads the serialized form. A text written before values lost their separators can hold them inside a value:
+    /// a piece without a key, and a piece whose key was already read, are kept as text of the field before them (one
+    /// with no field before it is dropped), so such a text is read instead of failing every reader of the stored
+    /// links. A piece with a key of its own reads as that field, as it did. The id is read like any other value: one
+    /// stored with a separator reads with a space in its place, and HashId is then taken from that text, not from
+    /// the id the link was stored under.
+    /// </summary>
+    private static Dictionary<string, string> Parse(string serialized)
+    {
+        var fields = new Dictionary<string, string>();
+        string last = null;
+
+        foreach (var pair in serialized.Split(PairSeparator))
+        {
+            var at = pair.IndexOf(KeyValueSeparator);
+            var key = at < 0 ? null : pair[..at];
+
+            if (key == null || fields.ContainsKey(key))
+            {
+                if (last != null)
+                {
+                    fields[last] += " " + pair.Replace(KeyValueSeparator, ' ');
+                }
+
+                continue;
+            }
+
+            fields[key] = pair[(at + 1)..].Replace(KeyValueSeparator, ' ');
+            last = key;
+        }
+
+        return fields;
+    }
+
     private string GetField(string name)
     {
         return _fields.TryGetValue(name, out var field) ? field : string.Empty;
@@ -182,7 +229,10 @@ public class LoginProfile
 
         if (!string.IsNullOrEmpty(value))
         {
-            _fields[name] = value;
+            // A value holds neither separator of the serialized form (ToString), so that form reads back as the
+            // fields that were set and no others: a value comes from outside, as a name the provider gives or the
+            // text of an error.
+            _fields[name] = value.Replace(PairSeparator, ' ').Replace(KeyValueSeparator, ' ');
         }
         else
         {
@@ -196,26 +246,88 @@ public class LoginProfile
     }
 }
 
+/// <summary>
+/// The value a sign-in through an external account carries between its requests: the portal it was written on, a
+/// separator and the serialized profile, encrypted for <see cref="InstanceCryptoPurpose.LoginProfile"/>. Where no
+/// portal is current, as in the handler Site.Core hosts, the part of the portal is empty.
+/// </summary>
 [Scope]
 public class LoginProfileTransport(InstanceCrypto instanceCrypto, TenantManager tenantManager)
 {
-    public async Task<string> ToString(LoginProfile profile, bool pureTransport = false)
+    // Follows the id of the portal, which is digits with an optional minus or nothing, so the first one in the text
+    // is this separator whatever the profile holds.
+    private const char TenantSeparator = '|';
+
+    public Task<string> ToString(LoginProfile profile)
     {
-        var tenantId = pureTransport ? null : tenantManager.GetCurrentTenant(false)?.Id;
-        var input = await instanceCrypto.EncryptAsync(Encoding.UTF8.GetBytes(profile.ToString() + tenantId));
+        return ToStringAsync(profile, tenantManager.GetCurrentTenant(false)?.Id);
+    }
+
+    /// <summary>The profile of a value written on the current portal; a value of another portal, or of none, is refused.</summary>
+    public Task<LoginProfile> FromTransport(string transportString)
+    {
+        return FromTransportAsync(transportString, tenantManager.GetCurrentTenantId());
+    }
+
+    /// <summary>The profile of a value, whichever portal it was written on or none: for the services that serve every portal.</summary>
+    public async Task<LoginProfile> FromPureTransport(string transportString)
+    {
+        var (_, profile) = Split(await DecryptAsync(transportString));
+        return Read(profile);
+    }
+
+    internal async Task<string> ToStringAsync(LoginProfile profile, int? tenantId)
+    {
+        var input = await instanceCrypto.EncryptAsync(Encoding.UTF8.GetBytes(Compose(profile.ToString(), tenantId)), InstanceCryptoPurpose.LoginProfile);
         return WebEncoders.Base64UrlEncode(input);
     }
 
-    public async Task<LoginProfile> FromTransport(string transportString)
+    internal async Task<LoginProfile> FromTransportAsync(string transportString, int tenantId)
     {
-        var serialized = await instanceCrypto.DecryptAsync(WebEncoders.Base64UrlDecode(transportString));
-        var tenantId = tenantManager.GetCurrentTenantId();
-        return new LoginProfile(serialized.Substring(0, serialized.LastIndexOf(tenantId.ToString(), StringComparison.Ordinal)));
+        var (writtenOn, profile) = Split(await DecryptAsync(transportString));
+        if (writtenOn != tenantId)
+        {
+            throw new ArgumentException("The profile was not written by the sign-in of this portal.", nameof(transportString));
+        }
+
+        return Read(profile);
     }
 
-    public async Task<LoginProfile> FromPureTransport(string transportString)
+    // A text without a field is not a profile: the sign-in writes the fields of an account or the text of an error.
+    private static LoginProfile Read(string text)
     {
-        var serialized = await instanceCrypto.DecryptAsync(WebEncoders.Base64UrlDecode(transportString));
-        return new LoginProfile(serialized);
+        var profile = new LoginProfile(text);
+        if (profile.IsEmpty)
+        {
+            throw new ArgumentException("The text is not a profile written by the sign-in.", nameof(text));
+        }
+
+        return profile;
+    }
+
+    internal static string Compose(string profile, int? tenantId)
+    {
+        return (tenantId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty) + TenantSeparator + profile;
+    }
+
+    internal static (int? TenantId, string Profile) Split(string text)
+    {
+        var at = text.IndexOf(TenantSeparator);
+        if (at == 0)
+        {
+            return (null, text[1..]);
+        }
+
+        if (at < 0 || !int.TryParse(text.AsSpan(0, at), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var tenantId))
+        {
+            throw new ArgumentException("The text is not a profile written by the sign-in.", nameof(text));
+        }
+
+        return (tenantId, text[(at + 1)..]);
+    }
+
+    private async Task<string> DecryptAsync(string transportString)
+    {
+        return await instanceCrypto.DecryptAsync(WebEncoders.Base64UrlDecode(transportString), purpose: InstanceCryptoPurpose.LoginProfile);
     }
 }

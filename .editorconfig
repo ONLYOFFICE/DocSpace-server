@@ -274,6 +274,13 @@ dotnet_diagnostic.IDE0068.severity = warning
 # from ApiControllerAttribute, so the behaviour the rule asks for is already in place and the rule
 # fires on all ~100 controllers. Re-enable if the analyzer learns about derived attributes.
 dotnet_diagnostic.AV0014.severity = none
+# PBN0013: the base contract does not declare the derived contract as a sub-type.
+# Disabled because the analyzer reads attributes only. IntegrationEvent cannot name its events, they live in other
+# assemblies: ASC.EventBus ProtobufSerializer links them at run time with AddSubType, the case for which the rule's own
+# page says to turn it off. The operation data contracts are declared with [ProtoInclude] per closed generic type,
+# which the rule does not match with the open one, and those of ImportableApiEntity are linked by the same serializer.
+# ProtoContractSubTypesTests checks the links of all of them.
+dotnet_diagnostic.PBN0013.severity = none
 
 [*.{cs,vb}]
 

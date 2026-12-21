@@ -46,7 +46,7 @@ public static class EntityFrameworkHelper
 public class GeolocationHelper(IDbContextFactory<CustomDbContext> dbContextFactory,
     ILogger<GeolocationHelper> logger,
     IHttpContextAccessor httpContextAccessor,
-    ICache cache)
+    IFusionCacheProvider cacheProvider)
 {
     public async Task<BaseEvent> AddGeolocationAsync(BaseEvent baseEvent)
     {
@@ -108,24 +108,15 @@ public class GeolocationHelper(IDbContextFactory<CustomDbContext> dbContextFacto
     {
         try
         {
-            var cacheKey = $"ip_geolocation_info_{address}";
-            var fromCache = cache.Get<IPGeolocationInfo>(cacheKey);
-
-            if (fromCache != null)
+            return await cacheProvider.GetMemoryCache().GetOrSetAsync(GetGeolocationCacheKey(address), async _ =>
             {
-                return fromCache;
-            }
+                await using var dbContext = await dbContextFactory.CreateDbContextAsync();
 
-            await using var dbContext = await dbContextFactory.CreateDbContextAsync();
+                var addrType = address.AddressFamily == AddressFamily.InterNetwork ? "ipv4" : "ipv6";
 
-            var addrType = address.AddressFamily == AddressFamily.InterNetwork ? "ipv4" : "ipv6";
-
-            var result = await Queries.IpGeolocationInfoAsync(dbContext, addrType, address.GetAddressBytes())
-                         ?? IPGeolocationInfo.Default;
-
-            cache.Insert(cacheKey, result, _geolocationCacheTtl);
-
-            return result;
+                return await Queries.IpGeolocationInfoAsync(dbContext, addrType, address.GetAddressBytes())
+                       ?? IPGeolocationInfo.Default;
+            }, _geolocationCacheTtl);
         }
         catch (Exception error)
         {
@@ -133,6 +124,12 @@ public class GeolocationHelper(IDbContextFactory<CustomDbContext> dbContextFacto
         }
 
         return IPGeolocationInfo.Default;
+    }
+
+    // The location of an address is a row of a table every portal shares: the key carries no tenant id.
+    private static string GetGeolocationCacheKey(IPAddress address)
+    {
+        return $"ip_geolocation_info_{address}";
     }
 
     // HttpContext is not thread-safe, and a listing maps its entries on several workers that share this scope

@@ -34,7 +34,8 @@
 namespace ASC.Files.Tests.Tests._05_Features.Socket;
 
 /// <summary>
-/// Who the socket service lets in: <c>allowRequest</c> and the <c>auth</c> middleware of <c>ASC.Socket.IO</c>.
+/// Who the socket hub lets in: the handshake check of Web.Studio (<c>SocketHandshakeAuthenticator</c>), which replaced
+/// <c>allowRequest</c> and the <c>auth</c> middleware of the Node service.
 /// </summary>
 [Trait("Category", "Socket")]
 public class SocketConnectionTests(AspireAppFixture fixture) : SocketTestBase(fixture)
@@ -50,7 +51,7 @@ public class SocketConnectionTests(AspireAppFixture fixture) : SocketTestBase(fi
     [Fact]
     public async Task Connect_WithoutCookie_IsRefused()
     {
-        await Assert.ThrowsAnyAsync<Exception>(async () =>
+        await Assert.ThrowsAsync<ConnectionException>(async () =>
         {
             await using var socket = await ConnectSocket(token: null);
         });
@@ -59,7 +60,7 @@ public class SocketConnectionTests(AspireAppFixture fixture) : SocketTestBase(fi
     [Fact]
     public async Task Connect_WithInvalidCookie_IsRefused()
     {
-        await Assert.ThrowsAnyAsync<Exception>(async () =>
+        await Assert.ThrowsAsync<ConnectionException>(async () =>
         {
             await using var socket = await ConnectSocket(token: "not-a-token");
         });

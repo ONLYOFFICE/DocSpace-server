@@ -34,19 +34,14 @@
 namespace ASC.Core.Common.EF;
 
 [Singleton]
-public class CreatorDbContext(IServiceProvider serviceProvider, ICache cache)
+public class CreatorDbContext(IServiceProvider serviceProvider)
 {
     public T CreateDbContext<T>(string region = "current", string nameConnectionString = "default") where T : DbContext
     {
-        var contextOptions = cache.Get<DbContextOptionsBuilder<T>>($"context {typeof(T)} {region}");
-        if (contextOptions == null)
-        {
-            contextOptions = new DbContextOptionsBuilder<T>();
-            var installerOptionsAction = new InstallerOptionsAction(region, nameConnectionString);
-            installerOptionsAction.OptionsAction(serviceProvider, contextOptions);
-            var key = $"context {region}:{nameConnectionString}";
-            cache.Insert(key, contextOptions, TimeSpan.FromMinutes(15));
-        }
+        var contextOptions = new DbContextOptionsBuilder<T>();
+        var installerOptionsAction = new InstallerOptionsAction(region, nameConnectionString);
+        installerOptionsAction.OptionsAction(serviceProvider, contextOptions);
+
         return (T)Activator.CreateInstance(typeof(T), contextOptions.Options);
     }
 }

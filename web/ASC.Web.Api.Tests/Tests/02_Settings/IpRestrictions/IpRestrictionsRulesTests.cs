@@ -141,6 +141,7 @@ public class IpRestrictionsRulesTests(
     // "not modified" after the list changed.
     [Trait("Category", "Bug")]
     [Fact]
+    [Trait("Bug", "86009")]
     public async Task GetIpRestrictions_ListChangedAfterTheETag_ReturnsList()
     {
         // Arrange

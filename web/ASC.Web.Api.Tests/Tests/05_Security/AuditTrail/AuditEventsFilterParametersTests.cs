@@ -50,6 +50,7 @@ public class AuditEventsFilterParametersTests(
     /// answered 500 instead of the filtered list.
     /// </summary>
     [Theory]
+    [Trait("Bug", "85983")]
     [Trait("Category", "Bug")]
     [InlineData(LocationType.Files)]
     [InlineData(LocationType.Contacts)]

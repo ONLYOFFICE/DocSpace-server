@@ -33,7 +33,6 @@
 
 global using System.Collections;
 global using System.Collections.Concurrent;
-global using System.Globalization;
 global using System.Linq.Expressions;
 global using System.Reflection;
 global using System.Runtime.CompilerServices;
@@ -67,5 +66,7 @@ global using NetEscapades.EnumGenerators;
 
 global using OpenSearch.Client;
 global using OpenSearch.Net;
+
+global using ZiggyCreatures.Caching.Fusion;
 
 global using LogLevel = Microsoft.Extensions.Logging.LogLevel;

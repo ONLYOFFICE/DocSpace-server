@@ -119,6 +119,43 @@ public class MigrationWriteTests(
     }
 
     /// <summary>
+    /// A parse for a migrator name the installation does not know ended with the null-reference message of .NET
+    /// instead of "No such migration provider": the job used the migrator before checking that one was found.
+    /// The migrator is now checked first.
+    /// </summary>
+    [Trait("Bug", "86331")]
+    [Fact]
+    public async Task UploadAndInitializeMigration_UnknownMigrator_FailsWithNoSuchMigrationProvider()
+    {
+        // Act
+        await _migrationApi.UploadAndInitializeMigrationAsync("TotallyNotARealMigrator", TestContext.Current.CancellationToken);
+
+        // Assert
+        var status = await WaitForStatus(s => s?.IsCompleted == true);
+        status.Should().NotBeNull();
+        status!.IsCompleted.Should().BeTrue();
+        status.Error.Should().Be("No such migration provider");
+    }
+
+    /// <summary>
+    /// An import whose parse result names no migrator ended with the null-reference message of .NET instead of
+    /// "No such migration provider", for the same reason as the parse above; the migrator is now checked first.
+    /// </summary>
+    [Trait("Bug", "86331")]
+    [Fact]
+    public async Task StartMigration_NoMigratorName_FailsWithNoSuchMigrationProvider()
+    {
+        // Act
+        await _migrationApi.StartMigrationAsync(new MigrationApiInfo(), TestContext.Current.CancellationToken);
+
+        // Assert
+        var status = await WaitForStatus(s => s?.IsCompleted == true);
+        status.Should().NotBeNull();
+        status!.IsCompleted.Should().BeTrue();
+        status.Error.Should().Be("No such migration provider");
+    }
+
+    /// <summary>
     /// ClearMigration answers 200 but the finished/failed job keeps being reported by the status
     /// endpoint: the job is never actually cleared.
     /// </summary>
