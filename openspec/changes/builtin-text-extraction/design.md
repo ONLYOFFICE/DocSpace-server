@@ -142,14 +142,23 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   again with pdf-inspector's region extraction over the whole page, every page when the rendered text is
   empty, and puts each page's text before the text of the next page that has some, by the page marks pdf-inspector
   writes when asked for page numbers; the guest removes the marks, which change nothing else in the text. A
-  text-based PDF gets no second pass. The guest keeps the text of a page read again even when pdf-inspector flags it as
+  text-based PDF gets no second pass. A reported page 0 names no page (pdf-inspector counts from 1) and is skipped,
+  so the other pages are still read (`tests.rs::page_zero_is_skipped_and_the_other_pages_are_read`). The guest keeps the text of a page read again even when pdf-inspector flags it as
   garbled: the flag also catches readable text, and garbled visible text reaches the output anyway. A document whose
   text pdf-inspector drops as garbage gives `""` without a second pass. Not read: a layer of fewer than 40 letters and
   digits, which region extraction ignores, and the layer of a page that pdf-inspector does not report with
   `invisible_text_layer`, such as a scan with visible text over it.
-- A panic is a trap; the host reports it as `Internal`.
-- A `test-hooks` feature, for the host's tests only, makes `convert` spin for the extension `__spin__` and panic for
-  `__panic__`, so the timeout, cancellation and trap tests run the real `convert` path. The build script of the
+- A panic is a trap; the host reports it as `Internal`. The empty WASI context has no stderr, so the guest installs a
+  panic hook on its first `alloc_input` or `convert`; the hook writes the first panic's text and place into a buffer
+  of 1024 bytes reserved up front (cut on a character boundary, no allocation of its own), and after a trap
+  `error_ptr`/`error_len` return that text. On a trap of `alloc_input`, `convert`, `output_ptr` or `output_len` the
+  host reads it through those exports of the trapped instance, checks the range as any other, and puts it before the
+  trap's own text; a trap without a panic, such as an abort, keeps the trap's text alone. Timeout and cancellation
+  read nothing back. The ABI version does not change: the guest is built into the host library, and the C ABI of
+  the host is the same (`hooks.rs::guest_panic_is_internal_with_the_panic_text_the_trapped_instance_still_returns_and_the_trap`,
+  `guest_abort_without_a_panic_is_an_internal_error_with_the_trap_only`; `tests.rs::panic_text_capacity_is_pinned`).
+- A `test-hooks` feature, for the host's tests only, makes `convert` spin for the extension `__spin__`, panic for
+  `__panic__` and abort for `__abort__`, so the timeout, cancellation and trap tests run the real `convert` path. The build script of the
   host builds the guest with it only when the host's own `test-hooks` feature is on.
 - Built with `-C target-feature=+simd128` (`.cargo/config.toml` of the workspace, for `wasm32-wasip1` only).
   anydoc's dependencies `memchr`, `zlib-rs`, `simd-adler32`, `sha2` and `encoding_rs` choose their wasm SIMD paths
