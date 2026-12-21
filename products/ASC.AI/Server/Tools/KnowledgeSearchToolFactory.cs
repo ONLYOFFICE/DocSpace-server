@@ -47,7 +47,7 @@ public class KnowledgeSearchToolFactory(
 
     private const string Description =
         "Search the OnlyOffice Apps knowledge base using semantic search to find relevant information from documents " +
-        "and resources stored in the workspace. Finds content based on meaning and context, not just exact " +
+        "and websites stored in the workspace. Finds content based on meaning and context, not just exact " +
         "keyword matches. Use for questions about company policies, procedures, reports, documentation, and " +
         "other organizational knowledge stored in OnlyOffice Apps.";
 
@@ -80,18 +80,21 @@ public class KnowledgeSearchToolFactory(
         - Can be used in combination with web search for comprehensive answers
         **Citation requirements for knowledge base results:**
         - You MUST cite all information from knowledge base search results
-        - Citation format: Some fact [Document title](/doceditor?fileId=XXX)
-        - Use the document name without extension as the link text
-        - One piece of information can have multiple citations: Some fact [Doc1](/doceditor?fileId=61) [Doc2](/doceditor?fileId=62)
+        - Search results come from documents and from pages of websites; cite both the same way
+        - Citation format: Some fact [Title](url), with the title and the url of the search result
+        - For a document, use the document name without extension as the link text
+        - One piece of information can have multiple citations: Some fact [Doc1](/doceditor?fileId=61) [Pricing](https://example.com/pricing)
         - If multiple lines use the same source, group them together with one citation
         - **CRITICAL: Use URLs EXACTLY as provided in search results**
-          - URLs come in format `/doceditor?fileId=XXX`
+          - A document's url comes in format `/doceditor?fileId=XXX`; a website's url is its full address
           - DO NOT modify, expand, or change these URLs
           - DO NOT add domain, protocol, or base path
-          - Simply copy the URL directly: [Policy](/doceditor?fileId=61)
-        Example citation:
+          - Simply copy the URL directly: [Policy](/doceditor?fileId=61), [Pricing](https://example.com/pricing)
+        Example citations:
         - Search returns: title="Company Policy.pdf", url="/doceditor?fileId=61"
         - Your response: "According to our policy [Company Policy](/doceditor?fileId=61), employees can..."
+        - Search returns: title="Pricing", url="https://example.com/pricing"
+        - Your response: "The basic plan costs $10 per month [Pricing](https://example.com/pricing)."
         **IMPORTANT: Never ask permission to search.**
         Just search immediately and seamlessly.
         **Examples - ALL require knowledge base search:**

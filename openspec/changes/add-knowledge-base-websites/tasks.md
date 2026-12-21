@@ -326,12 +326,21 @@ Depends on: 19. Added on 2026-12-21: the websites tool and the crawling flag are
   `HybridSearch_FilesIndexMissing_ReturnsThePagesHitsWithoutAnError`). The indexes are created by `VectorStoreCollection`
   with the product's mapping, the query is sent by `VectorSearchView<KnowledgeChunk>` (20.2) with the parameters of
   `KnowledgeSearchEngine`; the lexical part matches no document, so the order is the kNN part's
-- [ ] 20.2 `VectorSearchView` (`VectorStore.GetSearchView`): a search-only view over several index names, one
+- [x] 20.2 `VectorSearchView` (`VectorStore.GetSearchView`): a search-only view over several index names, one
   request with `ignore_unavailable`; the hybrid search moves there from `VectorStoreCollection`, which keeps the writes
   of one index; the read record `KnowledgeChunk` of both documents (nullable `FileId`, `Url`); `KnowledgeSearchEngine` queries
-  both indexes; `KnowledgeSearchResult` `{ Title, Text, Url, FileId? }`, `Url ?? GetFileWebEditorUrl(FileId)`
-- [ ] 20.3 Description and prompt of `onlyoffice_knowledge_search`: documents and websites, one citation rule `[Title](url)`
-- [ ] 20.4 A unit test of the hit mapping: a file's hit gets the editor link and its id, a page's hit its address and no id
+  both indexes; `KnowledgeSearchResult` `{ Title, Text, Url, FileId? }`, `Url ?? GetFileWebEditorUrl(FileId)`. Done
+  2026-12-21 in `ffae4ec716`: `VectorSearchView.cs` (`HybridSearchAsync` moved from `VectorStoreCollection`, an empty
+  list of names refused), `VectorStore.GetSearchView`, `KnowledgeChunk.cs`, `KnowledgeSearchEngine.SearchAsync`;
+  `FileId` left out of the JSON when null (`JsonIgnore` `WhenWritingNull`); `SearchAsync` (kNN only) of
+  `VectorStoreCollection` removed, it had no caller
+- [x] 20.3 Description and prompt of `onlyoffice_knowledge_search`: documents and websites, one citation rule `[Title](url)`.
+  Done 2026-12-21: `KnowledgeSearchToolFactory.cs` `Description` and `Prompt`, with a citation example of a document
+  and of a website. No test reads the texts: CODE-ONLY
+- [x] 20.4 A unit test of the hit mapping: a file's hit gets the editor link and its id, a page's hit its address and no id.
+  Done 2026-12-21: `KnowledgeSearchToolAnswerTests.cs` (`ToolAnswer_FileHit_HasTheEditorLinkAndTheFileId`,
+  `ToolAnswer_PageHit_HasTheAddressAndNoFileIdField`), the answer built through `AIFunctionFactory` as the tool builds
+  it, 2 of 2. Not proven red
 - [x] 20.5 Remove `KnowledgeWebsitesToolFactory`, `WebCrawlingAvailable` (`ToolContext`, `ResolvedToolContext`), the
   DAO count of websites per room if nothing else reads it, `KnowledgeWebsitesToolTests`, `KnowledgeWebsitesPromptTests`;
   in `common/ASC.AI.Chat` `webCrawlingAvailable` of `httpToolsAdapter.ts` and its tests (`httpToolsAdapter.test.ts`,
@@ -346,7 +355,8 @@ Depends on: 19. Added on 2026-12-21: the websites tool and the crawling flag are
   NU190x. vitest: the three changed files 208 of 208 passed; the whole suite 14 failed, the same 14 by name at
   1e6205a49a. ASC.AI.Tests: 50 failed, the same 50 by name at 1e6205a49a (51 there, the 51st in a removed test).
   Not proven red: a removal
-- [ ] 20.6 `openspec validate add-knowledge-base-websites --strict` and `openspec validate --specs`
+- [x] 20.6 `openspec validate add-knowledge-base-websites --strict` and `openspec validate --specs`. Done 2026-12-21:
+  the change valid, the specs 30 of 30
 
 ## Workflow follow-up
 
