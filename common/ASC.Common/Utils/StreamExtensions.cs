@@ -41,26 +41,37 @@ public static class StreamExtensions
     /// Reads a stream of unknown length from its current position into memory, but no more than <paramref name="maxBytes"/>
     /// bytes and one more: a result longer than <paramref name="maxBytes"/> says the stream is over the limit without the
     /// stream being read whole. Its buffer grows to no more than that length. The result is positioned at its start.
+    /// A limit of <see cref="Array.MaxLength"/> bytes or more holds no more than a <see cref="MemoryStream"/> does: a
+    /// stream longer than <see cref="Array.MaxLength"/> - 1 bytes then throws <see cref="IOException"/>, as writing it
+    /// into a <see cref="MemoryStream"/> would.
     /// </summary>
     public static async Task<MemoryStream> ReadAtMostAsync(this Stream stream, long maxBytes, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(maxBytes);
 
+        var limit = Math.Min(maxBytes, Array.MaxLength - 1);
         var result = new MemoryStream();
         var chunk = System.Buffers.ArrayPool<byte>.Shared.Rent(CopyBufferSize);
 
         try
         {
             int read;
-            while (result.Length <= maxBytes && (read = await stream.ReadAsync(chunk.AsMemory(0, NextReadBytes(chunk, result, maxBytes)), cancellationToken)) > 0)
+            while (result.Length <= limit && (read = await stream.ReadAsync(chunk.AsMemory(0, NextReadBytes(chunk, result, limit)), cancellationToken)) > 0)
             {
-                EnsureCapacity(result, result.Length + read, maxBytes);
+                EnsureCapacity(result, result.Length + read, limit);
                 result.Write(chunk, 0, read);
             }
         }
         finally
         {
             System.Buffers.ArrayPool<byte>.Shared.Return(chunk);
+        }
+
+        if (result.Length > limit && limit < maxBytes)
+        {
+            await result.DisposeAsync();
+
+            throw new IOException($"The stream is longer than {limit} bytes, the most a MemoryStream holds");
         }
 
         result.Position = 0;
@@ -72,7 +83,7 @@ public static class StreamExtensions
     {
         if (length > result.Capacity)
         {
-            result.Capacity = (int)Math.Min(Math.Max(2L * result.Capacity, length), Math.Min(maxBytes, Array.MaxLength - 1) + 1);
+            result.Capacity = (int)Math.Min(Math.Max(2L * result.Capacity, length), maxBytes + 1);
         }
     }
 

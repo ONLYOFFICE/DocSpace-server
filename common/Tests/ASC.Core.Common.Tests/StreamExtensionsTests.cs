@@ -96,6 +96,17 @@ public sealed class StreamExtensionsTests
     }
 
     [Fact]
+    public async Task ReadAtMostAsync_LimitOfLongMaxValue_ReturnsTheStreamWhole()
+    {
+        var data = Bytes(Limit);
+        await using var source = new PartialReadStream(data);
+
+        await using var result = await source.ReadAtMostAsync(long.MaxValue, TestContext.Current.CancellationToken);
+
+        result.ToArray().Should().Equal(data);
+    }
+
+    [Fact]
     public async Task ReadAtMostAsync_NegativeLimit_Throws()
     {
         await using var source = new MemoryStream(Bytes(1));
