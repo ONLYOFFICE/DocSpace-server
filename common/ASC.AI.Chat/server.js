@@ -42,7 +42,7 @@ import { register } from "tsx/esm/api";
 // so default to production unless the host explicitly sets NODE_ENV
 // (e.g. the dev orchestrator passes NODE_ENV=development). `??=` keeps any
 // externally provided value. The DocSpace appsettings environment
-// (`app.environment`) stays host-driven via args/config, like ASC.Socket.IO.
+// (`app.environment`) stays host-driven via args/config.
 process.env.NODE_ENV ??= "production";
 
 register();

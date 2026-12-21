@@ -652,10 +652,52 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>يجب أن يتراوح طول اسم المهارة بين 1 و64 حرفًا، وأن يحتوي فقط على أحرف صغيرة وأرقام وشرطات مفردة، وألا يبدأ أو ينتهي بشرطة</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>توجد مهارة باسم {0} في هذه الغرفة بالفعل. استخدم اسمًا آخر</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>لا يمكن لخادم المستندات المتصل بهذه البوابة العمل مع الملفات المشفرة</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>لا يمكن إنشاء غرفة مشفرة على تخزين تابع لجهة خارجية</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>لا يمكن دعوة مجموعة إلى غرفة مشفّرة: تُصدر مفاتيح الملفات لكل مستخدم على حدة</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>لا توجد في الغرفة أي ملفات تقبلها قاعدة المعرفة</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>تعذّر نسخ أي ملف من الغرفة إلى قاعدة المعرفة</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>الغرفة تحمي محتواها، بينما لا تحافظ قاعدة المعرفة على هذه الحماية. أكّد للمتابعة</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>تعذّر تطبيق البيانات الوصفية على جميع العناصر. حاول مرة أخرى لاحقًا.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>تم إلغاء الرابط أثناء تغييره</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>لا يمكن إنشاء غرفة مشفّرة من قالب: ملفات القالب غير مشفّرة</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} يملك غرفة مشفّرة مؤرشفة. استعدها من الأرشيف، ثم غيّر النوع</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} يملك غرفًا مشفّرة ({1}). لتحويل الحساب إلى ضيف، غيّر نوعه مع مستلم يتسلّم الغرف</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>الغرف المشفّرة معطّلة في هذه البوابة</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>لا يمكن لـ {0} تسلّم الغرف المشفّرة لهذا الحساب. يحتاج المستلم إلى مفتاح تشفير ومفاتيح كل ملف مشفّر في تلك الغرف</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>لا يمكن تشفير غرفة عامة أو غرفة تعبئة نماذج أو وكيل ذكاء اصطناعي</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} يملك غرفًا مشفّرة ({1}). قبل تعطيل الحساب، تحتاج كل غرفة إلى مالك آخر: يمكن لمالكها أو لمسؤول كامل عضو فيها تغيير المالك</value>
   </data>
 </root>

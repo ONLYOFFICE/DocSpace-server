@@ -1398,4 +1398,7 @@
   <data name="RoomFileKeysRevoked" xml:space="preserve">
     <value>Bestandssleutels in de kamer {0} verwijderd voor: {1}</value>
   </data>
+  <data name="PrivateLinkOpened" xml:space="preserve">
+    <value>Externe link {1} van {0} geopend</value>
+  </data>
 </root>

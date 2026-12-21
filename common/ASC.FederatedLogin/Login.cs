@@ -43,7 +43,6 @@ public class Login(
     private string Callback => _params.Get("callback");
     private string Auth => _params.Get("auth");
     private string ReturnUrl => _params.Get("returnurl"); //TODO?? FormsAuthentication.LoginUrl;
-    private string Pure => _params.Get("pure");
 
     private LoginMode Mode
     {
@@ -153,10 +152,8 @@ public class Login(
 
     private async Task SendJsCallbackAsync(HttpContext context, LoginProfile profile)
     {
-        bool.TryParse(Pure, out var pureTransport);
-
         var desktop = Mode == LoginMode.Redirect;
-        var profileTransport = await loginProfileTransport.ToString(profile, pureTransport);
+        var profileTransport = await loginProfileTransport.ToString(profile);
         var pageContent = JsCallbackHelper.RenderCallbackPage(profileTransport, Callback, ReturnUrl, desktop, settings.AllowedReturnUrlHosts);
 
         //Render a page

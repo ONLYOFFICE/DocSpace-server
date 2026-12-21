@@ -50,8 +50,8 @@ alone, while the administrator keeps control of what runs for the portal.
   signed-in member whose request carries the `asc_personal_csp` cookie gets them in the `header` that
   `getCspSettings` returns, outside `frame-ancestors`, unless the header would pass its size limit; if reading
   them fails, the portal header is served. A personal upload, or a personal update with `enabled` true, that
-  adds domains over the size limit of the member's header keeps its change, answers 403 "CSP header size exceeds
-  maximum allowed size of N bytes." and leaves the cookie as it was, unless reading the domains before or after it failed; a call that adds no domain, a personal
+  adds domains over the size limit of the member's header answers 403 "CSP header size exceeds maximum allowed
+  size of N bytes." before its change is saved (bug 85956), so it changes nothing and leaves the cookie as it was, unless reading the domains before or after it failed or a concurrent policy change overtakes the check; a call that adds no domain, a personal
   deletion or switch-off, the plugin list and `getCspSettings` fall back to the portal header without an error. The cookie, `1`, is set and cleared by `getWebPlugins` without
   `personal` and by the personal uploads, updates and deletions, and every response that clears the session
   cookie, `logout` among them, deletes it too. The member's header is cached for the proxy for a day under a key
@@ -192,8 +192,8 @@ None.
   and `cssUrl` are no longer kept, for portal uploads too, though still for `system=true`: a manifest `cssUrl`
   without a shipped `plugin.css` no longer shows in `cssUrl` (for `enabled` and `settings` see "Stored state of
   a plugin"). A personal upload that adds domains over the size limit of the member's policy header answers 403
-  "CSP header size exceeds maximum allowed size of N bytes." with the plugin installed and on, and the cookie
-  left as it was, unless reading the member's domains before or after it failed. The answer of a personal upload can set or delete the `asc_personal_csp` cookie.
+  "CSP header size exceeds maximum allowed size of N bytes." with nothing installed and the cookie left as it
+  was, unless reading the member's domains before or after it failed or a concurrent policy change overtakes the check. The answer of a personal upload can set or delete the `asc_personal_csp` cookie.
   While the portal limits developer tools to administrators, a personal upload by a caller who is neither the
   owner nor a DocSpace admin answers 403 "Access denied", and so does such a caller's switch-on or settings change
   of a personal plugin; portal uploads are unchanged. Affected: the
@@ -235,7 +235,7 @@ None.
   switches their own plugin and stores its settings in their own row; before the branch an administrator's call
   with it changed the portal plugin of that name, and anyone else's got 403 "Access denied". A personal call with
   `enabled` true that adds domains over the size limit of the member's policy header answers 403 "CSP header size
-  exceeds maximum allowed size of N bytes." with the new state saved, unless reading the member's domains before or after it failed; a call that adds no domain and a personal
+  exceeds maximum allowed size of N bytes." with the plugin left off, unless reading the member's domains before or after it failed or a concurrent policy change overtakes the check; a call that adds no domain and a personal
   switch-off answer 200. The
   answer of a personal call can set or delete the cookie. Calls without `personal=true` answer as before. Affected: the web client (profile tab), the SDKs and
   the OpenAPI document (the new query parameter).
@@ -304,10 +304,10 @@ None.
   manifests an earlier upload stored: neither an upload nor a read takes their `enabled` and `settings`. An
   installation-wide manifest, shipped or uploaded with `system=true`, still carries them, and a shipped
   manifest's `createBy` and `createOn` are still trusted.
-- **P2** (state saved before the CSP save, then 403): made worse, extended to personal plugins. A personal upload,
-  or a personal update with `enabled` true, that adds domains over the size limit of the member's policy header
-  answers 403 after its change was saved, as a portal call does, unless reading the member's domains before or
-  after it failed.
+- **P2** (state saved before the CSP save, then 403): fixed (bug 85956), for portal and personal plugins. An
+  upload, or an update with `enabled` true, whose domains would pass the size limit of the header answers 403
+  before its change is saved. Only a portal upload or switch-on that another change of the policy overtakes
+  between the check and the save still answers 403 with its change kept.
 - **P4** (every failure after the size checks becomes 400 "Wrong plugin archive. …"): narrowed. A refusal
   because an installed plugin holds the `name` or `pluginName`, because of the plugin limit or, for a personal
   upload, because of its `cspDomains` now answers 400 with its reason alone; a fault of the archive or its

@@ -543,17 +543,36 @@ payment method it also pushes the balance to the clients and re-arms the low-bal
 
 #### Scenario: Outcome of the charge unknown
 
-- **WHEN** the billing service fails or its answer to the charge cannot be read
-- **THEN** `topUpDeposit` answers `false` as for a decline, although the charge may have been applied
+- **WHEN** the billing service fails or does not answer, or its answer to the charge cannot be read
+- **THEN** `topUpDeposit` answers 402, or 500 for the unreadable answer, not the `false` of a decline, as the charge may have been applied
+- **AND** the message of the 402 is a fixed text that does not repeat the status or the body billing answered with
 - **AND** a top-up the server starts itself to cover a purchase stops there instead of charging again
+
+#### Scenario: Balance unreadable after an accepted charge
+
+- **WHEN** billing accepts the charge and the balance does not show it in time or cannot be read
+- **THEN** `topUpDeposit` still answers `true`
+- **AND** a top-up the server starts itself to cover a purchase compares the balance with the amount it worked the shortfall out from, so it always waits for the balance, takes a charge the balance does not show in time as unconfirmed and stops there
+- **AND** when the balance could not be read before the charge, `topUpDeposit` answers without waiting for the balance
+
+#### Scenario: First top-up of a customer without a wallet
+
+- **WHEN** the accounting service does not know the customer yet, billing accepts the charge and the balance then shows the money
+- **THEN** `topUpDeposit` answers `true` as soon as a read of the balance shows the money
+
+#### Scenario: Balance falls while the top-up is awaited
+
+- **WHEN** billing accepts the charge and another payment lowers the balance before the money shows
+- **THEN** only a balance above the one read before the charge confirms the top-up
+- **AND** a top-up the server starts itself to cover a purchase does not charge again for the same shortfall
 
 ### Requirement: Automatic top-up settings
 
-`getTenantWalletSettings` SHALL answer a DocSpace admin (403 otherwise, 401 anonymous) with `enabled`,
-`minBalance`, `upToBalance`, `currency`, `lowBalanceThreshold`, `lowBalanceNotified`, `lastModified`,
-defaults when never set, without a billing service. `setTenantWalletSettings` SHALL require the payer (403)
-and a balance (404 "Balance could not be found"), take `settings` with `enabled`, `minBalance` 5–1000,
-`upToBalance` 6–5000 and above `minBalance` (400 naming `UpToBalance`), `currency`.
+`getTenantWalletSettings` SHALL answer a DocSpace admin (403 otherwise, 401 anonymous) with the stored settings,
+defaults when never set, without a billing service. `setTenantWalletSettings` SHALL require the payer (403) and a
+balance (404 "Balance could not be found"), take `settings`: `enabled`, `minBalance` 5–1000, `upToBalance` 6–5000
+and above `minBalance` (400 naming `UpToBalance`), and a `currency`, if sent, a wallet sub-account has exactly (400
+"Unsupported currency", nothing stored).
 
 #### Scenario: Owner and DocSpace admin read the settings
 
@@ -569,6 +588,12 @@ and a balance (404 "Balance could not be found"), take `settings` with `enabled`
 
 - **WHEN** the owner sends `minBalance` 5 and `upToBalance` 6 on an installation without a billing service
 - **THEN** the body passes validation and the system answers 403 from the configuration check
+
+#### Scenario: Currency the wallet has no sub-account in
+
+- **WHEN** the payer of a wallet with a USD sub-account only sends `currency` `XXX`, `EUR` or `zzz` with `enabled` true, or `XXX` with `enabled` false
+- **THEN** the system answers 400 "Unsupported currency" and `getTenantWalletSettings` still reports the settings stored before
+- **AND** the payer of a wallet with an EUR sub-account stores `currency` `EUR`
 
 #### Scenario: Enabling re-arms the warning
 
@@ -848,14 +873,12 @@ few minutes and kept while accounting is down. User socket events carry none.
 - **WHEN** the accounting service does not answer within a second and no limits are cached yet
 - **THEN** the people list is served with `aiServicesLimit` empty rather than failing or waiting
 
-### Requirement: Wallet movements, usage and reports
+### Requirement: Wallet movements
 
 `getCustomerOperations` SHALL page the wallet movements for a DocSpace admin (`offset` 0 and `limit` 25 by
 default, echoed with `totalQuantity`, `totalPage`, `currentPage`), filtered by `serviceName` (404 for a
 name not sold), `startDate`/`endDate` in the portal time zone, `participantName`, `credit`, `debit`, `type`,
-`status`, sorted by `orderBy`/`orderType`. `getCustomerServiceUsage` SHALL sum them per service, also
-filtered by `metadata` pairs (a pair with an empty or blank value is ignored),
-`getCustomerMonthlyUsage` per month. Each has a report trio.
+`status`, sorted by `orderBy`/`orderType`.
 
 #### Scenario: Owner pages the movements
 
@@ -878,15 +901,21 @@ filtered by `metadata` pairs (a pair with an empty or blank value is ignored),
 - **THEN** the name is accepted when its AI service is sold, and each movement reads like its AI service with `byok` true and the AI `provider` that ran it
 - **AND** the operations and usage report files mark those rows "(BYOK)"
 
-#### Scenario: BYOK totals merged
-
-- **WHEN** `getCustomerServiceUsage` is called with `mergeByok=true`
-- **THEN** each BYOK total is added into the total of its AI service, `byok` is false on every row, and the merged list is paged by `offset` and `limit`
-
 #### Scenario: Period without a start
 
 - **WHEN** `getCustomerOperations`, `getCustomerServiceUsage`, `getCustomerMonthlyUsage` or `getCustomerDeposits` is called without `startDate`
 - **THEN** the period starts at the portal's creation moment taken as UTC, not shifted by the portal time zone, and ends now
+
+### Requirement: Wallet usage per service and per month, and their reports
+
+`getCustomerServiceUsage` SHALL sum the wallet movements of `getCustomerOperations` per service, also
+filtered by `metadata` pairs (a pair with an empty or blank value is ignored), and `getCustomerMonthlyUsage`
+per month. Each of the three reads SHALL have a report trio: create, get and terminate.
+
+#### Scenario: BYOK totals merged
+
+- **WHEN** `getCustomerServiceUsage` is called with `mergeByok=true`
+- **THEN** each BYOK total is added into the total of its AI service, `byok` is false on every row, and the merged list is paged by `offset` and `limit`
 
 #### Scenario: Usage per service
 
@@ -948,20 +977,35 @@ reach the accounting service.
 - **WHEN** `createCustomerOperationsReport` is called with one or more names in `serviceName`
 - **THEN** the operations file has "Debit" and "Debit (bonuses)" and neither "Credit" nor "Credit (bonuses)", and every row has one value per column of the header
 
-### Requirement: Wallet top-ups and their invoices
+### Requirement: List of wallet top-ups
 
 `getCustomerDeposits` SHALL page the payments into the wallet for a DocSpace admin (403 otherwise and
 without billing, 401 anonymous), filtered by `startDate`/`endDate`, `status`, `initiator` and `metadata` pairs
 (all of them must match; a pair with an empty or blank value is ignored), with `offset` of 0 or more
-and `limit` 1–100 (400 otherwise) echoed with the totals; each entry has `id`, `date`, `amount`, `currency`,
-`status`, `initiator` (null when accounting does not report it or reports an unknown kind), `hasInvoice`.
-A portal without a customer or a readable wallet gets an empty result.
-`getDepositInvoice` SHALL answer the invoice page address of one top-up by `id`.
+and `limit` 1–100 (400 otherwise) echoed with the totals. A portal without a customer or
+a wallet, or whose customer billing fails to read, gets an empty result.
 
 #### Scenario: Portal that never topped up
 
 - **WHEN** the owner of a portal that is a billing customer but never paid into the wallet calls `getCustomerDeposits`
 - **THEN** the system answers 200 with an empty result
+
+#### Scenario: Top-ups that cannot be read
+
+- **WHEN** the accounting service fails or does not answer when `getCustomerDeposits` reads the top-ups
+- **THEN** the system answers 402, as `getDepositInvoice` does, and not an empty result; an answer that cannot be read is a 500
+
+#### Scenario: Paging window of the top-up list
+
+- **WHEN** `offset` is negative or `limit` is 0 or above 100
+- **THEN** the system answers 400 naming the field, even on an installation without a billing service
+- **AND** a period in which nothing was paid answers the requested `offset` and `limit` with an empty `collection`
+
+### Requirement: Entries of the top-up list and the invoice of a top-up
+
+Each entry of `getCustomerDeposits` SHALL have `id`, `date`, `amount`, `currency`, `status`, `initiator`
+(null when accounting does not report it or reports an unknown kind) and `hasInvoice`.
+`getDepositInvoice` SHALL answer the invoice page address of one top-up by `id`.
 
 #### Scenario: Invoice of a card payment
 
@@ -972,18 +1016,13 @@ A portal without a customer or a readable wallet gets an empty result.
 
 - **WHEN** the `id` names a top-up listed with `hasInvoice` false, a top-up of another portal, or the portal is not a customer
 - **THEN** the system answers 404; when the accounting or billing service fails or does not answer, 402, so the client can retry
-
-#### Scenario: Paging window of the top-up list
-
-- **WHEN** `offset` is negative or `limit` is 0 or above 100
-- **THEN** the system answers 400 naming the field, even on an installation without a billing service
-- **AND** a period in which nothing was paid answers the requested `offset` and `limit` with an empty `collection`
+- **AND** the message of the 402 for a failed invoice link is a fixed text that does not repeat the status or the body billing answered with
 
 ### Requirement: Accounting price list of a wallet service
 
 `getAccountingServicePrices` SHALL return to a DocSpace admin (403 otherwise and without the billing and
 accounting services; 401 anonymous) the price records of one wallet service as the accounting service
-keeps them — time unit, cost, resulting price, validity, status and discount category —
+keeps them — time unit, cost, resulting price, validity and status —
 all records by default and the ones in force with `active=true`. `serviceName` is limited to 255
 characters (400). The list is cached for all portals for up to an hour.
 
@@ -1323,14 +1362,14 @@ and never fails the write.
 - **WHEN** the quota of a written tariff cannot be read
 - **THEN** the portals receive `s:change-tariff` without quota feature values, and a warning is logged
 
-#### Scenario: Portals or state unreadable
+#### Scenario: Portals unreadable
 
-- **WHEN** the portals of a written tariff, or its state, cannot be read
+- **WHEN** the portals of a written tariff cannot be read
 - **THEN** nothing is sent, a warning is logged, and the write stands
 
-#### Scenario: Socket service address unusable
+#### Scenario: Event cannot be queued
 
-- **WHEN** a tariff write cannot build the request to the socket service
+- **WHEN** a tariff write cannot queue the event for a portal
 - **THEN** the write stands and one warning names the number of portals not told
 
 ### Requirement: Yearly administrators plan paid from the wallet

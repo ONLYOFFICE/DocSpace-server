@@ -1222,7 +1222,8 @@ public abstract class FilesController<T>(
     /// A content creator gets 403 there. In a form-filling room, `Edit` requires editing access to the form. The call
     /// changes data. You can repeat `Resume` and `Edit` with the same body. A repeated `Stop` returns 403 in a
     /// virtual data room and changes nothing in a form-filling room. Do not repeat `Start` in a form-filling room. A
-    /// repeat can delete the drafts that users started after the first call. If the body has no `formId`, the call
+    /// repeat can delete the drafts that users started after the first call. In a virtual data room the action waits
+    /// for the active fill. If the lock wait expires (30 seconds by default), the call returns 503 and can be retried. If the body has no `formId`, the call
     /// returns 400. If `action` is not a known value, the call returns 403. To read the resulting state, use
     /// `GET api/2.0/files/file/{fileId}/formroles`.
     /// </remarks>
@@ -1235,6 +1236,7 @@ public abstract class FilesController<T>(
     [SwaggerResponse(200, "The action was applied to the form")]
     [SwaggerResponse(400, "The request body cannot be read or has no `formId`")]
     [SwaggerResponse(403, "The form does not exist, is not a PDF or lies outside a room, the caller may not start or stop its filling or, in a form-filling room, put it back into editing, or `action` is not one of the known values")]
+    [SwaggerResponse(503, "The virtual data room form is busy. Try again later.")]
     // Same shape as formrolemapping above: the id travels in the body, the route placeholder is
     // unbound, and the client fills both with the same value.
     [SwaggerPathParameter("fileId", "The form the action applies to. Send the same value as the `formId` of the request body, which is the one the handler reads.")]

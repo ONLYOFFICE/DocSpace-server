@@ -1,7 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-	<ProduceReferenceAssembly>false</ProduceReferenceAssembly>
     <GenerateDocumentationFile>True</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);1591</NoWarn>
   </PropertyGroup>
@@ -32,7 +31,6 @@
     <PackageReference Include="Google.Apis.Storage.v1" />
     <PackageReference Include="Google.Cloud.Storage.V1" />
     <PackageReference Include="Rackspace" />
-    <PackageReference Include="SharpZipLib" />
   </ItemGroup>
 
   <ItemGroup>

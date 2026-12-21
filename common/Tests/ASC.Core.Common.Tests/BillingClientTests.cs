@@ -116,6 +116,19 @@ public class BillingClientTests
         body.TryGetProperty("Language", out _).Should().BeFalse();
         body.TryGetProperty("CustomerEmail", out _).Should().BeFalse();
         body.TryGetProperty("Quantity", out _).Should().BeFalse();
+        body.TryGetProperty("SiteName", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetPaymentUrl_SiteName_IsSentToNameTheCustomer()
+    {
+        var (client, handler) = CreateBillingClient(_ => Reply(HttpStatusCode.OK, "\"https://pay.example.com/setup\""));
+
+        await client.GetPaymentUrlAsync("portal-1", [], siteName: "__SiteName__");
+
+        // The portal domain names the billing customer created when the payment method is saved.
+        JsonDocument.Parse(handler.LastRequestBody!).RootElement
+            .GetProperty("SiteName").EnumerateArray().Select(e => e.GetString()).Should().Equal("__SiteName__");
     }
 
     [Fact]

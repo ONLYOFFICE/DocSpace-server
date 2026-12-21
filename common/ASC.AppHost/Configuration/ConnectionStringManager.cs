@@ -57,6 +57,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     private ReferenceExpression? FormsAdminConnectionString { get; set; }
     private IResourceBuilder<RabbitMQServerResource>? RabbitMqResource { get; set; }
     private IResourceBuilder<RedisResource>? RedisResource { get; set; }
+    private bool BrokersForContainersOnly { get; set; }
     private IResourceBuilder<ProjectResource>? MigrateResource { get; set; }
     private IResourceBuilder<ContainerResource>? EditorResource { get; set; }
     private IResourceBuilder<MailPitContainerResource>? MailResource { get; set; }
@@ -94,7 +95,9 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             .WithEndpoint("tcp", endpoint => endpoint.Port = Constants.MySqlPort)
             // performance_schema alone holds ~220 MiB of a fresh mysql:9 (433 -> 211 MiB measured); the
             // buffer pool is pinned at the server default so the figure does not drift with the image.
-            .WithArgs("--performance-schema=OFF", "--innodb-buffer-pool-size=128M");
+            // Every service keeps a pool of its own (Maximum Pool Size in MySqlPoolOptions), and together they run past the
+            // server default of 151 connections during a full run of the Files tests; 1000 is what the installers set.
+            .WithArgs("--performance-schema=OFF", "--innodb-buffer-pool-size=128M", "--max_connections=1000");
 
         // The datadir lives in exactly one place: a data volume when asked for, otherwise tmpfs when asked
         // for, otherwise the container's writable layer. The same flag drives the cap below, so a caller
@@ -397,8 +400,16 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             // supervisor reports the panel running. reset-admin-password on later starts keeps the parameter the
             // source of truth (the hash lives in the bind-mounted Data/runtime.json). Editions without the panel
             // (community image) skip it.
+            // A submitted form is signed by the document service (DocumentBuilderFormFiller.SignAsync), which signs
+            // with the key store at Data/signing-keystore.p12 and fails the build without one. The image ships none,
+            // so a self-signed key store without a password is made once in the bind-mounted Data folder; an image
+            // without openssl skips it.
             .WithEntrypoint("/bin/bash")
             .WithArgs("-c",
+                "k=/var/www/onlyoffice/Data/signing-keystore.p12; " +
+                "if [ ! -s \"$k\" ] && command -v openssl >/dev/null; then t=$(mktemp -d) && " +
+                "openssl req -x509 -newkey rsa:2048 -nodes -keyout \"$t/k.pem\" -out \"$t/c.pem\" -days 3650 -subj '/CN=DocSpace development signing' >/dev/null 2>&1 && " +
+                "openssl pkcs12 -export -inkey \"$t/k.pem\" -in \"$t/c.pem\" -out \"$k\" -passout pass: && chown ds:ds \"$k\" && chmod 600 \"$k\"; rm -rf \"$t\"; fi; " +
                 "( command -v documentserver-admin >/dev/null || exit 0; " +
                 "for i in $(seq 150); do supervisorctl status ds:adminpanel 2>/dev/null | grep -q RUNNING && break; sleep 2; done; " +
                 "f=$(mktemp) && chmod 644 \"$f\" && printf '%s' \"$ADMINPANEL_PASSWORD\" > \"$f\"; " +
@@ -522,6 +533,17 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     public ConnectionStringManager UseWebhookTestSettings()
     {
         WebhookTestSettings = true;
+
+        return this;
+    }
+
+    /// <summary>
+    /// Keeps the stack's Redis and RabbitMQ for its containers (the identity services cannot start without them) and
+    /// gives them to no .NET service: each runs as it does with <c>Redis:Enabled</c> and <c>RabbitMQ:Enabled</c> off.
+    /// </summary>
+    public ConnectionStringManager KeepBrokersFromServices()
+    {
+        BrokersForContainersOnly = true;
 
         return this;
     }
@@ -874,7 +896,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             resourceBuilder.WithEnvironment("files:docservice:url:internal", $"http://{Constants.EditorsContainer}");
         }
 
-        if (RabbitMqResource != null)
+        if (RabbitMqResource != null && !BrokersForContainersOnly)
         {
             resourceBuilder
                 .WithEnvironment("RabbitMQ:Hostname", () => RabbitMqUri != null ? isDocker ? $"{SubstituteLocalhost(RabbitMqUri.Host)}" : RabbitMqUri.Host : "")
@@ -888,7 +910,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             resourceBuilder.WithEnvironment("RabbitMQ:Enabled", "false");
         }
 
-        if (RedisResource != null)
+        if (RedisResource != null && !BrokersForContainersOnly)
         {
             resourceBuilder
                 .WithEnvironment("Redis:Hosts:0:Host", () => (isDocker ? SubstituteLocalhost(Redis?.Host) : Redis?.Host) ?? string.Empty)
@@ -1074,7 +1096,7 @@ internal static class RedisResourceBuilderExtensions
                                throw new InvalidOperationException(
                                    $"Unable to get the '{context.ResourceName}' connection string.");
 
-        await using var connection = await ConnectionMultiplexer.ConnectAsync(connectionString);
+        await using var connection = await ConnectionMultiplexer.ConnectAsync(connectionString, options => options.AllowAdmin = true);
         var database = connection.GetDatabase();
         await database.ExecuteAsync("FLUSHALL");
 

@@ -79,6 +79,7 @@ global using ASC.Files.Core.Entries;
 global using ASC.Files.Core.ExternalDatabase;
 global using ASC.Files.Core.Helpers;
 global using ASC.Files.Core.IntegrationEvents.Events;
+global using ASC.Files.Core.KnowledgeBases;
 global using ASC.Files.Core.Resources;
 global using ASC.Files.Core.RoomTemplates;
 global using ASC.Files.Core.RoomTemplates.Events;

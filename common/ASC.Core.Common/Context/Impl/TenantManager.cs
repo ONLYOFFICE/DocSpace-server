@@ -431,6 +431,19 @@ public class TenantManager(
         }
     }
 
+    /// <summary>
+    /// Adds the counter of each row to its stored row: one transaction for all of them, and no lock, since the addition
+    /// is one statement per row that the database applies whole. A row that is not stored yet goes the way of
+    /// <see cref="SetTenantQuotaRowAsync"/>, whose lock keeps two first writes from adding the row twice.
+    /// </summary>
+    public async Task AddToTenantQuotaRowsAsync(IReadOnlyList<TenantQuotaRow> rows)
+    {
+        foreach (var row in await quotaService.AddToTenantQuotaRowsAsync(rows))
+        {
+            await SetTenantQuotaRowAsync(row, true);
+        }
+    }
+
     public async Task<List<TenantQuotaRow>> FindTenantQuotaRowsAsync(int tenantId)
     {
         return (await quotaService.FindTenantQuotaRowsAsync(tenantId)).ToList();

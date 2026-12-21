@@ -34,8 +34,9 @@
 namespace ASC.Core.Billing;
 
 [Scope]
-public class AccountingClient(IOptions<AccountingConfiguration> configuration, ICache cache, IFusionCache hybridCache, IAccountingApi accountingApi)
+public class AccountingClient(IOptions<AccountingConfiguration> configuration, IFusionCacheProvider cacheProvider, IFusionCache hybridCache, IAccountingApi accountingApi)
 {
+    private static readonly TimeSpan _currenciesCacheDuration = TimeSpan.FromDays(1);
     private static readonly TimeSpan _servicePricesCacheDuration = TimeSpan.FromHours(1);
 
     // Prices are kept in Redis; the copy in process memory lives shorter, so a price key deleted in Redis
@@ -170,16 +171,18 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
 
     public async Task<List<Currency>> GetAllCurrenciesAsync()
     {
-        var key = "accounting-currencies";
-        var result = cache.Get<List<Currency>>(key);
-        if (result == null)
+        return await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(GetCurrenciesCacheKey(), async _ =>
         {
             EnsureConfigured();
 
-            result = await accountingApi.GetAllCurrenciesAsync();
-            cache.Insert(key, result, DateTime.Now.AddDays(1));
-        }
-        return result;
+            return await accountingApi.GetAllCurrenciesAsync();
+        }, _currenciesCacheDuration);
+    }
+
+    // The currencies are those of the accounting service, the same for every portal: the key carries no tenant id.
+    private static string GetCurrenciesCacheKey()
+    {
+        return "accounting-currencies";
     }
 
     public List<string> GetSupportedCurrencies()
@@ -204,7 +207,7 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
             }
 
             return await accountingApi.GetServicePricesAsync(serviceInfo.Id, active);
-        }, opt => opt.SetDuration(_servicePricesCacheDuration).SetMemoryCacheDuration(_priceMemoryCacheDuration));
+        }, opt => PriceCacheOptions.Apply(opt, hybridCache.HasDistributedCache, _servicePricesCacheDuration, _priceMemoryCacheDuration));
     }
 
     public async Task<ServiceLimit> GetServiceLimitAsync(int id)
@@ -813,6 +816,15 @@ public class Balance
     {
         return AccountNumber == 0 && SubAccounts == null;
     }
+
+    /// <summary>
+    /// The amount of the sub-account in <paramref name="currency"/>, or 0 when the account has none in it: a customer who
+    /// has linked a card but never topped up the wallet has no wallet sub-account, also with a bonus credited.
+    /// </summary>
+    public decimal SubAccountAmount(string currency)
+    {
+        return SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount ?? 0;
+    }
 }
 
 /// <summary>
@@ -889,7 +901,7 @@ public class GoodwillBalance : Balance
     /// </summary>
     public decimal SpendableAmount(string currency, DateTime utcNow)
     {
-        var account = Math.Max(SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount ?? 0, 0);
+        var account = Math.Max(SubAccountAmount(currency), 0);
 
         if (Lots == null)
         {
@@ -1128,17 +1140,6 @@ public class ServicePriceInfo
     /// </summary>
     /// <example>2024-01-15T10:30:00Z</example>
     public DateTime Created { get; init; }
-
-    /// <summary>
-    /// The discount category ID.
-    /// </summary>
-    /// <example>12345</example>
-    public int? DiscountCategoryId { get; init; }
-
-    /// <summary>
-    /// The discount category.
-    /// </summary>
-    public DiscountCategory DiscountCategory { get; init; }
 }
 
 /// <summary>
@@ -1157,36 +1158,6 @@ public class TimeBound
     /// </summary>
     /// <example>2024-01-15T10:30:00Z</example>
     public DateTime? EndDate { get; init; }
-}
-
-/// <summary>
-/// Represents a discount category applied to the price.
-/// </summary>
-public class DiscountCategory
-{
-    /// <summary>
-    /// The discount category unique identifier.
-    /// </summary>
-    /// <example>12345</example>
-    public int Id { get; init; }
-
-    /// <summary>
-    /// The discount value.
-    /// </summary>
-    /// <example>10.5</example>
-    public decimal ValueDiscount { get; init; }
-
-    /// <summary>
-    /// The discount category description.
-    /// </summary>
-    /// <example>Annual subscription discount</example>
-    public string Description { get; init; }
-
-    /// <summary>
-    /// The date and time when the discount category was created.
-    /// </summary>
-    /// <example>2024-01-15T10:30:00Z</example>
-    public DateTime Created { get; init; }
 }
 
 public class BaseReport<T>
@@ -2017,7 +1988,7 @@ public static class AccountingHttpClientExtension
                         if (response.StatusCode == HttpStatusCode.NotFound)
                         {
                             var content = await response.Content.ReadAsStringAsync();
-                            return !IsCustomerNotFound(response.StatusCode, content);
+                            return !IsCustomerNotFound(response.StatusCode, ReadProblem(content));
                         }
 
                         return true;
@@ -2073,24 +2044,25 @@ public static class AccountingHttpClientExtension
         }
 
         var content = await response.Content.ReadAsStringAsync();
-        var detail = GetProblemDetail(content);
+        var problem = ReadProblem(content);
+        var detail = problem.Reason;
         var serviceLimitRequest = IsServiceLimitRequest(response.RequestMessage);
 
         // A missing customer only: a "not found" of something else - a service that is not approved, a service group, a
         // limit - is reported with its own reason.
-        if (IsCustomerNotFound(response.StatusCode, content))
+        if (IsCustomerNotFound(response.StatusCode, problem))
         {
             return new AccountingCustomerNotFoundException();
         }
 
         // A service the accounting service does not sell now: it is a draft, rejected, or not there at all. The portal
         // can neither open a session for it nor buy it, whatever its balance is.
-        if (response.StatusCode == HttpStatusCode.BadRequest && GetProblemCode(content) == ServiceNotFoundCode)
+        if (response.StatusCode == HttpStatusCode.BadRequest && problem.Code == ServiceNotFoundCode)
         {
             // Without a reason in the answer, the body itself is not shown to the caller.
-            return detail == content
+            return problem.Detail == null
                 ? new AccountingServiceNotFoundException()
-                : new AccountingServiceNotFoundException($"The service is not available: {detail}");
+                : new AccountingServiceNotFoundException($"The service is not available: {problem.Detail}");
         }
 
         // A 404 that names a service group the accounting service does not have is a gap in its setup, not a missing
@@ -2117,7 +2089,9 @@ public static class AccountingHttpClientExtension
         // the access level, which stays a plain failure.
         if (response.StatusCode == HttpStatusCode.Forbidden && content.Contains(ServiceLimitExceededTitle, StringComparison.OrdinalIgnoreCase))
         {
-            return new AccountingServiceLimitExceededException(detail);
+            // The reason reaches the portal's admins (the 402 of a paid operation, the letter about a deleted backup
+            // schedule), so a body without one is not passed on in its place.
+            return new AccountingServiceLimitExceededException(problem.Detail ?? ServiceLimitExceededTitle);
         }
 
         // A second limit of the same scope or for the same user; elsewhere a 409 stays a plain failure, as before.
@@ -2144,34 +2118,64 @@ public static class AccountingHttpClientExtension
 
     private const string ServiceLimitExceededTitle = "Service limit exceeded";
 
-    // The accounting service answers errors as ProblemDetails, the reason in "detail"; validation errors come in the
-    // ASP.NET format with an "errors" object instead.
-    private static string GetProblemDetail(string content)
+    private static readonly JsonSerializerOptions _problemJsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    // The error body of the accounting service, read once. Detail is the reason the body gives, null when it gives
+    // none; Reason falls back to the text of the body.
+    private sealed record AccountingProblem(string Code, string Detail, string Content)
+    {
+        public string Reason => Detail ?? Content;
+    }
+
+    // The fields are taken as they come, so a value of an unexpected kind is skipped and the others are still read.
+    private sealed class AccountingProblemBody
+    {
+        public JsonElement Code { get; set; }
+        public JsonElement Detail { get; set; }
+        public JsonElement Errors { get; set; }
+    }
+
+    // The accounting service answers errors as ProblemDetails, the reason in "detail" and, on some routes, a "code";
+    // validation errors come in the ASP.NET format with an "errors" object instead.
+    private static AccountingProblem ReadProblem(string content)
     {
         try
         {
-            using var document = JsonDocument.Parse(content);
-            var root = document.RootElement;
+            var body = JsonSerializer.Deserialize<AccountingProblemBody>(content, _problemJsonOptions);
 
-            if (root.TryGetProperty("detail", out var detail) && detail.ValueKind == JsonValueKind.String)
+            if (body != null)
             {
-                return detail.GetString();
-            }
+                var code = body.Code.ValueKind == JsonValueKind.String ? body.Code.GetString() : null;
 
-            if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
-            {
-                return string.Join(" ", errors.EnumerateObject()
-                    .SelectMany(error => error.Value.ValueKind == JsonValueKind.Array ? error.Value.EnumerateArray() : Enumerable.Empty<JsonElement>())
-                    .Where(message => message.ValueKind == JsonValueKind.String)
-                    .Select(message => message.GetString()));
+                return new AccountingProblem(code, ReadDetail(body), content);
             }
         }
         catch (JsonException)
         {
-            // Not a JSON body: the text itself is the reason.
+            // Not a JSON object (a plain text, a proxy's page, an array): the body carries no code and no reason.
         }
 
-        return content;
+        return new AccountingProblem(null, null, content);
+    }
+
+    private static string ReadDetail(AccountingProblemBody body)
+    {
+        if (body.Detail.ValueKind == JsonValueKind.String)
+        {
+            return body.Detail.GetString();
+        }
+
+        if (body.Errors.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var messages = string.Join(" ", body.Errors.EnumerateObject()
+            .SelectMany(error => error.Value.ValueKind == JsonValueKind.Array ? error.Value.EnumerateArray() : Enumerable.Empty<JsonElement>())
+            .Where(message => message.ValueKind == JsonValueKind.String)
+            .Select(message => message.GetString()));
+
+        return messages.Length > 0 ? messages : null;
     }
 
     // Both /serviceLimit itself (create) and every path below it.
@@ -2202,32 +2206,14 @@ public static class AccountingHttpClientExtension
     // The accounting service marks a missing customer with the code "customer_not_found" on the payment and session
     // routes; its other routes and older versions only name the customer in the detail ("Customer '...' not found").
     // A 400 "Service account '...' not found" (a service that is not approved) is not a missing customer.
-    private static bool IsCustomerNotFound(HttpStatusCode status, string content)
+    private static bool IsCustomerNotFound(HttpStatusCode status, AccountingProblem problem)
     {
         if (status is not (HttpStatusCode.BadRequest or HttpStatusCode.NotFound))
         {
             return false;
         }
 
-        return GetProblemCode(content) == CustomerNotFoundCode || IsCustomerNotFoundDetail(GetProblemDetail(content));
-    }
-
-    private static string GetProblemCode(string content)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(content);
-
-            return document.RootElement.ValueKind == JsonValueKind.Object &&
-                   document.RootElement.TryGetProperty("code", out var code) &&
-                   code.ValueKind == JsonValueKind.String
-                ? code.GetString()
-                : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
+        return problem.Code == CustomerNotFoundCode || IsCustomerNotFoundDetail(problem.Reason);
     }
 
     private static bool IsCustomerNotFoundDetail(string detail)
@@ -2268,6 +2254,17 @@ public class AccountingException : Exception
     /// the request as it was sent. False for every other failure, a 408 or a 429 among them.
     /// </summary>
     public bool RequestRefused { get; init; }
+
+    /// <summary>
+    /// Whether this failure is to be logged, with <paramref name="serviceFailures"/> the throttle of the failures of the
+    /// service itself (<see cref="ServiceFailed"/>): those are a failure of the service, not of one request, so the
+    /// throttle lets one through per interval. Any other failure answers one request and is logged every time; it does not
+    /// touch the throttle, so it never hides the start of a failure of the service.
+    /// </summary>
+    public bool ShouldLog(WarningThrottle serviceFailures)
+    {
+        return !ServiceFailed || serviceFailures.ShouldLog();
+    }
 }
 
 public class AccountingNotConfiguredException(string message = "Accounting service is not configured") : AccountingException(message);

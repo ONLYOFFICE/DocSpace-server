@@ -71,7 +71,7 @@ public class CountRoomCheckerStatistic(IServiceProvider serviceProvider) : ITena
             return 0;
         }
 
-        var roomsCount = await folderDao.GetFoldersCountAsync(parentId, FilterType.None, false, Guid.Empty, string.Empty);
+        var roomsCount = await folderDao.GetChildFoldersCountAsync(parentId);
 
         var thirdPartyRoomsCount = await folderThirdPartyDao.GetProviderBasedRoomsCountAsync(SearchArea.Active);
 
@@ -116,7 +116,7 @@ public class CountAIAgentCheckerStatistic(IServiceProvider serviceProvider) : IT
             return 0;
         }
 
-        return await folderDao.GetFoldersCountAsync(parentId, FilterType.None, false, Guid.Empty, string.Empty);
+        return await folderDao.GetChildFoldersCountAsync(parentId);
     }
 }
 

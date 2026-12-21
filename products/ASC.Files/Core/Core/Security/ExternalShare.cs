@@ -54,7 +54,7 @@ public class ExternalShare(
     // a memo of one scope, not a cache: whether an id names a share-key link, kept for one request or operation
     private readonly ConcurrentDictionary<Guid, bool> _shareKeyLinks = new();
     private const string RoomLinkPattern = "rooms/share?key={0}";
-    private const string PrivateLinkPath = "share/private";
+    private const string PrivateLinkPath = "share/encrypted";
 
     public async Task<LinkData> GetLinkDataAsync<T>(FileEntry<T> entry, Guid linkId)
     {

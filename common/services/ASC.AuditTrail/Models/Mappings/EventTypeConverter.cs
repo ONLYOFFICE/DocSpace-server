@@ -103,7 +103,7 @@ public class EventTypeConverter(
 
             if (source.HidePrivateTitles)
             {
-                dest.Description = PrivateTitleMask.Apply(dest.Description, AuditReportResource.PrivateRoomTitle);
+                dest.Description = PrivateTitleMask.Apply(dest.Description, AuditReportResource.PrivateRoomTitle, dest.Action);
             }
         }
 

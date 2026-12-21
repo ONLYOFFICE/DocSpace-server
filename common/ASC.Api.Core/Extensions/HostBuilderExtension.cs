@@ -39,8 +39,15 @@ public static class HostBuilderExtension
     {
         hostBuilder.UseSystemd();
         hostBuilder.UseWindowsService();
-        hostBuilder.UseServiceProviderFactory(new AutofacServiceProviderFactory());
+        hostBuilder.UseServiceProviderFactory(context =>
+        {
+            // the hosts set NLog up before this call
+            var loggerProvider = new NLogLoggerProvider();
+
+            return BuiltInServiceProviderFactory.Create(context.Configuration, loggerProvider.CreateLogger(typeof(BuiltInServiceProviderFactory).FullName));
+        });
         hostBuilder.UseNLog(new NLogAspNetCoreOptions { ReplaceLoggerFactory = true });
+        hostBuilder.ConfigureServices(services => BackgroundServiceFaultWatch.AddBackgroundServiceFaultWatch(services));
 
         return hostBuilder;
     }

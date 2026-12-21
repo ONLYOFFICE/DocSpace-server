@@ -39,7 +39,8 @@ public class MessagesRepository(
     ILogger<MessagesRepository> logger,
     DbLoginEventMapper loginEventMapper,
     DbAuditEventMapper auditEventMapper,
-    IEventBus eventBus)
+    IEventBus eventBus,
+    ClientInfoCache clientInfoCache)
 {
     private static readonly HashSet<MessageAction> _forceSaveAuditActions =
     [
@@ -92,7 +93,7 @@ public class MessagesRepository(
         {
             try
             {
-                MessageSettings.AddInfoMessage(message);
+                clientInfoCache.AddInfoMessage(message);
             }
             catch (Exception e)
             {
@@ -187,7 +188,8 @@ public class MessageSenderService(
     ChannelReader<EventData> channelReader,
     IConfiguration configuration,
     DbLoginEventMapper loginEventMapper,
-    DbAuditEventMapper auditEventMapper
+    DbAuditEventMapper auditEventMapper,
+    ClientInfoCache clientInfoCache
 ) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -217,7 +219,6 @@ public class MessageSenderService(
                         await using var ef = await scope.ServiceProvider.GetService<IDbContextFactory<MessagesContext>>().CreateDbContextAsync(stoppingToken);
                         var historySocketManager = scope.ServiceProvider.GetService<HistorySocketManager>();
 
-                        var dict = new Dictionary<string, ClientInfo>();
                         var message = eventData.RequestMessage;
                         var tenantId = message.TenantId;
                         try
@@ -227,7 +228,7 @@ public class MessageSenderService(
                             {
                                 try
                                 {
-                                    MessageSettings.AddInfoMessage(message, dict);
+                                    clientInfoCache.AddInfoMessage(message);
                                 }
                                 catch (Exception e)
                                 {

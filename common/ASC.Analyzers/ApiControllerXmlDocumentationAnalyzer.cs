@@ -42,6 +42,7 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
     public const string RemarksDiagnosticId = "API004";
     public const string ModelDtoSummaryDiagnosticId = "API005";
     public const string ModelDtoExampleDiagnosticId = "API006";
+    public const string ModelDtoXmlNotFoundDiagnosticId = "API007";
 
     private static readonly LocalizableString _modelTitle = "API DTO model missing XML documentation";
     private static readonly LocalizableString _actionTitle = "API Action method missing XML documentation";
@@ -56,6 +57,8 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
     private static readonly LocalizableString _remarksMessageFormat = "API Action method '{0}' should have remarks";
     private static readonly LocalizableString _modelDtoSummaryMessageFormat = "API DTO model's '{0}' property '{1}' should have summary";
     private static readonly LocalizableString _modelDtoExampleMessageFormat = "API DTO model's '{0}' property '{1}' should have example";
+    private static readonly LocalizableString _modelDtoXmlNotFoundTitle = "XML documentation file of a referenced assembly not found or not readable";
+    private static readonly LocalizableString _modelDtoXmlNotFoundMessageFormat = "XML documentation file of assembly '{0}' was not found or could not be read (looked in: {1}), so none of its API DTO models were checked (first met: '{2}')";
 
     private static readonly LocalizableString _description = "API controllers and their methods should have XML documentation for Swagger/OpenAPI generation.";
 
@@ -115,7 +118,16 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
         isEnabledByDefault: true,
         description: _description);
 
-    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [_modelRule, _actionRule, _remarksRule, _summaryRule, _modelDtoSummaryRule, _modelDtoExampleRule];
+    private static readonly DiagnosticDescriptor _modelDtoXmlNotFoundRule = new(
+        ModelDtoXmlNotFoundDiagnosticId,
+        _modelDtoXmlNotFoundTitle,
+        _modelDtoXmlNotFoundMessageFormat,
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true,
+        description: _description);
+
+    public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [_modelRule, _actionRule, _remarksRule, _summaryRule, _modelDtoSummaryRule, _modelDtoExampleRule, _modelDtoXmlNotFoundRule];
 
     public override void Initialize(AnalysisContext context)
     {
@@ -123,12 +135,23 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(compilationContext =>
         {
-            var reportedTypes = new ConcurrentDictionary<string, bool>();
-            compilationContext.RegisterSyntaxNodeAction(ctx => AnalyzeMethod(ctx, reportedTypes), SyntaxKind.MethodDeclaration);
+            // Everything the analysis remembers lives for one compilation only. The compiler server and the IDE keep
+            // the analyzer loaded across builds, and the XML files of the referenced projects are rewritten by every
+            // build, so a static cache kept a missing or an outdated file for the life of the process.
+            var state = new CompilationState();
+            compilationContext.RegisterSyntaxNodeAction(ctx => AnalyzeMethod(ctx, state), SyntaxKind.MethodDeclaration);
         });
     }
 
-    private static void AnalyzeMethod(SyntaxNodeAnalysisContext context, ConcurrentDictionary<string, bool> reportedTypes)
+    private sealed class CompilationState
+    {
+        public ConcurrentDictionary<string, bool> ReportedTypes { get; } = new();
+        public ConcurrentDictionary<string, bool> CheckedMetadataTypes { get; } = new();
+        public ConcurrentDictionary<string, XDocument?> XmlDocs { get; } = new();
+        public ConcurrentDictionary<string, bool> AssembliesWithoutXml { get; } = new();
+    }
+
+    private static void AnalyzeMethod(SyntaxNodeAnalysisContext context, CompilationState state)
     {
         var methodDeclaration = (MethodDeclarationSyntax)context.Node;
 
@@ -148,9 +171,8 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
             return;
         }
 
-        CheckDocumentation(context, methodDeclaration, reportedTypes);
+        CheckDocumentation(context, methodDeclaration, state);
     }
-
 
     private static bool IsApiActionMethod(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax methodDeclaration)
     {
@@ -278,7 +300,7 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static void CheckDocumentation(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax methodDeclaration, ConcurrentDictionary<string, bool> reportedTypes)
+    private static void CheckDocumentation(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax methodDeclaration, CompilationState state)
     {
         var xmlTrivia = methodDeclaration.GetLeadingTrivia()
             .FirstOrDefault(t => t.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia) ||
@@ -326,12 +348,12 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
                 var typeArgument = namedTypeSymbol.TypeArguments.FirstOrDefault();
                 if (typeArgument != null && !IsSystemNamespace(typeArgument))
                 {
-                    ReportMissingXmlDocumentation(context, methodDeclaration, typeArgument, reportedTypes);
+                    ReportMissingXmlDocumentation(context, methodDeclaration, typeArgument, state);
                 }
             }
             else if (!IsSystemNamespace(returnTypeSymbol))
             {
-                ReportMissingXmlDocumentation(context, methodDeclaration, returnTypeSymbol, reportedTypes);
+                ReportMissingXmlDocumentation(context, methodDeclaration, returnTypeSymbol, state);
             }
         }
 
@@ -344,16 +366,36 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            ReportMissingXmlDocumentation(context, methodDeclaration, typeSymbol, reportedTypes);
+            // A service the action takes from the container is not part of the request: its type is no API model.
+            if (context.SemanticModel.GetDeclaredSymbol(parameter) is { } parameterSymbol &&
+                parameterSymbol.GetAttributes().Any(attr => attr.AttributeClass?.Name is "FromServicesAttribute" or "FromKeyedServicesAttribute"))
+            {
+                continue;
+            }
+
+            // A nullable struct model (ItemDto?) is checked as the model itself.
+            if (typeSymbol is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
+            {
+                typeSymbol = nullable.TypeArguments[0];
+            }
+
+            // A System/Microsoft type (string, CancellationToken, IFormFile) is no API model either, as for the return
+            // type. Unlike the return type, another generic one (List<ItemDto>) is not unwrapped to its type argument here.
+            if (IsSystemNamespace(typeSymbol))
+            {
+                continue;
+            }
+
+            ReportMissingXmlDocumentation(context, methodDeclaration, typeSymbol, state);
         }
     }
 
-    private static void ReportMissingXmlDocumentation(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax methodDeclaration, ITypeSymbol returnTypeSymbol, ConcurrentDictionary<string, bool> reportedTypes)
+    private static void ReportMissingXmlDocumentation(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax methodDeclaration, ITypeSymbol returnTypeSymbol, CompilationState state)
     {
         var typeKey = returnTypeSymbol.ToDisplayString();
 
         // Skip if already reported
-        if (!reportedTypes.TryAdd(typeKey, true))
+        if (!state.ReportedTypes.TryAdd(typeKey, true))
         {
             return;
         }
@@ -366,7 +408,7 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
         {
             if (!IsList(returnTypeSymbol))
             {
-                CheckPropertiesFromMetadata(context, methodDeclaration, returnTypeSymbol);
+                CheckPropertiesFromMetadata(context, methodDeclaration, returnTypeSymbol, state);
             }
         }
     }
@@ -418,7 +460,7 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
                     propertySymbol.Name));
             }
 
-            if (!RequiresExample(propertySymbol.Type))
+            if (!RequiresExample(propertySymbol.OriginalDefinition.Type))
             {
                 continue;
             }
@@ -435,14 +477,11 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static readonly ConcurrentDictionary<string, XDocument?> _xmlDocCache = new();
-    private static readonly ConcurrentBag<string> _typeCache = [];
-
-    private static void CheckPropertiesFromMetadata(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax methodDeclaration, ITypeSymbol typeSymbol)
+    private static void CheckPropertiesFromMetadata(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax methodDeclaration, ITypeSymbol typeSymbol, CompilationState state)
     {
-        if (!IsSystemNamespace(typeSymbol) && !_typeCache.Contains(typeSymbol.ToDisplayString()))
+        if (!IsSystemNamespace(typeSymbol))
         {
-            _typeCache.Add(typeSymbol.ToDisplayString());
+            state.CheckedMetadataTypes.TryAdd(typeSymbol.ToDisplayString(), true);
         }
 
         var members = typeSymbol.GetMembers();
@@ -457,14 +496,14 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
                 continue;
             }
 
-            CheckPropertyXmlDocFromMetadata(context, methodDeclaration, typeSymbol, propertySymbol);
+            CheckPropertyXmlDocFromMetadata(context, methodDeclaration, typeSymbol, propertySymbol, state);
 
             if (propertySymbol.Type is INamedTypeSymbol { IsGenericType: true } namedTypeSymbol && IsSystemNamespace(namedTypeSymbol))
             {
                 var typeArgument = namedTypeSymbol.TypeArguments.FirstOrDefault();
-                if (typeArgument != null && !IsSystemNamespace(typeArgument) && !_typeCache.Contains(typeArgument.ToDisplayString()))
+                if (typeArgument != null && !IsSystemNamespace(typeArgument) && state.CheckedMetadataTypes.TryAdd(typeArgument.ToDisplayString(), true))
                 {
-                    CheckPropertiesFromMetadata(context, methodDeclaration, typeArgument);
+                    CheckPropertiesFromMetadata(context, methodDeclaration, typeArgument, state);
                 }
                 continue;
             }
@@ -472,21 +511,51 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
             if (propertySymbol.GetAttributes().Any(attr => attr.AttributeClass?.Name is "FromBodyAttribute") ||
                 !IsSystemNamespace(propertySymbol.Type))
             {
-                if (!IsList(propertySymbol.Type) && !_typeCache.Contains(propertySymbol.Type.ToDisplayString()))
+                if (!IsList(propertySymbol.Type) && state.CheckedMetadataTypes.TryAdd(propertySymbol.Type.ToDisplayString(), true))
                 {
-                    CheckPropertiesFromMetadata(context, methodDeclaration, propertySymbol.Type);
+                    CheckPropertiesFromMetadata(context, methodDeclaration, propertySymbol.Type, state);
                 }
             }
         }
     }
 
-    private static void CheckPropertyXmlDocFromMetadata(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax methodDeclaration, ITypeSymbol typeSymbol, IPropertySymbol propertySymbol)
+    private static void CheckPropertyXmlDocFromMetadata(SyntaxNodeAnalysisContext context, MethodDeclarationSyntax methodDeclaration, ITypeSymbol typeSymbol, IPropertySymbol propertySymbol, CompilationState state)
     {
         var xmlDoc = propertySymbol.GetDocumentationCommentXml();
 
         if (string.IsNullOrWhiteSpace(xmlDoc))
         {
-            xmlDoc = TryLoadXmlDocFromAssemblyFile(context, propertySymbol);
+            var lookup = TryLoadXmlDocFromAssemblyFile(context, propertySymbol, state, out xmlDoc);
+
+            if (lookup == XmlLookup.FileNotFound)
+            {
+                // Without the file nothing can be said about the property; say that instead of passing it silently,
+                // once per assembly and compilation.
+                var assemblyName = propertySymbol.ContainingAssembly?.Name ?? "?";
+                if (state.AssembliesWithoutXml.TryAdd(assemblyName, true))
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(
+                        _modelDtoXmlNotFoundRule,
+                        methodDeclaration.Identifier.GetLocation(),
+                        assemblyName,
+                        string.Join(", ", EnumerateXmlPathCandidates(GetAssemblyPath(context, propertySymbol))),
+                        typeSymbol.Name));
+                }
+
+                return;
+            }
+
+            if (lookup == XmlLookup.MemberNotFound)
+            {
+                // The file is there and has no entry for the property: the property has no doc comment at all.
+                context.ReportDiagnostic(Diagnostic.Create(
+                    _modelDtoSummaryRule,
+                    methodDeclaration.Identifier.GetLocation(),
+                    typeSymbol.Name,
+                    propertySymbol.Name));
+
+                return;
+            }
         }
 
         if (xmlDoc is null || string.IsNullOrWhiteSpace(xmlDoc))
@@ -503,7 +572,9 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
                 propertySymbol.Name));
         }
 
-        if (RequiresExample(propertySymbol.Type) && !xmlDoc.Contains("<example>"))
+        // The example is written where the property is declared, so a property typed by a type parameter of a generic
+        // model (ItemKeyValuePair<TKey, TValue>.Key) needs none, whatever type argument the action closes it with.
+        if (RequiresExample(propertySymbol.OriginalDefinition.Type) && !xmlDoc.Contains("<example>"))
         {
             context.ReportDiagnostic(Diagnostic.Create(
                 _modelDtoExampleRule,
@@ -513,54 +584,87 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
         }
     }
 
-    private static string? TryLoadXmlDocFromAssemblyFile(SyntaxNodeAnalysisContext context, IPropertySymbol propertySymbol)
+    private enum XmlLookup
     {
-        if (context.Compilation.GetMetadataReference(propertySymbol.ContainingAssembly) is not PortableExecutableReference peRef ||
-            peRef.FilePath is not { Length: > 0 } assemblyPath)
-        {
-            return null;
-        }
+        Found,
+        MemberNotFound,
+        FileNotFound
+    }
+
+    private static string GetAssemblyPath(SyntaxNodeAnalysisContext context, IPropertySymbol propertySymbol)
+    {
+        return context.Compilation.GetMetadataReference(propertySymbol.ContainingAssembly) is PortableExecutableReference { FilePath: { Length: > 0 } path }
+            ? path
+            : "";
+    }
+
+    private static XmlLookup TryLoadXmlDocFromAssemblyFile(SyntaxNodeAnalysisContext context, IPropertySymbol propertySymbol, CompilationState state, out string? xmlDoc)
+    {
+        xmlDoc = null;
+
+        var assemblyPath = GetAssemblyPath(context, propertySymbol);
+        var fileFound = false;
 
         foreach (var xmlPath in EnumerateXmlPathCandidates(assemblyPath))
         {
-            var doc = _xmlDocCache.GetOrAdd(xmlPath, path =>
-            {
-                try { return XDocument.Load(path); }
-                catch { return null; }
-            });
+            var doc = state.XmlDocs.GetOrAdd(xmlPath, LoadXmlDoc);
 
             if (doc is null)
             {
                 continue;
             }
 
-            var docId = propertySymbol.GetDocumentationCommentId();
+            fileFound = true;
+
+            // The XML file names the member of the generic definition (ItemKeyValuePair`2.Key), not of the type the
+            // action closes it with (ItemKeyValuePair{System.Boolean,System.String}.Key).
+            var docId = propertySymbol.OriginalDefinition.GetDocumentationCommentId();
             if (docId is null)
             {
-                return null;
+                return XmlLookup.MemberNotFound;
             }
 
             var member = doc.Descendants("member").FirstOrDefault(e =>
             {
-                var name = e.Attribute("name")?.Value;
-                return name == docId ||
-                       name == docId.Replace("{`0}", "`1") ||
-                       name == docId.Replace("{System.Int32}", "`1") ||
-                       name == docId.Replace("{System.String}", "`1") ||
-                       name == docId.Replace("{System.Text.Json.JsonElement}", "`1");
+                return e.Attribute("name")?.Value == docId;
             });
 
             if (member is not null)
             {
-                return member.ToString();
+                xmlDoc = member.ToString();
+                return XmlLookup.Found;
             }
         }
 
-        return null;
+        return fileFound ? XmlLookup.MemberNotFound : XmlLookup.FileNotFound;
     }
 
+    private static XDocument? LoadXmlDoc(string path)
+    {
+        try
+        {
+            return XDocument.Load(path);
+        }
+        catch (Exception)
+        {
+            // A candidate path that does not exist or cannot be read is not the documentation file; the caller tries
+            // the next candidate and reports API007 when none of them is readable.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The places where the XML documentation of a referenced assembly can be. Next to the DLL itself (a package, a
+    /// project built without a reference assembly), and, for a reference assembly in <c>obj/.../ref/</c> or
+    /// <c>obj/.../refint/</c>, in the folder above it, where the compiler writes the XML of the project.
+    /// </summary>
     private static IEnumerable<string> EnumerateXmlPathCandidates(string assemblyPath)
     {
+        if (string.IsNullOrEmpty(assemblyPath))
+        {
+            yield break;
+        }
+
         var primary = Path.ChangeExtension(assemblyPath, ".xml");
         yield return primary;
 
@@ -571,22 +675,23 @@ public class ApiControllerXmlDocumentationAnalyzer : DiagnosticAnalyzer
             yield break;
         }
 
-        // ref assemblies live under obj/.../ref(int)/ — XML is in the sibling implementation folder
-        var refMarkers = new[] { $"{Path.DirectorySeparatorChar}ref{Path.DirectorySeparatorChar}", $"{Path.DirectorySeparatorChar}refint{Path.DirectorySeparatorChar}" };
-        foreach (var marker in refMarkers)
+        var folder = Path.GetFileName(dir);
+        if (!string.Equals(folder, "ref", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(folder, "refint", StringComparison.OrdinalIgnoreCase))
         {
-            var idx = dir.LastIndexOf(marker);
-            if (idx < 0)
-            {
-                continue;
-            }
+            yield break;
+        }
 
-            var implDir = dir.Remove(idx, marker.Length - 1);
-            var candidate = Path.Combine(implDir, name + ".xml");
-            if (candidate != primary)
-            {
-                yield return candidate;
-            }
+        var implDir = Path.GetDirectoryName(dir);
+        if (string.IsNullOrEmpty(implDir))
+        {
+            yield break;
+        }
+
+        var candidate = Path.Combine(implDir, name + ".xml");
+        if (candidate != primary)
+        {
+            yield return candidate;
         }
     }
 

@@ -37,6 +37,22 @@ public class WebItemContext
 {
     public SpaceUsageStatManager SpaceUsageStatManager { get; init; }
 
+    /// <summary>
+    /// The space usage manager of the product for the scope of <paramref name="serviceProvider"/>, null when the
+    /// product has none. <see cref="WebItemManager"/> is a singleton and loads the products once, from the root
+    /// container, so <see cref="SpaceUsageStatManager"/> itself was built outside any request and does not know the
+    /// caller's portal. A caller that works for a portal asks here with the provider of its request or of its job.
+    /// </summary>
+    public SpaceUsageStatManager GetSpaceUsageStatManager(IServiceProvider serviceProvider)
+    {
+        if (SpaceUsageStatManager == null)
+        {
+            return null;
+        }
+
+        return serviceProvider.GetService(SpaceUsageStatManager.GetType()) as SpaceUsageStatManager ?? SpaceUsageStatManager;
+    }
+
     public Func<string> GetCreateContentPageAbsoluteUrl { get; set; } = () => string.Empty;
 
     public ISubscriptionManager SubscriptionManager { get; set; }

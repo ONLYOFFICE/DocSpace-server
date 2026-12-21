@@ -79,7 +79,7 @@ public class GoogleWorkspaceMigrator : Migrator
 
         MigrationInfo.Operation = operation;
 
-        var files = Directory.GetFiles(path);
+        var files = GetUploadedFiles(path);
         TmpFolder = path;
         if (files.Length == 0 || !files.Any(f => f.EndsWith(".zip")))
         {

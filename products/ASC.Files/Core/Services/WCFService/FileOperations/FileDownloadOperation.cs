@@ -194,7 +194,7 @@ public class FileDownloadOperation : ComposeFileOperation<FileDownloadOperationD
                 "attachment; filename=\"" + Uri.EscapeDataString(fileName) + "\"",
                 cancellationToken);
 
-            Result = $"{filesLinkUtility.FileHandlerPath}?{FilesLinkUtility.Action}=bulk&filename={Uri.EscapeDataString(await instanceCrypto.EncryptAsync(fileName))}";
+            Result = $"{filesLinkUtility.FileHandlerPath}?{FilesLinkUtility.Action}=bulk&filename={Uri.EscapeDataString(await instanceCrypto.EncryptAsync(fileName, InstanceCryptoPurpose.DownloadName))}";
 
             if (!isAuthenticated)
             {

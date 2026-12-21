@@ -307,7 +307,7 @@ public class WebPluginManager(
         return uri?.ToString() ?? string.Empty;
     }
 
-    public async Task<WebPlugin> AddWebPluginFromFileAsync(int tenantId, IFormFile file, bool system, bool personal = false)
+    public async Task<WebPlugin> AddWebPluginFromFileAsync(int tenantId, IFormFile file, bool system, bool personal = false, Func<WebPlugin, Task> validateChange = null)
     {
         if (personal)
         {
@@ -345,7 +345,7 @@ public class WebPluginManager(
 
         var owner = personal ? authContext.CurrentAccount.ID : (Guid?)null;
 
-        return await RunForOwnerAsync(tenantId, owner, () => AddWebPluginAsync(tenantId, file, system, personal, owner));
+        return await RunForOwnerAsync(tenantId, owner, () => AddWebPluginAsync(tenantId, file, system, personal, owner, validateChange));
     }
 
     private async Task<T> RunForOwnerAsync<T>(int tenantId, Guid? owner, Func<Task<T>> action)
@@ -390,7 +390,7 @@ public class WebPluginManager(
         }
     }
 
-    private async Task<WebPlugin> AddWebPluginAsync(int tenantId, IFormFile file, bool system, bool personal, Guid? owner)
+    private async Task<WebPlugin> AddWebPluginAsync(int tenantId, IFormFile file, bool system, bool personal, Guid? owner, Func<WebPlugin, Task> validateChange)
     {
         var existingWebPlugins = owner.HasValue
             ? await GetWebPluginsFromCacheAsync(tenantId, owner)
@@ -399,10 +399,11 @@ public class WebPluginManager(
         string tempDirToDelete = null;
         var storeTouched = false;
         var storageChanged = false;
+        var validatingChange = false;
 
         try
         {
-            using var zipFile = new ZipFile(file.OpenReadStream());
+            using var zipFile = new ZipArchive(file.OpenReadStream(), ZipArchiveMode.Read);
 
             long maxEntriesCount = webPluginConfigSettings.AssetMaxCount + 3; // asset files, config file, plugin file, asset folder
 
@@ -418,6 +419,13 @@ public class WebPluginManager(
                 !existingWebPlugins.Exists(x => string.Equals(x.Name, webPlugin.Name, StringComparison.InvariantCultureIgnoreCase)))
             {
                 throw new WebPluginRefusedException(Resource.ErrorWebPluginMaxCount);
+            }
+
+            if (validateChange != null)
+            {
+                validatingChange = true;
+                await validateChange(webPlugin);
+                validatingChange = false;
             }
 
             var storage = await GetPluginStorageAsync(system ? Tenant.DefaultTenant : tenantId, personal);
@@ -451,7 +459,7 @@ public class WebPluginManager(
 
             return webPlugin;
         }
-        catch (Exception ex) when (ex is not WebPluginRefusedException)
+        catch (Exception ex) when (ex is not WebPluginRefusedException && !validatingChange)
         {
             log.WarningWebPluginUploadFailed(file.FileName, ex);
 
@@ -603,7 +611,7 @@ public class WebPluginManager(
         return webPlugins;
     }
 
-    public async Task<List<string>> GetPersonalCspDomainsAsync(int tenantId)
+    public async Task<List<string>> GetPersonalCspDomainsAsync(int tenantId, WebPlugin switchedOn = null)
     {
         if (!authContext.IsAuthenticated || !webPluginConfigSettings.Enabled || !await IsPersonalWebPluginsAllowedAsync())
         {
@@ -611,6 +619,8 @@ public class WebPluginManager(
         }
 
         var personalWebPlugins = (await GetWebPluginsFromCacheAsync(tenantId, authContext.CurrentAccount.ID))
+            .Where(x => switchedOn == null || !x.Name.Equals(switchedOn.Name, StringComparison.InvariantCultureIgnoreCase))
+            .Concat(switchedOn == null ? [] : [switchedOn])
             .Where(x => !string.IsNullOrWhiteSpace(x.CspDomains))
             .ToList();
 
@@ -623,7 +633,7 @@ public class WebPluginManager(
         var webPlugins = await GetWebPluginsForTenantAsync(tenantId);
 
         return personalWebPlugins
-            .Where(x => webPluginStates.TryGetValue(x.Name, out var state) && state.Enabled && !ClashesWith(x, webPlugins))
+            .Where(x => (x == switchedOn || (webPluginStates.TryGetValue(x.Name, out var state) && state.Enabled)) && !ClashesWith(x, webPlugins))
             .SelectMany(x => SplitCspDomains(x.CspDomains))
             .Distinct()
             .ToList();
@@ -1100,12 +1110,12 @@ public class WebPluginManager(
         return webPlugin;
     }
 
-    public Task<WebPlugin> UpdateWebPluginAsync(int tenantId, string name, bool enabled, string settings, bool personal = false)
+    public Task<WebPlugin> UpdateWebPluginAsync(int tenantId, string name, bool enabled, string settings, bool personal = false, Func<WebPlugin, Task> validateChange = null)
     {
-        return RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginByNameAsync(tenantId, name, enabled, settings, personal));
+        return RunForOwnerAsync(tenantId, personal ? authContext.CurrentAccount.ID : null, () => UpdateWebPluginByNameAsync(tenantId, name, enabled, settings, personal, validateChange));
     }
 
-    private async Task<WebPlugin> UpdateWebPluginByNameAsync(int tenantId, string name, bool enabled, string settings, bool personal)
+    private async Task<WebPlugin> UpdateWebPluginByNameAsync(int tenantId, string name, bool enabled, string settings, bool personal, Func<WebPlugin, Task> validateChange)
     {
         var webPlugin = personal
             ? await GetPersonalWebPluginByNameAsync(tenantId, name)
@@ -1115,6 +1125,11 @@ public class WebPluginManager(
             await IsDevToolsLimitedForCurrentUserAsync())
         {
             throw new SecurityException("Developer tools are limited to administrators");
+        }
+
+        if (validateChange != null)
+        {
+            await validateChange(webPlugin);
         }
 
         return await UpdateWebPluginAsync(webPlugin, enabled, settings);
@@ -1141,7 +1156,7 @@ public class WebPluginManager(
         return null;
     }
 
-    private async Task<WebPlugin> UpdateWebPluginAsync(WebPlugin webPlugin, bool enabled, string settings, bool notify = true)
+    private async Task<WebPlugin> UpdateWebPluginAsync(WebPlugin webPlugin, bool enabled, string settings)
     {
         var webPluginSettings = CopyForChange(await LoadWebPluginSettingsAsync(webPlugin.Personal));
 
@@ -1149,7 +1164,7 @@ public class WebPluginManager(
 
         var encryptedSettings = string.IsNullOrEmpty(settings) ? null : await instanceCrypto.EncryptAsync(settings);
 
-        if (enabled || encryptedSettings != null)
+        if (enabled || encryptedSettings != null || webPlugin.System)
         {
             var webPluginState = new WebPluginState(enabled, encryptedSettings);
 
@@ -1169,12 +1184,24 @@ public class WebPluginManager(
         webPlugin.Enabled = enabled;
         webPlugin.Settings = settings;
 
-        if (notify)
-        {
-            await SendWebPluginChangeAsync(webPlugin, enabled);
-        }
+        await SendWebPluginChangeAsync(webPlugin, enabled);
 
         return webPlugin;
+    }
+
+    private async Task RemoveWebPluginStateAsync(WebPlugin webPlugin)
+    {
+        var webPluginSettings = CopyForChange(await LoadWebPluginSettingsAsync(webPlugin.Personal));
+
+        if (webPluginSettings.EnabledPlugins?.Remove(webPlugin.Name) == true)
+        {
+            webPluginSettings.EnabledPlugins = webPluginSettings.EnabledPlugins.Count != 0 ? webPluginSettings.EnabledPlugins : null;
+
+            await SaveWebPluginSettingsAsync(webPluginSettings, webPlugin.Personal);
+        }
+
+        webPlugin.Enabled = false;
+        webPlugin.Settings = null;
     }
 
     private async Task SendWebPluginChangeAsync(WebPlugin webPlugin, bool enabled)
@@ -1234,7 +1261,7 @@ public class WebPluginManager(
             throw new ItemNotFoundException(Resource.ErrorWebPluginNotFound);
         }
 
-        await UpdateWebPluginAsync(webPlugin, false, null, notify: false);
+        await RemoveWebPluginStateAsync(webPlugin);
 
         try
         {
@@ -1251,18 +1278,18 @@ public class WebPluginManager(
     }
 
 
-    private static void AnalyzeZip(ZipFile zip, long maxFileSize, long maxEntriesCount, long maxCompressionRatio, int maxDirectoryDepth)
+    internal static void AnalyzeZip(ZipArchive zip, long maxFileSize, long maxEntriesCount, long maxCompressionRatio, int maxDirectoryDepth)
     {
-        if (zip.Count > maxEntriesCount)
+        if (zip.Entries.Count > maxEntriesCount)
         {
             throw new Exception("Too many entries in zip file.");
         }
 
-        foreach (ZipEntry entry in zip)
+        foreach (var entry in zip.Entries)
         {
-            var entryName = entry.Name;
+            var entryName = GetEntryName(entry);
 
-            if (string.IsNullOrWhiteSpace(entry.Name))
+            if (string.IsNullOrWhiteSpace(entryName))
             {
                 throw new Exception("Invalid entry name");
             }
@@ -1272,31 +1299,31 @@ public class WebPluginManager(
                 throw new Exception($"Unsafe path detected: {entryName}");
             }
 
-            if (entry.IsDirectory)
+            if (IsDirectory(entry))
             {
                 continue;
             }
 
-            if (entry.Size <= 0)
+            if (entry.Length <= 0)
             {
                 throw new Exception($"The entry {entryName} has unknown size");
             }
 
-            if (entry.Size > maxFileSize)
+            if (entry.Length > maxFileSize)
             {
                 throw new Exception($"The entry {entryName} exceeds the maximum size.");
             }
 
-            if (entry.CompressedSize > 0)
+            if (entry.CompressedLength > 0)
             {
-                var ratio = entry.Size / entry.CompressedSize;
+                var ratio = entry.Length / entry.CompressedLength;
                 if (ratio > maxCompressionRatio)
                 {
                     throw new Exception($"The entry {entryName} exceeds the maximum compression ratio.");
                 }
             }
 
-            var depth = entryName.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Length;
+            var depth = entryName.Split('/').Length;
             if (depth > maxDirectoryDepth)
             {
                 throw new Exception($"The entry {entryName} exceeds the maximum directory depth.");
@@ -1304,7 +1331,36 @@ public class WebPluginManager(
         }
     }
 
-    private async Task<(WebPlugin webPlugin, string tempPath)> SafeExtractPluginToTemp(ZipFile zipFile, int tenantId, bool system, Guid? owner)
+    /// <summary>
+    /// The name of the entry as the checks, the lookup and the extraction read it, on every system: its folders are
+    /// separated by a slash, also where the archive wrote a backslash, and a slash it begins with is dropped, so
+    /// <c>/assets\a.png</c> is <c>assets/a.png</c>.
+    /// </summary>
+    internal static string GetEntryName(ZipArchiveEntry entry)
+    {
+        return entry.FullName.Replace('\\', '/').TrimStart('/');
+    }
+
+    /// <summary>
+    /// Whether the entry is a folder: its name ends with a slash, or it carries the folder attribute of DOS, whichever
+    /// system the archive names as its maker.
+    /// </summary>
+    internal static bool IsDirectory(ZipArchiveEntry entry)
+    {
+        const int directoryAttribute = 0x10;
+
+        return entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\') || (entry.ExternalAttributes & directoryAttribute) != 0;
+    }
+
+    /// <summary>
+    /// The entry of the archive with the given name, whatever the case of its letters, or null.
+    /// </summary>
+    internal static ZipArchiveEntry FindEntry(ZipArchive zipFile, string name)
+    {
+        return zipFile.Entries.FirstOrDefault(entry => string.Equals(GetEntryName(entry), name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<(WebPlugin webPlugin, string tempPath)> SafeExtractPluginToTemp(ZipArchive zipFile, int tenantId, bool system, Guid? owner)
     {
         var rootTempDir = tempPath.GetTempPath();
 
@@ -1320,13 +1376,13 @@ public class WebPluginManager(
         try
         {
             // extract and change config file
-            var configFile = zipFile.GetEntry(ConfigFileName);
+            var configFile = FindEntry(zipFile, ConfigFileName);
             if (configFile == null)
             {
                 throw new Exception($"The required entry {ConfigFileName} not found.");
             }
 
-            var configFilePath = await ExtractEntry(zipFile, configFile, tempDir);
+            var configFilePath = await ExtractEntry(configFile, tempDir);
 
             var configFileContent = await File.ReadAllTextAsync(configFilePath);
 
@@ -1351,30 +1407,30 @@ public class WebPluginManager(
 
 
             // extract plugin file
-            var pluginFile = zipFile.GetEntry(PluginFileName);
+            var pluginFile = FindEntry(zipFile, PluginFileName);
             if (pluginFile == null)
             {
                 throw new Exception($"The required entry {PluginFileName} not found.");
             }
 
-            await ExtractEntry(zipFile, pluginFile, tempDir);
+            await ExtractEntry(pluginFile, tempDir);
 
 
             // extract plugin css file
-            var pluginCssFile = zipFile.GetEntry(PluginCssFileName);
+            var pluginCssFile = FindEntry(zipFile, PluginCssFileName);
             if (pluginCssFile != null)
             {
-                await ExtractEntry(zipFile, pluginCssFile, tempDir);
+                await ExtractEntry(pluginCssFile, tempDir);
             }
 
 
             // extract assets
             var assetsCount = 0;
-            foreach (ZipEntry zipEntry in zipFile)
+            foreach (var zipEntry in zipFile.Entries)
             {
-                if (zipEntry.IsFile && zipEntry.Name.StartsWith(AssetsFolderName))
+                if (!IsDirectory(zipEntry) && GetEntryName(zipEntry).StartsWith(AssetsFolderName))
                 {
-                    var ext = Path.GetExtension(zipEntry.Name);
+                    var ext = Path.GetExtension(GetEntryName(zipEntry));
 
                     if (!webPluginConfigSettings.AssetExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
                     {
@@ -1386,7 +1442,7 @@ public class WebPluginManager(
                         break;
                     }
 
-                    await ExtractEntry(zipFile, zipEntry, tempDir);
+                    await ExtractEntry(zipEntry, tempDir);
                 }
             }
 
@@ -1399,11 +1455,11 @@ public class WebPluginManager(
         }
     }
 
-    private async Task<string> ExtractEntry(ZipFile zipFile, ZipEntry entry, string outputPath)
+    private async Task<string> ExtractEntry(ZipArchiveEntry entry, string outputPath)
     {
-        var entryPath = CrossPlatform.PathCombine(outputPath, entry.Name);
+        var entryPath = CrossPlatform.PathCombine(outputPath, GetEntryName(entry));
 
-        if (entry.IsDirectory)
+        if (IsDirectory(entry))
         {
             if (!Directory.Exists(entryPath))
             {
@@ -1419,7 +1475,7 @@ public class WebPluginManager(
             Directory.CreateDirectory(directory);
         }
 
-        await using var zipStream = zipFile.GetInputStream(entry);
+        await using var zipStream = await entry.OpenAsync();
         await using var outputStream = new FileStream(entryPath, FileMode.Create, FileAccess.Write);
 
         await ExtractWithSizeMonitoring(zipStream, outputStream, entry);
@@ -1427,7 +1483,7 @@ public class WebPluginManager(
         return entryPath;
     }
 
-    private async Task ExtractWithSizeMonitoring(Stream inputStream, Stream outputStream, ZipEntry entry)
+    private async Task ExtractWithSizeMonitoring(Stream inputStream, Stream outputStream, ZipArchiveEntry entry)
     {
         var buffer = new byte[4096];
         long totalBytesRead = 0;
@@ -1437,22 +1493,22 @@ public class WebPluginManager(
         {
             totalBytesRead += bytesRead;
 
-            if (totalBytesRead > entry.Size)
+            if (totalBytesRead > entry.Length)
             {
-                throw new Exception($"The entry {entry.Name} actual size exceeds declared size.");
+                throw new Exception($"The entry {entry.FullName} actual size exceeds declared size.");
             }
 
             if (totalBytesRead > webPluginConfigSettings.MaxSize)
             {
-                throw new Exception($"The entry {entry.Name} exceeds the maximum size.");
+                throw new Exception($"The entry {entry.FullName} exceeds the maximum size.");
             }
 
             await outputStream.WriteAsync(buffer.AsMemory(0, bytesRead));
         }
 
-        if (totalBytesRead != entry.Size)
+        if (totalBytesRead != entry.Length)
         {
-            throw new Exception($"The entry {entry.Name} size mismatch: expected {entry.Size}, got {totalBytesRead}.");
+            throw new Exception($"The entry {entry.FullName} size mismatch: expected {entry.Length}, got {totalBytesRead}.");
         }
     }
 

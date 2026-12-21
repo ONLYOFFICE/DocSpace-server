@@ -2,6 +2,8 @@
 
 > **Test run 80268dcdbe** (`dotnet test ASC.Tests.slnx --max-parallel-test-modules 1`, 2026-11-14), written by script. After TEST-CONFIRMED: `[run: PASS]` the cited tests passed; `[run: PASS-ON-RERUN]` failed in the full run and passed alone; `[run: FAIL-BUG]` a cited test failed and carries a bug mark, so the row may describe a defect; `[run: FAIL]` failed without a bug mark, repeated alone; `[run: SKIP]` only skipped; `[run: NOT-IN-RUN]` cited test not in the results; `[run: NO-LINK]` no test citation the script could resolve. PASS means the cited test passed, not that it proves the claim. Line ranges map to test methods approximately.
 
+Revision 2026-12-08 (bug 85837): PR12 fixed; a row for user ids and names cites its tests.
+
 Revision 2026-12-07 (review of bug 85753 after merge): the change of the title mask was reverted, the short-title row gave way to a row for a title glued to other characters, and PR12 records the cut into user ids and names.
 
 Revision 2026-12-04 (change `encrypted-room-title`, bug 85753): the audit and letter rows name "Encrypted room", a row for a short title inside a user id or a name, the history row cites its test by name. No run mark on them until the next full run.
@@ -21,8 +23,8 @@ Every requirement of `spec.md`, with where it was verified. Paths are relative t
 Status: **TEST-CONFIRMED** means a test asserts it and its assertion was read (via a digest of the `Should()` lines, with the bodies
 read where the name was unclear). **CODE-ONLY** means it was read from the code, the commit or the yaml with no test. No test was run for
 this document, so nothing here says that a test passed. Several `[Trait("Bug", ...)]` tests in `T/` still carry comments saying the API
-answers 200 (bugs 82544, 82545, 82546, 82551, 82552, 82553, 82554, 82800, 82802, 82803); the assertions and the code (`Controller:78`, `:267`;
-`Helper:84-87`, `:103-106`, `:135-151`; `Login:64-67`) say the fixed behaviour, which is what is cited. Those comments are stale.
+answers 200 (bugs 82544, 82545, 82546, 82551, 82552, 82553, 82554, 82800, 82802, 82803); the assertions and the code (`Controller::SetKeys`, `Controller::DeleteKeys`;
+`Helper::CreateKeyPairAsync`, `Helper::ReplaceKeyPairAsync`, `Helper::ValidateKeyPair`; `Login::SetKeysAsync`) say the fixed behaviour, which is what is cited. Those comments are stale.
 
 | Claim | Source | Status |
 |---|---|---|
@@ -97,7 +99,8 @@ answers 200 (bugs 82544, 82545, 82546, 82551, 82552, 82553, 82554, 82800, 82802,
 | New marks | T/PrivateRoomSectionTests.cs::NewItems_CountInTheSectionAndNotInRooms | TEST-CONFIRMED [run: PASS] |
 | Recent 400 | T/PrivateRoomSectionTests.cs::RecentWithThePrivateRoomsArea_IsABadRequest | TEST-CONFIRMED [run: PASS] |
 | Groups of the section | T/PrivateRoomSectionTests.cs::Group_TakesRoomsOfItsOwnSectionOnly | TEST-CONFIRMED [run: PASS] |
-| Audit trail hides titles as "Encrypted room", keeps record and user names (a short title inside a user id or a name: PR12) | web/ASC.Web.Api.Tests/Tests/05_Security/AuditTrail/AuditPrivateRoomTitleTests.cs::RoomCreated_KeepsTheRecordAndNamesTheRoomNeutrally, RoomRenamed_HidesTheOldTitleAndTheNewOne, FolderCreatedAndMoved_HideTheFoldersAndTheRoom, MemberInvited_KeepsTheNameOfTheMemberAndHidesTheRoom, RoomQuotaChanged_HidesTheRoomInTheList, OrdinaryRoom_KeepsItsTitle; T/ExternalLinks/PrivateLinkAuditTests.cs::TheLinkIsOnRecordWhenCreatedAndOpened_OnceForTheSession_WithoutTheTitles | TEST-CONFIRMED |
+| Audit trail hides titles as "Encrypted room", keeps record and user names | web/ASC.Web.Api.Tests/Tests/05_Security/AuditTrail/AuditPrivateRoomTitleTests.cs::RoomCreated_KeepsTheRecordAndNamesTheRoomNeutrally, RoomRenamed_HidesTheOldTitleAndTheNewOne, FolderCreatedAndMoved_HideTheFoldersAndTheRoom, MemberInvited_KeepsTheNameOfTheMemberAndHidesTheRoom, RoomQuotaChanged_HidesTheRoomInTheList, OrdinaryRoom_KeepsItsTitle; T/ExternalLinks/PrivateLinkAuditTests.cs::TheLinkIsOnRecordWhenCreatedAndOpened_OnceForTheSession_WithoutTheTitles | TEST-CONFIRMED |
+| A short title inside a user id, a user name, an email or a group name leaves it whole: the parts the writers of the action fill with them are left out of the mask | T/PrivateRoomAuditTitleTests.cs::FileKeysSet_ShortTitleInsideTheRecipientId_KeepsTheId; web/ASC.Web.Api.Tests/Tests/05_Security/AuditTrail/AuditPrivateRoomTitleTests.cs::MemberInvited_ShortTitleInsideTheName_KeepsTheName; common/Tests/ASC.Core.Common.Tests/PrivateTitleMaskTests.cs::UserPart_KeepsATitleThatIsAPieceOfIt, OtherPart_LosesATitleThatIsAPieceOfIt | TEST-CONFIRMED |
 | A title glued to other characters (an emoji outside the BMP, letters, Chinese text) is hidden too | common/Tests/ASC.Core.Common.Tests/PrivateTitleMaskTests.cs::TitleOfThreeOrMore_IsTakenWhereverItStands, ShortTitle_IsTakenOnlyAsAWholeItemOfAList, TitleFields_AreReplacedWhole_AndTheListOfTitlesIsDropped | TEST-CONFIRMED |
 | History keeps titles for members | web/ASC.Web.Api.Tests/Tests/05_Security/AuditTrail/AuditPrivateRoomTitleTests.cs::HistoryOfTheRoom_StillShowsItsMembersTheTitle | TEST-CONFIRMED |
 | Letters use the neutral title "Encrypted room" (tags of the action; the rendered invitation in every culture) | common/Tests/ASC.Notify.Tests/Invites/PrivateRoomTitleInLettersTests.cs::InvitationLetters_WithNoTitle_NameTheRoomNeutrally, RoleChangedLetters_WithNoTitle_NameTheRoomNeutrally, PrivateRoom_IsNamedNeutrally, OrdinaryRoom_KeepsItsTitle, NeutralTitle_InEnglish_IsEncryptedRoom; common/Tests/ASC.Notify.Tests/Invites/SaasRoomInviteExistingUserPrivateRoomLetterTests.cs::AssertContent, AssertDefaultCultureText | TEST-CONFIRMED |
@@ -135,13 +138,13 @@ All seven operations of `Rooms / Privacy room` are in requirements. These facts 
 | PR4 | Backup and restore | Key pairs and file keys are skipped, and a module restore assigns new user and file ids, so a restored private room's content cannot be opened. Nothing in what was read warns about this | BackupCoverageTests.cs::_intentionallySkipped, _knownGaps; notes of 2026-11-05 from code reading, no live restore | red by code reading |
 | PR6 | Letters | The neutral title exists in the default culture only, so a letter in another language names the room in that default language | Commit 1259577f63 | per commit message |
 | PR8 | Inviting the owner's own id | The owner is listed twice in the room's security info | `T/PrivateRoomInviteTests.cs::InvitingTheOwnersOwnId_DoesNotListTheOwnerTwice` | red test, run 2026-11-28 |
-| PR12 | Audit title mask | A title of three or more characters is replaced inside any text, so a short title is cut out of a user id or a name that holds it ("...351d336cEncrypted roomb") | `PrivateTitleMask.BuildPattern`; the tests of the reverted fix (`4af3d0945d`) were red on the base and were removed with it | red by code reading |
+| PR12 | Audit title mask | Fixed (bug 85837): a short title was cut out of a user id or a name that held it ("...351d336cEncrypted roomb"); the parts the writers of the action fill with a user id, a user name, an email or a group name are now left out of the mask | `T/PrivateRoomAuditTitleTests.cs::FileKeysSet_ShortTitleInsideTheRecipientId_KeepsTheId`, `web/ASC.Web.Api.Tests/Tests/05_Security/AuditTrail/AuditPrivateRoomTitleTests.cs::MemberInvited_ShortTitleInsideTheName_KeepsTheName` red without the fix and green with it (prove-red 2026-12-08); `common/Tests/ASC.Core.Common.Tests/PrivateTitleMaskTests.cs::UserPart_KeepsATitleThatIsAPieceOfIt` red without the map, `OtherPart_LosesATitleThatIsAPieceOfIt` red under a mutation that widens it | FIXED dcb4eef6dd, completed 8fc1a97230; prove-red and mutations, run 2026-12-08 |
 | PR11 | Removing a member | Their file keys go first, their access record after, in two writes; if the second fails, they stay a member without keys until a member issues them again | `Sharing::RevokeFileKeysAsync`, `Sharing::SetAceObjectAsync` | red by code reading |
 
 ## Not verified
 
 - Settled by the change private-rooms-server-followups (2026-11-20, archived into spec.md 2026-12-04): a group is refused in a private room (`T/PrivateRoomMembershipKeyTests.cs::Group_IsRefusedByARuleOfItsOwn`), and an old group record can still be revoked (`T/PrivateRoomRefusalEffectsTests.cs::GroupRecordFromBeforeTheRule_IsRevoked`).
-- `getUserKeysForRoom` with a subfolder id: the code has no room check there, unlike `candidates` and `missing` (`Helper:299` against `Helper:421`). No test.
+- `getUserKeysForRoom` with a subfolder id: the code has no room check there, unlike `candidates` and `missing` (`Helper::GetKeyPairForRoomAsync` against `Helper::DemandRoomAccessManagerAsync`). No test.
 - `setEncryptionInfo` refusals (403 for missing rights and for a file outside a private room): read in the yaml only.
 
 ## Points for other specs

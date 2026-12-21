@@ -123,6 +123,11 @@ const CONTRACTS: Contract[] = [
     unread: { threadId: "not read: dtoToMessage maps id, timestamp and the contents" },
   },
   {
+    cs: [[AI + "ResponseDto/QueuedMessageDto.cs", "QueuedMessageDto"]],
+    node: ["app/storage/messageQueueStorage.ts", "parseMessage"],
+    unread: { id: "not read: the message in contents carries the same id" },
+  },
+  {
     cs: [
       [AI + "ResponseDto/MessagesPageDto.cs", "MessagesPageDto"],
       [AI + "RequestDto/Messages/MessagesCursorDto.cs", "MessagesCursorDto"],

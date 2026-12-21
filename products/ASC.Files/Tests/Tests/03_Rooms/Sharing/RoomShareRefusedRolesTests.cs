@@ -74,4 +74,63 @@ public class RoomShareRefusedRolesTests(
         var info = (await _roomsApi.GetRoomSecurityInfoAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
         info.Should().NotContain(s => s.SharedToUser != null && s.SharedToUser.Id == user.Id);
     }
+
+    public static TheoryData<RoomType> RoomTypes => new()
+    {
+        RoomType.CustomRoom,
+        RoomType.PublicRoom,
+        RoomType.FillingFormsRoom,
+        RoomType.EditingRoom,
+        RoomType.VirtualDataRoom
+    };
+
+    /// <summary>
+    /// No room type offers Restrict (an AI project: <c>AiProjectRolesTests</c>), so a room carries no Restrict record of a member: the count of rooms a quota
+    /// is checked against and the total of the rooms list cannot differ by one.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(RoomTypes))]
+    public async Task SetRoomSecurity_Restrict_Returns403AndMemberAbsent(RoomType roomType)
+    {
+        // Arrange
+        var user = await InviteMember(EmployeeType.User);
+        var room = (await _roomsApi.CreateRoomAsync(
+            new CreateRoomRequestDto($"Autotest Refused Restrict {roomType}", roomType: roomType),
+            TestContext.Current.CancellationToken)).Response;
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _roomsApi.SetRoomSecurityAsync(room.Id, BuildInvitation(user, FileShare.Restrict), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("The role is not available for this user type");
+
+        var info = (await _roomsApi.GetRoomSecurityInfoAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        info.Should().NotContain(s => s.SharedToUser != null && s.SharedToUser.Id == user.Id);
+    }
+
+    /// <summary>The share endpoint of a folder does not put a Restrict record on a room either.</summary>
+    [Theory]
+    [MemberData(nameof(RoomTypes))]
+    public async Task SetFolderSecurityInfo_RestrictOnARoom_IsRefusedAndMemberAbsent(RoomType roomType)
+    {
+        // Arrange
+        var user = await InviteMember(EmployeeType.User);
+        var room = (await _roomsApi.CreateRoomAsync(
+            new CreateRoomRequestDto($"Autotest Folder Share Restrict {roomType}", roomType: roomType),
+            TestContext.Current.CancellationToken)).Response;
+        var request = new SecurityInfoSimpleRequestDto { Share = [new FileShareParams { ShareTo = user.Id, Access = FileShare.Restrict }] };
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _sharingApi.SetFolderSecurityInfoAsync(room.Id, request, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("The role is not available for this user type");
+
+        var info = (await _roomsApi.GetRoomSecurityInfoAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        info.Should().NotContain(s => s.SharedToUser != null && s.SharedToUser.Id == user.Id);
+    }
 }

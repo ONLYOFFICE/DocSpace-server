@@ -113,7 +113,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
 
     public IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders, bool withoutTags,
         bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false)
+        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false)
     {
         var result = AsyncEnumerable.Empty<Folder<string>>();
 
@@ -157,6 +157,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
+        // the listing query below is built anew by every call; a portal with no storage connected as a room is
+        // answered by the compiled check alone
+        if (!await filesDbContext.AnyThirdPartyRoomAccountAsync(tenantId))
+        {
+            yield break;
+        }
+
         var q = filesDbContext.ThirdpartyAccount
             .Where(a => a.TenantId == tenantId && !string.IsNullOrEmpty(a.FolderId));
 
@@ -166,7 +173,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var virtualRoomsFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderVirtualRooms());
         var archiveFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderArchive());
 
-        await foreach (var queryItem in q1.ToAsyncEnumerable())
+        await foreach (var queryItem in q1.AsAsyncEnumerable())
         {
             yield return ToProviderRoom(providerDao.ToProviderInfo(queryItem.Account), virtualRoomsFolderId, archiveFolderId, queryItem.Shared);
         }
@@ -178,6 +185,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
+        // the listing query below is built anew by every call; a portal with no storage connected as a room is
+        // answered by the compiled check alone
+        if (!await filesDbContext.AnyThirdPartyRoomAccountAsync(tenantId))
+        {
+            yield break;
+        }
+
         var q = filesDbContext.ThirdpartyAccount
             .Where(a => a.TenantId == tenantId && !string.IsNullOrEmpty(a.FolderId)
                                                && (a.UserId == authContext.CurrentAccount.ID || roomsIds.Contains(a.FolderId)));
@@ -188,7 +202,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var virtualRoomsFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderVirtualRooms());
         var archiveFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderArchive());
 
-        await foreach (var providerQuery in q1.ToAsyncEnumerable())
+        await foreach (var providerQuery in q1.AsAsyncEnumerable())
         {
             yield return ToProviderRoom(providerDao.ToProviderInfo(providerQuery.Account), virtualRoomsFolderId, archiveFolderId, providerQuery.Shared);
         }

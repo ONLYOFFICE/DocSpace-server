@@ -332,7 +332,7 @@ public class FileStorageService //: IFileStorageService
 
             if (parent.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub)
             {
-                parentRoom = !parent.IsRoom && !DocSpaceHelper.IsRoomsSectionRoot(parent.FolderType) && !parent.ProviderEntry ? await folderDao.GetFirstParentTypeFromFileEntryAsync(parent) : parent;
+                parentRoom = !parent.IsRoom && !DocSpaceHelper.IsRoomsSectionRoot(parent.FolderType) && !parent.ProviderEntry ? await GetListedFolderRoomAsync(folderDao, parent) : parent;
 
                 parent.ParentRoomType = parentRoom.FolderType;
                 parent.ParentRoomCreatedBy = parentRoom.CreateBy;
@@ -340,7 +340,7 @@ public class FileStorageService //: IFileStorageService
 
             if (parent.RootFolderType == FolderType.RoomTemplates)
             {
-                parentRoom = !parent.IsRoom && parent.FolderType != FolderType.RoomTemplates && !parent.ProviderEntry ? await folderDao.GetFirstParentTypeFromFileEntryAsync(parent) : parent;
+                parentRoom = !parent.IsRoom && parent.FolderType != FolderType.RoomTemplates && !parent.ProviderEntry ? await GetListedFolderRoomAsync(folderDao, parent) : parent;
 
                 parent.ParentRoomType = parentRoom.FolderType;
                 parent.ParentRoomCreatedBy = parentRoom.CreateBy;
@@ -372,7 +372,15 @@ public class FileStorageService //: IFileStorageService
             throw GenerateException(e);
         }
 
-        await privateRoomsGate.ThrowIfHiddenAsync(parent);
+        if (folderDao is ICacheFolderDao<T> && parent is { ProviderEntry: false })
+        {
+            // The path of the listed folder is built below from the chain of its parents, and the access check asks
+            // for the chain of its parent, which is the beginning of that chain. Read here, before both, the chain
+            // is kept by the folder cache of a request for the folder and for each ancestor in it (ParentChainMemoTests).
+            await folderDao.GetParentFoldersAsync(parent.Id).LastOrDefaultAsync();
+        }
+
+        await privateRoomsGate.ThrowIfHiddenAsync(parent, parentRoom);
 
         if (!await fileSecurity.CanReadAsync(parent))
         {
@@ -392,13 +400,15 @@ public class FileStorageService //: IFileStorageService
             }
         }
 
-        if (orderBy != null)
-        {
-            await filesSettingsHelper.SetDefaultOrder(orderBy);
-        }
-        else
+        if (orderBy == null)
         {
             orderBy = await filesSettingsHelper.GetDefaultOrder();
+        }
+        else if (orderBy.SortedBy != SortedByType.CustomOrder)
+        {
+            // The stored order is the order of one room with indexing, not a preference for the folders that have none:
+            // it is not remembered as the sort of the user's later listings.
+            await filesSettingsHelper.SetDefaultOrder(orderBy);
         }
 
         // The share root is the only folder of type SHARE, so the type check is the same test as comparing ids,
@@ -637,10 +647,7 @@ public class FileStorageService //: IFileStorageService
             result.Add(fileEntry);
         }
 
-        var setFilesStatus = entryStatusManager.SetFileStatusAsync(files);
-        var setFavorites = entryStatusManager.SetIsFavoriteFoldersAsync(folders);
-
-        await Task.WhenAll(setFilesStatus, setFavorites);
+        await entryStatusManager.SetStatusAsync(files, folders);
 
         return result;
     }
@@ -674,7 +681,8 @@ public class FileStorageService //: IFileStorageService
 
     public async Task<Folder<int>> CreateRoomAsync(string title, RoomType roomType, bool privacy, bool? indexing, long? quota, RoomDataLifetime lifetime, bool? denyDownload, WatermarkRequestDto watermark, string color, string cover, IEnumerable<string> tags, LogoRequest logo, ChatSettings chatSettings = null,
         bool? sendFormToExternalDB = null,
-        bool? saveFormAsXLSX = null)
+        bool? saveFormAsXLSX = null,
+        IDictionary<string, StringValues> headers = null)
     {
         var tenantId = tenantManager.GetCurrentTenantId();
         var folderType = DocSpaceHelper.MapToFolderType(roomType);
@@ -707,9 +715,9 @@ public class FileStorageService //: IFileStorageService
                 await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetAIAgentsCountCheckKey(tenantId)))
                 {
                     await countAIAgentChecker.CheckAppend();
-                    return await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                    return await InternalCreateFolderAsync(aiHubId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX, headers);
                 }
-            });
+            }, headers);
         }
 
         var parentId = await globalFolderHelper.GetFolderVirtualRooms();
@@ -719,9 +727,9 @@ public class FileStorageService //: IFileStorageService
             await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRoomsCountCheckKey(tenantId)))
             {
                 await countRoomChecker.CheckAppend();
-                return await InternalCreateFolderAsync(parentId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX);
+                return await InternalCreateFolderAsync(parentId, title, folderType, privacy, indexing, quota, lifetime, denyDownload, watermark, color, cover, tags, logo, chatSettings, sendFormToExternalDB, saveFormAsXLSX, headers);
             }
-        });
+        }, headers);
     }
 
     public async Task<Folder<int>> CreateAiAgentAsync(string title, bool privacy, bool? indexing, long? quota, RoomDataLifetime lifetime, bool? denyDownload, WatermarkRequestDto watermark, string color, string cover, IEnumerable<string> tags, LogoRequest logo, ChatSettings chatSettings,
@@ -1110,7 +1118,15 @@ public class FileStorageService //: IFileStorageService
         });
     }
 
-    private async Task<Folder<T>> CreateRoomAsync<T>(Func<Task<Folder<T>>> folderFactory)
+    /// <summary>
+    /// Takes the room the factory saved, then makes its default external link and announces it. An announcement made
+    /// here that fails (an audit record, the webhook, the socket event) is logged and the room is still returned: a
+    /// caller that undoes its own work has to know of the room it would leave behind. The default external link is not
+    /// an announcement: a failure to make it reaches the caller, and the room stays saved. The audit records written
+    /// here carry <paramref name="headers"/>, or those of the current request when it is null; a record the factory
+    /// writes (the tags of the room) carries the headers the factory is given.
+    /// </summary>
+    private async Task<Folder<T>> CreateRoomAsync<T>(Func<Task<Folder<T>>> folderFactory, IDictionary<string, StringValues> headers = null)
     {
         ArgumentNullException.ThrowIfNull(folderFactory);
 
@@ -1120,12 +1136,28 @@ public class FileStorageService //: IFileStorageService
             return null;
         }
 
-        await filesMessageService.SendAsync(
-            folder.FolderType.RoomCreatedAction(),
-            folder,
-            folder.Title);
+        async Task AnnounceAsync(Func<Task> announcement)
+        {
+            try
+            {
+                await announcement();
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.WarningCanNotAnnounceCreatedRoom(folder.Id.ToString(), e);
+            }
+        }
 
-        await webhookManager.PublishAsync(folder.FolderType.RoomCreatedWebhook(), folder);
+        Task SendAuditAsync(MessageAction action, params string[] description)
+        {
+            return AnnounceAsync(() => headers == null
+                ? filesMessageService.SendAsync(action, folder, description)
+                : filesMessageService.SendAsync(action, folder, headers, description));
+        }
+
+        await SendAuditAsync(folder.FolderType.RoomCreatedAction(), folder.Title);
+
+        await AnnounceAsync(() => webhookManager.PublishAsync(folder.FolderType.RoomCreatedWebhook(), folder));
 
         // createIfNotExist: false — a missing room-templates root cannot be the parent of anything
         if (folder.ParentId is int parent && parent == await globalFolderHelper.GetFolderRoomTemplatesAsync(false))
@@ -1145,7 +1177,7 @@ public class FileStorageService //: IFileStorageService
             }
         }
 
-        await socketManager.CreateFolderAsync(folder);
+        await AnnounceAsync(() => socketManager.CreateFolderAsync(folder));
 
         if (folder.ProviderEntry)
         {
@@ -1154,19 +1186,18 @@ public class FileStorageService //: IFileStorageService
 
         if (folder.SettingsIndexing)
         {
-            await filesMessageService.SendAsync(MessageAction.RoomIndexingEnabled, folder);
+            await SendAuditAsync(MessageAction.RoomIndexingEnabled);
         }
 
         if (folder.SettingsDenyDownload)
         {
-            await filesMessageService.SendAsync(MessageAction.RoomDenyDownloadEnabled, folder, folder.Title);
+            await SendAuditAsync(MessageAction.RoomDenyDownloadEnabled, folder.Title);
         }
 
         if (folder.SettingsLifetime != null)
         {
-            await filesMessageService.SendAsync(
+            await SendAuditAsync(
                 MessageAction.RoomLifeTimeSet,
-                folder,
                 folder.SettingsLifetime.Value.ToString(),
                 folder.SettingsLifetime.Period.ToStringFast(),
                 folder.SettingsLifetime.DeletePermanently.ToString());
@@ -1174,7 +1205,7 @@ public class FileStorageService //: IFileStorageService
 
         if (folder.SettingsWatermark != null)
         {
-            await filesMessageService.SendAsync(MessageAction.RoomWatermarkSet, folder, folder.Title);
+            await SendAuditAsync(MessageAction.RoomWatermarkSet, folder.Title);
         }
 
         return folder;
@@ -1196,7 +1227,8 @@ public class FileStorageService //: IFileStorageService
         LogoRequest logo = null,
         ChatSettings chatSettings = null,
         bool? sendFormToExternalDB = null,
-        bool? saveFormAsXLSX = null)
+        bool? saveFormAsXLSX = null,
+        IDictionary<string, StringValues> headers = null)
     {
         title = title?.Trim();
 
@@ -1383,7 +1415,19 @@ public class FileStorageService //: IFileStorageService
 
                     await tagDao.SaveTagsAsync(tags);
 
-                    await filesMessageService.SendAsync(MessageAction.AddedRoomTags, folder, folder.Title, string.Join(',', tags.Select(x => x.Name)));
+                    var tagNames = string.Join(',', tags.Select(x => x.Name));
+
+                    try
+                    {
+                        await (headers == null
+                            ? filesMessageService.SendAsync(MessageAction.AddedRoomTags, folder, folder.Title, tagNames)
+                            : filesMessageService.SendAsync(MessageAction.AddedRoomTags, folder, headers, folder.Title, tagNames));
+                    }
+                    catch (Exception e) when (e is not OperationCanceledException)
+                    {
+                        // the folder and its tags are saved: a failed audit record does not undo them
+                        _logger.WarningCanNotAnnounceCreatedRoom(folder.Id.ToString(), e);
+                    }
                 }
             }
 
@@ -1397,8 +1441,16 @@ public class FileStorageService //: IFileStorageService
                 return null;
             }
 
-            var (name, value) = await tenantQuotaFeatureStatHelper.GetStatAsync<CountRoomFeature, int>();
-            _ = quotaSocketManager.ChangeQuotaUsedValueAsync(name, value);
+            try
+            {
+                var (name, value) = await tenantQuotaFeatureStatHelper.GetStatAsync<CountRoomFeature, int>();
+                await quotaSocketManager.ChangeQuotaUsedValueAsync(name, value);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // the room is saved: the counter shown to open clients is refreshed by their next read
+                _logger.WarningCanNotAnnounceCreatedRoom(folder.Id.ToString(), e);
+            }
 
             return folder;
         }
@@ -3862,18 +3914,17 @@ public class FileStorageService //: IFileStorageService
         var entries = await GetEntriesAsync(await globalFolderHelper.GetFolderVirtualRooms());
         entries.AddRange(await GetEntriesAsync(await globalFolderHelper.GetFolderAiAgentsAsync()));
         var aiHubId = await globalFolderHelper.GetFolderAiHubAsync();
-        entries.AddRange(await GetEntriesAsync(aiHubId));
 
-        var ids = entries.OfType<Folder<int>>().Where(f => f.FolderType != FolderType.AiProjectRoom).Select(f => f.Id);
+        var ids = entries.OfType<Folder<int>>().Select(f => f.Id);
         var thirdIds = entries.OfType<Folder<string>>().Select(f => f.Id);
-        var projectIds = await daoFactory.GetFolderDao<int>().GetFoldersAsync(aiHubId, null, FilterType.None, false, user, string.Empty)
-            .Where(f => f.FolderType == FolderType.AiProjectRoom && f.CreateBy == user)
+        var aiHubRoomIds = await daoFactory.GetFolderDao<int>().GetFoldersAsync(aiHubId, null, FilterType.None, false, user, string.Empty)
+            .Where(f => f.FolderType.IsAiHubRoom() && f.CreateBy == user)
             .Select(f => f.Id)
             .ToListAsync();
 
         await ChangeOwnerAsync(ids, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator).ToListAsync();
         await ChangeOwnerAsync(thirdIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator).ToListAsync();
-        await ChangeOwnerAsync(projectIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator, checkAccess: false).ToListAsync();
+        await ChangeOwnerAsync(aiHubRoomIds, [], reassign ?? securityContext.CurrentAccount.ID, FileShare.ContentCreator, checkAccess: false).ToListAsync();
 
         return;
 
@@ -6194,6 +6245,14 @@ public class FileStorageService //: IFileStorageService
         var form = await fileDao.GetFileAsync(formId);
         await ValidateChangeRolesPermission(form);
 
+        var room = await DocSpaceHelper.GetParentRoom(form, daoFactory.GetFolderDao<T>());
+
+        // docs/fillForm checks the turn of a virtual data room form and saves it under this lock, so a stop waits for a
+        // fill instead of landing between its check and its submission
+        await using var fillLock = room?.FolderType == FolderType.VirtualDataRoom && form is File<int> fillableForm
+            ? await FormOperationLock.AcquireAsync(distributedLockProvider, _logger, DocumentBuilderFormFiller.GetFillLockKey(fillableForm.Id))
+            : null;
+
         var properties = await daoFactory.GetFileDao<T>().GetProperties(formId);
 
         // A form whose filling was never set up has no properties (outside a form-filling room they appear only with
@@ -6203,8 +6262,6 @@ public class FileStorageService //: IFileStorageService
         // that never read it keep answering as before.
         FormFillingProperties<T> FormFilling() => properties?.FormFilling
             ?? throw new InvalidOperationException("The form filling has not been set up for this form");
-
-        var room = await DocSpaceHelper.GetParentRoom(form, daoFactory.GetFolderDao<T>());
 
         List<Guid> formFillersLosingTheForm = null;
 
@@ -7089,6 +7146,31 @@ public class FileStorageService //: IFileStorageService
             : await daoFactory.GetFileDao<T>().GetFileAsync(entryId);
 
         return entry.NotFoundIfNull();
+    }
+
+    /// <summary>
+    /// The room of a stored folder that is listed: the second folder from the root in the chain of the parents of the
+    /// folder, as <see cref="IFolderDao{T}.GetFirstParentTypeFromFileEntryAsync"/> reads it, or null when the chain
+    /// of the folder's parent is not that long. With the folder cache of the request the chain is the one the path
+    /// and the access check of the listing ask for, so the room costs no query of its own.
+    /// </summary>
+    private static async Task<Folder<T>> GetListedFolderRoomAsync<T>(IFolderDao<T> folderDao, Folder<T> folder)
+    {
+        if (folderDao is not ICacheFolderDao<T>)
+        {
+            return await folderDao.GetFirstParentTypeFromFileEntryAsync(folder);
+        }
+
+        return GetRoomOfListedChain(await folderDao.GetParentFoldersAsync(folder.Id).ToListAsync());
+    }
+
+    /// <summary>
+    /// The room in the chain of a listed folder, root first and the folder itself last: the second folder of the
+    /// chain when the folder is below it, or null for the root and for a folder right under the root.
+    /// </summary>
+    internal static Folder<T> GetRoomOfListedChain<T>(List<Folder<T>> chain)
+    {
+        return chain.Count >= 3 ? chain[1] : null;
     }
 
     private async Task DetermineParentRoomType<T>(FileEntry<T> entry)

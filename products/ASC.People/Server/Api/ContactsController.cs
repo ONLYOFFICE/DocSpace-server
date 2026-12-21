@@ -67,7 +67,7 @@
 //         }
 //
 //         await DeleteContactsAsync(inDto.Contacts.Contacts, user);
-//         await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+//         await _userManager.UpdateUserInfoAsync(user);
 //
 //         return await employeeFullDtoHelper.GetFullAsync(user);
 //     }
@@ -99,7 +99,7 @@
 //
 //         user.ContactsList.Clear();
 //         await UpdateContactsAsync(inDto.Contacts.Contacts, user);
-//         await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+//         await _userManager.UpdateUserInfoAsync(user);
 //
 //         return await employeeFullDtoHelper.GetFullAsync(user);
 //     }
@@ -131,7 +131,7 @@
 //         }
 //
 //         await UpdateContactsAsync(inDto.Contacts.Contacts, user);
-//         await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+//         await _userManager.UpdateUserInfoAsync(user);
 //
 //         return await employeeFullDtoHelper.GetFullAsync(user);
 //     }

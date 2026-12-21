@@ -61,47 +61,6 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return keys.Single(k => k.Id == id);
     }
 
-    private const int PrivateWebhookTargetPort = 18091;
-
-    /// <summary>
-    /// A target that answers every request with 200, for a subscription whose journal is read from the database: the
-    /// subscription is saved only when its address answers the HEAD probe. It listens on the loopback alias the
-    /// integration-test blacklist leaves open (<c>Constants.WebhookReceiverHost</c>), on the port this run draws for it
-    /// (<c>HostPorts.Of</c>), so neither the receiver of the Web.Api suite nor another run of this suite takes it. A run
-    /// in the docker mode takes the fixed port 18091, as it takes every other one, and runs alone.
-    /// </summary>
-    private static readonly Lazy<WireMock.Server.WireMockServer> _webhookTarget = new(() =>
-    {
-        var server = WireMock.Server.WireMockServer.Start(new WireMock.Settings.WireMockServerSettings
-        {
-            Urls = [$"http://{ASC.AppHost.Configuration.Constants.WebhookReceiverHost}:{ASC.AppHost.Configuration.HostPorts.Of(PrivateWebhookTargetPort)}"]
-        });
-
-        server.Given(WireMock.RequestBuilders.Request.Create().UsingAnyMethod())
-            .RespondWith(WireMock.ResponseBuilders.Response.Create().WithStatusCode(200).WithBody("ok"));
-
-        return server;
-    });
-
-    /// <summary>Subscribes the portal to the triggers as <paramref name="user"/> (the owner by default) and returns the subscription's id.</summary>
-    protected async Task<int> SubscribeToWebhook(WebhookTrigger triggers, User? user = null)
-    {
-        await _webApiClient.Authenticate(user ?? Owner);
-
-        var config = await _webhooksApi.CreateWebhookAsync(
-            new CreateWebhooksConfigRequestDto(
-                name: $"webhook-{Guid.NewGuid():N}"[..20],
-                uri: $"{_webhookTarget.Value.Url}/hooks/{Guid.NewGuid():N}",
-                // the secret passes the password rules of the portal: 8 to 30 Latin letters
-                secretKey: "Secret" + new string([.. Guid.NewGuid().ToString("N").Select(c => (char)('a' + (c % 26)))])[..20],
-                enabled: true,
-                ssl: false,
-                triggers: triggers),
-            TestContext.Current.CancellationToken);
-
-        return config.Response.Id;
-    }
-
     /// <summary>The token a document server wraps its callback in. The secret is the one the stack gives the editors and the services.</summary>
     /// <summary>The audit records of this portal with the action whose description names the id.</summary>
     protected async Task<long> AuditRecords(int action, Guid mentioned)
@@ -262,4 +221,14 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
 
         return await _filesClient.SendAsync(request, TestContext.Current.CancellationToken);
     }
+
+    /// <summary>
+    /// <c>getPrivateRoomsFolder</c> over raw HTTP: the pinned SDK still calls it at its former route, <c>@private</c>.
+    /// shortcut: raw until DocSpace.API.SDK is regenerated with <c>@encrypted</c>, then go back to <c>FoldersApi</c>.
+    /// </summary>
+    protected Task<HttpResponseMessage> GetEncryptedRoomsSection(string query = "") =>
+        new RawApiClient(_filesClient).GetAsync("api/2.0/files/@encrypted" + query, TestContext.Current.CancellationToken);
+
+    protected async Task<JsonElement> ReadEncryptedRoomsSection(string query = "") =>
+        await new RawApiClient(_filesClient).ReadAsync<JsonElement>(await GetEncryptedRoomsSection(query), TestContext.Current.CancellationToken);
 }

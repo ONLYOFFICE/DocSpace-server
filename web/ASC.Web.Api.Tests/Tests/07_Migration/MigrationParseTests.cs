@@ -167,6 +167,57 @@ public class MigrationParseTests(
         status.ParseResult.FailedArchives.Should().ContainSingle();
     }
 
+    /// <summary>
+    /// A portal with no upload folder on record: nothing was uploaded, or the upload is older than the day its
+    /// folder is remembered for. The job used to end with the text of the exception, "Value cannot be null.
+    /// (Parameter 'path')"; it now says what is missing, as for an upload that was already deleted.
+    /// </summary>
+    [Theory]
+    [InlineData("Nextcloud")]
+    [InlineData("Workspace")]
+    [InlineData("GoogleWorkspace")]
+    [Trait("Bug", "86188")]
+    public async Task Parse_NothingUploaded_SaysTheFileWasNotFound(string migratorName)
+    {
+        // Act
+        var status = await Parse(migratorName);
+
+        // Assert
+        status.Should().NotBeNull();
+        status!.IsCompleted.Should().BeTrue();
+        status.Error.Should().Be(FileNotFoundMessage);
+        status.ParseResult.Operation.Should().Be("parse");
+        status.ParseResult.MigratorName.Should().Be(migratorName);
+    }
+
+    /// <summary>
+    /// The pass that deletes abandoned uploads goes by the last write time of their folders, so a job marks the folder
+    /// it has taken. The second parse shows it: it reads the tree the first one unpacked and adds nothing to the folder.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "86188")]
+    public async Task ParseNextcloud_OldUpload_IsMarkedAsUsed()
+    {
+        // Arrange
+        await UploadBackup("nc.zip", new NextcloudBackup().Account("alice", "Alice Import", NewEmail()).ToZip());
+        (await Parse("Nextcloud"))!.Error.Should().BeEmpty();
+        var folder = GetUploadFolder();
+        var old = DateTime.UtcNow.AddDays(-3);
+        Directory.SetLastWriteTimeUtc(folder, old);
+
+        // Act
+        await _migrationApi.UploadAndInitializeMigrationAsync("Nextcloud", TestContext.Current.CancellationToken);
+        var deadline = DateTime.UtcNow.AddSeconds(60);
+
+        while (Directory.GetLastWriteTimeUtc(folder) < old.AddDays(2) && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        // Assert
+        Directory.GetLastWriteTimeUtc(folder).Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromMinutes(5));
+    }
+
     [Fact]
     public async Task ParseNextcloud_AfterAFailedParse_UploadIsGone()
     {
@@ -218,6 +269,41 @@ public class MigrationParseTests(
         reparse!.Error.Should().Be(FileNotFoundMessage);
     }
 
+    /// <summary>
+    /// The queue writes the final state of a cancelled job back after the cancel has removed it. The portal used to
+    /// show that record as a job that had not ended, and no other parse or import started until a second cancel.
+    /// </summary>
+    [Fact]
+    public async Task CancelMigration_DuringAParse_LetsTheNextParseRun()
+    {
+        // Arrange: the parse reads the whole dump again for each user, so this many keep it busy for many seconds
+        var backup = new NextcloudBackup();
+        for (var i = 0; i < 2000; i++)
+        {
+            backup.Account($"user{i}", $"User{i} Import", NewEmail());
+        }
+
+        await UploadBackup("nc.zip", backup.ToZip());
+        await _migrationApi.UploadAndInitializeMigrationAsync("Nextcloud", TestContext.Current.CancellationToken);
+        var running = await WaitForStatus(s => s is { Progress: > 60 });
+        running!.IsCompleted.Should().BeFalse();
+
+        // Act
+        await _migrationApi.CancelMigrationAsync(TestContext.Current.CancellationToken);
+        (await WaitForStatus(s => s == null)).Should().BeNull();
+
+        // Assert: the parse stops after the user it reads, so its final state comes in these seconds
+        (await WaitForStatus(s => s != null, 5)).Should().BeNull();
+        GetLogs().Should().BeEmpty();
+
+        var email = NewEmail();
+        await UploadBackup("nc.zip", new NextcloudBackup().Account("bob", "Bob Import", email).ToZip());
+        var next = await Parse("Nextcloud");
+        next!.IsCompleted.Should().BeTrue();
+        next.Error.Should().BeEmpty();
+        next.ParseResult.Users.Should().ContainSingle(u => u.Email == email);
+    }
+
     [Fact]
     public async Task GetMigrationLogs_AfterAParse_ReturnsTimestampedPlainTextAttachment()
     {
@@ -239,6 +325,63 @@ public class MigrationParseTests(
         var lines = body.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         lines.Should().NotBeEmpty();
         lines.Should().OnlyContain(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}: "));
+    }
+
+    /// <summary>
+    /// The download leaves its connection open for the next request. The action writes the log itself and returns
+    /// nothing; the response filter wrapped that empty result into the JSON envelope after the answer was sent, and
+    /// the server then closed the connection, so the next request needed a new one.
+    /// </summary>
+    [Fact]
+    public async Task GetMigrationLogs_AfterAParse_KeepsTheConnectionForTheNextRequest()
+    {
+        // Arrange
+        await UploadBackup("nc.zip", new NextcloudBackup().Account("alice", "Alice Import", NewEmail()).ToZip());
+        await Parse("Nextcloud");
+
+        // a client of its own, so that the connections it opens can be counted
+        var connections = 0;
+        using var handler = new SocketsHttpHandler
+        {
+            UseCookies = false,
+            ConnectCallback = async (context, cancellationToken) =>
+            {
+                Interlocked.Increment(ref connections);
+
+                var host = context.DnsEndPoint.Host;
+                EndPoint endPoint = host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                    ? new IPEndPoint(IPAddress.Loopback, context.DnsEndPoint.Port)
+                    : context.DnsEndPoint;
+                var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+
+                try
+                {
+                    await socket.ConnectAsync(endPoint, cancellationToken);
+
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            }
+        };
+        using var client = new HttpClient(handler) { BaseAddress = _webApiClient.BaseAddress };
+        foreach (var header in _webApiClient.DefaultRequestHeaders)
+        {
+            client.DefaultRequestHeaders.TryAddWithoutValidation(header.Key, header.Value);
+        }
+
+        // Act
+        using var log = await client.GetAsync("api/2.0/migration/logs", TestContext.Current.CancellationToken);
+        await log.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+        using var next = await client.GetAsync("api/2.0/migration/status", TestContext.Current.CancellationToken);
+
+        // Assert
+        log.StatusCode.Should().Be(HttpStatusCode.OK);
+        next.StatusCode.Should().Be(HttpStatusCode.OK);
+        connections.Should().Be(1, "the second request reuses the connection of the download");
     }
 
     /// <summary>

@@ -70,6 +70,15 @@ public static partial class ServiceLogs
         }
     }
 
+    // The name the single-process host logs under.
+    private const string MonolithLog = "monolith";
+
+    internal static bool MonolithRequested =>
+        string.Equals(Environment.GetEnvironmentVariable(MonolithVariable), "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The environment variable of the test process that asks for the Monolith stack.</summary>
+    public const string MonolithVariable = "DOCSPACE_TEST_MONOLITH";
+
     private static async Task<HashSet<string>> FindAsync(string service, DateTime since, IReadOnlyCollection<string> values)
     {
         var found = new HashSet<string>();
@@ -80,9 +89,13 @@ public static partial class ServiceLogs
             return found;
         }
 
+        // A run that asks for the Monolith stack (DOCSPACE_TEST_MONOLITH) finds the lines of every service in the
+        // Monolith's log; a suite with a profile of its own still writes the service's log, so both are read.
+        string[] logNames = MonolithRequested ? [service, MonolithLog] : [service];
+
         // Each file is written from the start of a rotation, so one written before the test began holds none of its lines.
-        var paths = Directory.EnumerateFiles(directory, service + ".*")
-            .Where(p => OwnFile().IsMatch(Path.GetFileName(p)[(service.Length + 1)..]) && File.GetLastWriteTime(p) >= since);
+        var paths = logNames.SelectMany(name => Directory.EnumerateFiles(directory, name + ".*")
+            .Where(p => OwnFile().IsMatch(Path.GetFileName(p)[(name.Length + 1)..]) && File.GetLastWriteTime(p) >= since));
 
         foreach (var path in paths)
         {

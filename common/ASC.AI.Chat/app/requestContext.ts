@@ -226,6 +226,24 @@ export function getRoundAttachmentIds(): string[] {
   return als.getStore()?.roundAttachmentIds ?? [];
 }
 
+// Adds ids to the attachments of the current round, once each, from wherever it is called later:
+// the context is the one current when the recorder was made. The round's queue records with it the
+// attachments of the queued messages the engine reads, which become turns of the round. Without a
+// request context the recorder does nothing.
+export function roundAttachmentRecorder(): (ids: readonly string[]) => void {
+  const store = als.getStore();
+  return (ids) => {
+    if (!store) {
+      return;
+    }
+    const current = store.roundAttachmentIds ?? [];
+    const added = ids.filter((id, index) => !current.includes(id) && ids.indexOf(id) === index);
+    if (added.length > 0) {
+      store.roundAttachmentIds = [...current, ...added];
+    }
+  };
+}
+
 // Names of the custom MCP servers resolved for the current round's scope.
 // Set by the custom-tools resolver (app/tools/customTools.ts) whenever it
 // runs; read by the engine's `systemServerTypes` callback, which is
@@ -277,6 +295,19 @@ export function setPluginScope(scope: PluginInstallScope | "unknown"): void {
 
 export function getPluginScope(): PluginInstallScope | "unknown" | undefined {
   return als.getStore()?.pluginScope;
+}
+
+// The round is bound to an AI project (see RequestContext.aiProjectRound). Set by
+// `applyAiProjectChatContext`, which every route that runs a round or resumes one calls first.
+export function markAiProjectRound(): void {
+  const store = als.getStore();
+  if (store) {
+    store.aiProjectRound = true;
+  }
+}
+
+export function isAiProjectRound(): boolean {
+  return als.getStore()?.aiProjectRound === true;
 }
 
 // The entry the current round is attributed to (see RequestContext.sourceMeta).

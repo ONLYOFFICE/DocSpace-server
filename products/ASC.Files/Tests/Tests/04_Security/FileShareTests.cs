@@ -814,7 +814,7 @@ public class FileShareTests(
 
         // Step 6: Get Folder with type FolderType.SHARE
         var sharedFolderId = await GetShareFolderIdAsync( user2);
-        var sharedFolder = (await _foldersApi.GetFolderByFolderIdAsync(sharedFolderId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var sharedFolder = await ReadUntilNewIs(sharedFolderId, 1);
 
         // Step 7: Check New for equality 1
         sharedFolder.Should().NotBeNull();
@@ -838,13 +838,35 @@ public class FileShareTests(
         // Step 10: Authenticate as user2
         await _filesClient.Authenticate(user2);
 
-        // Step 11: Get Folder with type FolderType.SHARE
+        // Step 11: Get Folder with type FolderType.SHARE. The "new" marks are written by a background queue,
+        // so the count is read until it changes or the deadline passes.
         var sharedFolderId2 = await GetShareFolderIdAsync( user2);
-        var sharedFolder2 = (await _foldersApi.GetFolderByFolderIdAsync(sharedFolderId2, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var sharedFolder2 = await ReadUntilNewIs(sharedFolderId2, 2);
 
         // Step 12: Check New for equality 2
         sharedFolder2.Should().NotBeNull();
         sharedFolder2.New.Should().Be(2);
+    }
+
+    /// <summary>
+    /// Reads the folder until its count of new items is the expected one or 10 seconds pass, and returns the last
+    /// answer: the "new" marks are written by a background queue, so a bare read right after the share races with it.
+    /// </summary>
+    private async Task<FolderContentDto> ReadUntilNewIs(int folderId, int expected)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+
+        while (true)
+        {
+            var folder = (await _foldersApi.GetFolderByFolderIdAsync(folderId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+            if (folder.New == expected || DateTime.UtcNow >= deadline)
+            {
+                return folder;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]

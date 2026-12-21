@@ -57,6 +57,7 @@ import type { Profile } from "@onlyoffice/ai-chat/core";
 import { getArray, getBoolean, getNumber, getObjectArray, getString, isObject } from "../narrow.js";
 import type { JsonObject } from "../narrow.js";
 import logger from "../log.js";
+import { markAiProjectRound } from "../requestContext.js";
 import { objectOrNone, UpstreamShapeError } from "./upstreamShape.js";
 
 /** The ids of the rooms linked to a project, by kind, in the order the server lists them. */
@@ -223,25 +224,17 @@ export async function readAiProjectChatContext(
 
 // The linked Instructions rooms with their current skills, in the
 // `actionArgs.contextRooms` shape: one read of the project's skills catalog
-// (`GET api/2.0/files/rooms/{id}/skills`), kept in linked order. Best-effort:
-// when the catalog cannot be read the round runs without the skills.
+// (`GET api/2.0/files/rooms/{id}/skills`), kept in linked order. A room the
+// catalog does not list runs without skills; a catalog that cannot be read
+// fails the round, as it does outside a project (`refreshContextRoomSkills`).
 async function linkedSkillRooms(projectId: number, roomIds: number[]): Promise<JsonObject[]> {
   if (roomIds.length === 0) {
     return [];
   }
-  let catalog = new Map<string, { id: string; name: string; description: string }[]>();
-  try {
-    const rooms = parseSkillsCatalog(
-      await filesApiGet(`rooms/${encodeURIComponent(String(projectId))}/skills`),
-    );
-    catalog = new Map(rooms.map((room) => [room.id, room.skills]));
-  } catch (err) {
-    logger.warn(
-      `AI project ${projectId}: skills not read, the round runs without them: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
-    );
-  }
+  const rooms = parseSkillsCatalog(
+    await filesApiGet(`rooms/${encodeURIComponent(String(projectId))}/skills`),
+  );
+  const catalog = new Map(rooms.map((room) => [room.id, room.skills]));
   return roomIds.map((id) => ({
     cloud: CONTEXT_CLOUD,
     id: String(id),
@@ -285,6 +278,8 @@ export async function applyAiProjectChatContext(
     await refreshContextRoomSkills(body);
     return null;
   }
+  // From here the round's folder is the project's choice, not the user's location.
+  markAiProjectRound();
   if (!context.canChat) {
     return {
       status: 403,

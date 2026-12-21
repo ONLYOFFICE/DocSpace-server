@@ -34,30 +34,37 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// A knowledge file without text used to be marked as indexed: the text processor returned no chunks, and the
+/// A damaged knowledge file used to be marked as indexed: the text processor returned no chunks, and the
 /// vectorization task set the Completed status after its loop whatever the loop had stored. The processor now throws
-/// for a file that yields no chunk with text, so the task's failure path marks the file Failed.
+/// for a document the extractor could not parse, so the task's failure path marks the file Failed. A file the
+/// extractor parsed and found no text in, such as a blank document, yields no chunk and is not an error.
 /// </summary>
 [Trait("Bug", "85603")]
 public class TextProcessorNoTextTests
 {
-    public static TheoryData<string, string?> NoText => new()
-    {
-        { ".docx", null },
-        { ".pdf", null },
-        { ".docx", "" },
-        { ".docx", " \n\t\n " }
-    };
-
     [Theory]
-    [MemberData(nameof(NoText))]
-    public async Task ProcessAsync_DocumentWithoutText_Throws(string extension, string? extracted)
+    [InlineData(".docx")]
+    [InlineData(".pdf")]
+    public async Task ProcessAsync_DocumentTheExtractorCannotParse_Throws(string extension)
     {
-        var processor = CreateProcessor(extracted);
+        var processor = CreateProcessor(null);
 
         var act = () => ReadAllAsync(processor, "binary content", extension);
 
         await act.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [Theory]
+    [InlineData(".docx", "")]
+    [InlineData(".pdf", "")]
+    [InlineData(".docx", " \n\t\n ")]
+    public async Task ProcessAsync_BlankDocument_ReturnsNoChunk(string extension, string extracted)
+    {
+        var processor = CreateProcessor(extracted);
+
+        var chunks = await ReadAllAsync(processor, "binary content", extension);
+
+        chunks.Should().BeEmpty();
     }
 
     [Theory]
@@ -67,13 +74,14 @@ public class TextProcessorNoTextTests
     [InlineData(".json", "  \n ")]
     [InlineData(".md", "\n\n  \n")]
     [InlineData(".txt", "")]
-    public async Task ProcessAsync_PlainTextFileWithoutText_Throws(string extension, string content)
+    public async Task ProcessAsync_PlainTextFileWithoutText_ReturnsNoChunk(string extension, string content)
     {
+        // The extractor would answer "could not parse": a plain text file never reaches it.
         var processor = CreateProcessor(null);
 
-        var act = () => ReadAllAsync(processor, content, extension);
+        var chunks = await ReadAllAsync(processor, content, extension);
 
-        await act.Should().ThrowAsync<InvalidDataException>();
+        chunks.Should().BeEmpty();
     }
 
     [Theory]

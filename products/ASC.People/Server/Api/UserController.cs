@@ -44,7 +44,6 @@ namespace ASC.People.Api;
 ///</remarks>
 public class UserController(
     CommonLinkUtility commonLinkUtility,
-    ICache cache,
     TenantManager tenantManager,
     CookiesManager cookiesManager,
     CookieStorage cookieStorage,
@@ -206,9 +205,8 @@ public class UserController(
             photoValidation = await ValidatePhotoUrlAsync(inDto.Files);
         }
 
-        cache.Insert("REWRITE_URL" + tenantManager.GetCurrentTenantId(), HttpContext.Request.GetDisplayUrl(), TimeSpan.FromMinutes(5));
         user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, false, false, inDto.Type,
-            false, true, true);
+            false, true);
         if (inDto.Type is EmployeeType.Guest)
         {
             await socketManager.AddGuestAsync(user);
@@ -377,14 +375,12 @@ public class UserController(
             photoValidation = await ValidatePhotoUrlAsync(inDto.Files);
         }
 
-        cache.Insert("REWRITE_URL" + tenantManager.GetCurrentTenantId(), HttpContext.Request.GetDisplayUrl(), TimeSpan.FromMinutes(5));
-
         var quotaLimit = false;
 
         try
         {
             user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, inDto.FromInviteLink, true, inDto.Type,
-                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, true, byEmail);
+                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, byEmail);
 
             if (linkData is { IsCorrect: true, ConfirmType: ConfirmType.LinkInvite } && linkData.LinkId != Guid.Empty)
             {
@@ -404,7 +400,7 @@ public class UserController(
         {
             quotaLimit = true;
             user = await userManagerWrapper.AddUserAsync(user, inDto.PasswordHash, inDto.FromInviteLink, true, EmployeeType.User,
-                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, true, byEmail);
+                inDto.FromInviteLink && linkData is { IsCorrect: true, ConfirmType: not ConfirmType.EmpInvite }, true, byEmail);
             await socketManager.AddUserAsync(user);
         }
 
@@ -723,7 +719,7 @@ public class UserController(
         {
             user.Email = address.Address.ToLowerInvariant();
             user.ActivationStatus = EmployeeActivationStatus.Activated;
-            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await _userManager.UpdateUserInfoAsync(user);
         }
 
         return await employeeFullDtoHelper.GetFullAsync(await GetUserInfoAsync(inDto.UserId.ToString()));
@@ -1725,7 +1721,7 @@ public class UserController(
                 // account on every call
                 if (user.ActivationStatus != activationStatus)
                 {
-                    await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                    await _userManager.UpdateUserInfoAsync(user);
                 }
             }
 
@@ -1821,8 +1817,8 @@ public class UserController(
     /// <remarks>
     /// Returns the interface theme of the caller, which is `Base`, `Dark`, or `System`. The theme belongs to the
     /// account, not to the portal. Any signed-in user can call it, including a guest. The call is read-only. If the
-    /// caller has never chosen a theme, the call returns `System`. The `theme` field of `GET api/2.0/people/@self` has
-    /// the same value.
+    /// caller has never chosen a theme, the call returns `System` with no `pluginTheme`. The `theme` and `pluginTheme`
+    /// fields of `GET api/2.0/people/@self` have the same values.
     /// </remarks>
     /// <summary>
     /// Get the portal theme
@@ -1839,10 +1835,12 @@ public class UserController(
     }
 
     /// <remarks>
-    /// Changes the interface theme of the caller to `Base`, `Dark`, or `System`. The theme belongs to the account, not
-    /// to the portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with
-    /// the same body. It returns the saved theme. If the body has no `theme`, the call returns 400. The `theme` field
-    /// of `GET api/2.0/people/@self` has the same value.
+    /// Changes the interface theme of the caller to `Base`, `Dark`, or `System`. The optional `pluginTheme` sets the
+    /// plugin theme drawn over it. A body without `pluginTheme`, or with a blank one, clears the stored plugin theme.
+    /// The portal does not check the format of `pluginTheme` or its plugin. The theme belongs to the account, not to
+    /// the portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with
+    /// the same body. It returns the saved theme. The call returns 400 if `theme` is missing or `pluginTheme` is too
+    /// long, even a blank one. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self` have the same values.
     /// </remarks>
     /// <summary>
     /// Change the portal theme
@@ -1850,13 +1848,14 @@ public class UserController(
     /// <path>api/2.0/people/theme</path>
     [Tags("People / Theme")]
     [SwaggerResponse(200, "The interface theme that was stored", typeof(DarkThemeSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `theme`")]
+    [SwaggerResponse(400, "The request body cannot be read, has no `theme`, or has a `pluginTheme` that is too long")]
     [HttpPut("theme")]
     public async Task<DarkThemeSettingsDto> ChangePortalTheme(DarkThemeSettingsRequestDto inDto)
     {
         var darkThemeSettings = new DarkThemeSettings
         {
-            Theme = inDto.Theme
+            Theme = inDto.Theme,
+            PluginTheme = string.IsNullOrWhiteSpace(inDto.PluginTheme) ? null : inDto.PluginTheme
         };
 
         await settingsManager.SaveForCurrentUserAsync(darkThemeSettings);
@@ -1866,9 +1865,9 @@ public class UserController(
 
     /// <remarks>
     /// Returns the profile of the caller, with session details that no other call returns. Any signed-in user can call
-    /// it, including a guest. The call is read-only and works on an unpaid portal. This call alone fills four fields:
-    /// `theme`, `loginEventId`, `hasPersonalFolder`, and `authCookieLifetime`. The `authCookieLifetime` field has the
-    /// seconds left in the session. The call fills it only if less than a day is left or the portal has a custom
+    /// it, including a guest. The call is read-only and works on an unpaid portal. Only this call fills `theme`,
+    /// `pluginTheme`, `loginEventId`, `hasPersonalFolder`, and `authCookieLifetime`. The `authCookieLifetime` field has
+    /// the seconds left in the session. The call fills it only if less than a day is left or the portal has a custom
     /// session lifetime. So an empty value does not mean an endless session. To read another account, use
     /// `GET api/2.0/people/{userId}`.
     /// </remarks>
@@ -1886,7 +1885,10 @@ public class UserController(
 
         var result = await employeeFullDtoHelper.GetFullAsync(user);
 
-        result.Theme = (await settingsManager.LoadForCurrentUserAsync<DarkThemeSettings>()).Theme;
+        var themeSettings = await settingsManager.LoadForCurrentUserAsync<DarkThemeSettings>();
+
+        result.Theme = themeSettings.Theme;
+        result.PluginTheme = themeSettings.PluginTheme;
 
         var (loginEventId, expiration) = cookieStorage.GetLoginEventIdFromCookie(cookiesManager.GetCookies(CookiesType.AuthKey));
 
@@ -2004,7 +2006,7 @@ public class UserController(
 
             user.Email = email;
             user.ActivationStatus = EmployeeActivationStatus.NotActivated;
-            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await _userManager.UpdateUserInfoAsync(user);
             await cookiesManager.ResetUserCookieAsync(user.Id);
             await studioNotifyService.SendEmailActivationInstructionsAsync(user, email);
 
@@ -2405,7 +2407,7 @@ public class UserController(
 
         if (changed)
         {
-            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await _userManager.UpdateUserInfoAsync(user);
             if (await _userManager.IsGuestAsync(user))
             {
                 await socketManager.UpdateGuestAsync(user);
@@ -2538,7 +2540,7 @@ public class UserController(
                                 user.Status = EmployeeStatus.Active;
                             }
 
-                            await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                            await _userManager.UpdateUserInfoAsync(user);
                             if (await _userManager.IsGuestAsync(user))
                             {
                                 await socketManager.UpdateGuestAsync(user);
@@ -2560,7 +2562,7 @@ public class UserController(
                 case EmployeeStatus.Terminated:
                     user.Status = EmployeeStatus.Terminated;
 
-                    await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                    await _userManager.UpdateUserInfoAsync(user);
                     disabledUserIds.Add(user.Id);
 
                     await cookiesManager.ResetUserCookieAsync(user.Id);

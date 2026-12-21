@@ -120,6 +120,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     private readonly Lock _routerLock = new();
     private Task? _routerUp;
 
+    private readonly Lock _socketHubLock = new();
+    private Task? _socketHubUp;
+
     private readonly Lock _lazyResourcesLock = new();
     private Task? _lazyResourcesHealthy;
 
@@ -129,7 +132,37 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// graph than <c>integration-test</c> gets a profile of its own there rather than pruning the graph
     /// here — one mechanism for "what starts", not two.
     /// </summary>
-    protected virtual string LaunchProfile => "integration-test";
+    protected virtual string LaunchProfile => Monolith ? MonolithProfile : "integration-test";
+
+    /// <summary>
+    /// Whether this run asks for the Monolith stack: the environment variable <c>DOCSPACE_TEST_MONOLITH=true</c> of
+    /// the test process. The stack runs the single-process host in place of the services and gives it no Redis and
+    /// no RabbitMQ, as a single-server installation runs it; a suite with a profile of its own is not affected. A
+    /// test that reads the services' Redis or their bus itself, or the router's CSP block, has nothing to talk to there.
+    /// </summary>
+    public static bool Monolith =>
+        string.Equals(Environment.GetEnvironmentVariable(ServiceLogs.MonolithVariable), "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether this suite runs on the Monolith stack: false for a suite with a profile of its own, whatever the variable says.</summary>
+    public bool OnMonolithStack => LaunchProfile == MonolithProfile;
+
+    private const string MonolithProfile = "integration-test-monolith";
+
+    // The services the Monolith runs in its one process.
+    private static readonly HashSet<string> _monolithServices =
+    [
+        ResourceNames.ApiSystem, ResourceNames.WebApi, ResourceNames.Files, ResourceNames.People, ResourceNames.Ai,
+        ResourceNames.AiWorker, ResourceNames.Backup, ResourceNames.BackupWorker, ResourceNames.WebStudio
+    ];
+
+    /// <summary>
+    /// The resource that runs <paramref name="resource"/> in this suite's stack: the Monolith for a service it hosts
+    /// when the suite runs on the Monolith stack, the resource itself otherwise.
+    /// </summary>
+    private string HostOf(string resource)
+    {
+        return OnMonolithStack && _monolithServices.Contains(resource) ? ResourceNames.Monolith : resource;
+    }
 
     /// <summary>
     /// Whether the stack runs as a standalone installation (the default) or as SaaS. Standalone resolves the current
@@ -274,7 +307,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         try
         {
-            await Task.WhenAll(resources.Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
+            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
         }
         catch (OperationCanceledException) when (startUp.IsCancellationRequested)
         {
@@ -481,6 +514,14 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         configure?.Invoke(model);
 
+        // The suite's own password goes as its hash, the way a client sends it: the server otherwise derives the same
+        // hash for every portal of the run. A registration whose password the test changed or dropped goes as it is.
+        if (model.Password == Initializer.OwnerPassword && model.PasswordHash is null)
+        {
+            model.PasswordHash = Initializer.GetClientPassword(Initializer.OwnerPassword);
+            model.Password = null;
+        }
+
         var registration = await Timing.Measure("portal.register", () => RegisterPortalAsync(model, cancellationToken));
 
         // A SaaS ApiSystem ignores the requested name and picks one of its own.
@@ -558,6 +599,17 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         Initializer.InitializePasswordHasher(settings.PasswordHash);
     }
 
+    // The Monolith does not use the stack's broker: its event bus is in-process, so a test cannot listen to it or
+    // publish on it.
+    private void SkipWithoutBroker()
+    {
+        if (OnMonolithStack)
+        {
+            // xUnit's contract of a dynamic skip; Assert.Skip is in xunit.v3.assert, which this library does not reference
+            throw new InvalidOperationException(DynamicSkipToken.Value + "the event bus of the Monolith stack is in-process: no broker to listen to or publish on");
+        }
+    }
+
     /// <summary>
     /// Starts listening on the stack's event bus for events of one type, named as the services name it (the type's
     /// name, e.g. <c>NotifyItemIntegrationEvent</c>). Start it before the call under test: it sees only what is
@@ -565,6 +617,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     public async Task<EventBusProbe> ListenToEventBusAsync(string eventName, CancellationToken cancellationToken = default)
     {
+        SkipWithoutBroker();
+
         return await EventBusProbe.StartAsync(await GetConnectionStringAsync(ResourceNames.Messaging, cancellationToken), eventName, cancellationToken);
     }
 
@@ -575,6 +629,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     public async Task PublishToEventBusAsync(IntegrationEvent @event, CancellationToken cancellationToken = default)
     {
+        SkipWithoutBroker();
+
         await EventBusProbe.PublishAsync(await GetConnectionStringAsync(ResourceNames.Messaging, cancellationToken), @event, cancellationToken);
     }
 
@@ -625,6 +681,29 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         await command.ExecuteNonQueryAsync(cancellationToken);
 
         return id;
+    }
+
+    /// <summary>
+    /// Writes the embedding provider settings of the portal straight into <c>webstudio_settings</c>: the
+    /// integration-test stack has no AI service to save them through, and without them the portal refuses to create
+    /// a Knowledge room. The key is not a real one, so nothing indexes the files. Call it before anything reads the
+    /// settings of the portal, since that answer is cached.
+    /// </summary>
+    public async Task PlantVectorizationSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+            """
+            INSERT INTO webstudio_settings (TenantID, ID, UserID, Data, last_modified)
+            VALUES (@tenantId, 'b8a3d0b7-63b0-408c-8cb8-d0213ab3ef83', @userId, '{"ProviderType":1,"Key":"test","IsConfigured":true}', UTC_TIMESTAMP());
+            """;
+
+        command.Parameters.AddWithValue("@tenantId", tenantId);
+        command.Parameters.AddWithValue("@userId", Guid.Empty.ToString());
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
     /// <summary>
@@ -785,14 +864,25 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     /// <summary>
     /// Waits, once per run, until the router passes requests on to the services. The run itself does not need the
-    /// router and starts without it, but the socket service checks a cookie through it (<c>API_HOST</c>), and until it
-    /// is up every connection is refused. Answered by People, because a socket connection asks it first.
+    /// router and starts without it: a test that sends a request through it waits. The probe is answered by People.
     /// </summary>
     public Task WaitForRouterAsync()
     {
         lock (_routerLock)
         {
             return _routerUp ??= PollRouterAsync();
+        }
+    }
+
+    /// <summary>
+    /// Waits, once per run, until Web.Studio is healthy: it serves the socket hub, and a suite may not have it among
+    /// the <see cref="Resources"/> it starts with. The hub checks a connection itself, so no router is needed.
+    /// </summary>
+    public Task WaitForSocketHubAsync()
+    {
+        lock (_socketHubLock)
+        {
+            return _socketHubUp ??= WaitForHealthyAsync([ResourceNames.WebStudio]);
         }
     }
 
@@ -874,7 +964,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         try
         {
-            await Task.WhenAll(resources.Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
+            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
         }
         catch (OperationCanceledException) when (startUp.IsCancellationRequested)
         {
@@ -886,7 +976,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     private Uri ResolveBaseAddress(string resourceName)
     {
-        using var baseClient = _app.CreateHttpClient(resourceName);
+        using var baseClient = _app.CreateHttpClient(HostOf(resourceName));
         return baseClient.BaseAddress!;
     }
 
@@ -966,15 +1056,34 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
-    /// The notifications the socket service refused so far in this run, as "route status" with how many times. Nothing
-    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks at the very end of its
-    /// run, from a test in a collection with <c>DisableParallelization</c>, which xUnit runs after the parallel ones.
+    /// The notifications the socket hub dropped so far in this run, as "hub/method" with how many times. One sent before
+    /// Web.Studio was up met no hub and is not among them. Nothing
+    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks from a test in a
+    /// collection with <c>DisableParallelization</c>. A test of another such collection may run after it, and a
+    /// notification refused by that test is not reported.
     /// It is a test and not a failure of this fixture's disposal, because that is reported once for every test run.
     /// </summary>
-    public Task<Dictionary<string, int>> FindSocketHubRefusalsAsync()
+    public async Task<Dictionary<string, int>> FindSocketHubRefusalsAsync()
     {
-        var logs = AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath);
+        await WaitForSocketHubAsync();
 
-        return SocketHubRefusals.FindAsync(logs, _startedAt);
+        return await SocketHubRefusals.FindAsync(AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath), _startedAt);
+    }
+
+    /// <summary>Whether a log of the process that serves the hub (Web.Studio or the Monolith) holds the text in this run; its SQL and request logs are read too.</summary>
+    public async Task<bool> WebStudioLogContainsAsync(string text)
+    {
+        foreach (var path in SocketHubRefusals.EnumerateLogs(AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath), _startedAt))
+        {
+            await foreach (var line in SocketHubRefusals.ReadLinesAsync(path))
+            {
+                if (line.Contains(text, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

@@ -124,7 +124,7 @@ public class SubscriptionIdDecodeTests
     [Fact]
     public async Task RequestId_IsTheSameStringForTheSameJson()
     {
-        // Characterization of InstanceCrypto (AES with a fixed IV): the same JSON text gives the same id, in this
+        // Characterization of InstanceCrypto.EncryptFormerFormatAsync: the same JSON text gives the same id, in this
         // process and in another one with the same machine key. A JSON that differs in any byte gives another id.
         const string Json = """{"email":"skills@example.com","firstname":"Skills","type":4}""";
         var anotherProcess = new ValidationKeyProvider(null!, CreateCrypto("site-core-tests"), null!);
@@ -145,7 +145,7 @@ public class SubscriptionIdDecodeTests
     {
         // TextileStyler.GetSiteUnsubscribeLinkAsync encodes Base64Url without the padding digit of UrlToken. No letter
         // reaches that fallback today, and its permanent id is not accepted.
-        var id = WebEncoders.Base64UrlEncode(await _crypto.EncryptAsync(Encoding.UTF8.GetBytes("user@example.com")));
+        var id = WebEncoders.Base64UrlEncode(await _crypto.EncryptFormerFormatAsync(Encoding.UTF8.GetBytes("user@example.com")));
 
         var result = await _provider.DecodeSubscriptionIdAsync(id);
 

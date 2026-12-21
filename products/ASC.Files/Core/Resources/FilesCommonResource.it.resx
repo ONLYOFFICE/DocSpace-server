@@ -652,10 +652,52 @@ Massima compatibilità con docx, xlsx, pptx.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Il nome della skill deve contenere da 1 a 64 caratteri, solo lettere minuscole, cifre e trattini singoli, e non deve iniziare né terminare con un trattino</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>In questa stanza esiste già una skill con il nome {0}. Usa un altro nome</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Il server dei documenti connesso a questo portale non può funzionare con file crittografati</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Non è possibile creare una stanza crittografata su uno storage di terze parti</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Non è possibile invitare un gruppo in una stanza crittografata: le chiavi dei file vengono rilasciate a ciascun utente</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>La stanza non contiene alcun file accettato da una knowledge base</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Nessun file della stanza è stato copiato nella knowledge base</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>La stanza protegge il proprio contenuto, mentre una knowledge base non mantiene questa protezione. Conferma per continuare</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Non è stato possibile applicare i metadati a tutte le voci. Riprova più tardi.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Il collegamento è stato revocato mentre veniva modificato</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Non è possibile creare una stanza crittografata da un modello: i file di un modello non sono crittografati</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} è proprietario di una stanza crittografata archiviata. Ripristinala dall'archivio, quindi cambia il tipo</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} è proprietario di stanze crittografate ({1}). Prima di disattivare l'account, ogni stanza richiede un altro proprietario: il proprietario della stanza o un superamministratore che ne è membro può cambiare il proprietario</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} è proprietario di stanze crittografate ({1}). Per rendere l'account un ospite, cambia il suo tipo indicando un destinatario che prende in carico le stanze</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Le stanze crittografate sono disattivate su questo portale</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} non può prendere in carico le stanze crittografate di questo account. Il destinatario ha bisogno di una chiave di crittografia e delle chiavi di ogni file crittografato presente in quelle stanze</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Una stanza pubblica, una stanza per la compilazione di moduli o un agente IA non possono essere crittografati</value>
   </data>
 </root>

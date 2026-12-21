@@ -42,15 +42,17 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub;
 [Trait("Feature", "AiHub")]
 public class AiProjectRolesTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
-    [Fact]
-    public async Task Share_UserAtRead_Returns403AndUserIsNotAdded()
+    [Theory]
+    [InlineData(FileShare.Read)]
+    [InlineData(FileShare.Restrict)]
+    public async Task Share_UserAtARoleAProjectDoesNotOffer_Returns403AndUserIsNotAdded(FileShare access)
     {
         // Arrange
         var projectId = await CreateProjectAsync();
         var user = await InviteContact(EmployeeType.User);
 
         // Act
-        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ShareRoomAsync(projectId, user.Id, FileShare.Read));
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await ShareRoomAsync(projectId, user.Id, access));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
@@ -127,31 +129,6 @@ public class AiProjectRolesTests(AspireAppFixture fixture) : AiHubTestBase(fixtu
         var shares = await GetUserSharesAsync(projectId);
         shares.Should().ContainSingle(s => s.IsOwner).Which.SharedToUser.Id.Should().Be(Owner.Id);
         shares.Should().ContainSingle(s => s.SharedToUser.Id == roomAdmin.Id).Which.Access.Should().Be(FileShare.ContentCreator);
-    }
-
-    private async Task<TaskProgressResponseDto> DemoteToUserAsync(Guid userId)
-    {
-        await _peopleClient.Authenticate(Owner);
-        var config = new Configuration { BasePath = _peopleClient.BaseAddress!.ToString().TrimEnd('/') };
-        var userTypeApi = new UserTypeApi(_peopleClient, config);
-
-        await userTypeApi.StartUserTypeUpdateAsync(
-            new StartUpdateUserTypeDto(EmployeeType.User, userId, Owner.Id),
-            TestContext.Current.CancellationToken);
-
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-
-        while (true)
-        {
-            var progress = (await userTypeApi.GetUserTypeUpdateProgressAsync(userId, TestContext.Current.CancellationToken)).Response;
-
-            if (progress.IsCompleted || DateTime.UtcNow >= deadline)
-            {
-                return progress;
-            }
-
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-        }
     }
 
     private async Task<List<FileShareDto>> GetUserSharesAsync(int projectId)

@@ -201,7 +201,7 @@ public class BaseTest(
     /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
     protected async Task<PortalSocket> ConnectSocket(User user)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
     }
@@ -209,7 +209,7 @@ public class BaseTest(
     /// <summary>Connects with the given auth cookie, or with none: for what the service does with a bad one.</summary>
     protected async Task<PortalSocket> ConnectSocket(string? token)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await PortalSocket.ConnectAsync(_clients.PortalName, token, TestContext.Current.CancellationToken);
     }
@@ -430,20 +430,17 @@ public class BaseTest(
     }
 
     /// <remarks>
-    /// An <b>empty</b> status list is a terminal state, not "not started yet": publishing an
-    /// operation writes it into the distributed cache before the triggering HTTP call returns
-    /// (<c>DistributedTaskQueue.PublishTask</c>), and reading the statuses prunes every finished
-    /// operation (<c>FileOperationsManagerHolder.GetOperationResults</c> dequeues it and leaves it
-    /// out of the same response). So once the caller's request has returned, "nothing listed" can
-    /// only mean "everything finished" — waiting further would just burn the whole deadline, which
-    /// is exactly what every fast operation used to do here for 30 seconds.
+    /// Publishing registers the operation before the triggering HTTP call returns. Reading statuses
+    /// removes finished operations. When the operation holds its result, that read also returns its
+    /// final status. The triggering HTTP response may already contain it. An empty list ends the
+    /// wait and gives the caller no information about whether the operation succeeded.
     /// </remarks>
-    protected async Task<List<FileOperationDto>?> WaitLongOperation(string? operationId = null)
+    protected async Task<List<FileOperationDto>?> WaitLongOperation(string? operationId = null, TimeSpan? timeout = null)
     {
         List<FileOperationDto>? statuses;
 
         var sw = Stopwatch.StartNew();
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
 
         while (true)
         {
@@ -700,6 +697,32 @@ public class BaseTest(
             using var copy = new MemoryStream();
             await stream.CopyToAsync(copy, TestContext.Current.CancellationToken);
             entries.Add((entry.FullName, copy.ToArray()));
+        }
+
+        return entries;
+    }
+
+    /// <summary>The file entries of a .tar.gz archive with their bytes; its folder entries are left out.</summary>
+    protected static async Task<List<(string Name, byte[] Bytes)>> ReadTarGzEntries(byte[] bytes)
+    {
+        var entries = new List<(string Name, byte[] Bytes)>();
+
+        await using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
+        await using var reader = new TarReader(gzip);
+        while (await reader.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)
+        {
+            if (entry.EntryType == TarEntryType.Directory)
+            {
+                continue;
+            }
+
+            using var copy = new MemoryStream();
+            if (entry.DataStream is not null)
+            {
+                await entry.DataStream.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            }
+
+            entries.Add((entry.Name, copy.ToArray()));
         }
 
         return entries;

@@ -111,6 +111,33 @@ public class ThirdPartyRoomTests(
         listed.ProviderKey.Should().Be(NextcloudProviderKey);
     }
 
+    /// <summary>
+    /// A member who is no administrator gets the rooms by the ones shared with them, which is another query
+    /// of the connected storages than the administrator's listing above.
+    /// </summary>
+    [Fact]
+    public async Task GetRoomsFolder_MemberOfAThirdPartyRoom_SeesTheRoom()
+    {
+        // Arrange
+        RequireNextcloud();
+        await _filesClient.Authenticate(Owner);
+        var title = UniqueTitle("TP Room Member");
+        var (_, _, roomId) = await CreateNextcloudRoom(title);
+        var member = await InviteContact(EmployeeType.User);
+        await _roomsApi.SetRoomSecurityAsync(
+            roomId,
+            new RoomInvitationRequest { Invitations = [new RoomInvitation { Id = member.Id, Access = FileShare.Read }], Notify = false },
+            TestContext.Current.CancellationToken);
+        await _filesClient.Authenticate(member);
+
+        // Act
+        var rooms = (await _roomsApi.GetRoomsFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        var listed = rooms.Folders.Should().ContainSingle(f => f.Title == title).Subject;
+        listed.ProviderKey.Should().Be(NextcloudProviderKey);
+    }
+
     [Theory]
     [InlineData(RoomType.CustomRoom)]
     [InlineData(RoomType.EditingRoom)]
