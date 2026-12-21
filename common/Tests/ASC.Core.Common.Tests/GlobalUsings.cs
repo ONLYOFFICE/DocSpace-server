@@ -96,6 +96,7 @@ global using ASC.Files.Core.KnowledgeBases;
 global using ASC.Files.Core.Services.DocumentBuilderService;
 global using ASC.Files.Core.Services.OFormService;
 global using ASC.Files.Core.Text;
+global using ASC.Files.Core.Vectorization;
 global using ASC.Files.Extensions;
 global using ASC.Files.Thirdparty;
 global using ASC.Files.Thirdparty.SharePoint;

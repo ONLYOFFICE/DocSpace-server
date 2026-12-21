@@ -36,4 +36,9 @@ namespace ASC.Common.Threading.HeartBeat.Abstractions;
 public interface IHeartBeatMonitor
 {
     ValueTask<bool> IsAliveAsync(string key, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The keys of <paramref name="keys"/> whose heartbeat is alive, read in one round trip.
+    /// </summary>
+    ValueTask<IReadOnlySet<string>> GetAliveAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default);
 }

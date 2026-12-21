@@ -158,9 +158,9 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> RequeueFailedKnowledgeWebsiteAsync(int tenantId, int roomId, int id)
+    public Task<int> RequeueKnowledgeWebsiteAsync(int tenantId, int roomId, int id, VectorizationStatus expected)
     {
-        return KnowledgeWebsiteQueries.RequeueFailedKnowledgeWebsiteAsync(this, tenantId, roomId, id);
+        return KnowledgeWebsiteQueries.RequeueKnowledgeWebsiteAsync(this, tenantId, roomId, id, expected);
     }
 }
 
@@ -321,10 +321,10 @@ static file class KnowledgeWebsiteQueries
                 .ExecuteUpdateAsync(r => r.SetProperty(p => p.VectorizationStatus, status));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
-    public static readonly Func<FilesDbContext, int, int, int, Task<int>> RequeueFailedKnowledgeWebsiteAsync =
-        (FilesDbContext ctx, int tenantId, int roomId, int id) =>
+    public static readonly Func<FilesDbContext, int, int, int, VectorizationStatus, Task<int>> RequeueKnowledgeWebsiteAsync =
+        (FilesDbContext ctx, int tenantId, int roomId, int id, VectorizationStatus expected) =>
             ctx.KnowledgeWebsites
                 .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null &&
-                            r.VectorizationStatus == VectorizationStatus.Failed)
+                            r.VectorizationStatus == expected)
                 .ExecuteUpdateAsync(r => r.SetProperty(p => p.VectorizationStatus, VectorizationStatus.InProgress));
 }

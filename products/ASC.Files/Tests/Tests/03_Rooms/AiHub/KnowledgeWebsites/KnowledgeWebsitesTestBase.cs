@@ -54,7 +54,7 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
 
     protected const string NoWebsiteMessage = "The knowledge base holds no such website";
 
-    protected const string NotFailedMessage = "The indexing of the website has not failed";
+    protected const string NotToIndexAgainMessage = "The website is being indexed or has been indexed";
 
     protected const string InvalidUrlMessage = "The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most 2048 characters long (Parameter 'url')";
 
@@ -350,7 +350,7 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         public List<string>? WebsiteUrls => Websites?.Select(w => w.Url).ToList();
     }
 
-    protected record Website(int Id, string Url, Creator CreatedBy, DateTimeOffset Created, int? VectorizationStatus);
+    protected record Website(int Id, string Url, Creator CreatedBy, DateTimeOffset Created, int? VectorizationStatus, Dictionary<string, bool>? Security);
 
     protected record Creator(Guid Id);
 }

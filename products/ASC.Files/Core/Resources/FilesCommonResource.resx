@@ -330,11 +330,11 @@
   <data name="ErrorMessage_KnowledgeWebsiteInvalidUrl" xml:space="preserve">
     <value>The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most {0} characters long</value>
   </data>
-  <data name="ErrorMessage_KnowledgeWebsiteNotFailed" xml:space="preserve">
-    <value>The indexing of the website has not failed</value>
-  </data>
   <data name="ErrorMessage_KnowledgeWebsiteNotFound" xml:space="preserve">
     <value>The knowledge base holds no such website</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeWebsiteNotToIndexAgain" xml:space="preserve">
+    <value>The website is being indexed or has been indexed</value>
   </data>
   <data name="ErrorMessage_LockedFile" xml:space="preserve">
     <value>The file is currently locked by another user</value>

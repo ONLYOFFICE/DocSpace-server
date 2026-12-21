@@ -266,7 +266,7 @@ public class FolderContentDtoHelper(
 
         if (folderItems.Websites != null)
         {
-            result.Websites = await knowledgeWebsiteDtoMapper.MapAsync(folderItems.Websites);
+            result.Websites = await knowledgeWebsiteDtoMapper.MapAsync(folderItems.FolderInfo, folderItems.Websites);
         }
 
         if (folderItems.ParentRoom is { FolderType: FolderType.AiRoom })

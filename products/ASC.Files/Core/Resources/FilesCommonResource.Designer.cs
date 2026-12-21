@@ -763,20 +763,20 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The indexing of the website has not failed.
-        /// </summary>
-        public static string ErrorMessage_KnowledgeWebsiteNotFailed {
-            get {
-                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteNotFailed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to The knowledge base holds no such website.
         /// </summary>
         public static string ErrorMessage_KnowledgeWebsiteNotFound {
             get {
                 return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteNotFound", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The website is being indexed or has been indexed.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeWebsiteNotToIndexAgain {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteNotToIndexAgain", resourceCulture);
             }
         }
         

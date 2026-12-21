@@ -243,15 +243,16 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     }
 
     /// <summary>
-    /// Moves the website of the Knowledge room from <see cref="VectorizationStatus.Failed"/> to
-    /// <see cref="VectorizationStatus.InProgress"/> and answers whether it did, so of two requests that index one failed
-    /// website again at the same time only one answers true. A website in another state, or deleted, is left as it is.
+    /// Moves the website of the Knowledge room from <paramref name="expected"/> to
+    /// <see cref="VectorizationStatus.InProgress"/> and answers whether it found it there, so of two requests that index
+    /// one failed website again at the same time only one answers true. A website in another state, or deleted, is
+    /// left as it is.
     /// </summary>
-    public async Task<bool> RequeueFailedKnowledgeWebsiteAsync(int tenantId, int roomId, int id)
+    public async Task<bool> RequeueKnowledgeWebsiteAsync(int tenantId, int roomId, int id, VectorizationStatus expected)
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.RequeueFailedKnowledgeWebsiteAsync(tenantId, roomId, id) > 0;
+        return await filesDbContext.RequeueKnowledgeWebsiteAsync(tenantId, roomId, id, expected) > 0;
     }
 
     private static string ToLowerText(string text)

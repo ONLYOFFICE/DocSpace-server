@@ -68,23 +68,35 @@ public class KnowledgeWebsiteDto
     /// </summary>
     /// <example>1</example>
     public required VectorizationStatus VectorizationStatus { get; set; }
+
+    /// <summary>
+    /// What the calling account may do with the website. `Vectorization` is true when
+    /// `POST api/2.0/files/rooms/{id}/websites/{websiteId}/vectorization` would queue its indexing again: the account may
+    /// create content in the knowledge base, and the indexing failed or stopped without finishing.
+    /// </summary>
+    /// <example>{"Vectorization": false}</example>
+    public IDictionary<FileSecurity.FilesSecurityActions, bool> Security { get; set; }
 }
 
 [Scope]
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public partial class KnowledgeWebsiteDtoMapper(EmployeeDtoHelper employeeDtoHelper, ApiDateTimeHelper apiDateTimeHelper)
+public partial class KnowledgeWebsiteDtoMapper(
+    EmployeeDtoHelper employeeDtoHelper,
+    ApiDateTimeHelper apiDateTimeHelper,
+    FileSecurity fileSecurity,
+    VectorizationHelper vectorizationHelper)
 {
-    public async Task<KnowledgeWebsiteDto> MapAsync(KnowledgeWebsite website)
+    public async Task<KnowledgeWebsiteDto> MapAsync<T>(Folder<T> room, KnowledgeWebsite website)
     {
-        var dto = Map(website);
-        dto.CreatedBy = await employeeDtoHelper.GetAsync(website.CreateBy);
-        dto.Created = apiDateTimeHelper.Get(website.CreateOn);
-
-        return dto;
+        return (await MapAsync(room, [website]))[0];
     }
 
-    public async Task<List<KnowledgeWebsiteDto>> MapAsync(IReadOnlyCollection<KnowledgeWebsite> websites)
+    public async Task<List<KnowledgeWebsiteDto>> MapAsync<T>(Folder<T> room, IReadOnlyCollection<KnowledgeWebsite> websites)
     {
+        var toIndexAgain = websites.Count > 0 && await fileSecurity.CanCreateAsync(room)
+            ? await vectorizationHelper.GetKnowledgeWebsitesToIndexAgainAsync(websites)
+            : new HashSet<int>();
+
         var creators = new Dictionary<Guid, EmployeeDto>();
         foreach (var createBy in websites.Select(w => w.CreateBy).Distinct())
         {
@@ -97,6 +109,10 @@ public partial class KnowledgeWebsiteDtoMapper(EmployeeDtoHelper employeeDtoHelp
             var dto = Map(website);
             dto.CreatedBy = creators[website.CreateBy];
             dto.Created = apiDateTimeHelper.Get(website.CreateOn);
+            dto.Security = new Dictionary<FileSecurity.FilesSecurityActions, bool>
+            {
+                [FileSecurity.FilesSecurityActions.Vectorization] = toIndexAgain.Contains(website.Id)
+            };
             result.Add(dto);
         }
 
@@ -105,5 +121,6 @@ public partial class KnowledgeWebsiteDtoMapper(EmployeeDtoHelper employeeDtoHelp
 
     [MapperIgnoreTarget(nameof(KnowledgeWebsiteDto.CreatedBy))]
     [MapperIgnoreTarget(nameof(KnowledgeWebsiteDto.Created))]
+    [MapperIgnoreTarget(nameof(KnowledgeWebsiteDto.Security))]
     private partial KnowledgeWebsiteDto Map(KnowledgeWebsite website);
 }

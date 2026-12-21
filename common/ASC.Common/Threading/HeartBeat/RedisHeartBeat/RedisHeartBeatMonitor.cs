@@ -41,4 +41,21 @@ public class RedisHeartBeatMonitor(IRedisDatabase database) : IHeartBeatMonitor
     {
         return await database.Database.KeyExistsAsync(key);
     }
+
+    public async ValueTask<IReadOnlySet<string>> GetAliveAsync(IReadOnlyCollection<string> keys, CancellationToken cancellationToken = default)
+    {
+        if (keys.Count == 0)
+        {
+            return new HashSet<string>();
+        }
+
+        var distinct = keys.Distinct().ToList();
+        var batch = database.Database.CreateBatch();
+        var checks = distinct.Select(key => batch.KeyExistsAsync(key)).ToList();
+        batch.Execute();
+
+        var alive = await Task.WhenAll(checks);
+
+        return distinct.Where((_, i) => alive[i]).ToHashSet();
+    }
 }

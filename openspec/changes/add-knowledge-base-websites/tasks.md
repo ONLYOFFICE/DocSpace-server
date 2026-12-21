@@ -274,12 +274,33 @@ Depends on: 14, 15, 16. Added on 2026-12-21.
 - [ ] 17.5 At archive, the `verification.md` rows of "Indexing a failed website again" by their tests of 17.4; the
   order of the heartbeat release and the outcome write as CODE-ONLY (`KnowledgeWebsiteVectorizationTask`)
 
+## 18. Indexing a stopped website again, and the flag
+
+Depends on: 17. Added on 2026-12-21: a website whose task stopped with its process stayed `InProgress` for good.
+
+- [x] 18.1 `IHeartBeatMonitor.GetAliveAsync(keys)` in the Redis (one batch) and the in-memory monitor;
+  `VectorizationHelper.CanIndexKnowledgeWebsiteAgain` and `GetKnowledgeWebsitesToIndexAgainAsync` (design.md §10
+  "Which website")
+- [x] 18.2 The update takes the state the call read; `RetryKnowledgeWebsiteVectorizationAsync` asks the helper
+  (design.md §10 "The move"); remarks and the 409 text of `retryKnowledgeWebsiteVectorization`
+- [x] 18.3 `KnowledgeWebsiteDto.security` filled by `KnowledgeWebsiteDtoMapper` for every caller of it (design.md §10
+  "The flag"); `--no-dependencies --no-incremental` builds show no new warning
+- [x] 18.4 A unit test of `CanIndexKnowledgeWebsiteAgain` (each status, heartbeat alive and not) in
+  `ASC.Core.Common.Tests`; integration tests of the scenarios "Website whose indexing stopped", "Website being
+  indexed or indexed" (the `Completed` case; a held heartbeat is the unit test's) and "The flag". Done 2026-12-21:
+  `KnowledgeWebsiteIndexAgainTests` (6 of 6); `KnowledgeWebsiteRetryTests` and `KnowledgeWebsiteIndexingEventsTests`,
+  13 of 13; of all the `KnowledgeWebsite*` classes 131 of 132 passed, the failed one is
+  `KnowledgeRoomListingFilterTests.cs::Listing_Extension_NoWebsitesAndTheFilesOfThatExtension`, which no file of this
+  group reaches (not investigated); not proven red (decided by the branch author, 2026-12-21)
+
 ## Workflow follow-up
 
 - Tell the web client team which event to subscribe to (`s:modify-knowledge-website`, room `{tenant}-DIR-{roomId}`) and that `count` and `total` of a Knowledge room include websites.
 - Tell the web client team the two new history actions (`KnowledgeWebsiteAdded`, `KnowledgeWebsiteDeleted` in `action.id` and `action.key`) and their `data` (`id`, `url`); the history refresh comes through `update-history` as for other actions.
 - Offer the `review-branch` hand-over check when the branch is finished.
 - Archive the change after the review requirements are satisfied.
+- Tell the web client team `security.Vectorization` of a website and the route of
+  `retryKnowledgeWebsiteVectorization`, which it offers.
 - Tell the web client team the `update` command of `s:modify-knowledge-website` (`vectorizationStatus` in the
   payload), `vectorizationStatus` of a website, and that a Knowledge room's `vectorizationStatus` counts its websites.
 - Later change: the chunks of a removed tenant (design.md §9, Risks).
