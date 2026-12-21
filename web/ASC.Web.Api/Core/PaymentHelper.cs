@@ -51,6 +51,9 @@ public class PaymentHelper(
     TenantWalletSettingsConfig walletSettingsConfig,
     ILogger<PaymentHelper> logger)
 {
+    // The answer to a top-up whose charge failed in billing: the caller cannot tell whether it was made.
+    internal const string TopUpOutcomeUnknownMessage = "The billing service did not complete the top-up. The payment method may have been charged: check the balance before you repeat the top-up.";
+
     // The page size the accounting service applies when none is asked for.
     private const int DefaultUsagePageSize = 25;
 
@@ -420,7 +423,22 @@ public class PaymentHelper(
 
     public async Task<bool> TopUpDepositAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, bool waitForChanges)
     {
-        var result = await tariffService.TopUpDepositAsync(tenantId, amount, currency, customerParticipantName, siteName, null, waitForChanges);
+        bool result;
+
+        try
+        {
+            result = await tariffService.TopUpDepositAsync(tenantId, amount, currency, customerParticipantName, siteName, null, waitForChanges);
+        }
+        catch (BillingException e)
+        {
+            // The exception handler of the API logs a 402 as information, without the stack, and the customer may have been
+            // charged. Other failures of the charge are left to it: it logs them as critical.
+            logger.ErrorTopUpOutcomeUnknown(tenantId, e);
+
+            // The message of the billing failure holds the status and the body billing answered with, which are not for
+            // the caller: it gets a fixed text, and the failure stays inside for the log.
+            throw new BillingException(TopUpOutcomeUnknownMessage, e);
+        }
 
         if (result)
         {
@@ -434,7 +452,16 @@ public class PaymentHelper(
                 await NotifyWalletChangedAsync(tenantId);
             }
 
-            await EnsureLowBalanceThresholdAsync(waitForChanges);
+            // The customer is charged by now: a failure to save the settings must not answer an error, or the caller would
+            // charge again.
+            try
+            {
+                await EnsureLowBalanceThresholdAsync(waitForChanges);
+            }
+            catch (Exception e)
+            {
+                logger.WarningLowBalanceThresholdNotSaved(tenantId, e);
+            }
         }
 
         return result;

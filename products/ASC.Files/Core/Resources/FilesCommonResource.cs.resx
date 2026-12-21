@@ -652,6 +652,9 @@ Je garantována 100% kompatibilita s MS Office formáty.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Název dovednosti musí mít 1 až 64 znaků, smí obsahovat pouze malá písmena, číslice a jednotlivé pomlčky a nesmí pomlčkou začínat ani končit</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Dovednost s názvem {0} v této místnosti již existuje. Použijte jiný název</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Server dokumentů připojený k tomuto portálu nemůže pracovat se šifrovanými soubory</value>
   </data>

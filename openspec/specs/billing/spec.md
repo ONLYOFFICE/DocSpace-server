@@ -543,9 +543,28 @@ payment method it also pushes the balance to the clients and re-arms the low-bal
 
 #### Scenario: Outcome of the charge unknown
 
-- **WHEN** the billing service fails or its answer to the charge cannot be read
-- **THEN** `topUpDeposit` answers `false` as for a decline, although the charge may have been applied
+- **WHEN** the billing service fails or does not answer, or its answer to the charge cannot be read
+- **THEN** `topUpDeposit` answers 402, or 500 for the unreadable answer, not the `false` of a decline, as the charge may have been applied
+- **AND** the message of the 402 is a fixed text that does not repeat the status or the body billing answered with
 - **AND** a top-up the server starts itself to cover a purchase stops there instead of charging again
+
+#### Scenario: Balance unreadable after an accepted charge
+
+- **WHEN** billing accepts the charge and the balance does not show it in time or cannot be read
+- **THEN** `topUpDeposit` still answers `true`
+- **AND** a top-up the server starts itself to cover a purchase compares the balance with the amount it worked the shortfall out from, so it always waits for the balance, takes a charge the balance does not show in time as unconfirmed and stops there
+- **AND** when the balance could not be read before the charge, `topUpDeposit` answers without waiting for the balance
+
+#### Scenario: First top-up of a customer without a wallet
+
+- **WHEN** the accounting service does not know the customer yet, billing accepts the charge and the balance then shows the money
+- **THEN** `topUpDeposit` answers `true` as soon as a read of the balance shows the money
+
+#### Scenario: Balance falls while the top-up is awaited
+
+- **WHEN** billing accepts the charge and another payment lowers the balance before the money shows
+- **THEN** only a balance above the one read before the charge confirms the top-up
+- **AND** a top-up the server starts itself to cover a purchase does not charge again for the same shortfall
 
 ### Requirement: Automatic top-up settings
 
@@ -963,13 +982,18 @@ reach the accounting service.
 `getCustomerDeposits` SHALL page the payments into the wallet for a DocSpace admin (403 otherwise and
 without billing, 401 anonymous), filtered by `startDate`/`endDate`, `status`, `initiator` and `metadata` pairs
 (all of them must match; a pair with an empty or blank value is ignored), with `offset` of 0 or more
-and `limit` 1–100 (400 otherwise) echoed with the totals. A portal without a customer or a readable wallet
-gets an empty result.
+and `limit` 1–100 (400 otherwise) echoed with the totals. A portal without a customer or
+a wallet, or whose customer billing fails to read, gets an empty result.
 
 #### Scenario: Portal that never topped up
 
 - **WHEN** the owner of a portal that is a billing customer but never paid into the wallet calls `getCustomerDeposits`
 - **THEN** the system answers 200 with an empty result
+
+#### Scenario: Top-ups that cannot be read
+
+- **WHEN** the accounting service fails or does not answer when `getCustomerDeposits` reads the top-ups
+- **THEN** the system answers 402, as `getDepositInvoice` does, and not an empty result; an answer that cannot be read is a 500
 
 #### Scenario: Paging window of the top-up list
 
@@ -992,6 +1016,7 @@ Each entry of `getCustomerDeposits` SHALL have `id`, `date`, `amount`, `currency
 
 - **WHEN** the `id` names a top-up listed with `hasInvoice` false, a top-up of another portal, or the portal is not a customer
 - **THEN** the system answers 404; when the accounting or billing service fails or does not answer, 402, so the client can retry
+- **AND** the message of the 402 for a failed invoice link is a fixed text that does not repeat the status or the body billing answered with
 
 ### Requirement: Accounting price list of a wallet service
 
@@ -1337,14 +1362,14 @@ and never fails the write.
 - **WHEN** the quota of a written tariff cannot be read
 - **THEN** the portals receive `s:change-tariff` without quota feature values, and a warning is logged
 
-#### Scenario: Portals or state unreadable
+#### Scenario: Portals unreadable
 
-- **WHEN** the portals of a written tariff, or its state, cannot be read
+- **WHEN** the portals of a written tariff cannot be read
 - **THEN** nothing is sent, a warning is logged, and the write stands
 
-#### Scenario: Socket service address unusable
+#### Scenario: Event cannot be queued
 
-- **WHEN** a tariff write cannot build the request to the socket service
+- **WHEN** a tariff write cannot queue the event for a portal
 - **THEN** the write stands and one warning names the number of portals not told
 
 ### Requirement: Yearly administrators plan paid from the wallet

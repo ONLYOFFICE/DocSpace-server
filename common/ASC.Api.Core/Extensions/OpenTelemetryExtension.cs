@@ -113,6 +113,7 @@ public static class OpenTelemetryExtension
                     }
 
                     metrics.AddMeter("MySqlConnector");
+                    metrics.AddMeter("ASC.Socket.Server"); // SocketTelemetry.Name, in the host that serves the sockets
                 })
                 .WithTracing(tracing =>
                 {
@@ -120,7 +121,8 @@ public static class OpenTelemetryExtension
                         .AddHttpClientInstrumentation()
                         .AddAspNetCoreInstrumentation()
                         .AddFusionCacheInstrumentation()
-                        .AddEntityFrameworkCoreInstrumentation();
+                        .AddEntityFrameworkCoreInstrumentation()
+                        .AddSource("ASC.Socket.Server"); // SocketTelemetry.Name, in the host that serves the sockets
 
                     if (ServiceCollectionExtension.IsRedisEnabled(builder.Configuration))
                     {

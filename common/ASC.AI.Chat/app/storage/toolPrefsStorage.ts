@@ -135,6 +135,8 @@ function parseDisabled(raw: unknown): Record<string, string[]> {
   return result;
 }
 
+// The list is answered as `${serverType}_${toolName}` tokens, the form `GET tools/get-allow-always`
+// publishes; the engine reads it next to its own `tool:` form (`isAllowAlwaysListed`).
 function parseAllowAlwaysTokens(raw: unknown): string[] {
   if (!isObject(raw)) {
     return [];
@@ -162,18 +164,53 @@ function parseAllowAlwaysGrouped(raw: unknown): Record<string, string[]> {
   return result;
 }
 
-// Engine composes tokens as `${serverType}_${toolName}`. Split on the first
-// underscore — tool names may contain `_`, server types are not expected to.
-function groupAllowAlwaysTokens(tokens: string[]): Record<string, string[]> {
+const ENGINE_TOKEN_PREFIX = "tool:";
+
+// The server type and the tool name of one token of the engine's list, `undefined` for a token
+// that names neither. The engine writes `tool:<serverType>/<toolName>`, with `%` and `/` of the
+// server type percent-encoded (`allowAlwaysToken` of @onlyoffice/ai-chat); the list it adds that
+// token to is the one `readAllowAlways` answered, whose tokens are `${serverType}_${toolName}`,
+// so one write carries both forms. The older form is split on the first underscore: tool names
+// may contain `_`, server types are not expected to.
+function splitAllowAlwaysToken(token: string): [serverType: string, toolName: string] | undefined {
+  const named = token.startsWith(ENGINE_TOKEN_PREFIX);
+  const body = named ? token.slice(ENGINE_TOKEN_PREFIX.length) : token;
+  const idx = body.indexOf(named ? "/" : "_");
+  if (idx <= 0 || idx === body.length - 1) {
+    return undefined;
+  }
+  const serverType = body.slice(0, idx);
+  return [
+    named ? serverType.replace(/%(2F|25)/g, (_, code) => (code === "2F" ? "/" : "%")) : serverType,
+    body.slice(idx + 1),
+  ];
+}
+
+// A token the stored list answers (`parseAllowAlwaysTokens`) goes back to the server type and
+// the tool it was read from, whatever its text looks like: a server type may itself start with
+// `tool:` or hold an underscore. Any other token is split by its form. A tool named by both
+// forms in one list is stored once.
+function groupAllowAlwaysTokens(
+  tokens: string[],
+  stored: Record<string, string[]>,
+): Record<string, string[]> {
+  const read = new Map<string, [serverType: string, toolName: string]>();
+  for (const [serverType, tools] of Object.entries(stored)) {
+    for (const toolName of tools) {
+      read.set(`${serverType}_${toolName}`, [serverType, toolName]);
+    }
+  }
   const grouped: Record<string, string[]> = {};
   for (const token of tokens) {
-    const idx = token.indexOf("_");
-    if (idx <= 0 || idx === token.length - 1) {
+    const split = read.get(token) ?? splitAllowAlwaysToken(token);
+    if (!split) {
       continue;
     }
-    const serverType = token.slice(0, idx);
-    const toolName = token.slice(idx + 1);
-    (grouped[serverType] ??= []).push(toolName);
+    const [serverType, toolName] = split;
+    const tools = (grouped[serverType] ??= []);
+    if (!tools.includes(toolName)) {
+      tools.push(toolName);
+    }
   }
   return grouped;
 }
@@ -251,10 +288,10 @@ async function putDisabled(
   invalidateChatContext("toolPrefs");
 }
 
-async function putAllowAlways(allowAlways: Record<string, string[]>): Promise<void> {
+async function putAllowAlways(tokens: string[]): Promise<void> {
   const stored = parseAllowAlwaysGrouped(await fetchToolPrefsSafe());
   await aiService.put(ALLOW_ALWAYS_PATH, {
-    allowAlways: withClearedKeys(allowAlways, stored),
+    allowAlways: withClearedKeys(groupAllowAlwaysTokens(tokens, stored), stored),
     entityId: null,
   });
   invalidateChatContext("toolPrefs");
@@ -307,7 +344,7 @@ export class HttpToolPrefsStorage implements ToolPrefsStorage {
   }
 
   async createAllowAlways(tokens: string[], _entityId?: string): Promise<void> {
-    await putAllowAlways(groupAllowAlwaysTokens(tokens));
+    await putAllowAlways(tokens);
   }
 
   async readAllowAlways(_entityId?: string): Promise<string[]> {
@@ -323,14 +360,14 @@ export class HttpToolPrefsStorage implements ToolPrefsStorage {
   }
 
   async updateAllowAlways(tokens: string[], _entityId?: string): Promise<void> {
-    await putAllowAlways(groupAllowAlwaysTokens(tokens));
+    await putAllowAlways(tokens);
   }
 
   async upsertAllowAlways(tokens: string[], _entityId?: string): Promise<void> {
-    await putAllowAlways(groupAllowAlwaysTokens(tokens));
+    await putAllowAlways(tokens);
   }
 
   async deleteAllowAlways(_entityId?: string): Promise<void> {
-    await putAllowAlways({});
+    await putAllowAlways([]);
   }
 }

@@ -41,10 +41,12 @@
 
 import { uploadFile } from "../storage/docspaceFileTransfer.js";
 import type { UploadedFile } from "../storage/docspaceFileTransfer.js";
+import { getRoomSkills } from "../storage/roomSkills.js";
 import {
   assertInstructionsRoom,
   buildSkillFile,
   cleanDescription,
+  MAX_NAME_LENGTH,
   toSkillName,
 } from "./generateSkill.js";
 import { clientFault } from "../httpErrors.js";
@@ -88,9 +90,28 @@ export function buildSkillTemplateBody(title: string): string {
   ].join("\n");
 }
 
-/** The whole template file for a title: frontmatter and body. */
-export function buildSkillTemplate(title: string): string {
-  const name = toSkillName(title);
+/**
+ * A name no skill of the room carries: `name` itself, else `name-2`, `name-3` and so on, the
+ * name cut so the number fits. The Files service refuses a second skill of one name in a room,
+ * while it numbers the title of a same-titled file: the name is numbered the same way here, so
+ * a title used twice still gives a file. `taken` holds the room's names in lower case; it is
+ * finite, so a free number is always found.
+ */
+export function freeSkillName(name: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(name)) {
+    return name;
+  }
+  for (let n = 2; ; n += 1) {
+    const suffix = `-${n}`;
+    const candidate = name.slice(0, MAX_NAME_LENGTH - suffix.length).replace(/-+$/, "") + suffix;
+    if (!taken.has(candidate)) {
+      return candidate;
+    }
+  }
+}
+
+/** The whole template file for a title: frontmatter and body. `name` is the title's own unless given. */
+export function buildSkillTemplate(title: string, name: string = toSkillName(title)): string {
   // The description decides when the skill is used; until the user writes
   // one, the title stands in for it, as the service refuses an empty one.
   const description = cleanDescription(title) || name;
@@ -111,6 +132,12 @@ export async function createSkill(input: CreateSkillInput): Promise<UploadedFile
   }
   await assertInstructionsRoom(input.destId);
 
-  const bytes = new TextEncoder().encode(buildSkillTemplate(title));
+  // The catalog is what the room's skills are read from. One that cannot be read is unknown, not
+  // empty: the failure goes to the caller before anything is saved.
+  const taken = new Set(
+    (await getRoomSkills(input.destId)).map((skill) => skill.name.toLowerCase()),
+  );
+  const name = freeSkillName(toSkillName(title), taken);
+  const bytes = new TextEncoder().encode(buildSkillTemplate(title, name));
   return uploadFile(input.destId, `${title}.md`, bytes, "text/markdown");
 }

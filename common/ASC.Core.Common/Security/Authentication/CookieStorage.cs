@@ -69,7 +69,7 @@ public class CookieStorage(InstanceCrypto instanceCrypto,
         try
         {
             cookie = HttpUtility.UrlDecode(cookie).Replace(' ', '+');
-            var s = instanceCrypto.Decrypt(cookie).Split('$');
+            var s = instanceCrypto.Decrypt(cookie, InstanceCryptoPurpose.AuthCookie).Split('$');
 
             if (1 < s.Length)
             {
@@ -97,9 +97,15 @@ public class CookieStorage(InstanceCrypto instanceCrypto,
             }
             return true;
         }
+        catch (CryptographicException)
+        {
+            // A cookie of the former format, of another installation or a changed one: its owner signs in again.
+            // Every request that carries such a cookie comes here, so it is not logged as an error.
+            logger.DebugCookieRefused();
+        }
         catch (Exception err)
         {
-            logger.AuthenticateError(cookie, tenant, userid, indexTenant, expire.ToString(DateTimeFormat, CultureInfo.InvariantCulture), loginEventId, err);
+            logger.AuthenticateError(tenant, userid, indexTenant, expire.ToString(DateTimeFormat, CultureInfo.InvariantCulture), loginEventId, err);
         }
 
         return false;
@@ -119,16 +125,20 @@ public class CookieStorage(InstanceCrypto instanceCrypto,
         try
         {
             cookie = HttpUtility.UrlDecode(cookie).Replace(' ', '+');
-            var s = instanceCrypto.Decrypt(cookie).Split('$');
+            var s = instanceCrypto.Decrypt(cookie, InstanceCryptoPurpose.AuthCookie).Split('$');
             if (8 < s.Length)
             {
                 loginEventId = !string.IsNullOrEmpty(s[8]) ? int.Parse(s[8]) : 0;
                 expiration = DateTime.ParseExact(s[6], DateTimeFormat, CultureInfo.InvariantCulture);
             }
         }
+        catch (CryptographicException)
+        {
+            logger.DebugCookieRefused();
+        }
         catch (Exception err)
         {
-            logger.ErrorLoginEvent(cookie, loginEventId, err);
+            logger.ErrorLoginEvent(loginEventId, err);
         }
 
         return (loginEventId, expiration);
@@ -156,7 +166,7 @@ public class CookieStorage(InstanceCrypto instanceCrypto,
             indexUser,
             loginEventId != 0 ? loginEventId.ToString() : null);
 
-        return await instanceCrypto.EncryptAsync(s);
+        return await instanceCrypto.EncryptAsync(s, InstanceCryptoPurpose.AuthCookie);
     }
 
     private string GetUserDependencySalt()

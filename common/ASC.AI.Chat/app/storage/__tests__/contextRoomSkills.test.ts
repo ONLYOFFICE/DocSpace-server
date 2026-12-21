@@ -61,7 +61,7 @@ describe("refreshContextRoomSkills", () => {
     ],
     [
       "rooms without a usable id",
-      { actionArgs: { contextRooms: [{ cloud: "docspace" }, { id: "" }, { id: 7 }, "room"] } },
+      { actionArgs: { contextRooms: [{ cloud: "docspace" }, { id: "" }, { id: true }, "room"] } },
     ],
   ])("leaves %s alone without a request", async (_name, body) => {
     const before = JSON.stringify(body);
@@ -70,7 +70,7 @@ describe("refreshContextRoomSkills", () => {
     expect(upstream.seen).toEqual([]);
   });
 
-  it("replaces the skills of every DocSpace room with the catalog's and leaves the rest as sent", async () => {
+  it("replaces the skills of every DocSpace room with the catalog's, gives none to a room it does not list and leaves the rest as sent", async () => {
     catalog([
       {
         id: 7,
@@ -83,7 +83,8 @@ describe("refreshContextRoomSkills", () => {
       actionArgs: {
         contextRooms: [
           { cloud: "docspace", id: "7", title: "kept", skills: [{ id: "old" }] },
-          { id: "8", skills: [{ id: "sent" }] },
+          { id: 8, skills: [{ id: "sent" }] },
+          { id: "seven", skills: [{ id: "sent" }] },
           { cloud: "drive", id: "7", skills: [] },
           { cloud: "docspace" },
           "room",
@@ -103,7 +104,10 @@ describe("refreshContextRoomSkills", () => {
             title: "kept",
             skills: [{ id: "5001", name: "tone", description: "Tone." }],
           },
-          { id: "8", skills: [{ id: "sent" }] },
+          // Not in the catalog (deleted, or not the caller's to read): no skills, whatever was sent.
+          { id: "8", skills: [] },
+          // Not an id of a room: never asked for, no skills.
+          { id: "seven", skills: [] },
           { cloud: "drive", id: "7", skills: [] },
           { cloud: "docspace" },
         ],
@@ -113,22 +117,15 @@ describe("refreshContextRoomSkills", () => {
     expect(upstream.seen[0]?.path).toBe("/api/2.0/files/rooms/skills?roomIds=7&roomIds=8");
   });
 
-  it("keeps the skills sent when the catalog answers 500, with a warning", async () => {
+  it("fails the round when the catalog answers 500, changing nothing", async () => {
     upstream.use(
       http.get("*/api/2.0/files/rooms/skills", () => new HttpResponse(null, { status: 500 })),
     );
     const rooms = [{ id: "7", skills: [{ id: "sent" }] }];
     const body = { actionArgs: { contextRooms: rooms } };
 
-    await refreshContextRoomSkills(body);
+    await expect(refreshContextRoomSkills(body)).rejects.toMatchObject({ status: 500 });
 
     expect(body.actionArgs.contextRooms).toBe(rooms);
-    expect(vi.mocked(logger.warn).mock.calls).toEqual([
-      [
-        expect.stringMatching(
-          /^context rooms 7: skills not refreshed, the round keeps the ones sent: DocSpace API 500 /,
-        ),
-      ],
-    ]);
   });
 });
