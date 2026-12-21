@@ -71,6 +71,13 @@ public interface IBillingApi
     [Post("/billing/Deposit")]
     Task<string> DepositAsync([Body] DepositRequestDto requestDto);
 
+    /// <remarks>
+    /// A portal that is no billing customer comes back as a <see cref="BillingNotFoundException"/>; an unanswered check
+    /// at Stripe (<c>error: stripe unavailable</c>) as a <see cref="BillingException"/>.
+    /// </remarks>
+    [Post("/billing/GetOpenDeposit")]
+    Task<OpenDepositInfo> GetOpenDepositAsync([Body] BillingPortalRequestDto requestDto);
+
     [Post("/billing/ChangeSubscription")]
     Task<bool> ChangeSubscriptionAsync([Body] ChangeSubscriptionRequestDto requestDto);
 

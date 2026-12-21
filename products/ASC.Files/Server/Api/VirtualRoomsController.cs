@@ -1387,10 +1387,11 @@ public class VirtualRoomsCommonController(
     /// the section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace
     /// admin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has
     /// no private room. So an empty list means that the caller sees no matching room. The call is read-only, except
-    /// that it stores a `sortBy` value as the default sort order of the account. Without `sortBy`, the call uses the
-    /// stored order. The rooms come in `folders`, and `files` stays empty. The `current` field describes the section,
-    /// and `total` counts all matching rooms before paging. To read one room, use `GET api/2.0/files/rooms/{id}`. The
-    /// call returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or the metadata filter is invalid.
+    /// that it stores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved.
+    /// Without `sortBy`, the call uses the stored order. The rooms come in `folders`, and `files` stays empty. The
+    /// `current` field describes the section, and `total` counts all matching rooms before paging. To read one room,
+    /// use `GET api/2.0/files/rooms/{id}`. The call returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or
+    /// the metadata filter is invalid.
     /// </remarks>
     /// <summary>Get rooms</summary>
     /// <path>api/2.0/files/rooms</path>
@@ -1439,11 +1440,11 @@ public class VirtualRoomsCommonController(
     /// `GET api/2.0/files/metadata/templates`. Any signed-in user can call it. If the caller cannot read the section,
     /// the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace admin sees all
     /// rooms. So an empty list means that the caller sees no matching room. The call is read-only, except that it
-    /// stores a `sortBy` value as the default sort order of the account. Without `sortBy`, the call uses the stored
-    /// order. You can repeat it with the same body. The rooms come in `folders`, and `files` stays empty. The `total`
-    /// field counts all matching rooms before paging. To filter by tags, member, owner, storage, quota, or privacy,
-    /// use `GET api/2.0/files/rooms`. The call returns 400 for an unknown template or field, a field outside the
-    /// template, or more than 20 conditions. It also returns 400 for an unknown `sortBy`.
+    /// stores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved. Without
+    /// `sortBy`, the call uses the stored order. You can repeat it with the same body. The rooms come in `folders`, and
+    /// `files` stays empty. The `total` field counts all matching rooms before paging. To filter by tags, member,
+    /// owner, storage, quota, or privacy, use `GET api/2.0/files/rooms`. The call returns 400 for an unknown template
+    /// or field, a field outside the template, or more than 20 conditions. It also returns 400 for an unknown `sortBy`.
     /// </remarks>
     /// <summary>Search the rooms by metadata</summary>
     /// <path>api/2.0/files/rooms/search</path>

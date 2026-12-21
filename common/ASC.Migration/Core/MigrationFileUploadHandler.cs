@@ -64,7 +64,7 @@ public class MigrationFileUploadHandler
                 try
                 {
                     logger.Information("start migration upload file");
-                    var discStore = await storageFactory.GetStorageAsync(tenantId, "migration", (IQuotaController)null) as DiscDataStore;
+                    var discStore = await storageFactory.GetStorageAsync(tenantId, MigrationOperation.StorageModule, (IQuotaController)null) as DiscDataStore;
 
                     var path = await hybridCache.GetOrDefaultAsync<string>(key);
                     MigrationOperation.ClearMigrationFolder(path);
@@ -72,7 +72,7 @@ public class MigrationFileUploadHandler
                     var newPath = Path.GetRandomFileName();
                     var newFolder = discStore.GetPhysicalPath("", newPath);
                     Directory.CreateDirectory(newFolder);
-                    await hybridCache.SetAsync(key, newFolder, TimeSpan.FromDays(1));
+                    await hybridCache.SetAsync(key, newFolder, MigrationOperation.MigrationFolderLifetime);
 
                     int.TryParse(configuration["files:uploader:chunk-size"], out var chunkSize);
                     chunkSize = chunkSize == 0 ? 10 * 1024 * 1024 : chunkSize;
@@ -87,6 +87,11 @@ public class MigrationFileUploadHandler
             else
             {
                 var path = await hybridCache.GetOrDefaultAsync<string>(key);
+                if (!Directory.Exists(path))
+                {
+                    throw new ArgumentException("The upload was not started or has expired. Start it again.");
+                }
+
                 var file = context.Request.Form.Files[0];
                 await using var stream = file.OpenReadStream();
                 var folder = Path.Combine(path, Path.GetFileName(context.Request.Query["Name"].ToString()));

@@ -8393,7 +8393,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"Recent\" section",
-        "description": "Returns one page of the files that the caller opened recently. Each account has its own history, and the\r\nsection holds files only, so `folders` is empty. Any signed-in user can call it. The call is read-only, but\r\na valid `sortBy` becomes the account's default order. The call always sorts the list by the last\r\nopening time, newest first. So `sortBy` and `sortOrder` do not change the order here. Without `searchArea`, or\r\nwith `Active`, the call lists files from personal sections and rooms, except form-filling rooms. With\r\n`searchArea` set to `Forms`, it lists only files from form-filling rooms. If `searchArea` is `PrivateRooms`,\r\nthe call returns 400. Any other `searchArea` value lists all recent files. The call ignores\r\n`applyFilterOption`. The `total` field counts all matching files. The call also\r\nreturns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a\r\nmalformed condition. The portal adds a file to the section when the caller opens it. To add a file without\r\nopening it, use `POST api/2.0/files/file/{fileId}/recent`. To clear the history, use\r\n`DELETE api/2.0/files/recent`. This call works whether `PUT api/2.0/files/displayrecent` shows or hides the\r\nsection.",
+        "description": "Returns one page of the files that the caller opened recently. Each account has its own history, and the\r\nsection holds files only, so `folders` is empty. Any signed-in user can call it. The call is read-only, but\r\na valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved. The call always\r\nsorts the list by the last opening time, newest first. So `sortBy` and `sortOrder` do not change the order here.\r\nWithout `searchArea`, or with `Active`, the call lists files from personal sections and rooms, except\r\nform-filling rooms. With `searchArea` set to `Forms`, it lists only files from form-filling rooms. If\r\n`searchArea` is `PrivateRooms`, the call returns 400. Any other `searchArea` value lists all recent files. The\r\ncall ignores `applyFilterOption`. The `total` field counts all matching files. The call also returns 400 if\r\n`metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. The\r\nportal adds a file to the section when the caller opens it. To add a file without opening it, use `POST\r\napi/2.0/files/file/{fileId}/recent`. To clear the history, use `DELETE api/2.0/files/recent`. This call works\r\nwhether `PUT api/2.0/files/displayrecent` shows or hides the section.",
         "operationId": "getRecentFolder",
         "parameters": [
           {
@@ -10617,7 +10617,7 @@
           "Files / Folders"
         ],
         "summary": "Get a folder by ID",
-        "description": "Returns one page of the contents of a folder. The response has the subfolders in `folders`, the files in\r\n`files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read access\r\nto the folder. Other callers get 403. Without signing in, a caller needs an external link to the folder. The\r\ncall changes data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy`\r\nand `sortOrder` as the default order of the account. You can repeat it. With a filter, the call searches the\r\nwhole subtree by default. The AI rooms root, and the rooms root with `searchArea` AiHub, list rooms only. An AI\r\nproject lists no files or folders, with a `total` of 0. The text filter also searches indexed document content.\r\nIndexing runs in the background, so a new file can be missing from the results at first. Use `count` and\r\n`startIndex` to page through the result. The `total` field counts all matching entries. To filter by metadata\r\nwith a typed body, use `POST api/2.0/files/{folderId}/search`. The call returns 400 for a wrong parameter type,\r\na `count` out of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns\r\n400 if `roomId` is not a number but the folder ID is. It also returns 403 for a folder in the trash. If the\r\nfolder does not exist, the call returns 404. For an anonymous caller, it returns 403 instead. While the\r\nend-to-end encrypted rooms app is off, a private room and its items also return 404. If the connected storage of\r\nthe folder does not answer or fails, the call returns 502.",
+        "description": "Returns one page of the contents of a folder. The response has the subfolders in `folders`, the files in\r\n`files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read access\r\nto the folder. Other callers get 403. Without signing in, a caller needs an external link to the folder. The\r\ncall changes data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy`\r\nand `sortOrder` as the default order of the account. The `CustomOrder` value is not saved. It sorts by title\r\noutside a room with indexing. You can repeat the call.\r\nWith a filter, the call searches the whole subtree by default. The AI rooms root, and the rooms root with\r\n`searchArea` AiHub, list rooms only. An AI project lists no files or folders, with a `total` of 0. The text\r\nfilter also searches indexed document content. Indexing runs in the background, so a new file can be missing\r\nfrom the results at first. Use `count` and `startIndex` to page through the result. The `total` field counts all\r\nmatching entries. To filter by metadata with a typed body, use `POST api/2.0/files/{folderId}/search`. The call\r\nreturns 400 for a wrong parameter type, a `count` out of range, or a negative `startIndex`. An invalid metadata\r\nfilter also returns 400. It also returns 400 if `roomId` is not a number but the folder ID is. It also returns\r\n403 for a folder in the trash. If the folder does not exist, the call returns 404. For an anonymous caller, it\r\nreturns 403 instead. While the end-to-end encrypted rooms app is off, a private room and its items also return\r\n404. If the connected storage of the folder does not answer or fails, the call returns 502.",
         "operationId": "getFolderByFolderId",
         "parameters": [
           {
@@ -10925,7 +10925,7 @@
           {
             "name": "sortBy",
             "in": "query",
-            "description": "The name of the field the entries are ordered by, matched case-insensitively against the file sort fields:\r\n`DateAndTime`, `AZ`, `Size`, `Author`, `Type`, `New`, `DateAndTimeCreation`, `RoomType`, `Tags`, `Room`,\r\n`CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value is also saved as the default order of the\r\naccount and reused by later listings that omit the parameter, while a value matching none of the fields leaves\r\nthat saved order in place.",
+            "description": "The name of the field the entries are ordered by, matched case-insensitively against the file sort fields:\r\n`DateAndTime`, `AZ`, `Size`, `Author`, `Type`, `New`, `DateAndTimeCreation`, `RoomType`, `Tags`, `Room`,\r\n`CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value other than `CustomOrder` is also saved as\r\nthe default order of the account and reused by later listings that omit the parameter. `CustomOrder` and a\r\nvalue matching none of the fields leave that saved order in place.",
             "schema": {
               "examples": [
                 "DateAndTime"
@@ -10936,7 +10936,7 @@
           {
             "name": "sortOrder",
             "in": "query",
-            "description": "The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order\r\nof the account.",
+            "description": "The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order\r\nof the account, unless `sortBy` is `CustomOrder`.",
             "schema": {
               "$ref": "#/components/schemas/SortOrder"
             },
@@ -11142,7 +11142,7 @@
           "Files / Folders"
         ],
         "summary": "Search a folder by metadata",
-        "description": "Returns one page of the contents of a folder, filtered by metadata. The response has the same shape as for\r\n`GET api/2.0/files/{folderId}`. Requires read access to the folder. Other callers get 403. The call changes\r\ndata of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the\r\ndefault order of the account. The call ignores an unknown `sortBy`. You can repeat it. All conditions of\r\n`metadataFilters` must match. Without a template, conditions, and `filterValue`, the call lists the folder\r\nunfiltered. By default, the search covers the whole subtree. The AI rooms root lists rooms only. Use `count`\r\nand `startIndex` to page through the result. The `total` field counts all matches. Take the template and\r\nfield IDs from\r\n`GET api/2.0/files/metadata/templates`. A folder of a connected storage has no metadata, so a filter there\r\nreturns an empty page. The call returns 400 for an unknown template or field, or a field outside the named\r\ntemplate. It also returns 400 for more than 20 conditions or a filter in the Templates or Private section. If\r\nthe folder does not exist, the call returns 404. To combine metadata with the user, extension, or form filters,\r\nuse `GET api/2.0/files/{folderId}`. If the connected storage of the folder does not answer or fails, the call\r\nreturns 502.",
+        "description": "Returns one page of the contents of a folder, filtered by metadata. The response has the same shape as for\r\n`GET api/2.0/files/{folderId}`. Requires read access to the folder. Other callers get 403. The call changes\r\ndata of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the\r\ndefault order of the account. The `CustomOrder` value is not saved. The call ignores an unknown `sortBy`. You\r\ncan repeat it. All conditions of `metadataFilters` must match. Without a template, conditions, and\r\n`filterValue`, the call lists the folder unfiltered. By default, the search covers the whole subtree. The AI\r\nrooms root lists rooms only. Use `count` and `startIndex` to page through the result. The `total` field counts\r\nall matches. Take the template and field IDs from `GET api/2.0/files/metadata/templates`. A folder of a\r\nconnected storage has no metadata, so a filter there returns an empty page. The call returns 400 for an unknown\r\ntemplate or field, or a field outside the named template. It also returns 400 for more than 20 conditions or a\r\nfilter in the Templates or Private section. If the folder does not exist, the call returns 404. To combine\r\nmetadata with the user, extension, or form filters, use `GET api/2.0/files/{folderId}`. If the connected storage\r\nof the folder does not answer or fails, the call returns 502.",
         "operationId": "searchFolder",
         "parameters": [
           {
@@ -12441,7 +12441,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"Favorites\" section",
-        "description": "Returns one page of the files and folders that the caller marked as favorite. Each account has its own\r\nfavorites, so the marks of other members do not show here. Any signed-in user can call it. The call is\r\nread-only, but a valid `sortBy` becomes the account's default order. The list shows folders\r\nfirst, then files, each in the `sortBy` order or the saved default. The `total` field\r\ncounts all matching entries. The list skips entries in the trash and entries that the caller can no longer\r\nread. Their favorite marks stay. The call returns 400 if `metadataTemplateId` or `metadataFilters` names an\r\nunknown template or field, or has a malformed condition. To add or remove favorites, use\r\n`POST api/2.0/files/favorites` or `DELETE api/2.0/files/favorites`. To mark one file, you can also use\r\n`GET api/2.0/files/favorites/{fileId}`.",
+        "description": "Returns one page of the files and folders that the caller marked as favorite. Each account has its own\r\nfavorites, so the marks of other members do not show here. Any signed-in user can call it. The call is\r\nread-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved. The\r\nlist shows folders first, then files, each in the `sortBy` order or the saved default. The `total` field counts\r\nall matching entries. The list skips entries in the trash and entries that the caller can no longer read. Their\r\nfavorite marks stay. The call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template\r\nor field, or has a malformed condition. To add or remove favorites, use `POST api/2.0/files/favorites` or\r\n`DELETE api/2.0/files/favorites`. To mark one file, you can also use `GET api/2.0/files/favorites/{fileId}`.",
         "operationId": "getFavoritesFolder",
         "parameters": [
           {
@@ -12655,7 +12655,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"My documents\" section",
-        "description": "Returns one page of the caller's personal \"My documents\" section. Other members\r\ndo not see its entries until the owner shares them. Any signed-in user can call it. A guest usually has no\r\npersonal section, and the call then returns 404. The call is read-only, but a valid `sortBy` becomes\r\nthe account's default order. Without filters, the call lists only the top level of the section. With\r\n`filterType`, `userIdOrGroupId`, `filterValue`, or a metadata filter, it searches the whole section. It\r\nmatches `filterValue` against titles and indexed document content. A new file can be missing from that\r\nsearch until the portal indexes it. The `total` field counts all matching entries.\r\nThe call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has\r\na malformed condition. To open a folder of the section, use `GET api/2.0/files/{folderId}`.",
+        "description": "Returns one page of the caller's personal \"My documents\" section. Other members\r\ndo not see its entries until the owner shares them. Any signed-in user can call it. A guest usually has no\r\npersonal section, and the call then returns 404. The call is read-only, but a valid `sortBy` becomes\r\nthe account's default order. The `CustomOrder` value is not saved. Without filters, the call lists only the top\r\nlevel of the section. With `filterType`, `userIdOrGroupId`, `filterValue`, or a metadata filter, it searches the\r\nwhole section. It matches `filterValue` against titles and indexed document content. A new file can be missing\r\nfrom that search until the portal indexes it. The `total` field counts all matching entries. The call returns\r\n400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed\r\ncondition. To open a folder of the section, use `GET api/2.0/files/{folderId}`.",
         "operationId": "getMyFolder",
         "parameters": [
           {
@@ -12881,7 +12881,7 @@
           "Files / Folders"
         ],
         "summary": "Get filtered sections",
-        "description": "Returns every top-level section that the caller can see, each with its first page of content. Sections come\r\nin this order: \"Favorites\", \"Recent\", \"Shared with me\", \"My documents\", \"Trash\", \"Rooms\", \"Forms\", and\r\n\"Archive\". While the private rooms app is on, \"Private rooms\" comes before \"Archive\". While AI access is on for\r\nthe portal, the AI agents and AI hub sections follow. AI hub lists at most five AI projects that the caller\r\ncreated or was invited to. Pinned projects come first, then the others. Each group is sorted by `updated`,\r\nnewest first. The list has\r\n\"Recent\" only after `PUT api/2.0/files/displayrecent` turns it on. It skips \"My documents\" if the account has\r\nnone, which is usual for a guest. To skip \"Trash\", set `withoutTrash` to `true`. Any signed-in user can call\r\nit. The call is read-only, but a valid `sortBy` becomes the account's default order. It does not clear\r\nnew-item marks. The filters, `count`, and `startIndex` apply to each section except AI hub. So `count=1`\r\nreturns one entry per other section, each with its own `total`. For AI hub, `total` is the number of listed\r\nprojects. This is the most expensive listing of the module. When you\r\nneed one section, read it directly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count`\r\nis outside its allowed range.",
+        "description": "Returns every top-level section that the caller can see, each with its first page of content. Sections come\r\nin this order: \"Favorites\", \"Recent\", \"Shared with me\", \"My documents\", \"Trash\", \"Rooms\", \"Forms\", and\r\n\"Archive\". While the private rooms app is on, \"Private rooms\" comes before \"Archive\". While AI access is on for\r\nthe portal, the AI agents and AI hub sections follow. AI hub lists at most five AI projects that the caller\r\ncreated or was invited to. Pinned projects come first, then the others. Each group is sorted by `updated`,\r\nnewest first. The list has\r\n\"Recent\" only after `PUT api/2.0/files/displayrecent` turns it on. It skips \"My documents\" if the account has\r\nnone, which is usual for a guest. To skip \"Trash\", set `withoutTrash` to `true`. Any signed-in user can call\r\nit. The call is read-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is\r\nnot saved. It does not clear new-item marks. The filters, `count`, and `startIndex` apply to each section except\r\nAI hub. So `count=1` returns one entry per other section, each with its own `total`. For AI hub, `total` is the\r\nnumber of listed projects. This is the most expensive listing of the module. When you need one section, read it\r\ndirectly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count` is outside its allowed\r\nrange.",
         "operationId": "getRootFolders",
         "parameters": [
           {
@@ -13072,7 +13072,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"Trash\" section",
-        "description": "Returns one page of the caller's \"Trash\" section, which holds the entries that this account deleted. Each\r\naccount has its own trash. Any signed-in user can call it. An account without its own trash gets 404. The call\r\nis read-only, but a valid `sortBy` becomes the account's default order. The call lists only the\r\ntop level, so it does not expand deleted folders. It matches `filterValue` against titles only, not document\r\ncontent. The `total` field counts all matching entries. The call returns 400 if `metadataTemplateId` or\r\n`metadataFilters` names an unknown template or field, or has a malformed condition. To restore an entry, move\r\nit with `PUT api/2.0/files/fileops/move`. To delete all entries for good, use\r\n`PUT api/2.0/files/fileops/emptytrash`. Both calls start a background job. Then repeat\r\n`GET api/2.0/files/fileops` until `finished` is true.",
+        "description": "Returns one page of the caller's \"Trash\" section, which holds the entries that this account deleted. Each\r\naccount has its own trash. Any signed-in user can call it. An account without its own trash gets 404. The call\r\nis read-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved.\r\nThe call lists only the top level, so it does not expand deleted folders. It matches `filterValue` against\r\ntitles only, not document content. The `total` field counts all matching entries. The call returns 400 if\r\n`metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. To\r\nrestore an entry, move it with `PUT api/2.0/files/fileops/move`. To delete all entries for good, use `PUT\r\napi/2.0/files/fileops/emptytrash`. Both calls start a background job. Then repeat `GET api/2.0/files/fileops`\r\nuntil `finished` is true.",
         "operationId": "getTrashFolder",
         "parameters": [
           {
@@ -13298,7 +13298,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"Forms\" section",
-        "description": "Returns one page of the \"Forms\" section, the list of form-filling rooms that the caller can read. The\r\ncall does not open the rooms, so `files` is empty. To read a room, use `GET api/2.0/files/{folderId}` with\r\nits ID. Any signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the\r\naccount's default order. The `total` field counts all matching rooms. The call returns 400 if\r\n`metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. In\r\n`GET api/2.0/files/rooms`, these rooms show only when `searchArea` is `Forms`.",
+        "description": "Returns one page of the \"Forms\" section, the list of form-filling rooms that the caller can read. The\r\ncall does not open the rooms, so `files` is empty. To read a room, use `GET api/2.0/files/{folderId}` with\r\nits ID. Any signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the\r\naccount's default order. The `CustomOrder` value is not saved. The `total` field counts all matching rooms. The\r\ncall returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a\r\nmalformed condition. In `GET api/2.0/files/rooms`, these rooms show only when `searchArea` is `Forms`.",
         "operationId": "getFormsFolder",
         "parameters": [
           {
@@ -13506,13 +13506,13 @@
         ]
       }
     },
-    "/api/2.0/files/@private": {
+    "/api/2.0/files/@encrypted": {
       "get": {
         "tags": [
           "Files / Folders"
         ],
         "summary": "Get the private rooms section",
-        "description": "Returns the private rooms section: the flat list of end-to-end encrypted rooms the caller is a member of. Such\r\nrooms are stored under the \"Rooms\" tree but are surfaced only here, so `GET api/2.0/files/rooms` leaves them out of\r\nthe active area and lists them when `searchArea` names the private rooms area instead. An administrator who is not\r\na member does not see a private room here either. The section is not expanded into room content, so `folders`\r\ncarries the rooms while `files` comes back empty; to read what is inside one of them, call\r\n`GET api/2.0/files/{folderId}` with the room identifier. Nothing is modified. Still, passing `sortBy` saves the\r\nrequested order as the default order for this account. Use `filterType`, `filterValue`, `userIdOrGroupId` and\r\nthe sorting parameters to narrow and order the room list. With `metadataTemplateId` and `metadataFilters`, the call keeps only the rooms\r\nthat carry the template and match the conditions. Use `count` and `startIndex` to page through the list. The `total`\r\nfield counts all rooms that match the request, and `current` describes the section folder itself. Archived private rooms\r\nstay in the archive area; narrow it with `privacyFilter` of `GET api/2.0/files/rooms`.",
+        "description": "Returns the private rooms section: the flat list of end-to-end encrypted rooms the caller is a member of. Such\r\nrooms are stored under the \"Rooms\" tree but are surfaced only here, so `GET api/2.0/files/rooms` leaves them out of\r\nthe active area and lists them when `searchArea` names the private rooms area instead. An administrator who is not\r\na member does not see a private room here either. The section is not expanded into room content, so `folders`\r\ncarries the rooms while `files` comes back empty; to read what is inside one of them, call\r\n`GET api/2.0/files/{folderId}` with the room identifier. Nothing is modified. Still, passing `sortBy` saves the\r\nrequested order as the default order for this account. The `CustomOrder` value is not saved. Use `filterType`,\r\n`filterValue`, `userIdOrGroupId` and the sorting parameters to narrow and order the room list. With\r\n`metadataTemplateId` and `metadataFilters`, the call keeps only the rooms that carry the template and match the\r\nconditions. Use `count` and `startIndex` to page through the list. The `total` field counts all rooms that match\r\nthe request, and `current` describes the section folder itself. Archived private rooms stay in the archive area;\r\nnarrow it with `privacyFilter` of `GET api/2.0/files/rooms`.",
         "operationId": "getPrivateRoomsFolder",
         "parameters": [
           {
@@ -22439,7 +22439,7 @@
         ]
       }
     },
-    "/api/2.0/files/settings/external/private": {
+    "/api/2.0/files/settings/external/encrypted": {
       "put": {
         "tags": [
           "Files / Settings"
@@ -28744,7 +28744,7 @@
           "Rooms"
         ],
         "summary": "Get rooms",
-        "description": "Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the\r\nactive rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,\r\nprivacy, and metadata. A room must match all filters. Any signed-in user can call it. If the caller cannot read\r\nthe section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace\r\nadmin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has\r\nno private room. So an empty list means that the caller sees no matching room. The call is read-only, except\r\nthat it stores a `sortBy` value as the default sort order of the account. Without `sortBy`, the call uses the\r\nstored order. The rooms come in `folders`, and `files` stays empty. The `current` field describes the section,\r\nand `total` counts all matching rooms before paging. To read one room, use `GET api/2.0/files/rooms/{id}`. The\r\ncall returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or the metadata filter is invalid.",
+        "description": "Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the\r\nactive rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,\r\nprivacy, and metadata. A room must match all filters. Any signed-in user can call it. If the caller cannot read\r\nthe section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace\r\nadmin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has\r\nno private room. So an empty list means that the caller sees no matching room. The call is read-only, except\r\nthat it stores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved.\r\nWithout `sortBy`, the call uses the stored order. The rooms come in `folders`, and `files` stays empty. The\r\n`current` field describes the section, and `total` counts all matching rooms before paging. To read one room,\r\nuse `GET api/2.0/files/rooms/{id}`. The call returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or\r\nthe metadata filter is invalid.",
         "operationId": "getRoomsFolder",
         "parameters": [
           {
@@ -28904,7 +28904,7 @@
           {
             "name": "sortBy",
             "in": "query",
-            "description": "The field to order the rooms by, named as in the file listings: `AZ` for the title, `DateAndTime` for the last\r\nchange, `DateAndTimeCreation`, `Author`, `Size`, `Type`, `RoomType`, `Tags`, `UsedSpace`, `LastOpened`. The\r\nname is matched ignoring case, an unknown one is rejected rather than ignored, and the accepted one also\r\nbecomes this account's stored order.",
+            "description": "The field to order the rooms by, named as in the file listings: `AZ` for the title, `DateAndTime` for the last\r\nchange, `DateAndTimeCreation`, `Author`, `Size`, `Type`, `RoomType`, `Tags`, `UsedSpace`, `LastOpened`. The\r\nname is matched ignoring case, an unknown one is rejected rather than ignored, and the accepted one, other\r\nthan `CustomOrder`, also becomes this account's stored order.",
             "schema": {
               "examples": [
                 "DateAndTime"
@@ -33204,7 +33204,7 @@
           "Rooms"
         ],
         "summary": "Search the rooms by metadata",
-        "description": "Returns one page of the rooms of a portal section that match a metadata filter. The `searchArea` field picks\r\nthe section, by default the active rooms, and `type` limits the room types. The `searchArea` field can also\r\npick the private rooms section. The active rooms do not include private rooms. With only `metadataTemplateId`,\r\nthe call keeps the rooms that have this template. A room must match every condition of `metadataFilters`. The\r\ncall searches the `filterValue` text in room titles and metadata values. All given filters combine, and a body\r\nwithout them lists the whole section. Take the template and field IDs from\r\n`GET api/2.0/files/metadata/templates`. Any signed-in user can call it. If the caller cannot read the section,\r\nthe call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace admin sees all\r\nrooms. So an empty list means that the caller sees no matching room. The call is read-only, except that it\r\nstores a `sortBy` value as the default sort order of the account. Without `sortBy`, the call uses the stored\r\norder. You can repeat it with the same body. The rooms come in `folders`, and `files` stays empty. The `total`\r\nfield counts all matching rooms before paging. To filter by tags, member, owner, storage, quota, or privacy,\r\nuse `GET api/2.0/files/rooms`. The call returns 400 for an unknown template or field, a field outside the\r\ntemplate, or more than 20 conditions. It also returns 400 for an unknown `sortBy`.",
+        "description": "Returns one page of the rooms of a portal section that match a metadata filter. The `searchArea` field picks\r\nthe section, by default the active rooms, and `type` limits the room types. The `searchArea` field can also\r\npick the private rooms section. The active rooms do not include private rooms. With only `metadataTemplateId`,\r\nthe call keeps the rooms that have this template. A room must match every condition of `metadataFilters`. The\r\ncall searches the `filterValue` text in room titles and metadata values. All given filters combine, and a body\r\nwithout them lists the whole section. Take the template and field IDs from\r\n`GET api/2.0/files/metadata/templates`. Any signed-in user can call it. If the caller cannot read the section,\r\nthe call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace admin sees all\r\nrooms. So an empty list means that the caller sees no matching room. The call is read-only, except that it\r\nstores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved. Without\r\n`sortBy`, the call uses the stored order. You can repeat it with the same body. The rooms come in `folders`, and\r\n`files` stays empty. The `total` field counts all matching rooms before paging. To filter by tags, member,\r\nowner, storage, quota, or privacy, use `GET api/2.0/files/rooms`. The call returns 400 for an unknown template\r\nor field, a field outside the template, or more than 20 conditions. It also returns 400 for an unknown `sortBy`.",
         "operationId": "searchRooms",
         "requestBody": {
           "content": {
@@ -35836,6 +35836,417 @@
           },
           "500": {
             "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/files/rooms/{id}/knowledgebase/summary": {
+      "get": {
+        "tags": [
+          "Rooms / AI"
+        ],
+        "summary": "Get the knowledge base source summary",
+        "description": "Returns what a knowledge base made from a room would take and what it would leave out.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call is read-only. Call it before `POST api/2.0/files/rooms/{id}/knowledgebase`.\r\nIt counts the files at every depth of the room.\r\nFiles in the form filling folders of a Form filling room or a Virtual Data Room are left out.\r\nEach skipped file is counted under one reason.\r\nA file the caller cannot read is neither counted nor listed.\r\nIf the caller may not copy or download files of the room, every readable file counts as `noAccess`.\r\nThe call reads no more than 2000 files of the room, for no more than 20 seconds.\r\nIf it stops before the last file, `complete` is false and the counts cover only the files it looked at.\r\nThe `files` list names at most 1000 of the counted files, those with the lowest IDs.\r\nThe numbers describe the room at the moment of the call. The job counts again when it copies.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.\r\nIt returns 402 if the tariff of the portal is restricted.",
+        "operationId": "getKnowledgeBaseSourceSummary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The room to act on, named by the identifier that `GET api/2.0/files/rooms` reports for it. Rooms kept in the\r\nportal itself use whole numbers, while a room backed by a connected third-party account uses the string form\r\nof the same listing.",
+            "required": true,
+            "schema": {
+              "examples": [
+                1
+              ],
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files a knowledge base would take from the room and those it would leave out",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseSourceSummaryWrapper"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The tariff of the portal is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows"
+          },
+          "403": {
+            "description": "`security.CreateKnowledgeBase` of the room is false for the caller, or the AI features are turned off on the portal"
+          },
+          "404": {
+            "description": "No room has this id"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/files/rooms/{id}/knowledgebase": {
+      "post": {
+        "tags": [
+          "Rooms / AI"
+        ],
+        "summary": "Create knowledge base from a room",
+        "description": "Starts a job that makes a knowledge base from a room and returns the progress record of the job.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call queues work. The knowledge base does not exist yet when the response arrives.\r\nPass `id` of the answer to `GET api/2.0/files/rooms/knowledgebase/status` and repeat it until `isCompleted` is true.\r\nA non-null `error` means that the job failed or stopped. A failed job deletes its copies and the knowledge base.\r\nIt keeps the knowledge base if it holds a folder or a file the job did not copy.\r\nThe job fails if the room has no eligible file when it runs. It then creates no knowledge base.\r\nThe job copies the current version of every eligible file into the root of the knowledge base.\r\nFolders are not kept. A copy whose name is taken gets a free name.\r\nThe source room is not changed. Its members, links, tags, logo, and settings are not carried over.\r\nThe job skips a file that it cannot copy and counts it in `skippedCount`.\r\nEach copied file is queued for indexing.\r\nEach call starts a new job, even while other jobs of yours are queued or running.\r\nThe job checks the AI agent limit again when it creates the knowledge base. Past the limit, it ends with an `error`.\r\nThe call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.\r\nIt also returns 400 for a protected room without `confirmProtected`.\r\nCall `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see whether the room is protected and has eligible files.\r\nIt returns 402 if the portal reached the AI agent limit of its plan.\r\nIt also returns 402 if the tariff of the portal is restricted.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.\n\nRaises the `knowledgeBase.created` webhook once the queued job creates the knowledge base. Raises the `file.copied` webhook for each file the queued job copies. Raises the `file.deleted` webhook for each copy a failed job deletes from a knowledge base it keeps. Raises the `knowledgeBase.deleted` webhook when a failed job deletes the knowledge base it created.",
+        "operationId": "createKnowledgeBaseFromRoom",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the room to take the files from, as `GET api/2.0/files/rooms` lists it.",
+            "required": true,
+            "schema": {
+              "examples": [
+                1234
+              ],
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The parameters of the knowledge base.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The parameters of the knowledge base.",
+                "$ref": "#/components/schemas/CreateKnowledgeBaseFromRoomRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The progress record of the new job",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request body cannot be read or has no `title`, `title` is blank or longer than 170 characters, or the room is protected and `confirmProtected` is not true"
+          },
+          "402": {
+            "description": "The portal has reached the AI agent limit of its pricing plan, or its tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows"
+          },
+          "403": {
+            "description": "`security.CreateKnowledgeBase` of the room is false for the caller, or the AI features are turned off on the portal"
+          },
+          "404": {
+            "description": "No room has this id"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ],
+        "x-docspace-webhooks": [
+          {
+            "trigger": "file.deleted",
+            "when": "for each copy a failed job deletes from a knowledge base it keeps"
+          },
+          {
+            "trigger": "file.copied",
+            "when": "for each file the queued job copies"
+          },
+          {
+            "trigger": "knowledgeBase.created",
+            "when": "once the queued job creates the knowledge base"
+          },
+          {
+            "trigger": "knowledgeBase.deleted",
+            "when": "when a failed job deletes the knowledge base it created"
+          }
+        ]
+      }
+    },
+    "/api/2.0/files/rooms/knowledgebase/status": {
+      "get": {
+        "tags": [
+          "Rooms / AI"
+        ],
+        "summary": "Get the knowledge base creation progress",
+        "description": "Returns the progress of the jobs that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.\r\nPass `id` to read one job. Without it, the call lists all your jobs, oldest first.\r\nAny signed-in user can call it. The call shows only the jobs of your own account.\r\nThe call is read-only. This is the call to poll.\r\nRepeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.\r\nA non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.\r\nIf `roomId` still names a room next to an `error`, the job kept that room.\r\nIt keeps a room it cannot delete, or one that holds a folder or a file it did not copy.\r\nFrom a room it keeps, it deletes the copies it can name. A stopped job may leave some copies.\r\nIf the job fails while it creates the knowledge base, `roomId` stays -1, even if the room was saved.\r\nIf the worker stops before the job ends, the job deletes nothing. Its record is gone within about 11 minutes.\r\nThe record is kept for about 11 minutes after the job ends.\r\nA job that waits in the queue for more than 11 minutes is missing from the list until it ends.\r\nRead with its `id`, it is shown again once it starts.\r\nIf you have no job, or none with this `id`, the list is empty.\r\nIt returns 403 if AI features are turned off on the portal.\r\nIt also returns 402 if the tariff of the portal is restricted.",
+        "operationId": "getKnowledgeBaseCreatingStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "The job to report on, as `id` of the answer that started it. Without it, every job of the caller is reported.\r\nAn ID that is not among the caller's jobs gives an empty list, not an error.",
+            "schema": {
+              "examples": [
+                "3f2a9c1e5b7d4e8fa0c6b1d2e3f4a5b6"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The progress records of the caller's jobs, or of the one named by `id`; empty when there is none",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusArrayWrapper"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The tariff of the portal is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows"
+          },
+          "403": {
+            "description": "The AI features are turned off on the portal"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request.",
             "content": {
               "application/json": {
                 "schema": {
@@ -40360,6 +40771,34 @@
         },
         "description": "The title a folder is created with or renamed to."
       },
+      "CreateKnowledgeBaseFromRoomRequest": {
+        "required": [
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "examples": [
+              "Contracts"
+            ],
+            "maxLength": 170,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The name of the knowledge base to create. The title of the source room is not reused, so pass it here to keep\r\nit; a blank value is rejected."
+          },
+          "confirmProtected": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Confirms that the knowledge base may be made from a room that protects its content, as `protected` of\r\n`GET api/2.0/files/rooms/{id}/knowledgebase/summary` shows. True starts the job for such a room; false or no\r\nvalue makes the call refuse it. The value is ignored for a room that is not protected."
+          }
+        },
+        "description": "The parameters of a knowledge base made from a room."
+      },
       "CreateMetadataTemplateRequestDto": {
         "required": [
           "name"
@@ -43332,6 +43771,16 @@
                 "description": "The user theme settings.",
                 "$ref": "#/components/schemas/DarkThemeSettingsType"
               },
+              "pluginTheme": {
+                "examples": [
+                  "sepia-theme:sepia"
+                ],
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "The plugin theme drawn over `theme`, as the web client writes it: the plugin name and the key of one of its\r\nthemes joined by a colon. Only `GET api/2.0/people/@self` fills it. Null in other answers and when the account uses `theme` alone."
+              },
               "quotaLimit": {
                 "examples": [
                   1073741824
@@ -45598,6 +46047,9 @@
                     "type": "boolean"
                   },
                   "HistoryExport": {
+                    "type": "boolean"
+                  },
+                  "CreateKnowledgeBase": {
                     "type": "boolean"
                   }
                 },
@@ -50882,6 +51334,411 @@
           }
         },
         "description": "The successful API response containing the ItemKeyValuePairBooleanString object."
+      },
+      "KnowledgeBaseCreatingStatusArrayWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusDto"
+            },
+            "description": "The list of KnowledgeBaseCreatingStatusDto objects returned by the operation."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the list of KnowledgeBaseCreatingStatusDto objects."
+      },
+      "KnowledgeBaseCreatingStatusDto": {
+        "required": [
+          "copiedCount",
+          "id",
+          "isCompleted",
+          "progress",
+          "roomId",
+          "skippedCount",
+          "sourceRoomId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              "3f2a9c1e5b7d4e8fa0c6b1d2e3f4a5b6"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The ID of the job. Pass it as `id` to `GET api/2.0/files/rooms/knowledgebase/status` to read this job only."
+          },
+          "sourceRoomId": {
+            "examples": [
+              1234
+            ],
+            "type": "integer",
+            "description": "The ID of the room the job takes the files from.",
+            "format": "int32"
+          },
+          "roomId": {
+            "examples": [
+              456
+            ],
+            "type": "integer",
+            "description": "The ID of the knowledge base the job creates, or -1 when there is no such room.",
+            "format": "int32"
+          },
+          "progress": {
+            "examples": [
+              75.5
+            ],
+            "type": "number",
+            "description": "How far the job has got, in percent. It grows with every file handled and reaches 100 only after a\r\nsuccessful job.",
+            "format": "double"
+          },
+          "error": {
+            "examples": [
+              "No file of the room could be copied into the knowledge base"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the job failed or stopped, as a text you can show to the user. Null while the job runs and after a\r\nsuccessful one."
+          },
+          "isCompleted": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Whether the job has ended. True after a success and after a failure alike, so `error` tells the two apart."
+          },
+          "copiedCount": {
+            "examples": [
+              42
+            ],
+            "type": "integer",
+            "description": "The number of files copied into the knowledge base so far.",
+            "format": "int32"
+          },
+          "skippedCount": {
+            "examples": [
+              6
+            ],
+            "type": "integer",
+            "description": "The number of files of the room left out so far: those a knowledge base does not accept, those the caller\r\nmay not copy, and those whose copy failed.",
+            "format": "int32"
+          }
+        },
+        "description": "The progress of the job that makes a knowledge base from a room."
+      },
+      "KnowledgeBaseCreatingStatusWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The KnowledgeBaseCreatingStatusDto object returned by the operation.",
+            "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the KnowledgeBaseCreatingStatusDto object."
+      },
+      "KnowledgeBaseSkipReason": {
+        "oneOf": [
+          {
+            "examples": [
+              "None"
+            ],
+            "enum": [
+              "None",
+              "NoAccess",
+              "UnsupportedFormat",
+              "TooLarge"
+            ],
+            "type": "string",
+            "description": "[None - Taken, NoAccess - No access, UnsupportedFormat - Unsupported format, TooLarge - Too large]"
+          },
+          {
+            "examples": [
+              0
+            ],
+            "enum": [
+              0,
+              1,
+              2,
+              3
+            ],
+            "type": "integer",
+            "description": "[0 - Taken, 1 - No access, 2 - Unsupported format, 3 - Too large]",
+            "x-enum-varnames": [
+              "None",
+              "NoAccess",
+              "UnsupportedFormat",
+              "TooLarge"
+            ]
+          }
+        ],
+        "description": "Why a file of a source room is left out of the Knowledge room made from that room.",
+        "x-enum-type": "integer"
+      },
+      "KnowledgeBaseSkippedFilesDto": {
+        "required": [
+          "noAccess",
+          "tooLarge",
+          "unsupportedFormat"
+        ],
+        "type": "object",
+        "properties": {
+          "unsupportedFormat": {
+            "examples": [
+              5
+            ],
+            "type": "integer",
+            "description": "The number of files in a format that a knowledge base does not index.",
+            "format": "int32"
+          },
+          "tooLarge": {
+            "examples": [
+              1
+            ],
+            "type": "integer",
+            "description": "The number of files in an indexed format that are over the size limit of a knowledge base.",
+            "format": "int32"
+          },
+          "noAccess": {
+            "examples": [
+              0
+            ],
+            "type": "integer",
+            "description": "The number of files the calling account may read in a room whose files it may not copy or download. They are\r\ncounted here whatever their format and size. A file the account may not read is not counted anywhere.",
+            "format": "int32"
+          }
+        },
+        "description": "The files of a room that a knowledge base would leave out, by the reason."
+      },
+      "KnowledgeBaseSourceFileDto": {
+        "required": [
+          "id",
+          "reason",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              10245
+            ],
+            "type": "integer",
+            "description": "The ID of the file in the room.",
+            "format": "int32"
+          },
+          "title": {
+            "examples": [
+              "Annual report 2025.pdf"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The title of the file, with its extension."
+          },
+          "reason": {
+            "description": "`None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,\r\nthe first that applies in this order: `NoAccess` (the calling account may read it but may not copy or download\r\nfiles of the room), `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size\r\nlimit of a knowledge base).",
+            "$ref": "#/components/schemas/KnowledgeBaseSkipReason"
+          }
+        },
+        "description": "A file of the source room and whether a knowledge base made from the room would take it."
+      },
+      "KnowledgeBaseSourceSummaryDto": {
+        "required": [
+          "complete",
+          "eligibleCount",
+          "eligibleSize",
+          "files",
+          "protected",
+          "skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "eligibleCount": {
+            "examples": [
+              42
+            ],
+            "type": "integer",
+            "description": "The number of files the knowledge base would take, at any depth of the room. Zero with `complete` true means\r\nthat the knowledge base cannot be made from this room.",
+            "format": "int32"
+          },
+          "eligibleSize": {
+            "examples": [
+              10485760
+            ],
+            "type": "integer",
+            "description": "The total size of the files the knowledge base would take, in bytes.",
+            "format": "int64"
+          },
+          "skipped": {
+            "description": "The files the knowledge base would leave out, counted by the reason. A file with several reasons is counted\r\nonce.",
+            "$ref": "#/components/schemas/KnowledgeBaseSkippedFilesDto"
+          },
+          "protected": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Whether the room protects its content with a watermark, a download restriction or the Virtual Data Room type.\r\nThe knowledge base keeps none of them, so `POST api/2.0/files/rooms/{id}/knowledgebase` asks for\r\n`confirmProtected` when this is true."
+          },
+          "files": {
+            "examples": [
+              [
+                {
+                  "id": 10245,
+                  "title": "Annual report 2025.pdf",
+                  "reason": "None"
+                },
+                {
+                  "id": 10246,
+                  "title": "Site plan.png",
+                  "reason": "UnsupportedFormat"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A file of the source room and whether a knowledge base made from the room would take it.",
+              "$ref": "#/components/schemas/KnowledgeBaseSourceFileDto"
+            },
+            "description": "The counted files, at any depth of the room, each with the decision for it. It holds at most 1000 of them, those\r\nwith the lowest IDs."
+          },
+          "complete": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Whether the counts cover every file of the room. False when the call stopped before the last file."
+          }
+        },
+        "description": "What a knowledge base made from a room would take from it and what it would leave out."
+      },
+      "KnowledgeBaseSourceSummaryWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The KnowledgeBaseSourceSummaryDto object returned by the operation.",
+            "$ref": "#/components/schemas/KnowledgeBaseSourceSummaryDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the KnowledgeBaseSourceSummaryDto object."
       },
       "LinkAiProjectSourcesRequest": {
         "required": [
@@ -58352,6 +59209,9 @@
                     "type": "boolean"
                   },
                   "HistoryExport": {
+                    "type": "boolean"
+                  },
+                  "CreateKnowledgeBase": {
                     "type": "boolean"
                   }
                 },

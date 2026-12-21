@@ -50,6 +50,21 @@ public class MigrationImportTests(
     private string _aliceEmail = null!;
     private string _erinEmail = null!;
 
+    /// <summary>An import called with nothing uploaded ends as a parse called so does.</summary>
+    [Fact]
+    [Trait("Bug", "86188")]
+    public async Task StartMigration_NothingUploaded_SaysTheFileWasNotFound()
+    {
+        // Act
+        var status = await Import(new MigrationApiInfo(migratorName: "Nextcloud"));
+
+        // Assert
+        status.Should().NotBeNull();
+        status!.IsCompleted.Should().BeTrue();
+        status.Error.Should().Be(FileNotFoundMessage);
+        status.ParseResult.Operation.Should().Be("migration");
+    }
+
     [Fact]
     public async Task StartMigration_SelectedUsers_CreatesPendingAccountsOfTheChosenType()
     {

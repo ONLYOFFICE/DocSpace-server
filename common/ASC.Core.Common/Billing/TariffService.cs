@@ -52,9 +52,9 @@ public class TariffService(
     ITenantService tenantService,
     CoreBaseSettings coreBaseSettings,
     CoreSettings coreSettings,
-    IConfiguration configuration,
+    TariffPaymentSettings paymentSettings,
     IDbContextFactory<CoreDbContext> coreDbContextManager,
-    ICache cache,
+    IFusionCacheProvider cacheProvider,
     IFusionCache hybridCache,
     IDistributedLockProvider distributedLockProvider,
     ILogger<TariffService> logger,
@@ -94,10 +94,8 @@ public class TariffService(
     //private readonly int _activeUsersMin;
     //private readonly int _activeUsersMax;
 
-    private int PaymentDelay => PaymentConfiguration.Delay;
-    private bool TrialEnabled => PaymentConfiguration.TrialEnabled;
-
-    private PaymentConfiguration PaymentConfiguration => field ??= configuration.GetSection("core:payment").Get<PaymentConfiguration>() ?? new PaymentConfiguration();
+    private int PaymentDelay => paymentSettings.Delay;
+    private bool TrialEnabled => paymentSettings.TrialEnabled;
 
     public async Task<Tariff> GetTariffAsync(int tenantId, bool withRequestToPaymentSystem = true, bool refresh = false)
     {
@@ -487,10 +485,10 @@ public class TariffService(
         return result;
     }
 
-    public async Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator)
+    public async Task<PromoCodeResult> ApplyPromoCodeAsync(int tenantId, string promoCode, string initiator, string siteName = null)
     {
         var portalId = await coreSettings.GetKeyAsync(tenantId);
-        var result = await billingClient.ApplyPromoCodeAsync(portalId, promoCode, initiator);
+        var result = await billingClient.ApplyPromoCodeAsync(portalId, promoCode, initiator, siteName);
         // The bonus lands on the goodwill account, which is never cached. Only a failed read of the wallet balance is,
         // and it must not outlive a call that has just reached the portal's customer - as after every other write.
         await hybridCache.RemoveAsync(GetAccountingBalanceCacheKey(tenantId));
@@ -700,7 +698,7 @@ public class TariffService(
         return payments;
     }
 
-    public async Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false)
+    public async Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false, string siteName = null)
     {
         List<TenantQuota> newQuotas = [];
 
@@ -735,18 +733,24 @@ public class TariffService(
             keyBuilder.Append($"_{affiliateId}");
         }
 
-        var key = keyBuilder.ToString();
-        var url = cache.Get<string>(key);
-        if (url == null)
+        // The portal domain names the billing customer created when the payment method is saved
+        var withSiteName = checkoutSetup && !string.IsNullOrEmpty(siteName);
+        if (checkoutSetup)
         {
-            url = string.Empty;
+            keyBuilder.Append(withSiteName ? "_setup_site" : "_setup");
+        }
+
+        var key = keyBuilder.ToString();
+        var url = await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(key, async _ =>
+        {
+            var paymentUrl = string.Empty;
             if (billingClient.Configured)
             {
                 var productIds = checkoutSetup ? [] : newQuotas.Select(q => q.ProductId);
 
                 try
                 {
-                    url =
+                    paymentUrl =
                         await billingClient.GetPaymentUrlAsync(
                             "__Tenant__",
                             productIds,
@@ -757,7 +761,8 @@ public class TariffService(
                             !string.IsNullOrEmpty(customerEmail) ? "__CustomerEmail__" : null,
                             hasQuantity ? "__Quantity__" : null,
                             !string.IsNullOrEmpty(backUrl) ? "__BackUrl__" : null,
-                            !string.IsNullOrEmpty(successUrl) ? "__SuccessUrl__" : null
+                            !string.IsNullOrEmpty(successUrl) ? "__SuccessUrl__" : null,
+                            withSiteName ? "__SiteName__" : null
                             );
                 }
                 catch (Exception error)
@@ -765,8 +770,9 @@ public class TariffService(
                     logger.ErrorWithException(error);
                 }
             }
-            cache.Insert(key, url, DateTime.UtcNow.Add(TimeSpan.FromMinutes(10)));
-        }
+
+            return paymentUrl;
+        }, _paymentLinkCacheDuration);
 
         ResetCacheExpiration();
 
@@ -782,7 +788,8 @@ public class TariffService(
                                .Replace("__CustomerEmail__", HttpUtility.UrlEncode(customerEmail ?? ""))
                                .Replace("__Quantity__", hasQuantity ? string.Join(',', quantity.Values) : "")
                                .Replace("__BackUrl__", HttpUtility.UrlEncode(backUrl ?? ""))
-                               .Replace("__SuccessUrl__", HttpUtility.UrlEncode(successUrl ?? "")))
+                               .Replace("__SuccessUrl__", HttpUtility.UrlEncode(successUrl ?? ""))
+                               .Replace("__SiteName__", HttpUtility.UrlEncode(siteName ?? "")))
             ;
         return result;
     }
@@ -935,10 +942,12 @@ public class TariffService(
 
     // A price lives an hour in Redis but only minutes in process memory, so a price key deleted in Redis reaches
     // every service without a restart. Reads pass the same options: a value read from Redis with the defaults
-    // would be copied into memory for the whole hour.
-    private static void SetProductPriceCacheOptions(FusionCacheEntryOptions options)
+    // would be copied into memory for the whole hour. A cache without a distributed level (a host without Redis) has
+    // only that memory: there the price stays in it for the hour, or the payment system would be asked every few
+    // minutes.
+    private void SetProductPriceCacheOptions(FusionCacheEntryOptions options)
     {
-        options.SetDuration(_productPriceCacheDuration).SetMemoryCacheDuration(_productPriceMemoryCacheDuration);
+        PriceCacheOptions.Apply(options, hybridCache.HasDistributedCache, _productPriceCacheDuration, _productPriceMemoryCacheDuration);
     }
 
     // Prices depend on the payment system, not on the portal: the key carries no tenant id, and one entry serves
@@ -951,13 +960,14 @@ public class TariffService(
     public async Task<Uri> GetAccountLinkAsync(int tenant, string backUrl)
     {
         var key = "accountlink_" + tenant;
-        var url = cache.Get<string>(key);
-        if (url == null && billingClient.Configured)
+        string url = null;
+        if (billingClient.Configured)
         {
             try
             {
-                url = await billingClient.GetAccountLinkAsync(await coreSettings.GetKeyAsync(tenant), backUrl);
-                cache.Insert(key, url, DateTime.UtcNow.Add(TimeSpan.FromMinutes(10)));
+                url = await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(key,
+                    async _ => await billingClient.GetAccountLinkAsync(await coreSettings.GetKeyAsync(tenant), backUrl),
+                    _paymentLinkCacheDuration);
             }
             catch (Exception error)
             {
@@ -975,6 +985,16 @@ public class TariffService(
     public async Task<string> GetInvoiceLinkAsync(int tenantId, string paymentRef)
     {
         return await billingClient.GetInvoiceLinkAsync(await coreSettings.GetKeyAsync(tenantId), paymentRef);
+    }
+
+    /// <summary>
+    /// Whether the portal has a wallet top-up the billing service has not closed yet. Not cached: the answer changes
+    /// right after a top-up. Failures are not caught: the caller tells a portal billing does not know from a check
+    /// that could not be made.
+    /// </summary>
+    public async Task<OpenDepositInfo> GetOpenDepositAsync(int tenantId)
+    {
+        return await billingClient.GetOpenDepositAsync(await coreSettings.GetKeyAsync(tenantId));
     }
 
     public async Task<Tariff> GetBillingInfoAsync(int? tenant = null, int? id = null)
@@ -1341,9 +1361,9 @@ public class TariffService(
         TenantQuota defaultQuota;
         var allQuotas = await quotaService.GetTenantQuotasAsync();
 
-        if (PaymentConfiguration.DefaultQuota.HasValue)
+        if (paymentSettings.DefaultQuota.HasValue)
         {
-            defaultQuota = allQuotas.FirstOrDefault(r => r.TenantId == PaymentConfiguration.DefaultQuota.Value);
+            defaultQuota = allQuotas.FirstOrDefault(r => r.TenantId == paymentSettings.DefaultQuota.Value);
             if (defaultQuota != null)
             {
                 return defaultQuota;
@@ -1413,17 +1433,11 @@ public class TariffService(
         }
 
         QuotaSocketManager quotaSocketManager;
-        TariffState state;
         List<int> portals;
 
         try
         {
             quotaSocketManager = serviceProvider.GetRequiredService<QuotaSocketManager>();
-
-            // The state only picks the queue of the socket service. It is calculated on a copy, which leaves the
-            // caller's tariff as it is. A deleted tariff has no state until the next read creates one, so the state of
-            // the default tariff is used
-            state = tariff == null ? TariffState.Paid : (await CalculateTariffAsync(tenant, CopyForState(tariff))).LaneState;
 
             portals = tenant != Tenant.DefaultTenant
                 ? [tenant]
@@ -1453,28 +1467,15 @@ public class TariffService(
         var (failedPortals, firstFailure) = await TariffChangeNotification.SendAsync(
             portals,
             features,
-            portal => quotaSocketManager.ChangeTariffAsync(portal, state),
-            (portal, feature, value) => quotaSocketManager.ChangeQuotaFeatureValueAsync(portal, feature, value, state));
+            portal => quotaSocketManager.ChangeTariffAsync(portal),
+            (portal, feature, value) => quotaSocketManager.ChangeQuotaFeatureValueAsync(portal, feature, value));
 
-        // The sends only queue the requests for the socket service, which logs a request it cannot deliver. What fails
-        // here is building a request (a malformed address of the socket service), the same for every portal, so one
-        // line for all of them
+        // The sends only queue the events; what becomes of them later is logged by SocketCluster and SocketPublishQueue.
+        // What fails here is queueing an event (a value that does not serialize), the same for every portal, so one line
+        // for all of them
         if (failedPortals > 0)
         {
             logger.WarningTariffChangedNotificationPortals(tenant, failedPortals, firstFailure);
-        }
-
-        static Tariff CopyForState(Tariff tariff)
-        {
-            return new Tariff
-            {
-                Id = tariff.Id,
-                DueDate = tariff.DueDate,
-                DelayDueDate = tariff.DelayDueDate,
-                LicenseDate = tariff.LicenseDate,
-                CustomerId = tariff.CustomerId,
-                Quotas = [.. tariff.Quotas]
-            };
         }
     }
 
@@ -1688,7 +1689,7 @@ public class TariffService(
 
         try
         {
-            await serviceProvider.GetRequiredService<QuotaSocketManager>().ChangeTariffAsync(tenantId, TariffState.Delay);
+            await serviceProvider.GetRequiredService<QuotaSocketManager>().ChangeTariffAsync(tenantId);
         }
         catch (Exception ex)
         {
@@ -2631,6 +2632,9 @@ public class TariffService(
         }
 
     }
+
+    // How long the address of a payment page and of the customer's account page is kept
+    private static readonly TimeSpan _paymentLinkCacheDuration = TimeSpan.FromMinutes(10);
 
     private void ResetCacheExpiration()
     {

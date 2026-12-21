@@ -466,7 +466,7 @@ by any read or by the answer to the next start — and then dropped.
 
 - **WHEN** a copy of one file is started and polled, and a copy of sixty files is read twice in a row while it runs
 - **THEN** the start answer shows the record Created or Running at `progress` 0 and `processed` `"0"` with no error; it ends Completed at 100 with `processed` `"1"`, one file and no `url`
-- **AND** while it runs the record is Running under the same id, `progress` and `processed` never decrease, two reads in a row return the same record, and the finished sample is the last one
+- **AND** while it runs the record is Running under the same id (a read before a worker took the copy shows it Created at `progress` 0), `progress` and `processed` never decrease, two reads in a row return the same record, and the finished sample is the last one
 
 #### Scenario: Handed out once
 
@@ -1035,10 +1035,8 @@ error before anything is queued. The call needs the rights that deleting the fil
 ### Requirement: Locking and unlocking a file
 
 `lockFile` (`PUT api/2.0/files/file/{fileId}/lock`, `lockFile` true/false) SHALL set or clear the lock and
-answer the file with `locked` true, or without the flag when unlocked. Locking works in My documents (v3.7)
-and in a room, except an Instructions room: there `security.Lock` is false and `lockFile` answers 403 (v4.1).
-It is idempotent and affects only the named file. Another account's lock can only be released by someone
-with manager rights. Unknown file 404, no access 403, anonymous 401. Which roles may lock is in
+answer the file with `locked` true, or without the flag when unlocked. It is idempotent and affects only the
+named file. Unknown file 404, no access 403, anonymous 401. Which roles may lock is in
 `room-role-permissions`.
 
 #### Scenario: Lock and unlock
@@ -1051,16 +1049,26 @@ with manager rights. Unknown file 404, no access 403, anonymous 401. Which roles
 - **WHEN** three files are locked and the second is unlocked
 - **THEN** the first and third are still locked and the second is not (bug 82178)
 
-#### Scenario: Someone else's lock
+#### Scenario: Unknown file
 
-- **WHEN** a Room manager unlocks a file a Content creator locked, and a Content creator unlocks a file the Owner locked
-- **THEN** the first succeeds and the second answers 403
-- **AND** a lock request on file 999999999 answers 404 (bug 80788)
+- **WHEN** a lock request names file 999999999
+- **THEN** the system answers 404 (bug 80788)
 
 #### Scenario: Lock blocks others
 
 - **WHEN** another account tries to delete or copy a file that is locked, to save new content into it through the editor's save route, to claim it for editing, or to rename it
 - **THEN** the deletion, the copy, the save, the claim and the rename are refused (403) and the file keeps its title, version, bytes and lock
+
+### Requirement: Where a file can be locked and who releases a lock
+
+Locking a file SHALL work in My documents (v3.7) and in a room, except an Instructions room: there
+`security.Lock` is false and `lockFile` answers 403 (v4.1). Another account's lock SHALL only be released by
+someone with manager rights.
+
+#### Scenario: Someone else's lock
+
+- **WHEN** a Room manager unlocks a file a Content creator locked, and a Content creator unlocks a file the Owner locked
+- **THEN** the first succeeds and the second answers 403
 
 ### Requirement: Downloading a file
 
@@ -1105,6 +1113,11 @@ resolves to nothing 404, an empty selection 200.
 - **WHEN** a User who is not a room member, or an anonymous caller, downloads a room file, file id 999999999 is listed, or the selection is empty
 - **THEN** the system answers 403 (bug 81822), 401 (bug 81823), 404 and 200
 - **AND** a Room manager, an Editing member, a Read member and a Guest with Read download the file
+
+#### Scenario: Address of the result with another name
+
+- **WHEN** the `url` of a finished download is fetched with its `filename` replaced by a value the server did not write, text that is no base64 or base64 of other bytes
+- **THEN** the answer is 400, while the address as issued answers 200
 
 ### Requirement: Converting a file
 
@@ -1302,6 +1315,23 @@ root as `current`. A Guest, who has no My documents, SHALL be answered 404.
 
 - **WHEN** a Guest calls `getMyFolder`
 - **THEN** the answer is 404
+
+### Requirement: Total and stored order of a folder listing
+
+A folder listing (`getFolderByFolderId`) SHALL neither list nor count in its `total` a folder the caller has a
+Restrict record of their own on. `sortBy` `CustomOrder` SHALL list by the stored order in a room with
+indexing, and by title in a room without indexing, in a folder of My documents and in the Trash, and SHALL NOT
+be saved as the account's default order.
+
+#### Scenario: A folder the caller is denied
+
+- **WHEN** a reader of a shared folder with two folders and a file, restricted on one of the folders, lists it
+- **THEN** `folders` holds the other folder alone and `total` is 2, on every page and with `withSubfolders` off
+
+#### Scenario: Stored order where no order is stored
+
+- **WHEN** a folder of My documents, a room without indexing or the Trash is listed with `sortBy=CustomOrder`
+- **THEN** every entry is listed, by title, and a later listing without `sortBy` keeps the order saved before it
 
 ### Requirement: Concrete kind of an entry in a mixed answer
 

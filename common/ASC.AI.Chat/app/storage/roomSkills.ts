@@ -67,9 +67,6 @@ import { clientFault } from "../httpErrors.js";
 import { UpstreamShapeError } from "./upstreamShape.js";
 import { pooled } from "./pooled.js";
 
-// The body readers moved to the clients' module; kept importable from here for their readers.
-export { readBodyCapped } from "./httpClient.js";
-
 /** `RoomType.InstructionsRoom` on the C# side — the rooms whose Markdown files are skills. */
 const INSTRUCTIONS_ROOM_TYPE = 10;
 

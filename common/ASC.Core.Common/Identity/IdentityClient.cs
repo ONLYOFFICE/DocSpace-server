@@ -113,7 +113,9 @@ public class IdentityClient(MachinePseudoKeys machinePseudoKeys,
         claims: new List<Claim> {
                 new("sub", effectiveUserId.ToString()),
                 new("user_id", effectiveUserId.ToString()),
-                new("user_name", userFormatter.GetUserName(userInfo)),
+                // The identity service refuses a signature with an empty user name (403). An invited member who has
+                // not signed up yet has no name, and deleting such a member asks identity to delete their clients.
+                new("user_name", GetSignatureUserName(userFormatter.GetUserName(userInfo), userInfo.Email)),
                 new("user_email", userInfo.Email),
                 new("tenant_id", tenant.Id.ToString()),
                 new("tenant_url", serverRootPath),
@@ -161,6 +163,14 @@ public class IdentityClient(MachinePseudoKeys machinePseudoKeys,
                 ThrowIfFailed(response);
             }
         }
+    }
+
+    /// <summary>
+    /// The user name of the signature: the formatted name, or the email when the user has no name.
+    /// </summary>
+    internal static string GetSignatureUserName(string userName, string email)
+    {
+        return string.IsNullOrWhiteSpace(userName) ? email : userName;
     }
 
     /// <summary>

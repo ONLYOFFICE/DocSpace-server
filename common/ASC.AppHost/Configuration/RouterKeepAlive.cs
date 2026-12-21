@@ -56,7 +56,8 @@ public static class RouterKeepAlive
     /// <summary>
     /// The router variable of each .NET service, by the environment variable that carries the service's address (the
     /// maps of buildtools/config/nginx/includes/onlyoffice-upstream-map.conf.template). The Node services are left out:
-    /// no load journey goes through them, and how their idle timeout goes with a connection pool was not checked.
+    /// no load journey goes through them, and how their idle timeout goes with a connection pool was not checked. So is
+    /// <c>socket_io_url</c>, though Web.Studio serves it: a WebSocket keeps its connection to the service to itself.
     /// </summary>
     private static readonly (string Service, string Variable)[] _services =
     [

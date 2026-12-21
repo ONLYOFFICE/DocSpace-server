@@ -59,10 +59,13 @@ public class WebPluginsController(
     /// standalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. With both `system`
     /// and `personal`, the call returns 400. The call changes data and can be repeated. A package with an installed
     /// name replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security
-    /// Policy. A personal plugin's domains apply to the caller's pages only. If the plugin's domains make the header
-    /// too large, the call returns 403 but keeps the plugin. The caller's pages then get the portal header. A personal
-    /// plugin whose `cspDomains` lists an invalid address or is too long returns 400. A bad package or manifest returns 400. The call also returns 400 when another portal or installation-wide
-    /// plugin uses the `pluginName`. For a personal plugin, it also returns 400 when another personal plugin of the caller uses that name. A personal plugin with the `name` of a portal plugin returns 400 too. A new plugin returns 400 at 100
+    /// Policy. A personal plugin's domains apply to the caller's pages only. Domains that would make the header too large
+    /// return 403. The call then changes nothing. A concurrent portal policy change can still give 403 after the
+    /// install. A personal upload still succeeds when the check fails or a concurrent change overtakes it. The
+    /// caller's pages then get the portal header. A personal plugin whose `cspDomains` lists an invalid address or is
+    /// too long returns 400. A bad package or manifest returns 400. The call also returns 400 when another portal or
+    /// installation-wide plugin uses the `pluginName`. For a personal plugin, it also returns 400 when another personal
+    /// plugin of the caller uses that name. A personal plugin with the `name` of a portal plugin returns 400 too. A new plugin returns 400 at 100
     /// portal plugins or 10 personal ones by default. A request that carries the session cookie or Basic credentials must come
     /// from a portal page. Otherwise the call returns 403. A script uses a Bearer token or an API key without the
     /// session cookie.
@@ -108,7 +111,7 @@ public class WebPluginsController(
 
         var domainsBefore = inDto.Personal ? await GetPersonalCspDomainsAsync(tenant.Id) : null;
 
-        var webPlugin = await webPluginManager.AddWebPluginFromFileAsync(tenant.Id, file, inDto.System, inDto.Personal);
+        var webPlugin = await webPluginManager.AddWebPluginFromFileAsync(tenant.Id, file, inDto.System, inDto.Personal, inDto.Personal ? DemandPersonalCspFitsAsync : DemandCspFitsAsync);
 
         messageService.Send(MessageAction.WebpluginUploaded, MessageTarget.Create($"{webPlugin.PluginName}{webPlugin.Version}"), webPlugin.Name);
 
@@ -222,7 +225,9 @@ public class WebPluginsController(
     /// The call changes data. The body replaces the stored state and settings, so you can repeat the
     /// call with the same body. Switching a portal plugin on adds its manifest domains to the portal Content Security Policy. Switching it
     /// off removes them. Switching a plugin on can add domains that make a policy header too large. Then the call
-    /// returns 403 but saves the new state. A personal plugin keeps its state for the caller alone. The call returns
+    /// returns 403 and changes nothing. A concurrent portal policy change can still give 403 after the switch. A
+    /// personal switch-on still succeeds when the check fails or a concurrent change overtakes it. The caller's pages
+    /// then get the portal header. A personal plugin keeps its state for the caller alone. The call returns
     /// 400 if the body has no `settings` or `settings` is too long. If no plugin has this name, the call returns 404. To install a plugin, use
     /// `POST api/2.0/settings/webplugins`.
     /// With `personal`, the call returns 409 while another change of the caller's personal plugins is still running.
@@ -247,7 +252,8 @@ public class WebPluginsController(
 
         var domainsBefore = inDto.Personal ? await GetPersonalCspDomainsAsync(tenant.Id) : null;
 
-        var webPlugin = await webPluginManager.UpdateWebPluginAsync(tenant.Id, inDto.Name, inDto.WebPlugin.Enabled, inDto.WebPlugin.Settings, inDto.Personal);
+        var webPlugin = await webPluginManager.UpdateWebPluginAsync(tenant.Id, inDto.Name, inDto.WebPlugin.Enabled, inDto.WebPlugin.Settings, inDto.Personal,
+            !inDto.WebPlugin.Enabled ? null : inDto.Personal ? DemandPersonalCspFitsAsync : DemandCspFitsAsync);
 
         messageService.Send(MessageAction.WebpluginUpdated, MessageTarget.Create($"{webPlugin.PluginName}{webPlugin.Version}"), webPlugin.Name);
 
@@ -388,11 +394,11 @@ public class WebPluginsController(
         return originTenant?.Id == tenantManager.GetCurrentTenantId();
     }
 
-    private async Task<List<string>> GetPersonalCspDomainsAsync(int tenantId)
+    private async Task<List<string>> GetPersonalCspDomainsAsync(int tenantId, WebPlugin switchedOn = null)
     {
         try
         {
-            return await webPluginManager.GetPersonalCspDomainsAsync(tenantId);
+            return await webPluginManager.GetPersonalCspDomainsAsync(tenantId, switchedOn);
         }
         catch (Exception e)
         {
@@ -427,9 +433,9 @@ public class WebPluginsController(
                 return;
             }
 
-            await WritePersonalCspAsync(sessionKey, domainsUnderKey, CspSettingsHelper.PersonalDomainsAdded(domainsBefore, domainsUnderKey));
+            await WritePersonalCspAsync(sessionKey, domainsUnderKey);
         }
-        catch (Exception e) when (e is not CspHeaderTooLargeException)
+        catch (Exception e)
         {
             logger.WarningPersonalCspNotUpdated(e);
         }
@@ -439,7 +445,7 @@ public class WebPluginsController(
     {
         try
         {
-            await WritePersonalCspAsync(sessionKey, personalCspDomains, false);
+            await WritePersonalCspAsync(sessionKey, personalCspDomains);
         }
         catch (Exception e)
         {
@@ -467,7 +473,7 @@ public class WebPluginsController(
         }
     }
 
-    private async Task WritePersonalCspAsync(string sessionKey, List<string> personalCspDomains, bool refuseTooLarge)
+    private async Task WritePersonalCspAsync(string sessionKey, List<string> personalCspDomains)
     {
         if (personalCspDomains.Count == 0)
         {
@@ -482,7 +488,7 @@ public class WebPluginsController(
         {
             headerValue = await cspSettingsHelper.CreateSessionHeaderAsync(personalCspDomains);
         }
-        catch (CspHeaderTooLargeException e) when (!refuseTooLarge)
+        catch (CspHeaderTooLargeException e)
         {
             if (await cspSettingsHelper.TakeLogTurnAsync("personal-csp-too-large"))
             {
@@ -525,6 +531,42 @@ public class WebPluginsController(
         }
     }
 
+    private async Task DemandCspFitsAsync(WebPlugin plugin)
+    {
+        if (string.IsNullOrEmpty(plugin.CspDomains))
+        {
+            return;
+        }
+
+        await cspSettingsHelper.DemandHeaderFitsAsync(await GetCspDomainsAsync(plugin, true));
+    }
+
+    private async Task DemandPersonalCspFitsAsync(WebPlugin plugin)
+    {
+        if (string.IsNullOrEmpty(plugin.CspDomains))
+        {
+            return;
+        }
+
+        var tenantId = tenantManager.GetCurrentTenantId();
+        var domainsBefore = await GetPersonalCspDomainsAsync(tenantId);
+        var domainsAfter = await GetPersonalCspDomainsAsync(tenantId, plugin);
+
+        if (!CspSettingsHelper.PersonalDomainsAdded(domainsBefore, domainsAfter))
+        {
+            return;
+        }
+
+        try
+        {
+            _ = await cspSettingsHelper.CreateSessionHeaderAsync(domainsAfter);
+        }
+        catch (Exception e) when (e is not CspHeaderTooLargeException)
+        {
+            logger.WarningPersonalCspNotChecked(e);
+        }
+    }
+
     private async Task ChangeCspSettings(WebPlugin plugin, bool enabled)
     {
         if (string.IsNullOrEmpty(plugin.CspDomains))
@@ -532,6 +574,11 @@ public class WebPluginsController(
             return;
         }
 
+        _ = await cspSettingsHelper.SaveAsync(await GetCspDomainsAsync(plugin, enabled));
+    }
+
+    private async Task<IEnumerable<string>> GetCspDomainsAsync(WebPlugin plugin, bool enabled)
+    {
         var settings = await cspSettingsHelper.LoadAsync();
 
         var domains = plugin.CspDomains.Split(',');
@@ -547,6 +594,6 @@ public class WebPluginsController(
             _ = currentDomains.RemoveAll(x => domains.Contains(x));
         }
 
-        _ = await cspSettingsHelper.SaveAsync(currentDomains.Distinct());
+        return currentDomains.Distinct();
     }
 }

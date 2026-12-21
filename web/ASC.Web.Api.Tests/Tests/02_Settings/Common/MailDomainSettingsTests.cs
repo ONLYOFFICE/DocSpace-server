@@ -62,10 +62,11 @@ public class MailDomainSettingsTests(
         settings.TrustedDomains.Should().BeEquivalentTo("example-trusted.com", "second.example.org");
     }
 
-    // PS-7: the controller clears and refills TrustedDomains of the current tenant object before the check; the
-    // check throws before SaveTenantAsync, but that object is the cached one, so later reads report the entries
-    // accepted up to the malformed one ("good.example.com") instead of the stored list.
-    [Trait("Category", "Bug")]
+    // Bug 86063 (PS-7): the controller cleared and refilled TrustedDomains of the current tenant object before the
+    // check; the check threw before SaveTenantAsync, but that object is the cached one, so later reads reported the
+    // entries accepted up to the malformed one ("good.example.com") instead of the stored list. The domains are now
+    // checked in a list of their own, and the tenant object is changed only after every check passed.
+    [Trait("Bug", "86063")]
     [Fact]
     public async Task SaveMailDomainSettings_CustomTypeWithMalformedDomain_ThrowsBadRequestAndStoredDomainsStay()
     {

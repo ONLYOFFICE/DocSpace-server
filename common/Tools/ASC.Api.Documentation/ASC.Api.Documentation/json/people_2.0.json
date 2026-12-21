@@ -5633,7 +5633,7 @@
           "People / Profiles"
         ],
         "summary": "Get my profile",
-        "description": "Returns the profile of the caller, with session details that no other call returns. Any signed-in user can call\r\nit, including a guest. The call is read-only and works on an unpaid portal. This call alone fills four fields:\r\n`theme`, `loginEventId`, `hasPersonalFolder`, and `authCookieLifetime`. The `authCookieLifetime` field has the\r\nseconds left in the session. The call fills it only if less than a day is left or the portal has a custom\r\nsession lifetime. So an empty value does not mean an endless session. To read another account, use\r\n`GET api/2.0/people/{userId}`.",
+        "description": "Returns the profile of the caller, with session details that no other call returns. Any signed-in user can call\r\nit, including a guest. The call is read-only and works on an unpaid portal. Only this call fills `theme`,\r\n`pluginTheme`, `loginEventId`, `hasPersonalFolder`, and `authCookieLifetime`. The `authCookieLifetime` field has\r\nthe seconds left in the session. The call fills it only if less than a day is left or the portal has a custom\r\nsession lifetime. So an empty value does not mean an endless session. To read another account, use\r\n`GET api/2.0/people/{userId}`.",
         "operationId": "getSelfProfile",
         "responses": {
           "200": {
@@ -9141,7 +9141,7 @@
           "People / Theme"
         ],
         "summary": "Get the portal theme",
-        "description": "Returns the interface theme of the caller, which is `Base`, `Dark`, or `System`. The theme belongs to the\r\naccount, not to the portal. Any signed-in user can call it, including a guest. The call is read-only. If the\r\ncaller has never chosen a theme, the call returns `System`. The `theme` field of `GET api/2.0/people/@self` has\r\nthe same value.",
+        "description": "Returns the interface theme of the caller, which is `Base`, `Dark`, or `System`. The theme belongs to the\r\naccount, not to the portal. Any signed-in user can call it, including a guest. The call is read-only. If the\r\ncaller has never chosen a theme, the call returns `System` with no `pluginTheme`. The `theme` and `pluginTheme`\r\nfields of `GET api/2.0/people/@self` have the same values.",
         "operationId": "getPortalTheme",
         "responses": {
           "200": {
@@ -9236,7 +9236,7 @@
           "People / Theme"
         ],
         "summary": "Change the portal theme",
-        "description": "Changes the interface theme of the caller to `Base`, `Dark`, or `System`. The theme belongs to the account, not\r\nto the portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with\r\nthe same body. It returns the saved theme. If the body has no `theme`, the call returns 400. The `theme` field\r\nof `GET api/2.0/people/@self` has the same value.",
+        "description": "Changes the interface theme of the caller to `Base`, `Dark`, or `System`. The optional `pluginTheme` sets the\r\nplugin theme drawn over it. A body without `pluginTheme`, or with a blank one, clears the stored plugin theme.\r\nThe portal does not check the format of `pluginTheme` or its plugin. The theme belongs to the account, not to\r\nthe portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with\r\nthe same body. It returns the saved theme. The call returns 400 if `theme` is missing or `pluginTheme` is too\r\nlong, even a blank one. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self` have the same values.",
         "operationId": "changePortalTheme",
         "requestBody": {
           "content": {
@@ -9271,7 +9271,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `theme`"
+            "description": "The request body cannot be read, has no `theme`, or has a `pluginTheme` that is too long"
           },
           "401": {
             "description": "Unauthorized",
@@ -12670,6 +12670,16 @@
             "description": "The theme type.",
             "$ref": "#/components/schemas/DarkThemeSettingsType"
           },
+          "pluginTheme": {
+            "examples": [
+              "sepia-theme:sepia"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The plugin theme drawn over `theme`, as the web client writes it: the plugin name and the key of one of its\r\nthemes joined by a colon. Null when the account uses `theme` alone."
+          },
           "lastModified": {
             "examples": [
               "2020-01-15T00:00:00Z"
@@ -12690,6 +12700,18 @@
           "theme": {
             "description": "The portal theme settings type.",
             "$ref": "#/components/schemas/DarkThemeSettingsType"
+          },
+          "pluginTheme": {
+            "examples": [
+              "sepia-theme:sepia"
+            ],
+            "maxLength": 255,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The plugin theme to draw over `theme`, as the web client writes it: the plugin name and the key of one of its\r\nthemes joined by a colon."
           }
         },
         "description": "The theme settings request parameters."
@@ -13325,6 +13347,16 @@
               "theme": {
                 "description": "The user theme settings.",
                 "$ref": "#/components/schemas/DarkThemeSettingsType"
+              },
+              "pluginTheme": {
+                "examples": [
+                  "sepia-theme:sepia"
+                ],
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "The plugin theme drawn over `theme`, as the web client writes it: the plugin name and the key of one of its\r\nthemes joined by a colon. Only `GET api/2.0/people/@self` fills it. Null in other answers and when the account uses `theme` alone."
               },
               "quotaLimit": {
                 "examples": [

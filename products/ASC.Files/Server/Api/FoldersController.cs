@@ -424,17 +424,18 @@ public abstract class FoldersController<T>(
     /// `files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read access
     /// to the folder. Other callers get 403. Without signing in, a caller needs an external link to the folder. The
     /// call changes data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy`
-    /// and `sortOrder` as the default order of the account. You can repeat it. With a filter, the call searches the
-    /// whole subtree by default. The AI rooms root, and the rooms root with `searchArea` AiHub, list rooms only. An AI
-    /// project lists no files or folders, with a `total` of 0. The text filter also searches indexed document content.
-    /// Indexing runs in the background, so a new file can be missing from the results at first. Use `count` and
-    /// `startIndex` to page through the result. The `total` field counts all matching entries. To filter by metadata
-    /// with a typed body, use `POST api/2.0/files/{folderId}/search`. The call returns 400 for a wrong parameter type,
-    /// a `count` out of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns
-    /// 400 if `roomId` is not a number but the folder ID is. It also returns 403 for a folder in the trash. If the
-    /// folder does not exist, the call returns 404. For an anonymous caller, it returns 403 instead. While the
-    /// end-to-end encrypted rooms app is off, a private room and its items also return 404. If the connected storage of
-    /// the folder does not answer or fails, the call returns 502.
+    /// and `sortOrder` as the default order of the account. The `CustomOrder` value is not saved. It sorts by title
+    /// outside a room with indexing. You can repeat the call.
+    /// With a filter, the call searches the whole subtree by default. The AI rooms root, and the rooms root with
+    /// `searchArea` AiHub, list rooms only. An AI project lists no files or folders, with a `total` of 0. The text
+    /// filter also searches indexed document content. Indexing runs in the background, so a new file can be missing
+    /// from the results at first. Use `count` and `startIndex` to page through the result. The `total` field counts all
+    /// matching entries. To filter by metadata with a typed body, use `POST api/2.0/files/{folderId}/search`. The call
+    /// returns 400 for a wrong parameter type, a `count` out of range, or a negative `startIndex`. An invalid metadata
+    /// filter also returns 400. It also returns 400 if `roomId` is not a number but the folder ID is. It also returns
+    /// 403 for a folder in the trash. If the folder does not exist, the call returns 404. For an anonymous caller, it
+    /// returns 403 instead. While the end-to-end encrypted rooms app is off, a private room and its items also return
+    /// 404. If the connected storage of the folder does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Get a folder by ID
@@ -477,17 +478,16 @@ public abstract class FoldersController<T>(
     /// Returns one page of the contents of a folder, filtered by metadata. The response has the same shape as for
     /// `GET api/2.0/files/{folderId}`. Requires read access to the folder. Other callers get 403. The call changes
     /// data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the
-    /// default order of the account. The call ignores an unknown `sortBy`. You can repeat it. All conditions of
-    /// `metadataFilters` must match. Without a template, conditions, and `filterValue`, the call lists the folder
-    /// unfiltered. By default, the search covers the whole subtree. The AI rooms root lists rooms only. Use `count`
-    /// and `startIndex` to page through the result. The `total` field counts all matches. Take the template and
-    /// field IDs from
-    /// `GET api/2.0/files/metadata/templates`. A folder of a connected storage has no metadata, so a filter there
-    /// returns an empty page. The call returns 400 for an unknown template or field, or a field outside the named
-    /// template. It also returns 400 for more than 20 conditions or a filter in the Templates or Private section. If
-    /// the folder does not exist, the call returns 404. To combine metadata with the user, extension, or form filters,
-    /// use `GET api/2.0/files/{folderId}`. If the connected storage of the folder does not answer or fails, the call
-    /// returns 502.
+    /// default order of the account. The `CustomOrder` value is not saved. The call ignores an unknown `sortBy`. You
+    /// can repeat it. All conditions of `metadataFilters` must match. Without a template, conditions, and
+    /// `filterValue`, the call lists the folder unfiltered. By default, the search covers the whole subtree. The AI
+    /// rooms root lists rooms only. Use `count` and `startIndex` to page through the result. The `total` field counts
+    /// all matches. Take the template and field IDs from `GET api/2.0/files/metadata/templates`. A folder of a
+    /// connected storage has no metadata, so a filter there returns an empty page. The call returns 400 for an unknown
+    /// template or field, or a field outside the named template. It also returns 400 for more than 20 conditions or a
+    /// filter in the Templates or Private section. If the folder does not exist, the call returns 404. To combine
+    /// metadata with the user, extension, or form filters, use `GET api/2.0/files/{folderId}`. If the connected storage
+    /// of the folder does not answer or fails, the call returns 502.
     /// </remarks>
     /// <summary>
     /// Search a folder by metadata
@@ -570,12 +570,25 @@ public abstract class FoldersController<T>(
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
 
+        // The request only reads, so the chain of parents is read through the folder cache of the request: the DTO of
+        // a stored level looks its room up in the chain of that level's parent, which the cache then holds. The access
+        // check asks for the chain of the folder's parent, the beginning of the folder's own chain, so the own chain is
+        // read before it: the cache keeps a chain for each ancestor in it as well (ParentChainMemoTests).
+        var cacheFolderDao = daoFactory.GetCacheFolderDao<T>();
+
+        if (!folder.ProviderEntry)
+        {
+            await cacheFolderDao.GetParentFoldersAsync(folder.Id).LastOrDefaultAsync();
+        }
+
         if (!await fileSecurity.CanReadAsync(folder))
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
         }
 
-        var breadCrumbs = await breadCrumbsManager.GetBreadCrumbsAsync(inDto.FolderId);
+        var breadCrumbs = await breadCrumbsManager.GetBreadCrumbsAsync(inDto.FolderId, cacheFolderDao);
+
+        await _folderDtoHelper.PrefetchIsFavoriteAsync(breadCrumbs);
 
         foreach (var e in breadCrumbs)
         {
@@ -900,9 +913,9 @@ public class FoldersControllerCommon(
 {
     /// <remarks>
     /// Returns one page of the files and folders in the "Common" section. Any signed-in user can call it. The call
-    /// is read-only, but a valid `sortBy` becomes the account's default order. The `total` field counts
-    /// all matching entries. The call returns 400 if `metadataTemplateId` or
-    /// `metadataFilters` names an unknown template or field, or has a malformed condition.
+    /// is read-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved.
+    /// The `total` field counts all matching entries. The call returns 400 if `metadataTemplateId` or `metadataFilters`
+    /// names an unknown template or field, or has a malformed condition.
     /// </remarks>
     /// <summary>Get the "Common" section</summary>
     /// <path>api/2.0/files/@common</path>
@@ -923,13 +936,12 @@ public class FoldersControllerCommon(
     /// <remarks>
     /// Returns one page of the files and folders that the caller marked as favorite. Each account has its own
     /// favorites, so the marks of other members do not show here. Any signed-in user can call it. The call is
-    /// read-only, but a valid `sortBy` becomes the account's default order. The list shows folders
-    /// first, then files, each in the `sortBy` order or the saved default. The `total` field
-    /// counts all matching entries. The list skips entries in the trash and entries that the caller can no longer
-    /// read. Their favorite marks stay. The call returns 400 if `metadataTemplateId` or `metadataFilters` names an
-    /// unknown template or field, or has a malformed condition. To add or remove favorites, use
-    /// `POST api/2.0/files/favorites` or `DELETE api/2.0/files/favorites`. To mark one file, you can also use
-    /// `GET api/2.0/files/favorites/{fileId}`.
+    /// read-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved. The
+    /// list shows folders first, then files, each in the `sortBy` order or the saved default. The `total` field counts
+    /// all matching entries. The list skips entries in the trash and entries that the caller can no longer read. Their
+    /// favorite marks stay. The call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template
+    /// or field, or has a malformed condition. To add or remove favorites, use `POST api/2.0/files/favorites` or
+    /// `DELETE api/2.0/files/favorites`. To mark one file, you can also use `GET api/2.0/files/favorites/{fileId}`.
     /// </remarks>
     /// <summary>Get the "Favorites" section</summary>
     /// <path>api/2.0/files/@favorites</path>
@@ -948,12 +960,12 @@ public class FoldersControllerCommon(
     /// Returns one page of the caller's personal "My documents" section. Other members
     /// do not see its entries until the owner shares them. Any signed-in user can call it. A guest usually has no
     /// personal section, and the call then returns 404. The call is read-only, but a valid `sortBy` becomes
-    /// the account's default order. Without filters, the call lists only the top level of the section. With
-    /// `filterType`, `userIdOrGroupId`, `filterValue`, or a metadata filter, it searches the whole section. It
-    /// matches `filterValue` against titles and indexed document content. A new file can be missing from that
-    /// search until the portal indexes it. The `total` field counts all matching entries.
-    /// The call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has
-    /// a malformed condition. To open a folder of the section, use `GET api/2.0/files/{folderId}`.
+    /// the account's default order. The `CustomOrder` value is not saved. Without filters, the call lists only the top
+    /// level of the section. With `filterType`, `userIdOrGroupId`, `filterValue`, or a metadata filter, it searches the
+    /// whole section. It matches `filterValue` against titles and indexed document content. A new file can be missing
+    /// from that search until the portal indexes it. The `total` field counts all matching entries. The call returns
+    /// 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed
+    /// condition. To open a folder of the section, use `GET api/2.0/files/{folderId}`.
     /// </remarks>
     /// <summary>Get the "My documents" section</summary>
     /// <path>api/2.0/files/@my</path>
@@ -972,8 +984,8 @@ public class FoldersControllerCommon(
     /// <remarks>
     /// Returns one page of the files and folders in the "In projects" section. The section exists only while the
     /// Projects module is turned on. Any signed-in user can call it. The call is read-only, but a valid
-    /// `sortBy` becomes the account's default order. The `total` field counts all matching entries. The call
-    /// ignores the metadata parameters.
+    /// `sortBy` becomes the account's default order. The `CustomOrder` value is not saved. The `total` field counts all
+    /// matching entries. The call ignores the metadata parameters.
     /// </remarks>
     /// <summary>Get the "In projects" section</summary>
     /// <path>api/2.0/files/@projects</path>
@@ -991,17 +1003,16 @@ public class FoldersControllerCommon(
     /// <remarks>
     /// Returns one page of the files that the caller opened recently. Each account has its own history, and the
     /// section holds files only, so `folders` is empty. Any signed-in user can call it. The call is read-only, but
-    /// a valid `sortBy` becomes the account's default order. The call always sorts the list by the last
-    /// opening time, newest first. So `sortBy` and `sortOrder` do not change the order here. Without `searchArea`, or
-    /// with `Active`, the call lists files from personal sections and rooms, except form-filling rooms. With
-    /// `searchArea` set to `Forms`, it lists only files from form-filling rooms. If `searchArea` is `PrivateRooms`,
-    /// the call returns 400. Any other `searchArea` value lists all recent files. The call ignores
-    /// `applyFilterOption`. The `total` field counts all matching files. The call also
-    /// returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a
-    /// malformed condition. The portal adds a file to the section when the caller opens it. To add a file without
-    /// opening it, use `POST api/2.0/files/file/{fileId}/recent`. To clear the history, use
-    /// `DELETE api/2.0/files/recent`. This call works whether `PUT api/2.0/files/displayrecent` shows or hides the
-    /// section.
+    /// a valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved. The call always
+    /// sorts the list by the last opening time, newest first. So `sortBy` and `sortOrder` do not change the order here.
+    /// Without `searchArea`, or with `Active`, the call lists files from personal sections and rooms, except
+    /// form-filling rooms. With `searchArea` set to `Forms`, it lists only files from form-filling rooms. If
+    /// `searchArea` is `PrivateRooms`, the call returns 400. Any other `searchArea` value lists all recent files. The
+    /// call ignores `applyFilterOption`. The `total` field counts all matching files. The call also returns 400 if
+    /// `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. The
+    /// portal adds a file to the section when the caller opens it. To add a file without opening it, use `POST
+    /// api/2.0/files/file/{fileId}/recent`. To clear the history, use `DELETE api/2.0/files/recent`. This call works
+    /// whether `PUT api/2.0/files/displayrecent` shows or hides the section.
     /// </remarks>
     /// <summary>Get the "Recent" section</summary>
     /// <path>api/2.0/files/recent</path>
@@ -1026,12 +1037,12 @@ public class FoldersControllerCommon(
     /// newest first. The list has
     /// "Recent" only after `PUT api/2.0/files/displayrecent` turns it on. It skips "My documents" if the account has
     /// none, which is usual for a guest. To skip "Trash", set `withoutTrash` to `true`. Any signed-in user can call
-    /// it. The call is read-only, but a valid `sortBy` becomes the account's default order. It does not clear
-    /// new-item marks. The filters, `count`, and `startIndex` apply to each section except AI hub. So `count=1`
-    /// returns one entry per other section, each with its own `total`. For AI hub, `total` is the number of listed
-    /// projects. This is the most expensive listing of the module. When you
-    /// need one section, read it directly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count`
-    /// is outside its allowed range.
+    /// it. The call is read-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is
+    /// not saved. It does not clear new-item marks. The filters, `count`, and `startIndex` apply to each section except
+    /// AI hub. So `count=1` returns one entry per other section, each with its own `total`. For AI hub, `total` is the
+    /// number of listed projects. This is the most expensive listing of the module. When you need one section, read it
+    /// directly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count` is outside its allowed
+    /// range.
     /// </remarks>
     /// <summary>Get filtered sections</summary>
     /// <path>api/2.0/files/@root</path>
@@ -1042,26 +1053,59 @@ public class FoldersControllerCommon(
     [HttpGet("@root")]
     public async IAsyncEnumerable<FolderContentDto<int>> GetRootFolders(GetRootFolderRequestDto inDto)
     {
-        var foldersIds = GetRootFoldersIdsAsync(inDto.WithoutTrash ?? false);
+        var sections = await GetRootFoldersIdsAsync(inDto.WithoutTrash ?? false).ToListAsync();
+        var contents = new FolderContentDto<int>[sections.Count];
 
-        await foreach (var (folder, isAiHub) in foldersIds)
+        // The quota answers that the rooms of every section share are read before the sections start side by side:
+        // FolderDtoHelper.PrefetchRoomQuotaAsync says what that read takes from the request.
+        await _folderDtoHelper.PrefetchRoomQuotaAsync();
+
+        // A listing stores a valid sortBy as the account's default order. With a sort in the request the first section
+        // is built alone, so that it does this write and the sections after it find the order stored.
+        var sideBySideFrom = 0;
+        if (!string.IsNullOrEmpty(inDto.SortBy) && sections.Count > 0)
         {
-            if (isAiHub)
-            {
-                yield return await folderContentDtoHelper.GetAsync(folder, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, aiHubRootProjects: true);
-                continue;
-            }
-
-            yield return await folderContentDtoHelper.GetAsync(folder, inDto.UserIdOrGroupId, null, inDto.FilterType, 0, true, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text);
+            contents[0] = await GetRootSectionAsync(sections[0], inDto);
+            sideBySideFrom = 1;
         }
+
+        // The sections left are independent listings, so they are built side by side. Two whole listings then enter
+        // the services of the request scope at once, where only the DTO building of one listing did
+        // (FolderContentDtoHelper). What those services keep between calls was read for that - the room records of
+        // FileSecurity, the marks of FileMarker, the quota answers, the memos of the scope - and no test pins it. Each
+        // listing built at the same time holds database connections of its own, which the limit bounds. The answer
+        // keeps the order of the sections. A request the caller gave up starts no further section. All sections are
+        // built before the first is written, so a section that fails gives its error status, where the sections
+        // written one by one left a cut-off 200.
+        await Parallel.ForEachAsync(Enumerable.Range(sideBySideFrom, sections.Count - sideBySideFrom),
+            new ParallelOptions { MaxDegreeOfParallelism = RootSectionsParallelism, CancellationToken = HttpContext.RequestAborted },
+            async (i, _) =>
+            {
+                contents[i] = await GetRootSectionAsync(sections[i], inDto);
+            });
+
+        foreach (var content in contents)
+        {
+            yield return content;
+        }
+    }
+
+    /// <summary>How many sections of <c>GET files/@root</c> are built at the same time.</summary>
+    private const int RootSectionsParallelism = 2;
+
+    private Task<FolderContentDto<int>> GetRootSectionAsync((int Id, bool IsAiHub) section, GetRootFolderRequestDto inDto)
+    {
+        return section.IsAiHub
+            ? folderContentDtoHelper.GetAsync(section.Id, null, null, null, 0, false, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, 0, -1, null, aiHubRootProjects: true)
+            : folderContentDtoHelper.GetAsync(section.Id, inDto.UserIdOrGroupId, null, inDto.FilterType, 0, true, false, false, ApplyFilterOption.All, null, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text);
     }
 
     /// <remarks>
     /// Returns one page of the "Shared with me" section. It holds the files and folders that other members shared with
     /// the caller. Any signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the
-    /// account's default order. If the order is `DateAndTime`, the call sorts by `New` instead. The `total` field
-    /// counts all matching entries. The call returns 400 if `metadataTemplateId` or `metadataFilters` names an
-    /// unknown template or field, or has a malformed condition.
+    /// account's default order. The `CustomOrder` value is not saved. If the order is `DateAndTime`, the call sorts by
+    /// `New` instead. The `total` field counts all matching entries. The call returns 400 if `metadataTemplateId` or
+    /// `metadataFilters` names an unknown template or field, or has a malformed condition.
     /// </remarks>
     /// <summary>Get the "Shared with me" section</summary>
     /// <path>api/2.0/files/@share</path>
@@ -1082,8 +1126,9 @@ public class FoldersControllerCommon(
     /// <remarks>
     /// Returns one page of the files in the "Templates" section. Any signed-in user can call it, except a guest. A
     /// guest has no such section and gets 404. The call is read-only, but a valid `sortBy` becomes the
-    /// account's default order. The `total` field counts all matching files. The section cannot apply a
-    /// metadata filter. So if `metadataTemplateId` or `metadataFilters` is set, the call returns 400.
+    /// account's default order. The `CustomOrder` value is not saved. The `total` field counts all matching files. The
+    /// section cannot apply a metadata filter. So if `metadataTemplateId` or `metadataFilters` is set, the call returns
+    /// 400.
     /// </remarks>
     /// <summary>Get the "Templates" section</summary>
     /// <path>api/2.0/files/@templates</path>
@@ -1104,13 +1149,13 @@ public class FoldersControllerCommon(
     /// <remarks>
     /// Returns one page of the caller's "Trash" section, which holds the entries that this account deleted. Each
     /// account has its own trash. Any signed-in user can call it. An account without its own trash gets 404. The call
-    /// is read-only, but a valid `sortBy` becomes the account's default order. The call lists only the
-    /// top level, so it does not expand deleted folders. It matches `filterValue` against titles only, not document
-    /// content. The `total` field counts all matching entries. The call returns 400 if `metadataTemplateId` or
-    /// `metadataFilters` names an unknown template or field, or has a malformed condition. To restore an entry, move
-    /// it with `PUT api/2.0/files/fileops/move`. To delete all entries for good, use
-    /// `PUT api/2.0/files/fileops/emptytrash`. Both calls start a background job. Then repeat
-    /// `GET api/2.0/files/fileops` until `finished` is true.
+    /// is read-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved.
+    /// The call lists only the top level, so it does not expand deleted folders. It matches `filterValue` against
+    /// titles only, not document content. The `total` field counts all matching entries. The call returns 400 if
+    /// `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. To
+    /// restore an entry, move it with `PUT api/2.0/files/fileops/move`. To delete all entries for good, use `PUT
+    /// api/2.0/files/fileops/emptytrash`. Both calls start a background job. Then repeat `GET api/2.0/files/fileops`
+    /// until `finished` is true.
     /// </remarks>
     /// <summary>Get the "Trash" section</summary>
     /// <path>api/2.0/files/@trash</path>
@@ -1130,9 +1175,9 @@ public class FoldersControllerCommon(
     /// Returns one page of the "Forms" section, the list of form-filling rooms that the caller can read. The
     /// call does not open the rooms, so `files` is empty. To read a room, use `GET api/2.0/files/{folderId}` with
     /// its ID. Any signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the
-    /// account's default order. The `total` field counts all matching rooms. The call returns 400 if
-    /// `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. In
-    /// `GET api/2.0/files/rooms`, these rooms show only when `searchArea` is `Forms`.
+    /// account's default order. The `CustomOrder` value is not saved. The `total` field counts all matching rooms. The
+    /// call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a
+    /// malformed condition. In `GET api/2.0/files/rooms`, these rooms show only when `searchArea` is `Forms`.
     /// </remarks>
     /// <summary>Get the "Forms" section</summary>
     /// <path>api/2.0/files/@forms</path>
@@ -1154,20 +1199,21 @@ public class FoldersControllerCommon(
     /// a member does not see a private room here either. The section is not expanded into room content, so `folders`
     /// carries the rooms while `files` comes back empty; to read what is inside one of them, call
     /// `GET api/2.0/files/{folderId}` with the room identifier. Nothing is modified. Still, passing `sortBy` saves the
-    /// requested order as the default order for this account. Use `filterType`, `filterValue`, `userIdOrGroupId` and
-    /// the sorting parameters to narrow and order the room list. With `metadataTemplateId` and `metadataFilters`, the call keeps only the rooms
-    /// that carry the template and match the conditions. Use `count` and `startIndex` to page through the list. The `total`
-    /// field counts all rooms that match the request, and `current` describes the section folder itself. Archived private rooms
-    /// stay in the archive area; narrow it with `privacyFilter` of `GET api/2.0/files/rooms`.
+    /// requested order as the default order for this account. The `CustomOrder` value is not saved. Use `filterType`,
+    /// `filterValue`, `userIdOrGroupId` and the sorting parameters to narrow and order the room list. With
+    /// `metadataTemplateId` and `metadataFilters`, the call keeps only the rooms that carry the template and match the
+    /// conditions. Use `count` and `startIndex` to page through the list. The `total` field counts all rooms that match
+    /// the request, and `current` describes the section folder itself. Archived private rooms stay in the archive area;
+    /// narrow it with `privacyFilter` of `GET api/2.0/files/rooms`.
     /// </remarks>
     /// <summary>Get the private rooms section</summary>
-    /// <path>api/2.0/files/@private</path>
+    /// <path>api/2.0/files/@encrypted</path>
     [Tags("Files / Folders")]
     [SwaggerResponse(200, "The private rooms section with one page of the private rooms the caller is a member of", typeof(FolderContentDto<int>))]
     [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or the metadata filter names an unknown template or field")]
     [SwaggerResponse(403, "The caller is not allowed to read the private rooms section")]
     [SwaggerResponse(404, "The end-to-end encrypted rooms app is turned off on this portal")]
-    [HttpGet("@private")]
+    [HttpGet("@encrypted")]
     public async Task<FolderContentDto<int>> GetPrivateRoomsFolder(GetCommonFolderRequestDto inDto)
     {
         if (!await privateRoomsGate.IsEnabledAsync())

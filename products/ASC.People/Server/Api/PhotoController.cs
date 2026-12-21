@@ -148,7 +148,7 @@ public class PhotoController(
             await UserPhotoThumbnailManager.SaveThumbnails(_userPhotoManager, settingsManager, inDto.Thumbnails.X, inDto.Thumbnails.Y, inDto.Thumbnails.Width, inDto.Thumbnails.Height, user.Id);
         }
 
-        await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+        await _userManager.UpdateUserInfoAsync(user);
         messageService.Send(MessageAction.UserUpdatedAvatarThumbnails, MessageTarget.Create(user.Id), user.DisplayUserName(false, displayUserSettingsHelper));
         return await ThumbnailsDataDto.Create(user, _userPhotoManager);
     }
@@ -185,7 +185,7 @@ public class PhotoController(
         await _permissionContext.DemandPermissionsAsync(new UserSecurityProvider(user.Id), Constants.Action_EditUser);
 
         await _userPhotoManager.RemovePhotoAsync(user.Id);
-        await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+        await _userManager.UpdateUserInfoAsync(user);
         messageService.Send(MessageAction.UserDeletedAvatar, MessageTarget.Create(user.Id), user.DisplayUserName(false, displayUserSettingsHelper));
         await webhookManager.PublishAsync(WebhookTrigger.UserUpdated, user);
 
@@ -275,7 +275,7 @@ public class PhotoController(
             await DownloadAndSavePhotoAsync(photoValidation, user);
         }
 
-        await _userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+        await _userManager.UpdateUserInfoAsync(user);
         messageService.Send(MessageAction.UserAddedAvatar, MessageTarget.Create(user.Id), user.DisplayUserName(false, displayUserSettingsHelper));
         await webhookManager.PublishAsync(WebhookTrigger.UserUpdated, user);
 

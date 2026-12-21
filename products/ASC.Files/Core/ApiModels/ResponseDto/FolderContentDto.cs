@@ -118,7 +118,6 @@ public class FolderContentDtoHelper(
     IDaoFactory daoFactory,
     FolderContentDtoHelperSettings settings)
 {
-
     public async Task<FolderContentDto<T>> GetAsync<T>(T folderId, Guid? userIdOrGroupId, Guid? sharedBy, FilterType? filterType, T roomId, bool? searchInContent, bool? withSubFolders, bool? excludeSubject, ApplyFilterOption? applyFilterOption, SearchArea? searchArea, string sortByFilter, SortOrder sortOrder, int startIndex, int limit, string text, string[] extension = null, FormsItemDto formsItemDto = null, Location? location = null, List<FolderType> folderType = null, MetadataFilter metadataFilter = null, bool aiHubRootProjects = false)
     {
         var types = filterType.HasValue ? new[] { filterType.Value } : null;
@@ -126,6 +125,21 @@ public class FolderContentDtoHelper(
         var folderContentWrapper = await ToFolderContentWrapperAsync(folderId, userIdOrGroupId ?? Guid.Empty, sharedBy ?? Guid.Empty,types, roomId, searchInContent ?? false, withSubFolders ?? false, excludeSubject ?? false, applyFilterOption ?? ApplyFilterOption.All, text, extension, searchArea ?? SearchArea.Active, formsItemDto, location, sortByFilter, sortOrder, startIndex, limit, folderType, metadataFilter, aiHubRootProjects);
 
         return folderContentWrapper.NotFoundIfNull();
+    }
+
+    /// <summary>
+    /// The access check of an entry asks for the chain of its parent. The entries of a folder share one parent, whose
+    /// chain the request has read by now; the entries of a search through the subfolders lie in many folders, and their
+    /// chains are read here with one query instead of one per folder.
+    /// </summary>
+    private Task PrefetchParentChainsAsync(List<FileEntry> entries)
+    {
+        if (entries.Count < 2 || daoFactory.GetCacheFolderDao<int>() is not ICacheFolderDao<int> folderDao)
+        {
+            return Task.CompletedTask;
+        }
+
+        return folderDao.PrefetchParentFoldersAsync(entries.OfType<FileEntry<int>>().Where(e => e.Security == null).Select(e => e.ParentId));
     }
 
     /// <summary>
@@ -169,6 +183,15 @@ public class FolderContentDtoHelper(
         var vectorizationStatuses = await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync(pageFolders);
 
         await folderWrapperHelper.PrefetchPrivateLinksCountsAsync(folderItems.Entries, currentUsersRecords);
+
+        // what the folder DTOs would otherwise ask once per entry, read here once for the page
+        await folderWrapperHelper.PrefetchIsFavoriteAsync(pageFolders);
+        await PrefetchParentChainsAsync(folderItems.Entries);
+
+        if (pageFolders.Any(f => f is IFolder { IsRoom: true }))
+        {
+            await folderWrapperHelper.PrefetchRoomQuotaAsync();
+        }
 
         if (folderItems.ParentRoom is { FolderType: FolderType.VirtualDataRoom, SettingsIndexing: true })
         {

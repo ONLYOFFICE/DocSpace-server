@@ -350,19 +350,30 @@ public class CookiesManager(
         var (loginEventId, _) = cookieStorage.GetLoginEventIdFromCookie(cookies);
         if (checkSuspiciousLogin && loginEventId != 0)
         {
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await eventBus.PublishAsync(new SuspiciousLoginIntegrationEvent(userId, tenantManager.GetCurrentTenantId(), loginEventId));
+            var tenantId = tenantManager.GetCurrentTenantId();
+            var requestUrl = httpContextAccessor?.HttpContext?.Request.Url();
+            var baseUri = requestUrl == null ? null : new UriBuilder(requestUrl.Scheme, requestUrl.Host, requestUrl.Port).Uri.ToString();
 
-                    logger.DebugSuspiciousLoginCheckRequested(userId, loginEventId);
-                }
-                catch (Exception ex)
+            // The task outlives the request, so it starts without the request's execution context: the in-memory
+            // event bus runs the handler inside the publish call, and a handler that read the HttpContext while the
+            // request was ending failed on it (BaseCommonLinkUtility). The handler gets the address of the request
+            // in the event instead.
+            using (ExecutionContext.SuppressFlow())
+            {
+                _ = Task.Run(async () =>
                 {
-                    logger.ErrorSuspiciousLoginCheckRequest(userId, loginEventId, ex);
-                }
-            });
+                    try
+                    {
+                        await eventBus.PublishAsync(new SuspiciousLoginIntegrationEvent(userId, tenantId, loginEventId, baseUri));
+
+                        logger.DebugSuspiciousLoginCheckRequested(userId, loginEventId);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.ErrorSuspiciousLoginCheckRequest(userId, loginEventId, ex);
+                    }
+                });
+            }
         }
 
         return cookies;

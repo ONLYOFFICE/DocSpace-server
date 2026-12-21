@@ -34,8 +34,9 @@
 namespace ASC.Core.Billing;
 
 [Scope]
-public class AccountingClient(IOptions<AccountingConfiguration> configuration, ICache cache, IFusionCache hybridCache, IAccountingApi accountingApi)
+public class AccountingClient(IOptions<AccountingConfiguration> configuration, IFusionCacheProvider cacheProvider, IFusionCache hybridCache, IAccountingApi accountingApi)
 {
+    private static readonly TimeSpan _currenciesCacheDuration = TimeSpan.FromDays(1);
     private static readonly TimeSpan _servicePricesCacheDuration = TimeSpan.FromHours(1);
 
     // Prices are kept in Redis; the copy in process memory lives shorter, so a price key deleted in Redis
@@ -170,16 +171,18 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
 
     public async Task<List<Currency>> GetAllCurrenciesAsync()
     {
-        var key = "accounting-currencies";
-        var result = cache.Get<List<Currency>>(key);
-        if (result == null)
+        return await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(GetCurrenciesCacheKey(), async _ =>
         {
             EnsureConfigured();
 
-            result = await accountingApi.GetAllCurrenciesAsync();
-            cache.Insert(key, result, DateTime.Now.AddDays(1));
-        }
-        return result;
+            return await accountingApi.GetAllCurrenciesAsync();
+        }, _currenciesCacheDuration);
+    }
+
+    // The currencies are those of the accounting service, the same for every portal: the key carries no tenant id.
+    private static string GetCurrenciesCacheKey()
+    {
+        return "accounting-currencies";
     }
 
     public List<string> GetSupportedCurrencies()
@@ -204,7 +207,7 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
             }
 
             return await accountingApi.GetServicePricesAsync(serviceInfo.Id, active);
-        }, opt => opt.SetDuration(_servicePricesCacheDuration).SetMemoryCacheDuration(_priceMemoryCacheDuration));
+        }, opt => PriceCacheOptions.Apply(opt, hybridCache.HasDistributedCache, _servicePricesCacheDuration, _priceMemoryCacheDuration));
     }
 
     public async Task<ServiceLimit> GetServiceLimitAsync(int id)

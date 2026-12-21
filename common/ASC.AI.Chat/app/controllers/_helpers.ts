@@ -83,6 +83,50 @@ export function attachmentLimitError(userMessage: unknown): string | null {
   return null;
 }
 
+// A user message must carry something for the model before a stream is
+// opened: non-whitespace text, or at least one attachment. `content` is
+// either a plain string or an array of parts; text lives on
+// `{ type: "text", text }` parts (and bare string parts), mirroring the
+// engine's own text extraction, attachments on `file` / `image` parts. A
+// truly empty prompt otherwise reaches the provider and streams back
+// nothing (Bug 82720). An attachment-only message is a valid prompt — the
+// composer sends one since ai-chat 0.5.115 (a dropped file with no text),
+// and the engine builds the provider request from the attachment alone.
+export function hasPromptContent(userMessage: unknown): boolean {
+  if (!isObject(userMessage)) {
+    return false;
+  }
+  const content = userMessage["content"];
+  if (typeof content === "string") {
+    return content.trim().length > 0;
+  }
+  if (!Array.isArray(content)) {
+    return false;
+  }
+  for (const part of content) {
+    if (typeof part === "string") {
+      if (part.trim().length > 0) {
+        return true;
+      }
+      continue;
+    }
+    if (!isObject(part)) {
+      continue;
+    }
+    if (part["type"] === "file" || part["type"] === "image") {
+      return true;
+    }
+    if (
+      part["type"] === "text" &&
+      typeof part["text"] === "string" &&
+      part["text"].trim().length > 0
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 const MESSAGE_ROLES: ReadonlySet<string> = new Set(["user", "assistant", "system"]);
 
 // Whether a message body carries something worth storing: non-blank text

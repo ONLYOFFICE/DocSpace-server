@@ -811,7 +811,7 @@ entry's own. A move to Trash stamps nothing.
 A copy of a file or a folder SHALL carry the direct assignments and values of the source (the ones it inherited
 and still points to a cascading folder for are not copied); a folder copy SHALL carry the metadata of its
 content as well, and the source SHALL be left as it was. What the destination cascades SHALL be applied to the
-copy and SHALL survive next to the copied values.
+copy and SHALL survive next to the copied values. A file copy whose metadata cannot be copied SHALL still be made.
 
 #### Scenario: Copy into a cascading room
 

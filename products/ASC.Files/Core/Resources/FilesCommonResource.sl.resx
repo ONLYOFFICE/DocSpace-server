@@ -652,10 +652,52 @@ Najvišja združljivost z docx, xlsx, pptx.</value>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Ime veščine mora imeti od 1 do 64 znakov, vsebovati sme le male črke, števke in posamezne vezaje ter se ne sme začeti ali končati z vezajem</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Veščina z imenom {0} v tej sobi že obstaja. Uporabite drugo ime</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Strežnik dokumentov, povezan s tem portalom, ne more delati s šifriranimi datotekami</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Šifrirane sobe ni mogoče ustvariti v shrambi tretje osebe</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Skupine ni mogoče povabiti v šifrirano sobo: ključi datotek se izdajo vsakemu uporabniku</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>V sobi ni datoteke, ki jo zbirka znanja sprejme</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Nobene datoteke iz sobe ni bilo mogoče kopirati v zbirko znanja</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Soba ščiti svojo vsebino, zbirka znanja pa te zaščite ne ohrani. Potrdite za nadaljevanje</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Metapodatkov ni bilo mogoče uporabiti za vse vnose. Poskusite znova pozneje.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Povezava je bila preklicana med spreminjanjem</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Šifrirane sobe ni mogoče ustvariti iz predloge: datoteke predloge niso šifrirane</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} je lastnik arhivirane šifrirane sobe. Obnovite jo iz arhiva, nato spremenite vrsto</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} je lastnik šifriranih sob ({1}). Pred deaktivacijo računa vsaka soba potrebuje drugega lastnika: lastnika lahko spremeni lastnik sobe ali superskrbnik, ki je član sobe</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} je lastnik šifriranih sob ({1}). Če želite račun spremeniti v gosta, spremenite njegovo vrsto in določite prejemnika, ki prevzame sobe</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Šifrirane sobe so na tem portalu izklopljene</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} ne more prevzeti šifriranih sob tega računa. Prejemnik potrebuje šifrirni ključ in ključe vsake šifrirane datoteke v teh sobah</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Javne sobe, sobe za izpolnjevanje obrazcev ali agenta AI ni mogoče šifrirati</value>
   </data>
 </root>

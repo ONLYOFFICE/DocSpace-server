@@ -36,7 +36,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.ExternalLinks;
 
 /// <summary>
 /// The gates that close the links of private items without deleting them: the portal setting
-/// (<c>PUT files/settings/external/private</c>), the end-to-end encrypted rooms app, an archived room, and the room-wide
+/// (<c>PUT files/settings/external/encrypted</c>), the end-to-end encrypted rooms app, an archived room, and the room-wide
 /// restriction on downloading of a private Virtual Data Room. While a gate is shut, setting a link returns 403 and a
 /// stored one opens as an invalid link; once it opens again, the stored link is served as before.
 /// </summary>
@@ -88,7 +88,7 @@ public class PrivateLinkGateTests(AspireAppFixture fixture) : PrivateLinkTestBas
 
     private async Task<HttpResponseMessage> SetSetting(bool enabled)
     {
-        return await new RawApiClient(_filesClient).PutAsync("api/2.0/files/settings/external/private", new { set = enabled }, TestContext.Current.CancellationToken);
+        return await new RawApiClient(_filesClient).PutAsync("api/2.0/files/settings/external/encrypted", new { set = enabled }, TestContext.Current.CancellationToken);
     }
 
     private async Task<bool> SettingInFilesSettings()
