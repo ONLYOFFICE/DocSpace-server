@@ -47,11 +47,11 @@ public static partial class IdentitySettingsLogger
     [LoggerMessage(LogLevel.Warning, "{key} '{value}' is not a region name with an absolute http(s) address; the entry is ignored")]
     public static partial void WarningPeerInvalid(this ILogger logger, string key, string value);
 
-    [LoggerMessage(LogLevel.Warning, "identity:clients:store '{value}' is neither 'database' nor 'dynamodb'; using 'database'")]
-    public static partial void WarningClientStoreInvalid(this ILogger logger, string value);
-
     [LoggerMessage(LogLevel.Warning, "identity:dynamodb:encryption '{value}' is neither 'aes' nor 'noop'; using 'aes'")]
     public static partial void WarningDynamoDbEncryptionInvalid(this ILogger logger, string value);
+
+    [LoggerMessage(LogLevel.Warning, "identity:dynamodb:maxRetries {maxRetries} at a timeout of {timeout} adds up to more than a minute of timeouts; using {used}")]
+    public static partial void WarningDynamoDbRetriesReduced(this ILogger logger, int maxRetries, TimeSpan timeout, int used);
 
     [LoggerMessage(LogLevel.Warning, "identity:javaMigration:encryption '{value}' is neither 'aes' nor 'noop'; using 'aes'")]
     public static partial void WarningJavaMigrationEncryptionInvalid(this ILogger logger, string value);

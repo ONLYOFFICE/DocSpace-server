@@ -122,7 +122,7 @@ public sealed class IntrospectionHandler : IOpenIddictServerHandler<HandleIntros
 /// </summary>
 public sealed class DiscoveryHandler(OpenIddictScopeManager<OAuthScope> scopeManager, IFusionCacheProvider cacheProvider) : IOpenIddictServerHandler<HandleConfigurationRequestContext>
 {
-    // The portal API asks for the document on each request with a token; the scopes change only with a release.
+    // The scopes change only with a release.
     private static readonly TimeSpan _scopesDuration = TimeSpan.FromMinutes(10);
 
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } = OpenIddictServerHandlerDescriptor.CreateBuilder<HandleConfigurationRequestContext>()

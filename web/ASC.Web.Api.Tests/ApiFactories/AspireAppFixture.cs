@@ -42,12 +42,8 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
 {
     // Web.Studio hosts the only subscriber that persists audit events published to the event bus,
     // which the Apps audit trail suite reads back.
-    // The .NET identity service runs under the registration container's name; the authorization container is
-    // there only when the AppHost starts the Java service (IDENTITY_JAVA=true).
     protected override IEnumerable<string> Resources =>
-        HasResource(ResourceNames.IdentityAuthorization)
-            ? [ResourceNames.People, ResourceNames.WebStudio, ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization]
-            : [ResourceNames.People, ResourceNames.WebStudio, ResourceNames.IdentityRegistration];
+        [ResourceNames.People, ResourceNames.WebStudio, .. IdentityResources];
 
     // the webhook tests (NeedsLazyResources) wait for these themselves. Web.Studio runs the sender, and Files publishes
     // the file events of the payload tests; Files is the slowest service to come up, and the rest of the suite does

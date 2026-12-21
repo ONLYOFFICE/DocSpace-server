@@ -191,9 +191,9 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         (await ListAsync(scope.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>().FindByApplicationIdAsync(application.Id!, Ct))).Should().ContainSingle();
     }
 
-    /// <summary>A row waits 30 days from the first run that found Java rows: a second before the end it still waits, at the end it is refused.</summary>
+    /// <summary>A row waits 30 days from the first run that found Java rows of its portal: a second before the end it still waits, at the end it is refused.</summary>
     [Fact]
-    public async Task WaitingRow_ThirtyDaysAfterTheFirstRun_IsRefusedForGood()
+    public async Task WaitingRow_ThirtyDaysAfterTheFirstRunOfItsPortal_IsRefusedForGood()
     {
         IdentityDatabase.SkipWithoutDatabase();
         var notAMember = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow);
@@ -223,6 +223,75 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         aSecondBefore.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
         atTheEnd.Should().Be(new JavaMigrationResult(0, 0, 1, 0, 0, 0, 0, 0));
         after.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 0));
+    }
+
+    /// <summary>
+    /// A portal whose Java rows a run finds after the wait of another portal has ended (a portal restored from an old
+    /// archive) waits from its own first run.
+    /// </summary>
+    [Fact]
+    public async Task WaitingRow_OfAPortalFoundAfterTheWaitOfAnotherEnded_StillWaits()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var early = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(early, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+        await using (var context = await ContextAsync())
+        {
+            await context.Database.ExecuteSqlAsync($"UPDATE identity_oauth_java_moves SET moved_on = {DateTime.UtcNow.AddDays(-31)} WHERE client_id = ''", Ct);
+        }
+
+        // A portal of its own, without users: its client waits for its creator, from this run.
+        var portal = await InsertPortalAsync();
+        try
+        {
+            var late = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow, tenantId: portal);
+            await InsertValuesAsync(late, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+
+            var result = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
+
+            result.Should().Be(new JavaMigrationResult(0, 0, 1, 0, 0, 0, 0, 1));
+            (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+        }
+        finally
+        {
+            await using var context = await ContextAsync();
+            await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = '' AND principal_id = {OAuthJavaMove.PortalStart(portal)}", Ct);
+            await context.Database.ExecuteSqlAsync($"DELETE FROM tenants_tenants WHERE id = {portal}", Ct);
+        }
+    }
+
+    /// <summary>An empty portal row; its Java rows go with it by the foreign keys.</summary>
+    private async Task<int> InsertPortalAsync()
+    {
+        var alias = "t" + Guid.NewGuid().ToString("N")[..12];
+        await using var context = await ContextAsync();
+        await context.Database.ExecuteSqlAsync($"INSERT INTO tenants_tenants (name, alias, creationdatetime, last_modified) VALUES ({alias}, {alias}, {DateTime.UtcNow}, {DateTime.UtcNow})", Ct);
+
+        return await context.Database.SqlQuery<int>($"SELECT id AS Value FROM tenants_tenants WHERE alias = {alias}").SingleAsync(Ct);
+    }
+
+    /// <summary>
+    /// OpenIddict stores no redirect address with a fragment or an iss parameter, which the Java service took: the client
+    /// is moved without such an address, and a client left with none is refused.
+    /// </summary>
+    [Fact]
+    public async Task Client_WithARedirectAddressOpenIddictDoesNotStore_IsMovedWithoutIt_OrRefusedWhenNoneIsLeft()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var partly = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(partly, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback", "https://app.example/back#part");
+        var wholly = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(wholly, "identity_client_redirect_uris", "redirect_uri", "https://app.example/back?iss=x");
+
+        var result = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
+
+        result.Should().Be(new JavaMigrationResult(1, 0, 1, 0, 0, 0, 0, 0));
+        await using var scope = Provider.CreateAsyncScope();
+        var applications = scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
+        var moved = (await applications.FindByClientIdAsync(partly, Ct))!;
+        (await applications.GetRedirectUrisAsync(moved, Ct)).Should().Equal("https://app.example/callback");
+        (await applications.FindByClientIdAsync(wholly, Ct)).Should().BeNull();
     }
 
     /// <summary>
@@ -397,25 +466,40 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         IdentityDatabase.SkipWithoutDatabase();
         var client = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
         await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        var log = new RecordingLogger();
         await using var provider = BuildProvider(switchedOff
             ? new() { ["identity:javaMigration:enabled"] = "false", ["SPRING_APPLICATION_ENCRYPTION_SECRET"] = JavaSecret }
-            : []);
+            : [], services => services.AddSingleton<ILogger<JavaDataMigrator>>(log));
 
-        var log = await RunAtStartAsync(provider);
+        await RunAtStartAsync(provider, log);
 
         await using var scope = provider.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(client, Ct))
             .Should().BeNull();
         if (switchedOff)
         {
-            log.Should().BeEmpty();
+            log.Entries.Should().BeEmpty();
         }
         else
         {
-            log.Should().ContainSingle().Which.Should().Be((LogLevel.Error, "The Java data is not migrated: neither " +
-                "identity:javaMigration:encryptionSecret nor SPRING_APPLICATION_ENCRYPTION_SECRET is set, so the client secrets cannot be read; " +
+            log.Entries.Should().ContainSingle().Which.Should().Be((LogLevel.Error, "1 Java clients are not migrated: neither " +
+                "identity:javaMigration:encryptionSecret nor SPRING_APPLICATION_ENCRYPTION_SECRET is set, so their secrets cannot be read; " +
                 "the next start tries again"));
         }
+    }
+
+    /// <summary>A new installation has the Java tables the migration created, empty: without the secret nothing is logged above Debug.</summary>
+    [Fact]
+    public async Task Start_WithEmptyJavaTables_AndNoSecret_LogsNothingAboveDebug()
+    {
+        var log = new RecordingLogger();
+        await using var provider = BuildProvider([], services => services
+            .AddScoped<IJavaDataSource>(_ => new EmptyJavaTables())
+            .AddSingleton<ILogger<JavaDataMigrator>>(log));
+
+        await RunAtStartAsync(provider, log);
+
+        log.Entries.Should().NotBeEmpty().And.OnlyContain(e => e.Level == LogLevel.Debug);
     }
 
     [Fact]
@@ -432,7 +516,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         await using var scope = provider.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(client, Ct))
             .Should().BeNull();
-        log.Select(l => l.Level).Should().Equal(LogLevel.Debug);
+        log.Entries.Select(l => l.Level).Should().Equal(LogLevel.Debug);
     }
 
     [Fact]
@@ -447,18 +531,18 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         source.Read.Should().BeFalse();
     }
 
-    private static async Task<List<(LogLevel Level, string Message)>> RunAtStartAsync(ServiceProvider provider)
+    private static async Task<RecordingLogger> RunAtStartAsync(ServiceProvider provider, RecordingLogger? logger = null)
     {
         // Built on its own: the other hosted services would open the database as they are built.
-        var logger = new RecordingLogger();
-        var service = ActivatorUtilities.CreateInstance<JavaDataMigrationService>(provider, logger);
+        logger ??= new RecordingLogger();
+        var service = ActivatorUtilities.CreateInstance<JavaDataMigrationService>(provider, (ILogger<JavaDataMigrationService>)logger);
         await service.StartAsync(Ct);
         await service.ExecuteTask!;
 
-        return logger.Entries;
+        return logger;
     }
 
-    private sealed class RecordingLogger : ILogger<JavaDataMigrationService>
+    private sealed class RecordingLogger : ILogger<JavaDataMigrationService>, ILogger<JavaDataMigrator>
     {
         public List<(LogLevel Level, string Message)> Entries { get; } = [];
 
@@ -536,6 +620,16 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         }
     }
 
+    /// <summary>A new installation after the migration that creates the Java tables: they are there, empty.</summary>
+    private sealed class EmptyJavaTables : IJavaDataSource
+    {
+        public Task<bool> ExistsAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<IReadOnlyList<JavaClient>> ReadClientsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<JavaClient>>([]);
+
+        public Task<IReadOnlyList<JavaConsent>> ReadConsentsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<JavaConsent>>([]);
+    }
+
     /// <summary>A new installation: the Java tables were never created.</summary>
     private sealed class AbsentJavaTables : IJavaDataSource
     {
@@ -572,8 +666,9 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         return await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(encryption, Ct);
     }
 
-    private async Task<string> InsertClientAsync(Guid createdBy, string secret, DateTime createdOn, bool isPublic = false, bool isEnabled = true, bool invalidated = false)
+    private async Task<string> InsertClientAsync(Guid createdBy, string secret, DateTime createdOn, bool isPublic = false, bool isEnabled = true, bool invalidated = false, int? tenantId = null)
     {
+        var tenant = tenantId ?? _tenantId;
         var clientId = Guid.NewGuid().ToString();
         _clientIds.Add(clientId);
         var owner = createdBy.ToString();
@@ -583,7 +678,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
             $"""
             INSERT INTO identity_clients (client_id, tenant_id, client_secret, name, description, logo, website_url, terms_url,
                 policy_url, logout_redirect_uri, is_public, is_enabled, is_invalidated, created_on, created_by, version)
-            VALUES ({clientId}, {_tenantId}, {secret}, 'Migrated client', 'Migrated description', 'data:image/png;base64,AAAA',
+            VALUES ({clientId}, {tenant}, {secret}, 'Migrated client', 'Migrated description', 'data:image/png;base64,AAAA',
                 'https://app.example', 'https://app.example/terms', 'https://app.example/policy', 'https://app.example/logout',
                 {isPublic}, {isEnabled}, {invalidated}, {createdOn}, {owner}, 0)
             """, Ct);

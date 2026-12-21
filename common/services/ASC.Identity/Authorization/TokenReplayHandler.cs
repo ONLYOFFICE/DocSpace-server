@@ -37,11 +37,12 @@ namespace ASC.Identity.Authorization;
 /// A code or a refresh token used again. OpenIddict refuses it and revokes its authorization with every token of it;
 /// this handler refuses every used one first, as the Java service did, so OpenIddict's own check is not reached. A refresh
 /// token used again revokes nothing. A code used again
-/// at the token endpoint revokes the tokens of its authorization (the one authorization of that code, never the user's
+/// at the token endpoint revokes its authorization and the tokens of it (the one authorization of that code, never the user's
 /// consent), and only when the client it was issued to sends it with its secret or with the verifier of the code's challenge.
 /// </summary>
 public sealed class TokenReplayHandler(
     OpenIddictTokenManager<OAuthToken> tokenManager,
+    OpenIddictAuthorizationManager<OAuthAuthorization> authorizationManager,
     OpenIddictApplicationManager<OAuthApplication> applicationManager) : IOpenIddictServerHandler<ValidateTokenContext>
 {
     public static OpenIddictServerHandlerDescriptor Descriptor { get; } = OpenIddictServerHandlerDescriptor.CreateBuilder<ValidateTokenContext>()
@@ -72,6 +73,13 @@ public sealed class TokenReplayHandler(
             && await IsOfTheSenderAsync(context, token, cancellationToken)
             && await tokenManager.GetAuthorizationIdAsync(token, cancellationToken) is { Length: > 0 } authorizationId)
         {
+            // The authorization first, then the tokens it has.
+            if (await authorizationManager.FindByIdAsync(authorizationId, cancellationToken) is { } authorization
+                && await authorizationManager.HasTypeAsync(authorization, AuthorizationTypes.AdHoc, cancellationToken))
+            {
+                await authorizationManager.TryRevokeAsync(authorization, cancellationToken);
+            }
+
             await tokenManager.RevokeByAuthorizationIdAsync(authorizationId, cancellationToken);
         }
 
@@ -104,9 +112,8 @@ public sealed class TokenReplayHandler(
             return false;
         }
 
-        var expected = principal.GetClaim(Claims.Private.CodeChallengeMethod) == CodeChallengeMethods.Plain
-            ? verifier
-            : Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+        // S256 is the one method the server accepts (ConfigureServer).
+        var expected = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
 
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(challenge));
     }

@@ -525,7 +525,7 @@ public class ProjectConfigurator(
 
     public ProjectConfigurator AddIdentity()
     {
-        if (Constants.IsDotNetIdentity())
+        if (Constants.IsDotNetIdentity(builder.Configuration))
         {
             // one service for both containers: the application API and the OAuth2 server
             if (isDocker)
@@ -567,12 +567,13 @@ public class ProjectConfigurator(
 
     /// <summary>
     /// IDENTITY_DYNAMODB=true on a SaaS stack: a DynamoDB local in memory, where the service creates the Java client
-    /// table at start (design decision 25). The stack keeps the database store: the switch to DynamoDB comes with its store.
+    /// table at start (design decision 25). The service uses the table only when identity:clients:store is dynamodb; this
+    /// flag alone leaves it on the database store.
     /// </summary>
     private void AddIdentityDynamoDb<T>(IResourceBuilder<T> identity) where T : IResourceWithEnvironment, IResourceWithWaitSupport
     {
         var isStandalone = string.Equals(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase);
-        if (isStandalone || !string.Equals(builder.Configuration["IDENTITY_DYNAMODB"], "true", StringComparison.OrdinalIgnoreCase))
+        if (isStandalone || !Constants.IsOn(builder.Configuration, "IDENTITY_DYNAMODB"))
         {
             return;
         }

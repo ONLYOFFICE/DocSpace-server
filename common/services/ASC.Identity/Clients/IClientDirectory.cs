@@ -33,6 +33,18 @@
 
 namespace ASC.Identity.Clients;
 
+/// <summary>What a store holds under an application id.</summary>
+public enum ClientRecord
+{
+    /// <summary>Neither the client nor a record of its removal: a client never there, or a store that is not the one the grants were written for.</summary>
+    None,
+
+    Present,
+
+    /// <summary>A record that the client was removed.</summary>
+    Removed
+}
+
 /// <summary>What the client API asks of the clients beyond the OpenIddict store: a portal's clients and their counts.</summary>
 public interface IClientDirectory
 {
@@ -41,6 +53,12 @@ public interface IClientDirectory
 
     /// <summary>The clients with these application ids, of any portal, by application id; one that is gone is left out.</summary>
     Task<Dictionary<string, OAuthApplication>> FindManyAsync(IReadOnlyCollection<string> ids);
+
+    /// <summary>
+    /// What the store holds under the application id, read past any cache. The database keeps no record of a removal:
+    /// its answer is <see cref="ClientRecord.Present"/> or <see cref="ClientRecord.None"/>.
+    /// </summary>
+    Task<ClientRecord> RecordAsync(string id, CancellationToken cancellationToken);
 
     /// <summary>
     /// Up to <paramref name="count"/> clients of a portal, or of one creator in it, newest first, after the last client of
@@ -55,7 +73,7 @@ public interface IClientDirectory
 
     /// <summary>
     /// Deletes the clients named by their application ids, as <see cref="IdsAsync"/> gave them for the portal: the database
-    /// store deletes only the portal's among them, the DynamoDB one each id it is given.
+    /// store deletes only the portal's among them, the DynamoDB one leaves a record of removal for each id it is given.
     /// </summary>
     Task DeleteAsync(int tenantId, string[] ids);
 }
@@ -75,6 +93,13 @@ public sealed class DatabaseClientDirectory(IDbContextFactory<IdentityDbContext>
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
         return await context.ApplicationsByIdAsync([.. ids]).ToDictionaryAsync(a => a.Id, StringComparer.Ordinal);
+    }
+
+    public async Task<ClientRecord> RecordAsync(string id, CancellationToken cancellationToken)
+    {
+        await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+
+        return await context.ApplicationsByIdAsync([id]).AnyAsync(cancellationToken) ? ClientRecord.Present : ClientRecord.None;
     }
 
     public async Task<List<OAuthApplication>> PageAsync(int tenantId, Guid? createdBy, DateTime? lastCreatedOn, string lastClientId, int count)
@@ -127,6 +152,11 @@ public sealed class DynamoClientDirectory(DynamoClients clients) : IClientDirect
         var items = await clients.GetManyAsync(ids);
 
         return items.Select(JavaClientItem.FromItem).ToDictionary(a => a.ClientId, StringComparer.Ordinal);
+    }
+
+    public Task<ClientRecord> RecordAsync(string id, CancellationToken cancellationToken)
+    {
+        return clients.RecordAsync(id, cancellationToken);
     }
 
     public async Task<List<OAuthApplication>> PageAsync(int tenantId, Guid? createdBy, DateTime? lastCreatedOn, string lastClientId, int count)

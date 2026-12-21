@@ -152,6 +152,66 @@ public sealed class ClientsApiDynamoDbTests : ClientsApiTests
         (await GrantsRemovedAsync(applicationId)).Should().BeTrue();
     }
 
+    /// <summary>
+    /// A table that is not the one the grants were written for has none of their clients and no record of a removal: a
+    /// lookup that finds no client there leaves the grants alone.
+    /// </summary>
+    [Fact]
+    public async Task Lookups_ForAClientTheTableHasNoRecordOf_KeepItsGrants()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var member = NewUser();
+        var (clientId, secret) = await CreateAsync(NewUser());
+        await ConsentAsync(member, clientId, DateTime.UtcNow.AddHours(-1), _scope);
+        await _clients!.GetAsync(clientId, TestContext.Current.CancellationToken);
+        await _dynamoDb!.DeleteItemAsync(_tableName, new() { ["client_id"] = new() { S = clientId } }, TestContext.Current.CancellationToken);
+        _foreignClientIds.Add(clientId);
+
+        // Act
+        using var listed = await Send(HttpMethod.Get, $"{Clients}/consents?limit=50", member);
+        using var token = await Token(new()
+        {
+            ["grant_type"] = "refresh_token",
+            ["refresh_token"] = "unknown",
+            ["client_id"] = clientId,
+            ["client_secret"] = secret
+        });
+        await CleanAsync(clientId, removedHere: false);
+
+        // Assert
+        listed.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Json(listed)).GetProperty("data").GetArrayLength().Should().Be(0);
+        (await GrantCountAsync(clientId)).Should().Be(1);
+    }
+
+    /// <summary>
+    /// The last check before the grants go reads the table, not the cached answer: a client written after a node cached
+    /// that there is none keeps its grants.
+    /// </summary>
+    [Fact]
+    public async Task Cleanup_KeepsTheGrantsOfAClientWrittenAfterACachedAnswerThatThereIsNone()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var (clientId, _) = await CreateAsync(NewUser());
+        await ConsentAsync(NewUser(), clientId, DateTime.UtcNow.AddHours(-1), _scope);
+        var key = new Dictionary<string, AttributeValue> { ["client_id"] = new() { S = clientId } };
+        var item = (await _dynamoDb!.GetItemAsync(_tableName, key, TestContext.Current.CancellationToken)).Item;
+        await _clients!.DeleteAsync(clientId, TestContext.Current.CancellationToken);
+        (await _clients.GetAsync(clientId, TestContext.Current.CancellationToken)).Should().BeNull();
+        await _dynamoDb.PutItemAsync(_tableName, item, TestContext.Current.CancellationToken);
+
+        // Act
+        (await _clients.GetAsync(clientId, TestContext.Current.CancellationToken)).Should().BeNull("the nodes still hold the answer that the client is gone");
+        await CleanAsync(clientId, removedHere: false);
+
+        // Assert
+        (await GrantCountAsync(clientId)).Should().Be(1);
+    }
+
+    private protected override bool StoreKeepsRemovalRecords => true;
+
     /// <summary>The table keeps the secret as the Java service did: one value, encrypted with its secret, for the check and the API.</summary>
     private protected override void StoredSecretShouldBe(OAuthApplication application, string secret)
     {
@@ -177,7 +237,8 @@ public sealed class ClientsApiDynamoDbTests : ClientsApiTests
 
     private protected override async Task<string> RemoveBehindTheServiceAsync(string clientId)
     {
-        // The application id of a client in the table is its client id.
+        // The application id of a client in the table is its client id. The delete leaves the record of the removal, as
+        // the delete of another region does.
         await _clients!.DeleteAsync(clientId, TestContext.Current.CancellationToken);
         _foreignClientIds.Add(clientId);
 

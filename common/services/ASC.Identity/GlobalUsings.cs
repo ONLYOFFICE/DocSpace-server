@@ -43,6 +43,7 @@ global using System.Text.Encodings.Web;
 global using System.Text.Json;
 global using System.Text.Json.Serialization;
 global using System.Text.RegularExpressions;
+global using System.Threading.Channels;
 
 global using Amazon;
 global using Amazon.DynamoDBv2;
@@ -50,6 +51,7 @@ global using Amazon.DynamoDBv2.Model;
 global using Amazon.Runtime;
 
 global using ASC.Api.Core;
+global using ASC.Api.Core.Auth;
 global using ASC.Api.Core.Extensions;
 global using ASC.Api.Core.Middleware;
 global using ASC.Common.Caching;
@@ -72,6 +74,7 @@ global using ASC.Identity.Security;
 global using ASC.Identity.Settings;
 global using ASC.Identity.Stores;
 global using ASC.MessagingSystem.Core;
+global using ASC.MessagingSystem.Core.Sender;
 global using ASC.MessagingSystem.EF.Model;
 global using ASC.Security.Cryptography;
 
@@ -83,6 +86,7 @@ global using Microsoft.AspNetCore.Authorization;
 global using Microsoft.AspNetCore.Http.Extensions;
 global using Microsoft.AspNetCore.Mvc;
 global using Microsoft.AspNetCore.Mvc.Abstractions;
+global using Microsoft.AspNetCore.Mvc.ApplicationModels;
 global using Microsoft.AspNetCore.Mvc.Controllers;
 global using Microsoft.AspNetCore.Mvc.Filters;
 global using Microsoft.AspNetCore.WebUtilities;

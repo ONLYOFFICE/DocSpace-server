@@ -193,10 +193,11 @@ public class IdentitySettingsTests
 
     [Theory]
     [InlineData("0.00:00:30", 30, false)]
-    [InlineData("0.00:00:09", 10, true)]
+    [InlineData("0.00:00:29", 30, true)]
+    [InlineData("0.01:00:00", 3600, false)]
     [InlineData("0.01:00:01", 3600, true)]
     [InlineData("a minute", 60, true)]
-    public void RemovedClientGrace_IsBroughtInto10SecondsTo1Hour_AndAnUnreadableOneIsAMinute_WithAWarning(string value, int expectedSeconds, bool warned)
+    public void RemovedClientGrace_IsBroughtInto30SecondsTo1Hour_AndAnUnreadableOneIsAMinute_WithAWarning(string value, int expectedSeconds, bool warned)
     {
         var (settings, warnings) = Read(new() { ["identity:removedClientGrace"] = value });
 
@@ -210,13 +211,90 @@ public class IdentitySettingsTests
     [InlineData("Database", ClientStoreKind.Database, false)]
     [InlineData("dynamodb", ClientStoreKind.DynamoDb, false)]
     [InlineData("DynamoDB", ClientStoreKind.DynamoDb, false)]
-    [InlineData("mongo", ClientStoreKind.Database, true)]
-    public void ClientStore_IsTheDatabaseOrDynamoDb_AndAnythingElseWarns(string? value, ClientStoreKind expected, bool warned)
+    [InlineData(" dynamodb ", ClientStoreKind.DynamoDb, false)]
+    public void ClientStore_IsTheDatabaseOrDynamoDb(string? value, ClientStoreKind expected, bool warned)
     {
         var (settings, warnings) = Read(new() { ["identity:clients:store"] = value, ["identity:dynamodb:encryptionSecret"] = "s" });
 
         settings.ClientStore.Should().Be(expected);
         warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    /// <summary>A value that names neither store is not read as the database, where the clients of a table are not found.</summary>
+    [Theory]
+    [InlineData("mongo")]
+    [InlineData("dynamdb")]
+    [InlineData("dynamo db")]
+    public void ClientStore_ThatNamesNeitherStore_StopsTheStart_NamingTheKey(string value)
+    {
+        var read = () => Read(new() { ["identity:clients:store"] = value, ["identity:dynamodb:encryptionSecret"] = "s" });
+
+        read.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain("identity:clients:store").And.Contain(value);
+    }
+
+    /// <summary>The cleanup after a delete waits at least as long as a node keeps a client it has read.</summary>
+    [Fact]
+    public void RemovedClientGrace_IsNeverShorterThanTheClientCache()
+    {
+        var (settings, _) = Read(new() { ["identity:removedClientGrace"] = "0.00:00:01" });
+
+        settings.RemovedClientGrace.Should().Be(DynamoClients.CacheDuration);
+    }
+
+    [Theory]
+    [InlineData(null, 5, false)]
+    [InlineData("0.00:00:01", 1, false)]
+    [InlineData("0.00:01:00", 60, false)]
+    [InlineData("0.00:00:00", 1, true)]
+    [InlineData("-0.00:00:05", 1, true)]
+    [InlineData("0.00:01:01", 60, true)]
+    [InlineData("soon", 5, true)]
+    public void DynamoDbTimeout_IsBroughtInto1SecondTo1Minute_AndAnUnreadableOneIs5Seconds_WithAWarning(string? value, int expectedSeconds, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:dynamodb:timeout"] = value, ["identity:dynamodb:maxRetries"] = "0" });
+
+        settings.DynamoDb.Timeout.Should().Be(TimeSpan.FromSeconds(expectedSeconds));
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData(null, 2, false)]
+    [InlineData("0", 0, false)]
+    [InlineData("10", 10, false)]
+    [InlineData("-1", 0, true)]
+    [InlineData("11", 10, true)]
+    [InlineData("many", 2, true)]
+    public void DynamoDbMaxRetries_IsBroughtInto0To10_AndAnUnreadableOneIs2_WithAWarning(string? value, int expected, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:dynamodb:maxRetries"] = value });
+
+        settings.DynamoDb.MaxRetries.Should().Be(expected);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData("0.00:00:20", "2", 2, false)]
+    [InlineData("0.00:00:20", "3", 2, true)]
+    [InlineData("0.00:00:30", "10", 1, true)]
+    [InlineData("0.00:00:31", "1", 0, true)]
+    [InlineData("0.00:01:00", "0", 0, false)]
+    public void DynamoDbRetries_AreReduced_SoThatTheAttemptsWaitAMinuteAtMost(string timeout, string maxRetries, int expected, bool warned)
+    {
+        var (settings, warnings) = Read(new() { ["identity:dynamodb:timeout"] = timeout, ["identity:dynamodb:maxRetries"] = maxRetries });
+
+        settings.DynamoDb.MaxRetries.Should().Be(expected);
+        warnings.Count.Should().Be(warned ? 1 : 0);
+    }
+
+    [Fact]
+    public void DynamoDbClient_IsGivenTheTimeoutAndTheRetriesOfTheSettings()
+    {
+        var (settings, _) = Read(new() { ["identity:dynamodb:timeout"] = "0.00:00:07", ["identity:dynamodb:maxRetries"] = "4" });
+
+        var config = settings.DynamoDb.CreateConfig();
+
+        config.Timeout.Should().Be(TimeSpan.FromSeconds(7));
+        config.MaxErrorRetry.Should().Be(4);
     }
 
     [Fact]
@@ -255,6 +333,8 @@ public class IdentitySettingsTests
         settings.DynamoDb.AccessKey.Should().BeNull();
         settings.DynamoDb.SecretKey.Should().BeNull();
         settings.DynamoDb.CreateTable.Should().BeFalse();
+        settings.DynamoDb.Timeout.Should().Be(TimeSpan.FromSeconds(5));
+        settings.DynamoDb.MaxRetries.Should().Be(2);
         warnings.Should().BeEmpty();
     }
 
@@ -345,7 +425,7 @@ public class IdentitySettingsTests
             ["identity:lifetime:refreshToken"] = "",
             ["identity:lifetime:unusedGrant"] = "never",
             ["identity:peers:us"] = "?",
-            ["identity:clients:store"] = "?",
+            // identity:clients:store is left out: a store it does not know stops the start (ClientStore_ThatNamesNeitherStore_StopsTheStart_NamingTheKey).
             ["identity:dynamodb:table"] = "?",
             ["identity:dynamodb:region"] = "?",
             ["identity:dynamodb:serviceUrl"] = "?",

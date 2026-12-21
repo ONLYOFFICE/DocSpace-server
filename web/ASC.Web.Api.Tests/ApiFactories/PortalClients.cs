@@ -149,7 +149,7 @@ public sealed class PortalClients : PortalClientsBase
 
         // The oauth2/* endpoints: the .NET service itself, or the Java authorization container when the AppHost starts
         // the Java service. Their answer is a redirect, so it is read, not followed.
-        var flowResource = IsStarted(ResourceNames.IdentityAuthorization) ? ResourceNames.IdentityAuthorization : ResourceNames.IdentityRegistration;
+        var flowResource = IdentityFlowResource;
         IdentityFlowHttpClient = CreateClientWithoutRedirects(flowResource);
         IdentityFlowHttpClient.DefaultRequestHeaders.ConnectionClose = true;
         IdentityFlowHttpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ASC.Web.Api.Tests/1.0");

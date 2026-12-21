@@ -65,14 +65,9 @@ public sealed class JavaDataMigrationService(
                 return;
             }
 
-            // With the clients in the DynamoDB table only the consents move, and they carry no secret.
+            // With the clients in the DynamoDB table only the consents move, and they carry no secret. Without the secret the
+            // migrator moves no client and says so only when there is one to move.
             var encryption = settings.ClientStore == ClientStoreKind.DynamoDb ? JavaEncryption.None : settings.JavaMigrationEncryption;
-            if (encryption == null)
-            {
-                logger.ErrorJavaMigrationSecretMissing();
-
-                return;
-            }
 
             // A node that gets the lock after another skips the rows it recorded and tries the waiting ones again; one that
             // waits longer than the lock timeout skips this start.

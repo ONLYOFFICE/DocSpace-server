@@ -138,6 +138,52 @@ public sealed class GrantPrunerTests : IAsyncLifetime
         tokens.Should().NotContain([expiredToken, redeemedOldToken, expiredOldToken, tokenOfRevoked]);
     }
 
+    /// <summary>A pass of batches of one row removes what a pass of one statement did, and keeps the rest.</summary>
+    [Fact]
+    public async Task Prune_InBatchesOfOneRow_RemovesEveryUnusedRow_AndKeepsTheRest()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var now = DateTime.UtcNow;
+        var application = await CreateApplicationAsync();
+        var kept = await CreateAuthorizationAsync(application, AuthorizationTypes.Permanent, Statuses.Valid, now.AddDays(-1));
+        var keptToken = await CreateTokenAsync(application, kept, now.AddDays(-1), now.AddDays(20));
+        for (var i = 0; i < 3; i++)
+        {
+            await CreateTokenAsync(application, kept, now.AddDays(-40), now.AddDays(-35));
+            await CreateAuthorizationAsync(application, AuthorizationTypes.AdHoc, Statuses.Valid, now.AddDays(-40));
+            await CreateAuthorizationAsync(application, AuthorizationTypes.Permanent, Statuses.Valid, now.AddDays(-40));
+        }
+
+        await using (var scope = Provider.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<GrantPruner>().PruneAsync(now, batchSize: 1, Ct);
+        }
+
+        await using var context = await ContextAsync();
+        (await context.Authorizations.Where(a => a.ApplicationId == application.Id).Select(a => a.Id).ToListAsync(Ct)).Should().Equal(kept);
+        (await context.Tokens.Where(t => t.ApplicationId == application.Id).Select(t => t.Id).ToListAsync(Ct)).Should().Equal(keptToken);
+    }
+
+    /// <summary>The stopping token is checked before a batch: a pass stopped at once removes nothing, and says so.</summary>
+    [Fact]
+    public async Task Prune_Stopped_RemovesNothingMore_AndLogsWhatItRemoved()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var now = DateTime.UtcNow;
+        var application = await CreateApplicationAsync();
+        var old = await CreateAuthorizationAsync(application, AuthorizationTypes.Permanent, Statuses.Valid, now.AddDays(-40));
+        var log = new PrunerLogger();
+        var pruner = new GrantPruner(Provider.GetRequiredService<IDbContextFactory<IdentityDbContext>>(), Settings(), log);
+        using var stopped = new CancellationTokenSource();
+        await stopped.CancelAsync();
+
+        await pruner.Invoking(p => p.PruneAsync(now, stopped.Token)).Should().ThrowAsync<OperationCanceledException>();
+
+        await using var context = await ContextAsync();
+        (await context.Authorizations.AnyAsync(a => a.Id == old, Ct)).Should().BeTrue();
+        log.Messages.Should().ContainSingle().Which.Should().StartWith("The pruning stopped before its end, after removing 0 tokens, 0 authorizations and 0 consents");
+    }
+
     /// <summary>Why the pass has a token query of its own; once this turns red, OpenIddict's pruning works on MySQL.</summary>
     [Fact]
     public async Task OpenIddictTokenPruning_FailsOnMySql()
@@ -244,6 +290,20 @@ public sealed class GrantPrunerTests : IAsyncLifetime
     private async Task<IdentityDbContext> ContextAsync()
     {
         return await Provider.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(Ct);
+    }
+
+    private sealed class PrunerLogger : ILogger<GrantPruner>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Messages.Add(formatter(state, exception));
+        }
     }
 
     private sealed class RecordingLogger : ILogger<GrantPruningService>

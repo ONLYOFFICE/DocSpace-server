@@ -49,6 +49,15 @@ public sealed partial class DynamoDbSettings
     /// <summary>The region requests are signed for when <see cref="ServiceUrl"/> names a local DynamoDB.</summary>
     public const string DefaultLocalRegion = "us-east-1";
 
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
+    public const int DefaultMaxRetries = 2;
+
+    /// <summary>
+    /// How long the attempts of one request may take together, counted at their timeouts: a sign-in waits for them all.
+    /// The back-off of the SDK between attempts comes on top.
+    /// </summary>
+    public static readonly TimeSpan MaxWait = TimeSpan.FromMinutes(1);
+
     public string TableName { get; private init; } = DefaultTableName;
 
     /// <summary>The AWS region of the table; null leaves it to the SDK (AWS_REGION, the instance profile), as the Java service's region.auto.</summary>
@@ -70,6 +79,12 @@ public sealed partial class DynamoDbSettings
     /// noop) and identity:dynamodb:encryptionSecret, its spring.application.encryption.secret. Null for aes without a secret.
     /// </summary>
     public JavaEncryption Encryption { get; private init; }
+
+    /// <summary>The timeout the client of the table is given, <c>AmazonDynamoDBConfig.Timeout</c>.</summary>
+    public TimeSpan Timeout { get; private init; } = DefaultTimeout;
+
+    /// <summary>The retries the client of the table is allowed, <c>AmazonDynamoDBConfig.MaxErrorRetry</c>.</summary>
+    public int MaxRetries { get; private init; } = DefaultMaxRetries;
 
     internal static DynamoDbSettings Read(IConfiguration configuration, ILogger logger)
     {
@@ -143,8 +158,26 @@ public sealed partial class DynamoDbSettings
             encryption = string.IsNullOrEmpty(encryptionSecret) ? null : JavaEncryption.WithAes(encryptionSecret);
         }
 
+        // identity:dynamodb:timeout, d.hh:mm:ss, 1 second to 1 minute, e.g. "0.00:00:05" for 5 seconds. A sign-in waits
+        // for the table, so neither bound leaves the client without a limit.
+        var timeout = configuration.ReadInterval("identity:dynamodb:timeout",
+            DefaultTimeout, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1), logger);
+
+        // identity:dynamodb:maxRetries, a count, 0 to 10, e.g. "2"; 0 allows no retry
+        var maxRetries = configuration.ReadInt("identity:dynamodb:maxRetries", DefaultMaxRetries, 0, 10, logger);
+
+        // The timeout is at most MaxWait, so one attempt always fits.
+        var attempts = (int)(MaxWait.Ticks / timeout.Ticks);
+        if (maxRetries + 1 > attempts)
+        {
+            logger.WarningDynamoDbRetriesReduced(maxRetries, timeout, attempts - 1);
+            maxRetries = attempts - 1;
+        }
+
         return new DynamoDbSettings
         {
+            Timeout = timeout,
+            MaxRetries = maxRetries,
             TableName = tableName,
             Region = region,
             ServiceUrl = serviceUrl,
@@ -158,7 +191,16 @@ public sealed partial class DynamoDbSettings
     /// <summary>The client of the table: AWS in <see cref="Region"/>, or the DynamoDB at <see cref="ServiceUrl"/>.</summary>
     public IAmazonDynamoDB CreateClient()
     {
-        var config = new AmazonDynamoDBConfig();
+        var config = CreateConfig();
+
+        return AccessKey == null
+            ? new AmazonDynamoDBClient(config)
+            : new AmazonDynamoDBClient(new BasicAWSCredentials(AccessKey, SecretKey), config);
+    }
+
+    internal AmazonDynamoDBConfig CreateConfig()
+    {
+        var config = new AmazonDynamoDBConfig { Timeout = Timeout, MaxErrorRetry = MaxRetries };
         if (ServiceUrl != null)
         {
             config.ServiceURL = ServiceUrl.ToString();
@@ -169,9 +211,7 @@ public sealed partial class DynamoDbSettings
             config.RegionEndpoint = RegionEndpoint.GetBySystemName(Region);
         }
 
-        return AccessKey == null
-            ? new AmazonDynamoDBClient(config)
-            : new AmazonDynamoDBClient(new BasicAWSCredentials(AccessKey, SecretKey), config);
+        return config;
     }
 
     // The DynamoDB rule for a table name.

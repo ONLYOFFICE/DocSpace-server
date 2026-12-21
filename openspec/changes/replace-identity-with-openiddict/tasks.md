@@ -137,8 +137,9 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
       CODE-ONLY. The Java cutoff for a cleanup that arrives late does not apply: the delete runs inside the
       request. The two deletes are not one transaction; a failure between them answers 500 and the call can be
       repeated. Not done: the same test in `08_OAuth2`, which needs a consent made through the flow (4.10).
-      The consents the users of a portal gave clients of another portal are not deleted with the portal's
-      clients, as Java's `onTenantRemoved` does; they go with the portal row (foreign key cascade).
+      The consents the users of a portal gave clients of another portal are deleted with the portal's clients
+      (product owner's decision of 2026-12-15;
+      `ClientsApiTests.cs::DeleteTenantClients_AlsoDeletesWhatThePortalsUsersGrantedOtherPortals_AndNothingOfOtherPortals`).
 - [x] 3.9 Port to `08_OAuth2` the scenarios of the Java `AbstractRegistrationServiceIT` that suite does
       not drive, so the baseline run of 3.7 compares them too: the signature in the header alone and in
       the cookie alone (the suite sends both), a signature that is not valid (403), a client id that is not
@@ -159,7 +160,8 @@ The spike that preceded this change (27 tests, OpenIddict 7.10.1 without stores)
 - [x] 4.2 `submitConsent`: the consent stored as a permanent authorization; a denial when no scope is sent.
       Design decision 18. Tests `Consent_*` in `ASC.Identity.Tests/Clients/ClientsApiTests.Authorize.cs` (need
       `IDENTITY_TESTS_MYSQL`). New setting `identity:lifetime:consentRequest`. Not run on `BaseStartup` and not
-      with the real consent page. Two consents sent at once by one user for one client can store two rows.
+      with the real consent page. Two consents sent at once by one user for one client store one row, under a
+      distributed lock (`ConsentForms_SubmittedAtTheSameMoment_StoreOneConsent`).
 - [x] 4.3 `exchangeToken` for `authorization_code` (with and without PKCE), `refresh_token` and
       `personal_access_token`; access-token claims and issuer per decision 2 and 3 of the design.
       Design decision 19. Tests in `ASC.Identity.Tests/Clients/ClientsApiTests.Token.cs` (need
@@ -275,7 +277,8 @@ are the comparison with the Java service through the router.
       it and were not run. The walk-through in the portal UI: create (audit 9901), developer token (9909 and a
       login event) and its revocation (`introspect` inactive), consent (9908, the token holds only the granted
       scopes), a second authorization without the consent page, refresh with rotation, a replayed code or
-      refresh token revoking the chain while the consent stays, revocation under Authorized apps (9907, both
+      refresh token revoking the chain while the consent stays (since the product owner's decision of 2026-12-16 a
+      replayed refresh token revokes nothing, and a replayed code only its own tokens: design decision 19), revocation under Authorized apps (9907, both
       authorizations of the client gone). With token validation on, Web.Api accepted a token of the flow,
       refused a call outside its scopes (403), a token with a broken signature, one issued for another host
       and a revoked one (401: Web.Api asks the service's introspection endpoint). The service answers a
@@ -285,9 +288,10 @@ are the comparison with the Java service through the router.
 ## 9. Specs
 
 - [ ] 9.1 Sync the delta into `openspec/specs/oauth2-applications/spec.md` and add the `verification.md` rows,
-      each citing its test as `File.cs::Method`. The delta adds six requirements and modifies four: the
+      each citing its test as `File.cs::Method`. The delta adds six requirements and modifies eight: the
       authorization request and the consent form, which redirect where the current spec says 400 (4.1, 4.2),
-      and the deletion of a caller's clients and of a tenant's clients, which revoke consents too (3.8; the tenant's, product owner's decision of 2026-12-15)
+      the deletion of a caller's clients and of a tenant's clients, which revoke consents too (3.8; the tenant's, product owner's decision of 2026-12-15),
+      the field checks on create, the secret regeneration, the deletion of a client and the consents listing
 - [x] 9.2 Update `openspec/deviations.md` for OA4 from the run of 3.7
 - [ ] 9.3 `openspec validate --specs --no-interactive` and
       `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec oauth2-applications`;
@@ -303,7 +307,8 @@ are the comparison with the Java service through the router.
       `identity:dynamodb:*` read through `ConfigurationValueExtensions`; DynamoDB local in the AppHost for the
       SaaS stacks, with the Java table schema
       Done: the package was pinned already (4.0.107.3, for `ApiSystemHelper`) and the service references it.
-      `identity:clients:store` reads `database` or `dynamodb`. `identity:dynamodb:table` (default `RegisteredClient`), `region` (empty: the SDK's own),
+      `identity:clients:store` reads `database` or `dynamodb`; any other value stops the start, naming the key.
+      `identity:dynamodb:timeout` (5 s, 1 s to 1 min) and `maxRetries` (2, 0 to 10). `identity:dynamodb:table` (default `RegisteredClient`), `region` (empty: the SDK's own),
       `serviceUrl` (empty: AWS), `accessKey` and `secretKey` (both or neither) and `createTable` (only with a
       `serviceUrl`), each bad value a warning and the default (`IdentitySettingsTests.cs`). The AppHost starts
       DynamoDB local 3.0.0 only with `IDENTITY_DYNAMODB=true` on a SaaS stack, not by default; the service then
@@ -332,6 +337,8 @@ are the comparison with the Java service through the router.
       removing a portal deletes its items. Decided 2026-12-15 by the product owner: no event between regions;
       each region removes the grants of a client its lookups no longer find, as the Java `RemovedClientReporter`
       does, and the node that deleted a client runs the cleanup once more after the grace (design.md decision 25).
+      A delete on the DynamoDB store leaves a record of the removal in place of the item; a region removes grants
+      only on that record or after its own delete, never because a client is merely not found.
       Built: `RemovedClientCleaner`, `RemovedClientLookupHandler`; tests `ClientsApiTests.RemovedClients.cs` and
       `ClientsApiDynamoDbTests.cs::TokenRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace`,
       `AuthorizationRequest_ForAClientGone_RemovesItsGrantsOlderThanTheGrace`

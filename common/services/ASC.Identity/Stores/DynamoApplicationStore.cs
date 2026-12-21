@@ -65,8 +65,8 @@ public sealed class DynamoApplicationStore(
     }
 
     /// <summary>
-    /// Deletes the tokens and authorizations of the application in one transaction, then its item: a failure in between leaves
-    /// a client without grants, and the delete repeated removes it.
+    /// Deletes the tokens and authorizations of the application in one transaction, then replaces its item with the record
+    /// of the removal: a failure in between leaves a client without grants, and the delete repeated removes it.
     /// </summary>
     public override async ValueTask DeleteAsync(OAuthApplication application, CancellationToken cancellationToken)
     {

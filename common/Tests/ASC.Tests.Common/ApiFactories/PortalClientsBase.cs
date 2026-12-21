@@ -110,6 +110,13 @@ public abstract class PortalClientsBase : IDisposable
     }
 
     /// <summary>
+    /// The resource that serves the <c>oauth2/*</c> endpoints: the .NET identity service itself, or the Java
+    /// authorization container when the AppHost starts the Java service.
+    /// </summary>
+    protected string IdentityFlowResource =>
+        IsStarted(ResourceNames.IdentityAuthorization) ? ResourceNames.IdentityAuthorization : ResourceNames.IdentityRegistration;
+
+    /// <summary>
     /// Creates a client for one of the identity (OAuth2) services. The identity (Spring) side closes idle keep-alive
     /// connections aggressively; reusing them from the shared pool races with that and dies with "response ended
     /// prematurely" under parallel load, so each request opens its own connection. Its audit path

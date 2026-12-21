@@ -138,6 +138,63 @@ public sealed class OidcConfigurationCacheTests
         retriever.Addresses.Should().HaveCount(4);
     }
 
+    [Fact]
+    public async Task GetAsync_AuthorityCannotBeRead_ThrowsInvalidOperationAndKeepsNothing()
+    {
+        await using var provider = Build();
+        var cache = new OidcConfigurationCache(provider.GetRequiredService<IFusionCacheProvider>());
+        var retriever = new CountingRetriever { Failure = new IOException("no answer") };
+
+        var read = () => cache.GetAsync(Authority, retriever, TestContext.Current.CancellationToken);
+
+        (await read.Should().ThrowExactlyAsync<InvalidOperationException>()).WithInnerExceptionExactly<IOException>();
+        retriever.Failure = null;
+        (await read()).IntrospectionEndpoint.Should().Be(Authority + "/introspect?v=1");
+    }
+
+    [Fact]
+    public async Task GetAsync_AuthorityDoesNotAnswerInTime_ThrowsInvalidOperation()
+    {
+        await using var provider = Build();
+        var cache = new OidcConfigurationCache(provider.GetRequiredService<IFusionCacheProvider>()) { ReadTimeout = TimeSpan.FromMilliseconds(200) };
+        var retriever = new CountingRetriever { Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+
+        var read = () => cache.GetAsync(Authority, retriever, TestContext.Current.CancellationToken);
+
+        (await read.Should().ThrowExactlyAsync<InvalidOperationException>()).WithInnerException<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task GetAsync_CallerCancels_StaysACancellation()
+    {
+        await using var provider = Build();
+        var cache = new OidcConfigurationCache(provider.GetRequiredService<IFusionCacheProvider>());
+        var retriever = new CountingRetriever { Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        var read = cache.GetAsync(Authority, retriever, caller.Token);
+        await caller.CancelAsync();
+
+        await FluentActions.Awaiting(() => read).Should().ThrowAsync<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task RefreshAsync_FailedRead_IsAnsweredToTheNextCallersWithoutReadingTheAuthority()
+    {
+        await using var provider = Build();
+        var cache = new OidcConfigurationCache(provider.GetRequiredService<IFusionCacheProvider>());
+        var retriever = new CountingRetriever();
+        var stale = await cache.GetAsync(Authority, retriever, TestContext.Current.CancellationToken);
+        retriever.Failure = new IOException("no answer");
+
+        var refresh = () => cache.RefreshAsync(Authority, stale, retriever, TestContext.Current.CancellationToken);
+
+        await refresh.Should().ThrowExactlyAsync<InvalidOperationException>();
+        await refresh.Should().ThrowExactlyAsync<InvalidOperationException>();
+        retriever.Addresses.Should().HaveCount(3, "the second refresh is answered with the failure of the first");
+        (await cache.GetAsync(Authority, retriever, TestContext.Current.CancellationToken)).Should().BeSameAs(stale);
+    }
+
     /// <summary>
     /// What the portal API's token check rests on when it reads the keys again: the token handler, with the options
     /// of that check, reports a token signed with a key the kept set lacks as a key that was not found, not as a
@@ -196,6 +253,9 @@ public sealed class OidcConfigurationCacheTests
         /// <summary>When set, a read waits for it.</summary>
         public TaskCompletionSource? Gate { get; set; }
 
+        /// <summary>When set, a read throws it.</summary>
+        public Exception? Failure { get; set; }
+
         public async Task<string> GetDocumentAsync(string address, CancellationToken cancel)
         {
             Addresses.Enqueue(address);
@@ -203,6 +263,11 @@ public sealed class OidcConfigurationCacheTests
             if (Gate != null)
             {
                 await Gate.Task.WaitAsync(cancel);
+            }
+
+            if (Failure != null)
+            {
+                throw Failure;
             }
 
             if (address.EndsWith("/jwks", StringComparison.Ordinal))

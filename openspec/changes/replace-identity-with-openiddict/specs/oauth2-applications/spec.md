@@ -152,8 +152,9 @@ the query. A refused request SHALL answer 302 to a registered redirect URI with 
 ### Requirement: Submitting a consent
 
 `submitConsent` (`POST /oauth2/authorize`, form `client_id`, `state`, `scope`) SHALL store the consent per user and
-client for the agreed scopes and answer 302 to the client's redirect URI with a code in the query. A `state` SHALL
-be answered once. A refused form SHALL store nothing and answer 302, to the client with an `error`, or to the login
+client for the agreed scopes and answer 302 to the client's redirect URI with a code in the query. Later requests
+for those scopes SHALL skip the consent page. A `state` SHALL be answered once, again only after `server_error`.
+A refused form SHALL store nothing and answer 302, to the client with an `error`, or to the login
 page, with the `client_id`, for a `state` it cannot trust.
 
 #### Scenario: User agrees
@@ -175,6 +176,99 @@ page, with the `client_id`, for a `state` it cannot trust.
 
 - **WHEN** a second decision is sent for a `state` that was answered, or several are sent for one `state` at once
 - **THEN** only the first is answered with a code or an `error`, and each other one with 302 to the login page
+
+### Requirement: Client field validation on create
+
+`createClient` SHALL answer 400 with an `errors` array of `field`, `code` and `message` entries when a field is
+invalid: `name` outside 3 to 256 characters, `scopes` empty, `logo` missing, a `description` or an address that is
+too long, or a value of an address field that is not a URL. A redirect or logout address with a fragment or an `iss`
+parameter is invalid too. Every named scope has to exist in the scope catalogue. `redirect_uris` and `allowed_origins`
+hold 1 to 12 entries.
+
+#### Scenario: Name out of bounds
+
+- **WHEN** `name` has 2 or 257 characters
+- **THEN** the call answers 400 with an `errors` entry for `name` saying the length has to be between 3 and 256 characters
+
+#### Scenario: Empty scopes
+
+- **WHEN** `scopes` is empty
+- **THEN** the call answers 400 with an `errors` entry for `scopes`
+
+#### Scenario: Missing logo
+
+- **WHEN** the body has no `logo`
+- **THEN** the call answers 400 with an `errors` entry for `logo`
+
+#### Scenario: Value that is not a URL
+
+- **WHEN** `redirect_uris`, `allowed_origins`, `website_url`, `terms_url`, `policy_url` or `logout_redirect_uri` holds a value that is not a URL
+- **THEN** the call answers 400 with an `errors` entry for that field
+
+#### Scenario: Address too long
+
+- **WHEN** one of those fields holds an address of 256 characters
+- **THEN** the call answers 400 with an `errors` entry for that field
+
+#### Scenario: Address at the limit
+
+- **WHEN** one of those fields holds an address of 255 characters
+- **THEN** the call has no `errors` entry for that field
+
+#### Scenario: Redirect address with a fragment
+
+- **WHEN** `redirect_uris` holds an address with a fragment
+- **THEN** the call answers 400 with an `errors` entry for `redirect_uris`
+
+#### Scenario: Logout address with an issuer parameter
+
+- **WHEN** `logout_redirect_uri` holds an address with an `iss` query parameter
+- **THEN** the call answers 400 with an `errors` entry for `logout_redirect_uri`
+
+#### Scenario: Description too long
+
+- **WHEN** `description` has 65 536 bytes in UTF-8
+- **THEN** the call answers 400 with an `errors` entry for `description`
+
+#### Scenario: Description at the limit
+
+- **WHEN** `description` has 65 535 bytes in UTF-8
+- **THEN** the call has no `errors` entry for `description`
+
+#### Scenario: Unknown scope
+
+- **WHEN** `scopes` names a scope that is not in the catalogue
+- **THEN** the call answers 400
+
+### Requirement: Regenerating a client secret
+
+`regenerateSecret` (`PATCH /api/2.0/oauth2/clients/{clientId}/regenerate`) SHALL issue a new secret for a client the
+caller may manage and return it as `client_secret`, with nothing else, while tokens already issued keep working. With
+the clients in the database the previous secret SHALL stop working at once. With the clients in DynamoDB it SHALL
+stop working at once on the node that changed it; another node MAY accept it until its copy of the client expires,
+30 seconds after that node read it.
+
+#### Scenario: Member regenerates their secret
+
+- **WHEN** the DocSpace Owner, a DocSpace admin, a Room admin or a User regenerates the secret of a client they created
+- **THEN** the call answers 200 with a non-empty `client_secret` that differs from the one issued at creation
+
+### Requirement: Deleting a client
+
+`deleteClient` (`DELETE /api/2.0/oauth2/clients/{clientId}`) SHALL permanently delete a client the caller may manage
+and answer 200 with an empty body. The authorizations and consents issued for it SHALL be removed with it, before the
+call returns. One written while the deletion ran SHALL be removed once `identity:removedClientGrace` has passed, unless
+the node restarts before.
+
+#### Scenario: Member deletes their client
+
+- **WHEN** the DocSpace Owner, a DocSpace admin, a Room admin or a User deletes a client they created
+- **THEN** the call answers 200
+
+#### Scenario: The consents go with the client
+
+- **WHEN** a client a user has consented to is deleted
+- **THEN** that consent is gone when the call has answered
 
 ### Requirement: Deleting all of a caller's clients
 

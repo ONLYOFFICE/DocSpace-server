@@ -58,6 +58,8 @@ global using ASC.Common.Threading.DistributedLock.Common;
 global using ASC.Common.Threading.DistributedLock.InMemoryLock;
 global using ASC.Core.Common.EF;
 global using ASC.Core.Common.EF.Model;
+global using ASC.EventBus.Abstractions;
+global using ASC.EventBus.Events;
 global using ASC.Identity.Api;
 global using ASC.Identity.ApiModels.RequestDto;
 global using ASC.Identity.ApiModels.ResponseDto;
@@ -74,7 +76,10 @@ global using ASC.Identity.Settings;
 global using ASC.Identity.Stores;
 global using ASC.Identity.Tests.Security;
 global using ASC.Identity.Tests.Stores;
+global using ASC.MessagingSystem;
 global using ASC.MessagingSystem.Core;
+global using ASC.MessagingSystem.Core.Sender;
+global using ASC.MessagingSystem.Data;
 global using ASC.MessagingSystem.EF.Model;
 global using ASC.Security.Cryptography;
 
@@ -111,13 +116,14 @@ global using Microsoft.Extensions.Primitives;
 global using Microsoft.IdentityModel.Tokens;
 global using Microsoft.OpenApi;
 
+global using MySqlConnector;
+
 global using OpenIddict.Abstractions;
 global using OpenIddict.Core;
 global using OpenIddict.Server;
 global using OpenIddict.Server.AspNetCore;
 
 global using ZiggyCreatures.Caching.Fusion;
-global using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
 global using static OpenIddict.Abstractions.OpenIddictConstants;
 global using static OpenIddict.Server.OpenIddictServerEvents;

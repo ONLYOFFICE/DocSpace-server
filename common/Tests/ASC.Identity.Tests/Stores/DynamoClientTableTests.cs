@@ -126,6 +126,6 @@ public sealed class DynamoClientTableTests : IAsyncLifetime
 
     private static void SkipWithoutDynamoDb()
     {
-        Assert.SkipWhen(string.IsNullOrEmpty(_serviceUrl), "IDENTITY_TESTS_DYNAMODB is not set");
+        IdentityTestEnvironment.SkipOrFailWhen(string.IsNullOrEmpty(_serviceUrl), "IDENTITY_TESTS_DYNAMODB is not set");
     }
 }

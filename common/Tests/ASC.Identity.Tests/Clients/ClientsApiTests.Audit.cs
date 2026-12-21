@@ -195,20 +195,18 @@ public partial class ClientsApiTests
             _records.Clear();
         }
 
-        public async Task SendAsync(SignatureCaller caller, MessageAction action, string? clientId = null)
+        public void Send(SignatureCaller caller, MessageAction action, string? clientId = null)
         {
             var record = new Record(caller, action, clientId);
             _records.Enqueue(record);
 
-            if (OnSend != null)
-            {
-                await OnSend(record);
-            }
+            // The audit is handed a record and returns; a test that looks at the stand from inside the call waits here.
+            OnSend?.Invoke(record).GetAwaiter().GetResult();
         }
 
-        public Task SendLoginAsync(SignatureCaller caller)
+        public void SendLogin(SignatureCaller caller)
         {
-            return SendAsync(caller, MessageAction.LoginSuccessViaOAuth);
+            Send(caller, MessageAction.LoginSuccessViaOAuth);
         }
 
         public sealed record Record(SignatureCaller Caller, MessageAction Action, string? ClientId);

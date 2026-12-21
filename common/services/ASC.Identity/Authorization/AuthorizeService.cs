@@ -46,11 +46,35 @@ public class AuthorizeService(
     {
         var scopes = request.GetScopes();
 
-        if (!scopes.IsDefaultOrEmpty)
-        {
-            return scopes;
-        }
+        return scopes.IsDefaultOrEmpty ? await ClientScopesAsync(application) : scopes;
+    }
 
+    /// <summary>
+    /// The scopes a consent form grants: the ones the user agreed to and, as in the Java service, <c>openid</c> with
+    /// them when the request asked for it. A request that named no scope asked for every scope of the client.
+    /// </summary>
+    public async Task<ImmutableArray<string>> GrantedScopesAsync(ConsentDecision decision, OAuthApplication application)
+    {
+        return decision.AskedForEveryScope ? WithOpenId(decision.Scopes, await ClientScopesAsync(application)) : decision.Scopes;
+    }
+
+    /// <summary>
+    /// Whether a request that needs the user's consent is refused instead of sent to the consent page: as in the Java
+    /// service, <c>prompt=none</c> is read only on a request for <c>openid</c>.
+    /// </summary>
+    internal static bool RefusesTheConsentPage(OpenIddictRequest request, ImmutableArray<string> scopes)
+    {
+        return scopes.Contains(Scopes.OpenId) && request.HasPromptValue(PromptValues.None);
+    }
+
+    /// <summary>Adds <c>openid</c> to the scopes the user agreed to when there are any and the request asked for it.</summary>
+    internal static ImmutableArray<string> WithOpenId(ImmutableArray<string> agreed, IEnumerable<string> asked)
+    {
+        return !agreed.IsEmpty && !agreed.Contains(Scopes.OpenId) && asked.Contains(Scopes.OpenId) ? agreed.Add(Scopes.OpenId) : agreed;
+    }
+
+    private async Task<ImmutableArray<string>> ClientScopesAsync(OAuthApplication application)
+    {
         return [.. (await applicationManager.GetPermissionsAsync(application))
             .Where(p => p.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal))
             .Select(p => p[Permissions.Prefixes.Scope.Length..])];

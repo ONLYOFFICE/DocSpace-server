@@ -61,6 +61,8 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton<InstanceCrypto>();
         services.AddSingleton<ClientSecrets>();
+        services.TryAddSingleton<ClientAuditQueue>();
+        services.AddHostedService(provider => provider.GetRequiredService<ClientAuditQueue>());
         services.TryAddScoped<IClientAudit, ClientAudit>();
         services.AddScoped<ClientDtoHelper>();
         services.AddScoped<ClientService>();
@@ -115,6 +117,17 @@ public static class ServiceCollectionExtensions
         return default;
     }
 
+    private static ValueTask ProtectAuthorizationResponse(ExtractAuthorizationRequestContext context)
+    {
+        var response = context.Transaction.GetHttpRequest()?.HttpContext.Response;
+        if (response != null)
+        {
+            AuthorizeFlow.SetSecurityHeaders(response);
+        }
+
+        return default;
+    }
+
     private const string AuthorizationServerMetadata = "/.well-known/oauth-authorization-server";
 
     // As the Java service: a bare OPTIONS of the metadata document answers 200 with no body.
@@ -129,7 +142,7 @@ public static class ServiceCollectionExtensions
         return default;
     }
 
-    private static void ConfigureServer(OpenIddictServerBuilder options, IdentitySettings settings)
+    internal static void ConfigureServer(OpenIddictServerBuilder options, IdentitySettings settings)
     {
         options.SetAuthorizationEndpointUris("oauth2/authorize")
             .SetTokenEndpointUris("oauth2/token")
@@ -148,6 +161,9 @@ public static class ServiceCollectionExtensions
         options.AllowAuthorizationCodeFlow()
             .AllowRefreshTokenFlow()
             .AllowCustomFlow(ClientService.PersonalAccessTokenGrant);
+
+        // A code challenge is S256, as in the Java service: OpenIddict takes a plain one too unless told otherwise.
+        options.Configure(server => server.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain));
 
         // A refresh token works once, as in the Java service.
         options.SetRefreshTokenReuseLeeway(TimeSpan.Zero);
@@ -190,6 +206,8 @@ public static class ServiceCollectionExtensions
         options.AddEventHandler(IntrospectionHandler.Descriptor);
         options.AddEventHandler(DiscoveryHandler.Descriptor);
 
+        // First of the handlers that extract the request: an answer given after it carries the headers.
+        options.AddEventHandler<ExtractAuthorizationRequestContext>(builder => builder.UseInlineHandler(ProtectAuthorizationResponse).SetOrder(int.MinValue + 1000));
         options.AddEventHandler(ConsentSubmissionHandler.Descriptor);
         options.AddEventHandler<ExtractConfigurationRequestContext>(builder => builder.UseInlineHandler(AnswerMetadataOptions)
             .SetOrder(OpenIddictServerAspNetCoreHandlers.ExtractGetRequest<ExtractConfigurationRequestContext>.Descriptor.Order - 1000));

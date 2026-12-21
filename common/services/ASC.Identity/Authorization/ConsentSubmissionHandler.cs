@@ -105,13 +105,12 @@ public sealed class ConsentSubmissionHandler(
         var granted = form[Parameters.Scope].SelectMany(s => (s ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)).Distinct(StringComparer.Ordinal).ToImmutableArray();
         var asked = parameters.GetValueOrDefault(Parameters.Scope).SelectMany(s => (s ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToHashSet(StringComparer.Ordinal);
 
-        if (!granted.IsEmpty && asked.Contains(Scopes.OpenId) && !granted.Contains(Scopes.OpenId))
-        {
-            granted = granted.Add(Scopes.OpenId);
-        }
+        granted = AuthorizeService.WithOpenId(granted, asked);
 
-        // A request without a scope asked for every scope of the client; OpenIddict checks the granted ones against those.
-        var withinTheRequest = asked.Count == 0 || asked.IsSupersetOf(granted);
+        // A request without a scope asked for every scope of the client; OpenIddict checks the granted ones against those,
+        // and the action adds openid when it is one of them: the client is not read yet.
+        var askedForEveryScope = asked.Count == 0;
+        var withinTheRequest = askedForEveryScope || asked.IsSupersetOf(granted);
 
         if (withinTheRequest && !granted.IsEmpty)
         {
@@ -120,7 +119,7 @@ public sealed class ConsentSubmissionHandler(
 
         request.Form = new FormCollection(parameters);
         request.ContentType = "application/x-www-form-urlencoded";
-        request.HttpContext.Items[AuthorizeFlow.ConsentItem] = new ConsentDecision(form[Parameters.State], pending, granted, withinTheRequest);
+        request.HttpContext.Items[AuthorizeFlow.ConsentItem] = new ConsentDecision(form[Parameters.State], pending, granted, withinTheRequest, askedForEveryScope);
     }
 
     // The request is not read yet: the refusal names the client of the form, so the login page can name it too.
@@ -136,4 +135,5 @@ public sealed class ConsentSubmissionHandler(
 /// <param name="Request">The authorization request the decision answers.</param>
 /// <param name="Scopes">The scopes of the form.</param>
 /// <param name="WithinTheRequest">False when the form names a scope the request did not ask for.</param>
-public sealed record ConsentDecision(string State, ConsentRequest Request, ImmutableArray<string> Scopes, bool WithinTheRequest);
+/// <param name="AskedForEveryScope">True when the request named no scope, and so asked for every scope of the client.</param>
+public sealed record ConsentDecision(string State, ConsentRequest Request, ImmutableArray<string> Scopes, bool WithinTheRequest, bool AskedForEveryScope);

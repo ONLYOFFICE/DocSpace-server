@@ -278,6 +278,29 @@ public partial class ClientsApiTests
         Location(response).Should().StartWith($"{RedirectUri}?code=").And.EndWith("&state=abc");
     }
 
+    /// <summary>As the Java service: without <c>redirect_uri</c>, an OpenID request and a client with several addresses go to the login page.</summary>
+    [Fact]
+    public async Task Authorize_WithoutARedirectAddress_IsRefused_ForAnOpenIdRequest_AndForAClientWithSeveralAddresses()
+    {
+        SkipWithoutStores();
+        var user = NewUser();
+        var openId = Body();
+        openId.Scopes = [_scope, OpenIddictConstants.Scopes.OpenId];
+        using var openIdCreated = await Send(HttpMethod.Post, Clients, NewUser(), body: openId);
+        var openIdClient = (await Json(openIdCreated)).GetProperty("client_id").GetString()!;
+        var several = Body();
+        several.RedirectUris = [RedirectUri, "https://app.example.com/callback2"];
+        using var severalCreated = await Send(HttpMethod.Post, Clients, NewUser(), body: several);
+        var severalClient = (await Json(severalCreated)).GetProperty("client_id").GetString()!;
+        await ConsentAsync(user, severalClient, new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc), _scope);
+
+        using var forOpenId = await Authorize($"response_type=code&client_id={openIdClient}&scope={OpenIddictConstants.Scopes.OpenId}&state=abc", user);
+        using var forSeveral = await Authorize($"response_type=code&client_id={severalClient}&scope={_scope}&state=abc", user);
+
+        Location(forOpenId).Should().Be($"{Login}?type=oauth2&client_id={openIdClient}&error=invalid_request");
+        Location(forSeveral).Should().Be($"{Login}?type=oauth2&client_id={severalClient}&error=invalid_request");
+    }
+
     [Fact]
     public async Task Consent_ToTheScopes_IsStored_AnswersWithACode_AndTheNextRequestSkipsTheConsentPage()
     {

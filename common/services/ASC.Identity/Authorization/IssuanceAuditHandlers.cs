@@ -45,16 +45,16 @@ public sealed class CodeAuditHandler(IClientAudit audit) : IOpenIddictServerHand
         .SetType(OpenIddictServerHandlerType.Custom)
         .Build();
 
-    public async ValueTask HandleAsync(ApplyAuthorizationResponseContext context)
+    public ValueTask HandleAsync(ApplyAuthorizationResponseContext context)
     {
-        if (string.IsNullOrEmpty(context.Response.Code)
-            || context.Transaction.GetHttpRequest()?.HttpContext.Items[AuthorizeFlow.CallerItem] is not SignatureCaller caller)
+        if (!string.IsNullOrEmpty(context.Response.Code)
+            && context.Transaction.GetHttpRequest()?.HttpContext.Items[AuthorizeFlow.CallerItem] is SignatureCaller caller)
         {
-            return;
+            audit.SendLogin(caller);
+            audit.Send(caller, MessageAction.GenerateAuthorizationCodeToken, context.Request?.ClientId);
         }
 
-        await audit.SendLoginAsync(caller);
-        await audit.SendAsync(caller, MessageAction.GenerateAuthorizationCodeToken, context.Request?.ClientId);
+        return default;
     }
 }
 
@@ -67,16 +67,16 @@ public sealed class DeveloperTokenAuditHandler(IClientAudit audit) : IOpenIddict
         .SetType(OpenIddictServerHandlerType.Custom)
         .Build();
 
-    public async ValueTask HandleAsync(ApplyTokenResponseContext context)
+    public ValueTask HandleAsync(ApplyTokenResponseContext context)
     {
-        if (context.Request?.GrantType != ClientService.PersonalAccessTokenGrant
-            || string.IsNullOrEmpty(context.Response.AccessToken)
-            || context.Transaction.GetHttpRequest()?.HttpContext.Items[AuthorizeFlow.CallerItem] is not SignatureCaller caller)
+        if (context.Request?.GrantType == ClientService.PersonalAccessTokenGrant
+            && !string.IsNullOrEmpty(context.Response.AccessToken)
+            && context.Transaction.GetHttpRequest()?.HttpContext.Items[AuthorizeFlow.CallerItem] is SignatureCaller caller)
         {
-            return;
+            audit.SendLogin(caller);
+            audit.Send(caller, MessageAction.GeneratePersonalAccessToken, context.Request.ClientId);
         }
 
-        await audit.SendLoginAsync(caller);
-        await audit.SendAsync(caller, MessageAction.GeneratePersonalAccessToken, context.Request.ClientId);
+        return default;
     }
 }

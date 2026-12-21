@@ -185,13 +185,106 @@ public class ClientAccessTests
 
         new IdentityDocumentFilter().Apply(document, null!);
 
-        document.Paths.Keys.Should().BeEquivalentTo("/api/2.0/clientsettings", "/api/2.0/oauth2/clients/{clientId}", "/oauth2/userinfo", "/oauth2/token");
+        document.Paths.Keys.Should().BeEquivalentTo(
+            "/api/2.0/clientsettings", "/api/2.0/oauth2/clients/{clientId}", "/oauth2/userinfo", "/oauth2/token", IdentityDocumentFilter.MetadataRoute);
         document.Paths["/api/2.0/oauth2/clients/{clientId}"].Operations![HttpMethod.Get].Responses!.Keys.Should().Equal("200");
         document.Paths["/oauth2/token"].Operations![HttpMethod.Post].Responses!.Keys.Should().BeEquivalentTo("200", "401");
         var userInfo = document.Paths["/oauth2/userinfo"].Operations!;
         userInfo[HttpMethod.Get].OperationId.Should().Be("getUserInfo");
         userInfo[HttpMethod.Post].OperationId.Should().Be("postUserInfo");
         userInfo[HttpMethod.Get].Responses!.Keys.Should().BeEquivalentTo("200", "401");
+    }
+
+    /// <summary>
+    /// The SDKs are generated from the document the Java service published: the tags, the signature scheme, the
+    /// parameters of the authorization request, the required limit and the OPTIONS of the metadata are the same here.
+    /// Two differ, as the service answers: <c>redirect_uri</c> and <c>scope</c> may be left out of the authorization
+    /// request, and the request may come without a signature.
+    /// </summary>
+    [Fact]
+    public void Document_KeepsTheTagsTheSchemeAndTheParametersOfThePublishedOne()
+    {
+        static OpenApiPathItem Item(params (HttpMethod Method, string[] Parameters)[] operations)
+        {
+            return new OpenApiPathItem
+            {
+                Operations = operations.ToDictionary(o => o.Method, o => new OpenApiOperation
+                {
+                    Parameters = [.. o.Parameters.Select(IOpenApiParameter (name) => new OpenApiParameter { Name = name, In = ParameterLocation.Query })],
+                    Security = [new OpenApiSecurityRequirement()]
+                })
+            };
+        }
+
+        var document = new OpenApiDocument
+        {
+            Components = new OpenApiComponents
+            {
+                SecuritySchemes = new Dictionary<string, IOpenApiSecurityScheme>
+                {
+                    ["Bearer"] = new OpenApiSecurityScheme { Type = SecuritySchemeType.Http },
+                    ["Basic"] = new OpenApiSecurityScheme { Type = SecuritySchemeType.Http }
+                }
+            },
+            Paths = new OpenApiPaths
+            {
+                ["/api/2.0/oauth2/clients"] = Item((HttpMethod.Get, ["limit"]), (HttpMethod.Post, [])),
+                ["/api/2.0/oauth2/clients/info"] = Item((HttpMethod.Get, ["limit"])),
+                ["/api/2.0/oauth2/clients/consents"] = Item((HttpMethod.Get, ["limit"])),
+                ["/api/2.0/oauth2/clients/{clientId}/revoke"] = Item((HttpMethod.Delete, [])),
+                ["/api/2.0/oauth2/clients/{clientId}/public/info"] = Item((HttpMethod.Get, [])),
+                ["/api/2.0/oauth2/scopes"] = Item((HttpMethod.Get, [])),
+                ["/oauth2/authorize"] = Item((HttpMethod.Get, []), (HttpMethod.Post, [])),
+                ["/oauth2/token"] = Item((HttpMethod.Post, [])),
+                ["/oauth2/userinfo"] = Item((HttpMethod.Get, []))
+            }
+        };
+
+        new IdentityDocumentFilter().Apply(document, null!);
+
+        OpenApiOperation Of(string path, HttpMethod method) => document.Paths[path].Operations![method];
+        static string TagOf(OpenApiOperation operation) => operation.Tags!.Single().Reference.Id!;
+        static string? SchemeOf(OpenApiOperation operation) => operation.Security?.Single().Keys.Single().Reference.Id;
+
+        document.Components.SecuritySchemes.Keys.Should().BeEquivalentTo(IdentityDocumentFilter.SignatureScheme, IdentityDocumentFilter.BearerScheme);
+        document.Tags!.Select(t => t.Name).Should().BeEquivalentTo(
+            IdentityDocumentFilter.AuthorizationTag, IdentityDocumentFilter.DiscoveryTag, IdentityDocumentFilter.ManagementTag,
+            IdentityDocumentFilter.QueryingTag, IdentityDocumentFilter.ScopesTag);
+
+        TagOf(Of("/api/2.0/oauth2/clients", HttpMethod.Get)).Should().Be(IdentityDocumentFilter.QueryingTag);
+        TagOf(Of("/api/2.0/oauth2/clients", HttpMethod.Post)).Should().Be(IdentityDocumentFilter.ManagementTag);
+        TagOf(Of("/api/2.0/oauth2/clients/consents", HttpMethod.Get)).Should().Be(IdentityDocumentFilter.QueryingTag);
+        TagOf(Of("/api/2.0/oauth2/clients/{clientId}/revoke", HttpMethod.Delete)).Should().Be(IdentityDocumentFilter.ManagementTag);
+        TagOf(Of("/api/2.0/oauth2/clients/{clientId}/public/info", HttpMethod.Get)).Should().Be(IdentityDocumentFilter.QueryingTag);
+        TagOf(Of("/api/2.0/oauth2/scopes", HttpMethod.Get)).Should().Be(IdentityDocumentFilter.ScopesTag);
+        TagOf(Of("/oauth2/token", HttpMethod.Post)).Should().Be(IdentityDocumentFilter.AuthorizationTag);
+
+        SchemeOf(Of("/api/2.0/oauth2/clients", HttpMethod.Post)).Should().Be(IdentityDocumentFilter.SignatureScheme);
+        SchemeOf(Of("/oauth2/authorize", HttpMethod.Post)).Should().Be(IdentityDocumentFilter.SignatureScheme);
+        SchemeOf(Of("/oauth2/userinfo", HttpMethod.Get)).Should().Be(IdentityDocumentFilter.BearerScheme);
+        Of("/api/2.0/oauth2/clients/{clientId}/public/info", HttpMethod.Get).Security.Should().BeNull();
+        Of("/oauth2/token", HttpMethod.Post).Security.Should().BeNull();
+
+        var authorize = Of("/oauth2/authorize", HttpMethod.Get);
+        authorize.Parameters!.Should().OnlyContain(p => p.In == ParameterLocation.Query)
+            .And.Subject.Select(p => (p.Name, p.Required)).Should().Equal(("response_type", true), ("client_id", true), ("redirect_uri", false), ("scope", false));
+        authorize.Security!.Select(r => r.Keys.SingleOrDefault()?.Reference.Id).Should().Equal(IdentityDocumentFilter.SignatureScheme, null);
+        Of("/oauth2/authorize", HttpMethod.Post).Parameters.Should().BeEmpty();
+
+        Of("/api/2.0/oauth2/clients", HttpMethod.Get).Parameters!.Single().Required.Should().BeFalse("the clients list has a default page size");
+        foreach (var path in new[] { "/api/2.0/oauth2/clients/info", "/api/2.0/oauth2/clients/consents" })
+        {
+            var limit = Of(path, HttpMethod.Get).Parameters!.Single();
+            limit.Required.Should().BeTrue();
+            limit.Schema!.Type.Should().Be(JsonSchemaType.Integer);
+            limit.Schema.Minimum.Should().Be("1");
+            limit.Schema.Maximum.Should().Be("50");
+        }
+
+        var options = Of(IdentityDocumentFilter.MetadataRoute, HttpMethod.Options);
+        options.OperationId.Should().Be("handleOptions");
+        TagOf(options).Should().Be(IdentityDocumentFilter.DiscoveryTag);
+        options.Responses!.Keys.Should().Equal("200");
     }
 
     /// <summary>The service answers without the host's envelope, and the application API fails with its own problem body.</summary>

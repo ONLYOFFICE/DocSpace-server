@@ -113,10 +113,11 @@ public sealed class IdentitySettings
         var prunePeriod = configuration.ReadInterval("identity:prune:period",
             TimeSpan.FromHours(1), TimeSpan.FromMinutes(1), TimeSpan.FromDays(1), logger);
 
-        // identity:removedClientGrace, d.hh:mm:ss, 10 seconds to 1 hour, e.g. "0.00:01:00" for a minute, as the Java
-        // service's IDENTITY_REMOVED_CLIENT_GRACE
+        // identity:removedClientGrace, d.hh:mm:ss, 30 seconds to 1 hour, e.g. "0.00:01:00" for a minute, as the Java
+        // service's IDENTITY_REMOVED_CLIENT_GRACE. The minimum is how long a node keeps a client it has read: the run
+        // after a delete comes once no node issues a grant from its copy.
         var removedClientGrace = configuration.ReadInterval("identity:removedClientGrace",
-            TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(10), TimeSpan.FromHours(1), logger);
+            TimeSpan.FromMinutes(1), DynamoClients.CacheDuration, TimeSpan.FromHours(1), logger);
 
         // identity:lifetime:consentRequest, d.hh:mm:ss, 1 minute to 1 day, e.g. "0.01:00:00" for an hour
         var consentRequest = configuration.ReadInterval("identity:lifetime:consentRequest",
@@ -128,7 +129,7 @@ public sealed class IdentitySettings
         // identity:limits:clientsPerUser, a count, 1 to 10000, e.g. "10"
         var clientsPerUser = configuration.ReadInt("identity:limits:clientsPerUser", DefaultClientsPerUser, 1, 10000, logger);
 
-        var clientStore = ReadClientStore(configuration["identity:clients:store"], logger);
+        var clientStore = ReadClientStore(configuration["identity:clients:store"]);
         var dynamoDb = DynamoDbSettings.Read(configuration, logger);
         if (clientStore == ClientStoreKind.DynamoDb && dynamoDb.Encryption == null)
         {
@@ -180,8 +181,13 @@ public sealed class IdentitySettings
         return string.IsNullOrEmpty(secret) ? null : JavaEncryption.WithAes(secret);
     }
 
-    /// <summary>identity:clients:store is "database" (the default) or "dynamodb".</summary>
-    private static ClientStoreKind ReadClientStore(string value, ILogger logger)
+    /// <summary>
+    /// identity:clients:store is "database" (when the key is missing as well) or "dynamodb". Any other value stops the
+    /// start: the key names where the clients are, as a connection string does, and the service on the other store finds
+    /// none of them and writes the new ones where the right store never reads them.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The value is neither of the two.</exception>
+    internal static ClientStoreKind ReadClientStore(string value)
     {
         if (string.IsNullOrWhiteSpace(value) || string.Equals(value.Trim(), "database", StringComparison.OrdinalIgnoreCase))
         {
@@ -193,9 +199,7 @@ public sealed class IdentitySettings
             return ClientStoreKind.DynamoDb;
         }
 
-        logger.WarningClientStoreInvalid(value);
-
-        return ClientStoreKind.Database;
+        throw new InvalidOperationException($"identity:clients:store '{value}' is neither 'database' nor 'dynamodb'.");
     }
 
     /// <summary>A region name is 1 to 16 ASCII letters and digits, kept in lower case: it is the part of a token before the colon.</summary>

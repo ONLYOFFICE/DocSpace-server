@@ -206,7 +206,8 @@ public class ClientValidatorTests
         request.WebsiteUrl = "app.example.com";
 
         ClientValidator.Validate(request).Should().BeEmpty();
-        ClientValidator.ValidateStoredUrls(request).Should().Equal("websiteUrl: website url is expected to be passed as a valid url");
+        ClientValidator.ValidateStoredUrls(request).Should().BeEquivalentTo(
+            [Error("website_url", "ErrorWrongURL", "website url is expected to be passed as a valid url")]);
     }
 
     [Fact]
@@ -215,7 +216,152 @@ public class ClientValidatorTests
         var request = Create();
         request.LogoutRedirectUri = "https://app.example.com:99999/logout";
 
-        ClientValidator.ValidateStoredUrls(request).Should().Equal("logoutRedirectUri: logout redirect uri is expected to be passed as a valid url");
+        ClientValidator.ValidateStoredUrls(request).Should().BeEquivalentTo(
+            [Error("logout_redirect_uri", "ErrorWrongURL", "logout redirect uri is expected to be passed as a valid url")]);
+    }
+
+    /// <summary>Every address of a create that cannot be stored comes back under the name the field check gives the field.</summary>
+    [Fact]
+    public void AddressesThatCannotBeStored_AreNamedByTheirFields()
+    {
+        var request = Create();
+        request.WebsiteUrl = "app.example.com";
+        request.TermsUrl = "app.example.com/terms";
+        request.PolicyUrl = "app.example.com/privacy";
+        request.LogoutRedirectUri = "app.example.com/logout";
+
+        var errors = ClientValidator.ValidateStoredUrls(request);
+
+        ClientValidator.Validate(request).Should().BeEmpty();
+        errors.Select(e => e.Field).Should().Equal("website_url", "terms_url", "policy_url", "logout_redirect_uri");
+        errors.Should().OnlyContain(e => e.Code == "ErrorWrongURL" && !string.IsNullOrEmpty(e.Message));
+    }
+
+    [Theory]
+    [InlineData("website_url")]
+    [InlineData("terms_url")]
+    [InlineData("policy_url")]
+    [InlineData("logout_redirect_uri")]
+    public void SingleAddress_IsAtMost255Characters(string field)
+    {
+        var longest = Create();
+        Set(longest, field, AddressOf(ClientValidator.MaxAddressLength));
+        var longer = Create();
+        Set(longer, field, AddressOf(ClientValidator.MaxAddressLength + 1));
+
+        ClientValidator.Validate(longest).Should().BeEmpty();
+        ClientValidator.ValidateStoredUrls(longest).Should().BeEmpty();
+        ClientValidator.Validate(longer).Should().ContainSingle().Which.Should().Match<FieldErrorDto>(
+            e => e.Field == field && e.Code == "ErrorWrongURL" && e.Message.EndsWith("length is expected to be at most 255 characters"));
+    }
+
+    [Theory]
+    [InlineData("redirect_uris", "redirect uris")]
+    [InlineData("allowed_origins", "allowed origins")]
+    public void AddressOfAList_IsAtMost255Characters_OnCreateAndUpdate(string field, string label)
+    {
+        var longest = Create();
+        SetList(longest, field, [AddressOf(ClientValidator.MaxAddressLength)]);
+        var longer = Create();
+        SetList(longer, field, ["https://app.example.com/callback", AddressOf(ClientValidator.MaxAddressLength + 1)]);
+        var updated = Update();
+        if (field == "redirect_uris")
+        {
+            updated.RedirectUris = [AddressOf(ClientValidator.MaxAddressLength + 1)];
+        }
+        else
+        {
+            updated.AllowedOrigins = [AddressOf(ClientValidator.MaxAddressLength + 1)];
+        }
+
+        var expected = Error(field, "ErrorWrongURL", $"{label} are expected to be at most 255 characters each");
+
+        ClientValidator.Validate(longest).Should().BeEmpty();
+        ClientValidator.Validate(longer).Should().BeEquivalentTo([expected]);
+        ClientValidator.Validate(updated).Should().BeEquivalentTo([expected]);
+    }
+
+    /// <summary>
+    /// The case of the finding: twelve addresses of 6 000 characters. And the reason the list needs no limit of its own:
+    /// twelve addresses of the longest length fit the 65 535 bytes of the <c>text</c> column when every character is
+    /// written the longest way JSON has, an escape of six bytes.
+    /// </summary>
+    [Fact]
+    public void FullListOfTheLongestAddresses_FitsItsColumn_AndLongerOnesAreRefused()
+    {
+        var huge = Create();
+        huge.RedirectUris = [.. Enumerable.Range(0, ClientValidator.MaxAddresses).Select(i => AddressOf(6000, i))];
+        huge.AllowedOrigins = [.. huge.RedirectUris];
+        HashSet<string> worst = [.. Enumerable.Range(0, ClientValidator.MaxAddresses).Select(i => (char)('a' + i) + new string('\u00e9', ClientValidator.MaxAddressLength - 1))];
+
+        var stored = ClientDtoHelper.WriteOrigins(worst);
+
+        ClientValidator.Validate(huge).Select(e => e.Field).Should().BeEquivalentTo(["redirect_uris", "allowed_origins"]);
+        stored.Should().Contain("\\u00E9").And.NotContain("\u00e9");
+        Encoding.UTF8.GetByteCount(stored).Should().BeLessThanOrEqualTo(65_535);
+    }
+
+    /// <summary>
+    /// OpenIddict saves no callback with a fragment or an <c>iss</c> parameter and names no field when it refuses one
+    /// (ApplicationValidationCharacterizationTests): the field check refuses them first, under the field.
+    /// </summary>
+    [Theory]
+    [InlineData("https://app.example.com/callback#state")]
+    [InlineData("https://app.example.com/callback#")]
+    [InlineData("https://app.example.com/callback?iss=https://other.example.com")]
+    [InlineData("claude://callback?a=1&iss=x")]
+    public void Callback_WithAFragmentOrAnIssuerParameter_IsRefusedUnderItsField(string address)
+    {
+        var created = Create();
+        created.RedirectUris = [address];
+        var updated = Update();
+        updated.RedirectUris = [address];
+        var origin = Create();
+        origin.AllowedOrigins = [address];
+        var logout = Create();
+        logout.LogoutRedirectUri = address;
+
+        var entries = Error("redirect_uris", "ErrorWrongURL", "url collection has invalid entries");
+
+        ClientValidator.Validate(created).Should().BeEquivalentTo([entries]);
+        ClientValidator.Validate(updated).Should().BeEquivalentTo([entries]);
+        ClientValidator.Validate(origin).Should().BeEmpty("an origin is not sent to, and the Java service took any address there");
+        if (address.StartsWith("https", StringComparison.Ordinal))
+        {
+            ClientValidator.ValidateStoredUrls(logout).Should().BeEquivalentTo(
+                [Error("logout_redirect_uri", "ErrorWrongURL", "logout redirect uri is expected to be passed as a valid url")]);
+        }
+    }
+
+    [Theory]
+    [InlineData("https://app.example.com/callback?issuer=x&state=1", true)]
+    [InlineData("claude://callback", true)]
+    [InlineData("https://app.example.com/callback?iss=x", false)]
+    [InlineData("myapp://callback", false)]
+    public void Callback_IsAnAddress_WithoutAFragmentAndAnIssuerParameter(string address, bool valid)
+    {
+        ClientValidator.IsCallback(address).Should().Be(valid);
+    }
+
+    /// <summary>What OpenIddict still refuses of a request names the address fields the request wrote, one entry per field and reason.</summary>
+    [Fact]
+    public void RefusalOfOpenIddict_BecomesFieldErrorsOfTheAddressesTheRequestWrote()
+    {
+        var refusal = new OpenIddictExceptions.ValidationException(
+            "refused",
+            [new System.ComponentModel.DataAnnotations.ValidationResult("Callback URIs cannot contain a fragment.")]);
+
+        var created = ClientService.Refused(refusal, "redirect_uris", "logout_redirect_uri");
+        var updated = ClientService.Refused(refusal, "redirect_uris");
+
+        created.Status.Should().Be(400);
+        created.Message.Should().Be("Validation failed");
+        created.Errors.Should().BeEquivalentTo(
+        [
+            Error("redirect_uris", "ErrorWrongURL", "Callback URIs cannot contain a fragment."),
+            Error("logout_redirect_uri", "ErrorWrongURL", "Callback URIs cannot contain a fragment.")
+        ]);
+        updated.Errors.Should().BeEquivalentTo([Error("redirect_uris", "ErrorWrongURL", "Callback URIs cannot contain a fragment.")]);
     }
 
     [Theory]
@@ -315,6 +461,14 @@ public class ClientValidatorTests
     private static FieldErrorDto Error(string field, string code, string message)
     {
         return new FieldErrorDto { Field = field, Code = code, Message = message };
+    }
+
+    // An address the field checks take, of exactly the length.
+    private static string AddressOf(int length, int host = 0)
+    {
+        var start = $"https://app{host}.example.com/";
+
+        return start + new string('a', length - start.Length);
     }
 
     private static HashSet<string> Addresses(int count)

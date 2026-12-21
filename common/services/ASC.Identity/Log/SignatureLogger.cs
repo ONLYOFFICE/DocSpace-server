@@ -80,31 +80,24 @@ public static partial class SignatureLogger
     [LoggerMessage(LogLevel.Information, "Java data migrated: {result}")]
     public static partial void InformationJavaDataMigrated(this ILogger logger, string result);
 
-    // A row that failed, or waits before the limit, is read again at the next start: the rows at Debug, their count once
-    // per run at Warning.
+    // The rows are named one by one where they are decided; these count them once per run.
     [LoggerMessage(LogLevel.Warning, "Java data migrated, with rows that failed and are read again at the next start: {result}")]
     public static partial void WarningJavaDataFailed(this ILogger logger, string result);
 
-    [LoggerMessage(LogLevel.Warning, "Java data migrated, with rows that wait and are read again at the next starts until {waitEnds:u}: {result}")]
+    [LoggerMessage(LogLevel.Warning, "Java data migrated, with rows that wait and are read again at the next starts, the first of them until {waitEnds:u}: {result}")]
     public static partial void WarningJavaDataWaits(this ILogger logger, DateTime waitEnds, string result);
 
-    [LoggerMessage(LogLevel.Warning, "{count} Java rows waited past {waitEnds:u} and are refused for good")]
-    public static partial void WarningJavaWaitEnded(this ILogger logger, int count, DateTime waitEnds);
+    [LoggerMessage(LogLevel.Warning, "Java row of client {clientId} and principal {principalId} failed to migrate; the next start reads it again")]
+    public static partial void WarningJavaRowFailed(this ILogger logger, string clientId, string principalId, Exception exception);
 
-    [LoggerMessage(LogLevel.Debug, "Java row of client {clientId} and principal {principalId} failed to migrate; the next start reads it again")]
-    public static partial void DebugJavaRowFailed(this ILogger logger, string clientId, string principalId, Exception exception);
-
-    [LoggerMessage(LogLevel.Debug, "Java client {clientId} is not migrated: {reason}")]
-    public static partial void DebugJavaClientRefused(this ILogger logger, string clientId, string reason, Exception exception);
+    [LoggerMessage(LogLevel.Warning, "Java client {clientId} ({name}) of portal {tenantId} is not migrated and is not read again: {reason}")]
+    public static partial void WarningJavaClientRefused(this ILogger logger, string clientId, string name, long tenantId, string reason, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "Java client {clientId}: scopes {scopes} are not in the catalogue and are dropped")]
     public static partial void WarningJavaClientScopesDropped(this ILogger logger, string clientId, string scopes);
 
-    [LoggerMessage(LogLevel.Debug, "Java row of client {clientId} and principal {principalId} waited past the limit and is refused for good")]
-    public static partial void DebugJavaRowWaitEnded(this ILogger logger, string clientId, string principalId);
-
-    [LoggerMessage(LogLevel.Debug, "Java client {clientId} is not migrated yet, the next start reads it again: {reason}")]
-    public static partial void DebugJavaClientWaits(this ILogger logger, string clientId, string reason, Exception exception);
+    [LoggerMessage(LogLevel.Warning, "Java client {clientId} ({name}) of portal {tenantId} is not migrated yet, the next starts read it again until {waitEnds:u}: {reason}")]
+    public static partial void WarningJavaClientWaits(this ILogger logger, string clientId, string name, long tenantId, DateTime waitEnds, string reason, Exception exception);
 
     [LoggerMessage(LogLevel.Debug, "Consent of {userId} to Java client {clientId} is not migrated yet, the next start reads it again: {reason}")]
     public static partial void DebugJavaConsentWaits(this ILogger logger, string userId, string clientId, string reason);
@@ -115,8 +108,8 @@ public static partial class SignatureLogger
     [LoggerMessage(LogLevel.Debug, "The tables of the Java service are not here; there is nothing to migrate")]
     public static partial void DebugJavaTablesAbsent(this ILogger logger);
 
-    [LoggerMessage(LogLevel.Error, "The Java data is not migrated: neither identity:javaMigration:encryptionSecret nor SPRING_APPLICATION_ENCRYPTION_SECRET is set, so the client secrets cannot be read; the next start tries again")]
-    public static partial void ErrorJavaMigrationSecretMissing(this ILogger logger);
+    [LoggerMessage(LogLevel.Error, "{count} Java clients are not migrated: neither identity:javaMigration:encryptionSecret nor SPRING_APPLICATION_ENCRYPTION_SECRET is set, so their secrets cannot be read; the next start tries again")]
+    public static partial void ErrorJavaMigrationSecretMissing(this ILogger logger, int count);
 
     [LoggerMessage(LogLevel.Debug, "Another node holds the Java migration lock; this node does not migrate")]
     public static partial void DebugJavaMigrationSkipped(this ILogger logger, Exception exception);
@@ -129,4 +122,40 @@ public static partial class SignatureLogger
 
     [LoggerMessage(LogLevel.Warning, "The cached copy of client {clientId} was not dropped; it expires on its own")]
     public static partial void WarningClientCacheNotDropped(this ILogger logger, string clientId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The {lane} records wait for their trail and the queue is full: record {action} of portal {tenantId} is lost, {dropped} since the start")]
+    public static partial void WarningClientAuditDropped(this ILogger logger, string lane, MessageAction action, int tenantId, long dropped);
+
+    [LoggerMessage(LogLevel.Warning, "The {lane} record {action} of portal {tenantId} was not sent and is lost")]
+    public static partial void WarningClientAuditNotSent(this ILogger logger, string lane, MessageAction action, int tenantId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The service stops with {count} {lane} records not sent; they are lost")]
+    public static partial void WarningClientAuditLeft(this ILogger logger, string lane, int count);
+
+    [LoggerMessage(LogLevel.Error, "The authorization request of client {clientId} was not answered; the client gets server_error")]
+    public static partial void ErrorAuthorizationNotAnswered(this ILogger logger, string clientId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The consent request of client {clientId} was not put back after a decision that failed; the user starts the authorization again")]
+    public static partial void WarningConsentStateNotRestored(this ILogger logger, string clientId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The pruning stopped before its end, after removing {tokens} tokens, {authorizations} authorizations and {consents} consents unused since {cutoff}")]
+    public static partial void WarningGrantsPrunedInPart(this ILogger logger, int tokens, long authorizations, int consents, DateTime cutoff);
+
+    [LoggerMessage(LogLevel.Warning, "The grants of client {applicationId} are kept: the client store holds neither the client nor a record of its removal. A wrong identity:clients:store, identity:dynamodb:table or region gives the same answer for every client")]
+    public static partial void WarningRemovedClientWithoutRecord(this ILogger logger, string applicationId);
+
+    [LoggerMessage(LogLevel.Warning, "Java {row} kept failing until {waitEnds:u}, is not migrated and is not read again")]
+    public static partial void WarningJavaRowRefusedAfterFailures(this ILogger logger, string row, DateTime waitEnds);
+
+    [LoggerMessage(LogLevel.Debug, "No Java client or consent is left to migrate")]
+    public static partial void DebugJavaNothingToMigrate(this ILogger logger);
+
+    [LoggerMessage(LogLevel.Warning, "Java client {clientId} ({name}) of portal {tenantId} waited until {waitEnds:u}, is not migrated and is not read again: {reason}")]
+    public static partial void WarningJavaClientWaitEnded(this ILogger logger, string clientId, string name, long tenantId, DateTime waitEnds, string reason);
+
+    [LoggerMessage(LogLevel.Warning, "Java client {clientId} ({name}) of portal {tenantId} is migrated without its {kind} address {address}: {reason}")]
+    public static partial void WarningJavaClientAddressDropped(this ILogger logger, string clientId, string name, long tenantId, string kind, string address, string reason);
+
+    [LoggerMessage(LogLevel.Warning, "{count} consents to Java client {clientId} are not migrated and are not read again: {reason}")]
+    public static partial void WarningJavaConsentsRefused(this ILogger logger, int count, string clientId, string reason);
 }

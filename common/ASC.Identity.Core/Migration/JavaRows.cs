@@ -69,6 +69,13 @@ public sealed class JavaConsentRow
     public DateTime? ModifiedAt { get; set; }
 }
 
+/// <summary>The start of a portal's migration: the principal of its row (<see cref="OAuthJavaMove.PortalStart"/>) and when it began.</summary>
+public sealed class JavaPortalStartRow
+{
+    public string PrincipalId { get; set; }
+    public DateTime MovedOn { get; set; }
+}
+
 /// <summary>A row of the Java service's <c>identity_consent_scopes</c>.</summary>
 public sealed class JavaConsentScopeRow
 {

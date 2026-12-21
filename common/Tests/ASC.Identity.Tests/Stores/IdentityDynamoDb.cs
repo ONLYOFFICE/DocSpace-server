@@ -43,7 +43,7 @@ public static class IdentityDynamoDb
 
     public static void SkipWithoutDynamoDb()
     {
-        Assert.SkipWhen(string.IsNullOrEmpty(ServiceUrl), "IDENTITY_TESTS_DYNAMODB is not set");
+        IdentityTestEnvironment.SkipOrFailWhen(string.IsNullOrEmpty(ServiceUrl), "IDENTITY_TESTS_DYNAMODB is not set");
     }
 
     public static IAmazonDynamoDB CreateClient()

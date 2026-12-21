@@ -136,7 +136,7 @@ public static class NginxConfiguration
             openResty.WaitFor(startPackages);
         }
 
-        var serviceUrls = GetServiceUrls(isDocker, isPreview);
+        var serviceUrls = GetServiceUrls(isDocker, Constants.IsDotNetIdentity(builder.Configuration), isPreview);
 
         // A stand that starts no client process sends the pages to the router's own client server instead of a host port
         // nothing listens on. Otherwise every page is an error the router answers with its error page (error_page), an
@@ -312,7 +312,7 @@ public static class NginxConfiguration
             : HostUrl(Constants.IdentityPort, isDocker: false);
     }
 
-    private static Dictionary<string, string> GetServiceUrls(bool isDocker, bool isPreview = false)
+    private static Dictionary<string, string> GetServiceUrls(bool isDocker, bool isDotNetIdentity, bool isPreview = false)
     {
         return new Dictionary<string, string>
         {
@@ -333,12 +333,12 @@ public static class NginxConfiguration
             { "SERVICE_MIGRATION", BackendUrl<ASC_Web_Studio>(5034, isDocker, isPreview) },
             { "SERVICE_PLUGINS", HostUrl(5014, isDocker) },
             {
-                "SERVICE_IDENTITY_API", Constants.IsDotNetIdentity()
+                "SERVICE_IDENTITY_API", isDotNetIdentity
                     ? IdentityUrl(isDocker, isPreview)
                     : $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}"
             },
             {
-                "SERVICE_IDENTITY", Constants.IsDotNetIdentity()
+                "SERVICE_IDENTITY", isDotNetIdentity
                     ? IdentityUrl(isDocker, isPreview)
                     : $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}"
             },

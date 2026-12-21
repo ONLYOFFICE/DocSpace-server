@@ -75,6 +75,37 @@ public class IdentityModuleSpecificsTests
         preparedRow["modified_by"].Should().BeNull();
     }
 
+    /// <summary>
+    /// An archive taken while the Java service ran carries only its tables. The .NET service moves a client when its
+    /// creator is a user of the client's portal, so the restore has to name the restored user.
+    /// </summary>
+    [Fact]
+    public async Task JavaClient_GetsTheNewPortal_AndItsRestoredCreator()
+    {
+        var specifics = CreateSpecifics();
+        var row = JavaClientRow(createdBy: _oldUser, modifiedBy: _oldUser);
+
+        var (prepared, preparedRow) = await specifics.PrepareRowAsync(CreateColumnMapper(), DeclaredTable(specifics, "identity_clients"), row);
+
+        prepared.Should().BeTrue();
+        Convert.ToInt32(preparedRow!["tenant_id"]).Should().Be(NewTenantId);
+        preparedRow["created_by"].Should().Be(_newUser);
+        preparedRow["modified_by"].Should().Be(_newUser);
+    }
+
+    [Fact]
+    public async Task JavaClient_OfACreatorWhoIsNotRestored_IsKept_WithTheOldCreator()
+    {
+        var specifics = CreateSpecifics();
+        var gone = Guid.NewGuid().ToString();
+
+        var (prepared, preparedRow) = await specifics.PrepareRowAsync(CreateColumnMapper(), DeclaredTable(specifics, "identity_clients"), JavaClientRow(createdBy: gone, modifiedBy: null));
+
+        prepared.Should().BeTrue();
+        preparedRow!["created_by"].Should().Be(gone);
+        preparedRow["modified_by"].Should().BeNull();
+    }
+
     [Fact]
     public void Secret_IsCarriedInTheFormAnotherInstallationReads_AndEncryptedAgainOnRestore()
     {
@@ -182,6 +213,19 @@ public class IdentityModuleSpecificsTests
         row.SetValue("client_id", Guid.NewGuid().ToString());
         row.SetValue("client_secret", "AQAAAAEAACcQ-hash");
         row.SetValue("display_name", "Reporting");
+        row.SetValue("created_by", createdBy);
+        row.SetValue("modified_by", modifiedBy);
+
+        return row;
+    }
+
+    private static DataRowInfo JavaClientRow(string createdBy, string? modifiedBy)
+    {
+        var row = new DataRowInfo("identity_clients");
+        row.SetValue("client_id", Guid.NewGuid().ToString());
+        row.SetValue("tenant_id", OldTenantId);
+        row.SetValue("client_secret", "encrypted-by-java");
+        row.SetValue("name", "Reporting");
         row.SetValue("created_by", createdBy);
         row.SetValue("modified_by", modifiedBy);
 

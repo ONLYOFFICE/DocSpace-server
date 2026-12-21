@@ -56,12 +56,7 @@ public sealed class ClientService(
     {
         Require(request is not null);
         ThrowIfInvalid(ClientValidator.Validate(request));
-
-        var storedUrlErrors = ClientValidator.ValidateStoredUrls(request);
-        if (storedUrlErrors.Count > 0)
-        {
-            throw IdentityProblemException.BadRequest(string.Join(", ", storedUrlErrors));
-        }
+        ThrowIfInvalid(ClientValidator.ValidateStoredUrls(request));
 
         await using (var context = await dbContextFactory.CreateDbContextAsync())
         {
@@ -95,8 +90,17 @@ public sealed class ClientService(
         SetAddressesAndScopes(descriptor, request.RedirectUris, request.Scopes);
 
         await manager.PopulateAsync(application, descriptor);
-        await manager.CreateAsync(application, secret);
-        await audit.SendAsync(caller, MessageAction.CreateClient);
+
+        try
+        {
+            await manager.CreateAsync(application, secret);
+        }
+        catch (OpenIddictExceptions.ValidationException e)
+        {
+            throw Refused(e, "redirect_uris", "logout_redirect_uri");
+        }
+
+        audit.Send(caller, MessageAction.CreateClient);
 
         return await dtoHelper.GetAsync(application, secret);
     }
@@ -173,8 +177,16 @@ public sealed class ClientService(
         descriptor.Permissions.RemoveWhere(p => p.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal));
         SetAddressesAndScopes(descriptor, request.RedirectUris, request.Scopes);
 
-        await SaveAsync(clientId, "update client {0}", () => manager.UpdateAsync(application, descriptor));
-        await audit.SendAsync(caller, MessageAction.UpdateClient, application.ClientId);
+        try
+        {
+            await SaveAsync(clientId, "update client {0}", () => manager.UpdateAsync(application, descriptor));
+        }
+        catch (OpenIddictExceptions.ValidationException e)
+        {
+            throw Refused(e, "redirect_uris");
+        }
+
+        audit.Send(caller, MessageAction.UpdateClient, application.ClientId);
     }
 
     public async Task ChangeActivationAsync(SignatureCaller caller, string clientId, ChangeClientActivationRequestDto request)
@@ -192,7 +204,7 @@ public sealed class ClientService(
         Touch(application, caller);
 
         await SaveAsync(clientId, "change activation for client {0}", () => manager.UpdateAsync(application));
-        await audit.SendAsync(caller, MessageAction.ChangeClientActivation, application.ClientId);
+        audit.Send(caller, MessageAction.ChangeClientActivation, application.ClientId);
     }
 
     public async Task<ClientSecretDto> RegenerateSecretAsync(SignatureCaller caller, string clientId)
@@ -204,7 +216,7 @@ public sealed class ClientService(
         Touch(application, caller);
 
         await SaveAsync(clientId, "regenerate secret for client {0}", () => manager.UpdateAsync(application, secret));
-        await audit.SendAsync(caller, MessageAction.RegenerateSecret, application.ClientId);
+        audit.Send(caller, MessageAction.RegenerateSecret, application.ClientId);
 
         return new ClientSecretDto { ClientSecret = secret };
     }
@@ -219,7 +231,7 @@ public sealed class ClientService(
 
         await SaveAsync(clientId, "delete client {0}", () => manager.DeleteAsync(application));
         cleaner.CleanLater(application.Id);
-        await audit.SendAsync(caller, MessageAction.DeleteClient, application.ClientId);
+        audit.Send(caller, MessageAction.DeleteClient, application.ClientId);
     }
 
     /// <summary>
@@ -322,9 +334,18 @@ public sealed class ClientService(
 
     internal static string NormalizeClientId(string clientId)
     {
-        return Guid.TryParse(clientId, out var id)
-            ? id.ToString()
+        return TryNormalizeClientId(clientId, out var normalized)
+            ? normalized
             : throw IdentityProblemException.NotFound($"Client with id {clientId} was not found. Invalid client id format");
+    }
+
+    /// <summary>The client id as the service writes one, for any spelling of the same GUID; false for what is no GUID.</summary>
+    internal static bool TryNormalizeClientId(string clientId, out string normalized)
+    {
+        var parsed = Guid.TryParse(clientId, out var id);
+        normalized = parsed ? id.ToString() : null;
+
+        return parsed;
     }
 
     private static async Task ThrowIfUnknownScopesAsync(IdentityDbContext context, HashSet<string> scopes)
@@ -395,6 +416,18 @@ public sealed class ClientService(
         {
             throw IdentityProblemException.BadRequest("The request body is missing or is not valid JSON");
         }
+    }
+
+    /// <summary>
+    /// OpenIddict checks the addresses of a client again, by rules of its own that name no field. What it still refuses
+    /// after <see cref="ClientValidator"/> let the request through is reported for the address fields the request wrote.
+    /// </summary>
+    internal static IdentityProblemException Refused(OpenIddictExceptions.ValidationException exception, params string[] fields)
+    {
+        var messages = exception.Results.Select(r => r.ErrorMessage).DefaultIfEmpty(exception.Message).ToList();
+
+        return IdentityProblemException.Invalid(
+            [.. fields.SelectMany(field => messages.Select(message => new FieldErrorDto { Field = field, Code = ClientValidator.ErrorWrongUrl, Message = message }))]);
     }
 
     private static void ThrowIfInvalid(List<FieldErrorDto> errors)

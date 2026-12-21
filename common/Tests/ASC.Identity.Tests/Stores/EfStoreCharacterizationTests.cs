@@ -252,7 +252,7 @@ public sealed class EfStoreCharacterizationTests : IAsyncLifetime
 
     private static void SkipWithoutDatabase()
     {
-        Assert.SkipWhen(string.IsNullOrEmpty(_connectionString), "IDENTITY_TESTS_MYSQL is not set");
+        IdentityTestEnvironment.SkipOrFailWhen(string.IsNullOrEmpty(_connectionString), "IDENTITY_TESTS_MYSQL is not set");
     }
 
     private async Task<string> CreateApplicationAsync()

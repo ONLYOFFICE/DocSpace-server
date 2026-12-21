@@ -108,7 +108,8 @@ public sealed class RegionForwardingMiddleware(
         };
     }
 
-    private static string Region(IFormCollection form, string field)
+    /// <summary>The region the value of the field names, or null: the request is answered here.</summary>
+    internal static string Region(IFormCollection form, string field)
     {
         var value = form[field].FirstOrDefault();
         if (field == Parameters.Code && string.IsNullOrEmpty(value))
@@ -126,16 +127,29 @@ public sealed class RegionForwardingMiddleware(
             return region;
         }
 
-        // An access token names its region in a claim; its signature is checked where it is sent.
+        return field == Parameters.Token ? ClaimedRegion(value) : null;
+    }
+
+    // An access token names its region in a claim; its signature is checked where it is sent.
+    private static string ClaimedRegion(string token)
+    {
         var handler = new JsonWebTokenHandler();
-        if (field == Parameters.Token && handler.CanReadToken(value)
-            && handler.ReadJsonWebToken(value).TryGetPayloadValue<string>(AuthorizeFlow.RegionClaim, out var claim)
-            && IdentitySettings.IsRegionName(claim))
+        if (!handler.CanReadToken(token))
         {
-            return claim.ToLowerInvariant();
+            return null;
         }
 
-        return null;
+        try
+        {
+            return handler.ReadJsonWebToken(token).TryGetPayloadValue<string>(AuthorizeFlow.RegionClaim, out var claim) && IdentitySettings.IsRegionName(claim)
+                ? claim.ToLowerInvariant()
+                : null;
+        }
+        catch (Exception e) when (e is ArgumentException or SecurityTokenException or FormatException or JsonException)
+        {
+            // The shape of a token and not one: it names no region, and this node answers that it is not valid.
+            return null;
+        }
     }
 
     private sealed class MarkingTransformer : HttpTransformer

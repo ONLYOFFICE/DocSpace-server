@@ -433,8 +433,11 @@ public partial class ClientsApiTests : IAsyncLifetime
         scopeProblem.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("ErrorInvalidScope");
         scopeProblem.GetProperty("errors")[0].GetProperty("message").GetString().Should().Be("Invalid scopes: nope:read");
         scheme.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        schemeProblem.GetProperty("detail").GetString().Should().Be("websiteUrl: website url is expected to be passed as a valid url");
-        schemeProblem.TryGetProperty("errors", out _).Should().BeFalse();
+        schemeProblem.GetProperty("detail").GetString().Should().Be("Validation failed");
+        schemeProblem.GetProperty("errors").GetArrayLength().Should().Be(1);
+        schemeProblem.GetProperty("errors")[0].GetProperty("field").GetString().Should().Be("website_url");
+        schemeProblem.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("ErrorWrongURL");
+        schemeProblem.GetProperty("errors")[0].GetProperty("message").GetString().Should().Be("website url is expected to be passed as a valid url");
         empty.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 

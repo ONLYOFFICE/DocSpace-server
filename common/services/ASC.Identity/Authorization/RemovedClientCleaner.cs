@@ -38,10 +38,15 @@ namespace ASC.Identity.Authorization;
 /// Removes from this region's database the tokens and authorizations of a client that is gone, as the Java service's
 /// RemovedClientReporter and its delayed cleanup did. No message reaches the other regions: each region cleans itself
 /// when one of its lookups finds no client. The cleanup runs off the caller's thread, only for grants last written at
-/// least <see cref="IdentitySettings.RemovedClientGrace"/> ago and only while the client is still not found; a node runs
-/// at most <see cref="MaxConcurrent"/> at once, drops a report beyond them and takes a client again only after the grace.
+/// least <see cref="IdentitySettings.RemovedClientGrace"/> ago; a node runs at most <see cref="MaxConcurrent"/> at once,
+/// drops a report beyond them and takes a client again only after the grace.
 /// Deleting a client runs the cleanup once more after the grace, without the age check, for a grant written while the
 /// delete ran or soon after; that run waits for a slot, and a restart in between loses it.
+/// <para>
+/// A store without the client is no reason to delete (<see cref="MayClean"/>): a wrong identity:clients:store, table or
+/// region has none of the clients either. A report cleans only by the record of removal the DynamoDB store keeps; what
+/// has no record, the grants of a client the database store lost among them, is left to <see cref="GrantPruner"/>.
+/// </para>
 /// </summary>
 public sealed class RemovedClientCleaner(
     IServiceScopeFactory scopeFactory,
@@ -56,23 +61,31 @@ public sealed class RemovedClientCleaner(
     private readonly SemaphoreSlim _slots = new(MaxConcurrent);
     private readonly CancellationTokenSource _stopping = new();
 
+    // A store that is not the one the grants were written for gives the same answer for every client.
+    private readonly WarningThrottle _withoutRecord = new();
+
     /// <summary>
-    /// A lookup by client id found no client. Only the DynamoDB store keeps a client's grants under its client id; the
-    /// database store deletes a client and its grants in one transaction. A client id in another form than the one the
-    /// service writes is not reported: the store does not look it up.
+    /// A lookup by client id found no client. Only the DynamoDB store keeps a client's grants under its client id. A
+    /// client id in another form than the one the service writes is not reported: the store does not look it up.
     /// </summary>
     public void ReportClientId(string clientId)
     {
-        if (settings.ClientStore == ClientStoreKind.DynamoDb && ClientService.IsCanonicalClientId(clientId))
+        if (ClientService.IsCanonicalClientId(clientId))
         {
             Report(clientId, lastWrite: null);
         }
     }
 
-    /// <summary>A lookup found no application for a grant, last written at <paramref name="lastWrite"/> when known.</summary>
+    /// <summary>
+    /// A lookup found no application for a grant, last written at <paramref name="lastWrite"/> when known. Nothing with
+    /// the database store, which keeps no record of a removal for the cleanup to go by.
+    /// </summary>
     public void Report(string applicationId, DateTime? lastWrite)
     {
-        if (string.IsNullOrEmpty(applicationId) || (lastWrite.HasValue && IsYoung(lastWrite.Value)) || !_slots.Wait(0))
+        if (settings.ClientStore != ClientStoreKind.DynamoDb
+            || string.IsNullOrEmpty(applicationId)
+            || (lastWrite.HasValue && IsYoung(lastWrite.Value))
+            || !_slots.Wait(0))
         {
             return;
         }
@@ -103,7 +116,7 @@ public sealed class RemovedClientCleaner(
         {
             try
             {
-                await CleanAsync(applicationId, checkAge: true);
+                await CleanAsync(applicationId, removedHere: false);
             }
             finally
             {
@@ -130,7 +143,7 @@ public sealed class RemovedClientCleaner(
 
             try
             {
-                await CleanAsync(applicationId, checkAge: false);
+                await CleanAsync(applicationId, removedHere: true);
             }
             finally
             {
@@ -140,10 +153,25 @@ public sealed class RemovedClientCleaner(
     }
 
     /// <summary>
-    /// Deletes the application's tokens and authorizations when it is not found; with <paramref name="checkAge"/>, only when
-    /// the last of them was written at least the grace ago. Never throws: a failure is logged.
+    /// Whether the grants of an application may be deleted. <paramref name="removedHere"/>: this node deleted the client
+    /// itself, which stands for the record where the store keeps none.
     /// </summary>
-    internal async Task CleanAsync(string applicationId, bool checkAge)
+    internal static bool MayClean(ClientRecord record, bool removedHere)
+    {
+        return record switch
+        {
+            ClientRecord.Present => false,
+            ClientRecord.Removed => true,
+            _ => removedHere
+        };
+    }
+
+    /// <summary>
+    /// Deletes the application's tokens and authorizations when <see cref="MayClean"/> allows it by what the store holds,
+    /// read past its cache; without <paramref name="removedHere"/>, only when the last of them was written at least the
+    /// grace ago. Never throws: a failure is logged.
+    /// </summary>
+    internal async Task CleanAsync(string applicationId, bool removedHere)
     {
         var token = _stopping.Token;
 
@@ -159,7 +187,7 @@ public sealed class RemovedClientCleaner(
             var services = scope.ServiceProvider;
             await using var context = await services.GetRequiredService<IDbContextFactory<IdentityDbContext>>().CreateDbContextAsync(token);
 
-            if (checkAge)
+            if (!removedHere)
             {
                 var lastWrite = Latest(await context.LastApplicationAuthorizationWriteAsync(applicationId), await context.LastApplicationTokenWriteAsync(applicationId));
                 if (lastWrite == null || IsYoung(lastWrite.Value))
@@ -168,8 +196,14 @@ public sealed class RemovedClientCleaner(
                 }
             }
 
-            if (await services.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByIdAsync(applicationId, token) != null)
+            var record = await services.GetRequiredService<IClientDirectory>().RecordAsync(applicationId, token);
+            if (!MayClean(record, removedHere))
             {
+                if (record == ClientRecord.None && _withoutRecord.ShouldLog())
+                {
+                    logger.WarningRemovedClientWithoutRecord(applicationId);
+                }
+
                 return;
             }
 

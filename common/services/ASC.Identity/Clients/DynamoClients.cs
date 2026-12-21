@@ -36,11 +36,22 @@ namespace ASC.Identity.Clients;
 /// <summary>
 /// The client table of DynamoDB in the Java format (decision 25). A client's portal is its <c>tenant_id</c> alone, as the
 /// Java service has it. Lookups by client id are cached for <see cref="CacheDuration"/> on each node.
+/// <para>
+/// A delete leaves a record of the removal under the client id: an item with <see cref="RemovedOn"/> and none of the
+/// client's attributes, so in neither index. The lookups and lists answer as if there were no item; <see cref="RecordAsync"/>
+/// tells the two apart, for <see cref="RemovedClientCleaner"/>, which removes grants only by such a record.
+/// </para>
 /// </summary>
 public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IFusionCache cache, ILogger logger)
 {
     /// <summary>The Java service's IDENTITY_AUTHORIZATION_CLIENT_CACHE_TTL default.</summary>
     public static readonly TimeSpan CacheDuration = TimeSpan.FromSeconds(30);
+
+    /// <summary>The attribute of a record of removal: when the client was removed.</summary>
+    public const string RemovedOn = "removed_on";
+
+    // Names the write that left the record, so that a delete recognises its own.
+    private const string RemovalId = "removal_id";
 
     // DynamoDB takes at most 25 requests in one BatchWriteItem.
     private const int BatchSize = 25;
@@ -65,10 +76,26 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
                     ConsistentRead = true
                 }, token);
 
-                return response.IsItemSet ? response.Item : null;
+                return response.IsItemSet && !IsRemovalRecord(response.Item) ? response.Item : null;
             },
             CacheDuration,
             cancellationToken);
+    }
+
+    /// <summary>What the table holds under the client id, read past the cache.</summary>
+    public async Task<ClientRecord> RecordAsync(string clientId, CancellationToken cancellationToken = default)
+    {
+        var response = await dynamoDb.GetItemAsync(new GetItemRequest
+        {
+            TableName = tableName,
+            Key = Key(clientId),
+            ConsistentRead = true,
+            ProjectionExpression = JavaClientItem.ClientId + ", " + RemovedOn
+        }, cancellationToken);
+
+        return !response.IsItemSet ? ClientRecord.None
+            : IsRemovalRecord(response.Item) ? ClientRecord.Removed
+            : ClientRecord.Present;
     }
 
     /// <summary>
@@ -101,7 +128,7 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
                     RequestItems = new Dictionary<string, KeysAndAttributes> { [tableName] = keys }
                 }, cancellationToken);
 
-                items.AddRange(response.Responses?.GetValueOrDefault(tableName) ?? []);
+                items.AddRange((response.Responses?.GetValueOrDefault(tableName) ?? []).Where(i => !IsRemovalRecord(i)));
                 keys = response.UnprocessedKeys?.GetValueOrDefault(tableName);
             }
         }
@@ -113,6 +140,10 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
     /// Writes the item: a new client when <paramref name="create"/>, else one that must still be there with the
     /// <c>modified_on</c> it was read with (<paramref name="readModifiedOn"/>, null when the item had none).
     /// </summary>
+    /// <remarks>
+    /// A write refused while the table holds exactly the item is taken for this call's own, sent again after its answer
+    /// did not arrive (DynamoDbClientCharacterizationTests), and succeeds.
+    /// </remarks>
     /// <exception cref="ConditionalCheckFailedException">The client is already there, is gone, or was changed since it was read.</exception>
     public async Task PutAsync(Dictionary<string, AttributeValue> item, bool create, string readModifiedOn = null, CancellationToken cancellationToken = default)
     {
@@ -124,7 +155,7 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
         }
         else if (readModifiedOn == null)
         {
-            request.ConditionExpression = "attribute_exists(client_id) AND attribute_not_exists(modified_on)";
+            request.ConditionExpression = "attribute_exists(client_id) AND attribute_not_exists(removed_on) AND attribute_not_exists(modified_on)";
         }
         else
         {
@@ -132,33 +163,95 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
             request.ExpressionAttributeValues = new Dictionary<string, AttributeValue> { [":read"] = new() { S = readModifiedOn } };
         }
 
+        await WriteAsync(request, cancellationToken);
+    }
+
+    /// <summary>Replaces the client with the record of its removal, in one write.</summary>
+    /// <exception cref="ConditionalCheckFailedException">The client is gone.</exception>
+    public async Task DeleteAsync(string clientId, CancellationToken cancellationToken = default)
+    {
+        await WriteAsync(new PutItemRequest
+        {
+            TableName = tableName,
+            Item = RemovalRecord(clientId),
+            ConditionExpression = "attribute_exists(client_id) AND attribute_not_exists(removed_on)"
+        }, cancellationToken);
+    }
+
+    // Every conditional write of the class goes through here.
+    private async Task WriteAsync(PutItemRequest request, CancellationToken cancellationToken)
+    {
         // A refused condition means the cached copy is stale as well: it goes either way.
         try
         {
             await dynamoDb.PutItemAsync(request, cancellationToken);
         }
+        catch (ConditionalCheckFailedException)
+        {
+            // A read that fails here leaves the outcome unknown, and its exception says so instead of the refusal.
+            if (!await IsStoredAsync(request.Item, cancellationToken))
+            {
+                throw;
+            }
+        }
         finally
         {
-            await ForgetAsync(item[JavaClientItem.ClientId].S);
+            await ForgetAsync(request.Item[JavaClientItem.ClientId].S);
         }
     }
 
-    /// <exception cref="ConditionalCheckFailedException">The client is gone.</exception>
-    public async Task DeleteAsync(string clientId, CancellationToken cancellationToken = default)
+    private async Task<bool> IsStoredAsync(Dictionary<string, AttributeValue> item, CancellationToken cancellationToken)
     {
-        try
+        var response = await dynamoDb.GetItemAsync(new GetItemRequest
         {
-            await dynamoDb.DeleteItemAsync(new DeleteItemRequest
-            {
-                TableName = tableName,
-                Key = Key(clientId),
-                ConditionExpression = "attribute_exists(client_id)"
-            }, cancellationToken);
-        }
-        finally
+            TableName = tableName,
+            Key = Key(item[JavaClientItem.ClientId].S),
+            ConsistentRead = true
+        }, cancellationToken);
+
+        return response.IsItemSet && SameItem(item, response.Item);
+    }
+
+    /// <summary>Whether two items hold the same attributes, of the types the class writes: strings, numbers, flags and string sets.</summary>
+    internal static bool SameItem(IReadOnlyDictionary<string, AttributeValue> written, IReadOnlyDictionary<string, AttributeValue> stored)
+    {
+        return written.Count == stored.Count
+            && written.All(pair => stored.TryGetValue(pair.Key, out var value) && SameValue(pair.Value, value));
+    }
+
+    private static bool SameValue(AttributeValue written, AttributeValue stored)
+    {
+        if (written.S != null)
         {
-            await ForgetAsync(clientId);
+            return string.Equals(written.S, stored.S, StringComparison.Ordinal);
         }
+
+        if (written.N != null)
+        {
+            return string.Equals(written.N, stored.N, StringComparison.Ordinal);
+        }
+
+        if (written.BOOL != null)
+        {
+            return written.BOOL == stored.BOOL;
+        }
+
+        return written.SS is { Count: > 0 } && stored.SS != null && written.SS.ToHashSet(StringComparer.Ordinal).SetEquals(stored.SS);
+    }
+
+    internal static bool IsRemovalRecord(IReadOnlyDictionary<string, AttributeValue> item)
+    {
+        return item.ContainsKey(RemovedOn);
+    }
+
+    private static Dictionary<string, AttributeValue> RemovalRecord(string clientId)
+    {
+        return new Dictionary<string, AttributeValue>
+        {
+            [JavaClientItem.ClientId] = new() { S = clientId },
+            [RemovedOn] = new() { S = JavaClientItem.FormatDate(DateTime.UtcNow) },
+            [RemovalId] = new() { S = Guid.NewGuid().ToString() }
+        };
     }
 
     /// <summary>
@@ -236,12 +329,12 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
         return ids;
     }
 
-    /// <summary>Deletes the clients named by their ids, those already gone included.</summary>
+    /// <summary>Replaces the clients named by their ids with records of their removal, whether the client is there or not.</summary>
     public async Task DeleteManyAsync(IReadOnlyCollection<string> clientIds, CancellationToken cancellationToken = default)
     {
         foreach (var batch in clientIds.Chunk(BatchSize))
         {
-            var requests = batch.Select(id => new WriteRequest { DeleteRequest = new DeleteRequest { Key = Key(id) } }).ToList();
+            var requests = batch.Select(id => new WriteRequest { PutRequest = new PutRequest { Item = RemovalRecord(id) } }).ToList();
 
             try
             {
@@ -249,7 +342,7 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
             }
             finally
             {
-                // Some of a batch that failed may be deleted already.
+                // Some of a batch that failed may be replaced already.
                 foreach (var id in batch)
                 {
                     await ForgetAsync(id);
@@ -278,7 +371,7 @@ public sealed class DynamoClients(IAmazonDynamoDB dynamoDb, string tableName, IF
         {
             if (attempt == BatchAttempts)
             {
-                throw new InvalidOperationException($"DynamoDB left {requests.Count} deletes of the client table undone after {BatchAttempts} sends.");
+                throw new InvalidOperationException($"DynamoDB left {requests.Count} removals of the client table undone after {BatchAttempts} sends.");
             }
 
             if (attempt > 0)

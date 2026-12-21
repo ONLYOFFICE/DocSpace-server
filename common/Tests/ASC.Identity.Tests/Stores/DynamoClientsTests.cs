@@ -165,6 +165,60 @@ public sealed class DynamoClientsTests : IAsyncLifetime
         (await clients.GetAsync(kept[0], Ct)).Should().NotBeNull();
     }
 
+    /// <summary>
+    /// A delete leaves a record of the removal in place of the client: no lookup, list or count answers it, a client
+    /// cannot be written over it, and <see cref="DynamoClients.RecordAsync"/> tells it from an id the table never held.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Delete_LeavesARecordOfTheRemoval_ThatNoLookupOrListAnswers(bool many)
+    {
+        IdentityDynamoDb.SkipWithoutDynamoDb();
+        var clients = NewClients();
+        var creator = Guid.NewGuid();
+        var tenantId = _tenantId + 3 + (many ? 1 : 0);
+        var id = (await PutAsync(clients, 1, creator, tenantId))[0];
+        var legacy = Item(id, tenantId, creator, _start);
+        legacy.Remove("modified_on");
+
+        if (many)
+        {
+            await clients.DeleteManyAsync([id], Ct);
+        }
+        else
+        {
+            await clients.DeleteAsync(id, Ct);
+        }
+
+        (await clients.RecordAsync(id, Ct)).Should().Be(ClientRecord.Removed);
+        (await clients.RecordAsync(Guid.NewGuid().ToString(), Ct)).Should().Be(ClientRecord.None);
+        (await clients.GetAsync(id, Ct)).Should().BeNull();
+        (await clients.GetManyAsync([id], Ct)).Should().BeEmpty();
+        (await clients.IdsAsync(tenantId, null, Ct)).Should().BeEmpty();
+        (await clients.IdsAsync(tenantId, creator, Ct)).Should().BeEmpty();
+        (await clients.CountAsync(tenantId, null, Ct)).Should().Be(0);
+        (await clients.PageAsync(tenantId, null, null, null, 10, Ct)).Should().BeEmpty();
+        await FluentActions.Awaiting(() => clients.PutAsync(legacy, create: true, cancellationToken: Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
+        await FluentActions.Awaiting(() => clients.PutAsync(legacy, create: false, readModifiedOn: null, Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
+        (await clients.RecordAsync(id, Ct)).Should().Be(ClientRecord.Removed);
+    }
+
+    [Fact]
+    public async Task Record_OfAClientThatIsThere_IsPresent_PastACachedAnswerThatItIsNot()
+    {
+        IdentityDynamoDb.SkipWithoutDynamoDb();
+        var clients = NewClients();
+        var id = Guid.NewGuid().ToString();
+        (await clients.GetAsync(id, Ct)).Should().BeNull();
+
+        // Written by another node: this one keeps its answer.
+        await NewClients().PutAsync(Item(id, _tenantId + 5, Guid.NewGuid(), _start), create: true, cancellationToken: Ct);
+
+        (await clients.GetAsync(id, Ct)).Should().BeNull("the answer is cached");
+        (await clients.RecordAsync(id, Ct)).Should().Be(ClientRecord.Present);
+    }
+
     /// <summary>DynamoDB reads at most 100 keys in one BatchGetItem: more ids go in more requests.</summary>
     [Fact]
     public async Task GetMany_ReadsMoreThanOneRequestHolds_AndLeavesOutTheIdsThatAreGone()
@@ -187,7 +241,10 @@ public sealed class DynamoClientsTests : IAsyncLifetime
         var item = Item(Guid.NewGuid().ToString(), _tenantId, Guid.NewGuid(), _start);
         await clients.PutAsync(item, create: true, cancellationToken: Ct);
 
-        await FluentActions.Awaiting(() => clients.PutAsync(item, create: true, cancellationToken: Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
+        // Not the same item again: that is what the same write sent twice looks like, and it is taken for one.
+        var another = new Dictionary<string, AttributeValue>(item) { ["name"] = new() { S = "another client" } };
+        await FluentActions.Awaiting(() => clients.PutAsync(another, create: true, cancellationToken: Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
+        await clients.PutAsync(item, create: true, cancellationToken: Ct);
         await clients.DeleteAsync(item["client_id"].S, Ct);
         await FluentActions.Awaiting(() => clients.PutAsync(item, create: false, item["modified_on"].S, Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();
         await FluentActions.Awaiting(() => clients.DeleteAsync(item["client_id"].S, Ct)).Should().ThrowAsync<ConditionalCheckFailedException>();

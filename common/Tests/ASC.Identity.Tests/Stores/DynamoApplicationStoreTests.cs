@@ -197,7 +197,14 @@ public sealed class DynamoApplicationStoreTests : IAsyncLifetime
             await manager.DeleteAsync((await manager.FindByClientIdAsync(clientId, Ct))!, Ct);
         }
 
-        (await _client!.GetItemAsync(_tableName, new() { ["client_id"] = new() { S = clientId } }, Ct)).IsItemSet.Should().BeFalse();
+        // The record of the removal is what is left of the item: nothing of the client.
+        var left = (await _client!.GetItemAsync(_tableName, new() { ["client_id"] = new() { S = clientId } }, Ct)).Item;
+        left.Keys.Should().BeEquivalentTo("client_id", DynamoClients.RemovedOn, "removal_id");
+        await using (var scope = Provider.CreateAsyncScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<IOpenIddictApplicationManager>().FindByClientIdAsync(clientId, Ct)).Should().BeNull();
+        }
+
         await using var context = await ContextAsync();
         (await context.Authorizations.AnyAsync(a => a.Subject == user, Ct)).Should().BeFalse();
         (await context.Tokens.AnyAsync(t => t.Subject == user, Ct)).Should().BeFalse();

@@ -107,18 +107,35 @@ public partial class IdentityDbContext
     private const string NotMoved = "NOT EXISTS (SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = v.client_id AND m.principal_id = '')";
 
     /// <summary>
-    /// When the first run that found Java rows started: recorded by that run as a row with an empty client id, which no Java
-    /// row matches, and kept.
+    /// When the migration of each of the portals started: recorded by the first run that finds Java rows of the portal, as a
+    /// row with an empty client id, which no Java row matches, and the portal's id as its principal, and kept.
     /// </summary>
-    public async Task<DateTime> JavaMigrationStartedAsync(DateTime now, CancellationToken cancellationToken)
+    public async Task<Dictionary<long, DateTime>> JavaMigrationStartedAsync(IReadOnlyCollection<long> tenantIds, DateTime now, CancellationToken cancellationToken)
     {
-        await Database.ExecuteSqlAsync($"INSERT IGNORE INTO identity_oauth_java_moves (client_id, principal_id, moved_on) VALUES ('', '', {now})", cancellationToken);
+        var portals = tenantIds.Distinct().ToDictionary(OAuthJavaMove.PortalStart, StringComparer.Ordinal);
+        if (portals.Count == 0)
+        {
+            return [];
+        }
 
-        return await Database.SqlQuery<DateTime>($"SELECT moved_on AS Value FROM identity_oauth_java_moves WHERE client_id = '' AND principal_id = ''")
-            .SingleAsync(cancellationToken);
+        // One statement for every portal: its principal at {2i}, the time at {1}.
+        var principals = portals.Keys.ToArray();
+        var values = string.Join(", ", principals.Select((_, i) => $"('', {{{i + 2}}}, {{1}})"));
+        var inList = string.Join(", ", principals.Select((_, i) => $"{{{i + 2}}}"));
+        object[] parameters = [string.Empty, now, .. principals];
+        await Database.ExecuteSqlAsync(FormattableStringFactory.Create(
+            "INSERT IGNORE INTO identity_oauth_java_moves (client_id, principal_id, moved_on) VALUES " + values, parameters), cancellationToken);
+        var rows = await Database.SqlQuery<JavaPortalStartRow>(FormattableStringFactory.Create(
+                "SELECT principal_id AS PrincipalId, moved_on AS MovedOn FROM identity_oauth_java_moves WHERE client_id = {0} AND principal_id IN (" + inList + ")", parameters))
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(r => portals[r.PrincipalId], r => r.MovedOn);
     }
 
-    /// <summary>The portal of a user who is not removed, when that portal exists; empty otherwise.</summary>
+    /// <summary>
+    /// The portal of a user who is not removed, when that portal exists; empty otherwise. A terminated user is still one:
+    /// People deletes a member's applications when it removes the member, not when it terminates them.
+    /// </summary>
     public IQueryable<int> ActiveUserTenant(string userId)
     {
         return Database.SqlQuery<int>(

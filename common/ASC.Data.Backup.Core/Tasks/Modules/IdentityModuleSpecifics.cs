@@ -40,6 +40,7 @@ namespace ASC.Data.Backup.Tasks.Modules;
 /// </summary>
 public class IdentityModuleSpecifics(ILogger<ModuleProvider> logger, Helpers helpers) : ModuleSpecificsBase(helpers)
 {
+    private const string JavaClients = "identity_clients";
     private const string Applications = "identity_oauth_applications";
     private const string Authorizations = "identity_oauth_authorizations";
 
@@ -51,7 +52,9 @@ public class IdentityModuleSpecifics(ILogger<ModuleProvider> logger, Helpers hel
 
     private readonly TableInfo[] _tables =
     [
-        new("identity_clients", "tenant_id", "client_id", IdType.Guid),
+        // The creator and the last editor are mapped as those of an application below: the .NET service moves a client
+        // only when its creator is a user of the client's portal.
+        new(JavaClients, "tenant_id", "client_id", IdType.Guid),
         new("identity_authorizations", "tenant_id", "id", IdType.Guid){ UserIDColumns = ["principal_id"] },
         new("identity_client_allowed_origins"),
         new("identity_client_authentication_methods"),
@@ -143,6 +146,13 @@ public class IdentityModuleSpecifics(ILogger<ModuleProvider> logger, Helpers hel
 
     protected override bool TryPrepareValue(DbConnection connection, ColumnMapper columnMapper, TableInfo table, string columnName, ref object value)
     {
+        if (table.Name == JavaClients && columnName is "created_by" or "modified_by" && value is not null and not DBNull)
+        {
+            value = columnMapper.GetUserMapping(Convert.ToString(value)) ?? value;
+
+            return true;
+        }
+
         if (table.Name != Applications)
         {
             return base.TryPrepareValue(connection, columnMapper, table, columnName, ref value);

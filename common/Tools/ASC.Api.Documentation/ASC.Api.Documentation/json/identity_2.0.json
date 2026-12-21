@@ -47,11 +47,51 @@
     "/oauth2/authorize": {
       "get": {
         "tags": [
-          "Authorization"
+          "OAuth 2.0 / Authorization"
         ],
         "summary": "Start an authorization",
-        "description": "Starts the authorization code flow for a registered app. The user's browser calls it, not the app's server.\r\nAnyone can call it without signing in. A user without a signature is redirected to the portal's login page. A\r\nsigned-in user without a consent to the scopes is redirected to the consent page; `openid` needs no consent.\r\nAfter a consent, the code comes in the query of the app's redirect address. The `response_mode` is ignored.\r\nA request without a scope asks for every scope of the app. The call\r\nchanges data. Each granted request issues a new code, so you can repeat it. With the `X-Disable-Redirect`\r\nheader, a redirect to the app's address comes as 200 with the target in `X-Redirect-URI`. The login page is\r\nstill reached by a 302.",
+        "description": "Starts the authorization code flow for a registered app. The user's browser calls it, not the app's server.\r\nAnyone can call it without signing in. A user without a signature is redirected to the portal's login page. A\r\nsigned-in user without a consent is redirected to the consent page. The `openid` scope needs no consent.\r\nAfter a consent, the code comes in the query of the app's redirect address. The `response_mode` is ignored.\r\nWith `prompt=none`, an `openid` request never shows the consent page. Without a consent, the app then gets\r\n`consent_required`. If the service cannot read or store the request, the app gets `server_error`. A request\r\nwithout a scope asks for every scope of the app. The call changes data. Each granted request issues a new\r\ncode, so you can repeat it. With the `X-Disable-Redirect` header, a redirect to the app comes as 200. The\r\ntarget is then in `X-Redirect-URI`. The login page is still reached by a 302.",
         "operationId": "authorizeOAuth",
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "description": "The OAuth 2.0 response type. Only code is supported: this server issues an authorization code, never a token, from this endpoint.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "code"
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "description": "The identifier the client was given when it was registered. It selects both the client shown on the consent screen and the set of redirect URIs the request is checked against.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "6c7cf17b-1bd3-47d5-94c6-be2d3570e168"
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "description": "Where to send the user once authorization is complete. It has to be one of the redirect URIs registered for the client, otherwise the request is refused. It can be left out when the client has one redirect URI.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "https://example.com"
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "The permissions being asked for, as a space-separated list. Every scope has to be one the client is registered for. Without it, the request asks for every scope of the client.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "files:read"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Only with the `X-Disable-Redirect` header, instead of a redirect to the app's address: the target is in the `X-Redirect-URI` header, the body is empty",
@@ -104,35 +144,17 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           },
           { }
         ]
       },
       "post": {
         "tags": [
-          "Authorization"
+          "OAuth 2.0 / Authorization"
         ],
         "summary": "Submit the consent decision",
-        "description": "Answers the consent page of an authorization request. The portal's consent page posts it, not the app. Requires\r\nthe portal's signature of the user who made the request. Without it, the call redirects to the login page\r\ninstead of an error. Send the `client_state` cookie value as `state` and one `scope` field per agreed scope. A\r\nform without a scope refuses the request. The app then gets `access_denied` on its redirect address. The call\r\nchanges data. It stores an agreement per user and app. Later requests for the same scopes skip the consent page.\r\nEach consent request is answered once, within one hour by default. A repeat or a later decision redirects to\r\nthe login page. With the `X-Disable-Redirect` header, a redirect to the app's address comes as 200 with the\r\ntarget in `X-Redirect-URI`.",
+        "description": "Answers the consent page of an authorization request. The portal's consent page posts it, not the app. Requires\r\nthe portal's signature of the user who made the request. Without it, the call redirects to the login page\r\ninstead of an error. Send the `client_state` cookie value as `state` and one `scope` field per agreed scope. A\r\nform without a scope refuses the request. The app then gets `access_denied` on its redirect address. The call\r\nchanges data. It stores an agreement per user and app. Later requests for the same scopes skip the consent page.\r\nEach consent request is answered once, within one hour by default. A repeat or a later decision redirects to\r\nthe login page. If the service cannot store the decision, the app gets `server_error` on its redirect address.\r\nWhen the service can, it puts the request back, and the decision can be sent again while the request lives. With\r\nthe `X-Disable-Redirect` header, a redirect to the app's address comes as 200 with the target in `X-Redirect-URI`.",
         "operationId": "submitConsent",
         "requestBody": {
           "content": {
@@ -288,34 +310,15 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
-          },
-          { }
+            "x-signature": [ ]
+          }
         ]
       }
     },
     "/oauth2/token": {
       "post": {
         "tags": [
-          "Authorization"
+          "OAuth 2.0 / Authorization"
         ],
         "summary": "Exchange a grant for tokens",
         "description": "Issues an access token for one of three grants. With `authorization_code`, send the code and the redirect\r\naddress that obtained it. With `refresh_token`, send the refresh token. The answer carries a new refresh token.\r\nBy default, a refresh token lasts 60 days. With `personal_access_token`, send the scopes and the portal's\r\nsignature of a user. That grant returns no refresh token. Anyone can call it without signing in. Send the app's\r\nsecret with every grant. An app registered with PKCE can send the code verifier instead. Its tokens are then\r\nrenewed without the secret. Tokens obtained with the secret are renewed only with it. The call changes data. Do\r\nnot repeat it with the same code or refresh token. A repeated call returns 400. A code sent again with the app's\r\nsecret or code verifier ends every token of that code. A refresh token sent again ends nothing. The call\r\nreturns 400 for a grant that is unknown, expired, used, or not allowed. For an unknown or disabled app or a\r\nwrong secret, the call returns 401. If the region that issued the code does not answer, the call returns 502. The code may be spent\r\nthere all the same. Start the authorization again rather than send the code again.",
@@ -472,37 +475,13 @@
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
-        },
-        "security": [
-          {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
-          },
-          { }
-        ]
+        }
       }
     },
     "/oauth2/userinfo": {
       "get": {
         "tags": [
-          "Authorization"
+          "OAuth 2.0 / Authorization"
         ],
         "summary": "Read the user of a token",
         "description": "Returns the claims of an access token granted the `openid` scope. Send the token as `Authorization: Bearer`.\r\nAnyone holding the token can call it. The answer names the user, the portal, the region and the app of the\r\ntoken. It also gives the granted scopes and the token's times. The call is read-only. If the token is expired,\r\nrevoked, or not issued here, the call returns 401. A token without `openid` gets 403. The call\r\n`POST oauth2/userinfo` gives the same answer.",
@@ -569,32 +548,13 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
             "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
-          },
-          { }
+          }
         ]
       },
       "post": {
         "tags": [
-          "Authorization"
+          "OAuth 2.0 / Authorization"
         ],
         "summary": "Read the user of a token by POST",
         "description": "Returns what an access token says about its user, for a caller that cannot send GET. Send the token as\r\n`Authorization: Bearer`. Anyone holding the token can call it. The call is read-only. If the token is expired,\r\nrevoked, or not issued here, the call returns 401. A token without `openid` gets 403. The answer is the one of\r\n`GET oauth2/userinfo`.",
@@ -661,34 +621,15 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
             "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
-          },
-          { }
+          }
         ]
       }
     },
     "/api/2.0/oauth2/clients": {
       "post": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Management"
         ],
         "summary": "Register an app",
         "description": "Registers an OAuth 2.0 app in the caller's portal. The answer carries the generated app id and secret. Any\r\nsigned-in user can call it, except a guest. A guest or a request without a valid signature gets 403. A room\r\nadmin or a user also gets 403 while the portal limits developer tools to admins. A portal and a user each hold a\r\nlimited number of apps. The call returns 400 for an invalid field, an unknown scope, or a reached limit. It\r\nchanges data. Do not repeat it. Each call registers another app.",
@@ -761,31 +702,13 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       },
       "get": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Querying"
         ],
         "summary": "List apps",
         "description": "Returns one page of whole app records, newest first. Each record carries its secret. Any signed-in user can call\r\nit, except a guest. A guest or a request without a valid signature gets 403. A room admin or a user also gets\r\n403 while the portal limits developer tools to admins. A DocSpace admin gets the apps of the portal, a user only\r\ntheir own. The call is read-only. For the next page, pass the last id and creation moment of this one. The call\r\nreturns 400 if the limit is outside 1 to 50. A moment that is not a date-time also returns 400.",
@@ -796,7 +719,10 @@
             "in": "query",
             "description": "The page size, 1 to 50; 30 when not sent.",
             "schema": {
-              "type": "string"
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
             }
           },
           {
@@ -885,31 +811,13 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       },
       "delete": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Management"
         ],
         "summary": "Delete the caller's apps",
         "description": "Deletes every app the caller registered in the portal, with its authorizations and tokens. It also revokes the\r\nconsents the caller gave other apps, with their tokens. Any signed-in user can call it, except a guest. A guest\r\nor a request without a valid signature gets 403. A room admin or a user also gets 403 while the portal limits\r\ndeveloper tools to admins. A DocSpace admin also loses only their own apps here. It cannot be undone. A repeated\r\ncall returns 200 and deletes nothing more.",
@@ -966,25 +874,7 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       }
@@ -992,7 +882,7 @@
     "/api/2.0/oauth2/clients/info": {
       "get": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Querying"
         ],
         "summary": "List app information",
         "description": "Returns one page of what a consent page shows of each app, newest first. It carries no secrets. Any signed-in\r\nuser can call it, except a guest. A guest or a request without a valid signature gets 403. A room admin or a\r\nuser also gets 403 while the portal limits developer tools to admins. A DocSpace admin gets the apps of the\r\nportal, a user only their own. The call is read-only. The page size has to be sent. The call returns 400 if the\r\nlimit is missing or outside 1 to 50. A moment that is not a date-time also returns 400.",
@@ -1002,8 +892,12 @@
             "name": "limit",
             "in": "query",
             "description": "The page size, 1 to 50.",
+            "required": true,
             "schema": {
-              "type": "string"
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
             }
           },
           {
@@ -1092,25 +986,7 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       }
@@ -1118,7 +994,7 @@
     "/api/2.0/oauth2/clients/{clientId}": {
       "get": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Querying"
         ],
         "summary": "Get an app",
         "description": "Returns the whole stored record of an app, including its secret. Any signed-in user can call it, except a guest.\r\nA guest or a request without a valid signature gets 403. A room admin or a user also gets 403 while the portal\r\nlimits developer tools to admins. A DocSpace admin reads any app of the portal. A user reads only the apps they\r\nregistered. For any other app, the call returns 404. The call is read-only.",
@@ -1212,31 +1088,13 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       },
       "put": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Management"
         ],
         "summary": "Update an app",
         "description": "Replaces the name, description, logo, PKCE setting, redirect addresses, origins, and scopes of an app. The id\r\nand the secret keep their values. The website, terms, policy, and logout addresses also keep theirs. Any\r\nsigned-in user can call it, except a guest. A guest or a request without a valid signature gets 403. A room\r\nadmin or a user also gets 403 while the portal limits developer tools to admins. A DocSpace admin changes any\r\napp of the portal, a user only their own. For any other app, the call returns 404. The call returns 400 for an\r\ninvalid field, an unknown scope, or a concurrent change. It changes data. You can repeat it with the same body.",
@@ -1333,31 +1191,13 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       },
       "delete": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Management"
         ],
         "summary": "Delete an app",
         "description": "Deletes an app with the authorizations and tokens issued for it. Any signed-in user can call it, except a guest.\r\nA guest or a request without a valid signature gets 403. A room admin or a user also gets 403 while the portal\r\nlimits developer tools to admins. A DocSpace admin deletes any app of the portal, a user only their own. For any\r\nother app, the call returns 404. If another request changes the app at the same time, the call returns 400. It\r\ncannot be undone. A repeated call returns 404.",
@@ -1444,25 +1284,7 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       }
@@ -1470,7 +1292,7 @@
     "/api/2.0/oauth2/clients/{clientId}/info": {
       "get": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Querying"
         ],
         "summary": "Get app information",
         "description": "Returns what a consent page shows of an app. It carries no secret, redirect addresses, or origins. Any signed-in\r\nuser can call it, except a guest. A guest or a request without a valid signature gets 403. A room admin or a\r\nuser also gets 403 while the portal limits developer tools to admins. A DocSpace admin reads any app of the\r\nportal. A user reads only the apps they registered. For any other app, the call returns 404. The call is\r\nread-only.",
@@ -1564,25 +1386,7 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       }
@@ -1590,7 +1394,7 @@
     "/api/2.0/oauth2/clients/{clientId}/regenerate": {
       "patch": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Management"
         ],
         "summary": "Regenerate an app secret",
         "description": "Issues a new secret for an app and returns it. The previous secret stops working immediately. Any signed-in user\r\ncan call it, except a guest. A guest or a request without a valid signature gets 403. A room admin or a user\r\nalso gets 403 while the portal limits developer tools to admins. A DocSpace admin does this for any app of the\r\nportal, a user only for their own. For any other app, the call returns 404. If another request changes the app\r\nat the same time, the call returns 400. It changes data. Do not repeat it. Each call issues another secret.",
@@ -1684,25 +1488,7 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       }
@@ -1710,7 +1496,7 @@
     "/api/2.0/oauth2/clients/{clientId}/activation": {
       "patch": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Management"
         ],
         "summary": "Enable or disable an app",
         "description": "Sets whether an app is enabled. A disabled app keeps its registration. Any signed-in user can call it, except a\r\nguest. A guest or a request without a valid signature gets 403. A room admin or a user also gets 403 while the\r\nportal limits developer tools to admins. A DocSpace admin does this for any app of the portal, a user only for\r\ntheir own. For any other app, the call returns 404. The call returns 400 if the body has no status or another\r\nrequest changes the app at the same time. It changes data. You can repeat it with the same body.",
@@ -1807,25 +1593,7 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       }
@@ -1833,7 +1601,7 @@
     "/api/2.0/oauth2/clients/tenant": {
       "delete": {
         "tags": [
-          "Clients"
+          "OAuth 2.0 / Client Management"
         ],
         "summary": "Delete the portal's apps",
         "description": "Deletes every app of the caller's portal, whoever registered it. The call also deletes their authorizations and\r\ntokens. It also revokes every consent the portal's users gave, also to apps of other portals. Requires a\r\nDocSpace admin. Other callers get 403. It cannot be undone. A repeated call returns 200 and deletes nothing\r\nmore.",
@@ -1890,25 +1658,7 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       }
@@ -1916,7 +1666,7 @@
     "/api/2.0/oauth2/clients/consents": {
       "get": {
         "tags": [
-          "Consents"
+          "OAuth 2.0 / Client Querying"
         ],
         "summary": "List the caller's consents",
         "description": "Returns one page of the consents the caller gave, last changed first. Each consent carries its app. Any\r\nsigned-in user can call it. A request without a valid signature gets 403. The caller sees only their own\r\nconsents. The call is read-only. The page size has to be sent. The call returns 400 if the limit is missing or\r\noutside 1 to 50. A moment that is not a date-time also returns 400.",
@@ -1926,8 +1676,12 @@
             "name": "limit",
             "in": "query",
             "description": "The page size, 1 to 50.",
+            "required": true,
             "schema": {
-              "type": "string"
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
             }
           },
           {
@@ -2008,25 +1762,7 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       }
@@ -2034,7 +1770,7 @@
     "/api/2.0/oauth2/clients/{clientId}/revoke": {
       "delete": {
         "tags": [
-          "Consents"
+          "OAuth 2.0 / Client Management"
         ],
         "summary": "Revoke a consent",
         "description": "Deletes what the caller granted an app, with the tokens issued on it. The app and other users' consents stay.\r\nAny signed-in user can call it. A request without a valid signature gets 403. It cannot be undone. A repeated\r\ncall returns 200, as does a call for an app the caller gave no consent.",
@@ -2111,25 +1847,7 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
       }
@@ -2137,7 +1855,7 @@
     "/api/2.0/oauth2/clients/{clientId}/public/info": {
       "get": {
         "tags": [
-          "PublicClients"
+          "OAuth 2.0 / Client Querying"
         ],
         "summary": "Get public app information",
         "description": "Returns what a consent page shows of an app. It carries no secret, redirect addresses, or origins. Anyone can\r\ncall it without signing in. The call checks neither the portal nor the creator. It also returns a disabled app.\r\nThe call is read-only. For an unknown app id, the call returns 404.",
@@ -2225,37 +1943,13 @@
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
-        },
-        "security": [
-          {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
-          },
-          { }
-        ]
+        }
       }
     },
     "/api/2.0/oauth2/scopes": {
       "get": {
         "tags": [
-          "Scopes"
+          "OAuth 2.0 / Scope Management"
         ],
         "summary": "List scopes",
         "description": "Returns every scope an app can ask for. The order is alphabetical, with `openid` last. Any signed-in user can\r\ncall it. A request without a valid signature gets 403. The list does not depend on the caller or on the apps.\r\nThe call is read-only.",
@@ -2322,27 +2016,24 @@
         },
         "security": [
           {
-            "asc_auth_key": [ ]
-          },
-          {
-            "Bearer": [ ]
-          },
-          {
-            "ApiKeyBearer": [ ]
-          },
-          {
-            "Basic": [ ]
-          },
-          {
-            "OAuth2": [
-              "read",
-              "write"
-            ]
-          },
-          {
-            "OpenId": [ ]
+            "x-signature": [ ]
           }
         ]
+      }
+    },
+    "/.well-known/oauth-authorization-server": {
+      "options": {
+        "tags": [
+          "OAuth 2.0 / Discovery"
+        ],
+        "summary": "Probe the discovery endpoint",
+        "description": "Answers a bare OPTIONS request of the OAuth 2.0 Authorization Server metadata endpoint. The endpoint needs no authentication and reads nothing from the request. It answers 200 with an empty body and changes no state. To get the metadata document, send a GET to the same path.",
+        "operationId": "handleOptions",
+        "responses": {
+          "200": {
+            "description": "Request accepted; the response carries no body"
+          }
+        }
       }
     }
   },
@@ -3568,49 +3259,46 @@
       }
     },
     "securitySchemes": {
-      "asc_auth_key": {
+      "x-signature": {
         "type": "apiKey",
-        "description": "Use Cookie authentication",
-        "name": "asc_auth_key",
+        "description": "JWT signature used for authentication. The token must be obtained via the `api/2.0/security/oauth2/token` endpoint. It is passed as a cookie with the name `x-signature`.",
+        "name": "x-signature",
         "in": "cookie"
-      },
-      "Basic": {
-        "type": "http",
-        "description": "Enter your username and password",
-        "scheme": "basic"
       },
       "Bearer": {
         "type": "http",
         "description": "Enter 'Bearer {JWT Token}'. Tokens are validated per RFC8725 (JSON Web Token Best Current Practices): signatures are required and checked against a server-side algorithm allow-list (ES256, RS256) rather than the token header, and issuer, audience and expiry are all verified.",
         "scheme": "bearer",
         "bearerFormat": "JWT"
-      },
-      "ApiKeyBearer": {
-        "type": "apiKey",
-        "description": "Authentication is determined by the 'Authorization' header",
-        "name": "ApiKeyBearer",
-        "in": "header"
-      },
-      "OAuth2": {
-        "type": "oauth2",
-        "description": "OAuth2 flow with Authorization Code. The access tokens it issues are JWTs, validated per RFC8725 exactly as the Bearer scheme describes.",
-        "flows": {
-          "authorizationCode": {
-            "authorizationUrl": "",
-            "tokenUrl": "",
-            "scopes": {
-              "read": "Read access to protected resources",
-              "write": "Write access to protected resources"
-            }
-          }
-        }
-      },
-      "OpenId": {
-        "type": "openIdConnect",
-        "description": "OpenID Connect authentication",
-        "openIdConnectUrl": ""
       }
     }
   },
+  "tags": [
+    {
+      "name": "OAuth 2.0 / Authorization",
+      "description": "The OAuth2 authorization flow: the authorization request, the consent submission and the exchange of an authorization code for tokens.",
+      "x-displayName": "Authorization"
+    },
+    {
+      "name": "OAuth 2.0 / Discovery",
+      "description": "The OAuth 2.0 Authorization Server metadata endpoint a client probes before it starts a flow.",
+      "x-displayName": "Discovery"
+    },
+    {
+      "name": "OAuth 2.0 / Client Management",
+      "description": "APIs for managing OAuth2 clients including creation, updates, deletion and activation",
+      "x-displayName": "Client Management"
+    },
+    {
+      "name": "OAuth 2.0 / Client Querying",
+      "description": "APIs for retrieving OAuth2 client information and user consents",
+      "x-displayName": "Client Querying"
+    },
+    {
+      "name": "OAuth 2.0 / Scope Management",
+      "description": "APIs for retrieving OAuth2 scopes and their permissions",
+      "x-displayName": "Scope Management"
+    }
+  ],
   "x-tagGroups": [ ]
 }

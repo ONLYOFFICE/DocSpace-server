@@ -43,18 +43,77 @@ public sealed class GrantPruner(
     IdentitySettings settings,
     ILogger<GrantPruner> logger)
 {
-    public async Task PruneAsync(DateTime now, CancellationToken cancellationToken)
+    /// <summary>Rows one statement of a pass reads and deletes.</summary>
+    internal const int BatchSize = 1000;
+
+    public Task PruneAsync(DateTime now, CancellationToken cancellationToken)
+    {
+        return PruneAsync(now, BatchSize, cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes in batches, each committed on its own; the token is checked before every batch, and what the pass removed
+    /// is logged however it ends.
+    /// </summary>
+    internal async Task PruneAsync(DateTime now, int batchSize, CancellationToken cancellationToken)
     {
         var cutoff = now - settings.UnusedGrantLifetime;
+        var tokens = 0;
+        var authorizations = 0;
+        var consents = 0;
+        var completed = false;
 
-        await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        try
+        {
+            await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        // Not the token manager's PruneAsync: its batched delete fails on MySQL.
-        var tokens = await context.DeleteUnusedTokensAsync(cutoff, now);
-        var authorizations = await context.DeleteUnusedAuthorizationsAsync(cutoff);
-        var consents = await context.DeleteUnusedConsentsAsync(cutoff);
+            // Not the token manager's PruneAsync: its batched delete fails on MySQL.
+            await DeleteInBatchesAsync(
+                () => context.UnusedTokenIdsAsync(cutoff, now, batchSize),
+                async ids => tokens += await context.DeleteUnusedTokenBatchAsync(ids, cutoff, now),
+                batchSize, cancellationToken);
+            await DeleteInBatchesAsync(
+                () => context.UnusedAuthorizationIdsAsync(cutoff, batchSize),
+                async ids => authorizations += await context.DeleteUnusedAuthorizationBatchAsync(ids, cutoff),
+                batchSize, cancellationToken);
+            await DeleteInBatchesAsync(
+                () => context.UnusedConsentIdsAsync(cutoff, batchSize),
+                async ids => consents += await context.DeleteUnusedConsentBatchAsync(ids, cutoff),
+                batchSize, cancellationToken);
 
-        logger.InformationGrantsPruned(tokens, authorizations, consents, cutoff);
+            completed = true;
+        }
+        finally
+        {
+            if (completed)
+            {
+                logger.InformationGrantsPruned(tokens, authorizations, consents, cutoff);
+            }
+            else
+            {
+                logger.WarningGrantsPrunedInPart(tokens, authorizations, consents, cutoff);
+            }
+        }
+    }
+
+    private static async Task DeleteInBatchesAsync(Func<IAsyncEnumerable<string>> read, Func<string[], Task<int>> delete, int batchSize, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var ids = await read().ToArrayAsync(cancellationToken);
+            if (ids.Length == 0)
+            {
+                return;
+            }
+
+            // A batch that is not full is the last one; one that removed nothing would be read again as it is.
+            if (await delete(ids) == 0 || ids.Length < batchSize)
+            {
+                return;
+            }
+        }
     }
 }
 

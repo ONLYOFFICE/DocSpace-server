@@ -69,6 +69,20 @@ public static class AuthorizeFlow
     public const string WithoutSecretClaim = "csec";
 
     /// <summary>
+    /// The headers the Java service put on its answer to a signed authorization request, here on the answers the endpoint
+    /// gives once it extracts the request.
+    /// </summary>
+    public static void SetSecurityHeaders(HttpResponse response)
+    {
+        response.Headers.XContentTypeOptions = "nosniff";
+        response.Headers.XFrameOptions = "DENY";
+        response.Headers.XXSSProtection = "1; mode=block";
+        response.Headers.StrictTransportSecurity = "max-age=31536000; includeSubDomains";
+        response.Headers.ContentSecurityPolicy = "default-src 'self'";
+        response.Headers["Referrer-Policy"] = "no-referrer";
+    }
+
+    /// <summary>
     /// Sets a cookie for the login page with the value as it is. The page's script reads both cookies raw, so the
     /// value must not be percent-encoded, and it cannot be HttpOnly.
     /// </summary>

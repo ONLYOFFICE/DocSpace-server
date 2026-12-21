@@ -36,22 +36,30 @@ namespace ASC.Identity.Api;
 /// <summary>The authorization and token endpoints of the OAuth 2.0 flow.</summary>
 [Route("oauth2")]
 [AllowAnonymous]
+[SelfAuthenticated]
 [DisableResponseWrapper]
 public class AuthorizationController(
     OpenIddictApplicationManager<OAuthApplication> applicationManager,
     AuthorizeService authorizeService,
-    IdentitySettings settings) : ControllerBase
+    ConsentState consentState,
+    IdentitySettings settings,
+    ILogger<AuthorizationController> logger) : ControllerBase
 {
+    // Every request writes them while a store is down: one line a minute per process.
+    private static readonly WarningThrottle _notAnswered = new();
+    private static readonly WarningThrottle _notRestored = new();
+
     /// <summary>Start an authorization</summary>
     /// <remarks>
     /// Starts the authorization code flow for a registered app. The user's browser calls it, not the app's server.
     /// Anyone can call it without signing in. A user without a signature is redirected to the portal's login page. A
-    /// signed-in user without a consent to the scopes is redirected to the consent page; `openid` needs no consent.
+    /// signed-in user without a consent is redirected to the consent page. The `openid` scope needs no consent.
     /// After a consent, the code comes in the query of the app's redirect address. The `response_mode` is ignored.
-    /// A request without a scope asks for every scope of the app. The call
-    /// changes data. Each granted request issues a new code, so you can repeat it. With the `X-Disable-Redirect`
-    /// header, a redirect to the app's address comes as 200 with the target in `X-Redirect-URI`. The login page is
-    /// still reached by a 302.
+    /// With `prompt=none`, an `openid` request never shows the consent page. Without a consent, the app then gets
+    /// `consent_required`. If the service cannot read or store the request, the app gets `server_error`. A request
+    /// without a scope asks for every scope of the app. The call changes data. Each granted request issues a new
+    /// code, so you can repeat it. With the `X-Disable-Redirect` header, a redirect to the app comes as 200. The
+    /// target is then in `X-Redirect-URI`. The login page is still reached by a 302.
     /// </remarks>
     /// <path>oauth2/authorize</path>
     /// <requiresAuthorization>false</requiresAuthorization>
@@ -63,17 +71,32 @@ public class AuthorizationController(
         var request = HttpContext.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("The authorization request was not read by OpenIddict.");
         var caller = HttpContext.Items[AuthorizeFlow.CallerItem] as SignatureCaller ?? throw new InvalidOperationException("The authorization request has no caller.");
 
-        var application = await applicationManager.FindByClientIdAsync(request.ClientId, HttpContext.RequestAborted);
-        var scopes = await authorizeService.ScopesAsync(request, application);
-        if (!await authorizeService.HasConsentedAsync(caller, application, scopes))
+        ImmutableArray<string> scopes;
+        OAuthAuthorization authorization;
+
+        try
         {
-            var state = await authorizeService.SaveRequestAsync(Request, caller, HttpContext.RequestAborted);
-            AuthorizeFlow.AppendCookie(Response, AuthorizeFlow.ClientStateCookie, state, settings.ConsentRequestLifetime);
+            var application = await applicationManager.FindByClientIdAsync(request.ClientId, HttpContext.RequestAborted);
+            scopes = await authorizeService.ScopesAsync(request, application);
+            if (!await authorizeService.HasConsentedAsync(caller, application, scopes))
+            {
+                if (AuthorizeService.RefusesTheConsentPage(request, scopes))
+                {
+                    return Refuse(Errors.ConsentRequired);
+                }
 
-            return Redirect(LoginPage.Url(Request, request.ClientId));
+                var state = await authorizeService.SaveRequestAsync(Request, caller, HttpContext.RequestAborted);
+                AuthorizeFlow.AppendCookie(Response, AuthorizeFlow.ClientStateCookie, state, settings.ConsentRequestLifetime);
+
+                return Redirect(LoginPage.Url(Request, request.ClientId));
+            }
+
+            authorization = await authorizeService.CreateAdHocAuthorizationAsync(caller, application, scopes, HttpContext.RequestAborted);
         }
-
-        var authorization = await authorizeService.CreateAdHocAuthorizationAsync(caller, application, scopes, HttpContext.RequestAborted);
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return ServerError(request.ClientId, e);
+        }
 
         return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, scopes, authorization), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
@@ -86,8 +109,9 @@ public class AuthorizationController(
     /// form without a scope refuses the request. The app then gets `access_denied` on its redirect address. The call
     /// changes data. It stores an agreement per user and app. Later requests for the same scopes skip the consent page.
     /// Each consent request is answered once, within one hour by default. A repeat or a later decision redirects to
-    /// the login page. With the `X-Disable-Redirect` header, a redirect to the app's address comes as 200 with the
-    /// target in `X-Redirect-URI`.
+    /// the login page. If the service cannot store the decision, the app gets `server_error` on its redirect address.
+    /// When the service can, it puts the request back, and the decision can be sent again while the request lives. With
+    /// the `X-Disable-Redirect` header, a redirect to the app's address comes as 200 with the target in `X-Redirect-URI`.
     /// </remarks>
     /// <path>oauth2/authorize</path>
     /// <requiresAuthorization>false</requiresAuthorization>
@@ -107,11 +131,30 @@ public class AuthorizationController(
             return Refuse(decision.Scopes.IsEmpty ? Errors.AccessDenied : Errors.InvalidScope);
         }
 
-        var application = await applicationManager.FindByClientIdAsync(request.ClientId, HttpContext.RequestAborted);
-        await authorizeService.StoreConsentAsync(caller, application, decision.Scopes, HttpContext.RequestAborted);
-        var authorization = await authorizeService.CreateAdHocAuthorizationAsync(caller, application, decision.Scopes, HttpContext.RequestAborted);
+        ImmutableArray<string> scopes;
+        OAuthAuthorization authorization;
 
-        return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, decision.Scopes, authorization), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        try
+        {
+            var application = await applicationManager.FindByClientIdAsync(request.ClientId, HttpContext.RequestAborted);
+            scopes = await authorizeService.GrantedScopesAsync(decision, application);
+            await authorizeService.StoreConsentAsync(caller, application, scopes, HttpContext.RequestAborted);
+            authorization = await authorizeService.CreateAdHocAuthorizationAsync(caller, application, scopes, HttpContext.RequestAborted);
+        }
+        catch (Exception e)
+        {
+            // The decision took the request and did not answer it: put back, it answers a decision sent again.
+            await RestoreRequestAsync(request.ClientId, decision);
+
+            if (e is OperationCanceledException)
+            {
+                throw;
+            }
+
+            return ServerError(request.ClientId, e);
+        }
+
+        return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, scopes, authorization), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
     /// <summary>Exchange a grant for tokens</summary>
@@ -258,6 +301,33 @@ public class AuthorizationController(
         var authorization = await authorizeService.CreateAdHocAuthorizationAsync(caller, application, scopes, HttpContext.RequestAborted);
 
         return SignIn(authorizeService.CreatePrincipal(caller, request.ClientId, scopes, authorization, renewable: false), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    // The request passed OpenIddict's checks, so the refusal goes to the redirect address they accepted, with the state.
+    private ForbidResult ServerError(string clientId, Exception exception)
+    {
+        if (_notAnswered.ShouldLog())
+        {
+            logger.ErrorAuthorizationNotAnswered(clientId, exception);
+        }
+
+        return Refuse(Errors.ServerError);
+    }
+
+    private async Task RestoreRequestAsync(string clientId, ConsentDecision decision)
+    {
+        try
+        {
+            // The token of the request may be the one that ended the decision.
+            await consentState.RestoreAsync(decision.State, decision.Request, CancellationToken.None);
+        }
+        catch (Exception e)
+        {
+            if (_notRestored.ShouldLog())
+            {
+                logger.WarningConsentStateNotRestored(clientId, e);
+            }
+        }
     }
 
     private ForbidResult Refuse(string error)

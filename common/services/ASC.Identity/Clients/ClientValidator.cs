@@ -43,6 +43,13 @@ public static class ClientValidator
     public const string ErrorInvalidScope = "ErrorInvalidScope";
 
     public const int MaxAddresses = 12;
+
+    /// <summary>
+    /// The longest address, in characters: what the columns of the Java service held, <c>tinytext</c> for each single
+    /// address and <c>varchar(255)</c> for a redirect address and an origin. A full list of such addresses fits the
+    /// <c>text</c> column it is stored in.
+    /// </summary>
+    public const int MaxAddressLength = 255;
     public const int MaxLogoLength = 2_000_000;
     public const int MaxLogoBytes = 25_600;
 
@@ -81,8 +88,8 @@ public static class ClientValidator
         Url(errors, "website_url", "website url", request.WebsiteUrl);
         Url(errors, "terms_url", "terms url", request.TermsUrl);
         Url(errors, "policy_url", "policy url", request.PolicyUrl);
-        Addresses(errors, "redirect_uris", "redirect uris", request.RedirectUris);
-        Addresses(errors, "allowed_origins", "allowed origins", request.AllowedOrigins);
+        Addresses(errors, "redirect_uris", "redirect uris", request.RedirectUris, IsCallback);
+        Addresses(errors, "allowed_origins", "allowed origins", request.AllowedOrigins, IsAddress);
         Url(errors, "logout_redirect_uri", "logout redirect uri", request.LogoutRedirectUri);
         Scopes(errors, request.Scopes);
 
@@ -96,8 +103,8 @@ public static class ClientValidator
         Name(errors, request.Name);
         Description(errors, request.Description);
         Logo(errors, request.Logo);
-        Addresses(errors, "allowed_origins", "allowed origins", request.AllowedOrigins);
-        Addresses(errors, "redirect_uris", "redirect uris", request.RedirectUris);
+        Addresses(errors, "allowed_origins", "allowed origins", request.AllowedOrigins, IsAddress);
+        Addresses(errors, "redirect_uris", "redirect uris", request.RedirectUris, IsCallback);
         Scopes(errors, request.Scopes);
 
         return errors;
@@ -105,25 +112,43 @@ public static class ClientValidator
 
     /// <summary>
     /// The addresses that pass <see cref="Validate(CreateClientRequestDto)"/> without a scheme but cannot be stored
-    /// without one, as "property: message" entries; empty when all of them can be stored.
+    /// without one, under the same field names; empty when all of them can be stored.
     /// </summary>
-    public static List<string> ValidateStoredUrls(CreateClientRequestDto request)
+    public static List<FieldErrorDto> ValidateStoredUrls(CreateClientRequestDto request)
     {
-        var errors = new List<string>();
+        var errors = new List<FieldErrorDto>();
 
-        StoredUrl(errors, "websiteUrl", "website url", request.WebsiteUrl);
-        StoredUrl(errors, "termsUrl", "terms url", request.TermsUrl);
-        StoredUrl(errors, "policyUrl", "policy url", request.PolicyUrl);
-        StoredUrl(errors, "logoutRedirectUri", "logout redirect uri", request.LogoutRedirectUri);
+        StoredUrl(errors, "website_url", "website url", request.WebsiteUrl);
+        StoredUrl(errors, "terms_url", "terms url", request.TermsUrl);
+        StoredUrl(errors, "policy_url", "policy url", request.PolicyUrl);
+        StoredUrl(errors, "logout_redirect_uri", "logout redirect uri", request.LogoutRedirectUri, IsCallback);
 
         return errors;
     }
 
     internal static bool IsAddress(string value)
     {
+        return TryReadAddress(value, out _);
+    }
+
+    /// <summary>
+    /// An address a user is sent back to. OpenIddict saves none with a fragment or an <c>iss</c> parameter, and its
+    /// refusal names no field; this one does.
+    /// </summary>
+    internal static bool IsCallback(string value)
+    {
+        return TryReadAddress(value, out var uri)
+            && string.IsNullOrEmpty(uri.Fragment)
+            && !QueryHelpers.ParseQuery(uri.Query).ContainsKey(Parameters.Iss);
+    }
+
+    private static bool TryReadAddress(string value, out Uri uri)
+    {
+        uri = null;
+
         return !string.IsNullOrEmpty(value)
             && !value.Any(char.IsWhiteSpace)
-            && Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            && Uri.TryCreate(value, UriKind.Absolute, out uri)
             && _addressSchemes.Contains(uri.Scheme, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -198,22 +223,31 @@ public static class ClientValidator
             Add(errors, field, EmptyFieldError, $"{label} must not be empty");
         }
 
-        if (value is not null && !_url.IsMatch(value))
+        if (value is null)
+        {
+            return;
+        }
+
+        if (value.Length > MaxAddressLength)
+        {
+            Add(errors, field, ErrorWrongUrl, $"{label} length is expected to be at most 255 characters");
+        }
+        else if (!_url.IsMatch(value))
         {
             Add(errors, field, ErrorWrongUrl, $"{label} is expected to be passed as url");
         }
     }
 
-    private static void StoredUrl(List<string> errors, string property, string label, string value)
+    private static void StoredUrl(List<FieldErrorDto> errors, string field, string label, string value, Func<string, bool> isStorable = null)
     {
         // The pattern lets through a port no address has.
-        if (value is not null && (!_storedUrl.IsMatch(value) || !Uri.TryCreate(value, UriKind.Absolute, out _)))
+        if (value is not null && (!_storedUrl.IsMatch(value) || !Uri.TryCreate(value, UriKind.Absolute, out _) || isStorable?.Invoke(value) == false))
         {
-            errors.Add($"{property}: {label} is expected to be passed as a valid url");
+            Add(errors, field, ErrorWrongUrl, $"{label} is expected to be passed as a valid url");
         }
     }
 
-    private static void Addresses(List<FieldErrorDto> errors, string field, string label, HashSet<string> values)
+    private static void Addresses(List<FieldErrorDto> errors, string field, string label, HashSet<string> values, Func<string, bool> isValid)
     {
         if (values is null)
         {
@@ -229,7 +263,13 @@ public static class ClientValidator
         }
 
         // Only as many as a valid request holds are looked at.
-        if (!values.Take(MaxAddresses + 1).All(IsAddress))
+        var looked = values.Take(MaxAddresses + 1).ToList();
+
+        if (looked.Any(v => v is { Length: > MaxAddressLength }))
+        {
+            Add(errors, field, ErrorWrongUrl, $"{label} are expected to be at most 255 characters each");
+        }
+        else if (!looked.All(isValid))
         {
             Add(errors, field, ErrorWrongUrl, "url collection has invalid entries");
         }

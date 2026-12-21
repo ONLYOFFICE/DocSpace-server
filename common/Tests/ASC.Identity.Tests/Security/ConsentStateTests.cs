@@ -46,7 +46,7 @@ public class ConsentStateTests
     [Fact]
     public async Task Request_SavedOnOneNode_IsTakenOnAnother_OnceOnly_AndNotFromTheFirstNodesMemory()
     {
-        var shared = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var shared = SharedLevel();
         var (first, second) = (State(shared), State(shared));
         var request = Request(7);
 
@@ -67,13 +67,13 @@ public class ConsentStateTests
     [InlineData("x.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
     public async Task Value_ThatIsNotAState_IsNoRequest(string? value)
     {
-        (await State(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()))).TakeAsync(value!, Ct)).Should().BeNull();
+        (await State(SharedLevel()).TakeAsync(value!, Ct)).Should().BeNull();
     }
 
     [Fact]
     public async Task Value_WithAnotherPortal_IsNoRequest()
     {
-        var state = State(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
+        var state = State(SharedLevel());
         var value = await state.SaveAsync(Request(7), Ct);
 
         (await state.TakeAsync("8" + value[1..], Ct)).Should().BeNull();
@@ -83,7 +83,7 @@ public class ConsentStateTests
     [Fact]
     public async Task Request_Peeked_IsLeftInPlace()
     {
-        var state = State(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
+        var state = State(SharedLevel());
         var request = Request(7);
         var value = await state.SaveAsync(request, Ct);
 
@@ -97,7 +97,7 @@ public class ConsentStateTests
     [Fact]
     public async Task DistributedCache_ThatFails_FailsThePeekAndTheTake_AndARemovalItFails()
     {
-        var shared = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var shared = SharedLevel();
         var failing = new FailingCache(shared);
         var value = await State(shared).SaveAsync(Request(7), Ct);
         var state = State(failing);
@@ -120,7 +120,7 @@ public class ConsentStateTests
     [Fact]
     public async Task RemovalThatFailed_IsNotRepeatedByTheAutoRecovery()
     {
-        var shared = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
+        var shared = SharedLevel();
         var failing = new FailingCache(shared);
         var state = State(failing);
         var value = await state.SaveAsync(Request(7), Ct);
@@ -143,6 +143,15 @@ public class ConsentStateTests
     private static ConsentRequest Request(int tenantId)
     {
         return new ConsentRequest("?response_type=code&client_id=a&scope=files%3Aread", Guid.NewGuid(), tenantId, new DateTime(2026, 12, 16, 10, 0, 0, DateTimeKind.Utc));
+    }
+
+    /// <summary>
+    /// A distributed level the nodes share, as a Redis is. A pass-through, since <c>AddHybridCache</c> takes no
+    /// <see cref="MemoryDistributedCache"/> for a level of its own.
+    /// </summary>
+    private static FailingCache SharedLevel()
+    {
+        return new FailingCache(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
     }
 
     private static ConsentState State(IDistributedCache distributed)

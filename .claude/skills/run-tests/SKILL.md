@@ -25,11 +25,17 @@ dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj --no-build -- --filt
   Redis/OpenSearch containers have to start.
 - The same suites run against a single-server installation with `DOCSPACE_TEST_MONOLITH=true` in the
   environment of the test process: the fixture then boots the `integration-test-monolith` profile, where
-  `ASC.Monolith` hosts the .NET services and gets no Redis and no RabbitMQ (the two containers are there
-  for the identity services only). A suite with a profile of its own (billing, letters) ignores the
+  `ASC.Monolith` hosts the .NET services, the identity service among them, and gets no Redis and no RabbitMQ
+  (the two containers are there for the Java identity services of `IDENTITY_JAVA=true` only). A suite with a profile of its own (billing, letters) ignores the
   variable. Tests that listen to the event bus or publish on it are skipped there ("the event bus of the
   Monolith stack is in-process"); the services' lines are in `monolith.log`,
   `monolith.asp.log` and `monolith.sql.log`. Compare such a run only with another run of the same stack.
+- `common/Tests/ASC.Identity.Tests` boots no AppHost. Its HTTP, store, migrator and key tests need a MySQL with the
+  DocSpace schema in `IDENTITY_TESTS_MYSQL` (a connection string) and a DynamoDB local in `IDENTITY_TESTS_DYNAMODB`
+  (its address) and are skipped without them; nothing in the repository sets the two. They write to the
+  `identity_*` and `identity_oauth_*` tables and add portals and users, so give them a database of their own, never
+  the one of a stand in use. A run that has to cover the service sets `IDENTITY_TESTS_REQUIRED=true`: a test that
+  would be skipped fails instead. Report a run without the variables as "the service's database tests did not run".
 - Tests are self-contained: do NOT run `aspire start` before running tests — the fixture
   boots its own AppHost instance, and a separately running app would compete for resources.
 - A test run binds free ports (`HostPorts` in `common/ASC.AppHost/Configuration/`), not the

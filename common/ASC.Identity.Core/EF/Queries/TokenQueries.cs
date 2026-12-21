@@ -35,17 +35,6 @@ namespace ASC.Identity.Core.EF;
 
 public partial class IdentityDbContext
 {
-    /// <summary>
-    /// Deletes the tokens created before <paramref name="cutoff"/> that are no longer of use: redeemed or revoked, or
-    /// expired by <paramref name="now"/>. OpenIddict's own token pruning, whose batched delete MySQL refuses; the tokens
-    /// of an authorization that is no longer valid go with it in the authorization pruning.
-    /// </summary>
-    [PreCompileQuery]
-    public Task<int> DeleteUnusedTokensAsync(DateTime cutoff, DateTime now)
-    {
-        return TokenQueries.DeleteUnusedTokensAsync(this, cutoff, now);
-    }
-
     /// <summary>Deletes the tokens of the applications, those without an authorization included.</summary>
     [PreCompileQuery]
     public Task<int> DeleteApplicationTokensAsync(string[] applicationIds)
@@ -102,18 +91,8 @@ public partial class IdentityDbContext
 
 static file class TokenQueries
 {
-    // The values of OpenIddictConstants.Statuses: a compiled query takes constants.
-    private const string Inactive = "inactive";
-    private const string Valid = "valid";
+    // The value of OpenIddictConstants.Statuses.Revoked: a compiled query takes constants.
     public const string Revoked = "revoked";
-
-    public static readonly Func<IdentityDbContext, DateTime, DateTime, Task<int>> DeleteUnusedTokensAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (IdentityDbContext ctx, DateTime cutoff, DateTime now) =>
-                ctx.Tokens
-                    .Where(t => t.CreationDate < cutoff
-                        && ((t.Status != Inactive && t.Status != Valid) || t.ExpirationDate < now))
-                    .ExecuteDelete());
 
     public static readonly Func<IdentityDbContext, string[], Task<int>> DeleteApplicationTokensAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

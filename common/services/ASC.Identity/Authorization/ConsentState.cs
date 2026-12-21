@@ -46,13 +46,32 @@ public sealed class ConsentState(IFusionCache cache, IDistributedLockProvider lo
     private const char Separator = '.';
 
     /// <summary>Keeps the request and returns the value of the <c>client_state</c> cookie that names it.</summary>
+    /// <exception cref="Exception">The distributed cache did not keep it: no decision could name the request.</exception>
     public async Task<string> SaveAsync(ConsentRequest request, CancellationToken cancellationToken)
     {
         // The login page copies the cookie into a form field: only characters that need no encoding in either.
         var id = System.Buffers.Text.Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(IdSize));
-        await cache.SetAsync(GetConsentCacheKey(request.TenantId, id), request, options => InDistributedLevel(options.SetDuration(settings.ConsentRequestLifetime)), cancellationToken);
+        await SetAsync(GetConsentCacheKey(request.TenantId, id), request, settings.ConsentRequestLifetime, cancellationToken);
 
         return request.TenantId.ToString(CultureInfo.InvariantCulture) + Separator + id;
+    }
+
+    /// <summary>
+    /// Puts back a request a decision took and did not answer, under the same state, for what is left of its lifetime;
+    /// false when nothing is left of it.
+    /// </summary>
+    /// <exception cref="Exception">The distributed cache did not keep it: the state stays spent.</exception>
+    public async Task<bool> RestoreAsync(string state, ConsentRequest request, CancellationToken cancellationToken)
+    {
+        var left = request.IssuedOn + settings.ConsentRequestLifetime - DateTime.UtcNow;
+        if (left <= TimeSpan.Zero || !TryParse(state, out var tenantId, out var id) || tenantId != request.TenantId)
+        {
+            return false;
+        }
+
+        await SetAsync(GetConsentCacheKey(tenantId, id), request, left, cancellationToken);
+
+        return true;
     }
 
     /// <summary>The request a state names, left in place; null for a state unknown, expired or taken.</summary>
@@ -99,6 +118,12 @@ public sealed class ConsentState(IFusionCache cache, IDistributedLockProvider lo
     public static string GetConsentCacheKey(int tenantId, string id)
     {
         return tenantId.ToString(CultureInfo.InvariantCulture) + "identityconsentstate" + id;
+    }
+
+    // A write the distributed cache did not make throws: the consent page would send back a state no node can read.
+    private ValueTask SetAsync(string key, ConsentRequest request, TimeSpan duration, CancellationToken cancellationToken)
+    {
+        return cache.SetAsync(key, request, options => Strictly(options.SetDuration(duration)), cancellationToken);
     }
 
     private void InDistributedLevel(FusionCacheEntryOptions options)

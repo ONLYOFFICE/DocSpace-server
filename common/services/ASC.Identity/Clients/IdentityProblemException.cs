@@ -78,7 +78,8 @@ public sealed class IdentityProblemFilterAttribute : ExceptionFilterAttribute
         var (status, detail, errors) = context.Exception switch
         {
             IdentityProblemException e => (e.Status, e.Message, e.Errors),
-            // OpenIddict refuses what its own model does not allow, e.g. a redirect address with a fragment.
+            // OpenIddict refuses to save a stored client its own model does not allow. The addresses of a request are
+            // refused before that, with their fields (ClientValidator, ClientService.Refused).
             OpenIddictExceptions.ValidationException e => (StatusCodes.Status400BadRequest, e.Message, null),
             DbException or DbUpdateException => (StatusCodes.Status500InternalServerError, DatabaseError, null),
             _ => (StatusCodes.Status500InternalServerError, UnexpectedError, (List<FieldErrorDto>)null)

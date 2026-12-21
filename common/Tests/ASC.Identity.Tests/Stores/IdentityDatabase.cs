@@ -46,6 +46,27 @@ public sealed class IdentityDatabase
 
     public static void SkipWithoutDatabase()
     {
-        Assert.SkipWhen(string.IsNullOrEmpty(ConnectionString), "IDENTITY_TESTS_MYSQL is not set");
+        IdentityTestEnvironment.SkipOrFailWhen(string.IsNullOrEmpty(ConnectionString), "IDENTITY_TESTS_MYSQL is not set");
+    }
+}
+
+/// <summary>
+/// Most of the suite needs a MySQL and a DynamoDB local of its own and is skipped without them, so a green run says
+/// little about the service. A run that has to cover it sets IDENTITY_TESTS_REQUIRED=true: a test that would be skipped
+/// fails instead.
+/// </summary>
+public static class IdentityTestEnvironment
+{
+    public static readonly bool Required =
+        string.Equals(Environment.GetEnvironmentVariable("IDENTITY_TESTS_REQUIRED"), "true", StringComparison.OrdinalIgnoreCase);
+
+    public static void SkipOrFailWhen(bool missing, string reason)
+    {
+        if (missing && Required)
+        {
+            Assert.Fail(reason + ", and IDENTITY_TESTS_REQUIRED is true");
+        }
+
+        Assert.SkipWhen(missing, reason);
     }
 }

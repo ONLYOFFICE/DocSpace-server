@@ -41,7 +41,8 @@ public sealed class ConsentService(
     IClientDirectory directory,
     ClientDtoHelper dtoHelper,
     IClientAudit audit,
-    RemovedClientCleaner cleaner)
+    RemovedClientCleaner cleaner,
+    IdentitySettings settings)
 {
     public async Task<ConsentPageDto> GetAsync(SignatureCaller caller, int limit, DateTime? lastModifiedOn)
     {
@@ -80,8 +81,14 @@ public sealed class ConsentService(
     /// <summary>Deletes what the caller granted the client, tokens included. Nothing to delete is not an error.</summary>
     public async Task RevokeAsync(SignatureCaller caller, string clientId)
     {
-        var application = await applicationManager.FindByClientIdAsync(clientId);
-        if (application == null)
+        // Another spelling of a client's id names that client, as in the other operations; what is no id names none.
+        if (!ClientService.TryNormalizeClientId(clientId, out clientId))
+        {
+            return;
+        }
+
+        var applicationId = await ApplicationIdAsync(clientId);
+        if (applicationId == null)
         {
             return;
         }
@@ -89,10 +96,22 @@ public sealed class ConsentService(
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
         // Recorded only when something was revoked: the call answers 200 for any id, and the id becomes the record's target.
-        if (await context.DeleteAuthorizationsAsync(caller.TenantId, Subject(caller), application.Id) > 0)
+        if (await context.DeleteAuthorizationsAsync(caller.TenantId, Subject(caller), applicationId) > 0)
         {
-            await audit.SendAsync(caller, MessageAction.RevokeUserClient, clientId);
+            audit.Send(caller, MessageAction.RevokeUserClient, clientId);
         }
+    }
+
+    // In the DynamoDB table the application id is the client id (DynamoApplicationStore), so the grants are reached
+    // without the item: a grant to a client whose item is gone, or is not read here, is revoked as well.
+    private async Task<string> ApplicationIdAsync(string clientId)
+    {
+        if (settings.ClientStore == ClientStoreKind.DynamoDb)
+        {
+            return clientId;
+        }
+
+        return (await applicationManager.FindByClientIdAsync(clientId))?.Id;
     }
 
     public static string Subject(SignatureCaller caller)

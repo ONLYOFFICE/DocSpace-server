@@ -43,6 +43,9 @@ public class OidcConfigurationCache(IFusionCacheProvider cacheProvider)
     internal static readonly TimeSpan Duration = TimeSpan.FromMinutes(10);
     internal static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(30);
 
+    /// <summary>How long one read of an authority (the document and its keys) may take before it counts as failed.</summary>
+    public TimeSpan ReadTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
     private readonly IFusionCache _cache = cacheProvider.GetMemoryCache();
 
     /// <summary>The kept document of the authority, read through <paramref name="documentRetriever"/> when none is kept.</summary>
@@ -58,8 +61,9 @@ public class OidcConfigurationCache(IFusionCacheProvider cacheProvider)
     /// <summary>
     /// The document to use when <paramref name="stale"/> lacks the key of a token: the kept one when it is already
     /// another, otherwise a new read that replaces it. An authority is read again once per <see cref="RefreshInterval"/>,
-    /// by one caller for all that ask together; until then the callers get the document of that read.
+    /// by one caller for all that ask together; until then the callers get the outcome of that read, its failure included.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The authority could not be read.</exception>
     public async Task<OpenIdConnectConfiguration> RefreshAsync(string authority, OpenIdConnectConfiguration stale, IDocumentRetriever documentRetriever, CancellationToken cancellationToken)
     {
         var key = GetConfigurationCacheKey(authority);
@@ -71,17 +75,27 @@ public class OidcConfigurationCache(IFusionCacheProvider cacheProvider)
         }
 
         // A token with a key id of the sender's choice gets here without authentication.
-        return await _cache.GetOrSetAsync<OpenIdConnectConfiguration>(
+        var refresh = await _cache.GetOrSetAsync<RefreshOutcome>(
             GetRefreshCacheKey(authority),
             async (_, token) =>
             {
-                var configuration = await ReadAsync(authority, documentRetriever, token);
-                await _cache.SetAsync(key, configuration, Duration, token);
+                try
+                {
+                    var configuration = await ReadAsync(authority, documentRetriever, token);
+                    await _cache.SetAsync(key, configuration, Duration, token);
 
-                return configuration;
+                    return new RefreshOutcome(configuration, null);
+                }
+                catch (InvalidOperationException e)
+                {
+                    // Kept like a document, so an authority that does not answer is not asked again by every such token.
+                    return new RefreshOutcome(null, e);
+                }
             },
             RefreshInterval,
             cancellationToken);
+
+        return refresh.Configuration ?? throw new InvalidOperationException(GetFailureMessage(authority), refresh.Failure);
     }
 
     // The authority names the portal's host: one value per authority, under the tenant -1 (caching.md).
@@ -95,8 +109,27 @@ public class OidcConfigurationCache(IFusionCacheProvider cacheProvider)
         return "-1oidcconfigurationrefresh" + authority;
     }
 
-    private static Task<OpenIdConnectConfiguration> ReadAsync(string authority, IDocumentRetriever documentRetriever, CancellationToken cancellationToken)
+    // A failure of the authority, a read past ReadTimeout included, is an InvalidOperationException for every caller;
+    // only the caller's own cancellation stays a cancellation.
+    private async Task<OpenIdConnectConfiguration> ReadAsync(string authority, IDocumentRetriever documentRetriever, CancellationToken cancellationToken)
     {
-        return OpenIdConnectConfigurationRetriever.GetAsync(authority + "/.well-known/openid-configuration", documentRetriever, cancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(ReadTimeout);
+
+        try
+        {
+            return await OpenIdConnectConfigurationRetriever.GetAsync(authority + "/.well-known/openid-configuration", documentRetriever, timeout.Token);
+        }
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new InvalidOperationException(GetFailureMessage(authority), e);
+        }
     }
+
+    private static string GetFailureMessage(string authority)
+    {
+        return $"The OpenID configuration of '{authority}' could not be read.";
+    }
+
+    private sealed record RefreshOutcome(OpenIdConnectConfiguration Configuration, InvalidOperationException Failure);
 }

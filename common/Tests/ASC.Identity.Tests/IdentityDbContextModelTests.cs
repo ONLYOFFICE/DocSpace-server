@@ -164,9 +164,11 @@ public partial class IdentityDbContextModelTests
         QueryMethods().Select(m => m.Name).Should().BeEquivalentTo(
             "ApplicationAsync", "ApplicationsAsync", "ApplicationsCountAsync", "ApplicationIdsAsync", "DeleteApplicationsAsync", "ConsentsAsync",
             "DeleteAuthorizationsAsync", "DeleteApplicationAuthorizationsAsync", "AuthorizationAsync", "AuthorizationsAsync",
-            "DeleteSubjectAuthorizationsAsync", "DeleteUnusedConsentsAsync", "DeleteUnusedTokensAsync", "DeleteApplicationTokensAsync",
+            "DeleteSubjectAuthorizationsAsync", "DeleteApplicationTokensAsync",
             "TokenAsync", "TokenByReferenceIdAsync", "TokensAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync",
-            "LastApplicationAuthorizationWriteAsync", "LastApplicationTokenWriteAsync", "DeleteUnusedAuthorizationsAsync", "ApplicationsByIdAsync", "DeleteTenantAuthorizationsAsync");
+            "LastApplicationAuthorizationWriteAsync", "LastApplicationTokenWriteAsync", "ApplicationsByIdAsync", "DeleteTenantAuthorizationsAsync",
+            "UnusedTokenIdsAsync", "DeleteUnusedTokenBatchAsync", "UnusedAuthorizationIdsAsync", "DeleteUnusedAuthorizationBatchAsync",
+            "UnusedConsentIdsAsync", "DeleteUnusedConsentBatchAsync");
     }
 
     /// <summary>

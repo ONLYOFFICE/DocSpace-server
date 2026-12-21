@@ -36,13 +36,18 @@ namespace ASC.Identity.Tests.Clients;
 /// <summary>
 /// What this region removes of a client that is gone (task 10.5): the grants a lookup finds without their client, once the
 /// last of them is older than the grace, and a grant written while a delete ran, once the grace after the delete is over.
+/// A lookup removes them only by a record of the removal, which the DynamoDB table keeps and the database does not: a
+/// store that merely has no such client may be the wrong store.
 /// </summary>
 public partial class ClientsApiTests
 {
-    private static readonly TimeSpan _cleanupWait = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _cleanupWait = TimeSpan.FromSeconds(60);
+
+    /// <summary>Whether <see cref="RemoveBehindTheServiceAsync"/> leaves a record of the removal in the store.</summary>
+    private protected virtual bool StoreKeepsRemovalRecords => false;
 
     [Fact]
-    public async Task ConsentsList_OfAClientGone_RemovesItsGrantsOlderThanTheGrace()
+    public async Task ConsentsList_OfAClientGone_RemovesItsGrantsOlderThanTheGrace_OnlyByARecordOfTheRemoval()
     {
         SkipWithoutStores();
         // Arrange
@@ -58,7 +63,33 @@ public partial class ClientsApiTests
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await Json(response)).GetProperty("data").GetArrayLength().Should().Be(0);
-        (await GrantsRemovedAsync(applicationId)).Should().BeTrue();
+        if (StoreKeepsRemovalRecords)
+        {
+            (await GrantsRemovedAsync(applicationId)).Should().BeTrue();
+
+            return;
+        }
+
+        // The report did nothing, and the cleanup it would have started keeps the grants as well.
+        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, removedHere: false);
+        (await GrantCountAsync(applicationId)).Should().Be(2, "the store has neither the client nor a record of its removal");
+    }
+
+    /// <summary>The node that deleted the client needs no record: its own delete is one.</summary>
+    [Fact]
+    public async Task Cleanup_ByTheNodeThatDeletedTheClient_RemovesItsGrants_WithoutARecordInTheStore()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var (clientId, _) = await CreateAsync(NewUser());
+        await ConsentAsync(NewUser(), clientId, DateTime.UtcNow, _scope);
+        var applicationId = await RemoveBehindTheServiceAsync(clientId);
+
+        // Act
+        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, removedHere: true);
+
+        // Assert
+        (await GrantCountAsync(applicationId)).Should().Be(0);
     }
 
     [Fact]
@@ -71,7 +102,7 @@ public partial class ClientsApiTests
         var applicationId = await RemoveBehindTheServiceAsync(clientId);
 
         // Act
-        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, checkAge: true);
+        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, removedHere: false);
 
         // Assert
         (await GrantCountAsync(applicationId)).Should().Be(1);
@@ -88,7 +119,7 @@ public partial class ClientsApiTests
         await AddTokenRowAsync(applicationId, DateTime.UtcNow);
 
         // Act
-        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, checkAge: true);
+        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, removedHere: false);
 
         // Assert
         (await GrantCountAsync(applicationId)).Should().Be(2);
@@ -104,7 +135,7 @@ public partial class ClientsApiTests
         var applicationId = await ApplicationIdAsync(clientId);
 
         // Act
-        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, checkAge: true);
+        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, removedHere: false);
 
         // Assert
         (await GrantCountAsync(applicationId)).Should().Be(1);
@@ -121,22 +152,41 @@ public partial class ClientsApiTests
         var applicationId = await ApplicationIdAsync(clientId);
 
         // Act
-        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId.ToUpperInvariant(), checkAge: true);
+        await _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId.ToUpperInvariant(), removedHere: false);
 
         // Assert
         (await GrantCountAsync(applicationId)).Should().Be(1);
     }
 
+    [Fact]
+    public async Task Delete_RemovesTheConsentsGivenToTheClient_BeforeItAnswers()
+    {
+        SkipWithoutStores();
+        // Arrange
+        var owner = NewUser();
+        var (clientId, _) = await CreateAsync(owner);
+        var applicationId = await ApplicationIdAsync(clientId);
+        _foreignClientIds.Add(applicationId);
+        await AddConsentRowAsync(applicationId, NewUser(), DateTime.UtcNow);
+
+        // Act
+        using var deleted = await Send(HttpMethod.Delete, $"{Clients}/{clientId}", owner);
+
+        // Assert
+        deleted.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await GrantCountAsync(applicationId)).Should().Be(0);
+    }
+
     /// <summary>
-    /// The node that deleted the client runs the cleanup again after its grace, 10 seconds here, with no age check: a grant
-    /// written 5 seconds after the delete is still within the grace then, and goes too.
+    /// The node that deleted the client runs the cleanup again after its grace, 30 seconds here, the shortest the setting
+    /// takes, with no age check: a grant written 5 seconds after the delete is still within the grace then, and goes too.
     /// </summary>
     [Fact]
     public async Task Delete_RemovesAGrantWrittenAfterIt_OnceTheGraceIsOver()
     {
         SkipWithoutStores();
         // Arrange
-        using var node = await StartAsync(new() { ["identity:removedClientGrace"] = "0.00:00:10" });
+        using var node = await StartAsync(new() { ["identity:removedClientGrace"] = "0.00:00:30" });
         var owner = NewUser();
         var (clientId, _) = await CreateAsync(owner, node);
         var applicationId = await ApplicationIdAsync(clientId);
@@ -159,7 +209,7 @@ public partial class ClientsApiTests
     {
         SkipWithoutStores();
         // Arrange
-        using var node = await StartAsync(new() { ["identity:removedClientGrace"] = "0.00:00:10" });
+        using var node = await StartAsync(new() { ["identity:removedClientGrace"] = "0.00:00:30" });
         var owner = NewUser();
         var (clientId, _) = await CreateAsync(owner, node);
         var applicationId = await ApplicationIdAsync(clientId);
@@ -174,6 +224,12 @@ public partial class ClientsApiTests
         deleted.StatusCode.Should().Be(HttpStatusCode.OK);
         (await GrantCountAsync(applicationId)).Should().Be(1);
         (await GrantsRemovedAsync(applicationId)).Should().BeTrue();
+    }
+
+    /// <summary>The cleanup a report starts, run here to its end.</summary>
+    private protected Task CleanAsync(string applicationId, bool removedHere)
+    {
+        return _apps[0].Services.GetRequiredService<RemovedClientCleaner>().CleanAsync(applicationId, removedHere);
     }
 
     private protected async Task<string> ApplicationIdAsync(string clientId)
