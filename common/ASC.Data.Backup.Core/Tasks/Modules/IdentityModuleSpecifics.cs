@@ -53,7 +53,7 @@ public class IdentityModuleSpecifics(ILogger<ModuleProvider> logger, Helpers hel
     private readonly TableInfo[] _tables =
     [
         // The creator and the last editor are mapped as those of an application below: the .NET service moves a client
-        // only when its creator is a user of the client's portal.
+        // with its creator when the creator is a user of the client's portal, and with the portal's owner otherwise.
         new(JavaClients, "tenant_id", "client_id", IdType.Guid),
         new("identity_authorizations", "tenant_id", "id", IdType.Guid){ UserIDColumns = ["principal_id"] },
         new("identity_client_allowed_origins"),

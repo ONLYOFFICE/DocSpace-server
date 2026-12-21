@@ -82,8 +82,8 @@ public sealed record JavaMigrationResult(
 /// refused for a reason that cannot change is recorded in the same transaction, so a client deleted or a consent
 /// revoked here stays gone and a recorded row is not read again. A row that fails, or waits for what may change (the
 /// Java secret, its user on a portal here), is not recorded and the next run reads it again, until
-/// <see cref="WaitLimit"/> has passed since the first run that found Java rows of its portal: then it is refused for
-/// good. A row that fails for a reason that may pass (a timeout, a lost connection, an unknown error) is read again at every
+/// <see cref="WaitLimit"/> has passed since the first run that found Java rows of its portal: then a client waiting for
+/// its creator moves with the portal's owner, and any other row is refused for good. A row that fails for a reason that may pass (a timeout, a lost connection, an unknown error) is read again at every
 /// run, also after the wait; one that fails on an error of its data is refused once the wait has ended. The Java service is stopped before this one first starts: a change it makes to a row
 /// already moved is not carried over. With the clients in the DynamoDB table (decision 25) they are already where this
 /// service reads them: only the consents are moved.
@@ -126,6 +126,16 @@ public sealed class JavaDataMigrator(
         }
 
         encryption ??= JavaEncryption.None;
+
+        // A secret under which no Java client decrypts is not the installation's: nothing is recorded and no wait starts,
+        // so the clients move once it is corrected. One client that does not decrypt among others that do is a damaged
+        // value or a client of another installation's archive, and waits as any other.
+        if (encryption.Aes && clients.Count > 0 && !await SecretFitsAsync(encryption, clients, cancellationToken))
+        {
+            logger.ErrorJavaMigrationSecretWrong(clients.Count);
+
+            return nothing;
+        }
 
         var catalogue = new HashSet<string>(StringComparer.Ordinal);
         var portalOf = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
@@ -324,18 +334,30 @@ public sealed class JavaDataMigrator(
             return Outcome.Present;
         }
 
-        if (!Guid.TryParse(row.CreatedBy, out var createdBy))
+        // The creator decides who reaches the client. One who never becomes a user of its portal here (no user id, removed
+        // from the portal) is replaced by the portal's owner at once; one who may still come (a restore, a portal move) is
+        // waited for, and replaced once the wait has ended. A portal without an owner here waits, then is refused.
+        var named = Guid.TryParse(row.CreatedBy, out var creator);
+        Guid? replaced = null;
+        if (!named || await UserTenantAsync(services, creator, cancellationToken) != row.TenantId)
         {
-            logger.WarningJavaClientRefused(row.ClientId, row.Name, row.TenantId, "its creator is not a user id", null);
+            var context = services.GetRequiredService<IdentityDbContext>();
+            var gone = !named || await context.RemovedUserOfTenant(creator.ToString(), row.TenantId).SingleAsync(cancellationToken) > 0;
+            if (!gone && !move.WaitEnded)
+            {
+                return Wait(row, move, "its creator is not a user of its portal here", null);
+            }
 
-            return Outcome.Refused;
+            var owners = await context.ActivePortalOwner(row.TenantId).ToListAsync(cancellationToken);
+            if (owners.Count != 1 || !Guid.TryParse(owners[0], out var owner))
+            {
+                return Wait(row, move, "its creator is not a user of its portal here, and the portal has no owner here to take it", null);
+            }
+
+            replaced = owner;
         }
 
-        // The owner decides who reaches the client. The portal or the user may come later (a restore, a portal move).
-        if (await UserTenantAsync(services, createdBy, cancellationToken) != row.TenantId)
-        {
-            return Wait(row, move, "its creator is not a user of its portal here", null);
-        }
+        var createdBy = replaced ?? creator;
 
         string secret;
         try
@@ -344,7 +366,7 @@ public sealed class JavaDataMigrator(
         }
         catch (CryptographicException e)
         {
-            // A wrong identity:javaMigration secret is corrected and the service started again.
+            // Other clients decrypt (SecretFitsAsync): a damaged value, or a client encrypted by another installation.
             return Wait(row, move, "its secret cannot be decrypted with the Java service's secret", e);
         }
 
@@ -423,6 +445,11 @@ public sealed class JavaDataMigrator(
             logger.WarningJavaClientRefused(row.ClientId, row.Name, row.TenantId, e.Message, e);
 
             return Outcome.Refused;
+        }
+
+        if (replaced is { } newCreator)
+        {
+            logger.WarningJavaClientCreatorReplaced(row.ClientId, row.Name, row.TenantId, row.CreatedBy, newCreator);
         }
 
         return Outcome.Created;
@@ -515,6 +542,43 @@ public sealed class JavaDataMigrator(
         await authorizationManager.CreateAsync(authorization, cancellationToken);
 
         return Outcome.Created;
+    }
+
+    /// <summary>
+    /// Whether a Java client decrypts under <paramref name="encryption"/>: one of those read now, or one already decided
+    /// on. The clients a run reads are only those not decided yet, so after a part has moved the rest alone says nothing
+    /// about the secret.
+    /// </summary>
+    private async Task<bool> SecretFitsAsync(JavaEncryption encryption, IReadOnlyList<JavaClient> clients, CancellationToken cancellationToken)
+    {
+        if (clients.Any(c => Decrypts(encryption, c.Row.ClientSecret)))
+        {
+            return true;
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var decided = await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().DecidedJavaClientSecrets().ToListAsync(cancellationToken);
+
+        return decided.Any(secret => Decrypts(encryption, secret));
+    }
+
+    private static bool Decrypts(JavaEncryption encryption, string value)
+    {
+        if (value == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            encryption.Decrypt(value);
+
+            return true;
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
     }
 
     private static async Task<int?> UserTenantAsync(IServiceProvider services, Guid userId, CancellationToken cancellationToken)

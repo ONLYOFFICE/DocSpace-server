@@ -111,6 +111,12 @@ public static partial class SignatureLogger
     [LoggerMessage(LogLevel.Error, "{count} Java clients are not migrated: neither identity:javaMigration:encryptionSecret nor SPRING_APPLICATION_ENCRYPTION_SECRET is set, so their secrets cannot be read; the next start tries again")]
     public static partial void ErrorJavaMigrationSecretMissing(this ILogger logger, int count);
 
+    [LoggerMessage(LogLevel.Error, "{count} Java clients are not migrated: no Java client decrypts with the configured identity:javaMigration:encryptionSecret (or SPRING_APPLICATION_ENCRYPTION_SECRET), so it is not the secret the Java service used; nothing is recorded, set the right secret and start the service again")]
+    public static partial void ErrorJavaMigrationSecretWrong(this ILogger logger, int count);
+
+    [LoggerMessage(LogLevel.Warning, "Java client {clientId} ({name}) of portal {tenantId} is migrated with the portal's owner {ownerId} as its creator: its creator {createdBy} is not a user of its portal here")]
+    public static partial void WarningJavaClientCreatorReplaced(this ILogger logger, string clientId, string name, long tenantId, string createdBy, Guid ownerId);
+
     [LoggerMessage(LogLevel.Debug, "Another node holds the Java migration lock; this node does not migrate")]
     public static partial void DebugJavaMigrationSkipped(this ILogger logger, Exception exception);
 

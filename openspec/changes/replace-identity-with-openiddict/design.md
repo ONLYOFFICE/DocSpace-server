@@ -246,14 +246,20 @@ As built for the MySQL tables (`JavaDataMigrator`, `MySqlJavaDataSource` in `ASC
   `is_enabled`; the `none` authentication method becomes PKCE. Its secret is decrypted with `JavaEncryption`
   (`aes` with the secret, or `noop`), checked by OpenIddict's hash and kept encrypted with the instance key
   (`Migrate_MovesTheClientsWithTheirSecretsAndTheConsents_AndASecondRunChangesNothing`).
-- A deleted client (`is_invalidated`) is not read. A client whose creator is not an active user of its portal here,
-  or whose secret does not decrypt, waits: it is not recorded, and the next start reads it again, so a corrected
-  `identity:javaMigration` secret or a restored portal moves it
-  (`JavaDataMigratorTests.cs::Client_WhoseSecretDoesNotDecrypt_IsMovedWithItsConsents_OnceTheSecretIsRight`). A row
-  waits 30 days from the first run that found Java rows of its portal, which records that start as a row with an
-  empty client id and the portal's id; a row still waiting from that moment on is refused for good and recorded
-  (`WaitingRow_ThirtyDaysAfterTheFirstRunOfItsPortal_IsRefusedForGood`), so a portal whose rows appear later, as one
-  restored from an old archive, waits from its own first run
+- A deleted client (`is_invalidated`) is not read. A client whose creator is no user id (`NULL`, an e-mail the upgrade
+  of `created_by` did not turn into one) or was removed from its portal moves at once with the portal's owner as its
+  creator, logged at Warning with the former value
+  (`JavaDataMigratorTests.cs::Client_WithoutACreator_IsMoved_WithThePortalOwnerAsItsCreator`,
+  `Client_WhoseCreatorIsRemoved_IsMoved_WithThePortalOwnerAsItsCreator`). One whose creator is not a user of its portal
+  here, but may still come (a restore, a portal move), waits, and once the wait has ended moves with the portal's owner
+  (`Client_WhoseCreatorIsNotAUserOfItsPortal_Waits_ThenGetsThePortalOwner`); the owner is a user of the portal who is
+  not removed, and a portal without one here keeps the client waiting. A client whose secret alone does not decrypt
+  while others do (a damaged value, a client of another installation's archive) waits as well
+  (`Client_WhoseSecretDoesNotDecrypt_AfterOthersWereMoved_StillWaits`). A waiting client is not recorded, and the next
+  start reads it again. A row waits 30 days from the first run that found Java rows of its portal, which records that
+  start as a row with an empty client id and the portal's id; a row still waiting from that moment on is refused for
+  good and recorded (`WaitingRow_ThirtyDaysAfterTheFirstRunOfItsPortal_IsRefusedForGood`, a client of a portal without
+  an owner), so a portal whose rows appear later, as one restored from an old archive, waits from its own first run
   (`WaitingRow_OfAPortalFoundAfterTheWaitOfAnotherEnded_StillWaits`). A consent waits from the start of its client's
   portal. A waiting client is logged at Warning with its client id, name, portal, reason and the end of its wait at
   every start, and once more when it is refused (CODE-ONLY). A run decides once whether the limit has passed, so a
@@ -276,7 +282,7 @@ As built for the MySQL tables (`JavaDataMigrator`, `MySqlJavaDataSource` in `ASC
   refers to its client there by its client id
   (`DynamoApplicationStoreTests.cs::Migrator_MovesTheConsentsOnly_WhenTheClientsAreInTheTable`).
 - A row created, found present (a client whose client id is here, a consent of the same user, portal and client) or
-  refused for a reason that cannot change (a creator or user that is not a user id, a value the model does not take, a
+  refused for a reason that cannot change (a consent's user that is not a user id, a value the model does not take, a
   consent without its client) is recorded in `identity_oauth_java_moves` (`MigrationContext_Upgrade116`), in the
   transaction that creates the row (CODE-ONLY: no test fails the record), with the client and the user only. The queries read only rows not recorded,
   so a second run reads nothing, a client deleted here and a consent revoked here stay gone, and a row added to
@@ -318,7 +324,12 @@ applied its Flyway migrations at start (`JavaDataMigrationService`):
   `JavaMigration_CanBeSwitchedOff_AndTheNoopTypeNeedsNoSecret`;
   `JavaDataMigratorTests.cs::Start_MovesTheJavaData_WithTheSecretInstalledForTheJavaService`). Without a secret no
   client moves and an error counts the clients that wait for it, unless the clients are in the DynamoDB table, where
-  the consents carry no secret; with no Java row left to move, as on a new installation whose migration created the
+  the consents carry no secret. With the `aes` type, a secret under which no Java client decrypts, neither one read
+  now nor one decided before, is not the installation's: an error counts the clients, nothing is recorded and no
+  portal's wait starts, so they move with their consents once the secret is corrected
+  (`JavaDataMigratorTests.cs::Start_WhereNoSecretDecrypts_IsAConfigurationError_AndStartsNoWait`). An installation whose
+  only Java clients are damaged values is taken for a wrong secret too: they are never refused, and the error repeats at
+  every start (CODE-ONLY). With no Java row left to move, as on a new installation whose migration created the
   empty Java tables, nothing is logged above Debug
   (`JavaDataMigratorTests.cs::Start_WithEmptyJavaTables_AndNoSecret_LogsNothingAboveDebug`). `identity:javaMigration:enabled`, true by default, switches it off
   (`JavaDataMigratorTests.cs::Start_MovesNothing_WithoutTheJavaSecret_OrWhenSwitchedOff`).
@@ -1042,6 +1053,9 @@ events. It keeps the EF stores, but two copies of a client drift, and the copy n
 - With the database store, a client registered in one region cannot be authorized by a user of a portal in
   another; with the DynamoDB store every region reads it (decision 25).
 - The Java per-method rate limits are not kept.
+- A Java client whose creator never becomes a user of its portal here belongs to the portal's owner after the move:
+  at once when the creator is no user id or was removed, at the end of the portal's wait otherwise. A creator who
+  appears only after that wait finds the client under the owner.
 - The cursor of the consents listing is a `modified_on` alone, as the Java contract has it: consents changed at the
   same moment across a page boundary, as moved consents can be, are skipped: the next page starts strictly before
   the last date of the previous one.
@@ -1056,7 +1070,9 @@ events. It keeps the EF stores, but two copies of a client drift, and the copy n
 1. Stop the Java service of a region before the new one first starts (product owner's decision of 2026-12-16):
    the migrator does not carry over a change the Java service makes to a row it has already moved.
 2. Start the new service: at its start the migrator moves the consents, and on a standalone installation the
-   clients (decision 10).
+   clients (decision 10). Read its log: "Java data migrated" when everything moved; on the error that no Java
+   client decrypts with the configured secret, set `identity:javaMigration:encryptionSecret` to the Java service's
+   and start the service again; nothing was recorded, and no wait has started.
 3. Switch the nginx upstreams of the region to the new service; drop the Java MySQL events.
 4. Rollback: switch the upstreams back. The old tables are untouched; in SaaS the clients created after the
    switch are in DynamoDB and the Java service reads them, on a standalone installation they are not in the

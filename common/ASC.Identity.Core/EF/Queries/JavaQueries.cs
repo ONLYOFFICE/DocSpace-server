@@ -146,4 +146,38 @@ public partial class IdentityDbContext
             WHERE u.id = {userId} AND u.removed = 0
             """);
     }
+
+    /// <summary>Whether the user was removed from the portal: their row is there, marked removed.</summary>
+    public IQueryable<int> RemovedUserOfTenant(string userId, long tenantId)
+    {
+        return Database.SqlQuery<int>(
+            $"""
+            SELECT COUNT(*) AS Value FROM core_user u
+            WHERE u.id = {userId} AND u.tenant = {tenantId} AND u.removed = 1
+            """);
+    }
+
+    /// <summary>The owner of the portal, when the portal exists and its owner is a user of it who is not removed; empty otherwise.</summary>
+    public IQueryable<string> ActivePortalOwner(long tenantId)
+    {
+        return Database.SqlQuery<string>(
+            $"""
+            SELECT u.id AS Value FROM tenants_tenants t
+            JOIN core_user u ON u.id = t.owner_id AND u.tenant = t.id
+            WHERE t.id = {tenantId} AND u.removed = 0
+            """);
+    }
+
+    /// <summary>
+    /// The secrets of the Java clients the migrator has already decided on, created or refused: a secret that decrypts
+    /// among them shows that the configured Java secret is the installation's.
+    /// </summary>
+    public IQueryable<string> DecidedJavaClientSecrets()
+    {
+        return Database.SqlQueryRaw<string>(
+            """
+            SELECT c.client_secret AS Value FROM identity_clients c
+            WHERE EXISTS (SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = c.client_id AND m.principal_id = '')
+            """);
+    }
 }

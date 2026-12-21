@@ -66,8 +66,9 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
 
         await using var context = await ContextAsync();
         await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = ''", Ct);
+        // The owner of a portal: a user of it, and the one who takes a client whose creator is not.
         var user = await context.Database
-            .SqlQuery<string>($"SELECT CONCAT(u.tenant, ' ', u.id) AS Value FROM core_user u JOIN tenants_tenants t ON t.id = u.tenant WHERE u.removed = 0 ORDER BY u.tenant LIMIT 1")
+            .SqlQuery<string>($"SELECT CONCAT(t.id, ' ', u.id) AS Value FROM tenants_tenants t JOIN core_user u ON u.id = t.owner_id AND u.tenant = t.id WHERE u.removed = 0 ORDER BY t.id LIMIT 1")
             .SingleAsync(Ct);
         _tenantId = int.Parse(user.Split(' ')[0]);
         _userId = Guid.Parse(user.Split(' ')[1]);
@@ -172,32 +173,166 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         (await authorizations.GetScopesAsync(consent, Ct)).Should().Equal("files:read");
     }
 
+    /// <summary>
+    /// A secret under which no Java client decrypts is not the installation's: an error, nothing recorded, no wait started,
+    /// and the clients move with their consents once the secret is right.
+    /// </summary>
     [Fact]
-    public async Task Client_WhoseSecretDoesNotDecrypt_IsMovedWithItsConsents_OnceTheSecretIsRight()
+    public async Task Start_WhereNoSecretDecrypts_IsAConfigurationError_AndStartsNoWait()
     {
         IdentityDatabase.SkipWithoutDatabase();
         var client = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
         await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
         await InsertConsentAsync(client, _userId.ToString(), DateTime.UtcNow, false, "files:read");
+        var second = await InsertClientAsync(_userId, AnotherEncryptionOfTheSecret, DateTime.UtcNow);
+        await InsertValuesAsync(second, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        var log = new RecordingLogger();
+        await using var provider = BuildProvider([], services => services.AddSingleton<ILogger<JavaDataMigrator>>(log));
 
-        var withAWrongSecret = await MigrateAsync(JavaEncryption.WithAes("not-the-java-secret"));
-        var withTheRightOne = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
+        // A secret no client of the stand was encrypted with, those moved before included.
+        var withAWrongSecret = await MigrateAsync(provider, JavaEncryption.WithAes("not-the-java-secret-" + Guid.NewGuid().ToString("N")));
 
-        withAWrongSecret.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 2));
-        withTheRightOne.Should().Be(new JavaMigrationResult(1, 0, 0, 1, 0, 0, 0, 0));
+        withAWrongSecret.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 0));
+        log.Entries.Should().ContainSingle().Which.Should().Be((LogLevel.Error, "2 Java clients are not migrated: no Java client decrypts with the configured " +
+            "identity:javaMigration:encryptionSecret (or SPRING_APPLICATION_ENCRYPTION_SECRET), so it is not the secret the Java service used; " +
+            "nothing is recorded, set the right secret and start the service again"));
+        await using (var context = await ContextAsync())
+        {
+            (await context.Database.SqlQuery<int>($"SELECT COUNT(*) AS Value FROM identity_oauth_java_moves WHERE client_id IN ({client}, {second}) OR (client_id = '' AND principal_id = {OAuthJavaMove.PortalStart(_tenantId)})")
+                .SingleAsync(Ct)).Should().Be(0, "no client is recorded and the wait of the portal does not start");
+        }
+
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(2, 0, 0, 1, 0, 0, 0, 0));
         await using var scope = Provider.CreateAsyncScope();
-        var application = (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(client, Ct))!;
-        (await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().ValidateClientSecretAsync(application, ClientSecret, Ct)).Should().BeTrue();
+        var applications = scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
+        var application = (await applications.FindByClientIdAsync(client, Ct))!;
+        (await applications.ValidateClientSecretAsync(application, ClientSecret, Ct)).Should().BeTrue();
         (await ListAsync(scope.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>().FindByApplicationIdAsync(application.Id!, Ct))).Should().ContainSingle();
     }
 
-    /// <summary>A row waits 30 days from the first run that found Java rows of its portal: a second before the end it still waits, at the end it is refused.</summary>
+    /// <summary>
+    /// A run reads only the clients not decided yet: one that alone does not decrypt, after others moved under the same
+    /// secret (a client of another installation's archive), waits instead of stopping the migration.
+    /// </summary>
+    [Fact]
+    public async Task Client_WhoseSecretDoesNotDecrypt_AfterOthersWereMoved_StillWaits()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var moved = await InsertClientAsync(_userId, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(moved, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(1, 0, 0, 0, 0, 0, 0, 0));
+
+        var foreign = await InsertClientAsync(_userId, EncryptedUnderAnotherSecret, DateTime.UtcNow);
+        await InsertValuesAsync(foreign, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        var log = new RecordingLogger();
+        await using var provider = BuildProvider([], services => services.AddSingleton<ILogger<JavaDataMigrator>>(log));
+
+        (await MigrateAsync(provider, JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+        log.Entries.Should().NotContain(e => e.Level == LogLevel.Error);
+    }
+
+    /// <summary>
+    /// A row waits 30 days from the first run that found Java rows of its portal: a second before the end it still waits, at
+    /// the end it is refused. Here its portal has no owner to take a client whose creator never came.
+    /// </summary>
     [Fact]
     public async Task WaitingRow_ThirtyDaysAfterTheFirstRunOfItsPortal_IsRefusedForGood()
     {
         IdentityDatabase.SkipWithoutDatabase();
-        var notAMember = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow);
-        await InsertValuesAsync(notAMember, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        var portal = await InsertPortalAsync();
+        try
+        {
+            var notAMember = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow, tenantId: portal);
+            await InsertValuesAsync(notAMember, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+            var (first, aSecondBefore, atTheEnd, after) = await MigrateAroundTheEndOfTheWaitAsync();
+
+            first.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+            aSecondBefore.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+            atTheEnd.Should().Be(new JavaMigrationResult(0, 0, 1, 0, 0, 0, 0, 0));
+            after.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 0));
+        }
+        finally
+        {
+            await DeletePortalAsync(portal);
+        }
+    }
+
+    /// <summary>
+    /// A creator who is not a user of the client's portal here may still come (a restore, a portal move): the client waits,
+    /// and once the wait has ended it moves with the portal's owner as its creator.
+    /// </summary>
+    [Fact]
+    public async Task Client_WhoseCreatorIsNotAUserOfItsPortal_Waits_ThenGetsThePortalOwner()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var client = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+
+        var (first, aSecondBefore, atTheEnd, after) = await MigrateAroundTheEndOfTheWaitAsync();
+
+        first.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+        aSecondBefore.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+        atTheEnd.Should().Be(new JavaMigrationResult(1, 0, 0, 0, 0, 0, 0, 0));
+        after.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 0));
+        (await CreatorOfAsync(client)).Should().Be(_userId);
+    }
+
+    /// <summary>A client whose creator is no user id (NULL, an e-mail the upgrade did not turn into one) moves at once with the portal's owner as its creator.</summary>
+    [Fact]
+    public async Task Client_WithoutACreator_IsMoved_WithThePortalOwnerAsItsCreator()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var withoutOne = await InsertClientAsync((string?)null, EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(withoutOne, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        await InsertConsentAsync(withoutOne, _userId.ToString(), DateTime.UtcNow, false, "files:read");
+        var byAnEmail = await InsertClientAsync("former.creator@example.com", EncryptedClientSecret, DateTime.UtcNow);
+        await InsertValuesAsync(byAnEmail, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+        var log = new RecordingLogger();
+        await using var provider = BuildProvider([], services => services.AddSingleton<ILogger<JavaDataMigrator>>(log));
+
+        (await MigrateAsync(provider, JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(2, 0, 0, 1, 0, 0, 0, 0));
+
+        (await CreatorOfAsync(withoutOne)).Should().Be(_userId);
+        (await CreatorOfAsync(byAnEmail)).Should().Be(_userId);
+        log.Entries.Where(e => e.Level == LogLevel.Warning && e.Message.Contains("with the portal's owner")).Should().HaveCount(2);
+        await using var scope = Provider.CreateAsyncScope();
+        var applications = scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>();
+        var application = (await applications.FindByClientIdAsync(withoutOne, Ct))!;
+        (await applications.ValidateClientSecretAsync(application, ClientSecret, Ct)).Should().BeTrue();
+        (await ListAsync(scope.ServiceProvider.GetRequiredService<OpenIddictAuthorizationManager<OAuthAuthorization>>().FindByApplicationIdAsync(application.Id!, Ct))).Should().ContainSingle();
+    }
+
+    /// <summary>A client whose creator was removed from its portal moves at once with the portal's owner as its creator.</summary>
+    [Fact]
+    public async Task Client_WhoseCreatorIsRemoved_IsMoved_WithThePortalOwnerAsItsCreator()
+    {
+        IdentityDatabase.SkipWithoutDatabase();
+        var removed = Guid.NewGuid();
+        await using (var context = await ContextAsync())
+        {
+            var name = "removed-" + removed.ToString("N");
+            await context.Database.ExecuteSqlAsync(
+                $"INSERT INTO core_user (id, tenant, username, firstname, lastname, removed, create_on, last_modified) VALUES ({removed.ToString()}, {_tenantId}, {name}, 'Removed', 'Creator', 1, {DateTime.UtcNow}, {DateTime.UtcNow})", Ct);
+        }
+
+        try
+        {
+            var client = await InsertClientAsync(removed, EncryptedClientSecret, DateTime.UtcNow);
+            await InsertValuesAsync(client, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+
+            (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(1, 0, 0, 0, 0, 0, 0, 0));
+            (await CreatorOfAsync(client)).Should().Be(_userId);
+        }
+        finally
+        {
+            await using var context = await ContextAsync();
+            await context.Database.ExecuteSqlAsync($"DELETE FROM core_user WHERE id = {removed.ToString()}", Ct);
+        }
+    }
+
+    /// <summary>The first run, then runs with the portals' start moved a second before the end of the wait, to its end and a day past it.</summary>
+    private async Task<(JavaMigrationResult First, JavaMigrationResult ASecondBefore, JavaMigrationResult AtTheEnd, JavaMigrationResult After)> MigrateAroundTheEndOfTheWaitAsync()
+    {
         var now = DateTime.UtcNow;
         now = new DateTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, DateTimeKind.Utc);
         await using var provider = BuildProvider([], services => services.AddSingleton<TimeProvider>(new FixedClock(now)));
@@ -209,9 +344,7 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
                 await context.Database.ExecuteSqlAsync($"UPDATE identity_oauth_java_moves SET moved_on = {started} WHERE client_id = ''", Ct);
             }
 
-            await using var scope = provider.CreateAsyncScope();
-
-            return await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(JavaEncryption.WithAes(JavaSecret), Ct);
+            return await MigrateAsync(provider, JavaEncryption.WithAes(JavaSecret));
         }
 
         var first = await MigrateAsync(JavaEncryption.WithAes(JavaSecret));
@@ -219,10 +352,22 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         var atTheEnd = await MigrateStartedAsync(now.AddDays(-30));
         var after = await MigrateStartedAsync(now.AddDays(-31));
 
-        first.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
-        aSecondBefore.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
-        atTheEnd.Should().Be(new JavaMigrationResult(0, 0, 1, 0, 0, 0, 0, 0));
-        after.Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 0));
+        return (first, aSecondBefore, atTheEnd, after);
+    }
+
+    private async Task<Guid> CreatorOfAsync(string clientId)
+    {
+        await using var scope = Provider.CreateAsyncScope();
+        var application = await scope.ServiceProvider.GetRequiredService<OpenIddictApplicationManager<OAuthApplication>>().FindByClientIdAsync(clientId, Ct);
+
+        return application!.CreatedBy;
+    }
+
+    private async Task DeletePortalAsync(int portal)
+    {
+        await using var context = await ContextAsync();
+        await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = '' AND principal_id = {OAuthJavaMove.PortalStart(portal)}", Ct);
+        await context.Database.ExecuteSqlAsync($"DELETE FROM tenants_tenants WHERE id = {portal}", Ct);
     }
 
     /// <summary>
@@ -233,18 +378,20 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
     public async Task WaitingRow_OfAPortalFoundAfterTheWaitOfAnotherEnded_StillWaits()
     {
         IdentityDatabase.SkipWithoutDatabase();
-        var early = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow);
-        await InsertValuesAsync(early, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
-        (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
-        await using (var context = await ContextAsync())
-        {
-            await context.Database.ExecuteSqlAsync($"UPDATE identity_oauth_java_moves SET moved_on = {DateTime.UtcNow.AddDays(-31)} WHERE client_id = ''", Ct);
-        }
-
-        // A portal of its own, without users: its client waits for its creator, from this run.
+        // Portals of their own, without users: no owner takes a client whose creator never came, so it is refused.
+        var earlyPortal = await InsertPortalAsync();
         var portal = await InsertPortalAsync();
         try
         {
+            var early = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow, tenantId: earlyPortal);
+            await InsertValuesAsync(early, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
+            (await MigrateAsync(JavaEncryption.WithAes(JavaSecret))).Should().Be(new JavaMigrationResult(0, 0, 0, 0, 0, 0, 0, 1));
+            await using (var context = await ContextAsync())
+            {
+                await context.Database.ExecuteSqlAsync($"UPDATE identity_oauth_java_moves SET moved_on = {DateTime.UtcNow.AddDays(-31)} WHERE client_id = ''", Ct);
+            }
+
+            // Its client waits for its creator, from this run.
             var late = await InsertClientAsync(Guid.NewGuid(), EncryptedClientSecret, DateTime.UtcNow, tenantId: portal);
             await InsertValuesAsync(late, "identity_client_redirect_uris", "redirect_uri", "https://app.example/callback");
 
@@ -255,9 +402,8 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         }
         finally
         {
-            await using var context = await ContextAsync();
-            await context.Database.ExecuteSqlAsync($"DELETE FROM identity_oauth_java_moves WHERE client_id = '' AND principal_id = {OAuthJavaMove.PortalStart(portal)}", Ct);
-            await context.Database.ExecuteSqlAsync($"DELETE FROM tenants_tenants WHERE id = {portal}", Ct);
+            await DeletePortalAsync(earlyPortal);
+            await DeletePortalAsync(portal);
         }
     }
 
@@ -666,12 +812,24 @@ public sealed class JavaDataMigratorTests : IAsyncLifetime
         return await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(encryption, Ct);
     }
 
-    private async Task<string> InsertClientAsync(Guid createdBy, string secret, DateTime createdOn, bool isPublic = false, bool isEnabled = true, bool invalidated = false, int? tenantId = null)
+    private static async Task<JavaMigrationResult> MigrateAsync(ServiceProvider provider, JavaEncryption encryption)
+    {
+        await using var scope = provider.CreateAsyncScope();
+
+        return await scope.ServiceProvider.GetRequiredService<JavaDataMigrator>().MigrateAsync(encryption, Ct);
+    }
+
+    private Task<string> InsertClientAsync(Guid createdBy, string secret, DateTime createdOn, bool isPublic = false, bool isEnabled = true, bool invalidated = false, int? tenantId = null)
+    {
+        return InsertClientAsync(createdBy.ToString(), secret, createdOn, isPublic, isEnabled, invalidated, tenantId);
+    }
+
+    private async Task<string> InsertClientAsync(string? createdBy, string secret, DateTime createdOn, bool isPublic = false, bool isEnabled = true, bool invalidated = false, int? tenantId = null)
     {
         var tenant = tenantId ?? _tenantId;
         var clientId = Guid.NewGuid().ToString();
         _clientIds.Add(clientId);
-        var owner = createdBy.ToString();
+        var owner = createdBy;
 
         await using var context = await ContextAsync();
         await context.Database.ExecuteSqlAsync(
