@@ -503,6 +503,38 @@ and on the branch at `0baebf9b4b`, compared by operation and schema; the documen
   `getRecoveryKeyAdmins` and `setRecoveryKeyAdmins` is no longer declared: the list is read and changed without a
   key (task 3.3).
 
+### Mutations deferred to the closing group, 2026-12-21
+
+The commits of groups 5 and 6 named their mutations as "prove-red pending". All 21 ran on the branch at
+`ae2856bdec` through `.claude/scripts/prove-red.sh --mutate`, each test filtered by its method; every one was red
+with the mutation and green without it:
+
+- 5.3: the interpreter of `RoomUserAddedByOrganization` removed (`TheRoomHistory_HoldsTheAddition_AndNoInvitation`);
+  the status check of the owner in `NotifyClient` removed (`ADisabledOwner_GetsNoLetter`).
+- 5.4: the acting owner check off (`ARoomWithAnActingOwner_Is422_AndTheOwnerStays`), the record check removed
+  (`SomebodyOutsideTheRoom_Is400`), `HasRecoverableFilesAsync` off (`ANewOwnerWithoutTheKeys_Is409`).
+- 6.1: the room condition of `RoomRecoveryWrapsAsync` (`AFileOfAnotherRoom_IsNotListed`); `MaxCount` 199 and 201
+  (`ACountAtTheLimit_IsServed_AndValuesOutOfRange_Are400`).
+- 6.2: the key condition and the room condition of `RoomWrappedFilesAsync` (`AFileWithoutAWrap_IsNotServed`,
+  `AFileOfAnotherRoom_IsNotServed`); `MaxHeaders` 49 and 51 (`FiftyIds_AreTaken_AndFiftyOne_Are400_AndServeNothing`);
+  `HeaderSize` 4095 and 4097 (`AFileLongerThanTheHeader_OnDiskStorage_GivesExactly4096Bytes`).
+- 6.3: the room condition of `RoomWrappedFilesAsync` (`AWrapOfAnotherRoom_IsKept_AndAFileWithoutAWrapIsNotNamed`),
+  the user filter of `DeleteFileKeysOfUsersInRoomAsync` (`TheKeysOfTheMembers_AreKept`), the password check of
+  the deletion (`AWrongPassword_Is403_AndTheWrapStays`), the refusal type of a wrong password
+  (`OnTheDeletion_APasswordRefusal_AndARoomRefusal_AreToldApart`), `MaxWraps` 199 and 201
+  (`TwoHundredIds_AreTaken_AndTwoHundredOne_Are400_AndDeleteNothing`).
+- 6.4: the comparison with the current key id removed (`AnotherKeysId_Is409_AndStoresNothing`).
+
+### Specs and coverage (7.6), 2026-12-21
+
+- `openspec validate --specs --no-interactive`: 30 specs, all valid.
+- `api_test_coverage.py --spec private-rooms`: 65 operations, 63 called through the SDK; the two not called,
+  `getPrivateRoomsFolder` and `privateRoomLinks`, are not operations of this change. `--spec history-and-audit`:
+  26 operations, one not called, `terminateLoginHistoryReport`, not of this change.
+- The 15 operations of the list in task 7.6 are each called by the test file it names; `getRoomMissingFileKeys`
+  through the helper `GetMissing` of `PrivacyRoomTestBase`.
+- `scan.py --worktree`: no requirement that the branch adds or lengthens reaches 500 characters.
+
 ## Migration Plan
 
 Nothing stored changes its form and nothing is migrated: the list keeps its record, the key's record gains an

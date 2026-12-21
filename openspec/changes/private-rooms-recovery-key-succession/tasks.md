@@ -298,7 +298,7 @@ not expose").
   when the run starts (which stand, and that the order of steps is in design.md) and one when it ends, with the
   result; the steps and their results go to "Closing runs" of design.md. Verify: the result with the date and the
   versions of the stand is in design.md
-- [ ] 7.6 Run `openspec validate --specs --no-interactive`,
+- [x] 7.6 Run `openspec validate --specs --no-interactive`,
   `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec private-rooms`, the same
   with `--spec history-and-audit`, and `python .claude/skills/review-branch/scan.py --worktree` for the requirement
   lengths. The script does not know the new operations until the SDK is regenerated, so this task is checked
