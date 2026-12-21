@@ -42,4 +42,9 @@ public class VectorStore(Client client)
     {
         return new VectorStoreCollection<T>(OpenSearchClient, options, name);
     }
+
+    public VectorSearchView<T> GetSearchView<T>(IReadOnlyCollection<string> names) where T : class
+    {
+        return new VectorSearchView<T>(OpenSearchClient, names);
+    }
 }

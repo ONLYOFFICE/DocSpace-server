@@ -58,9 +58,6 @@ public class VectorStoreCollection<TRecord>(
     // ReSharper disable once StaticMemberInGenericType
     private static readonly IndexSettings _settings = new(new Dictionary<string, object> { { "index.knn", true } });
 
-    // ReSharper disable once StaticMemberInGenericType
-    private static readonly PropertyInfo[] _vectorProperties = OpenSearchVectorMapper.GetVectorProperties(typeof(TRecord));
-
     public async Task EnsureCollectionExistsAsync(CancellationToken cancellationToken = default)
     {
         EnsureClientConfigured();
@@ -96,101 +93,6 @@ public class VectorStoreCollection<TRecord>(
             name,
             "bulk_upsert",
             async () => await openSearchClient.IndexManyAsync(records, name, cancellationToken));
-    }
-
-    public async IAsyncEnumerable<TRecord> SearchAsync(
-        Expression<Func<TRecord, object>> propertySelector,
-        float[] vector,
-        int top,
-        VectorSearchOptions<TRecord>? searchOptions = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        EnsureClientConfigured();
-        ValidateSearchArguments(propertySelector, vector, top);
-
-        var query = new KnnQuery
-        {
-            Vector = vector,
-            Field = propertySelector.Body,
-            K = top
-        };
-
-        if (searchOptions is { Filter: not null })
-        {
-            var translator = new OpenSearchFilterTranslator<TRecord>(openSearchClient!.Infer);
-            var filter = translator.Translate(searchOptions.Filter);
-            query.Filter = filter;
-        }
-
-        var response = await OperationHandler.RunAsync<ISearchResponse<TRecord>, OpenSearchClientException>(
-            name,
-            "semantic_search",
-            async () => await openSearchClient!.SearchAsync<TRecord>(
-                new SearchRequest(name) { Query = query, Size = top, Source = WithoutVectors() },
-                cancellationToken));
-
-        foreach (var hit in response.Hits)
-        {
-            yield return hit.Source;
-        }
-    }
-
-    public async IAsyncEnumerable<TRecord> HybridSearchAsync(
-        HybridSearchQuery<TRecord> searchQuery,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        EnsureClientConfigured();
-        ValidateHybridSearchQuery(searchQuery);
-
-        var vectorField = ResolveFieldName(searchQuery.VectorField);
-        var lexicalFields = searchQuery.LexicalFields
-            .Select(ResolveFieldName)
-            .ToArray();
-
-        var k = searchQuery.K ?? searchQuery.Top;
-
-        QueryContainer lexicalQuery = new MultiMatchQuery
-        {
-            Query = searchQuery.LexicalQuery,
-            Fields = lexicalFields
-        };
-
-        var knnQuery = new KnnQuery
-        {
-            Field = vectorField,
-            Vector = searchQuery.Vector,
-            K = k
-        };
-
-        if (searchQuery.Filter != null)
-        {
-            var translator = new OpenSearchFilterTranslator<TRecord>(openSearchClient!.Infer);
-            var filter = translator.Translate(searchQuery.Filter);
-
-            lexicalQuery = new BoolQuery { Must = [lexicalQuery], Filter = [filter] };
-            knnQuery.Filter = filter;
-        }
-
-        var request = new SearchRequest(name)
-        {
-            Size = searchQuery.Top,
-            SearchPipeline = HybridSearchPipeline.Name,
-            Query = new HybridQuery { Queries = [lexicalQuery, knnQuery] },
-            Source = WithoutVectors()
-        };
-
-        var response = await OperationHandler.RunAsync<ISearchResponse<TRecord>, OpenSearchClientException>(
-            name,
-            "hybrid_search",
-            async () => await openSearchClient!.SearchAsync<TRecord>(request, cancellationToken));
-
-        foreach (var hit in response.Hits)
-        {
-            if (hit.Source != null)
-            {
-                yield return hit.Source;
-            }
-        }
     }
 
     public async Task DeleteAsync(VectorSearchOptions<TRecord>? searchOptions = null,
@@ -270,67 +172,11 @@ public class VectorStoreCollection<TRecord>(
         return response.ApiCall.HttpStatusCode != 404 && response.Exists;
     }
 
-    // Restoring a vector from k-NN derived source fails with "Already closed: MemorySegmentIndexInput" after
-    // segment merges, so search responses must not ask for it (OpenSearch 3.5, fixed in 3.6):
-    // https://github.com/opensearch-project/k-NN/issues/3191
-    // https://github.com/opensearch-project/k-NN/pull/3138
-    private static SourceFilter WithoutVectors()
-    {
-        return new SourceFilter { Excludes = _vectorProperties };
-    }
-
     private void EnsureClientConfigured()
     {
         if (openSearchClient is null)
         {
             throw new InvalidOperationException("OpenSearch is not configured. Check the OpenSearch connection settings.");
         }
-    }
-
-    private static void ValidateSearchArguments(Expression<Func<TRecord, object>> propertySelector, float[] vector, int top)
-    {
-        ArgumentNullException.ThrowIfNull(propertySelector);
-        ArgumentNullException.ThrowIfNull(vector);
-
-        if (top <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(top), @"Top must be greater than 0.");
-        }
-    }
-
-    private static void ValidateHybridSearchQuery(HybridSearchQuery<TRecord> searchQuery)
-    {
-        ArgumentNullException.ThrowIfNull(searchQuery);
-        ValidateSearchArguments(searchQuery.VectorField, searchQuery.Vector, searchQuery.Top);
-        ArgumentException.ThrowIfNullOrWhiteSpace(searchQuery.LexicalQuery);
-        ArgumentNullException.ThrowIfNull(searchQuery.LexicalFields);
-
-        if (searchQuery.LexicalFields.Count <= 0)
-        {
-            throw new ArgumentException(@"At least one lexical field must be specified.", nameof(searchQuery));
-        }
-
-        if (searchQuery.K is <= 0)
-        {
-            throw new ArgumentOutOfRangeException(nameof(searchQuery), @"K must be greater than 0.");
-        }
-    }
-
-    private string ResolveFieldName(Expression<Func<TRecord, object>> selector)
-    {
-        var property = selector.Body switch
-        {
-            MemberExpression { Member: PropertyInfo propertyInfo } => propertyInfo,
-            UnaryExpression
-            {
-                NodeType: ExpressionType.Convert, Operand: MemberExpression
-                {
-                    Member: PropertyInfo propertyInfo
-                }
-            } => propertyInfo,
-            _ => throw new NotSupportedException("Only direct property selectors are supported.")
-        };
-
-        return openSearchClient!.Infer.Field(property);
     }
 }
