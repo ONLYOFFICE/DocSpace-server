@@ -50,7 +50,7 @@ public sealed class TextExtractionSettingsTests
 
         var settings = new TextExtractionSettings(Configuration(null, null), logger);
 
-        settings.Threads.Should().Be(2);
+        settings.Threads.Should().Be(5);
         settings.MaxMemoryBytes.Should().Be(512 * MiB);
         settings.Timeout.Should().Be(TimeSpan.FromSeconds(60));
         settings.MaxInputBytes.Should().Be(64 * MiB);
@@ -59,7 +59,7 @@ public sealed class TextExtractionSettingsTests
     }
 
     [Theory]
-    [InlineData("x", 2, true)]
+    [InlineData("x", 5, true)]
     [InlineData("0", 1, true)]
     [InlineData("-1", 1, true)]
     [InlineData("1", 1, false)]

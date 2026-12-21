@@ -37,8 +37,11 @@ namespace ASC.Files.TextExtraction;
 /// <summary>
 /// Runs document parsing on dedicated threads, not on thread-pool threads, so that seconds of CPU per document
 /// neither block a request thread nor starve the thread pool. The number of threads is the cap on parallel parsing in
-/// the process. A free thread takes an <see cref="ExtractionPriority.Interactive"/> job before any
-/// <see cref="ExtractionPriority.Background"/> one; jobs of one priority run in the order they came.
+/// the process. A free thread takes an <see cref="ExtractionPriority.Interactive"/> job before a
+/// <see cref="ExtractionPriority.Background"/> one, except on every fourth job the threads take, counted over all of
+/// them, which tries the background queue first: while both queues wait, a background job is passed over at most
+/// three times in a row. A thread that finds the queue it tries first empty takes from the other one. Jobs of one
+/// priority run in the order they came.
 /// </summary>
 /// <remarks>
 /// The pool also caps the documents that are being prepared for parsing, read into a sandbox of their own: as many
@@ -57,6 +60,8 @@ namespace ASC.Files.TextExtraction;
 [Singleton]
 public sealed class TextExtractionPool : IDisposable
 {
+    private const int BackgroundEvery = 4;
+
     private static readonly TimeSpan _defaultStopWait = TimeSpan.FromSeconds(10);
 
     private readonly ConcurrentQueue<Job> _interactive = new();
@@ -67,6 +72,7 @@ public sealed class TextExtractionPool : IDisposable
     private readonly CancellationTokenSource _stopping = new();
     private readonly Thread[] _threads;
     private readonly TimeSpan _stopWait;
+    private int _picks;
 
     public TextExtractionPool(TextExtractionSettings settings)
         : this(settings.Threads)
@@ -173,7 +179,11 @@ public sealed class TextExtractionPool : IDisposable
                 return;
             }
 
-            if (_interactive.TryDequeue(out var job) || _background.TryDequeue(out job))
+            var backgroundFirst = Interlocked.Increment(ref _picks) % BackgroundEvery == 0;
+
+            if (backgroundFirst
+                    ? _background.TryDequeue(out var job) || _interactive.TryDequeue(out job)
+                    : _interactive.TryDequeue(out job) || _background.TryDequeue(out job))
             {
                 job.Run();
             }

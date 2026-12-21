@@ -52,7 +52,7 @@ public sealed class TextExtractionSettings
 
     public TextExtractionSettings(IConfiguration configuration, ILogger<TextExtractionSettings> logger)
     {
-        Threads = configuration.ReadInt(ThreadsKey, 2, 1, 16, logger);
+        Threads = configuration.ReadInt(ThreadsKey, 5, 1, 16, logger);
         MaxMemoryBytes = configuration.ReadLong(MaxMemoryBytesKey, 512 * MiB, 64 * MiB, 1024 * MiB, logger);
         Timeout = configuration.ReadInterval(TimeoutKey, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(600), logger);
         var maxInputBytes = MaxMemoryBytes / 2;
@@ -60,7 +60,7 @@ public sealed class TextExtractionSettings
     }
 
     /// <summary>
-    /// How many documents are parsed at once in the process: a count of dedicated threads, 1 up to 16, by default 2,
+    /// How many documents are parsed at once in the process: a count of dedicated threads, 1 up to 16, by default 5,
     /// whatever the number of processors. Example: <c>4</c>.
     /// </summary>
     public int Threads { get; init; }

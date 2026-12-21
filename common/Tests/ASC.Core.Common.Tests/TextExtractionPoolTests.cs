@@ -35,10 +35,11 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// <see cref="TextExtractionPool"/>: its threads cap how many jobs run at once, an interactive job goes before
-/// background ones that came earlier, a cancelled job never runs if it waits, or gets its token cancelled and ends
-/// when its work returns, and disposing the pool cancels what is waiting, what is running and what comes after and
-/// waits for its threads once for all of them. As many extractions per priority run at once as the pool has threads.
+/// <see cref="TextExtractionPool"/>: its threads cap how many jobs run at once, interactive jobs go before
+/// background ones that came earlier except on every fourth job taken, a cancelled job never runs if it waits, or
+/// gets its token cancelled and ends when its work returns, and disposing the pool cancels what is waiting, what is
+/// running and what comes after and waits for its threads once for all of them. As many extractions per priority
+/// run at once as the pool has threads.
 /// </summary>
 public sealed class TextExtractionPoolTests
 {
@@ -74,7 +75,7 @@ public sealed class TextExtractionPoolTests
     }
 
     [Fact]
-    public async Task RunAsync_InteractiveJobQueuedAfterBackgroundOnes_RunsFirst()
+    public async Task RunAsync_BothQueuesWaiting_EveryFourthJobTakenIsABackgroundOne()
     {
         using var pool = new TextExtractionPool(1);
         using var started = new ManualResetEventSlim();
@@ -90,17 +91,23 @@ public sealed class TextExtractionPoolTests
         }, ExtractionPriority.Background, TestContext.Current.CancellationToken);
         started.Wait(_wait, TestContext.Current.CancellationToken).Should().BeTrue();
 
-        var jobs = new[]
-        {
-            Record("background 1", ExtractionPriority.Background),
-            Record("background 2", ExtractionPriority.Background),
-            Record("interactive", ExtractionPriority.Interactive)
-        };
+        var background = Enumerable.Range(1, 3).Select(i => $"b{i}").ToList();
+        var interactive = Enumerable.Range(1, 12).Select(i => $"i{i}").ToList();
+        var jobs = background.Select(name => Record(name, ExtractionPriority.Background))
+            .Concat(interactive.Select(name => Record(name, ExtractionPriority.Interactive)))
+            .ToList();
 
         release.Set();
         await Task.WhenAll(jobs.Append(blocker)).WaitAsync(_wait, TestContext.Current.CancellationToken);
 
-        order.Should().Equal("interactive", "background 1", "background 2");
+        var taken = order.ToList();
+        taken.Where(background.Contains).Should().Equal(background);
+        taken.Where(interactive.Contains).Should().Equal(interactive);
+
+        var positions = background.Select(name => taken.IndexOf(name)).ToList();
+        positions[0].Should().BeLessThanOrEqualTo(3);
+        (positions[1] - positions[0] - 1).Should().Be(3);
+        (positions[2] - positions[1] - 1).Should().Be(3);
 
         Task<string?> Record(string name, ExtractionPriority priority)
         {

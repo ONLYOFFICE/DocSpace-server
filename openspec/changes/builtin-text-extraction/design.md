@@ -212,7 +212,8 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
 ### D7. Dedicated threads, two queues
 
 - N dedicated threads (not thread-pool threads) read two channels; a free thread takes the interactive channel
-  first. Callers enqueue and `await` the result, so a request thread goes back to the pool while it waits.
+  first, except on every fourth job the threads take, which tries the background channel first (below). Callers
+  enqueue and `await` the result, so a request thread goes back to the pool while it waits.
 - Why not a `SemaphoreSlim` around a call on a pool thread: the pool keeps about one thread per core ready and
   adds more at about one or two a second; N pool threads blocked for seconds of CPU, next to the 20 vectorization
   threads and every request of the monolith, can exhaust it. Dedicated threads leave the pool to requests and are
@@ -223,8 +224,13 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   and a consumer takes its own with `[FromKeyedServices]` (attachments the interactive one, the vectorization
   strategies the background one). One pool keeps the cap of N sessions and lets each queue use the threads the
   other leaves free; two pools would add their sizes and keep the interactive threads idle most of the time.
-- Strict priority: a background job waits as long as interactive jobs keep arriving. Accepted for now: chat
-  attachments come one request at a time.
+- No strict priority (review round 3, R12): with it a background job waited as long as interactive jobs kept
+  arriving. The threads count the jobs they take, all together, and every fourth one (`BackgroundEvery`, a
+  constant, not a setting) tries the background channel first, so while both channels wait a background job is
+  passed over at most three times in a row
+  (`TextExtractionPoolTests.cs::RunAsync_BothQueuesWaiting_EveryFourthJobTakenIsABackgroundOne`). A thread that
+  finds the channel it tries first empty takes from the other one, so no thread idles while a job waits. The
+  count is an `int` that wraps around; 2^32 is a multiple of 4, so the wrap keeps every fourth job.
 - No queue-wait timeout: a waiting request is cancelled by `RequestAborted`, a background job by its task's
   token; a cancelled queued job ends its task at once and is skipped by the thread that reaches it, a running one
   gets its token cancelled and ends its task when the work returns.
@@ -242,9 +248,10 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   decide nothing.
 - Disposing the pool waits for the threads 10 seconds in all, not 10 seconds for each
   (`TextExtractionPoolTests.cs::Dispose_JobsThatDoNotStop_WaitsForAllTheThreadsTogether`).
-- N is set explicitly, 2 by default, not derived from `ProcessorCount`: the memory of N parses (Risks) then does not
+- N is set explicitly, 5 by default, not derived from `ProcessorCount`: the memory of N parses (Risks) then does not
   grow with the cores of the host, and in a container or the monolith the processor count does not say what share
-  of the CPU parsing may take.
+  of the CPU parsing may take. The default of 5 is the decision of the branch's author (review round 3; it was 2
+  before); an administrator sets another value with `files:textExtraction:threads` (1..16).
 
 ### D8. Extractor interface
 
@@ -323,7 +330,7 @@ empty text still yields no chunks. Otherwise a binary `.md` would end `Completed
 ### D12. Configuration
 
 Section `files:textExtraction`, read by the built-in extractor and, for `maxInputBytes`, by the plain-text path
-(D10), through `ConfigurationValueExtensions` with bounds: `threads` (default 2, 1..16),
+(D10), through `ConfigurationValueExtensions` with bounds: `threads` (default 5, 1..16),
 `maxMemoryBytes` (512 MiB, 64 MiB..1 GiB), `timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..half of `maxMemoryBytes`, the default lowered to that half when it is smaller:
 the document is held in the sandbox's memory beside its parse). An
 unreadable value falls back to the default and an out-of-range one to the nearest bound, each with a warning;
@@ -359,10 +366,13 @@ by the new path only when it is attached or vectorized again.
   (2N documents have a turn, N per priority, and N threads parse), plus the managed buffer of each document of
   unknown size, up to `maxInputBytes` + 1 bytes, held while it is read and copied into its sandbox (D9). The
   output string is UTF-16 decoded from Markdown that can take almost all of `maxMemoryBytes`, so it can reach
-  about twice that size while the sandbox still holds the Markdown (`AnyDocSession.ReadOutput`). The sandboxes
-  alone come to 2 × (512 + 64) MiB with the defaults and 16 × (512 + 64) MiB with 16 threads and the default
-  limits; those figures count the sandboxes only and are not an upper bound: the output strings and the
-  buffers of documents of unknown size come on top. The threads setting is the knob.
+  about twice that size while the sandbox still holds the Markdown (`AnyDocSession.ReadOutput`). With the default
+  limits of `TextExtractionSettings` (`maxMemoryBytes` 512 MiB, `maxInputBytes` 64 MiB) all the terms come to about
+  N × (512 + 1024 + 64 + 64) MiB: a parse, its output string, a document that waits in its sandbox and the buffer
+  of a document of unknown size. That is about 5 × 1664 MiB = 8320 MiB (8.1 GiB) with the default 5 threads and
+  about 16 × 1664 MiB = 26 GiB with 16. The sandboxes alone, without the output strings and the buffers, come to
+  5 × (512 + 64) MiB = 2880 MiB with the defaults and 16 × (512 + 64) MiB = 9 GiB with 16 threads. The threads
+  setting is the knob.
 - [Memory: plain-text files are read outside the pool] → each holds at most `maxInputBytes` + 1 bytes and the
   text decoded from them while it is read, and while its buffer grows also the smaller one it outgrows; how
   many are read at once is bounded by the requests and the vectorization queue, not by the threads setting.

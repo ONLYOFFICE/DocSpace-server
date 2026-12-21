@@ -13,8 +13,8 @@ OpenSearch-dependent logic to replace; full-text search itself is a separate cha
   with a per-call memory limit, a wall-clock timeout and cancellation. It produces Markdown.
 - The built-in extractor is used when the portal has no OpenSearch connection configured; with one configured
   the OpenSearch extractor stays as it is.
-- Parsing runs on a small pool of dedicated threads with two queues, chat attachments ahead of vectorization,
-  so it neither blocks request threads nor starves the thread pool. The pool size is the process-wide cap on
+- Parsing runs on a small pool of dedicated threads with two queues, chat attachments ahead of vectorization
+  except on every fourth job the threads take, so it neither blocks request threads nor starves the thread pool. The pool size is the process-wide cap on
   parallel parsing; in the monolith it covers both callers.
 - The Rust sources (guest, host with a C ABI, managed binding) live in `thirdparty/anydoc/` and are built
   outside the server build into a NuGet package placed in `.nuget/packages`.
