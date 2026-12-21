@@ -454,11 +454,13 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(422, "The account of the current owner of the room is active")]
     [SessionOnly]
     [HttpPut("recoveryKey/rooms/{roomId:int}/owner")]
-    public RecoveryRoomOwnerDto SetRecoveryRoomOwner(SetRecoveryRoomOwnerRequestDto inDto)
+    public async Task<RecoveryRoomOwnerDto> SetRecoveryRoomOwner(SetRecoveryRoomOwnerRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
+        var userId = inDto.Owner?.UserId ?? Guid.Empty;
 
-        return new RecoveryRoomOwnerDto { RoomId = inDto.RoomId, OwnerId = inDto.Owner?.UserId ?? Guid.Empty };
+        await fileStorageService.AssignRecoveryRoomOwnerAsync(inDto.RoomId, userId);
+
+        return new RecoveryRoomOwnerDto { RoomId = inDto.RoomId, OwnerId = userId };
     }
 
     /// <remarks>

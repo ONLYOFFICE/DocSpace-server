@@ -439,6 +439,26 @@ public class RecoveryKeyManager(
         return new RecoveryFilesPage(ids.Count > count ? ids[..count] : ids, ids.Count > count);
     }
 
+    /// <summary>
+    /// Whether the room has a file to recover for <paramref name="userId"/> that holds a wrap for the key
+    /// <paramref name="keyId"/>: the query of <see cref="GetRecoveryFilesAsync"/>, read for one row, with no check of
+    /// the caller. A user without a key set has every such file to recover.
+    /// </summary>
+    public async Task<bool> HasRecoverableFilesAsync(int roomId, Guid userId, Guid keyId)
+    {
+        return (await daoFactory.GetFileDao<int>().GetRecoveryFilesAsync(roomId, userId, await CurrentKeyIdsAsync(userId), keyId, 0, 1)).Count != 0;
+    }
+
+    /// <summary>
+    /// The audit event of an owner assigned to <paramref name="roomId"/> by the caller, stored in the call; one that was
+    /// not stored is logged.
+    /// </summary>
+    public Task RecordRoomOwnerAssignedAsync(int roomId, Guid formerOwnerId, Guid ownerId)
+    {
+        return RecordAsync(MessageAction.RecoveryKeyRoomOwnerAssigned, MessageTarget.Create(roomId),
+            [roomId.ToString(CultureInfo.InvariantCulture), formerOwnerId.ToString(), ownerId.ToString()]);
+    }
+
     /// <summary>The most files one call for wraps takes, an id named twice counting once.</summary>
     public const int MaxWraps = 200;
 

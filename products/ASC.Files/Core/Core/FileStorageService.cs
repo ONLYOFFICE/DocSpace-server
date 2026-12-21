@@ -5786,6 +5786,57 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
+    /// Makes <paramref name="userId"/> the owner of a private room whose owner's account is disabled or removed, for a
+    /// recovery administrator, after the checks of <see cref="RecoveryKeyManager.DemandRecoveryKeyAsync"/> and
+    /// <see cref="RecoveryKeyManager.DemandRecoveryRoomAsync"/>, in this order: an acting owner (422), a user with no
+    /// record in the room or no active account (400), a guest or a user (403), no personal key (403), a file of the room
+    /// with a wrap whose key the user holds for no current key pair (409). The change is <see cref="ChangeOwnerAsync{T}"/>
+    /// without its checks of the caller, which records <see cref="MessageAction.RoomChangeOwner"/>; the former owner,
+    /// read before it, is named in <see cref="MessageAction.RecoveryKeyRoomOwnerAssigned"/>. One call per room at a time.
+    /// </summary>
+    public async Task AssignRecoveryRoomOwnerAsync(int roomId, Guid userId)
+    {
+        var key = await recoveryKeyManager.DemandRecoveryKeyAsync();
+        await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
+
+        await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRecoveryRoomOwnerKey(tenantManager.GetCurrentTenantId(), roomId)))
+        {
+            // read again under the lock: a call that held it may have assigned an owner
+            var room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
+            var formerOwnerId = room.CreateBy;
+
+            var formerOwner = await userManager.GetUsersAsync(formerOwnerId);
+            if (formerOwner.Id == formerOwnerId && formerOwner.Status == EmployeeStatus.Active)
+            {
+                throw new CustomHttpException(HttpStatusCode.UnprocessableEntity, "The owner of the room is an active account");
+            }
+
+            var user = await userManager.GetUsersAsync(userId);
+            if (user.Id != userId || userId == Guid.Empty || user.Status != EmployeeStatus.Active
+                || !await fileSecurity.GetPureSharesAsync(room, [userId]).AnyAsync(r => r.Share is not (FileShare.Restrict or FileShare.None)))
+            {
+                throw new ArgumentException(FilesCommonResource.ErrorMessage_UserNotFound, nameof(userId));
+            }
+
+            if (await userManager.IsGuestAsync(user) || await userManager.IsUserAsync(user))
+            {
+                throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ChangeOwner);
+            }
+
+            await encryptionLoginProvider.ThrowIfKeysAreNotSetAsync(userId);
+
+            if (await recoveryKeyManager.HasRecoverableFilesAsync(room.Id, userId, key.Id))
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The user holds no key of a file of the room that has a wrap");
+            }
+
+            await ChangeOwnerAsync([room.Id], [], userId, checkAccess: false).ToListAsync();
+
+            await recoveryKeyManager.RecordRoomOwnerAssignedAsync(room.Id, formerOwnerId, userId);
+        }
+    }
+
+    /// <summary>
     /// The file keys issued to the caller for each file of <paramref name="fileIds"/>, in the order given. The files, the
     /// read check and the rows are loaded once for the whole list. A file that does not exist or that the caller cannot
     /// read gets, instead of keys, the refusal text <see cref="GetOwnFileKeysAsync{T}(T)"/> answers for it.

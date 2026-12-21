@@ -525,6 +525,26 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
             ? type.GetString() ?? ""
             : "";
 
+    protected sealed record HistoryEntry(int Action, Guid InitiatorId, Guid? UserId);
+
+    /// <summary>
+    /// The room's history as the current caller reads it. Raw: the generated <c>HistoryDataDto</c> keeps no user of an
+    /// entry, and the SDK's <c>MessageAction</c> has no member for the new action.
+    /// </summary>
+    protected async Task<List<HistoryEntry>> RoomHistory(int roomId)
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync($"api/2.0/files/folder/{roomId}/log", TestContext.Current.CancellationToken);
+        response.IsSuccessStatusCode.Should().BeTrue();
+        var entries = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return [.. entries.EnumerateArray().Select(e => new HistoryEntry(
+            e.GetProperty("action").GetProperty("id").GetInt32(),
+            e.GetProperty("initiator").GetProperty("id").GetGuid(),
+            e.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object && data.TryGetProperty("user", out var user)
+                && user.ValueKind == JsonValueKind.Object && user.TryGetProperty("id", out var id) ? id.GetGuid() : null))];
+    }
+
     /// <summary>Runs <paramref name="sql"/> in the database of the stand: for triggers of the tests that make a store fail.</summary>
     protected async Task ExecuteSql(string sql)
     {

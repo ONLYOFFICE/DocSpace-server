@@ -220,7 +220,7 @@ not expose").
   add `RecoveryMemberHistoryTests.cs::TheRoomHistory_HoldsTheAddition_AndNoInvitation` to the row of the member
   actions. Verify: `IT RecoveryMemberHistoryTests`, `IT RecoveryMemberLetterTests`, then
   `IT FolderHistoryMembershipTests`
-- [ ] 5.4 Pin with the first test of this task, `RecoveryOwnerAssignTests.cs::AFormerOwnerDisabledOrRemoved_GetsNoRecord_AndTheEventNamesTheirId`,
+- [x] 5.4 Pin with the first test of this task, `RecoveryOwnerAssignTests.cs::AFormerOwnerDisabledOrRemoved_GetsNoRecord_AndTheEventNamesTheirId`,
   what decision 19 says of a former owner whose account is disabled or removed. Then: logic of
   `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` and the event `RecoveryKeyRoomOwnerAssigned`. Integration
   tests for "A recovery administrator assigns an owner to a room without one" and "Assigning an owner is recorded":

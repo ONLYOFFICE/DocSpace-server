@@ -55,6 +55,12 @@ public static class LockKeyHelper
         return $"users_in_room_count_check_{tenantId}";
     }
 
+    /// <summary>The lock of an owner assigned to a private room with the recovery key.</summary>
+    public static string GetRecoveryRoomOwnerKey(int tenantId, int roomId)
+    {
+        return $"recovery_room_owner_{tenantId}_{roomId}";
+    }
+
     public static string GetFreeBackupsCountCheckKey(int tenantId)
     {
         return $"free_backups_count_check_{tenantId}";
