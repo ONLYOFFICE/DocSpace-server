@@ -80,7 +80,8 @@ public class WebPluginManager(
     TempPath tempPath,
     ILogger<WebPluginManager> log,
     IFusionCacheProvider cacheProvider,
-    IDistributedLockProvider distributedLockProvider)
+    IDistributedLockProvider distributedLockProvider,
+    TenantManager tenantManager)
 {
     private const string StorageSystemModuleName = "systemwebplugins";
     private const string StorageModuleName = "webplugins";
@@ -244,6 +245,21 @@ public class WebPluginManager(
         return webPlugins.Any(x =>
             string.Equals(x.Name, webPlugin.Name, StringComparison.InvariantCultureIgnoreCase) ||
             string.Equals(x.PluginName, webPlugin.PluginName, StringComparison.InvariantCulture));
+    }
+
+    private async Task<bool> ClashesWithPortalPluginsAsync(WebPlugin webPlugin)
+    {
+        var tenants = await tenantManager.GetTenantsAsync(false);
+
+        foreach (var tenant in tenants.Where(t => t.Id != Tenant.DefaultTenant && t.Status != TenantStatus.RemovePending))
+        {
+            if (ClashesWith(webPlugin, await GetWebPluginsFromCacheAsync(tenant.Id)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private Task<WebPluginSettings> LoadWebPluginSettingsAsync(bool personal)
@@ -533,13 +549,9 @@ public class WebPluginManager(
 
         var systemWebPlugins = await GetWebPluginsFromCacheAsync(Tenant.DefaultTenant);
 
-        var tenantWebPlugins = await GetWebPluginsFromCacheAsync(tenantId);
-
         if (system)
         {
-            if (tenantWebPlugins.Any(x =>
-                    x.PluginName.Equals(webPlugin.PluginName, StringComparison.InvariantCulture) ||
-                    x.Name.Equals(webPlugin.Name, StringComparison.InvariantCultureIgnoreCase)))
+            if (await ClashesWithPortalPluginsAsync(webPlugin))
             {
                 throw new WebPluginRefusedException(Resource.ErrorWebPluginExist);
             }
@@ -559,6 +571,8 @@ public class WebPluginManager(
             {
                 throw new WebPluginRefusedException(Resource.ErrorWebPluginExist);
             }
+
+            var tenantWebPlugins = await GetWebPluginsFromCacheAsync(tenantId);
 
             if (tenantWebPlugins.Any(x =>
                     x.PluginName.Equals(webPlugin.PluginName, StringComparison.InvariantCulture) &&
