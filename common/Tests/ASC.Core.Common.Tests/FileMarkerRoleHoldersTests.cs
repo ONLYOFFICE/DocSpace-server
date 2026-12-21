@@ -58,7 +58,7 @@ public sealed class FileMarkerRoleHoldersTests : IDisposable
 
         await marker.MarkAsNewAsync(File("Contract.pdf"));
 
-        (await _queued.Reader.ReadAsync(TestContext.Current.CancellationToken)).UserIDs.Should().Equal(_roleHolder);
+        (await _queued.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).UserIDs.Should().Equal(_roleHolder);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class FileMarkerRoleHoldersTests : IDisposable
 
         await marker.MarkAsNewAsync(File("Contract.pdf"));
 
-        (await _queued.Reader.ReadAsync(TestContext.Current.CancellationToken)).UserIDs.Should().BeEmpty();
+        (await _queued.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).UserIDs.Should().BeEmpty();
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public sealed class FileMarkerRoleHoldersTests : IDisposable
 
         await marker.MarkAsNewAsync(File("Contract.docx"));
 
-        (await _queued.Reader.ReadAsync(TestContext.Current.CancellationToken)).UserIDs.Should().BeEmpty();
+        (await _queued.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).UserIDs.Should().BeEmpty();
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class FileMarkerRoleHoldersTests : IDisposable
 
         await marker.MarkAsNewAsync(new Folder<int>(null) { Id = 7, ParentId = RoomId, FolderType = FolderType.DEFAULT, RootFolderType = FolderType.VirtualRooms });
 
-        (await _queued.Reader.ReadAsync(TestContext.Current.CancellationToken)).UserIDs.Should().BeEmpty();
+        (await _queued.Reader.ReadAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).UserIDs.Should().BeEmpty();
     }
 
     private static File<int> File(string title)

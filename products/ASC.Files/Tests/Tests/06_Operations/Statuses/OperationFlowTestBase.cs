@@ -44,10 +44,11 @@ public abstract class OperationFlowTestBase(
 {
     /// <summary>
     /// Enough files for a copy or duplication to be observable mid-flight: an operation takes about 50 ms a file on
-    /// an idle stand and about 100 ms in a full run of the suite (measured 2026-12-19), so this many last a second or
-    /// two, and a file is 5 % of the progress: the tests wait for 15 % at most before they act.
+    /// an idle stand and about 100 ms in a full run of the suite (measured 2026-12-19), so this many last two to four
+    /// seconds, and a file is 2.5 % of the progress: the tests wait for 15 % at most before they act, and the other
+    /// 85 % takes 1.7 to 3.4 s more at those rates.
     /// </summary>
-    protected const int LongFiles = 20;
+    protected const int LongFiles = 40;
 
     /// <summary>A folder with <paramref name="count"/> empty documents, created twenty at a time.</summary>
     protected async Task<(int FolderId, List<int> FileIds)> Seed(int parentId, string title, int count)

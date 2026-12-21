@@ -92,6 +92,11 @@ internal sealed class StartUpTrace : IDisposable
         {
             // the stack is up
         }
+        catch (Exception e)
+        {
+            // the trace only explains a slow start: its failure ends the trace, not the run
+            Console.Error.WriteLine($"The start-up trace stopped: {e}");
+        }
     }
 
     public void Dispose()

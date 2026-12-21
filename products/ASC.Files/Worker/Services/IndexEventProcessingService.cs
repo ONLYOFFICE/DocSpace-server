@@ -54,7 +54,9 @@ public class IndexEventProcessingService(
     private const int Lanes = 4;
 
     // The lanes together hold what the channel holds, so a full lane stops the reading of the channel as a full
-    // channel stops the event handlers.
+    // channel stops the event handlers. The events are in memory only: a stop of the host drops what the channel and
+    // the lanes hold, up to twice the capacity of the channel, and those entries stay out of the index until it is
+    // rebuilt.
     private const int LaneCapacity = 250;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -82,7 +84,7 @@ public class IndexEventProcessingService(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // the host stops: what the lanes still hold is dropped with the channel, as before
+            // the host stops: what the lanes still hold is dropped with the channel
         }
         finally
         {
@@ -122,8 +124,9 @@ public class IndexEventProcessingService(
     }
 
     /// <summary>
-    /// The lane of each entry an event is about. A deletion of several folders is split into one event per folder, so
-    /// each is applied after the events raised for that folder before it.
+    /// The lane of each entry an event is about. A deletion of several folders is split by lane, one event per lane with
+    /// the folders of that lane: each folder is deleted after the events raised for it before, and a deletion of a large
+    /// tree stays one event per lane at most, not one per folder.
     /// </summary>
     internal static IEnumerable<(int Lane, IntegrationEvent Event)> Route(IntegrationEvent @event, int lanes)
     {
@@ -133,9 +136,9 @@ public class IndexEventProcessingService(
                 yield return (LaneOf(fileEvent.TenantId, FileEntryType.File, fileEvent.FileId, lanes), fileEvent);
                 break;
             case FolderIndexIntegrationEvent { Action: FolderIndexAction.Delete, FolderIds.Count: > 1 } folderEvent:
-                foreach (var folderId in folderEvent.FolderIds)
+                foreach (var lane in folderEvent.FolderIds.GroupBy(folderId => LaneOf(folderEvent.TenantId, FileEntryType.Folder, folderId, lanes)))
                 {
-                    yield return (LaneOf(folderEvent.TenantId, FileEntryType.Folder, folderId, lanes), folderEvent with { FolderIds = [folderId] });
+                    yield return (lane.Key, folderEvent with { FolderIds = [.. lane] });
                 }
 
                 break;

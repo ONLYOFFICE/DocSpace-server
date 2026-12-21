@@ -79,10 +79,25 @@ public sealed class DocumentServicePollingTests
     {
         var asked = 0;
 
-        var late = () => DocumentServicePolling.AskUntilEndedAsync(() => Task.FromResult(++asked), _ => false, TimeSpan.FromMilliseconds(100));
+        var late = () => DocumentServicePolling.AskUntilEndedAsync(_ => Task.FromResult(++asked), _ => false, TimeSpan.FromMilliseconds(400));
 
         await late.Should().ThrowAsync<TimeoutException>();
-        asked.Should().Be(2);
+        // asked at the start and after the first pause of 250 ms; the second pause runs into the limit
+        asked.Should().BeInRange(1, 2);
+    }
+
+    [Fact]
+    public async Task AskUntilEnded_ARequestHangsPastTheLimit_EndsAtTheLimit()
+    {
+        var hanging = () => DocumentServicePolling.AskUntilEndedAsync(async cancellationToken =>
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+
+            return 0;
+        }, _ => false, TimeSpan.FromMilliseconds(200));
+
+        // without the limit on the request itself the call would wait for ever, here until this guard
+        await hanging.Should().ThrowAsync<TimeoutException>().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     private static async Task<(int ResultPercent, string Url, string FileType)> ConvertAsync(ConverterHandler handler, bool isAsync)

@@ -63,14 +63,19 @@ public class IndexEventProcessingServiceTests
     }
 
     [Fact]
-    public void Route_DeletionOfSeveralFolders_IsOneDeletionPerFolderOfTheSamePortal()
+    public void Route_DeletionOfATree_IsOneDeletionPerLane_EachFolderInItsOwnLane()
     {
-        var routed = IndexEventProcessingService.Route(FolderDeletion(5, 1, 2, 3), Lanes)
-            .Select(r => (FolderIndexIntegrationEvent)r.Event)
+        var folderIds = Enumerable.Range(1, 1000).ToArray();
+
+        var routed = IndexEventProcessingService.Route(FolderDeletion(5, folderIds), Lanes)
+            .Select(r => (r.Lane, Event: (FolderIndexIntegrationEvent)r.Event))
             .ToList();
 
-        routed.SelectMany(e => e.FolderIds).Should().Equal(1, 2, 3);
-        routed.Should().OnlyContain(e => e.FolderIds.Count == 1 && e.TenantId == 5 && e.Action == FolderIndexAction.Delete);
+        routed.Should().HaveCount(Lanes);
+        routed.Select(r => r.Lane).Should().OnlyHaveUniqueItems();
+        routed.SelectMany(r => r.Event.FolderIds).Should().BeEquivalentTo(folderIds);
+        routed.Should().OnlyContain(r => r.Event.TenantId == 5 && r.Event.Action == FolderIndexAction.Delete
+            && r.Event.FolderIds.All(folderId => SingleLane(FolderDeletion(5, folderId)) == r.Lane));
     }
 
     [Fact]

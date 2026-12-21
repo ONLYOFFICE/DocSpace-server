@@ -77,21 +77,21 @@ public sealed class SchemaSnapshot
             return null;
         }
 
-        var bin = Path.Combine(Path.GetDirectoryName(runnerProjectPath)!, "bin");
-        var runner = System.IO.Directory.Exists(bin)
-            ? System.IO.Directory.EnumerateFiles(bin, "ASC.Migration.Runner.dll", SearchOption.AllDirectories)
-                .MaxBy(File.GetLastWriteTimeUtc)
-            : null;
-
-        if (runner == null)
-        {
-            return null;
-        }
-
-        var directory = Path.Combine(basePath, "Data", "test", Folder);
-
         try
         {
+            var bin = Path.Combine(Path.GetDirectoryName(runnerProjectPath)!, "bin");
+            var runner = System.IO.Directory.Exists(bin)
+                ? System.IO.Directory.EnumerateFiles(bin, "ASC.Migration.Runner.dll", SearchOption.AllDirectories)
+                    .MaxBy(File.GetLastWriteTimeUtc)
+                : null;
+
+            if (runner == null)
+            {
+                return null;
+            }
+
+            var directory = Path.Combine(basePath, "Data", "test", Folder);
+
             System.IO.Directory.CreateDirectory(directory);
             DeleteOld(directory);
 

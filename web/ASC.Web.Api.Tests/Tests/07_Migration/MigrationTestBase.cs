@@ -114,7 +114,7 @@ public abstract class MigrationTestBase(
     private static MigrationStatusDto AssertEnded(MigrationStatusDto? status)
     {
         status.Should().NotBeNull();
-        status!.IsCompleted.Should().BeTrue("the job has to end before the deadline of the wait");
+        status!.IsCompleted.Should().BeTrue("the job has to end before the deadline of the wait; its last status: {0}", System.Text.Json.JsonSerializer.Serialize(status));
 
         return status;
     }

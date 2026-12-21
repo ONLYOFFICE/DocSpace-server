@@ -46,12 +46,31 @@ namespace ASC.Files.Tests.ApiFactories;
 public sealed class SharedPortal(AspireAppFixture fixture) : IAsyncLifetime
 {
     private readonly Dictionary<string, object> _prepared = [];
+    private readonly List<(HttpClient Client, System.Net.Http.Headers.AuthenticationHeaderValue? Authorization)> _handedOut = [];
 
     public PortalClients Clients { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
     {
         Clients = await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+
+        foreach (var client in (HttpClient[])[Clients.FilesHttpClient, Clients.PeopleHttpClient, Clients.WebApiHttpClient, Clients.StudioHttpClient])
+        {
+            _handedOut.Add((client, client.DefaultRequestHeaders.Authorization));
+        }
+    }
+
+    /// <summary>
+    /// Puts the clients back as the portal handed them out, whoever the previous test signed in on them and whatever
+    /// link token it sent: a test starts from the state a portal of its own gives it.
+    /// </summary>
+    public void ResetClients()
+    {
+        foreach (var (client, authorization) in _handedOut)
+        {
+            client.DefaultRequestHeaders.Authorization = authorization;
+            client.DefaultRequestHeaders.Remove(HttpRequestExtensions.RequestTokenHeader);
+        }
     }
 
     public ValueTask DisposeAsync()

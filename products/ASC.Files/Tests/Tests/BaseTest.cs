@@ -131,6 +131,7 @@ public class BaseTest(
 
         // Register a brand-new portal for this test and bind a fresh set of clients to it, unless the class shares one.
         _clients = Shared?.Clients ?? await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        Shared?.ResetClients();
 
         _filesClient = _clients.FilesHttpClient;
         _peopleClient = _clients.PeopleHttpClient;

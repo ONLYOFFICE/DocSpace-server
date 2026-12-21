@@ -35,8 +35,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// The request that asks about a started build carries its parameters in the address and no body, which the document
-/// service would store as the script of the build (<see cref="DocbuilderPollCharacterizationTests"/>); the request that
-/// starts a build from an address carries them in the body.
+/// service would store as the script of the build (<see cref="DocbuilderPollCharacterizationTests"/>), and its token in
+/// the header only, out of the access logs; the request that starts a build from an address carries them in the body.
 /// </summary>
 public sealed class DocbuilderPollTests
 {
@@ -57,18 +57,15 @@ public sealed class DocbuilderPollTests
     }
 
     [Fact]
-    public async Task RequestAboutAStartedBuild_IsSignedInTheHeaderAndInTheAddress()
+    public async Task RequestAboutAStartedBuild_IsSignedInTheHeaderOnly()
     {
         var sent = await SendAsync("bld_1", null, Secret);
 
-        var inAddress = JsonNode.Parse(JsonWebToken.Decode(sent.Query["token"]!, Secret))!;
         var inHeader = JsonNode.Parse(JsonWebToken.Decode(sent.Header!["Bearer ".Length..], Secret))!["payload"]!;
 
-        foreach (var payload in new[] { inAddress, inHeader })
-        {
-            payload["key"]!.GetValue<string>().Should().Be("bld_1");
-            payload["async"]!.GetValue<bool>().Should().BeTrue();
-        }
+        inHeader["key"]!.GetValue<string>().Should().Be("bld_1");
+        inHeader["async"]!.GetValue<bool>().Should().BeTrue();
+        sent.Query["token"].Should().BeNull();
     }
 
     [Fact]

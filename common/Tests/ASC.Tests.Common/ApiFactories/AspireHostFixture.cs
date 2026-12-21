@@ -341,54 +341,54 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         try
         {
             await WaitHealthyAsync(resources);
+
+            startUpTrace.Mark("resources.healthy");
+
+            foreach (var resource in resources.Union(LazyResources))
+            {
+                _baseAddresses[resource] = ResolveBaseAddress(resource);
+            }
+
+            // A lazy Nextcloud counts too: its address is known once the stack runs, and the tests that use it wait for
+            // it themselves before they read these settings.
+            if (resources.Union(LazyResources).Contains(ResourceNames.Nextcloud))
+            {
+                PublishNextcloudSettings();
+            }
+
+            // A single ApiSystem client is enough: portal registration is tenant-agnostic and only
+            // issues stateless POSTs, so it is safe to share across parallel tests.
+            _apiSystemClient = CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], origin: null);
+
+            // Before the first request of the run — see the method for why the order matters.
+            await DisableStartDocsAsync();
+
+            await InitializePasswordSaltAsync();
+
+            // A SaaS installation takes its base domain from the configuration; ApiSystem saves it for a server one only.
+            if (Standalone)
+            {
+                await SetBaseDomainAsync();
+            }
+
+            await OnStartedAsync();
+
+            // Warm up the full portal flow ONCE, serially, before any test runs. Without this, the moment
+            // the host goes healthy every parallel test class fires portal/register simultaneously against
+            // a completely cold system (JIT of the large registration flow, EF model init, first DB pool
+            // open, cache population). That thundering herd of cold registrations contends heavily and can
+            // stall. Paying those one-time costs once here keeps the parallel flood hitting warm code paths.
+            await WarmUpAsync();
+
+            startUpTrace.Mark("warmed.up");
         }
         catch
         {
-            // the failure of the early wait is the one to report; the late one is observed and dropped
+            // the failure of the early wait or of the set-up is the one to report; the late wait is observed and dropped
             await lateHealthy.ContinueWith(_ => { }, TaskScheduler.Default);
 
             throw;
         }
-
-        startUpTrace.Mark("resources.healthy");
-
-        foreach (var resource in resources.Union(LazyResources))
-        {
-            _baseAddresses[resource] = ResolveBaseAddress(resource);
-        }
-
-        // A lazy Nextcloud counts too: its address is known once the stack runs, and the tests that use it wait for
-        // it themselves before they read these settings.
-        if (resources.Union(LazyResources).Contains(ResourceNames.Nextcloud))
-        {
-            PublishNextcloudSettings();
-        }
-
-        // A single ApiSystem client is enough: portal registration is tenant-agnostic and only
-        // issues stateless POSTs, so it is safe to share across parallel tests.
-        _apiSystemClient = CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], origin: null);
-
-        // Before the first request of the run — see the method for why the order matters.
-        await DisableStartDocsAsync();
-
-        await InitializePasswordSaltAsync();
-
-        // A SaaS installation takes its base domain from the configuration; ApiSystem saves it for a server one only.
-        if (Standalone)
-        {
-            await SetBaseDomainAsync();
-        }
-
-        await OnStartedAsync();
-
-        // Warm up the full portal flow ONCE, serially, before any test runs. Without this, the moment
-        // the host goes healthy every parallel test class fires portal/register simultaneously against
-        // a completely cold system (JIT of the large registration flow, EF model init, first DB pool
-        // open, cache population). That thundering herd of cold registrations contends heavily and can
-        // stall. Paying those one-time costs once here keeps the parallel flood hitting warm code paths.
-        await WarmUpAsync();
-
-        startUpTrace.Mark("warmed.up");
 
         await lateHealthy;
 

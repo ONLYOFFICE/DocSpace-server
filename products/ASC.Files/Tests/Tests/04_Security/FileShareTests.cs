@@ -360,7 +360,7 @@ public class FileShareTests(
         // Arrange and Act - the margin must survive the round trips inside CreateFileAndShare: an
         // expiration that is already past when the server stores it is silently discarded, leaving a
         // link that never expires.
-        var (share, fileId) = await CreateFileAndShare(FileShare.Read, expirationDate: DateTime.UtcNow.AddSeconds(2.5));
+        var (share, fileId) = await CreateFileAndShare(FileShare.Read, expirationDate: DateTime.UtcNow.AddSeconds(5));
 
         // Assert - the expiry is enforced by the server clock, so a fixed one-second sleep races it.
         // Retry the open until the refusal arrives; the deadline ending the loop rethrows the last

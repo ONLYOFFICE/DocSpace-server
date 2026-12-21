@@ -36,7 +36,8 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// What a request about a started build does to a build that still waits in the queue of a real document service: its
 /// body is stored as the script of the build, so the build runs the body, and a request without a body leaves the script
-/// alone. More builds are started at once than the service runs at the same time (4 converters in the AppHost). Red and
+/// alone, and that a request about a build takes its token from the header or from the address. More builds are started
+/// at once than the service runs at the same time (4 converters in the AppHost). Red and
 /// green the same on 10.0.0 and 10.0.5.1 (2026-12-19). Skipped unless DOCSPACE_TEST_DOCSERVICE_URL and
 /// DOCSPACE_TEST_DOCSERVICE_SECRET are set, as <see cref="FillFormBuilderCharacterizationTests"/>; the name of the
 /// header of the token is DOCSPACE_TEST_DOCSERVICE_HEADER, AuthorizationJwt by default.
@@ -85,6 +86,40 @@ public sealed class DocbuilderPollCharacterizationTests
         saved.Should().Contain("replaced.docx");
     }
 
+    [Fact]
+    public async Task StatusRequest_TakesItsTokenFromTheHeaderOrTheAddress()
+    {
+        Assert.SkipUnless(!string.IsNullOrEmpty(_url) && !string.IsNullOrEmpty(_secret),
+            "DOCSPACE_TEST_DOCSERVICE_URL and DOCSPACE_TEST_DOCSERVICE_SECRET name no document service to ask.");
+
+        var key = Guid.NewGuid().ToString("N");
+        var payload = new { async = true, key };
+
+        var inHeader = await AskAsync(key, JsonWebToken.Encode(new { payload }, _secret!), null);
+        var inAddress = await AskAsync(key, null, JsonWebToken.Encode(payload, _secret!));
+        var none = await AskAsync(key, null, null);
+
+        inHeader["error"].Should().BeNull();
+        inAddress["error"].Should().BeNull();
+        none["error"]!.GetValue<int>().Should().Be(-8);
+    }
+
+    private static async Task<JsonNode> AskAsync(string key, string? headerToken, string? addressToken)
+    {
+        var address = $"{_url}/docbuilder?shardkey={key}&async=true&key={key}" + (addressToken == null ? "" : $"&token={addressToken}");
+        using var request = new HttpRequestMessage(HttpMethod.Post, address);
+        if (headerToken != null)
+        {
+            request.Headers.Add(_header, "Bearer " + headerToken);
+        }
+
+        request.Headers.Accept.ParseAdd("application/json");
+
+        using var response = await _clientFactory.CreateClient().SendAsync(request, TestContext.Current.CancellationToken);
+
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!;
+    }
+
     private static async Task<string[]> RunAtOnceAsync(Func<string, Task<(string Key, Dictionary<string, string>? Urls)>> askAsync)
     {
         Assert.SkipUnless(!string.IsNullOrEmpty(_url) && !string.IsNullOrEmpty(_secret),
@@ -96,13 +131,17 @@ public sealed class DocbuilderPollCharacterizationTests
             var (key, urls) = await DocumentService.DocbuilderRequestFromFileAsync(_url + "/docbuilder/from-file", script, "script.docbuilder",
                 new DocumentService.BuilderFromFileBody { Async = true }, _secret, true, _clientFactory);
 
-            while (urls == null)
+            var deadline = DateTime.UtcNow.AddMinutes(2);
+
+            while (urls == null && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(100, TestContext.Current.CancellationToken);
                 (key, urls) = await askAsync(key);
             }
 
-            return urls.Keys.Single();
+            urls.Should().NotBeNull("build {0} has to end within two minutes", key);
+
+            return urls!.Keys.Single();
         }));
     }
 

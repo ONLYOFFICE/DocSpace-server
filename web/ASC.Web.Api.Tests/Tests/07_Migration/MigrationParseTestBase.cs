@@ -72,20 +72,25 @@ public abstract class MigrationParseTestBase(
     protected async Task<MigrationStatusDto> WaitForParseAsync()
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
+        MigrationStatusDto? status = null;
 
-        while (true)
+        while (DateTime.UtcNow < deadline)
         {
-            var status = (await _migrationApi.GetMigrationStatusAsync(TestContext.Current.CancellationToken)).Response;
+            status = (await _migrationApi.GetMigrationStatusAsync(TestContext.Current.CancellationToken)).Response;
 
             if (status is { IsCompleted: true })
             {
                 return status;
             }
 
-            DateTime.UtcNow.Should().BeBefore(deadline, "the parse has to end before the deadline of the wait");
-
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }
+
+        // the last status tells a job stuck halfway from one that ended with an error
+        status.Should().NotBeNull();
+        status!.IsCompleted.Should().BeTrue("the parse has to end before the deadline of the wait; its last status: {0}", System.Text.Json.JsonSerializer.Serialize(status));
+
+        return status;
     }
 
     /// <summary>
@@ -112,20 +117,25 @@ public abstract class MigrationParseTestBase(
     protected async Task<MigrationStatusDto> WaitForMigrationAsync()
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
+        MigrationStatusDto? status = null;
 
-        while (true)
+        while (DateTime.UtcNow < deadline)
         {
-            var status = (await _migrationApi.GetMigrationStatusAsync(TestContext.Current.CancellationToken)).Response;
+            status = (await _migrationApi.GetMigrationStatusAsync(TestContext.Current.CancellationToken)).Response;
 
             if (status is { IsCompleted: true, ParseResult.Operation: "migration" })
             {
                 return status;
             }
 
-            DateTime.UtcNow.Should().BeBefore(deadline, "the import has to end before the deadline of the wait");
-
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }
+
+        // the last status tells a job stuck halfway from one that ended with an error
+        status.Should().NotBeNull();
+        status!.IsCompleted.Should().BeTrue("the import has to end before the deadline of the wait; its last status: {0}", System.Text.Json.JsonSerializer.Serialize(status));
+
+        return status;
     }
 
     /// <summary>

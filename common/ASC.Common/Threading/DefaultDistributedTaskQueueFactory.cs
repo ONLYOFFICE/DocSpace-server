@@ -52,6 +52,11 @@ public class DefaultDistributedTaskQueueFactory(IServiceProvider serviceProvider
 
 public static class DefaultDistributedTaskQueueFactoryExtension
 {
+    // The queue cancels a task that has published nothing for this long (its cleaner), so a configured value is half a
+    // minute at least.
+    public const int MinTimeUntilUnregisterInSeconds = 30;
+    public const int MaxTimeUntilUnregisterInSeconds = 86400;
+
     public static void RegisterQueue<T>(this IServiceCollection services, int? maxThreadsCount = 0, int? timeUntilUnregisterInSeconds = 60) where T : DistributedTask
     {
         services.TryAddSingleton(svc => svc.GetRequiredService<Channel<T>>().Reader);
@@ -81,13 +86,16 @@ public static class DefaultDistributedTaskQueueFactoryExtension
                     options.MaxThreadsCount = configured;
                 }
 
-                // How long a task stays readable after its last change, in seconds: 1 to 86400 (a day), e.g. 30. Without
-                // the key the value of the registration stays as it is.
+                // How long a task stays in the queue after its last change, in seconds: 30 to 86400 (a day), e.g. 60. The
+                // queue then drops it: a finished task is no longer readable, and a task that is still waiting or running
+                // but has published nothing for that long is cancelled, so the value must outlast the longest step of a
+                // job between two publications. Without the key the value of the registration stays as it is.
                 var lifetimeKey = $"core:queue:{typeof(T).Name}:timeUntilUnregisterInSeconds";
                 if (configuration[lifetimeKey] != null)
                 {
                     options.TimeUntilUnregisterInSeconds = configuration.ReadInt(
-                        lifetimeKey, Math.Clamp(options.TimeUntilUnregisterInSeconds, 1, 86400), 1, 86400, logger);
+                        lifetimeKey, Math.Clamp(options.TimeUntilUnregisterInSeconds, MinTimeUntilUnregisterInSeconds, MaxTimeUntilUnregisterInSeconds),
+                        MinTimeUntilUnregisterInSeconds, MaxTimeUntilUnregisterInSeconds, logger);
                 }
             });
     }

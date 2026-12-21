@@ -163,15 +163,15 @@ public static class DocumentService
         }
 
         // Always started asynchronously: a request that waits for the end looks at the result once a second on the service,
-        // so a conversion of 0.25 s answered after 1 s (10.0.5.1, 2026-12-20). The wait has the limit of such a request,
-        // the HttpClient.Timeout of the clients.
+        // so a conversion of 0.25 s answered after 1 s (10.0.5.1, 2026-12-20). The whole wait, its requests and the pauses
+        // between them, ends after DefaultTimeoutMilliseconds, the default limit of one attempt of such a request.
         return isAsync
-            ? AskAsync()
+            ? AskAsync(CancellationToken.None)
             : DocumentServicePolling.AskUntilEndedAsync(AskAsync, answer => answer.ResultPercent >= 100, TimeSpan.FromMilliseconds(DocumentServiceHttpClientSettings.DefaultTimeoutMilliseconds));
 
-        Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> AskAsync()
+        Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> AskAsync(CancellationToken cancellationToken)
         {
-            return InternalGetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options, true, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm);
+            return InternalGetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options, true, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm, cancellationToken);
         }
     }
 
@@ -191,7 +191,8 @@ public static class DocumentService
        string signatureHeader,
        bool sslVerification,
        IHttpClientFactory clientFactory,
-       bool toForm)
+       bool toForm,
+       CancellationToken cancellationToken)
     {
         var title = Path.GetFileName(documentUri ?? "");
         title = string.IsNullOrEmpty(title) || title.Contains('?') ? Guid.NewGuid().ToString() : title;
@@ -250,9 +251,9 @@ public static class DocumentService
         request.Content = new StringContent(bodyString, Encoding.UTF8, "application/json");
         string dataResponse;
 
-        using (var response = await httpClient.SendAsync(request))
+        using (var response = await httpClient.SendAsync(request, cancellationToken))
         {
-            dataResponse = await response.Content.ReadAsStringAsync();
+            dataResponse = await response.Content.ReadAsStringAsync(cancellationToken);
         }
 
         return GetResponseUri(dataResponse);
@@ -540,12 +541,11 @@ public static class DocumentService
             // A request without a script asks about a build that was started before, and has no body: the document service
             // stores any body as the script of the build the key names, so a build still waiting in its queue ran the
             // parameters of the request instead of its script and failed with error -3 (DocbuilderPollCharacterizationTests).
-            // The token stays in the address next to the header, as it was in the body: the header may be lost or renamed
-            // on the way.
+            // The token goes in the header only: the service would take it from the address too, but an address is written
+            // to the access logs of the service and of the proxies on the way, and the token has no end of validity.
             request.RequestUri = new Uri(FilesLinkUtility.AddQueryString(docbuilderUrl, new Dictionary<string, string> {
                 { "async", isAsync ? "true" : "false" },
-                { "key", requestKey },
-                { "token", body.Token }
+                { "key", requestKey }
             }), UriKind.RelativeOrAbsolute);
         }
         else

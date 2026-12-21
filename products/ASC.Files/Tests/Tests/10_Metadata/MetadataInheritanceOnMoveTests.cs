@@ -156,10 +156,9 @@ public class MetadataInheritanceOnMoveTests(AspireAppFixture fixture, SharedPort
         var folderMetadata = await PollMetadataAsync(moving.Id, m => data.ValueOf(m, ClientField) != null, isFolder: true);
         data.ValueOf(folderMetadata, ClientField).Should().Be(OwnClient, "the moved cascading folder keeps its own value, like a nested cascading folder does in the assign pass");
 
-        // the pass has nothing to do for this template; the deadline is the only way to be sure it did not touch the file.
-        // Where the pass does stamp a file, the first read after the move already shows it (measured in a full run of
-        // the suite, 2026-12-19), so 2.5 s is long for it
-        var fileMetadata = await PollMetadataAsync(nested.Id, m => data.ValueOf(m, ClientField) == FolderClient, TimeSpan.FromSeconds(2.5));
+        // the pass has nothing to do for this template, so no effect of it shows that it has run: the deadline is the only
+        // way to be sure it did not touch the file, and it has to outlast a slow pass
+        var fileMetadata = await PollMetadataAsync(nested.Id, m => data.ValueOf(m, ClientField) == FolderClient, TimeSpan.FromSeconds(10));
         data.ValueOf(fileMetadata, ClientField).Should().Be(OwnClient, "the file below the moved cascading folder keeps the value of its nearest cascading ancestor");
         data.ValueOf(fileMetadata, DepartmentField).Should().BeNull("the template is excluded from the destination's pass as a whole, its empty fields included");
     }

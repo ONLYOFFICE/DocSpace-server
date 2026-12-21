@@ -34,17 +34,20 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// How long a finished task of a queue stays readable: the value of the registration, unless the installation sets
-/// <c>core:queue:&lt;task type name&gt;:timeUntilUnregisterInSeconds</c> for that queue.
+/// How long a task of a queue stays in it after its last change: the value of the registration, unless the installation
+/// sets <c>core:queue:&lt;task type name&gt;:timeUntilUnregisterInSeconds</c> for that queue, 30 to 86400 seconds.
 /// </summary>
 public sealed class DistributedTaskQueueSettingsTests
 {
     [Theory]
     [InlineData(null, 60)]
-    [InlineData("15", 15)]
+    [InlineData("45", 45)]
     [InlineData("x", 60)]
-    [InlineData("0", 1)]
-    [InlineData("100000", 86400)]
+    [InlineData("30", 30)]
+    [InlineData("29", 30)]
+    [InlineData("0", 30)]
+    [InlineData("86400", 86400)]
+    [InlineData("86401", 86400)]
     public void TimeUntilUnregister_IsTheConfiguredValueWithinItsBounds(string? configured, int expected)
     {
         Options(configured, registered: 60).TimeUntilUnregisterInSeconds.Should().Be(expected);
@@ -60,7 +63,7 @@ public sealed class DistributedTaskQueueSettingsTests
     }
 
     [Theory]
-    [InlineData(0, 1)]
+    [InlineData(0, 30)]
     [InlineData(200000, 86400)]
     public void TimeUntilUnregister_UnreadableValueOverARegistrationOutOfBounds_IsTheNearestBound(int registered, int expected)
     {

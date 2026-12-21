@@ -53,27 +53,29 @@ public static class DocumentServicePolling
     }
 
     /// <summary>
-    /// Asks until the answer says the job has ended, or fails once <paramref name="limit"/> has passed at an answer that
-    /// does not.
+    /// Asks until the answer says the job has ended, or fails once <paramref name="limit"/> has passed: the requests and
+    /// the waits between them are cancelled at the limit, so a request that hangs does not outlast it.
     /// </summary>
-    internal static async Task<T> AskUntilEndedAsync<T>(Func<Task<T>> ask, Func<T, bool> isEnded, TimeSpan limit)
+    internal static async Task<T> AskUntilEndedAsync<T>(Func<CancellationToken, Task<T>> ask, Func<T, bool> isEnded, TimeSpan limit)
     {
-        var started = Stopwatch.GetTimestamp();
+        using var deadline = new CancellationTokenSource(limit);
 
-        for (var request = 1; ; request++)
+        try
         {
-            var answer = await ask();
-            if (isEnded(answer))
+            for (var request = 1; ; request++)
             {
-                return answer;
-            }
+                var answer = await ask(deadline.Token);
+                if (isEnded(answer))
+                {
+                    return answer;
+                }
 
-            if (Stopwatch.GetElapsedTime(started) >= limit)
-            {
-                throw new TimeoutException($"The document service did not finish within {limit.TotalSeconds} seconds");
+                await Task.Delay(GetDelay(request), deadline.Token);
             }
-
-            await Task.Delay(GetDelay(request));
+        }
+        catch (OperationCanceledException e) when (deadline.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The document service did not finish within {limit.TotalSeconds} seconds", e);
         }
     }
 }
