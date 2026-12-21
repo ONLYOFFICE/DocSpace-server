@@ -35,7 +35,8 @@
 namespace ASC.Files.TextExtraction;
 
 /// <summary>
-/// The limits of the built-in text extraction and the size limit of plain-text files, section
+/// The limits of the built-in text extraction and the size limit of the plain-text files
+/// <see cref="ASC.Files.Core.Text.DocumentTextExtractor"/> reads, section
 /// <c>files:textExtraction</c>. A missing value takes its default;
 /// an unreadable one takes the default and a value out of bounds the nearest bound, each with a warning.
 /// </summary>
@@ -77,9 +78,11 @@ public sealed class TextExtractionSettings
     public TimeSpan Timeout { get; init; }
 
     /// <summary>
-    /// The largest document that is parsed, and the largest plain-text file that is read whether or not OpenSearch is
-    /// configured, in bytes: 1 MiB up to half of <see cref="MaxMemoryBytes"/>, since the document is held in the memory
-    /// of its parse; by default 64 MiB, or that half when it is smaller. A larger one is not read. Example:
+    /// The largest document that is parsed, and, whether or not OpenSearch is configured, the largest <c>.txt</c>,
+    /// <c>.md</c>, <c>.json</c> or <c>.csv</c> chat attachment and the largest <c>.txt</c> or <c>.md</c> knowledge file
+    /// that is read, in bytes: 1 MiB up to half of <see cref="MaxMemoryBytes"/>, since the document is held in the
+    /// memory of its parse; by default 64 MiB, or that half when it is smaller. A larger one is not read. The
+    /// <c>.csv</c> and <c>.json</c> knowledge files are read by their own strategies, without this limit. Example:
     /// <c>67108864</c>.
     /// </summary>
     public long MaxInputBytes { get; init; }

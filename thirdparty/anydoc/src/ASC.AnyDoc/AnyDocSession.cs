@@ -110,6 +110,11 @@ public sealed class AnyDocSession : IDisposable
     /// <summary>
     /// Converts the input; <paramref name="cancellationToken"/> interrupts a running conversion.
     /// </summary>
+    /// <remarks>
+    /// The sandbox checks the timeout and a cancellation on the ticks of the host's epoch thread, every 10 ms, so a
+    /// conversion ends up to about one tick after its timeout, and a cancellation can take effect one tick after the
+    /// token is cancelled.
+    /// </remarks>
     /// <exception cref="OperationCanceledException">The token was cancelled before or during the conversion.</exception>
     /// <exception cref="AnyDocException">The document could not be converted, or a limit of the session was exceeded.</exception>
     public void Convert(CancellationToken cancellationToken)

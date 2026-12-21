@@ -101,7 +101,8 @@ or Markdown depending on the moment, and an unreachable OpenSearch already throw
   reference it, so a project that references `ASC.Files.Core` without `ASC.Files.TextExtraction` does not get the
   native library (`TextExtractionPackagingTests.cs::ProjectWithoutTextExtraction_DoesNotCarryTheAnyDocPackage, AiWorker_CarriesTheAnyDocPackage`).
   The AI server and the AI worker reference the project, the Monolith through them.
-- Own version (`1.0.0`, `1.0.1`, ...); the anydoc version is recorded in `Cargo.lock`.
+- Own version, independent of anydoc's (recorded in `Cargo.lock`): `1.0.0`. Until the package is released it is
+  repacked under `1.0.0` when its libraries are rebuilt (as in 11c3e935a6); a released package gets a new version.
 - `cargo xtask build-native --rid <rid>` builds the guest (`wasm32-wasip1`), precompiles it for the RID's target
   triple and CPU level (D6), builds the host and copies it to `runtimes/<rid>/native/`. One Rust tool instead of `.ps1` and `.sh`.
 - Machines: Windows amd64 → `win-x64`; Linux amd64 → `linux-x64` and `linux-arm64` with `cargo-zigbuild` and a
@@ -355,8 +356,13 @@ by the new path only when it is attached or vectorized again.
   fallback.
 - [Memory: N parallel parses] → worst case ≈ N × (`maxMemoryBytes` + the output string) for the parses, plus
   N × `maxInputBytes` for the documents that are read or wait for a thread, whose sandboxes hold only the input
-  (2N documents have a turn, N per priority, and N threads parse; a document of unknown size also has its
-  managed buffer while it is read); the defaults give 2 × (512 + 64) MiB, at most 16 × (512 + 64) MiB with the default limits; the threads setting is the knob.
+  (2N documents have a turn, N per priority, and N threads parse), plus the managed buffer of each document of
+  unknown size, up to `maxInputBytes` + 1 bytes, held while it is read and copied into its sandbox (D9). The
+  output string is UTF-16 decoded from Markdown that can take almost all of `maxMemoryBytes`, so it can reach
+  about twice that size while the sandbox still holds the Markdown (`AnyDocSession.ReadOutput`). The sandboxes
+  alone come to 2 × (512 + 64) MiB with the defaults and 16 × (512 + 64) MiB with 16 threads and the default
+  limits; those figures count the sandboxes only and are not an upper bound: the output strings and the
+  buffers of documents of unknown size come on top. The threads setting is the knob.
 - [Memory: plain-text files are read outside the pool] → each holds at most `maxInputBytes` + 1 bytes and the
   text decoded from them while it is read, and while its buffer grows also the smaller one it outgrows; how
   many are read at once is bounded by the requests and the vectorization queue, not by the threads setting.
@@ -368,8 +374,11 @@ by the new path only when it is attached or vectorized again.
   (`VectorizationTask.Timeout`)] → the heartbeat pulses on a timer of its own and keeps running (task 7.7).
 - [The queue's cleaner cancels a running task not published for `TimeUntilUnregisterInSeconds` (60 s by default);
   `VectorizationTask` publishes only after a batch of embeddings, so a wait in the extraction queue plus a parse
-  longer than that ends the task] → not handled here: it concerns every queue and is left to a separate change of
-  the queues, as decided for the knowledge base from a room.
+  longer than that ends the task] → pre-existing, left to a separate change of `DistributedTaskQueue` (the service
+  renews the lease of the tasks it runs itself). Before the branch (`d5d515f748`) `OpenSearchTextExtractor.ExtractAsync`
+  sent `_simulate` with `CancellationToken.None`, so a task waited for OpenSearch's answer, however long, and
+  `VectorizationTask` already called `PublishChanges` only after its first batch of embeddings. The lease is renewed
+  only by `PublishChanges`, so the defect is in the queue, not in the extraction.
 - [.NET turns the CET shadow stack on for Linux as well] → Linux would then crash on a guest trap as Windows did;
   the bomb test of 5.3 crashes the test process when it happens, so 5.3 runs on `linux-x64` with each .NET update,
   and the fix is the target condition of the trap mode in the engine settings (D6).

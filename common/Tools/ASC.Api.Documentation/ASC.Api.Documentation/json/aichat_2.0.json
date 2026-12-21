@@ -2073,7 +2073,7 @@
             }
           },
           "400": {
-            "description": "The attachment payload is malformed, `input.path` is missing or empty, or the portal extracts no text from the file: an archive, a format it does not read, a document it cannot parse or that holds no text, or binary bytes under a plain-text name. A body that is not valid JSON is refused with 400 as well.",
+            "description": "The attachment payload is malformed, `input.path` is missing or empty, or the portal extracts no text from the file: an archive, a format it does not read, a document it cannot parse or that holds no text, binary bytes under a plain-text name, or a file over the extraction size limit (64 MiB unless the portal configures it otherwise; with a full-text search service configured, only a `.txt`, `.md`, `.json` or `.csv` file is held to it). A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2189,7 +2189,7 @@
             }
           },
           "400": {
-            "description": "`inputs` is not an array, names more than 100 files, one of its entries is malformed, or the portal extracts no text from one of the files, as on the single-file operation. A body that is not valid JSON is refused with 400 as well.",
+            "description": "`inputs` is not an array, names more than 100 files, one of its entries is malformed, or the portal extracts no text from one of the files, as on the single-file operation, a file over the extraction size limit included. A body that is not valid JSON is refused with 400 as well.",
             "content": {
               "application/json": {
                 "schema": {

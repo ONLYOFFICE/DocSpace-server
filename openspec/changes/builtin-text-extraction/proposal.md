@@ -29,7 +29,9 @@ OpenSearch-dependent logic to replace; full-text search itself is a separate cha
 
 ## Breaks current behaviour
 
-- **Creating chat attachments** (`aiAttachmentsSaveFile`, `aiAttachmentsSaveFilesMany`; requirement kept,
+- **Creating chat attachments** (`aiAttachmentsSaveFile`, `aiAttachmentsSaveFilesMany`; requirement modified: a
+  file over the extraction size limit joins the reasons of 400, and the scenario "Attach by id" promises a whole
+  attachment only for a file larger than the request body limit, no longer for any large file;
   new requirements "Text of chat attachments", "Built-in text extraction limits" and "Size limit of plain-text
   files" added):
   - On every installation, SaaS included, a `.txt`, `.md`, `.json` or `.csv` file is read as UTF-8 instead of
@@ -65,8 +67,9 @@ None. Extraction is not an API of its own; what callers see is described under t
 
 ### Modified Capabilities
 
-- `ai-agents`: `aiAttachmentsSaveFile`, `aiAttachmentsSaveFilesMany` (new requirements on the text of plain-text
-  attachments, on the built-in extraction's limits and on the size limit of plain-text files) and `aiVectorizationStartTask` (a `.txt` or `.md` file
+- `ai-agents`: `aiAttachmentsSaveFile`, `aiAttachmentsSaveFilesMany` ("Creating chat attachments" modified with the
+  size limit; new requirements on the text of plain-text attachments, on the built-in extraction's limits and on the
+  size limit of plain-text files) and `aiVectorizationStartTask` (a `.txt` or `.md` file
   with binary bytes ends `Failed`).
 
 ## Impact
@@ -78,7 +81,9 @@ None. Extraction is not an API of its own; what callers see is described under t
 - New: `thirdparty/anydoc/` (Rust workspace, managed binding, build tool), package `ASC.AnyDoc` in
   `.nuget/packages` with `nuget.config` source mapping and a `Directory.Packages.props` pin.
 - Deployment: the package carries native libraries for `linux-x64`, `linux-arm64`, `win-x64` and, for
-  development only, `osx-arm64`; docker, deb/rpm and the Windows installer already keep those `runtimes/`
-  folders.
+  development only, `osx-arm64`. That every delivery carries the library is checked only in part (task 7.8, open):
+  the `linux-x64` and `linux-arm64` publishes of the Monolith and the `win-x64` publish of the AI service hold it,
+  and `packages-build.sh` removes none of it; loading it from the Windows installer's `dotnet store` and the
+  installer's store script (`net10.0` against the `net11.0` of `ASC.AnyDoc`) are not checked.
 - Configuration: a new optional section for the built-in extractor (threads, memory, timeout, input size); safe
   defaults in code.

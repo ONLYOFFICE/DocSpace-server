@@ -86,6 +86,44 @@ whether or not a full-text search service is configured, and also when its stora
 
 ## MODIFIED Requirements
 
+### Requirement: Creating chat attachments
+
+`aiAttachmentsSaveFile` and `aiAttachmentsSaveFilesMany` SHALL turn a file the caller can read (`path` is the
+file id as a string; empty or numeric 400, no such file 404, unreadable 403, an archive, an empty document, a
+file without text or over the extraction size limit 400) into a draft the caller owns, titled after the file:
+a picture an image draft of the file's bytes, anything else a text draft of the extracted text, whatever the
+request body limit. Guests 403; anonymous 401; AI off 403.
+
+#### Scenario: Attach by id
+
+- **WHEN** the owner attaches a stored document by its id
+- **THEN** the system answers 200 with a draft carrying the extracted text, and a file larger than the request body limit attaches whole
+
+#### Scenario: Guest with a shared file
+
+- **WHEN** a Guest attaches a file shared with them
+- **THEN** the system answers 403
+
+#### Scenario: Batch with one bad element
+
+- **WHEN** the owner sends a batch with one element without `content`, and a User a batch holding a file they cannot read
+- **THEN** the first answers 400 naming the element and the second 403, neither storing a draft
+
+#### Scenario: Fields stored as sent
+
+- **WHEN** the owner attaches a document with a `type` of another kind, a blank `title` and an `entityId`
+- **THEN** `type` is echoed as sent, the title comes from the file and the `entityId` is never echoed
+
+#### Scenario: Archive by name or by bytes
+
+- **WHEN** the owner attaches a file with an archive name, or with archive bytes under a text name
+- **THEN** the system answers 400
+
+#### Scenario: Batch
+
+- **WHEN** a member calls `aiAttachmentsSaveFilesMany` with repeated paths and one file that does not exist
+- **THEN** a clean batch collapses the repeats and keeps its order; the batch with the missing file answers 404 and stores nothing
+
 ### Requirement: Vectorization of knowledge
 
 `aiVectorizationStartTask` SHALL queue the indexing of `files` (a non-empty list of numeric ids, 400

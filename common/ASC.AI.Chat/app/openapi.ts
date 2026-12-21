@@ -759,12 +759,12 @@ const OPERATION_ERRORS: Readonly<Record<string, ErrorSpec>> = {
   // Attachments - `linkToMessage` is the only one that resolves a message.
   aiAttachmentsSaveFile: {
     "400":
-      "The attachment payload is malformed, `input.path` is missing or empty, or the portal extracts no text from the file: an archive, a format it does not read, a document it cannot parse or that holds no text, or binary bytes under a plain-text name.",
+      "The attachment payload is malformed, `input.path` is missing or empty, or the portal extracts no text from the file: an archive, a format it does not read, a document it cannot parse or that holds no text, binary bytes under a plain-text name, or a file over the extraction size limit (64 MiB unless the portal configures it otherwise; with a full-text search service configured, only a `.txt`, `.md`, `.json` or `.csv` file is held to it).",
     "404": "`input.path` names an entry that does not exist or that the caller cannot read.",
   },
   aiAttachmentsSaveFilesMany: {
     "400":
-      "`inputs` is not an array, names more than 100 files, one of its entries is malformed, or the portal extracts no text from one of the files, as on the single-file operation.",
+      "`inputs` is not an array, names more than 100 files, one of its entries is malformed, or the portal extracts no text from one of the files, as on the single-file operation, a file over the extraction size limit included.",
     "404": "One of the entries does not exist or the caller cannot read it.",
   },
   aiAttachmentsGet: { "400": "The attachment ID is missing." },
