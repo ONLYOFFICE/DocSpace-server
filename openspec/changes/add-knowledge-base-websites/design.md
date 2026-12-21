@@ -59,8 +59,9 @@ See proposal.md for the motivation. The parts of today's server the design build
 
 `files_knowledge_website`: `id` (auto), `tenant_id` (FK to the tenant, `ON DELETE CASCADE`), `room_id` (no foreign
 key, revised 2026-12-20), `url` (up to 2 048 characters), `url_hash`, `create_by`, `create_on`,
-`vectorization_status` (`VectorizationStatus`, not null, §8); unique `(tenant_id, room_id, url_hash)`, index
-`(tenant_id, room_id, create_on)`.
+`vectorization_status` (`VectorizationStatus`, not null, §8), `deleted_on` (null until the website is deleted, §9),
+`active_url_hash` (stored generated column, `url_hash` while `deleted_on` is null, else null; revised 2026-12-21);
+unique `(tenant_id, room_id, active_url_hash)`, index `(tenant_id, room_id, create_on)`, index `deleted_on` (`idx_knowledge_website_deleted`: PostgreSQL names indexes per schema).
 
 - **Why a table, not a kind of file.** A file row brings storage, versions, vectorization status, quota and
   every file code path; a website has none of that.
@@ -69,14 +70,19 @@ key, revised 2026-12-20), `url` (up to 2 048 characters), `url_hash`, `create_by
   nor marked for a later sweep. `FolderDao.DeleteFolderAsync` deletes the websites of every room of the deleted
   subtree in its transaction, next to `DeleteAiProjectRoomsByRoomAsync`, on the context the transaction is opened
   on (the other cleanups of that method run on a second context, outside the transaction: an existing defect, not
-  fixed here), and their chunks after the commit. A restrict key would not do either: a later soft deletion keeps
+  fixed here), and their chunks after the commit. A restrict key would not do either: the soft deletion of §9 keeps
   marked rows, which would then stop the room's deletion. The tenant key keeps its cascade: removing a tenant row
   removes its websites; their chunks stay (§8). To check during implementation: the backup still restores the
   table after `files_folder` without the foreign key (the declared relation of §6 orders it).
 - **Third party later.** A third-party Knowledge room would get a nullable string column and a nullable
   foreign key, as `files_roomgroup` has; nothing is added now.
 - **Unique address.** The address is stored as sent, trimmed; a second add of the same string answers 409.
-  No normalization (case of the host, a trailing slash): two spellings are two websites.
+  No normalization (case of the host, a trailing slash): two spellings are two websites. The key holds among the
+  websites that are not deleted (revised 2026-12-21): a deleted row stays until the sweep of §9, and the same
+  address can be added again meanwhile. MySQL does not compare nulls in a unique index, so `active_url_hash`, null
+  for a deleted row, leaves that row out of the key; the PostgreSQL section has the same key as a filtered index
+  (`deleted_on is null`) instead of the generated column. Not a check in the application under a lock: the insert
+  and its duplicate-key catch stay the one place that decides, for every writer, without a lock service to fail.
 - **Why a hash in the key.** `url` cannot be in a unique index: 2 048 characters exceed the key limit of
   MySQL (3 072 bytes) and of a PostgreSQL btree entry (about 2 704 bytes), and the MySQL collation would
   compare without case. `url_hash` is the SHA-256 of the stored address (its UTF-8 bytes) in lowercase hex,
@@ -243,7 +249,12 @@ A new `KnowledgeWebsitesToolFactory` (`IAiToolFactory`), next to `KnowledgeSearc
 ### 6. Backup
 
 The table is declared for backup and restore per `.claude/rules/backup-tables.md`, with `room_id` mapped to the
-restored folder ids and `create_by` to the users.
+restored folder ids and `create_by` to the users. A deleted website (§9) is not restored
+(`FilesModuleSpecifics.TryPrepareRow` skips a row whose `deleted_on` is set): its room may be gone, and its chunks
+are not in the backup either. Not a condition of the backup's select: `GetDeleteCommandConditionText` reuses that
+condition, so the delete of a portal's rows would then leave the marked ones. The backup and the restore skip
+generated columns (`BackupPortalTask`, `RestoreDbModuleTask`: `SHOW COLUMNS`, `GENERATED`), so `active_url_hash` is
+computed again on restore.
 
 ### 7. Reading a page: an internal route of the AI chat service and a client in ASC.AI.Core
 
@@ -318,12 +329,11 @@ search over the chunks is not part of this change.
   search: two hybrid queries over two indexes give scores that do not compare directly.
 - **Deleting the chunks.** `KnowledgeWebsiteVectors` (singleton, `ASC.Files.Core/Vectorization`) is the one place of
   the index's name, its collection, `DeleteByWebsiteAsync(tenantId, websiteId)`, `DeleteByRoomsAsync(tenantId,
-  roomIds)` and the heartbeat key. `AiHubService.DeleteKnowledgeWebsiteAsync` and `FolderDao.DeleteFolderAsync`
-  call it after their commit, best effort in their own catch, logged. No soft deletion yet: the row is gone at once,
-  so a failed delete leaves the chunks (Risks).
+  roomIds)` and the heartbeat key. A delete marks the row and removes the chunks later or at once (§9).
 - **Deleted while indexed.** A delete can come between two upserts of the task, after which a later upsert would
-  outlive it. After each batch and in its `finally` the task reads whether the row still exists; when it does not,
-  it deletes its chunks, sends no event and ends. One of the two always deletes the chunks: either the task's read
+  outlive it. After each batch and in its `finally` the task reads whether the row still exists (a marked row reads
+  as gone, §9); when it does not, it deletes its chunks, sends no event and ends. It leaves the marked row to the
+  sweep. One of the two always deletes the chunks: either the task's read
   comes after the delete's commit and the task deletes them, or the commit comes after the task's upsert and the
   delete, which refreshes the index before its `delete_by_query` (`VectorStoreCollection.DeleteAsync`), sees them.
 - **The room's state.** "Indexing state of a Knowledge room" counts the websites: a second precompiled query
@@ -337,6 +347,33 @@ search over the chunks is not part of this change.
   website and see it reach `Failed`, with the update event and the room's state; this proves the publish, the
   subscription, the handler, the queue, the status write and the events. `Completed`, the chunks and a delete
   during a run need a stand-in for the provider and the embeddings and are CODE-ONLY.
+
+### 9. Deleting a website: a mark, then a sweep (added 2026-12-21)
+
+A delete that removed the row at once left the chunks for good when the vector store did not answer: nothing knew
+of the website any more. A deleted website is now marked, as a file's vectorization row is
+(`files_file_vectorization.deleted_on`), and its row is removed only after its chunks.
+
+- **The mark.** `deleteKnowledgeWebsite` sets `deleted_on` of the row where it is still null; whether a row changed
+  decides the 404, the audit record and the socket event, as the delete did. `FolderDao.DeleteFolderAsync` marks the
+  websites of the rooms of the deleted subtree in its transaction, in one update, where it deleted them.
+- **Every reader skips a marked row.** Each query of `KnowledgeWebsiteQueries` that reads or updates websites for
+  the API, the listing, the counts, the room's state, the chat tool and the task (the read of one website, the write
+  of the status) has `deleted_on is null`; only the queries of the removal and of the sweep see marked rows. A marked
+  website is therefore gone for every caller at once, and the task's checks of §8 see it as deleted.
+- **At once, after the commit.** Both deletes then remove the chunks (`DeleteByWebsiteAsync`, `DeleteByRoomsAsync`)
+  in their own catch, as before, and, when that answered, the marked rows (`deleted_on is not null`, one delete for
+  the website or for the rooms). A failure is logged and leaves the marked rows to the sweep.
+- **The sweep.** `OrphanVectorsCleanerService` (ASC.AI.Worker, active-passive, period `ai:orphanVectorsCleaner:period`,
+  10 minutes by default, read with `ReadInterval` from 5 seconds to 1 day, as `ai:orphanAttachmentsCleaner:period`)
+  takes, after the files' rows, up to 100 marked websites marked before the period started, oldest mark first, and
+  sets their mark to now, which moves them behind the others: a website that fails again does not block the
+  batches behind it. For each it takes the website's heartbeat (§8), skips the website when the heartbeat is held, so
+  that a running task finishes first, deletes its chunks and then its row; a failure is logged and leaves the row
+  for the next pass. Only marks older than the period: a mark younger than that belongs to a delete whose own
+  removal may still run.
+- **Why not a separate table of deleted websites.** It would keep the reads and the unique key as they are, but it
+  is a second table for one row's state; decided 2026-12-21 to keep the state on the row.
 
 ## Risks / Trade-offs
 
@@ -373,9 +410,11 @@ search over the chunks is not part of this change.
   default portal when neither names one). The indexing task (§8) is the client's caller: where the hop is not
   trusted, the portal is found by `Origin`, which the client sets from the portal's own address. A deployment that
   separates the two services adds the AI chat service's address to the known proxies.
-- [Orphaned chunks] → The chunks of a website stay in the vector store when the store does not answer while the
-  website or its room is deleted, and when a tenant row is removed. Nothing sweeps them; a later change brings
-  soft deletion and a sweep (§8). Until the knowledge search reads the index, they are only stored.
+- [Orphaned chunks] → A failed removal of the chunks of a deleted website or room is repeated by the sweep (§9). The
+  chunks of a removed tenant stay: the tenant key cascades, so the marked rows go with the tenant row. Until the
+  knowledge search reads the index, they are only stored.
+- [Marked rows] → Every read of the table has to skip them (§9); a new query that forgets the condition shows
+  deleted websites.
 - [No retry] → A website whose indexing failed, also on a provider outage, stays `Failed` until it is deleted and
   added again.
 - [Empty page] → A page that comes back without text is `Failed`, while a file without text is `Completed`
@@ -386,10 +425,10 @@ search over the chunks is not part of this change.
 
 ## Migration Plan
 
-- One EF migration in `migrations/mysql/SaaS`, creating the table, the unique key, the index and the foreign
-  key to the tenant (regenerated on 2026-12-20 for the status column and without the room key: it was never on
-  `release/v4.1.0`; a local database that applied the first version drops the table and its row of
-  `__EFMigrationsHistory` by hand): `ASC.Migration.Creator` writes only the `*.SaaS` projects, and `ASC.Migration.Runner` applies the SaaS
+- One EF migration in `migrations/mysql/SaaS`, creating the table, the unique key, the indexes and the foreign
+  key to the tenant (regenerated on 2026-12-20 for the status column and without the room key, and on 2026-12-21
+  for `deleted_on` and `active_url_hash`: it was never on `release/v4.1.0`; a local database that applied an earlier
+  version drops the table and its row of `__EFMigrationsHistory` by hand): `ASC.Migration.Creator` writes only the `*.SaaS` projects, and `ASC.Migration.Runner` applies the SaaS
   migrations to a Standalone database before the Standalone ones, which hold data only. The PostgreSQL
   projects have not been generated since 2025-02 (`20250212114605_MigrationContextMigrate`); the model gets
   its PostgreSQL section like every other entity. No data migration. Rollback: drop the table; nothing else

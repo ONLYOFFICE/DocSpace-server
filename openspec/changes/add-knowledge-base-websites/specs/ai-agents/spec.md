@@ -45,6 +45,11 @@ the room (403) and answer 404 for any id that is no Knowledge room.
 - **WHEN** the owner adds `https://203.0.113.1/pricing` to a Knowledge room that already holds it
 - **THEN** the system answers 409 and the room still holds one such website
 
+#### Scenario: Same address after a delete
+
+- **WHEN** the owner deletes a website of a Knowledge room and adds its address to the room again
+- **THEN** the add answers 200 with a new `id` and the room holds one such website
+
 #### Scenario: Same address in two rooms
 
 - **WHEN** the owner adds `https://203.0.113.1/pricing` to two Knowledge rooms
@@ -331,7 +336,9 @@ stored, or `Failed` with none stored, also when it cannot be queued. A failed we
 ### Requirement: Chunks of a deleted website
 
 Deleting a website or its Knowledge room SHALL delete the stored chunks of the website's page, also while its
-indexing runs, unless the vector store does not answer at that moment, which is logged and leaves the chunks.
+indexing runs. When the vector store does not answer at that moment, the failure SHALL be logged and a background
+sweep SHALL delete the chunks on a later pass, once the store answers. A deleted website SHALL be absent from every
+answer from the moment of its delete, before its chunks are gone.
 
 #### Scenario: Website deleted while indexed
 
@@ -342,6 +349,12 @@ indexing runs, unless the vector store does not answer at that moment, which is 
 
 - **WHEN** the owner deletes a Knowledge room whose websites are indexed
 - **THEN** no chunk of their pages stays
+
+#### Scenario: Vector store did not answer at the delete
+
+- **WHEN** a website is deleted while the vector store does not answer
+- **THEN** `getKnowledgeWebsites` and the listing of the room no longer show it, and a pass of the sweep after the
+  store answers again deletes its chunks
 
 ### Requirement: Clients are told when the indexing of a website ends
 

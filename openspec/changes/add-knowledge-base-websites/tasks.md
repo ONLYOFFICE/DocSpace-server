@@ -3,14 +3,14 @@
 Each numbered group is one slice for one session: it starts from a tree where the groups it depends on are done,
 and it ends with its own tests green, the batch check of `.claude/rules/fixing-findings.md` §6 run and a commit.
 Read proposal.md, design.md and specs/ai-agents/spec.md first; the requirement names below are those of the spec.
-Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20, groups 13-15 (the indexing of a website, design.md §8) on the same day.
+Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20, groups 13-15 (the indexing of a website, design.md §8) on the same day. Group 16 (deleting a website: a mark, then a sweep, design.md §9) was added on 2026-12-21.
 
 ## 1. Storage
 
 Depends on: nothing.
 
 - [x] 1.1 Add the EF entity of a Knowledge room website (id, tenant, room, url up to 2 048, url hash, creator, creation time) with the unique key `(tenant, room, url hash)` (design.md §1, "Why a hash in the key"), the index `(tenant, room, created)` and the cascading foreign key to the room, for MySQL and PostgreSQL; verify a `--no-dependencies --no-incremental` build of the project that holds it shows no new warning
-- [x] 1.2 Generate the migration with the `db-migrations` skill (one MySQL SaaS migration, design.md "Migration Plan"); verify `ASC.Migration.Runner` applies it on a clean database and that deleting a room row by hand removes its website rows. Done 2026-12-15 on MySQL 9.7.1: the runner applied every migration up to `20261214133630_MigrationContext_Upgrade116` on an empty database; deleting one of two room rows removed its two website rows and kept the other room's one, and deleting the tenant row removed the rest
+- [x] 1.2 Generate the migration with the `db-migrations` skill (one MySQL SaaS migration, design.md "Migration Plan"); verify `ASC.Migration.Runner` applies it on a clean database and that deleting a room row by hand removes its website rows. Done 2026-12-15 on MySQL 9.7.1: the runner applied every migration up to `20261214133630_MigrationContext_Upgrade116` on an empty database; deleting one of two room rows removed its two website rows and kept the other room's one, and deleting the tenant row removed the rest. That migration was replaced since: by `20261220163650_MigrationContext_Upgrade116` (13.1), then again by 16.1
 - [x] 1.3 Declare the table for backup and restore per `.claude/rules/backup-tables.md` (room mapped to the restored folder, creator to the restored user, after `files_folder`); verify the declaration tests of the backup suites pass
 
 ## 2. Adding a website
@@ -205,6 +205,47 @@ Depends on: 14.
   chunks, the deletes and a delete during a run as CODE-ONLY (`KnowledgeWebsiteVectorizationTask`,
   `KnowledgeWebsiteVectors`)
 
+## 16. Deleting a website: a mark, then a sweep
+
+Depends on: 13, 14, 15. Added on 2026-12-21.
+
+- [x] 16.1 Add `deleted_on` (nullable, index `idx_knowledge_website_deleted`) and the stored generated column `active_url_hash`
+  (`url_hash` while `deleted_on` is null) to `DbFilesKnowledgeWebsite`, the unique key moved onto
+  `(tenant_id, room_id, active_url_hash)`; the PostgreSQL section keeps `url_hash` in the key with the filter
+  `deleted_on is null` (design.md §1); delete `20261220163650_MigrationContext_Upgrade116` and generate it again
+  with the `db-migrations` skill; verify a `--no-dependencies --no-incremental` build shows no new warning. Done
+  2026-12-21: `20261221074230_MigrationContext_Upgrade116`; a build of `ASC.Web.slnx` and of `ASC.Files.Tests` and
+  `ASC.AI.Tests` showed no error and no code warning. Not done: the runner on a clean database
+- [x] 16.2 Add `deleted_on is null` to every query of `KnowledgeWebsiteQueries` that reads or updates websites for
+  the API, the listing, the counts, the room's state, the chat tool and the task; turn the delete of one website and
+  the delete by rooms into updates that set the mark where it is null; add the removal of the marked rows of one
+  website and of a list of rooms, the read of a batch of marks older than a date (oldest first), the update of the
+  marks of a batch and the removal of one marked row (design.md §9)
+- [x] 16.3 `AiHubService.DeleteKnowledgeWebsiteAsync` and `FolderDao.DeleteFolderAsync`: after the chunks were
+  deleted, remove the marked rows, in the same catch; the remarks of `deleteKnowledgeWebsite` per
+  `openapi-endpoint-docs.md` where they speak of the chunks
+- [x] 16.4 Extend `OrphanVectorsCleanerService` with the sweep of marked websites (design.md §9: batch of 100, marks
+  moved to now, the website's heartbeat, chunks then row, a failure logged per website); read
+  `ai:orphanVectorsCleaner:period` with `ReadInterval` (10 minutes, 5 seconds to 1 day) and set it to `0.00:00:05`
+  for the integration tests in `ProjectConfigurator`, next to `ai:orphanAttachmentsCleaner:period`. The default and
+  the bounds are CODE-ONLY
+- [x] 16.5 Leave marked websites out of a restore (`FilesModuleSpecifics.TryPrepareRow`, design.md §6); verify
+  `FilesModuleSpecificsTests` and `BackupCoverageTests` still pass. Done 2026-12-21: 23 of 23 passed
+- [x] 16.6 Integration tests in `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/`: a deleted website
+  leaves no row; a row marked by SQL is absent from `getKnowledgeWebsites` (list and total), the listing of the room,
+  the counts and the room's state; the same address added again after a delete answers 200; a deleted room leaves
+  no row; a row marked by SQL with a mark older than the period is removed by the sweep. The chunks themselves
+  stay CODE-ONLY (design.md §8 "Tests"). Done 2026-12-21, all passed, not proven red (decided by the branch author):
+  `KnowledgeWebsiteMarkedDeletedTests`, and
+  in `ASC.AI.Tests` `KnowledgeWebsitesPromptTests.cs::List_WebsiteMarkedDeleted_IsNotCounted` and
+  `KnowledgeWebsitesToolTests.cs::Call_WebsiteMarkedDeleted_IsNotListedNorCounted`; a delete leaving no row is the
+  existing `KnowledgeWebsiteDeleteTests` and `KnowledgeWebsiteRoomDeleteTests`. The run of the `KnowledgeWebsites`
+  namespaces also failed `KnowledgeRoomListingFilterTests.cs::Listing_Extension_NoWebsitesAndTheFilesOfThatExtension`
+  (it fails the same way without group 16) and `KnowledgeWebsitesPromptTests.cs::List_VectorizationOff_NamesTheRoomAndOffersTheToolAlthoughTheKnowledgeSearchIsNotOffered`
+  (its insert has no `vectorization_status`, a column 13.1 made required)
+- [ ] 16.7 At archive, the `verification.md` rows of "Chunks of a deleted website" and "Same address after a
+  delete" by their tests of 16.6, the chunks of the sweep as CODE-ONLY (`OrphanVectorsCleanerService`)
+
 ## Workflow follow-up
 
 - Tell the web client team which event to subscribe to (`s:modify-knowledge-website`, room `{tenant}-DIR-{roomId}`) and that `count` and `total` of a Knowledge room include websites.
@@ -213,7 +254,6 @@ Depends on: 14.
 - Archive the change after the review requirements are satisfied.
 - Tell the web client team the `update` command of `s:modify-knowledge-website` (`vectorizationStatus` in the
   payload), `vectorizationStatus` of a website, and that a Knowledge room's `vectorizationStatus` counts its websites.
-- Later change: soft deletion of websites with a sweep of their chunks, the chunks of a removed tenant, indexing a
-  failed website again (design.md §8, Risks).
+- Later change: the chunks of a removed tenant, indexing a failed website again (design.md §8, §9, Risks).
 - Separate fix: the cleanups of `FolderDao.DeleteFolderAsync` and `FileDao.SetVectorizationStatusAsync` run on a
   context other than the one their transaction is opened on.
