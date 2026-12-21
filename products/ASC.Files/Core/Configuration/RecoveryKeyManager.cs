@@ -449,7 +449,7 @@ public class RecoveryKeyManager(
     /// <summary>
     /// Whether the room has a file to recover for <paramref name="userId"/> that holds a wrap for the key
     /// <paramref name="keyId"/>: the query of <see cref="GetRecoveryFilesAsync"/>, read for one row, with no check of
-    /// the caller. A user without a key set has every such file to recover.
+    /// the caller. A user without a key set has every such file to recover; a key set that cannot be read is 409.
     /// </summary>
     public async Task<bool> HasRecoverableFilesAsync(int roomId, Guid userId, Guid keyId)
     {
@@ -766,9 +766,11 @@ public class RecoveryKeyManager(
     /// 400 for a key pair the user does not hold now or a key of the wrong size; a failure of the store is 500 for its
     /// item alone. The replacement rule of other writes is not asked: this route has its own caller. A call that stores a
     /// key saves its audit event in the call, also when it stops after some files; an event that could not be saved is
-    /// logged, and the stored keys stay.
+    /// logged, and the stored keys stay. <paramref name="announceStored"/> runs after the event when a key was stored,
+    /// also then.
     /// </summary>
-    public async Task<List<RecoveryWritten>> SetRecoveryAccessAsync(Guid userId, int roomId, List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items)
+    public async Task<List<RecoveryWritten>> SetRecoveryAccessAsync(Guid userId, int roomId, List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items,
+        Func<Task> announceStored = null)
     {
         var (_, _, room) = await DemandRecoveryAsync(userId, roomId);
 
@@ -797,6 +799,11 @@ public class RecoveryKeyManager(
             if (await RecordRecoveryAsync(MessageAction.RecoveryKeyAccessRestored, userId, room.Id, result.Where(r => r.Error == null).Select(r => r.FileId)) == null)
             {
                 logger.ErrorRecoveryAuditNotStored(MessageAction.RecoveryKeyAccessRestored);
+            }
+
+            if (announceStored != null && result.Any(r => r.Error == null))
+            {
+                await announceStored();
             }
         }
 

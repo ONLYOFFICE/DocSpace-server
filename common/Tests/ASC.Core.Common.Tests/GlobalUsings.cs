@@ -223,6 +223,7 @@ global using DocumentBuilderFormFiller = ASC.Files.Core.Services.DocumentBuilder
 global using DocumentBuilderScriptRunner = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderScriptRunner;
 global using DocumentService = ASC.Files.Core.Helpers.DocumentService;
 global using DocumentServiceLicense = ASC.Files.Core.Helpers.DocumentServiceLicense;
+global using EncryptionKeyPairDtoHelper = ASC.Web.Files.Core.Entries.EncryptionKeyPairDtoHelper;
 global using EventBusProtobufSerializer = ASC.EventBus.Serializers.ProtobufSerializer;
 global using ElasticClient = ASC.ElasticSearch.Client;
 global using ElasticSettings = ASC.ElasticSearch.Service.Settings;

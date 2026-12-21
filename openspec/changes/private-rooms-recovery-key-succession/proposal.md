@@ -174,9 +174,9 @@ Read and left as they are:
 - Webhooks: the addition of a member and the owner change publish what an invitation and `changeFileOwner`
   publish; nothing new.
 - Socket events: two new events. `s:change-recovery-key-coverage`, without a payload, goes to the portal owner and
-  the recovery administrators when wraps of the recovery key are stored or deleted, so that an open coverage page
-  reads it again. `s:change-room-file-keys` with the room id goes to the readers of a private room when file keys
-  of its files are stored or one is deleted. A member added by the organization gets the events of an invitation.
+  the recovery administrators when wraps of the recovery key are stored or deleted, and on no other change of the
+  coverage, so that an open coverage page reads it again. `s:change-room-file-keys` with the room id goes to the
+  readers of a private room when the routes of the key store or delete file keys of its files. A member added by the organization gets the events of an invitation.
 - Backup and restore: the list and the key's record are settings and part of a backup like every setting; file
   keys are not. Deviation PR4 stays as it is: the change neither fixes it nor makes it worse.
 - The portal migration and stored data: nothing stored changes its form. A stored list of more than 4 ids is read

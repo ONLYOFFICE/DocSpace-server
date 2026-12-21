@@ -5861,7 +5861,7 @@ public class FileStorageService //: IFileStorageService
     /// <summary>
     /// The file keys issued to the caller for each file of <paramref name="fileIds"/>, in the order given. The files, the
     /// read check and the rows are loaded once for the whole list. A file that does not exist or that the caller cannot
-    /// read gets, instead of keys, the refusal text <see cref="GetOwnFileKeysAsync{T}(T)"/> answers for it.
+    /// read gets, instead of keys, the refusal <see cref="GetOwnFileKeysAsync{T}(T)"/> answers for it: 403 with its text.
     /// </summary>
     public async Task<List<OwnFileKeysOfFile>> GetOwnFileKeysOfFilesAsync(IReadOnlyCollection<int> fileIds)
     {
@@ -5874,7 +5874,7 @@ public class FileStorageService //: IFileStorageService
 
         return
         [
-            .. fileIds.Select(id => !found.Contains(id) ? new OwnFileKeysOfFile(id, null, (int)HttpStatusCode.NotFound, FilesCommonResource.ErrorMessage_FileNotFound)
+            .. fileIds.Select(id => !found.Contains(id) ? new OwnFileKeysOfFile(id, null, (int)HttpStatusCode.Forbidden, FilesCommonResource.ErrorMessage_FileNotFound)
                 : !readable.Contains(id) ? new OwnFileKeysOfFile(id, null, (int)HttpStatusCode.Forbidden, FilesCommonResource.ErrorMessage_SecurityException)
                 : new OwnFileKeysOfFile(id, keysByFile[id].ToList(), null, null))
         ];
@@ -5911,9 +5911,21 @@ public class FileStorageService //: IFileStorageService
     public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys, RecoveryKeySettings recoveryKey)
     {
         var entries = keys.ToList();
-        var plan = await PlanFileKeysWriteAsync([(fileId, entries.Select(k => k.UserId).ToList())], recoveryKey);
+        var plan = await PlanFileKeysWriteAsync([(fileId, PlannedRecipients(entries))], recoveryKey);
 
         return await SetEncryptionInfoAsync(fileId, entries, recoveryKey, plan, null);
+    }
+
+    /// <summary>
+    /// The recipients of a write whose reads <see cref="PlanFileKeysWriteAsync"/> makes: none when the write is refused
+    /// for a recipient named twice or a key of the wrong size, so such a write costs no read for each recipient and
+    /// still gets the refusals of the file and its room first.
+    /// </summary>
+    public static List<Guid> PlannedRecipients(List<FileKeyData> entries)
+    {
+        return entries.DistinctBy(k => k.UserId).Count() != entries.Count || entries.Any(k => k.PrivateKeyEnc is not { Length: > 0 and <= MaxFileKeyLength })
+            ? []
+            : [.. entries.Select(k => k.UserId)];
     }
 
     /// <summary>
@@ -6001,13 +6013,14 @@ public class FileStorageService //: IFileStorageService
 
         var fileDao = daoFactory.GetFileDao<T>();
         var refused = new List<Guid>();
-        var storedAny = false;
+        var stored = new List<Guid>();
+        var wrapStoredAny = false;
 
         try
         {
             if (accepted.Count != 0)
             {
-                storedAny = (await StoreAcceptedFileKeysAsync(fileDao, file, accepted, refused, plan)).Count != 0;
+                await StoreAcceptedFileKeysAsync(fileDao, file, accepted, refused, plan, stored);
             }
 
             if (recoveryEntry == null)
@@ -6018,7 +6031,7 @@ public class FileStorageService //: IFileStorageService
             // Written once: a stored wrap stays as it is, and the other recipients keep what was stored for them. Under the
             // lock of the replacement: a key replaced since the read gets no wrap, and its id is skipped.
             var wrapStored = await FileKeysStoreException.RunAsync(() => recoveryKeyManager.StoreWrapIfCurrentAsync(recoveryKey.Id, () => fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry)));
-            storedAny |= wrapStored == true;
+            wrapStoredAny = wrapStored == true;
 
             return wrapStored switch
             {
@@ -6029,7 +6042,8 @@ public class FileStorageService //: IFileStorageService
         }
         finally
         {
-            if (storedAny)
+            // Also when a later step failed: the keys stored before it are announced.
+            if (wrapStoredAny || stored.Count != 0)
             {
                 if (changedRooms != null)
                 {
@@ -6235,13 +6249,14 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
-    /// Stores the accepted entries of a write and returns the recipients whose key was stored. An entry for a recipient
+    /// Stores the accepted entries of a write and adds each recipient whose key was stored to <paramref name="stored"/> as
+    /// soon as it is stored, so the caller sees them also when a later step fails. An entry for a recipient
     /// the file holds no key for is a first key, kept out when a key appeared meanwhile; an entry over a stored key
     /// replaces it as <see cref="FileKeyReplaceRule"/> allows. Each entry not stored goes to <paramref name="refused"/>.
     /// The stored ones are recorded as <see cref="MessageAction.FileKeysSet"/>, also when a later step fails.
     /// </summary>
-    private async Task<List<Guid>> StoreAcceptedFileKeysAsync<T>(IFileDao<T> fileDao, File<T> file, List<FileKeyData> accepted, List<Guid> refused,
-        FileKeysWritePlan<T> plan)
+    private async Task StoreAcceptedFileKeysAsync<T>(IFileDao<T> fileDao, File<T> file, List<FileKeyData> accepted, List<Guid> refused,
+        FileKeysWritePlan<T> plan, List<Guid> stored)
     {
         var callerId = authContext.CurrentAccount.ID;
         var acceptedIds = accepted.Select(k => k.UserId).ToHashSet();
@@ -6278,7 +6293,6 @@ public class FileStorageService //: IFileStorageService
             }
         }
 
-        var stored = new List<Guid>();
         try
         {
             if (replacing.Count != 0)
@@ -6312,8 +6326,6 @@ public class FileStorageService //: IFileStorageService
                 await filesMessageService.SendAsync(MessageAction.FileKeysSet, file, file.Title, string.Join(", ", stored));
             }
         }
-
-        return stored;
     }
 
     /// <summary>The longest file key one entry of a write holds, in characters.</summary>

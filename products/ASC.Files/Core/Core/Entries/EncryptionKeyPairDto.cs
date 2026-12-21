@@ -184,7 +184,10 @@ public class EncryptionKeyPairDtoHelper(
 
         try
         {
-            return ParseKeyIds(json, ownerId);
+            var keys = ParseKeys(json, ownerId);
+
+            // An entry that is null is no key: the set is unreadable, as a set that is no JSON.
+            return keys.Any(k => k == null) ? null : [.. keys.Select(k => k.Id)];
         }
         catch (JsonException)
         {

@@ -106,8 +106,8 @@ the failure logged. With the audit trail off, nothing is saved or refused.
 
 When `PUT files/{fileId}/access` or `PUT files/access` stores a wrap of the recovery key, or `DELETE
 privacyroom/recoveryKey/rooms/{roomId}/wraps` deletes one, the server SHALL send `s:change-recovery-key-coverage`
-without a payload to the portal owner and each recovery administrator. A failed send is logged; the call answers
-as without it.
+without a payload to the portal owner and each recovery administrator. Other changes of the coverage send none.
+A failed send is logged; the call answers as without it.
 
 #### Scenario: Wrap stored
 
@@ -117,10 +117,10 @@ as without it.
 
 ### Requirement: Changed file keys of a private room are announced
 
-When `PUT files/{fileId}/access`, `PUT files/access`,
-`PUT privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access` or `DELETE files/{fileId}/access/own` stores
-or deletes a file key of a file of a private room, the server SHALL send `s:change-room-file-keys` with the room
-id to the room, once per room and call. A failed send is logged; the call answers as without it.
+When `PUT files/{fileId}/access`, `PUT files/access`, `PUT privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access`,
+`DELETE files/{fileId}/access/own` or `DELETE privacyroom/recoveryKey/rooms/{roomId}/wraps` stores or deletes a file
+key of a file of a private room, also before a later step fails, the server SHALL send `s:change-room-file-keys`
+with the room id to the room, once per room and call. A failed send is logged; the call answers as without it.
 
 #### Scenario: Own key deleted
 

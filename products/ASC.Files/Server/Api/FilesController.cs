@@ -1445,11 +1445,14 @@ public class FilesControllerCommon(
         Exception planFailure = null;
         try
         {
-            plan = await fileStorageService.PlanFileKeysWriteAsync([.. items.Select(i => (i.FileId, i.Keys.Select(k => k.UserId).ToList()))], recoveryKey);
+            // An item over the limit is refused below: no recipient of it is read.
+            plan = await fileStorageService.PlanFileKeysWriteAsync(
+                [.. items.Select(i => (i.FileId, i.Keys.Count > BatchItemKeysLimit ? [] : FileStorageService.PlannedRecipients(i.Keys)))], recoveryKey);
         }
         catch (FileKeysStoreException e)
         {
-            // Every item fails as its own store failure would: nothing is stored, and the failure is logged once below.
+            // Every item fails as its own store failure would, and nothing is stored.
+            logger.ErrorFileKeysBatchRead(e);
             planFailure = e;
         }
 
@@ -1465,16 +1468,17 @@ public class FilesControllerCommon(
             // the single-file write.
             foreach (var item in items)
             {
+                if (planFailure != null)
+                {
+                    result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], RefusedUserIds = [], Error = Error(((int)HttpStatusCode.InternalServerError, ItemFailedMessage)) });
+                    continue;
+                }
+
                 try
                 {
                     if (item.Keys.Count > BatchItemKeysLimit)
                     {
                         throw new ArgumentException(null, "keys");
-                    }
-
-                    if (planFailure != null)
-                    {
-                        throw planFailure;
                     }
 
                     var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, item.Keys, recoveryKey, plan, changedRooms);

@@ -40,4 +40,7 @@ internal static partial class FilesControllerHelperLogger
 
     [LoggerMessage(LogLevel.Error, "The keys of {count} files could not be stored in a batch write, the first of them file {fileId}")]
     public static partial void ErrorFileKeysBatchItems(this ILogger logger, int count, int fileId, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "The files of a batch write of file keys could not be read, so none of them was stored")]
+    public static partial void ErrorFileKeysBatchRead(this ILogger logger, Exception exception);
 }
