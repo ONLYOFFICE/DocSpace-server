@@ -34,6 +34,9 @@
 namespace ASC.Data.Backup.Core.Log;
 internal static partial class BackupPortalTaskLogger
 {
+    [LoggerMessage(LogLevel.Warning, "the progress of the backup was not reported; the backup goes on")]
+    public static partial void WarningProgressNotReported(this ILogger<BackupPortalTask> logger, Exception exception);
+
     [LoggerMessage(LogLevel.Debug, "begin backup {tenantId}")]
     public static partial void DebugBeginBackup(this ILogger<BackupPortalTask> logger, int tenantId);
 

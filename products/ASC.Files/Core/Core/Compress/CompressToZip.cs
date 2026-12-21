@@ -39,9 +39,14 @@ namespace ASC.Web.Files.Core.Compress;
 [Scope]
 public class CompressToZip : ICompress
 {
-    private ZipOutputStream _zipStream;
-    private ZipEntry _zipEntry;
+    // the bounds of a zip timestamp: ZipArchiveEntry refuses a date outside them, so such a date is stored as the nearest bound
+    private static readonly DateTime _minEntryTime = new(1980, 1, 1);
+    private static readonly DateTime _maxEntryTime = new(2107, 12, 31, 23, 59, 58);
 
+    private ZipArchive _archive;
+    private Stream _entryStream;
+    private string _entryTitle;
+    private DateTime? _entryTime;
 
     /// <summary>
     /// Initializes and sets a new output stream for archiving.
@@ -49,8 +54,8 @@ public class CompressToZip : ICompress
     /// <param name="stream">Accepts a new stream, it will contain an archive upon completion of work.</param>
     public Task SetStream(Stream stream)
     {
-        _zipStream = new ZipOutputStream(stream) { UseZip64 = UseZip64.Dynamic };
-        _zipStream.IsStreamOwner = false;
+        _archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+
         return Task.CompletedTask;
     }
 
@@ -61,12 +66,10 @@ public class CompressToZip : ICompress
     /// <param name="lastModification">The date and time when the file was last modified.</param>
     public Task CreateEntry(string title, DateTime? lastModification = null)
     {
-        _zipEntry = new ZipEntry(title) { IsUnicodeText = true };
+        // the entry is added to the archive by PutNextEntry: one that was created but never put leaves no trace in it
+        _entryTitle = title;
+        _entryTime = lastModification;
 
-        if (lastModification.HasValue)
-        {
-            _zipEntry.DateTime = lastModification.Value;
-        }
         return Task.CompletedTask;
     }
 
@@ -77,25 +80,36 @@ public class CompressToZip : ICompress
     public async Task PutStream(Stream readStream)
     {
         await PutNextEntry();
-        await readStream.CopyToAsync(_zipStream);
+        await readStream.CopyToAsync(_entryStream);
     }
 
     /// <summary>
     /// Puts an entry to the output stream.
     /// </summary>
-    public Task PutNextEntry()
+    public async Task PutNextEntry()
     {
-        _zipStream.PutNextEntry(_zipEntry);
-        return Task.CompletedTask;
+        // a zip archive takes one entry at a time: an entry left open would make it refuse the next one
+        await CloseEntry();
+
+        var entry = _archive.CreateEntry(_entryTitle);
+        if (_entryTime.HasValue)
+        {
+            entry.LastWriteTime = ToEntryTime(_entryTime.Value);
+        }
+
+        _entryStream = await entry.OpenAsync();
     }
 
     /// <summary>
     /// Closes the current entry.
     /// </summary>
-    public Task CloseEntry()
+    public async Task CloseEntry()
     {
-        _zipStream.CloseEntry();
-        return Task.CompletedTask;
+        if (_entryStream != null)
+        {
+            await _entryStream.DisposeAsync();
+            _entryStream = null;
+        }
     }
 
     /// <summary>
@@ -113,6 +127,22 @@ public class CompressToZip : ICompress
     /// </summary>
     public void Dispose()
     {
-        _zipStream?.Dispose();
+        _entryStream?.Dispose();
+        _entryStream = null;
+        _archive?.Dispose();
+        _archive = null;
+    }
+
+    /// <summary>
+    /// The timestamp of an entry: the date and time as they are given, whatever their kind, kept inside the range a zip
+    /// archive can hold.
+    /// </summary>
+    internal static DateTimeOffset ToEntryTime(DateTime lastModification)
+    {
+        var entryTime = lastModification < _minEntryTime ? _minEntryTime
+            : lastModification > _maxEntryTime ? _maxEntryTime
+            : lastModification;
+
+        return new DateTimeOffset(DateTime.SpecifyKind(entryTime, DateTimeKind.Unspecified), TimeSpan.Zero);
     }
 }

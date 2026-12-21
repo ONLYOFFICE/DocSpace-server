@@ -36,18 +36,15 @@ using System.Threading.Channels;
 namespace ASC.Web.Files.Utils;
 
 public class SocketManager(
-    ITariffService tariffService,
     TenantManager tenantManager,
     ChannelWriter<SocketData> channelWriter,
-    MachinePseudoKeys machinePseudoKeys,
-    IConfiguration configuration,
     ExternalShare externalShare,
     FileSecurity fileSecurity,
     UserManager userManager,
     IDaoFactory daoFactory,
     FileSharing fileSharing,
     GlobalFolderHelper globalFolderHelper)
-    : SocketServiceClient(tariffService, tenantManager, channelWriter, machinePseudoKeys, configuration)
+    : SocketServiceClient(tenantManager, channelWriter)
 {
     protected override string Hub => "files";
 
@@ -177,14 +174,26 @@ public class SocketManager(
         await MakeRequest("end-restore", new { tenantId, dump, result });
     }
 
+    /// <summary>Shows a file in Recent. Recent lists files only, so a folder sends nothing.</summary>
     public async Task AddToRecentAsync<T>(FileEntry<T> fileEntry, IEnumerable<Guid> users = null)
     {
-        await MakeRequest($"add-recent-{fileEntry.FileEntryType.ToStringLowerFast()}", fileEntry, true, users, folderIdDisplay: await globalFolderHelper.GetFolderRecentAsync<T>());
+        if (fileEntry.FileEntryType != FileEntryType.File)
+        {
+            return;
+        }
+
+        await MakeRequest("add-recent-file", fileEntry, true, users, folderIdDisplay: await globalFolderHelper.GetFolderRecentAsync<T>());
     }
 
+    /// <summary>Takes a file off Recent. Recent lists files only, so a folder sends nothing.</summary>
     public async Task RemoveFromRecentAsync<T>(FileEntry<T> fileEntry, IEnumerable<Guid> users = null)
     {
-        await MakeRequest($"delete-recent-{fileEntry.FileEntryType.ToStringLowerFast()}", fileEntry, true, users, folderIdDisplay: await globalFolderHelper.GetFolderRecentAsync<T>());
+        if (fileEntry.FileEntryType != FileEntryType.File)
+        {
+            return;
+        }
+
+        await MakeRequest("delete-recent-file", fileEntry, true, users, folderIdDisplay: await globalFolderHelper.GetFolderRecentAsync<T>());
     }
 
     public async Task AddToFavoritesAsync<T>(FileEntry<T> fileEntry, IEnumerable<Guid> users = null)

@@ -35,7 +35,7 @@ namespace ASC.Site.Core.Classes;
 
 [Scope]
 public class ValidationKeyProvider(
-    ICache cache,
+    IFusionCache hybridCache,
     InstanceCrypto instanceCrypto,
     EmailValidationKeyProvider emailValidationKeyProvider)
 {
@@ -48,7 +48,7 @@ public class ValidationKeyProvider(
         return emailValidationKeyProvider.GetEmailKey(value, Tenant.DefaultTenant);
     }
 
-    public KeyValidationResult ValidateKey(string cacheKey, string publickey, string secretkey)
+    public async Task<KeyValidationResult> ValidateKeyAsync(string cacheKey, string publickey, string secretkey)
     {
         var validationResult = emailValidationKeyProvider.ValidateEmailKey(publickey, secretkey, _validInterval, Tenant.DefaultTenant);
 
@@ -59,20 +59,29 @@ public class ValidationKeyProvider(
                 : KeyValidationResult.Invalid;
         }
 
-        if (cache.Get<string>(cacheKey) != null)
+        // The mark is a shared value of the default cache, kept for as long as the key itself is valid
+        var usedKey = GetUsedKeyCacheKey(cacheKey);
+        if ((await hybridCache.TryGetSharedAsync<bool>(usedKey)).HasValue)
         {
             return KeyValidationResult.AlreadyUsed; // single use only
         }
 
-        cache.Insert(cacheKey, validationResult.ToString(), _validInterval);
+        await hybridCache.SetSharedAsync(usedKey, true, _validInterval);
 
         return KeyValidationResult.Ok;
+    }
+
+    // The keys of the site belong to no portal: they are checked against the default tenant.
+    private static string GetUsedKeyCacheKey(string key)
+    {
+        return "site-used-key-" + Tenant.DefaultTenant.ToString(CultureInfo.InvariantCulture) + "-" + key;
     }
 
     public async Task<string> EncryptAndEncode(string data)
     {
         var bytes = Encoding.UTF8.GetBytes(data);
-        var encryptedBytes = await instanceCrypto.EncryptAsync(bytes);
+        // The site keeps these ids and puts them into the links of its letters, so they keep the format it knows.
+        var encryptedBytes = await instanceCrypto.EncryptFormerFormatAsync(bytes);
         var encoded = UrlTokenEncode(encryptedBytes);
         return encoded;
     }

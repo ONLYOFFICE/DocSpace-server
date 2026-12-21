@@ -41,7 +41,9 @@ global using System.ComponentModel.DataAnnotations;
 global using System.Data.Common;
 global using System.Diagnostics;
 global using System.Extensions;
+global using System.Formats.Tar;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Linq.Expressions;
 global using System.Net;
 global using System.Net.Http.Headers;
@@ -231,10 +233,6 @@ global using Google.Apis.Auth.OAuth2.Flows;
 global using Google.Apis.Auth.OAuth2.Responses;
 global using Google.Apis.Drive.v3;
 global using Google.Apis.Services;
-
-global using ICSharpCode.SharpZipLib.GZip;
-global using ICSharpCode.SharpZipLib.Tar;
-global using ICSharpCode.SharpZipLib.Zip;
 
 global using Joonasw.AspNetCore.SecurityHeaders.Csp.Builder;
 

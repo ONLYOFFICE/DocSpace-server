@@ -43,6 +43,7 @@ public class RestorePortalTask(DbFactory dbFactory,
         LicenseReader licenseReader,
         TenantManager tenantManager,
         AscCacheNotify ascCacheNotify,
+        IFusionCacheProvider cacheProvider,
         ModuleProvider moduleProvider,
         BackupRepository backupRepository,
         TenantExtra tenantExtra)
@@ -58,6 +59,7 @@ public class RestorePortalTask(DbFactory dbFactory,
     private string _region;
     private bool _expectDump;
     private CancellationToken _cancellationToken;
+    private RestoredDataCacheReset _cacheReset;
 
     public void Init(string region, string fromFilePath, bool expectDump, int tenantId = -1, ColumnMapper columnMapper = null, string upgradesPath = null, CancellationToken cancellationToken = default)
     {
@@ -81,6 +83,14 @@ public class RestorePortalTask(DbFactory dbFactory,
     {
         options.DebugBeginRestorePortal();
 
+        _cacheReset = new RestoredDataCacheReset(ClearMemoryCacheAsync, options.WarningCacheNotCleared);
+        await _cacheReset.RunAsync(RestoreAsync);
+
+        options.DebugEndRestorePortal();
+    }
+
+    private async Task RestoreAsync()
+    {
         options.DebugBeginRestoreData();
 
         using (var dataReader = DataOperatorFactory.GetReadOperator(BackupFilePath, true, _cancellationToken))
@@ -103,12 +113,14 @@ public class RestorePortalTask(DbFactory dbFactory,
             if (Dump)
             {
                 await tenantExtra.DemandAccessSpacePermissionAsync();
+                _cacheReset.MarkDataWritten();
                 await RestoreFromDump(dataReader);
             }
             else
             {
                 var modulesToProcess = GetModulesToProcess().ToList();
                 SetStepsCount(ProcessStorage ? modulesToProcess.Count + 1 : modulesToProcess.Count);
+                _cacheReset.MarkDataWritten();
 
                 foreach (var module in modulesToProcess)
                 {
@@ -133,7 +145,7 @@ public class RestorePortalTask(DbFactory dbFactory,
                 if (coreBaseSettings.Standalone)
                 {
                     options.DebugClearCache();
-                    await ascCacheNotify.ClearCacheAsync();
+                    await ClearCachesAsync();
                 }
 
                 await DoRestoreStorage(dataReader);
@@ -158,10 +170,25 @@ public class RestorePortalTask(DbFactory dbFactory,
             }
 
             options.DebugClearCache();
-            await ascCacheNotify.ClearCacheAsync();
+            await ClearCachesAsync();
         }
+    }
 
-        options.DebugEndRestorePortal();
+    // What the processes keep about the data before the restore: the entries of the "memory" cache, and the state the
+    // subscribers of the signal hold (the file id allocator, the search index, the ids of the root folders in Files).
+    private async Task ClearCachesAsync()
+    {
+        await _cacheReset.ResetAsync();
+        await ascCacheNotify.ClearCacheAsync();
+    }
+
+    // On a standalone installation only, as the signal beside it.
+    private async Task ClearMemoryCacheAsync()
+    {
+        if (coreBaseSettings.Standalone)
+        {
+            await cacheProvider.GetMemoryCache().ClearAndNotifyAsync();
+        }
     }
 
     private async Task RestoreFromDump(IDataReadOperator dataReader)
