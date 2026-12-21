@@ -155,11 +155,16 @@ public class WebPluginManager(
         return storage;
     }
 
-    private static readonly TimeSpan _decryptFailureLogInterval = TimeSpan.FromHours(1);
+    private static readonly TimeSpan _failureLogInterval = TimeSpan.FromHours(1);
 
     private static string GetDecryptFailureLoggedCacheKey(int tenantId, Guid? owner, string pluginName)
     {
         return $"{StorageModuleName}:{tenantId}:{owner}:decrypt-failure-logged:{pluginName}";
+    }
+
+    private static string GetPortalWebPluginsNotReadLoggedCacheKey(int tenantId)
+    {
+        return $"{StorageModuleName}:{tenantId}:portal-plugins-not-read-logged";
     }
 
     private static string GetCacheKey(int tenantId, Guid? owner = null)
@@ -247,13 +252,52 @@ public class WebPluginManager(
             string.Equals(x.PluginName, webPlugin.PluginName, StringComparison.InvariantCulture));
     }
 
+    internal static bool KeepsInstalledNames(WebPlugin webPlugin, IEnumerable<WebPlugin> installedWebPlugins)
+    {
+        return installedWebPlugins.Any(x =>
+            string.Equals(x.Name, webPlugin.Name, StringComparison.InvariantCultureIgnoreCase) &&
+            string.Equals(x.PluginName, webPlugin.PluginName, StringComparison.InvariantCulture));
+    }
+
     private async Task<bool> ClashesWithPortalPluginsAsync(WebPlugin webPlugin)
     {
-        var tenants = await tenantManager.GetTenantsAsync(false);
+        var statuses = Enum.GetValues<TenantStatus>().Where(s => s != TenantStatus.RemovePending).ToArray();
+        var tenantIds = (await tenantManager.GetTenantIdsByStatusAsync(statuses)).Where(id => id != Tenant.DefaultTenant);
 
-        foreach (var tenant in tenants.Where(t => t.Id != Tenant.DefaultTenant && t.Status != TenantStatus.RemovePending))
+        return await ClashesWithAnyAsync(webPlugin, tenantIds, id => GetWebPluginsFromCacheAsync(id), LogPortalWebPluginsNotReadAsync);
+    }
+
+    private async Task LogPortalWebPluginsNotReadAsync(int tenantId, Exception exception)
+    {
+        // a portal whose storage stays unreadable is logged only while no mark of it is in this process's memory
+        // cache (kept for _failureLogInterval), not on every installation-wide upload
+        var markKey = GetPortalWebPluginsNotReadLoggedCacheKey(tenantId);
+
+        if (!(await _cache.TryGetAsync<bool>(markKey)).HasValue)
         {
-            if (ClashesWith(webPlugin, await GetWebPluginsFromCacheAsync(tenant.Id)))
+            log.WarningPortalWebPluginsNotRead(tenantId, exception);
+            await _cache.SetAsync(markKey, true, _failureLogInterval);
+        }
+    }
+
+    internal static async Task<bool> ClashesWithAnyAsync(WebPlugin webPlugin, IEnumerable<int> tenantIds,
+        Func<int, Task<List<WebPlugin>>> getWebPlugins, Func<int, Exception, Task> onNotRead)
+    {
+        foreach (var tenantId in tenantIds)
+        {
+            List<WebPlugin> webPlugins;
+
+            try
+            {
+                webPlugins = await getWebPlugins(tenantId);
+            }
+            catch (Exception e)
+            {
+                await onNotRead(tenantId, e);
+                continue;
+            }
+
+            if (ClashesWith(webPlugin, webPlugins))
             {
                 return true;
             }
@@ -551,14 +595,14 @@ public class WebPluginManager(
 
         if (system)
         {
-            if (await ClashesWithPortalPluginsAsync(webPlugin))
+            if (systemWebPlugins.Any(x =>
+                    x.PluginName.Equals(webPlugin.PluginName, StringComparison.InvariantCulture) &&
+                    !x.Name.Equals(webPlugin.Name, StringComparison.InvariantCultureIgnoreCase)))
             {
                 throw new WebPluginRefusedException(Resource.ErrorWebPluginExist);
             }
 
-            if (systemWebPlugins.Any(x =>
-                    x.PluginName.Equals(webPlugin.PluginName, StringComparison.InvariantCulture) &&
-                    !x.Name.Equals(webPlugin.Name, StringComparison.InvariantCultureIgnoreCase)))
+            if (!KeepsInstalledNames(webPlugin, systemWebPlugins) && await ClashesWithPortalPluginsAsync(webPlugin))
             {
                 throw new WebPluginRefusedException(Resource.ErrorWebPluginExist);
             }
@@ -939,14 +983,14 @@ public class WebPluginManager(
                 catch (CryptographicException e)
                 {
                     // every page load of every member reads the plugins, so the failure is logged only while no
-                    // mark of it is in this process's memory cache (kept for _decryptFailureLogInterval), not on
+                    // mark of it is in this process's memory cache (kept for _failureLogInterval), not on
                     // every read
                     var markKey = GetDecryptFailureLoggedCacheKey(tenantId, owner, webPlugin.Name);
 
                     if (!(await _cache.TryGetAsync<bool>(markKey)).HasValue)
                     {
                         log.ErrorWithException(webPlugin.Name, e);
-                        await _cache.SetAsync(markKey, true, _decryptFailureLogInterval);
+                        await _cache.SetAsync(markKey, true, _failureLogInterval);
                     }
 
                     // a read changes nothing: the plugin is shown as disabled in this answer only, and an admin (or

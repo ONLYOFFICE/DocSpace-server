@@ -75,9 +75,10 @@ and a test stand lists a few entries.
   request ids) awaits no DAO, cache, security or user lookup inside the loop. Load what it needs in
   one call for the whole list before the loop (`FileSecurity.FilterReadAsync` over the entries, one
   query for the counts of all ids) and pass the result in.
-- Except a loop over the portals of the installation in an operation that only a self-hosted
-  installation offers and only an administrator starts, when no read across portals exists: it may
-  read each portal in turn, and the PR's Known limitations states the cost.
+- Except a loop over the portals of the installation in a write that changes what every portal of
+  the installation sees (an installation-wide plugin upload), that only a self-hosted installation
+  offers and only an administrator starts, when no read across portals exists: it may read each
+  portal in turn, and the PR's Known limitations states the cost.
 - A field a `*DtoHelper` fills per entry gets its batch on every path that maps a list (folder
   content, Recent, Favorites, search, a section root), or the helper batches it itself. A per-entry
   query kept as the fallback is an N+1 on every path that does not prefetch.

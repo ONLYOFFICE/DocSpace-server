@@ -39,7 +39,10 @@ namespace ASC.Web.Api.Tests.Tests._02_Settings.Webplugins;
 /// only, so it was accepted. With the same <c>name</c>, the installation-wide plugin hid the other portal's own plugin,
 /// and a delete on that portal removed the installation-wide plugin from every portal. With the same
 /// <c>pluginName</c>, both scripts claimed one JavaScript object on that portal. The upload now compares the package
-/// with the portal plugins of every portal of the installation.
+/// with the portal plugins of the other portals of the installation, skipping a portal being deleted and one whose
+/// plugins cannot be read. A package that keeps the <c>name</c> and <c>pluginName</c> of an installed
+/// installation-wide plugin replaces it without that comparison, and one that keeps only its <c>name</c> is compared
+/// with the portal plugins, not with the installation-wide plugin it replaces.
 /// </summary>
 /// <remarks>
 /// An installation-wide plugin is listed by every portal of the run, so the class shares the non-parallel collection
@@ -83,6 +86,46 @@ public class WebPluginInstallationWideUploadTests(
             if ((await ListPluginsAsync()).Any(p => p.Name == systemName && p.System))
             {
                 await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync(systemName, cancellationToken: TestContext.Current.CancellationToken);
+            }
+        }
+    }
+
+    [Trait("Bug", "86347")]
+    [Fact]
+    public async Task Upload_SystemPluginAgainWithANewPluginName_ReplacesIt()
+    {
+        // Arrange
+        const string pluginName = "iw-upload-again";
+        var path = $"{WebPluginsTestData.UploadPath}?system=true";
+        await _webApiClient.Authenticate(Owner);
+
+        try
+        {
+            using (var upload = await WebPluginsTestData.UploadPluginAsync(_webApiClient, path, WebPluginsTestData.Manifest(pluginName), TestContext.Current.CancellationToken))
+            {
+                var (uploadStatus, uploadBody) = await WebPluginsTestData.ReadAsync(upload, TestContext.Current.CancellationToken);
+                uploadStatus.Should().Be(200, uploadBody);
+            }
+
+            var manifest = WebPluginsTestData.Manifest(pluginName, "2.0.0");
+            manifest["pluginName"] = "IwUploadAgainRenamed";
+
+            // Act
+            using var response = await WebPluginsTestData.UploadPluginAsync(_webApiClient, path, manifest, TestContext.Current.CancellationToken);
+            var (status, body) = await WebPluginsTestData.ReadAsync(response, TestContext.Current.CancellationToken);
+
+            // Assert
+            status.Should().Be(200, body);
+            var plugin = (await ListPluginsAsync()).Should().ContainSingle(p => p.Name == pluginName).Which;
+            plugin.System.Should().BeTrue();
+            plugin.Version.Should().Be("2.0.0");
+            plugin.PluginName.Should().Be("IwUploadAgainRenamed");
+        }
+        finally
+        {
+            if ((await ListPluginsAsync()).Any(p => p.Name == pluginName && p.System))
+            {
+                await _webpluginsApi.DeleteWebPluginWithHttpInfoAsync(pluginName, cancellationToken: TestContext.Current.CancellationToken);
             }
         }
     }

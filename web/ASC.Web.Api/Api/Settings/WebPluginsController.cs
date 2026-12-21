@@ -57,7 +57,9 @@ public class WebPluginsController(
     /// limits developer tools to DocSpace admins, a personal upload by any other caller returns 403 too. The personal
     /// plugins installed before keep working, and their owner can only switch them off or delete them. With `system` set to true, a
     /// standalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. An installation-wide
-    /// upload returns 400 while a portal plugin of any portal has its `name` or `pluginName`. With both `system`
+    /// upload returns 400 while a portal plugin of any portal has its `name` or `pluginName`. A package that keeps
+    /// the `name` and `pluginName` of an installed installation-wide plugin is accepted. The check skips a portal whose
+    /// plugins cannot be read. It also misses a portal plugin uploaded at the same time. With both `system`
     /// and `personal`, the call returns 400. The call changes data and can be repeated. A package with an installed
     /// name replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security
     /// Policy. A personal plugin's domains apply to the caller's pages only. Domains that would make the header too large

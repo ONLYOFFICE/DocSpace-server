@@ -635,11 +635,16 @@ never return more than that number; the caller's personal plugins come on top.
 
 ### Requirement: Installation-wide plugins
 
-An installation-wide plugin SHALL be available to every portal with `system` true, and SHALL win its
-`name` over a portal plugin; its state and `settings` SHALL be stored per portal. `addWebPluginFromFile`
-with `system=true`, unless `personal=true`, SHALL store the package installation-wide on a self-hosted
-installation only, else 403, and SHALL refuse (400) a `name` or `pluginName` a portal plugin of any
-portal has, unless that plugin is uploaded at the same time.
+An installation-wide plugin SHALL reach every portal with `system` true, win its `name` over a portal
+plugin and keep its state and `settings` per portal. `addWebPluginFromFile` with `system=true` and no
+`personal=true` SHALL install one on a self-hosted installation only, else 403, and SHALL refuse (400)
+the `name` or `pluginName` of any portal plugin, unless it keeps both of an installation-wide plugin,
+the portal plugin is uploaded concurrently or its portal's plugins cannot be read.
+
+#### Scenario: Shipped installation-wide plugin
+
+- **WHEN** a portal reads an installation-wide plugin shipped with the installation
+- **THEN** the plugin has `system` true, an empty `createBy` and a zero `createOn`
 
 #### Scenario: Installation-wide plugin on two portals
 
