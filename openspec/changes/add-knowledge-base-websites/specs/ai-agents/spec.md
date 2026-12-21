@@ -383,9 +383,10 @@ deleted meanwhile or the send fails, which is logged.
 ### Requirement: Indexing a failed website again
 
 `retryKnowledgeWebsiteVectorization` SHALL queue the indexing of a website of a Knowledge room whose
-`vectorizationStatus` is `Failed` and answer the website with `InProgress`. It SHALL need the right to add a file to
-the room (403), answer 404 for an id that is no Knowledge room or a website the room does not hold, and 409 for a
-website in another state. The clients of the room's readers SHALL receive the updated-website event with `InProgress`.
+`vectorizationStatus` is `Failed`, or `InProgress` while no task holds it, and answer the website with `InProgress`.
+It SHALL need the right to add a file to the room (403), answer 404 for an id that is no Knowledge room or a website
+the room does not hold, and 409 for any other website. The clients of the room's readers SHALL receive the
+updated-website event with `InProgress`.
 
 #### Scenario: Failed website
 
@@ -393,10 +394,15 @@ website in another state. The clients of the room's readers SHALL receive the up
 - **THEN** the answer carries `vectorizationStatus` `InProgress`, and `getKnowledgeWebsites` lists the website
   `Failed` once the new indexing ends
 
-#### Scenario: Website being indexed
+#### Scenario: Website whose indexing stopped
 
-- **WHEN** the owner indexes again a website whose `vectorizationStatus` is `InProgress`
-- **THEN** the system answers 409 and the website stays `InProgress`
+- **WHEN** the owner indexes again a website that is `InProgress` while no task holds it
+- **THEN** the answer carries `vectorizationStatus` `InProgress`
+
+#### Scenario: Website being indexed or indexed
+
+- **WHEN** the owner indexes again a website that a task holds, or one that is `Completed`
+- **THEN** the system answers 409 and the website keeps its state
 
 #### Scenario: Two calls at once
 
@@ -418,6 +424,19 @@ website in another state. The clients of the room's readers SHALL receive the up
 - **WHEN** the owner indexes again a failed website while a Viewer of the room listens to it
 - **THEN** the Viewer's client receives the updated-website event with the ids of the website and the room and
   `vectorizationStatus` `InProgress`
+
+### Requirement: A website tells whether it may be indexed again
+
+Each website that `getKnowledgeWebsites`, the listing of its room, `addKnowledgeWebsite` and
+`retryKnowledgeWebsiteVectorization` return SHALL carry `security` with `Vectorization` true exactly when
+`retryKnowledgeWebsiteVectorization` would queue its indexing for the caller.
+
+#### Scenario: The flag
+
+- **WHEN** the owner and a Viewer read the websites of a room that holds a `Failed`, a `Completed` and an
+  `InProgress` website no task holds
+- **THEN** the owner reads `Vectorization` true on the `Failed` and the `InProgress` one and false on the
+  `Completed` one, and the Viewer reads false on all three
 
 ### Requirement: Clients are told when a website is added or deleted
 

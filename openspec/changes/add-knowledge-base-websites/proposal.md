@@ -74,7 +74,8 @@ None for existing data and callers; the effects below appear only once a room ho
 - AI chat: a round with Knowledge rooms that hold no website, or without the crawling tool, gets the same
   prompt and tools as today.
 - `vectorizationStatus` of a Knowledge room (`getRoomsFolder`, `getRoomInfo`): a room that holds websites carries
-  it even with no file queued, and a website whose indexing failed makes the room `Failed` until it is deleted or indexed again.
+  it even with no file queued, and a website whose indexing failed makes the room `Failed` until it is deleted or indexed again; a website whose
+  indexing failed or stopped may be indexed again, which its `security` tells the caller.
   The web client shows that state as it does for files.
 - Room history (`getFolderHistory`, `createReportFolderHistory`) of a Knowledge room: two new action keys,
   `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`, with `data` `{ id, url }`. A client that does not know
