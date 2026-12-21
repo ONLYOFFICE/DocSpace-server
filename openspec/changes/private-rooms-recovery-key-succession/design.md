@@ -528,6 +528,15 @@ with the mutation and green without it:
   (`OnTheDeletion_APasswordRefusal_AndARoomRefusal_AreToldApart`), `MaxWraps` 199 and 201
   (`TwoHundredIds_AreTaken_AndTwoHundredOne_Are400_AndDeleteNothing`).
 - 6.4: the comparison with the current key id removed (`AnotherKeysId_Is409_AndStoresNothing`).
+- The hand-over check and its re-check (`a522610f57`, `89f4eabb58`), run on 2026-12-21, each red with the mutation
+  and green without it: the masked room title of `FormSubmittedNotifyAction` (`PrivateRoomTitleInLettersTests`,
+  1 of 21 red); 403 for a file that is not there in `POST files/access/own`
+  (`AFileThatIsNotThere_GetsTheStatusOfTheSingleCall_AndTheOtherIsRead`); the announcement of
+  `deleteRecoveryKeyWraps` (`DeletedWraps_TellTheRoom`); one announcement per room of `PUT files/access`
+  (`ABatchOfTwoFilesOfOneRoom_SendsTheEventOnce`); a key set with a null entry read as unreadable
+  (`KeySetParseTests`, 2 of 8 red); the coverage event of a stored wrap
+  (`AStoredWrap_TellsThePortalOwner_AndTheRoom`); the room event of `deleteOwnEncryptionInfo`
+  (`AnOwnKeyDeleted_TellsAnotherReaderOfTheRoom`).
 
 ### Specs and coverage (7.6), 2026-12-21
 
