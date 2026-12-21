@@ -121,6 +121,33 @@ public sealed class SessionTests
     }
 
     [Fact]
+    public void GetOutputLength_AfterAConversion_IsTheUtf8LengthOfTheMarkdown()
+    {
+        using var session = AnyDocSession.Create(Documents.DefaultLimits);
+        var document = Documents.Sample("sample.docx");
+        document.CopyTo(session.GetInputMemory(document.Length, "docx").Span);
+        session.Convert(CancellationToken.None);
+
+        var length = session.GetOutputLength();
+
+        length.Should().BePositive().And.Be(Encoding.UTF8.GetByteCount(session.ReadOutput()));
+    }
+
+    [Fact]
+    public void GetOutputLength_AfterAFailedConversion_ThrowsInvalidArgument()
+    {
+        using var session = AnyDocSession.Create(Documents.DefaultLimits);
+        var document = Documents.Sample("damaged.docx");
+        document.CopyTo(session.GetInputMemory(document.Length, "docx").Span);
+        var convert = () => session.Convert(CancellationToken.None);
+        convert.Should().Throw<AnyDocException>();
+
+        var length = session.GetOutputLength;
+
+        length.Should().Throw<AnyDocException>().Which.Code.Should().Be(AnyDocErrorCode.InvalidArgument);
+    }
+
+    [Fact]
     public void Convert_ParallelSessions_EachReturnsItsText()
     {
         var docx = Documents.Sample("sample.docx");

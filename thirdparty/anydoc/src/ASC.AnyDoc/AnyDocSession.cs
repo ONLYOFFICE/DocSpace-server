@@ -35,7 +35,8 @@ namespace ASC.AnyDoc;
 
 /// <summary>
 /// Converts one document to Markdown in a sandbox of its own: <see cref="Create"/>, write the document into
-/// <see cref="GetInputMemory"/>, <see cref="Convert"/>, <see cref="ReadOutput"/>, <see cref="Dispose"/>.
+/// <see cref="GetInputMemory"/>, <see cref="Convert"/>, <see cref="ReadOutput"/> (its length first with
+/// <see cref="GetOutputLength"/> when it may be too long to decode), <see cref="Dispose"/>.
 /// </summary>
 /// <remarks>
 /// A session is used by one thread at a time, which need not be the thread that created it. The input lives in the
@@ -133,6 +134,17 @@ public sealed class AnyDocSession : IDisposable
         }
 
         ThrowIfFailed(status);
+    }
+
+    /// <summary>
+    /// The length in UTF-8 bytes of the Markdown of a successful <see cref="Convert"/>, without decoding it.
+    /// </summary>
+    /// <exception cref="AnyDocException"><see cref="AnyDocErrorCode.InvalidArgument"/> when no conversion succeeded.</exception>
+    public long GetOutputLength()
+    {
+        ThrowIfFailed(NativeMethods.SessionOutput(_handle, out _, out var outputLength));
+
+        return (long)outputLength;
     }
 
     /// <summary>
