@@ -242,6 +242,18 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
         return await filesDbContext.UpdateKnowledgeWebsiteVectorizationStatusAsync(tenantId, roomId, id, status) > 0;
     }
 
+    /// <summary>
+    /// Moves the website of the Knowledge room from <see cref="VectorizationStatus.Failed"/> to
+    /// <see cref="VectorizationStatus.InProgress"/> and answers whether it did, so of two requests that index one failed
+    /// website again at the same time only one answers true. A website in another state, or deleted, is left as it is.
+    /// </summary>
+    public async Task<bool> RequeueFailedKnowledgeWebsiteAsync(int tenantId, int roomId, int id)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.RequeueFailedKnowledgeWebsiteAsync(tenantId, roomId, id) > 0;
+    }
+
     private static string ToLowerText(string text)
     {
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim().ToLowerInvariant();

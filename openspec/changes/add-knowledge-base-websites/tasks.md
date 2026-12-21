@@ -255,19 +255,22 @@ Depends on: 13, 14, 15. Added on 2026-12-21.
 
 Depends on: 14, 15, 16. Added on 2026-12-21.
 
-- [ ] 17.1 Add the update that sets `InProgress` on a website that is `Failed` and not marked, answering whether a row
+- [x] 17.1 Add the update that sets `InProgress` on a website that is `Failed` and not marked, answering whether a row
   changed (design.md §10 "The move")
-- [ ] 17.2 `KnowledgeWebsiteVectorizationTask`: delete the chunks of a failed run, release the heartbeat, then write
+- [x] 17.2 `KnowledgeWebsiteVectorizationTask`: delete the chunks of a failed run, release the heartbeat, then write
   the outcome; a failed release logged (design.md §10 "The heartbeat of the previous run")
-- [ ] 17.3 `AiHubService.RetryKnowledgeWebsiteVectorizationAsync` (the Create right, 404, 409, the update event and
+- [x] 17.3 `AiHubService.RetryKnowledgeWebsiteVectorizationAsync` (the Create right, 404, 409, the update event and
   `update-folder` before the publish, the publish and its failure shared with the add) and the
   `retryKnowledgeWebsiteVectorization` action (`POST files/rooms/{id}/websites/{websiteId}/vectorization`), its
   request DTO, remarks and responses per `openapi-endpoint-docs.md`; the remarks of `addKnowledgeWebsite` name it;
   verify `--no-dependencies --no-incremental` builds of ASC.Files.Core, ASC.AI.Core and ASC.Files.Server show no new
   warning
-- [ ] 17.4 Integration tests of "Indexing a failed website again" in
+- [x] 17.4 Integration tests of "Indexing a failed website again" in
   `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/`: every scenario, the failed website written by
-  SQL
+  SQL. Done 2026-12-21: `KnowledgeWebsiteRetryTests` and
+  `KnowledgeWebsiteIndexingEventsTests.cs::Retry_FailedWebsite_ReachesAViewerWithInProgress`; with
+  `KnowledgeWebsiteVectorizationTests`, `KnowledgeWebsiteAddTests` and `KnowledgeWebsiteAddEventsTests` they passed,
+  42 of 42; not proven red (decided by the branch author, 2026-12-21)
 - [ ] 17.5 At archive, the `verification.md` rows of "Indexing a failed website again" by their tests of 17.4; the
   order of the heartbeat release and the outcome write as CODE-ONLY (`KnowledgeWebsiteVectorizationTask`)
 

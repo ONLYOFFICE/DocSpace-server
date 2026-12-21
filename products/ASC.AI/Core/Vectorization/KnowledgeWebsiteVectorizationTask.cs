@@ -102,7 +102,10 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
                 outcome = Outcome.Failed;
             }
 
-            await EndAsync(outcome, services, websiteDao, vectors, logger);
+            var held = heartBeat;
+            heartBeat = null;
+
+            await EndAsync(outcome, held, services, websiteDao, vectors, logger);
         }
         finally
         {
@@ -229,19 +232,16 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         return Outcome.Completed;
     }
 
-    private async Task EndAsync(Outcome outcome, IServiceProvider services, AiProjectRoomDao websiteDao, KnowledgeWebsiteVectors vectors,
-        ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    /// <summary>
+    /// Ends the run: deletes the chunks of a failed one, releases the heartbeat, then writes the outcome. A retry may
+    /// start the next run as soon as <see cref="VectorizationStatus.Failed"/> is written, and that run has to find the
+    /// heartbeat free.
+    /// </summary>
+    private async Task EndAsync(Outcome outcome, IHeartBeat? heartBeat, IServiceProvider services, AiProjectRoomDao websiteDao,
+        KnowledgeWebsiteVectors vectors, ILogger<KnowledgeWebsiteVectorizationTask> logger)
     {
-        if (outcome is Outcome.Deleted)
-        {
-            return;
-        }
-
-        var status = VectorizationStatus.Completed;
-
         if (outcome is Outcome.Failed)
         {
-            status = VectorizationStatus.Failed;
             Status = DistributedTaskStatus.Failted;
 
             try
@@ -253,6 +253,25 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
                 logger.WarningKnowledgeWebsiteChunksNotDeleted(_websiteId, e);
             }
         }
+
+        if (heartBeat != null)
+        {
+            try
+            {
+                await heartBeat.StopAsync();
+            }
+            catch (Exception e)
+            {
+                logger.WarningKnowledgeWebsiteHeartBeatNotReleased(_websiteId, e);
+            }
+        }
+
+        if (outcome is Outcome.Deleted)
+        {
+            return;
+        }
+
+        var status = outcome is Outcome.Failed ? VectorizationStatus.Failed : VectorizationStatus.Completed;
 
         try
         {

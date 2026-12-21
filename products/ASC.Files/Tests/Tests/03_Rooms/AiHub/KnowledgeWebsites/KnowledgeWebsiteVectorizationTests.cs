@@ -95,25 +95,4 @@ public class KnowledgeWebsiteVectorizationTests(AspireAppFixture fixture) : Know
             ? status.GetInt32()
             : null;
     }
-
-    /// <summary>
-    /// Polls the websites of the room until <paramref name="until"/> holds and returns the last page read: the outcome is
-    /// written by the AI worker after the add returns, and the suite does not wait for that worker to start.
-    /// </summary>
-    private async Task<List<Website>> PollWebsitesAsync(int roomId, Func<List<Website>, bool> until)
-    {
-        var deadline = DateTime.UtcNow.AddMinutes(2);
-
-        while (true)
-        {
-            var websites = (await GetWebsitesAsync(roomId)).Response!;
-
-            if (until(websites) || DateTime.UtcNow >= deadline)
-            {
-                return websites;
-            }
-
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-        }
-    }
 }

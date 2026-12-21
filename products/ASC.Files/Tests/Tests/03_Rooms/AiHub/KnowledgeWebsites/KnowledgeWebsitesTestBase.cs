@@ -54,6 +54,8 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
 
     protected const string NoWebsiteMessage = "The knowledge base holds no such website";
 
+    protected const string NotFailedMessage = "The indexing of the website has not failed";
+
     protected const string InvalidUrlMessage = "The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most 2048 characters long (Parameter 'url')";
 
     protected const string HostNotAllowedMessage = "The host of the website does not exist or is not allowed (Parameter 'url')";
@@ -104,6 +106,33 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         using var response = await DeleteWebsiteResponseAsync(roomId, websiteId);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    protected Task<HttpResponseMessage> RetryWebsiteResponseAsync(int roomId, int websiteId)
+    {
+        return Files.PostAsync($"api/2.0/files/rooms/{roomId}/websites/{websiteId}/vectorization", new { }, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Polls the websites of the room until <paramref name="until"/> holds and returns the last page read: the outcome of an
+    /// indexing is written by the AI worker after the call that queued it returns, and the suite does not wait for that
+    /// worker to start.
+    /// </summary>
+    protected async Task<List<Website>> PollWebsitesAsync(int roomId, Func<List<Website>, bool> until)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(2);
+
+        while (true)
+        {
+            var websites = (await GetWebsitesAsync(roomId)).Response!;
+
+            if (until(websites) || DateTime.UtcNow >= deadline)
+            {
+                return websites;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
     }
 
     protected static List<string> UrlsOf(RawApiResponse<List<Website>> page)

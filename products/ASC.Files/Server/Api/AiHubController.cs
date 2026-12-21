@@ -276,7 +276,8 @@ public class AiHubController(
     /// The call returns the website with `vectorizationStatus` `InProgress`.
     /// To see the result, repeat `GET api/2.0/files/rooms/{id}/websites` until the status is `Completed` or `Failed`.
     /// If the indexing cannot be queued, the call returns the website as `Failed`.
-    /// The portal does not retry a failed indexing. To try again, delete the website and add it again.
+    /// The portal does not repeat a failed indexing.
+    /// To repeat it, use `POST api/2.0/files/rooms/{id}/websites/{websiteId}/vectorization`.
     /// Requires the right to create content in the knowledge base. Other callers get 403.
     /// If vectorization is turned off on the portal, the call also returns 403.
     /// The call changes data, and a repeated call with the same address returns 409.
@@ -305,6 +306,37 @@ public class AiHubController(
     {
         var website = await aiHubService.AddKnowledgeWebsiteAsync(inDto.Id, inDto.Website.Url)
             ?? throw new CustomHttpException(HttpStatusCode.Conflict, FilesCommonResource.ErrorMessage_KnowledgeWebsiteExists);
+
+        return await knowledgeWebsiteDtoMapper.MapAsync(website);
+    }
+
+    /// <remarks>
+    /// Queues the indexing of a knowledge base website whose indexing failed, and returns the website.
+    /// The page is read again through the portal's web-search provider and indexed in the background.
+    /// The call returns the website with `vectorizationStatus` `InProgress`.
+    /// To see the result, repeat `GET api/2.0/files/rooms/{id}/websites` until the status is `Completed` or `Failed`.
+    /// If the indexing cannot be queued, the call returns the website as `Failed`.
+    /// Requires the right to create content in the knowledge base. Other callers get 403.
+    /// If vectorization is turned off on the portal, the call also returns 403.
+    /// The call changes data. It returns 409 for a website whose status is not `Failed`.
+    /// So a repeated call returns 409 while the new indexing runs.
+    /// A `websiteId` the knowledge base does not hold returns 404, including a deleted website.
+    /// If the ID is not a knowledge base, the call returns 404.
+    /// It also returns 403 if AI features are turned off on the portal.
+    /// To find the ID of a website, use `GET api/2.0/files/rooms/{id}/websites`.
+    /// </remarks>
+    /// <summary>Index a knowledge base website again</summary>
+    /// <path>api/2.0/files/rooms/{id}/websites/{websiteId}/vectorization</path>
+    [Tags("Rooms / AI")]
+    [SwaggerResponse(200, "The website, its indexing queued", typeof(KnowledgeWebsiteDto))]
+    [SwaggerResponse(403, "The caller may not create content in the knowledge base, vectorization is turned off, or the AI features are turned off on the portal")]
+    [SwaggerResponse(404, "No knowledge base has this id, or it holds no website with this id")]
+    [SwaggerResponse(409, "The indexing of the website has not failed: it runs or has completed")]
+    [HttpPost("{id}/websites/{websiteId}/vectorization")]
+    public async Task<KnowledgeWebsiteDto> RetryKnowledgeWebsiteVectorization(RetryKnowledgeWebsiteVectorizationRequestDto inDto)
+    {
+        var website = await aiHubService.RetryKnowledgeWebsiteVectorizationAsync(inDto.Id, inDto.WebsiteId)
+            ?? throw new CustomHttpException(HttpStatusCode.Conflict, FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotFailed);
 
         return await knowledgeWebsiteDtoMapper.MapAsync(website);
     }

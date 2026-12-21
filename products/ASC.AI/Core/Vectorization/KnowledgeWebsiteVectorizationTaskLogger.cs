@@ -53,6 +53,9 @@ internal static partial class KnowledgeWebsiteVectorizationTaskLogger
     [LoggerMessage(LogLevel.Warning, "The chunks of website {websiteId} whose indexing failed were not deleted")]
     public static partial void WarningKnowledgeWebsiteChunksNotDeleted(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "The heartbeat of the indexing of website {websiteId} was not released")]
+    public static partial void WarningKnowledgeWebsiteHeartBeatNotReleased(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "The status {status} of website {websiteId} was not written")]
     public static partial void WarningKnowledgeWebsiteStatusNotWritten(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, VectorizationStatus status, Exception exception);
 
