@@ -18,9 +18,9 @@ Knowledge room, a public website, listed above the files and opened by the model
   or an internal address answers 400; a DNS failure does not stop the add.
 - New operations, valid for a Knowledge room only: `getKnowledgeWebsites` (`GET files/rooms/{id}/websites`,
   paged and sorted), `addKnowledgeWebsite` (`POST files/rooms/{id}/websites`) and `deleteKnowledgeWebsite`
-  (`DELETE files/rooms/{id}/websites/{websiteId}`), and `retryKnowledgeWebsiteVectorization`
-  (`POST files/rooms/{id}/websites/{websiteId}/vectorization`), which queues the indexing of a website whose
-  indexing failed. Rights follow the files of the room: who may add a file may add a website and index it again,
+  (`DELETE files/rooms/{id}/websites/{websiteId}`), and `retryKnowledgeWebsitesVectorization`
+  (`POST files/rooms/{id}/websites/vectorization`), which queues the indexing of the listed websites whose
+  indexing failed or stopped and skips the others. Rights follow the files of the room: who may add a file may add a website and index it again,
   who may read the room reads its websites.
 - `getFolderByFolderId` of a Knowledge room lists the websites before the files in one paged list: a new
   `websites` field next to `files` and `folders`, with `total` and `count` counting websites too. Each part

@@ -311,7 +311,7 @@ rooms, and a restore SHALL bring them back in the restored rooms with their crea
 web-search provider, and answer `vectorizationStatus` `InProgress`; `getKnowledgeWebsites` and the listing of the
 room SHALL carry the website's `vectorizationStatus`. The indexing SHALL end `Completed` with the page's chunks
 stored, or `Failed` with none stored, also when it cannot be queued. A failed website SHALL be indexed again only
-through `retryKnowledgeWebsiteVectorization`.
+through `retryKnowledgeWebsitesVectorization`.
 
 #### Scenario: Website added
 
@@ -382,32 +382,38 @@ deleted meanwhile or the send fails, which is logged.
 
 ### Requirement: Indexing a failed website again
 
-`retryKnowledgeWebsiteVectorization` SHALL queue the indexing of a website of a Knowledge room whose
-`vectorizationStatus` is `Failed`, or `InProgress` while no task holds it, and answer the website with `InProgress`.
-It SHALL need the right to add a file to the room (403), answer 404 for an id that is no Knowledge room or a website
-the room does not hold, and 409 for any other website. The clients of the room's readers SHALL receive the
-updated-website event with `InProgress`.
+`retryKnowledgeWebsitesVectorization` SHALL queue the indexing of each listed website of a Knowledge room that is
+`Failed`, or `InProgress` while no task holds it, and skip the others without an error. It SHALL need the right to
+add a file to the room (403), and answer 404, queuing nothing, for an id that is no Knowledge room or a listed
+website the room does not hold. The answer SHALL list the websites in their state after the call; readers get the
+updated-website event of each queued one.
 
 #### Scenario: Failed website
 
 - **WHEN** the owner indexes again a website whose indexing failed while the portal has no web-search provider
-- **THEN** the answer carries `vectorizationStatus` `InProgress`, and `getKnowledgeWebsites` lists the website
-  `Failed` once the new indexing ends
+- **THEN** the answer lists it with `vectorizationStatus` `InProgress`, and `getKnowledgeWebsites` lists the
+  website `Failed` once the new indexing ends
 
 #### Scenario: Website whose indexing stopped
 
 - **WHEN** the owner indexes again a website that is `InProgress` while no task holds it
-- **THEN** the answer carries `vectorizationStatus` `InProgress`
+- **THEN** the answer lists it with `vectorizationStatus` `InProgress`
 
 #### Scenario: Website being indexed or indexed
 
-- **WHEN** the owner indexes again a website that a task holds, or one that is `Completed`
-- **THEN** the system answers 409 and the website keeps its state
+- **WHEN** the owner lists in one call a failed website and one that is `Completed`
+- **THEN** the system answers 200 with the failed one `InProgress` and the `Completed` one `Completed`, which it
+  keeps
 
 #### Scenario: Two calls at once
 
 - **WHEN** the owner sends two calls for one failed website at the same time
-- **THEN** one answers 200 and the other 409
+- **THEN** both answer 200 and list the website `InProgress`
+
+#### Scenario: The list
+
+- **WHEN** the owner sends an empty list, a list of 101 ids, or one id twice
+- **THEN** the system answers 400 to the first two, and lists the website once for the third
 
 #### Scenario: Who may index again
 
@@ -416,8 +422,9 @@ updated-website event with `InProgress`.
 
 #### Scenario: Website of another room or deleted
 
-- **WHEN** the owner indexes again, through Knowledge room A, a website of Knowledge room B, or a deleted website
-- **THEN** the system answers 404
+- **WHEN** the owner indexes again, through Knowledge room A, a failed website of A together with a website of
+  Knowledge room B, or with a deleted website
+- **THEN** the system answers 404 and the failed website of A stays `Failed`
 
 #### Scenario: Readers are told
 
@@ -428,8 +435,8 @@ updated-website event with `InProgress`.
 ### Requirement: A website tells whether it may be indexed again
 
 Each website that `getKnowledgeWebsites`, the listing of its room, `addKnowledgeWebsite` and
-`retryKnowledgeWebsiteVectorization` return SHALL carry `security` with `Vectorization` true exactly when
-`retryKnowledgeWebsiteVectorization` would queue its indexing for the caller.
+`retryKnowledgeWebsitesVectorization` return SHALL carry `security` with `Vectorization` true exactly when
+`retryKnowledgeWebsitesVectorization` would queue its indexing for the caller.
 
 #### Scenario: The flag
 

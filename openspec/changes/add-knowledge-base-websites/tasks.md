@@ -268,7 +268,7 @@ Depends on: 14, 15, 16. Added on 2026-12-21.
 - [x] 17.4 Integration tests of "Indexing a failed website again" in
   `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/`: every scenario, the failed website written by
   SQL. Done 2026-12-21: `KnowledgeWebsiteRetryTests` and
-  `KnowledgeWebsiteIndexingEventsTests.cs::Retry_FailedWebsite_ReachesAViewerWithInProgress`; with
+  `KnowledgeWebsiteIndexingEventsTests.cs::Retry_FailedWebsite_ReachesAViewerWithInProgress` (renamed `Retry_FailedWebsites_ReachAViewerWithInProgress` in 19.2); with
   `KnowledgeWebsiteVectorizationTests`, `KnowledgeWebsiteAddTests` and `KnowledgeWebsiteAddEventsTests` they passed,
   42 of 42; not proven red (decided by the branch author, 2026-12-21)
 - [ ] 17.5 At archive, the `verification.md` rows of "Indexing a failed website again" by their tests of 17.4; the
@@ -293,6 +293,23 @@ Depends on: 17. Added on 2026-12-21: a website whose task stopped with its proce
   `KnowledgeRoomListingFilterTests.cs::Listing_Extension_NoWebsitesAndTheFilesOfThatExtension`, which no file of this
   group reaches (not investigated); not proven red (decided by the branch author, 2026-12-21)
 
+## 19. Indexing many websites in one call
+
+Depends on: 18. Added on 2026-12-21: the single-website action is replaced by one over a list, for the client.
+
+- [x] 19.1 `AiProjectRoomDao.GetKnowledgeWebsitesByIdsAsync` through a precompiled query;
+  `AiHubService.RetryKnowledgeWebsitesVectorizationAsync` (design.md §10 "Many websites in one call", "Rights and
+  answers", "The move"); the `retryKnowledgeWebsitesVectorization` action (`POST files/rooms/{id}/websites/vectorization`)
+  in place of `retryKnowledgeWebsiteVectorization`, its request DTO, remarks and responses per
+  `openapi-endpoint-docs.md`; the remarks of `addKnowledgeWebsite` name it; the 409 resource text removed;
+  the builds of ASC.Files.Server and ASC.Files.Tests show no new warning. Done 2026-12-21: builds with their
+  dependencies, the only warnings NU1903 of `Microsoft.Bcl.Cryptography`, which the branch does not touch
+- [x] 19.2 `KnowledgeWebsiteRetryTests` and `KnowledgeWebsiteIndexingEventsTests.cs::Retry_FailedWebsites_ReachAViewerWithInProgress`
+  on the new action: every scenario of "Indexing a failed website again", the mixed list and "The list" included.
+  Done 2026-12-21: the two classes, 17 of 17 passed; the bound by 100 ids (404) and 101 ids (400); the queueing of
+  the websites moved before an update that throws is CODE-ONLY (`AiHubService.cs::RetryKnowledgeWebsitesVectorizationAsync`);
+  not proven red (decided by the branch author, 2026-12-21)
+
 ## Workflow follow-up
 
 - Tell the web client team which event to subscribe to (`s:modify-knowledge-website`, room `{tenant}-DIR-{roomId}`) and that `count` and `total` of a Knowledge room include websites.
@@ -300,11 +317,12 @@ Depends on: 17. Added on 2026-12-21: a website whose task stopped with its proce
 - Offer the `review-branch` hand-over check when the branch is finished.
 - Archive the change after the review requirements are satisfied.
 - Tell the web client team `security.Vectorization` of a website and the route of
-  `retryKnowledgeWebsiteVectorization`, which it offers.
+  `retryKnowledgeWebsitesVectorization`, which it offers.
 - Tell the web client team the `update` command of `s:modify-knowledge-website` (`vectorizationStatus` in the
   payload), `vectorizationStatus` of a website, and that a Knowledge room's `vectorizationStatus` counts its websites.
 - Later change: the chunks of a removed tenant (design.md §9, Risks).
-- Tell the web client team `retryKnowledgeWebsiteVectorization` (`POST files/rooms/{id}/websites/{websiteId}/vectorization`)
-  for a website whose `vectorizationStatus` is `Failed`, and its 409 for any other state.
+- Tell the web client team `retryKnowledgeWebsitesVectorization` (`POST files/rooms/{id}/websites/vectorization`,
+  body `{ websiteIds }`, 1 to 100 ids), which replaces the single-website route: it skips a listed website that may
+  not be indexed again and answers every listed website in its state after the call.
 - Separate fix: the cleanups of `FolderDao.DeleteFolderAsync` and `FileDao.SetVectorizationStatusAsync` run on a
   context other than the one their transaction is opened on.

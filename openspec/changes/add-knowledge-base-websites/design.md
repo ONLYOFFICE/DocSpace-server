@@ -134,8 +134,8 @@ total = websitesTotal + foldersTotal + filesTotal
 
 `getKnowledgeWebsites` (GET, `count`, `startIndex`, `sortBy`, `sortOrder`, `filterValue`),
 `addKnowledgeWebsite` (POST, body `{ url }`, answers the new website), `deleteKnowledgeWebsite`
-(DELETE `{id}/websites/{websiteId}`) and `retryKnowledgeWebsiteVectorization` (POST
-`{id}/websites/{websiteId}/vectorization`, §10). Same section conventions as `getRoomProjects`: 404 for an id that is not a
+(DELETE `{id}/websites/{websiteId}`) and `retryKnowledgeWebsitesVectorization` (POST
+`{id}/websites/vectorization`, body `{ websiteIds }`, §10). Same section conventions as `getRoomProjects`: 404 for an id that is not a
 Knowledge room, 403 without the right, 403 while AI is off, `count` 1-100 (100 by default), `startIndex` 0 or
 more.
 
@@ -312,7 +312,7 @@ search over the chunks is not part of this change.
 - **State.** `vectorization_status` of the website's row: `InProgress` on insert, `Completed` or `Failed` set by
   the task. The publish runs after the commit in its own catch; when it fails, the row is set `Failed` and the
   update event is sent, both best effort, so that no website stays `InProgress` without a task. If the event was
-  delivered after all, the task writes its own outcome over it. `retryKnowledgeWebsiteVectorization` moves a
+  delivered after all, the task writes its own outcome over it. `retryKnowledgeWebsitesVectorization` moves a
   `Failed` row, or an `InProgress` one whose heartbeat nobody holds, to `InProgress` and publishes the event again
   (§10).
 - **Heartbeat.** The task holds the heartbeat `knowledge_website_vectorization_{id}` (3 min timeout, 1 min pulse,
@@ -385,9 +385,16 @@ of the website any more. A deleted website is now marked, as a file's vectorizat
 
 ### 10. Indexing a website again (added 2026-12-21)
 
-`retryKnowledgeWebsiteVectorization` (POST `files/rooms/{id}/websites/{websiteId}/vectorization`) queues the indexing
-of a website whose indexing failed or stopped. Until then a provider outage cost a delete and an add, which gave the
-website a new id and wrote both into the room history.
+`retryKnowledgeWebsitesVectorization` (POST `files/rooms/{id}/websites/vectorization`, body `{ websiteIds }`) queues
+the indexing of the listed websites whose indexing failed or stopped. Until then a provider outage cost a delete and
+an add, which gave the website a new id and wrote both into the room history.
+
+- **Many websites in one call.** The action first took one website (`{id}/websites/{websiteId}/vectorization`) and
+  answered 409 for one it could not index again; replaced on 2026-12-21 by a call over a list, which a client can
+  send for every website whose flag is on, as `VectorizationTaskPublisher` takes a list of files: a listed website
+  that may not be indexed again is skipped, not refused. 1 to 100 ids (`ApiContext.MaxCount`, one page of
+  `getKnowledgeWebsites`), a repeated id counted once. No form without ids that takes every such website of the
+  room (decided 2026-12-21).
 
 - **Which website.** One that is `Failed`, or `InProgress` while nobody holds its heartbeat (§8 "Heartbeat"): its
   task stopped with its process, or has not started yet. The same rule as for a file
@@ -396,20 +403,23 @@ website a new id and wrote both into the room history.
   and whether the heartbeat is alive), and `VectorizationHelper.GetKnowledgeWebsitesToIndexAgainAsync` applies it to
   a list with one read of the heartbeats (`IHeartBeatMonitor.GetAliveAsync`, one Redis batch); the action and the
   flag below both ask it.
-- **Rights and answers.** As adding: the room's Create right, refused while vectorization is off (403). 404 for an id
-  that is no Knowledge room and for a website the room does not hold, a marked one included (§9). Any other website
-  answers 409: a `Completed` one holds its chunks, an `InProgress` one is being indexed. Reading the page of a
-  `Completed` website again is not part of this change.
-- **The move.** One update sets `InProgress` where the row is in the state the call read (`Failed`, or `InProgress`)
-  and not marked, and its row count decides: of two calls at once on a `Failed` website only one queues a task and the
-  other answers 409. Two calls at once on a stopped `InProgress` website both queue one; the second task finds the
-  heartbeat of the first and ends, or, when the first has already ended, reads the page once more. When the update
-  changed nothing, a second read tells a website deleted meanwhile (404) from one in another state (409). Then, as after an add: the update event with
-  `InProgress` and `update-folder` of the room, each best effort, before the publish, so that a task that ends
-  quickly is not followed by an older `InProgress`; then the publish of `KnowledgeWebsiteVectorizationIntegrationEvent`
-  in its own catch, whose failure sets the row `Failed` again with its events (§8 "State"). The answer is the
-  website in the state the call left it in. The event carries the caller, so the task signs in the account that
-  asked for it, not the creator of the website.
+- **Rights and answers.** As adding: the room's Create right, refused while vectorization is off (403). One read
+  takes the listed websites; 404, with nothing queued, for an id that is no Knowledge room and when the room does not
+  hold one of them, a marked one included (§9). Any other website is skipped: a `Completed` one holds its chunks, an
+  `InProgress` one is being indexed. Reading the page of a `Completed` website again is not part of this change.
+- **The move.** For each website to index again, one update sets `InProgress` where the row is in the state the call
+  read (`Failed`, or `InProgress`) and not marked, and its row count decides: of two calls at once on a `Failed`
+  website only one queues a task and the other skips it. Two calls at once on a stopped `InProgress` website both
+  queue one; the second task finds the heartbeat of the first and ends, or, when the first has already ended, reads
+  the page once more. The websites whose update changed nothing are read again, and one deleted meanwhile drops out
+  of the answer. Then, as after an add: the update event with `InProgress` of each moved website and one
+  `update-folder` of the room, each best effort, before the publishes, so that a task that ends quickly is not
+  followed by an older `InProgress`; then the publish of `KnowledgeWebsiteVectorizationIntegrationEvent` of each, in
+  its own catch, whose failure sets that row `Failed` again with its events (§8 "State"). An update that throws
+  stops the list and fails the call, but the websites moved before it still get their events and publishes, so none
+  of them stays `InProgress` without a task. The answer is the listed
+  websites in the state the call left them in, by id. The event carries the caller, so the task signs in the account
+  that asked for it, not the creator of the website.
 - **No audit, no history.** Indexing a file again writes neither (`VectorizationTaskPublisher`), and the website's id
   and address do not change.
 - **The heartbeat of the previous run.** A failed run wrote `Failed` while it still held the heartbeat, until its
@@ -423,7 +433,7 @@ website a new id and wrote both into the room history.
   caller has the room's Create right (which is false while vectorization is off) and the website may be indexed
   again. `KnowledgeWebsiteDtoMapper` decides it, once per call for the right and with one read of the heartbeats per
   list, for `getKnowledgeWebsites`, the listing of the room, and the answers of `addKnowledgeWebsite` and
-  `retryKnowledgeWebsiteVectorization`. A heartbeat that runs out (at most its 3-minute timeout,
+  `retryKnowledgeWebsitesVectorization`. A heartbeat that runs out (at most its 3-minute timeout,
   `KnowledgeWebsiteVectorizationTask.Timeout`, after a worker stops) turns the flag on without an event: a client
   learns it on its next read, as for a file.
 
@@ -467,8 +477,8 @@ website a new id and wrote both into the room history.
   knowledge search reads the index, they are only stored.
 - [Marked rows] → Every read of the table has to skip them (§9); a new query that forgets the condition shows
   deleted websites.
-- [A retry calls the provider again] → Each `retryKnowledgeWebsiteVectorization` reads the page through the
-  portal's web-search provider, which may bill it; only a `Failed` website and only a caller who may add websites
+- [A retry calls the provider again] → Each website `retryKnowledgeWebsitesVectorization` queues has its page read
+  through the portal's web-search provider, which may bill it; only a `Failed` website and only a caller who may add websites
   can start one, and the number of retries is not limited (§10).
 - [A task that waits in the queue] → Until the worker takes the task, nobody holds the website's heartbeat, so the
   website may be indexed again and its flag says so, as a file's does: an add of many websites at once (the queue
