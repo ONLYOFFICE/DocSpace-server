@@ -524,6 +524,61 @@ fn pdf_inspector_renders_no_text_for_the_text_layer_of_a_scanned_pdf() {
 }
 
 #[test]
+fn page_zero_is_skipped_and_the_other_pages_are_read() {
+    let texts = pdf_page_texts(&scanned_pdf_with_a_text_layer(), &[0, 2]).unwrap();
+
+    assert_eq!(texts.len(), 1, "{texts:?}");
+    assert_eq!(texts[0].0, 2);
+    assert!(
+        texts[0]
+            .1
+            .contains("The second scanned page lists the offices that opened this year")
+    );
+}
+
+#[test]
+fn only_page_zero_reads_nothing() {
+    assert!(pdf_page_texts(b"not a pdf", &[0]).unwrap().is_empty());
+}
+
+#[test]
+fn panic_text_capacity_is_pinned() {
+    assert_eq!(panic_text::CAPACITY, 1024);
+}
+
+#[test]
+fn panic_text_keeps_a_short_message_whole() {
+    use std::fmt::Write;
+
+    let mut text = panic_text::PanicText::new();
+    assert!(text.is_empty());
+
+    let line = 7;
+    write!(text, "panicked at lib.rs:{line}").unwrap();
+
+    assert_eq!(text.as_bytes(), b"panicked at lib.rs:7");
+}
+
+#[test]
+fn panic_text_cuts_a_long_message_at_the_capacity_on_a_character_boundary() {
+    use std::fmt::Write;
+
+    let mut text = panic_text::PanicText::new();
+    let message = format!(
+        "{}é{}",
+        "a".repeat(panic_text::CAPACITY - 1),
+        "b".repeat(10)
+    );
+
+    assert!(write!(text, "{message}").is_err());
+
+    assert_eq!(
+        text.as_bytes(),
+        "a".repeat(panic_text::CAPACITY - 1).as_bytes()
+    );
+}
+
+#[test]
 fn pdf_inspector_region_extraction_reads_the_text_layer_of_a_scanned_page() {
     let pages = pdf_inspector::extract_text_in_regions_mem(
         &scanned_pdf_with_a_text_layer(),

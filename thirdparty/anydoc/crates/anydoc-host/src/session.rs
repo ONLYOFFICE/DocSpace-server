@@ -359,7 +359,8 @@ impl State {
             &mut self.store,
             &self.exports.alloc_input,
             (document_len, extension_len),
-        )?;
+        )
+        .map_err(|failure| self.with_panic_message(failure))?;
 
         if offset == 0 {
             let limiter = &self.store.data().limiter;
@@ -400,7 +401,8 @@ impl State {
             return Err(Failure::new(Status::Cancelled, Interrupted::Cancelled.to_string()).into());
         }
 
-        let code = call(&mut self.store, &self.exports.convert, ())?;
+        let code = call(&mut self.store, &self.exports.convert, ())
+            .map_err(|failure| self.with_panic_message(failure))?;
 
         let status = Status::from_code(code).ok_or_else(|| {
             Failure::new(
@@ -414,8 +416,10 @@ impl State {
             return Err(failure.into());
         }
 
-        let offset = call(&mut self.store, &self.exports.output_ptr, ())?;
-        let len = call(&mut self.store, &self.exports.output_len, ())?;
+        let offset = call(&mut self.store, &self.exports.output_ptr, ())
+            .map_err(|failure| self.with_panic_message(failure))?;
+        let len = call(&mut self.store, &self.exports.output_len, ())
+            .map_err(|failure| self.with_panic_message(failure))?;
 
         self.stage = Stage::Converted(self.guest_range(offset, len as usize)?);
 
@@ -423,14 +427,31 @@ impl State {
     }
 
     fn guest_failure(&mut self, status: Status) -> Result<Failure, Failure> {
+        let message = self.guest_error()?;
+
+        Ok(self.store.data().limited(Failure::new(status, message)))
+    }
+
+    fn guest_error(&mut self) -> Result<String, Failure> {
         let offset = call(&mut self.store, &self.exports.error_ptr, ())?;
         let len = call(&mut self.store, &self.exports.error_len, ())?;
         let range = self.guest_range(offset, len as usize)?;
 
-        let message =
-            String::from_utf8_lossy(&self.exports.memory.data(&self.store)[range]).into_owned();
+        Ok(String::from_utf8_lossy(&self.exports.memory.data(&self.store)[range]).into_owned())
+    }
 
-        Ok(self.store.data().limited(Failure::new(status, message)))
+    // After a trap the guest's error exports return the message and place of the panic that caused it, if any.
+    fn with_panic_message(&mut self, failure: Failure) -> Failure {
+        if matches!(failure.status, Status::Timeout | Status::Cancelled) {
+            return failure;
+        }
+
+        match self.guest_error() {
+            Ok(panic) if !panic.is_empty() => {
+                Failure::new(failure.status, format!("{panic}\n\n{}", failure.message))
+            }
+            _ => failure,
+        }
     }
 
     fn output(&self) -> Option<&[u8]> {

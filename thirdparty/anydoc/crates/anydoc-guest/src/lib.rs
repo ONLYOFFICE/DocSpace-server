@@ -240,8 +240,13 @@ fn pdf_page_texts(document: &[u8], pages: &[u32]) -> Result<Vec<(u32, String)>, 
 
     let whole_pages: Vec<_> = pages
         .iter()
-        .map(|page| (page - 1, vec![WHOLE_PAGE]))
+        .filter_map(|page| page.checked_sub(1))
+        .map(|index| (index, vec![WHOLE_PAGE]))
         .collect();
+
+    if whole_pages.is_empty() {
+        return Ok(Vec::new());
+    }
 
     let pages =
         pdf_inspector::extract_text_in_regions_mem(document, &whole_pages).map_err(pdf_error)?;
@@ -379,34 +384,123 @@ fn detect(input: &[u8], extension: &str) -> Result<Format, ConvertError> {
 mod test_hooks {
     pub const SPIN: &str = "__spin__";
     pub const PANIC: &str = "__panic__";
+    pub const ABORT: &str = "__abort__";
 
     pub fn run(extension: &str) {
         match extension {
             SPIN => loop {
                 std::hint::black_box(());
             },
-            PANIC => panic!("test hook panic"),
+            PANIC => panic!("test hook panic {}", std::hint::black_box(42)),
+            ABORT => std::process::abort(),
             _ => {}
+        }
+    }
+}
+
+#[cfg(any(target_family = "wasm", test))]
+mod panic_text {
+    use std::fmt;
+
+    pub const CAPACITY: usize = 1024;
+
+    pub struct PanicText {
+        bytes: [u8; CAPACITY],
+        len: usize,
+    }
+
+    impl PanicText {
+        pub const fn new() -> Self {
+            Self {
+                bytes: [0; CAPACITY],
+                len: 0,
+            }
+        }
+
+        pub fn as_bytes(&self) -> &[u8] {
+            &self.bytes[..self.len]
+        }
+
+        pub fn is_empty(&self) -> bool {
+            self.len == 0
+        }
+    }
+
+    impl fmt::Write for PanicText {
+        fn write_str(&mut self, text: &str) -> fmt::Result {
+            let mut end = text.len().min(CAPACITY - self.len);
+            while !text.is_char_boundary(end) {
+                end -= 1;
+            }
+
+            self.bytes[self.len..self.len + end].copy_from_slice(&text.as_bytes()[..end]);
+            self.len += end;
+
+            if end < text.len() {
+                Err(fmt::Error)
+            } else {
+                Ok(())
+            }
         }
     }
 }
 
 #[cfg(target_family = "wasm")]
 mod exports {
-    use super::Guest;
-    use std::cell::RefCell;
+    use super::{Guest, panic_text::PanicText};
+    use std::{cell::RefCell, fmt::Write, panic::PanicHookInfo, sync::Once};
 
     thread_local! {
         static GUEST: RefCell<Guest> = const { RefCell::new(Guest::Empty) };
+        static PANIC: RefCell<PanicText> = const { RefCell::new(PanicText::new()) };
+    }
+
+    static PANIC_HOOK: Once = Once::new();
+
+    // WASI has no stderr here, so the hook keeps the first panic's message and place for the host to read
+    // after the trap, in a buffer reserved up front: the panic may come while the allocator is in use.
+    fn install_panic_hook() {
+        PANIC_HOOK.call_once(|| std::panic::set_hook(Box::new(record_panic)));
+    }
+
+    fn record_panic(info: &PanicHookInfo<'_>) {
+        let _ = PANIC.try_with(|text| {
+            if let Ok(mut text) = text.try_borrow_mut()
+                && text.is_empty()
+            {
+                let _ = write!(text, "{info}");
+            }
+        });
+    }
+
+    fn with_error<R>(read: fn(&[u8]) -> R) -> R {
+        let panic = PANIC.try_with(|text| {
+            text.try_borrow()
+                .ok()
+                .filter(|text| !text.is_empty())
+                .map(|text| read(text.as_bytes()))
+        });
+
+        if let Ok(Some(answer)) = panic {
+            return answer;
+        }
+
+        GUEST.with(|guest| {
+            guest
+                .try_borrow()
+                .map_or_else(|_| read(&[]), |guest| read(guest.error()))
+        })
     }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn alloc_input(len: usize, extension_len: usize) -> *mut u8 {
+        install_panic_hook();
         GUEST.with_borrow_mut(|guest| guest.alloc_input(len, extension_len))
     }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn convert() -> i32 {
+        install_panic_hook();
         GUEST.with_borrow_mut(|guest| guest.convert() as i32)
     }
 
@@ -422,12 +516,12 @@ mod exports {
 
     #[unsafe(no_mangle)]
     pub extern "C" fn error_ptr() -> *const u8 {
-        GUEST.with_borrow(|guest| guest.error().as_ptr())
+        with_error(<[u8]>::as_ptr)
     }
 
     #[unsafe(no_mangle)]
     pub extern "C" fn error_len() -> usize {
-        GUEST.with_borrow(|guest| guest.error().len())
+        with_error(<[u8]>::len)
     }
 }
 

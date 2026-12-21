@@ -78,7 +78,8 @@ public enum AnyDocErrorCode
     /// The converter crashed inside the sandbox (a trap or a panic of the guest), or the host failed: a lock poisoned by
     /// an earlier panic, an input the guest refused to allocate, a status or a memory range the guest returned that the
     /// host does not accept, an export of the module it did not find, the epoch thread that did not start, or a panic
-    /// of the host itself.
+    /// of the host itself. After a panic of the guest the message gives the panic's text and place, at most 1024 bytes,
+    /// then the trap.
     /// </summary>
     Internal = 103,
 

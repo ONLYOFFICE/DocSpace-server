@@ -44,6 +44,8 @@ use std::{
 
 const SPIN: &str = "__spin__";
 const PANIC: &str = "__panic__";
+const ABORT: &str = "__abort__";
+const TRAP: &str = "error while executing at wasm backtrace";
 
 fn loaded(extension: &str, timeout: Duration) -> Session {
     let session = Session::create(DEFAULT_MEMORY, timeout);
@@ -108,11 +110,29 @@ fn interrupted_session_refuses_a_second_convert() {
 }
 
 #[test]
-fn guest_panic_is_an_internal_error_with_a_message() {
+fn guest_panic_is_internal_with_the_panic_text_the_trapped_instance_still_returns_and_the_trap() {
     let session = loaded(PANIC, DEFAULT_TIMEOUT);
 
     assert_eq!(session.convert(), Status::Internal);
-    assert!(!session.error().is_empty());
+
+    let error = session.error();
+    let (panic, trap) = error.split_once("\n\n").expect(&error);
+    assert!(panic.contains("test hook panic 42"), "{error}");
+    assert!(panic.contains("lib.rs:"), "{error}");
+    assert!(trap.starts_with(TRAP), "{error}");
+    assert!(trap.contains("unreachable"), "{error}");
+}
+
+#[test]
+fn guest_abort_without_a_panic_is_an_internal_error_with_the_trap_only() {
+    let session = loaded(ABORT, DEFAULT_TIMEOUT);
+
+    assert_eq!(session.convert(), Status::Internal);
+
+    let error = session.error();
+    assert!(error.starts_with(TRAP), "{error}");
+    assert!(error.contains("unreachable"), "{error}");
+    assert!(!error.contains("panicked"), "{error}");
 }
 
 #[test]
