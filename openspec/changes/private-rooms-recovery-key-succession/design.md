@@ -539,6 +539,41 @@ with the mutation and green without it:
   through the helper `GetMissing` of `PrivacyRoomTestBase`.
 - `scan.py --worktree`: no requirement that the branch adds or lengthens reaches 500 characters.
 
+### Order of steps of the joint runs (7.4, 7.5)
+
+Both runs use one self-hosted stand: the server of this branch at `89f4eabb58` or later, the private rooms app on, the
+sockets served by Web.Studio. Each step names who acts and what is checked; the result of each step is written under
+it after the run, with the date and the versions of the stand. A step whose result differs stops the run, and it is
+put to the developer.
+
+Run of the released client (7.4): the client of `release/v4.1.0`, a portal that has no recovery key and no
+recovery administrator.
+
+1. The portal owner creates a private room and invites member M, who holds a key pair. The room owner uploads two
+   encrypted files; M opens both.
+2. M starts over with a new key pair. `GET privacyroom/{roomId}/access/missing` names M for both files.
+3. The room owner on a device that never pinned M's former key opens the room: the client writes M's keys with no
+   change of its code. The report is empty.
+4. Steps 1–2 again in a second room; the room owner now uses a device that pinned M's former key. The client asks its
+   user to accept M's new key and writes nothing before; after the acceptance it writes the keys. The report is empty.
+5. The client team confirms from the requests of steps 3 and 4 that no request names a recipient twice.
+6. Upload, invitation, link creation and owner change in a private room work as before, and the client sends no
+   request it did not send before.
+
+Acceptance of the stage (7.5): the client of the paired client branch.
+
+1. On a portal without a key the portal owner names DocSpace admin A as a recovery administrator, with the owner's
+   password. A sees the key settings; `s:change-recovery-key-admins` reaches A.
+2. A creates the recovery key with A's own password, names a colleague B as a second administrator, and replaces the
+   key while no file has a wrap.
+3. In a room with an acting owner, A adds successor S as a room admin: S gets the file keys and opens a file. The
+   room history shows the addition by the organization, and the room owner gets the letter.
+4. The account of the owner of another room is disabled; A makes a member of that room its owner. A room that was
+   archived before takes an owner the same way.
+5. A runs the verification: the client reads the wraps and the headers of a room, finds a wrap made with another key,
+   deletes it after A confirms with A's password, and stores the time of the check. The coverage page shows the time;
+   `s:change-recovery-key-coverage` reaches the owner and A, and `s:change-room-file-keys` reaches the room.
+
 ## Migration Plan
 
 Nothing stored changes its form and nothing is migrated: the list keeps its record, the key's record gains an
@@ -551,8 +586,9 @@ stay in the settings store, the first read by the code of stage 3a as it reads a
 Written by task 7.3: the commits of the stage, the limits as constants of the code, the refusals of each route in
 their order, and what a mock has to mirror.
 
-Written on 2026-12-21 from the code at `b2588c1050`. Names of fields and messages are read from the code at that
-commit; this section gives what a mock cannot guess.
+Written on 2026-12-21 from the code at `b2588c1050` and brought to the code at `89f4eabb58` after the hand-over
+check and its re-check. Names of fields and messages are read from the code at that commit; this section gives what
+a mock cannot guess.
 
 ### Commits
 
@@ -562,7 +598,8 @@ commit; this section gives what a mock cannot guess.
 - Group 2 (shapes): `640ec3d804`. Group 3 (who manages): `9c171683f4`, `7c8d86f53c`, `d7a0a5623f`, `7ce12ae468`.
 - Group 4 (current pairs): `1a58540efe`, `456fcff7b1`. Group 5 (succession): `f94846cde3`, `68a111ee83`,
   `7334b44752`, `b56a3b5e8a`, `d33601cb93`. Group 6 (verification): `9671a42ea6`, `854ac14299`, `80684e659d`,
-  `571a4e579c`, `3aacb7f70e`. Group 7: `0baebf9b4b`, `b2588c1050`.
+  `571a4e579c`, `3aacb7f70e`. Group 7: `0baebf9b4b`, `b2588c1050`, `ae2856bdec`, `5092441adc`, `10e14e84a3` merge of
+  the base, `28ab84cb55`, `2d8f6812c8`; the hand-over check `a522610f57` and its re-check `89f4eabb58`.
 
 ### Limits
 
@@ -575,6 +612,8 @@ commit; this section gives what a mock cannot guess.
 | Bytes of a header | `RecoveryKeyManager.HeaderSize` = 4096 |
 | Different file ids of `deleteRecoveryKeyWraps` and `getRecoveryWraps` | `RecoveryKeyManager.MaxWraps` = 200 |
 | Items of `setRecoveryAccess` | `RecoveryWriteRule.MaxItems` = 200 |
+| Files of `PUT files/access` and of `POST files/access/own` | `FilesController.BatchLimit` = 200 |
+| Entries of `keys` in one item of `PUT files/access` | `FilesController.BatchItemKeysLimit` = 500 |
 
 ### Refusals of each route, in their order
 
@@ -582,7 +621,7 @@ Every route under `privacyroom/recoveryKey` except `pin` carries `[SessionOnly]`
 sign-in other than a browser session 403 with an empty body, before the body of the request is read. "Key checks" below is
 `RecoveryKeyManager.DemandRecoveryKeyAsync`: not self-hosted 403, not the owner nor a recovery administrator on the
 stored list 403, private rooms app off 404, no active key 404. "Room checks" is `DemandRecoveryRoomAsync`: not a room
-404, not private 400, archived 403. "Password" is `DemandPasswordAsync`: empty 400, blocked attempts 403
+404, not private 400, archived 403 (not in `setRecoveryRoomOwner`, which takes an archived room). "Password" is `DemandPasswordAsync`: empty 400, blocked attempts 403
 `ASC.Files.Core.Helpers.RecoveryKeyPasswordBlockedException`, wrong password 403
 `ASC.Files.Core.Helpers.RecoveryKeyPasswordRefusedException`.
 
@@ -597,15 +636,24 @@ stored list 403, private rooms app off 404, no active key 404. "Room checks" is 
 - `addRecoveryRoomMember`: key checks, room checks, no active user 400, a guest 422, a role the room does not offer
   the user 400, the owner or a member 409; a user without a personal key is refused 403 with
   `ASC.Web.Studio.Core.EncryptionKeyNotSetException` by the write of the role.
-- `setRecoveryRoomOwner`: key checks, room checks, then under the lock of the room: an active owner 422, no role or
-  no active account 400, a guest or a user 403, no personal key 403 `ASC.Web.Studio.Core.EncryptionKeyNotSetException`,
-  a file with a wrap whose key the user holds for no current pair 409.
+- `setRecoveryRoomOwner`: key checks, room checks with an archived room taken, then under the lock of the room: an
+  active owner 422, no role or no active account 400, a guest or a user 403, no personal key 403
+  `ASC.Web.Studio.Core.EncryptionKeyNotSetException`, a key set of the user that cannot be read 409, a file with a wrap
+  whose key the user holds for no current pair 409.
+- `GET recoveryKey/users/{userId}/rooms`, `.../rooms/{roomId}/files` and `.../keys`: as before, and 409 when the key
+  set of the user cannot be read.
 - `getRecoveryKeyRoomWraps`: paging 400, key checks, room checks.
 - `getRecoveryKeyFileHeaders`: key checks, room checks, no list 400, more than 50 different ids 400.
 - `deleteRecoveryKeyWraps`: key checks, room checks, no list 400, more than 200 different ids 400, password.
 - `setRecoveryKeyVerified`: key checks, no `id` 400, then under the lock another id than the active key 409.
-- `deleteOwnEncryptionInfo` (`files/{fileId}/access/own`, not session-only): not self-hosted 403, no file 404, not an
-  encrypted file of a private room 400, archived room or no read access 403.
+- `deleteOwnEncryptionInfo` (`files/{fileId}/access/own`, not session-only): not self-hosted 403, no file 404, no read
+  access 403, not an encrypted file of a private room 400, archived room 403.
+- `PUT files/access`: not self-hosted 403, a list missing, over 200 items, with a file named twice or a null item 400;
+  then one item per file in the order sent. An item over 500 keys gets `error` 400; otherwise the item gets the
+  refusal `PUT files/{fileId}/access` gives for that file, in its order. A failure of the store while the files are
+  read gives every item `error` 500.
+- `POST files/access/own`: not self-hosted 403, `fileIds` missing or over 200 400; a file that is not there or that
+  the caller cannot read gets `error` 403, as `GET files/{fileId}/access` answers for it.
 
 ### What a mock has to mirror
 
@@ -619,6 +667,12 @@ stored list 403, private rooms app off 404, no active key 404. "Room checks" is 
 - `verifiedOn` is empty until the first `setRecoveryKeyVerified` of the current key and empty again after a
   replacement. Each `setRecoveryKeyVerified` stores a later time.
 - Paging: rooms by `afterRoomId`, wraps by `afterFileId`, both ascending, with `hasMore`; the rooms page has `total`.
+- Two socket events, both a nudge to read again. `s:change-recovery-key-coverage`, without a payload, to the portal
+  owner and the recovery administrators when wraps of the key are stored (`PUT files/{fileId}/access`,
+  `PUT files/access`) or deleted (`deleteRecoveryKeyWraps`); not when files are uploaded or a room is archived.
+  `s:change-room-file-keys` with `{id}` of the room, to the room `DIR-{roomId}`, once per room and call, when
+  `PUT files/{fileId}/access`, `PUT files/access`, `setRecoveryAccess`, `deleteOwnEncryptionInfo` or
+  `deleteRecoveryKeyWraps` stores or deletes a file key of the room, also when the call fails after some keys.
 
 ## Open Questions
 
