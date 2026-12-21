@@ -208,7 +208,11 @@ public class VectorizationTask : DistributedTaskProgress
         }
         catch (Exception e)
         {
-            logger.ErrorWithException(e);
+            if (e is not TextExtractionUnavailableException)
+            {
+                logger.ErrorWithException(e);
+            }
+
             Exception = e;
             Status = DistributedTaskStatus.Failted;
 

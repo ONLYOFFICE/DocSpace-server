@@ -96,6 +96,10 @@ of group 6 is in `.nuget/packages`.
   - Not proven red: `prove-red.sh` not run by the author's decision (neither the change taken away nor `BackgroundEvery` and the default mutated one step).
   - The memory estimate of design.md Risks recomputed for 5 threads (CODE-ONLY, arithmetic over the defaults of `TextExtractionSettings`). No `files:textExtraction` key in `buildtools/config`.
   - Run 2026-12-21: `ASC.Core.Common.Tests` classes `TextExtractionPoolTests` 15 and `TextExtractionSettingsTests` 33 passed.
+- [x] 7.11 Review round 3 R5: a sandbox that cannot be created (a native library that does not load or implements another ABI version, `anydoc_init` failing with `ModuleLoad`, limits the session refuses) failed every document as the `InvalidOperationException` or `AnyDocException` of `AnyDocSession.Create`: the API read the first as 403, every attachment logged a critical error, every vectorization task an error. `BuiltinTextExtractor` throws `TextExtractionUnavailableException` (`ASC.Core.Common.AI`) and logs the cause through a `WarningThrottle` per instance; the API answers it 503; `VectorizationTask` does not log it again (D9)
+  - `LibraryTests.cs::Lazy_ExecutionAndPublication_RethrowsTheFirstFailureWithoutRunningTheFactoryAgain` (characterization of the `Lazy` of `AnyDocLibrary`, R4); `BuiltinTextExtractorTests.cs::ExtractAsync_SandboxThatCannotBeCreated_ThrowsUnavailableForEveryDocumentAndLogsTheCauseOnce`; `CustomExceptionHandlerTextExtractionTests.cs::TextExtractionUnavailable_Returns503WithoutTheCauseAndIsNotCritical`.
+  - Not proven red: `prove-red.sh` not run by the author's decision. The `VectorizationTask` change has no test (it needs the task's whole scope). The interval of a minute is `WarningThrottle.DefaultInterval`, CODE-ONLY.
+  - Run 2026-12-21: `ASC.Core.Common.Tests` classes `BuiltinTextExtractorTests`, `CustomExceptionHandler*Tests`, `TextExtractorRegistrationTests`, `TextProcessorNoTextTests` 92 passed; `ASC.AnyDoc.Tests` class `LibraryTests` 21 passed on `win-x64`.
 
 ## 8. Server: one entry point and the plain-text path
 

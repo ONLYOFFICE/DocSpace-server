@@ -39,6 +39,7 @@ global using System.Text;
 global using ASC.AnyDoc;
 global using ASC.Common;
 global using ASC.Common.Utils;
+global using ASC.Core.Common.AI;
 global using ASC.ElasticSearch.Service;
 global using ASC.Files.Core.Text;
 global using ASC.Files.TextExtraction.Log;

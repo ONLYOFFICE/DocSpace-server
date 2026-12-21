@@ -38,8 +38,11 @@ namespace ASC.Files.TextExtraction;
 /// <summary>
 /// Extracts the text of a document in-process, as Markdown, in a sandbox with a memory and a time limit
 /// (<see cref="TextExtractionSettings"/>). A document the sandbox cannot convert or that exceeds a limit gives
-/// <see langword="null"/> and one warning with the reason; a failure of the extractor itself throws. One instance is
-/// registered per <see cref="ExtractionPriority"/> (<see cref="TextExtractorServiceExtensions.AddTextExtractor"/>).
+/// <see langword="null"/> and one warning with the reason; a failure of the extractor itself throws. A sandbox that
+/// cannot be created throws <see cref="TextExtractionUnavailableException"/> for every document: its native library
+/// keeps the failure of its first load for the life of the process, and the limits come from the settings. That cause
+/// is logged as an error the first time and then at most once a minute per instance. One instance is registered per
+/// <see cref="ExtractionPriority"/> (<see cref="TextExtractorServiceExtensions.AddTextExtractor"/>).
 /// </summary>
 /// <remarks>
 /// A document first waits for its turn among the documents of <paramref name="priority"/>
@@ -76,6 +79,8 @@ public sealed class BuiltinTextExtractor(
         AnyDocErrorCode.Internal
     }.ToFrozenSet();
 
+    private readonly WarningThrottle _unavailable = new();
+
     internal ExtractionPriority Priority => priority;
 
     public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
@@ -92,7 +97,7 @@ public sealed class BuiltinTextExtractor(
 
     private async Task<string?> ConvertAsync(DocumentContent document, ExtractionTurn turn, CancellationToken cancellationToken)
     {
-        using var session = AnyDocSession.Create(new AnyDocLimits(settings.MaxMemoryBytes, settings.Timeout));
+        using var session = CreateSession();
 
         try
         {
@@ -108,6 +113,23 @@ public sealed class BuiltinTextExtractor(
             logger.WarningTextNotExtracted(e.Code, e);
 
             return null;
+        }
+    }
+
+    private AnyDocSession CreateSession()
+    {
+        try
+        {
+            return AnyDocSession.Create(new AnyDocLimits(settings.MaxMemoryBytes, settings.Timeout));
+        }
+        catch (Exception e)
+        {
+            if (_unavailable.ShouldLog())
+            {
+                logger.ErrorSandboxNotCreated(priority, e);
+            }
+
+            throw new TextExtractionUnavailableException(e);
         }
     }
 

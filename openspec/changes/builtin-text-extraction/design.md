@@ -289,9 +289,18 @@ passes the token to its request.
   Without them, as many stalled streams as the pool has threads would keep the turns of their priority for good.
 - Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`,
   `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with the code (the
-  document is at fault); `InvalidArgument`, `Io`, `ModuleLoad` (the CPU or the build cannot run the
-  embedded module), a library that fails to load → throw;
-  `Cancelled` → `OperationCanceledException`.
+  document is at fault); `InvalidArgument`, `Io` → throw;
+  `Cancelled` → `OperationCanceledException`. A sandbox that cannot be created — a native library that does
+  not load or implements another ABI version, `anydoc_init` failing (`ModuleLoad`: the CPU or the build cannot
+  run the embedded module), limits the session refuses — fails every document alike, since the binding keeps the
+  failure of its first load for the life of the process (`LibraryTests.cs::Lazy_ExecutionAndPublication_RethrowsTheFirstFailureWithoutRunningTheFactoryAgain`)
+  and the limits come from the settings. `BuiltinTextExtractor` throws it as `TextExtractionUnavailableException`
+  (`ASC.Core.Common.AI`), not as the `InvalidOperationException` of the ABI check, which the API handler reads
+  as 403, and logs the cause as an error the first time and then at most once a minute per priority
+  (`BuiltinTextExtractorTests.cs::ExtractAsync_SandboxThatCannotBeCreated_ThrowsUnavailableForEveryDocumentAndLogsTheCauseOnce`).
+  The API answers it 503 with a fixed text and without a critical log per request
+  (`CustomExceptionHandlerTextExtractionTests.cs::TextExtractionUnavailable_Returns503WithoutTheCauseAndIsNotCritical`);
+  `VectorizationTask` marks the file `Failed` without logging the error again.
 - `maxInputBytes` is the extractor's own resource guard, separate from `ai:vectorization:maxContentLengthBytes`,
   which decides what a Knowledge room admits.
 
@@ -358,7 +367,8 @@ by the new path only when it is attached or vectorized again.
 - [A server CPU without x86-64-v2] → none in practice: .NET 11 itself requires x86-64-v2 on x64 and does not
   start without it ("Minimum hardware requirements updated", .NET 11 breaking changes), so the level cuts no host
   that runs the server. `ModuleLoad` stays the guard if the level is ever raised above what .NET requires: the
-  built-in extraction throws with a message naming the cause and the rest of the service keeps running (D6).
+  built-in extraction throws `TextExtractionUnavailableException`, its log names the cause, and the rest of the
+  service keeps running (D6, D9).
 - [Wasmtime does not build under zigbuild] → task 1.3 checks it first; docker with an old base image is the
   fallback.
 - [Memory: N parallel parses] → worst case ≈ N × (`maxMemoryBytes` + the output string) for the parses, plus

@@ -99,6 +99,27 @@ public sealed class LibraryTests
     }
 
     [Fact]
+    public void Lazy_ExecutionAndPublication_RethrowsTheFirstFailureWithoutRunningTheFactoryAgain()
+    {
+        var calls = 0;
+        var initialization = new Lazy<bool>(() =>
+        {
+            calls++;
+
+            throw new InvalidOperationException($"failure {calls}");
+        }, LazyThreadSafetyMode.ExecutionAndPublication);
+
+        var first = () => initialization.Value;
+        var second = () => initialization.Value;
+
+        var thrown = first.Should().Throw<InvalidOperationException>().Which;
+        second.Should().Throw<InvalidOperationException>().Which.Should().BeSameAs(thrown);
+        thrown.Message.Should().Be("failure 1");
+        calls.Should().Be(1);
+        initialization.IsValueCreated.Should().BeFalse();
+    }
+
+    [Fact]
     public void Init_OnThisMachine_Succeeds()
     {
         var status = NativeMethods.Init(out var message, out var messageLength);

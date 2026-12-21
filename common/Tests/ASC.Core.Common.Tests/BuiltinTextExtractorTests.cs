@@ -41,7 +41,8 @@ namespace ASC.Core.Common.Tests;
 /// <c>ai:vectorization:supportedFormats</c> that is not plain text, the limits of
 /// <see cref="TextExtractionSettings"/>, and how a document is read: opened only with its turn, asynchronously, under
 /// the caller's token and the read deadline, without taking a parsing thread, and closed afterwards, also when the
-/// storage ignores the token.
+/// storage ignores the token. A sandbox that cannot be created makes every document fail as
+/// <see cref="TextExtractionUnavailableException"/>, its cause logged once within the interval of the throttle.
 /// </summary>
 public sealed class BuiltinTextExtractorTests : IDisposable
 {
@@ -130,13 +131,17 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     }
 
     [Fact]
-    public async Task ExtractAsync_SandboxThatCannotBeCreated_ThrowsWithoutAWarning()
+    public async Task ExtractAsync_SandboxThatCannotBeCreated_ThrowsUnavailableForEveryDocumentAndLogsTheCauseOnce()
     {
-        var settings = Settings(maxMemoryBytes: 1024 * 1024);
+        var extractor = Extractor(Settings(maxMemoryBytes: 1024 * 1024));
+        var document = Sample("sample.docx");
 
-        var extract = () => ExtractAsync(Sample("sample.docx"), ".docx", settings);
+        var first = () => extractor.ExtractAsync(Content(new MemoryStream(document), document.Length, ".docx"), TestContext.Current.CancellationToken);
+        var second = () => extractor.ExtractAsync(Content(new MemoryStream(document), document.Length, ".docx"), TestContext.Current.CancellationToken);
 
-        (await extract.Should().ThrowAsync<AnyDocException>()).Which.Code.Should().Be(AnyDocErrorCode.MemoryLimit);
+        (await first.Should().ThrowAsync<TextExtractionUnavailableException>()).WithInnerException<AnyDocException>().Which.Code.Should().Be(AnyDocErrorCode.MemoryLimit);
+        (await second.Should().ThrowAsync<TextExtractionUnavailableException>()).WithInnerException<AnyDocException>().Which.Code.Should().Be(AnyDocErrorCode.MemoryLimit);
+        _logger.Errors.Should().ContainSingle().Which.Should().Contain(nameof(ExtractionPriority.Interactive));
         _logger.Warnings.Should().BeEmpty();
     }
 
