@@ -64,4 +64,7 @@ internal static partial class WebPluginManagerLogger
 
     [LoggerMessage(LogLevel.Warning, "The lock {lockKey} of a member's personal web plugins was not taken within its timeout")]
     public static partial void WarningOwnerLockNotTaken(this ILogger logger, string lockKey, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The web plugins of the portal {tenantId} were not read, so the name check of an installation-wide upload skipped that portal")]
+    public static partial void WarningPortalWebPluginsNotRead(this ILogger logger, int tenantId, Exception exception);
 }
