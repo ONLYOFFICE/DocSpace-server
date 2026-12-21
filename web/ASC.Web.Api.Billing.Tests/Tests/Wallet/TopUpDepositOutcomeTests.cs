@@ -35,15 +35,15 @@
 namespace ASC.Web.Api.Billing.Tests.Tests.Wallet;
 
 /// <summary>
-/// Topping up the wallet (<c>POST payment/deposit</c>) when the outcome of the charge is unknown: billing fails or
-/// answers something that cannot be read. The charge may have gone through, so the answer must not be the
-/// <c>false</c> of a declined charge, which a client is free to retry.
+/// Topping up the wallet (<c>POST payment/deposit</c>) when the outcome of the charge is unknown. It used to be
+/// answered 200 <c>false</c>, the answer of a decline, so a client was invited to charge the payer again. It is now
+/// an error: 402 when the billing service fails, 500 when its answer
+/// cannot be read.
 /// </summary>
-/// <remarks>Suspected defect W13 of the billing spec: the stack answers <c>false</c> in both cases.</remarks>
 public class TopUpDepositOutcomeTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     [Fact]
-    [Trait("Category", "Bug")]
+    [Trait("Bug", "86085")]
     public async Task TopUpDeposit_BillingFailsTheCharge_IsAnErrorNotADecline()
     {
         // Arrange
@@ -56,11 +56,14 @@ public class TopUpDepositOutcomeTests(AspireAppFixture fixture) : BaseTest(fixtu
 
         // Assert
         PaymentCalls.Count(call => call.Route == "/billing/Deposit").Should().Be(1);
-        exception.Should().BeOfType<ApiException>("a charge whose outcome is unknown is not reported as declined");
+        var error = exception.Should().BeOfType<ApiException>("a charge whose outcome is unknown is not reported as declined").Subject;
+        error.ErrorCode.Should().Be(402);
+        error.ErrorContent!.ToString().Should().Contain("did not complete the top-up")
+            .And.NotContain("Billing request failed", "the status and the body billing answered with are not passed on");
     }
 
     [Fact]
-    [Trait("Category", "Bug")]
+    [Trait("Bug", "86085")]
     public async Task TopUpDeposit_BillingAnswerUnreadable_IsAnErrorNotADecline()
     {
         // Arrange
@@ -73,6 +76,8 @@ public class TopUpDepositOutcomeTests(AspireAppFixture fixture) : BaseTest(fixtu
 
         // Assert
         PaymentCalls.Count(call => call.Route == "/billing/Deposit").Should().Be(1);
-        exception.Should().BeOfType<ApiException>("a charge whose outcome is unknown is not reported as declined");
+        var error = exception.Should().BeOfType<ApiException>("a charge whose outcome is unknown is not reported as declined").Subject;
+        error.ErrorCode.Should().Be(500);
+        error.ErrorContent!.ToString().Should().Contain("could not be read");
     }
 }
