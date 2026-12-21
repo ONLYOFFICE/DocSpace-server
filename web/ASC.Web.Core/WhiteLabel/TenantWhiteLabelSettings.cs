@@ -563,6 +563,19 @@ public class TenantWhiteLabelSettings : ISettings<TenantWhiteLabelSettings>
         }
     }
 
+    /// <summary>
+    /// Marks every logo slot, in both themes, as showing the built-in image again. The logo text is not touched.
+    /// </summary>
+    internal void ResetLogos()
+    {
+        foreach (var type in Enum.GetValues<WhiteLabelLogoType>())
+        {
+            SetExt(type, null, false);
+            SetExt(type, null, true);
+            SetIsDefault(type, true);
+        }
+    }
+
     #endregion
 }
 
@@ -584,34 +597,7 @@ public class TenantWhiteLabelSettingsHelper(
 
     public async Task RestoreDefaultLogos(TenantWhiteLabelSettings tenantWhiteLabelSettings, TenantLogoManager tenantLogoManager, int tenantId, IDataStore storage = null)
     {
-        tenantWhiteLabelSettings.LogoLightSmallExt = null;
-        tenantWhiteLabelSettings.DarkLogoLightSmallExt = null;
-
-        tenantWhiteLabelSettings.LogoDarkExt = null;
-        tenantWhiteLabelSettings.DarkLogoDarkExt = null;
-
-        tenantWhiteLabelSettings.LogoFaviconExt = null;
-        tenantWhiteLabelSettings.DarkLogoFaviconExt = null;
-
-        tenantWhiteLabelSettings.LogoDocsEditorExt = null;
-        tenantWhiteLabelSettings.DarkLogoDocsEditorExt = null;
-
-        tenantWhiteLabelSettings.LogoDocsEditorEmbedExt = null;
-        tenantWhiteLabelSettings.DarkLogoDocsEditorEmbedExt = null;
-
-        tenantWhiteLabelSettings.LogoLeftMenuExt = null;
-        tenantWhiteLabelSettings.DarkLogoLeftMenuExt = null;
-
-        tenantWhiteLabelSettings.LogoAboutPageExt = null;
-        tenantWhiteLabelSettings.DarkLogoAboutPageExt = null;
-
-        tenantWhiteLabelSettings.IsDefaultLogoLightSmall = true;
-        tenantWhiteLabelSettings.IsDefaultLogoDark = true;
-        tenantWhiteLabelSettings.IsDefaultLogoFavicon = true;
-        tenantWhiteLabelSettings.IsDefaultLogoDocsEditor = true;
-        tenantWhiteLabelSettings.IsDefaultLogoDocsEditorEmbed = true;
-        tenantWhiteLabelSettings.IsDefaultLogoLeftMenu = true;
-        tenantWhiteLabelSettings.IsDefaultLogoAboutPage = true;
+        tenantWhiteLabelSettings.ResetLogos();
 
         var store = storage ?? await storageFactory.GetStorageAsync(tenantId, ModuleName);
 

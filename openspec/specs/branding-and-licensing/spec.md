@@ -198,6 +198,11 @@ slots are reset together; the logo text is untouched.
 - **WHEN** logos were saved for the header and login-page slots and the owner calls `restoreWhiteLabelLogos`
 - **THEN** `getWhiteLabelLogos` serves the built-in images again and `getIsDefaultWhiteLabelLogos` reports `default` true for the header, login-page and letter slots
 
+#### Scenario: Restore after every slot was saved
+
+- **WHEN** the owner of a portal with customization saved an image for every slot but the letter one, the editor slots included, and calls `restoreWhiteLabelLogos`
+- **THEN** the system answers 200 true and `getIsDefaultWhiteLabelLogos` reports `default` true for all sixteen slots
+
 ### Requirement: Saving and clearing the logo text
 
 `saveWhiteLabelLogoText` SHALL require the portal-settings right and the branding gate and store `logoText`
