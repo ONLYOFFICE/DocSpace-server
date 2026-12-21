@@ -2359,7 +2359,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     /// </summary>
     private sealed class ScriptedServer(Func<HttpStatusCode?> answer) : RawServer
     {
-        protected override async Task AnswerAsync(Socket connection, CancellationToken stopped)
+        protected override async Task AnswerAsync(System.Net.Sockets.Socket connection, CancellationToken stopped)
         {
             var text = answer() is { } status
                 ? $"HTTP/1.1 {(int)status} {status}\r\nContent-Length: {(status == HttpStatusCode.OK ? Pdf.Length : 0)}\r\nConnection: close\r\n\r\n{(status == HttpStatusCode.OK ? Pdf : "")}"
@@ -2375,7 +2375,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     /// </summary>
     private sealed class RedirectServer(string location) : RawServer
     {
-        protected override async Task AnswerAsync(Socket connection, CancellationToken stopped)
+        protected override async Task AnswerAsync(System.Net.Sockets.Socket connection, CancellationToken stopped)
         {
             await connection.SendAsync(Encoding.ASCII.GetBytes(
                 $"HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
