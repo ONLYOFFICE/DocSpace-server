@@ -227,7 +227,7 @@ not expose").
   `RecoveryOwnerAssignTests.cs`. Verify: `IT RecoveryOwnerAssignTests`, then `IT PrivateRoomFileKeysTests` for the
   owner change they share; proven red with `ARoomWithAnActingOwner_Is422_AndTheOwnerStays`, with `SomebodyOutsideTheRoom_Is400` and with
   `ANewOwnerWithoutTheKeys_Is409`
-- [ ] 5.5 Run the folder of the recovery key once for the group
+- [x] 5.5 Run the folder of the recovery key once for the group
   (`--filter-namespace "*08_Private.RecoveryKey*"`, or the classes of this stage if the folder has no namespace of its
   own), then write the log entry of the group: logic landed and the commit
 
