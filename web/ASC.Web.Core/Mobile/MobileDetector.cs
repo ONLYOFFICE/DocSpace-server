@@ -37,7 +37,6 @@ namespace ASC.Web.Core.Mobile;
 public class MobileDetector
 {
     private readonly Regex _uaMobileRegex;
-    private readonly ICache _cache;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public bool IsMobile()
@@ -46,9 +45,8 @@ public class MobileDetector
     }
 
 
-    public MobileDetector(IHttpContextAccessor httpContextAccessor, IConfiguration configuration, ICache cache)
+    public MobileDetector(IHttpContextAccessor httpContextAccessor, IConfiguration configuration)
     {
-        _cache = cache;
         if (!string.IsNullOrEmpty(configuration["mobile:regex"]))
         {
             _uaMobileRegex = new Regex(configuration["mobile:regex"], RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.Compiled);
@@ -60,24 +58,8 @@ public class MobileDetector
 
     public bool IsRequestMatchesMobile()
     {
-        bool? result = false;
         var ua = _httpContextAccessor.HttpContext?.Request.Headers.UserAgent.ToString();
-        var regex = _uaMobileRegex;
-        if (!string.IsNullOrEmpty(ua) && regex != null)
-        {
-            var key = "mobileDetector/" + ua.GetHashCode();
 
-
-            if (bool.TryParse(_cache.Get<string>(key), out var fromCache))
-            {
-                result = fromCache;
-            }
-            else
-            {
-                result = regex.IsMatch(ua);
-                _cache.Insert(key, result.ToString(), TimeSpan.FromMinutes(10));
-            }
-        }
-        return result.GetValueOrDefault();
+        return !string.IsNullOrEmpty(ua) && _uaMobileRegex != null && _uaMobileRegex.IsMatch(ua);
     }
 }

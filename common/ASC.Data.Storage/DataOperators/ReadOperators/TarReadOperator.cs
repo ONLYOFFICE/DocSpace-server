@@ -40,9 +40,8 @@ public class TarReadOperator : BaseReadOperator
         _cancellationToken = token;
 
         using (var stream = File.OpenRead(targetFile))
-        using (var tarOutputStream = TarArchive.CreateInputTarArchive(stream, Encoding.UTF8))
         {
-            tarOutputStream.ExtractContents(_tmpdir, false, token);
+            Extract(stream);
         }
 
         if (removeTarget)

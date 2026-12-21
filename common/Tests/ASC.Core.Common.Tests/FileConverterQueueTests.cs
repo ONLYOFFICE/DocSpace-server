@@ -273,7 +273,7 @@ public class FileConverterQueueTests
         {
             return Refuse || given == null
                 ? Task.FromException<IDistributedLockHandle>(RedisIsGone
-                    ? new StackExchange.Redis.RedisConnectionException(StackExchange.Redis.ConnectionFailureType.UnableToConnect, "no connection")
+                    ? new StackExchange.Redis.RedisConnectionException(StackExchange.Redis.ConnectionFailureType.UnableToConnect, StackExchange.Redis.CommandFlags.None, "no connection")
                     : new DistributedLockException(LockStatus.NotAcquired, resource, 0))
                 : given.TryAcquireLockAsync(resource, timeout, throwIfNotAcquired, cancellationToken);
         }

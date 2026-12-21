@@ -36,22 +36,26 @@ namespace ASC.Data.Storage.Migration;
 [Singleton]
 public class ServiceClientListener
 {
+    // The progress a process heard last stays the answer for the portal after the migration is over, so it is kept
+    // long: 30 days from the last notification. A restart of the process forgets it, as it always did.
+    private static readonly TimeSpan _progressCacheDuration = TimeSpan.FromDays(30);
+
     private readonly ICacheNotify<MigrationProgress> _progressMigrationNotify;
-    private readonly ICache _cache;
+    private readonly IFusionCache _cache;
 
     public ServiceClientListener(
         ICacheNotify<MigrationProgress> progressMigrationNotify,
-        ICache cache)
+        IFusionCacheProvider cacheProvider)
     {
         _progressMigrationNotify = progressMigrationNotify;
-        _cache = cache;
+        _cache = cacheProvider.GetMemoryCache();
 
         ProgressListening();
     }
 
     public MigrationProgress GetProgress(int tenantId)
     {
-        return _cache.Get<MigrationProgress>(GetCacheKey(tenantId));
+        return _cache.TryGet<MigrationProgress>(GetProgressCacheKey(tenantId)).GetValueOrDefault();
     }
 
     private void ProgressListening()
@@ -66,12 +70,12 @@ public class ServiceClientListener
                 Error = n.Error
             };
 
-            _cache.Insert(GetCacheKey(n.TenantId), migrationProgress, DateTime.MaxValue);
+            _cache.Set(GetProgressCacheKey(n.TenantId), migrationProgress, _progressCacheDuration);
         },
            CacheNotifyAction.Insert);
     }
 
-    private string GetCacheKey(int tenantId)
+    public static string GetProgressCacheKey(int tenantId)
     {
         return typeof(MigrationProgress).FullName + tenantId;
     }
