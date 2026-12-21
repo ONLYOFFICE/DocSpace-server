@@ -642,6 +642,15 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
+    /// The connection string of the stack's database, for a test that builds a database context of the services
+    /// itself, with the options the services use, to show what the database provider throws.
+    /// </summary>
+    public async Task<string> GetDatabaseConnectionStringAsync(CancellationToken cancellationToken = default)
+    {
+        return await GetConnectionStringAsync(ResourceNames.Database, cancellationToken);
+    }
+
+    /// <summary>
     /// An open connection to the stack's database, for a test that has to plant a row no API call
     /// writes any more — data left behind by an older release that the current code must still read —
     /// or to set or read a value the API does not expose; such a test says why next to the query.

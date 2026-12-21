@@ -510,7 +510,7 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 
 ### Requirement: Single sign-on writes that collide or find no database
 
-`saveSsoSettingsV2` and `resetSsoSettingsV2` SHALL answer 409, without storing anything of the call, when another save or reset of the same settings changes the stored row between the call's read and its write. They SHALL answer 503 when the database does not answer the write of the settings: on MySQL once the connection retries run out, on PostgreSQL when the connection fails.
+`saveSsoSettingsV2` and `resetSsoSettingsV2` SHALL answer 409 when their write finds the settings row already inserted or already deleted, as when two first saves both insert it or a reset deletes it at the same moment. A write that still finds the row SHALL succeed, so of two saves over stored settings the later one wins. They SHALL answer 503 when the database does not answer the write: on MySQL once the connection retries run out, on PostgreSQL when the connection fails.
 
 #### Scenario: Two first saves at the same moment
 

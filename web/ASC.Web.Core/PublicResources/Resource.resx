@@ -1225,7 +1225,7 @@
     <value>Could not save settings</value>
   </data>
   <data name="SsoSettingsConcurrentChange" xml:space="preserve">
-    <value>Another request saved or reset the SSO settings at the same moment, and this change was not saved. Load the settings and repeat the request</value>
+    <value>The SSO settings changed while this request was writing them. Load the settings and repeat the request</value>
   </data>
   <data name="SsoSettingsCouldNotBeNull" xml:space="preserve">
     <value>Settings could not be null</value>

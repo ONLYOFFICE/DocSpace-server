@@ -454,9 +454,11 @@ public class UserPhotoManager
     }
 
     /// <summary>
-    /// Decodes the image and scales it to the original photo size, as <see cref="SaveOrUpdatePhoto(Guid, byte[])"/>
-    /// does first. Nothing is stored, so a caller that has to change the profile only when the image can be used
-    /// prepares it before the change.
+    /// Decodes the image and works out the size the photo is recorded with: the image's size fitted into the original
+    /// photo frame with its proportions kept, as <see cref="SaveOrUpdatePhoto(Guid, byte[])"/> does first. The bytes
+    /// to store can keep a larger size: a 1 x 5000 strip is recorded as 1 x 1280, but its bytes stay 1 x 5000.
+    /// Nothing is written, so a caller that has to change the profile only when the image can be used prepares it
+    /// before the change.
     /// </summary>
     public async Task<PreparedUserPhoto> PreparePhotoAsync(byte[] data)
     {

@@ -72,8 +72,8 @@ public static class CommonPhotoManager
 
     /// <summary>
     /// The size an image of <paramref name="width"/> x <paramref name="height"/> is scaled to so that it fits
-    /// <paramref name="maxWidth"/> x <paramref name="maxHeight"/> with its proportions kept. A side that is within
-    /// its bound keeps its length. A side that would round to 0 is 1: ImageMagick reads a 0 as "not given", and a
+    /// <paramref name="maxWidth"/> x <paramref name="maxHeight"/> with its proportions kept. An image within both
+    /// bounds keeps its size. A side that would round to 0 is 1: ImageMagick reads a 0 as "not given", and a
     /// resize with <c>FillArea</c> then fails (a 1 x 5000 image fitted into 1280 x 1280 would be 0 x 1280).
     /// </summary>
     public static (uint Width, uint Height) FitSize(uint width, uint height, uint maxWidth, uint maxHeight)

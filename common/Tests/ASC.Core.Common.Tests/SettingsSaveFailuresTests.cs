@@ -36,11 +36,13 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// The decisions of a settings save that reports its failure (SettingsManager.SaveOrThrowAsync): which serialized
-/// settings are refused before the write, and which cause an exception of the write had. The exceptions are built in the
-/// shapes recorded from writes of webstudio_settings rows against MySQL 9.7 (Pomelo with the retry strategy of
-/// InstallerOptionsAction) and PostgreSQL 17 (Npgsql): a duplicate key and a data-too-long error come wrapped in a
-/// DbUpdateException, a row deleted under the write is a DbUpdateConcurrencyException, a refused PostgreSQL connection
-/// is a bare NpgsqlException.
+/// settings are refused before the write, and which cause an exception of the write had. The exceptions are built here
+/// by hand. For MySQL their shapes are pinned against a real database by SsoSettingsWriteFailureTests of
+/// ASC.Web.Api.Tests: a duplicate key and a data-too-long error come wrapped in a DbUpdateException, a row deleted under
+/// the write is a DbUpdateConcurrencyException, exhausted retries are a RetryLimitExceededException. The PostgreSQL
+/// shapes (a unique violation and an untranslatable character wrapped in a DbUpdateException, a refused connection as a
+/// bare NpgsqlException) were recorded once from PostgreSQL 17 and are pinned by no test: the test stack has no
+/// PostgreSQL.
 /// </summary>
 [Trait("Category", "Settings")]
 public class SettingsSaveFailuresTests

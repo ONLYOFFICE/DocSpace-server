@@ -3931,7 +3931,7 @@ namespace ASC.Web.Core.PublicResources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Another request saved or reset the SSO settings at the same moment, and this change was not saved. Load the settings and repeat the request.
+        ///   Looks up a localized string similar to The SSO settings changed while this request was writing them. Load the settings and repeat the request.
         /// </summary>
         public static string SsoSettingsConcurrentChange {
             get {

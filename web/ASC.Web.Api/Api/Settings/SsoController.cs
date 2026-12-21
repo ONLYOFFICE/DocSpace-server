@@ -161,9 +161,10 @@ public class SsoController(
     /// mapping also returns 400. A sign-in or sign-out URL that is not an absolute http or https address also returns
     /// 400. The call also returns 400 if the stored settings take more than 16,777,215 bytes. A character outside
     /// ASCII takes 6 bytes or more there. A NUL character in any value also returns 400. Then the call saves nothing.
-    /// If another save or reset runs at the same moment, the call returns 409 and saves nothing. Load the settings
-    /// and repeat the call. If the database does not answer, the call returns 503. Repeat it later.
-    /// For the values of the SAML fields, use `GET api/2.0/settings/ssov2/constants`.
+    /// The call returns 409 if its write finds the settings already stored or already deleted. This happens when
+    /// another save or a reset runs at the same moment. Load the settings and repeat the call. Two saves over stored
+    /// settings both succeed, and the later one wins. If the database does not answer, the call returns 503. Repeat
+    /// it later. For the values of the SAML fields, use `GET api/2.0/settings/ssov2/constants`.
     /// </remarks>
     /// <summary>
     /// Save the SSO settings
@@ -174,8 +175,8 @@ public class SsoController(
     [SwaggerResponse(400, "The serialized settings are empty, not valid JSON, have a value of the wrong type or do not contain an SSO configuration object, the `idpSettings` object is missing or its entity ID is empty, the SSO URL is missing or the SSO or SLO URL is not an absolute HTTP or HTTPS address, the `fieldMapping` object is missing or its first name, last name or email attribute is empty, the stored settings would take more than 16,777,215 bytes, or a value contains a NUL character")]
     [SwaggerResponse(402, "The portal is a cloud one, and its pricing plan has no single sign-on option or the SSO section is not enabled for it")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
-    [SwaggerResponse(409, "Another save or reset of the SSO settings ran at the same moment, and this call saved nothing")]
-    [SwaggerResponse(503, "The database did not answer")]
+    [SwaggerResponse(409, "The write of this call found the SSO settings already stored or already deleted, as when another save or a reset ran at the same moment")]
+    [SwaggerResponse(503, "The database did not answer, or the reverse proxy answered; a response from the proxy may have an HTML body and not JSON")]
     [HttpPost("")]
     public async Task<SsoSettingsDto> SaveSsoSettingsV2(SsoSettingsRequestsDto inDto)
     {
@@ -271,8 +272,9 @@ public class SsoController(
     /// mapping, and login label. It also unlinks every SSO account from the identity provider. These accounts
     /// become ordinary portal accounts and keep their data and contacts. To keep a copy, first save the result of
     /// `GET api/2.0/settings/ssov2`. To turn SSO off and keep the configuration, set `enableSso` to false in
-    /// `POST api/2.0/settings/ssov2`. If another save or reset runs at the same moment, the call returns 409 and
-    /// changes nothing. If the database does not answer, the call returns 503. Repeat it later.
+    /// `POST api/2.0/settings/ssov2`. The call returns 409 if its write finds the settings already deleted. This
+    /// happens when another reset runs at the same moment. Load the settings and repeat the call. If the database
+    /// does not answer, the call returns 503. Repeat it later.
     /// </remarks>
     /// <summary>
     /// Reset the SSO settings
@@ -282,8 +284,8 @@ public class SsoController(
     [SwaggerResponse(200, "The default SSO configuration that is now in effect", typeof(SsoSettingsDto))]
     [SwaggerResponse(402, "The portal is a cloud one, and its pricing plan has no single sign-on option or the SSO section is not enabled for it")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
-    [SwaggerResponse(409, "Another save or reset of the SSO settings ran at the same moment, and this call changed nothing")]
-    [SwaggerResponse(503, "The database did not answer")]
+    [SwaggerResponse(409, "The write of this call found the SSO settings already deleted, as when another reset ran at the same moment")]
+    [SwaggerResponse(503, "The database did not answer, or the reverse proxy answered; a response from the proxy may have an HTML body and not JSON")]
     [HttpDelete("")]
     public async Task<SsoSettingsDto> ResetSsoSettingsV2()
     {
@@ -302,8 +304,9 @@ public class SsoController(
 
     /// <summary>
     /// Saves the SSO settings, or refuses with the status of the cause: 400 for settings the database cannot store,
-    /// 409 for a save or reset that ran at the same moment, 503 for a database that did not answer. Any other failure
-    /// is thrown as it is (500). A refusal with 400 or 409 leaves the stored settings as they were.
+    /// 409 for a write that found the row already inserted or already deleted (another save or reset at the same
+    /// moment), 503 for a database that did not answer. Any other failure is thrown as it is (500). A refusal with 400
+    /// leaves the stored settings as they were.
     /// </summary>
     private async Task SaveSsoSettingsAsync(SsoSettingsV2 settings)
     {

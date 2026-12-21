@@ -59,7 +59,8 @@ public enum SettingsSaveFailure
     Unavailable,
 
     /// <summary>
-    /// Another save or reset of the same settings changed the row at the same moment.
+    /// The write found the row already inserted or already deleted, as when another save or reset of the same settings
+    /// runs at the same moment.
     /// </summary>
     Conflict
 }
@@ -130,7 +131,8 @@ public static class SettingsSaveFailures
             // The MySQL retry strategy (EnableRetryOnFailure) gave up on a transient error.
             case RetryLimitExceededException:
                 return SettingsSaveFailure.Unavailable;
-            // A row read before the write was deleted or changed by another request: the write affected 0 rows.
+            // A row read before the write was deleted by then: the write affected 0 rows. The row has no concurrency
+            // token, so a row another request only changed is still written.
             case DbUpdateConcurrencyException:
                 return SettingsSaveFailure.Conflict;
         }

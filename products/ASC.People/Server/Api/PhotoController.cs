@@ -102,9 +102,9 @@ public class PhotoController(
 
             // The temporary folder of photos also holds what the whitelabel logo upload stores as .svg or .ico without
             // reading it, so tmpFile can name content ImageMagick cannot read or process. That is the caller's input:
-            // 400 with the texts the photo upload gives. The image is read and prepared (scaled to the original photo
-            // size) before the crop is saved and the current photo is removed, so a failure of either leaves the
-            // profile as it was. The sizes of the photo are still cut from the prepared image after the removal.
+            // 400 with the texts the photo upload gives. The image is read and prepared (its recorded size fitted into
+            // the original photo frame) before the crop is saved and the current photo is removed, so a failure of
+            // either leaves the profile as it was. The sizes of the photo are still cut from the prepared image after the removal.
             if (data is not { Length: > 0 })
             {
                 throw new ArgumentException(PeopleResource.ErrorUnknownFileImageType);
