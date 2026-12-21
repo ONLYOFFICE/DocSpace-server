@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "ONLYOFFICE DocSpace API",
     "description": "REST API of ONLYOFFICE DocSpace - a multi-tenant platform for document management, collaboration and file sharing. Requests are authenticated with the portal session cookie, an API key, Basic credentials, or an OAuth 2.0 / OpenID Connect token; see the security schemes of this document.",
@@ -150,16 +150,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -240,16 +230,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -348,16 +328,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -440,16 +410,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -581,16 +541,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -689,16 +639,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -892,16 +832,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -995,16 +925,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1130,16 +1050,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1279,16 +1189,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -1375,16 +1275,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1506,16 +1396,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1647,16 +1527,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1808,16 +1678,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -1934,16 +1794,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2086,16 +1936,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "400": {
             "description": "Bad Request.",
             "content": {
@@ -2227,16 +2067,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2402,16 +2232,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2595,16 +2415,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -2772,16 +2582,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2964,16 +2764,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -3115,16 +2905,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -3257,16 +3037,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -3355,16 +3125,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3471,16 +3231,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3647,16 +3397,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -3785,16 +3525,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -3834,7 +3564,7 @@
           "People / Photos"
         ],
         "summary": "Create photo thumbnails",
-        "description": "Crops the avatar of your own profile and rebuilds all its thumbnail sizes.\r\nThis is the second step of changing an avatar by hand.\r\nWith `tmpFile`, the call crops the temporary image from `POST api/2.0/people/{userId}/photo` with `autosave`\r\noff. Then it makes the result the main photo and deletes the temporary file.\r\nWithout `tmpFile`, the call crops the current photo of the profile again.\r\nA `width` and `height` of 0 keep the whole image.\r\nAny signed-in user can call it for their own profile only.\r\nA call for another profile returns 403, even from a DocSpace admin.\r\nThe call changes data and replaces the previous crop.\r\nYou can repeat it without `tmpFile` and with new coordinates.\r\nA repeated call with the same `tmpFile` returns 404.\r\nThe call returns the URLs of every size, as `GET api/2.0/people/{userId}/photo` does.\r\nIf no user has the ID or no temporary file has the name in `tmpFile`, the call returns 404. If `tmpFile` is\r\nempty or not an image, the call returns 400. A too large image also returns 400.",
+        "description": "Crops the avatar of your own profile and rebuilds all its thumbnail sizes.\r\nThis is the second step of changing an avatar by hand.\r\nWith `tmpFile`, the call crops the temporary image from `POST api/2.0/people/{userId}/photo` with `autosave`\r\noff. Then it makes the result the main photo and deletes the temporary file.\r\nWithout `tmpFile`, the call crops the current photo of the profile again.\r\nA `width` and `height` of 0 keep the whole image.\r\nAny signed-in user can call it for their own profile only.\r\nA call for another profile returns 403, even from a DocSpace admin.\r\nThe call changes data and replaces the previous crop.\r\nYou can repeat it without `tmpFile` and with new coordinates.\r\nA repeated call with the same `tmpFile` returns 404.\r\nThe call returns the URLs of every size, as `GET api/2.0/people/{userId}/photo` does.\r\nIf no user has the ID or no temporary file has the name in `tmpFile`, the call returns 404. If `tmpFile` is\r\nempty, not an image or an image the portal cannot process, the call returns 400. A too large image also\r\nreturns 400. After a 400 the profile keeps its current avatar.",
         "operationId": "createMemberPhotoThumbnails",
         "parameters": [
           {
@@ -3885,7 +3615,7 @@
             }
           },
           "400": {
-            "description": "`tmpFile` names an empty file or a file that is not an image, or the image is too large to process"
+            "description": "`tmpFile` names an empty file, a file that is not an image, or an image the portal cannot process or that is too large; the current avatar stays"
           },
           "403": {
             "description": "The ID in the route is not the calling account, the account may not edit its own profile, or `x` equals the width of the image or `y` its height"
@@ -3910,16 +3640,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4027,16 +3747,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4158,16 +3868,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4301,16 +4001,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4457,16 +4147,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "400": {
             "description": "Bad Request.",
             "content": {
@@ -4562,16 +4242,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4681,16 +4351,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4874,16 +4534,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -4956,16 +4606,6 @@
           },
           "401": {
             "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5073,16 +4713,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5207,16 +4837,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "400": {
             "description": "Bad Request.",
             "content": {
@@ -5327,16 +4947,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5481,16 +5091,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "503": {
             "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
@@ -5560,11 +5160,11 @@
               }
             }
           },
-          "403": {
-            "description": "The caller is the portal owner, an LDAP account or a system account, or owns a private room"
-          },
           "401": {
             "description": "The link is invalid or expired, or the calling account no longer exists"
+          },
+          "403": {
+            "description": "The caller is the portal owner, an LDAP account or a system account, or owns a private room"
           },
           "429": {
             "description": "Too Many Requests.",
@@ -5573,16 +5173,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5633,7 +5223,7 @@
           "People / Profiles"
         ],
         "summary": "Get my profile",
-        "description": "Returns the profile of the caller, with session details that no other call returns. Any signed-in user can call\r\nit, including a guest. The call is read-only and works on an unpaid portal. This call alone fills four fields:\r\n`theme`, `loginEventId`, `hasPersonalFolder`, and `authCookieLifetime`. The `authCookieLifetime` field has the\r\nseconds left in the session. The call fills it only if less than a day is left or the portal has a custom\r\nsession lifetime. So an empty value does not mean an endless session. To read another account, use\r\n`GET api/2.0/people/{userId}`.",
+        "description": "Returns the profile of the caller, with session details that no other call returns. Any signed-in user can call\r\nit, including a guest. The call is read-only and works on an unpaid portal. Only this call fills `theme`,\r\n`pluginTheme`, `loginEventId`, `hasPersonalFolder`, and `authCookieLifetime`. The `authCookieLifetime` field has\r\nthe seconds left in the session. The call fills it only if less than a day is left or the portal has a custom\r\nsession lifetime. So an empty value does not mean an endless session. To read another account, use\r\n`GET api/2.0/people/{userId}`.",
         "operationId": "getSelfProfile",
         "responses": {
           "200": {
@@ -5674,16 +5264,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5820,16 +5400,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -5934,16 +5504,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6077,16 +5637,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -6196,16 +5746,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -6301,16 +5841,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6570,16 +6100,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6853,16 +6373,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -7128,16 +6638,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -7284,16 +6784,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7649,16 +7139,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -7754,16 +7234,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7903,16 +7373,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8268,16 +7728,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -8519,16 +7969,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8802,16 +8242,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -9077,16 +8507,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -9141,7 +8561,7 @@
           "People / Theme"
         ],
         "summary": "Get the portal theme",
-        "description": "Returns the interface theme of the caller, which is `Base`, `Dark`, or `System`. The theme belongs to the\r\naccount, not to the portal. Any signed-in user can call it, including a guest. The call is read-only. If the\r\ncaller has never chosen a theme, the call returns `System`. The `theme` field of `GET api/2.0/people/@self` has\r\nthe same value.",
+        "description": "Returns the interface theme of the caller, which is `Base`, `Dark`, or `System`. The theme belongs to the\r\naccount, not to the portal. Any signed-in user can call it, including a guest. The call is read-only. If the\r\ncaller has never chosen a theme, the call returns `System` with no `pluginTheme`. The `theme` and `pluginTheme`\r\nfields of `GET api/2.0/people/@self` have the same values.",
         "operationId": "getPortalTheme",
         "responses": {
           "200": {
@@ -9190,16 +8610,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -9236,7 +8646,7 @@
           "People / Theme"
         ],
         "summary": "Change the portal theme",
-        "description": "Changes the interface theme of the caller to `Base`, `Dark`, or `System`. The theme belongs to the account, not\r\nto the portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with\r\nthe same body. It returns the saved theme. If the body has no `theme`, the call returns 400. The `theme` field\r\nof `GET api/2.0/people/@self` has the same value.",
+        "description": "Changes the interface theme of the caller to `Base`, `Dark`, or `System`. The optional `pluginTheme` sets the\r\nplugin theme drawn over it. A body without `pluginTheme`, or with a blank one, clears the stored plugin theme.\r\nThe portal does not check the format of `pluginTheme` or its plugin. The theme belongs to the account, not to\r\nthe portal. Any signed-in user can call it, including a guest. The call changes data. You can repeat it with\r\nthe same body. It returns the saved theme. The call returns 400 if `theme` is missing or `pluginTheme` is too\r\nlong, even a blank one. The `theme` and `pluginTheme` fields of `GET api/2.0/people/@self` have the same values.",
         "operationId": "changePortalTheme",
         "requestBody": {
           "content": {
@@ -9271,7 +8681,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `theme`"
+            "description": "The request body cannot be read, has no `theme`, or has a `pluginTheme` that is too long"
           },
           "401": {
             "description": "Unauthorized",
@@ -9290,16 +8700,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9431,16 +8831,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "400": {
             "description": "Bad Request.",
             "content": {
@@ -9548,16 +8938,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -9646,16 +9026,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9756,16 +9126,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9889,16 +9249,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "400": {
             "description": "Bad Request.",
             "content": {
@@ -10004,16 +9354,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10135,16 +9475,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -10250,16 +9580,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10383,16 +9703,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "400": {
             "description": "Bad Request.",
             "content": {
@@ -10485,16 +9795,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10606,16 +9906,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -10718,16 +10008,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -10810,16 +10090,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10913,16 +10183,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11115,16 +10375,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -11243,16 +10493,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -11361,16 +10601,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11505,16 +10735,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -11616,16 +10836,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11761,16 +10971,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "400": {
             "description": "Bad Request.",
             "content": {
@@ -11884,16 +11084,6 @@
               }
             }
           },
-          "500": {
-            "description": "Internal Server Error.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           },
@@ -11997,16 +11187,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12670,6 +11850,16 @@
             "description": "The theme type.",
             "$ref": "#/components/schemas/DarkThemeSettingsType"
           },
+          "pluginTheme": {
+            "examples": [
+              "sepia-theme:sepia"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The plugin theme drawn over `theme`, as the web client writes it: the plugin name and the key of one of its\r\nthemes joined by a colon. Null when the account uses `theme` alone."
+          },
           "lastModified": {
             "examples": [
               "2020-01-15T00:00:00Z"
@@ -12690,6 +11880,18 @@
           "theme": {
             "description": "The portal theme settings type.",
             "$ref": "#/components/schemas/DarkThemeSettingsType"
+          },
+          "pluginTheme": {
+            "examples": [
+              "sepia-theme:sepia"
+            ],
+            "maxLength": 255,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The plugin theme to draw over `theme`, as the web client writes it: the plugin name and the key of one of its\r\nthemes joined by a colon."
           }
         },
         "description": "The theme settings request parameters."
@@ -13325,6 +12527,16 @@
               "theme": {
                 "description": "The user theme settings.",
                 "$ref": "#/components/schemas/DarkThemeSettingsType"
+              },
+              "pluginTheme": {
+                "examples": [
+                  "sepia-theme:sepia"
+                ],
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "The plugin theme drawn over `theme`, as the web client writes it: the plugin name and the key of one of its\r\nthemes joined by a colon. Only `GET api/2.0/people/@self` fills it. Null in other answers and when the account uses `theme` alone."
               },
               "quotaLimit": {
                 "examples": [
