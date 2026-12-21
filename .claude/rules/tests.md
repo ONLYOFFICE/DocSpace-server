@@ -15,8 +15,9 @@ after editing any `.cs` file.
 
 ## Checklist
 
-- Proven red with `prove-red.sh`, its last line in the commit; if impossible here, "not proven red" and why (Able to fail)
-- A test that pins a value is red under `--mutate` one step on each side, or the texts state a range (Able to fail)
+- Written and seen red before the fix (`prove-red.sh --before`), its last line in the commit; the fix is taken away again only in the listed cases; if impossible here, "not proven red" and why (Able to fail)
+- A test that pins a value a caller depends on is red under `--each --mutate` one step on each side, or the texts state a range (Able to fail)
+- Each run is one the schedule asks for: the new test before the fix, its folder after it, the touched suites once before the hand-over (When to run what)
 - It asserts the effect (letters, rows, stored state), not that nothing threw or an empty snapshot (Able to fail)
 - Only what lies outside the process is stubbed, at the HTTP boundary, as the real contract says (Able to fail)
 - A right is checked with the lowest role holding it; routes, counts and messages compared exactly (Able to fail)
@@ -147,9 +148,40 @@ exception.ErrorContent!.ToString().Should().Contain("Access denied");
 ## A test has to be able to fail
 
 A guard test that stays green without the change it guards protects nothing, and reading the test
-does not tell: reviews kept finding tests that passed with the fix reverted. Prove it instead.
-`.claude/scripts/prove-red.sh` takes the product part of the change away, runs the test and expects
-red, then puts the change back and expects green. Paste its last line into the commit message.
+does not tell: reviews kept finding tests that passed with the fix reverted. So see it fail, and do it
+at the cheapest moment: before the fix is written.
+
+**Test first.** Write the test, say how it will fail, and run it once on the code without the fix:
+
+```bash
+.claude/scripts/prove-red.sh --before --test common/Tests/ASC.Core.Common.Tests/ASC.Core.Common.Tests.csproj -- --filter-class "*NotifyRepeatOptInTests"
+```
+
+- Read the list it prints: each new test that shows the defect is in it, and fails on its assertion for
+  the reason the fix addresses. A wrong access level in the Arrange, a missing method or a 500 from
+  the set-up is red too, and proves nothing.
+- A test that does not compile yet needs the bare signature or DTO property first, so that it fails on
+  the assertion.
+- A test that is green already does not show the defect: correct the test, or the defect is not there.
+  A test of behaviour that must stay is expected green; the commit does not count it as proof.
+- Paste the last line ("RED before the fix: ...") into the commit message. It names the project and the
+  failed tests: a new test that is not in it is not proven, and the commit says why. The green comes
+  from the run after the fix ("When to run what"). Outside the cases below, no run takes the fix away
+  again.
+
+**Taking the fix away again** is for when the red before the fix is missing or not enough:
+
+- the code was written before its test, or the test came later (a gap a review found);
+- the test's Arrange, stub or assertion changed after its red run, beyond a rename or formatting;
+- the fix closes a blocker, or decides what a caller may see or do (`visibility-filters.md`,
+  `access-checks.md`): a red before the fix shows that the test sees the defect, not that the final
+  code is what it depends on, and a mistake here costs the most;
+- a reviewer doubts a particular test.
+
+Then `.claude/scripts/prove-red.sh` takes the product part of the change away, runs the test and expects
+red, puts the change back and expects green: two builds and two runs. Run it once per batch, with one
+filter for all its tests, and check its list of failed tests for each of them. Paste its last line into
+the commit message.
 
 ```bash
 .claude/scripts/prove-red.sh --test common/Tests/ASC.Core.Common.Tests/ASC.Core.Common.Tests.csproj -- --filter-class "*NotifyRepeatOptInTests"
@@ -163,20 +195,26 @@ test calls what the change adds, the whole change cannot be taken away (exit 3):
 only the behavioural hunk. When the run is impossible here (environment, cost), the commit says "not
 proven red" and why.
 
-A test that pins a value — a threshold, a limit, a duration, a count — is proven red by a mutation of
-that value by one step on each side, not by taking the change away: two runs of `--mutate`, each
-expected red. A test that stays green under one of them pins a range, and the texts say the range
-(`claims.md` §6). The example mutates a threshold of 5 in a service one step down and one step up
-(`Foo.cs` and `FooTests` stand for the real names):
+A test that pins a value a caller depends on — a threshold, a limit, an end date, a count that decides
+what someone gets, loses or pays — is proven red by a mutation of that value by one step on each side,
+not by taking the change away. A test that stays green under one of them pins a range, and the texts
+say the range (`claims.md` §6). Other values (a log interval, the size of a buffer) get no mutation:
+their texts name the constant. Mutate a decision where a unit test reaches it (`failure-paths.md`
+§11), not through an Aspire suite. `--each` runs every mutation on its own with one green run for the
+whole series, so pass all mutations of a batch in one call per test project. The example mutates a
+threshold of 5 in a service one step down and one step up (`Foo.cs` and `FooTests` stand for the real
+names):
 
 ```bash
-.claude/scripts/prove-red.sh --mutate 'products/ASC.Files/Core/Services/Foo.cs:MinimumThroughput = 5=>MinimumThroughput = 4' --test common/Tests/ASC.Core.Common.Tests/ASC.Core.Common.Tests.csproj -- --filter-class "*FooTests"
-.claude/scripts/prove-red.sh --mutate 'products/ASC.Files/Core/Services/Foo.cs:MinimumThroughput = 5=>MinimumThroughput = 6' --test common/Tests/ASC.Core.Common.Tests/ASC.Core.Common.Tests.csproj -- --filter-class "*FooTests"
+.claude/scripts/prove-red.sh --each \
+  --mutate 'products/ASC.Files/Core/Services/Foo.cs:MinimumThroughput = 5=>MinimumThroughput = 4' \
+  --mutate 'products/ASC.Files/Core/Services/Foo.cs:MinimumThroughput = 5=>MinimumThroughput = 6' \
+  --test common/Tests/ASC.Core.Common.Tests/ASC.Core.Common.Tests.csproj -- --filter-class "*FooTests"
 ```
 
 A text that holds `=>` itself (a lambda, an expression body) takes the form that reads OLD and NEW
 whole: `--mutate products/ASC.Files/Core/Services/Foo.cs --old 'Threshold => 5' --new 'Threshold => 4'`,
-then `--new 'Threshold => 6'`.
+and a second one with `--new 'Threshold => 6'` in the same `--each` call.
 
 A test that asserts that the code uses only one client, host or name ("the check asks with the
 client without cookies") makes every other name fail, a deny-all default, not only the default one.
@@ -387,6 +425,27 @@ is open and turns green when it is fixed. When porting from the TypeScript suite
 record, which is what makes a regression immediately attributable: if that test goes red
 again, the bug number is right there. Only the `<summary>` changes — describe the old
 behaviour in the past tense and say how it was fixed.
+
+## When to run what
+
+Every run of an integration suite starts the whole stack, and builds the services unless `--no-build` is
+given, so a run answers a question nobody has answered yet, and one run answers as many as it can.
+
+| Moment | Run | Not |
+|---|---|---|
+| Before the fix | the new tests only, once, red (`prove-red.sh --before`) | the suite around them |
+| While the fix is not green | the one failing test | its class or folder |
+| The fix is written | the folder of the feature, once; it holds the new tests | the test, then its class, then its folder |
+| A batch of findings | all its new tests red in one run per project, all fixes, one green run per project | a red and a green run per finding |
+| Before the hand-over | each suite whose product code the branch changed, once, on the final code | a suite the branch does not reach |
+| The whole solution | for a release, the run marks of the specs (`openspec-maintain`), or on request | every branch |
+
+- A result holds until the code it ran changes. An edit of comments, remarks, specs, rules or commit
+  messages asks for no new run; say which tree the result belongs to.
+- A library every service uses (`common/`) reaches every suite. Name the suites that go through the
+  changed members (`findReferences`) and run those; the rest is listed as not run.
+- A failure in a suite is looked into by running that test alone, not the suite again.
+- Report what ran, with its counts, and what did not run: a suite left out goes under "Not verified".
 
 ## Running
 

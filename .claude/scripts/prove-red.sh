@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Prove that a test guards a change: take the product part of the change away, run the test and
-# expect it to fail, then put the change back and expect it to pass.
+# Show that a test guards a change. The cheap way is --before: run the new test once, before the fix
+# is written, and expect it to fail. When the code is there already, the other modes take the product
+# part of the change away, run the test and expect it to fail, then put the change back and expect it
+# to pass. `.claude/rules/tests.md` ("A test has to be able to fail") says which one a change needs.
 #
 # A guard test that stays green without the change it is meant to protect protects nothing, and
 # reading the test is not enough to tell: reviews kept finding tests that passed with the fix
@@ -8,11 +10,15 @@
 # `.claude/rules/fixing-findings.md` section 3 ask for.
 #
 # Usage (from the repo root, server/):
-#   .claude/scripts/prove-red.sh [--commit SHA | --patch FILE | --mutate MUTATION...] [--exclude PATH]...
-#                                [--build PROJECT]... --test PROJECT [-- ARGS...]
+#   .claude/scripts/prove-red.sh --before [--build PROJECT]... --test PROJECT [-- ARGS...]
+#   .claude/scripts/prove-red.sh [--commit SHA | --patch FILE | [--each] --mutate MUTATION...]
+#                                [--exclude PATH]... [--build PROJECT]... --test PROJECT [-- ARGS...]
 #
 #   --test PROJECT   the test project (.csproj) to build and run
 #   -- ARGS...       Microsoft.Testing.Platform arguments, e.g. --filter-class "*LicenseReaderTests"
+#   --before         build and run the test once on the tree as it is, before the fix: nothing is taken
+#                    away. Exit 0 when a test failed; the failed tests are listed with the first line of
+#                    their message, to check that each new test is there and fails for the expected reason
 #   --commit SHA     take away the product part of that commit (the re-check of a committed fix)
 #   --patch FILE     take away only the change in FILE, a diff as `git diff` writes it whose reverse
 #                    gives the code without the behaviour under test. Use it when the test calls what
@@ -26,8 +32,11 @@
 #                    FILE holds ':', use the second form, which takes FILE, OLD and NEW whole. Repeatable,
 #                    all mutations in one run. The mutations of one file are applied in the order given:
 #                    their OLD texts must not overlap, and each OLD must still occur exactly once when the
-#                    mutations before it have been applied. For a test that pins a value: one run per
-#                    side, e.g. 'X.cs:MinimumThroughput = 5=>MinimumThroughput = 4', then `= 6`
+#                    mutations before it have been applied. For a test that pins a value: --each with
+#                    one mutation per side, 'X.cs:MinimumThroughput = 5=>MinimumThroughput = 4' and `= 6`
+#   --each           apply the --mutate mutations one at a time instead of all in one run, with one green
+#                    run for the whole series: N mutations take N + 1 test runs, not 2N. The green run
+#                    comes first, so a test that is red anyway stops the series before any mutation
 #   (none of them)   take away every uncommitted product change of the working tree
 #   --exclude PATH   a file or directory inside the repo to leave in place although it is product code,
 #                    e.g. a local edit of an appsettings file that is not part of the change
@@ -54,7 +63,8 @@
 # Exit codes: 0 red without the change and green with it; 1 still green without the change; 2 usage;
 # 3 the test does not build without the change (with the mutation, for --mutate); 4 not green with the
 # change, no test ran, or the test host failed instead of reporting a result; 5 the change cannot be
-# taken away or put back.
+# taken away or put back. --before: 0 red, 1 green already, 3 does not build, 4 no result. --each: 0
+# when every mutation was red, else the code of the first one that was not.
 #
 # An interrupted run (Ctrl+C, SIGTERM) puts the change back before it exits. Nothing is lost if it
 # cannot: an uncommitted change waits in `git stash list` as "prove-red", a committed one is still in
@@ -81,6 +91,10 @@ patch=""
 mut_files=()
 mut_olds=()
 mut_news=()
+before=0
+each=0
+# Set by --each for the runs it starts: stop after the run with the mutation, without the green one.
+red_only=0
 test_project=""
 extra_builds=()
 excludes=()
@@ -110,6 +124,9 @@ split_mutation() {
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --before) before=1; shift ;;
+        --each) each=1; shift ;;
+        --red-only) red_only=1; shift ;;
         --commit) commit="${2:-}"; shift 2 || usage ;;
         --patch) patch="${2:-}"; shift 2 || usage ;;
         --mutate)
@@ -142,6 +159,11 @@ git rev-parse --git-dir >/dev/null 2>&1 && [ -z "$(git rev-parse --show-prefix)"
 [ -n "$commit" ] && [ -n "$patch" ] && { echo "--commit and --patch exclude each other." >&2; exit 2; }
 [ -z "$patch" ] || [ -f "$patch" ] || { echo "Patch not found: $patch" >&2; exit 2; }
 [ ${#mut_files[@]} -eq 0 ] || [ -z "$commit$patch" ] || { echo "--mutate excludes --commit and --patch." >&2; exit 2; }
+if [ "$before" = 1 ] && { [ -n "$commit$patch" ] || [ $(( each + red_only + ${#mut_files[@]} + ${#excludes[@]} )) -gt 0 ]; }; then
+    echo "--before takes nothing away: it goes with --build, --test and the test arguments only." >&2
+    exit 2
+fi
+[ $(( each + red_only )) -eq 0 ] || [ ${#mut_files[@]} -gt 0 ] || { echo "--each needs --mutate (and so does --red-only, which --each passes to its runs)." >&2; exit 2; }
 # Written for the bash 3.2 that macOS ships: no mapfile, and an empty array is expanded as
 # ${a[@]+"${a[@]}"}, because "${a[@]}" of an empty array fails under `set -u` before bash 4.4.
 for p in ${extra_builds[@]+"${extra_builds[@]}"}; do
@@ -268,7 +290,7 @@ count_of() {
     count=$(( (${#2} - ${#rest}) / ${#1} ))
 }
 
-if [ ${#mut_files[@]} -gt 0 ]; then
+if [ ${#mut_files[@]} -gt 0 ] && [ "$each" = 0 ]; then
     # The mutations of a file are applied in turn to one mutated copy of it, and the file is diffed
     # once: a diff of the original per mutation gives each its own hunk, and a hunk whose context
     # lines hold another mutation does not apply after that one.
@@ -353,6 +375,191 @@ restore_hint=""
 fingerprint_before=""
 stash_name=""
 
+# --- build and run: the two steps every mode uses -------------------------------------------------
+
+build() {
+    local log="$tmp/build-$1.log" p
+    : > "$log"
+    for p in "$test_project" ${extra_builds[@]+"${extra_builds[@]}"}; do
+        if ! dotnet build "$p" -nologo -v:q >> "$log" 2>&1; then
+            grep -E ' error |MSB3027' "$log" | sed -E 's/ \[[^]]*\]$//' | sort -u | head -10 >&2
+            grep -q 'MSB3027' "$log" && echo "Binaries are locked by a running DocSpace: stop it with 'aspire stop'." >&2
+            return 1
+        fi
+    done
+}
+
+total=0
+failed=0
+outcome=""
+run_tests() {
+    local log="$tmp/test-$1.log" code
+    dotnet test --project "$test_project" --no-build -- ${test_args[@]+"${test_args[@]}"} > "$log.raw" 2>&1
+    code=$?
+    # Colour codes out; written to a new file because BSD sed has no plain `-i`.
+    sed -E "s/$(printf '\033')\[[0-9;]*[A-Za-z]//g" "$log.raw" > "$log"
+    total=$(grep -oE '^ *total: *[0-9]+' "$log" | tail -1 | grep -oE '[0-9]+' || true)
+    failed=$(grep -oE '^ *failed: *[0-9]+' "$log" | tail -1 | grep -oE '[0-9]+' || true)
+    total=${total:-?}
+    failed=${failed:-?}
+    grep -E '^failed ' "$log" | sed -E 's/^failed //' | head -10 > "$tmp/failed-$1.txt"
+    # Microsoft.Testing.Platform exit codes (https://aka.ms/testingplatform/exitcodes): 0 every test
+    # passed, 2 some failed, 8 none ran. Anything else is the host failing, not a test result: a crash,
+    # an aborted session, a filter it could not read.
+    local why=""
+    case "$code" in
+        0) outcome=passed ;;
+        2) outcome=failed ;;
+        8) outcome=none ;;
+        *) outcome=host; why="ended with exit code $code, which is not a test result" ;;
+    esac
+    # A 0 has to agree with the summary: a rewritten exit code would turn a red run green.
+    if [ "$outcome" = passed ]; then
+        if [ "$total" = 0 ]; then
+            outcome=none
+        elif [ "$failed" != "?" ] && [ "$failed" -gt 0 ]; then
+            outcome=host
+            why="ended with exit code 0 although its summary counts $failed failed"
+        fi
+    fi
+    if [ "$outcome" = host ]; then
+        echo "The test run $1 the change $why; its last lines:" >&2
+        tail -15 "$log" | sed 's/^/  /' >&2
+    fi
+}
+
+# Prints the failed tests of the run $1 as Class.Method, each once, for the line that goes into a commit.
+failed_names() {
+    grep -E '^failed ' "$tmp/test-$1.log" | sed -E 's/^failed //; s/[( ].*$//' \
+        | awk -F. '{print (NF > 1 ? $(NF - 1) "." $NF : $NF)}' | sort -u | paste -s -d , - | sed 's/,/, /g'
+}
+
+# Prints the paths git reports as changed in the working tree, untracked files included.
+changed_paths() {
+    git status --porcelain=v1 --untracked-files=all \
+        | sed -E 's/^.{3}//; s/^.* -> //; s/^"(.*)"$/\1/' | sort -u
+}
+
+# --- --before: one run, nothing taken away ---------------------------------------------------------
+
+if [ "$before" = 1 ]; then
+    split_product < <(changed_paths)
+    if [ ${#files[@]} -gt 0 ]; then
+        echo "Uncommitted product changes are in place (${#files[@]} file(s)); the fix under test must not be among them:"
+        printf '  %s\n' "${files[@]}" | head -20
+        [ ${#files[@]} -le 20 ] || echo "  ... and $(( ${#files[@]} - 20 )) more"
+    fi
+    echo "Building..."
+    if ! build before; then
+        echo "The test does not build. When it uses what the fix adds, add the bare signature or property first, so that the test fails on its assertion."
+        exit 3
+    fi
+    echo "Running before the fix..."
+    run_tests before
+    case "$outcome" in
+        host) echo "NO RESULT: the test host failed (see above)." >&2; exit 4 ;;
+        none) echo "NO TESTS RAN: the filter matched nothing (${test_args[*]:-no filter})." >&2; exit 4 ;;
+        passed)
+            echo "GREEN ALREADY: $total of $total passed before the fix; the test does not show the defect."
+            exit 1 ;;
+    esac
+    echo
+    echo "Failed before the fix:"
+    # Each failed test with the first line of its message: the indented lines after it are its block, and
+    # the first of them names the test assembly.
+    awk '/^failed /{print "  " substr($0, 8); want = 1; line = 0; next}
+         /^[^ \t]/{want = 0}
+         want && NF {
+             line++
+             if (line == 1 && $1 == "from" && $2 ~ /[.](dll|exe)$|[\\\/:]/) next
+             sub(/^[ \t]+/, ""); print "      " $0; want = 0
+         }' "$tmp/test-before.log"
+    echo
+    echo "RED before the fix: $failed of $total failed in $(basename -- "$test_project"): $(failed_names before)"
+    exit 0
+fi
+
+# --- --each: a run per mutation, one green run -----------------------------------------------------
+
+if [ "$each" = 1 ]; then
+    # Every mutation is checked before the first run, so a typo in the last one does not cost the series.
+    i=0
+    while [ $i -lt ${#mut_files[@]} ]; do
+        f=$(repo_path "${mut_files[$i]}") && [ -f "$f" ] || { echo "--mutate: no such file in the repo: ${mut_files[$i]}" >&2; exit 2; }
+        [ -n "${mut_olds[$i]}" ] || { echo "--mutate: OLD is empty for $f." >&2; exit 2; }
+        # Byte for byte, as the run of the mutation reads it: $(cat) alone would drop the trailing newlines.
+        content=$(cat -- "$f"; printf x)
+        content=${content%x}
+        if [ "$(kind_of "$(git_spelling "$f")")" != product ]; then
+            echo "A mutation must change product code only; this file is not: $f" >&2; exit 2
+        fi
+        if [ "${mut_olds[$i]}" = "${mut_news[$i]}" ]; then
+            echo "--mutate: a mutation of $f leaves its text as it is." >&2; exit 2
+        fi
+        count_of "${mut_olds[$i]}" "$content"
+        if [ "$count" -ne 1 ]; then
+            echo "--mutate: \"${mut_olds[$i]}\" occurs $count times in $f; give text that occurs exactly once." >&2; exit 2
+        fi
+        i=$((i + 1))
+    done
+
+    echo "Building without a mutation..."
+    build green || { echo "The test project does not build without a mutation." >&2; exit 4; }
+    echo "Running without a mutation..."
+    run_tests with
+    case "$outcome" in
+        host) echo "NO RESULT: the test host failed (see above)." >&2; exit 4 ;;
+        none) echo "NO TESTS RAN: the filter matched nothing (${test_args[*]:-no filter})." >&2; exit 4 ;;
+        failed)
+            echo "NOT GREEN WITHOUT A MUTATION: $failed of $total failed:" >&2
+            sed 's/^/  /' "$tmp/failed-with.txt" >&2
+            exit 4 ;;
+    esac
+    green_total=$total
+
+    forward=(--test "$test_project")
+    for p in ${extra_builds[@]+"${extra_builds[@]}"}; do forward+=(--build "$p"); done
+    for e in ${excludes[@]+"${excludes[@]}"}; do forward+=(--exclude "$e"); done
+    results=()
+    verdict=0
+    # From the first mutation to the last rebuild, whatever ends the series leaves the binaries of a mutation.
+    trap 'echo "The source is as it was, but the binaries may still hold a mutation: dotnet build $test_project" >&2
+          rm -rf "$tmp"' EXIT
+    i=0
+    while [ $i -lt ${#mut_files[@]} ]; do
+        what="${mut_files[$i]}: \"${mut_olds[$i]}\" => \"${mut_news[$i]}\""
+        echo
+        echo "Mutation $((i + 1)) of ${#mut_files[@]}"
+        # A run of its own per mutation, so that this one puts its file back whatever happens to it. Its
+        # output is not piped: a pipe that breaks on Ctrl+C could kill it before it has put the file back.
+        "$BASH" "$0" --red-only --mutate "${mut_files[$i]}" --old "${mut_olds[$i]}" --new "${mut_news[$i]}" \
+            "${forward[@]}" -- ${test_args[@]+"${test_args[@]}"}
+        code=$?
+        case "$code" in
+            0) results+=("red          $what") ;;
+            1) results+=("STILL GREEN  $what") ;;
+            3) results+=("NO BUILD     $what") ;;
+            4) results+=("NO RESULT    $what") ;;
+            *) echo "The series stopped at mutation $((i + 1)) (exit code $code)." >&2; exit "$code" ;;
+        esac
+        [ "$verdict" -ne 0 ] || verdict=$code
+        i=$((i + 1))
+    done
+
+    echo
+    echo "Rebuilding without a mutation..."
+    build green || { echo "The rebuild without a mutation failed." >&2; exit 4; }
+    trap 'rm -rf "$tmp"' EXIT
+    echo
+    printf '%s\n' "${results[@]}"
+    if [ "$verdict" -ne 0 ]; then
+        echo "Not every mutation turned the test red."
+        exit "$verdict"
+    fi
+    echo "RED as expected: each of ${#mut_files[@]} mutation(s) on its own failed the test; green without them: $green_total of $green_total passed."
+    exit 0
+fi
+
 # --- what to take away -----------------------------------------------------------------------------
 
 if [ -n "$commit" ]; then
@@ -387,8 +594,7 @@ elif [ -n "$patch" ]; then
         exit 2
     fi
 else
-    split_product < <(git status --porcelain=v1 --untracked-files=all \
-        | sed -E 's/^.{3}//; s/^.* -> //; s/^"(.*)"$/\1/' | sort -u)
+    split_product < <(changed_paths)
     what="the uncommitted product changes"
     none="only test, tooling or environment files changed"
     # git stash cannot take away a staged deletion (its path matches nothing) nor either side of a
@@ -586,58 +792,7 @@ else
     taken_away=2
 fi
 
-# --- build and run ---------------------------------------------------------------------------------
-
-build() {
-    local log="$tmp/build-$1.log" p
-    : > "$log"
-    for p in "$test_project" ${extra_builds[@]+"${extra_builds[@]}"}; do
-        if ! dotnet build "$p" -nologo -v:q >> "$log" 2>&1; then
-            grep -E ' error |MSB3027' "$log" | sed -E 's/ \[[^]]*\]$//' | sort -u | head -10 >&2
-            grep -q 'MSB3027' "$log" && echo "Binaries are locked by a running DocSpace: stop it with 'aspire stop'." >&2
-            return 1
-        fi
-    done
-}
-
-total=0
-failed=0
-outcome=""
-run_tests() {
-    local log="$tmp/test-$1.log" code
-    dotnet test --project "$test_project" --no-build -- ${test_args[@]+"${test_args[@]}"} > "$log.raw" 2>&1
-    code=$?
-    # Colour codes out; written to a new file because BSD sed has no plain `-i`.
-    sed -E "s/$(printf '\033')\[[0-9;]*[A-Za-z]//g" "$log.raw" > "$log"
-    total=$(grep -oE '^ *total: *[0-9]+' "$log" | tail -1 | grep -oE '[0-9]+' || true)
-    failed=$(grep -oE '^ *failed: *[0-9]+' "$log" | tail -1 | grep -oE '[0-9]+' || true)
-    total=${total:-?}
-    failed=${failed:-?}
-    grep -E '^failed ' "$log" | sed -E 's/^failed //' | head -10 > "$tmp/failed-$1.txt"
-    # Microsoft.Testing.Platform exit codes (https://aka.ms/testingplatform/exitcodes): 0 every test
-    # passed, 2 some failed, 8 none ran. Anything else is the host failing, not a test result: a crash,
-    # an aborted session, a filter it could not read.
-    local why=""
-    case "$code" in
-        0) outcome=passed ;;
-        2) outcome=failed ;;
-        8) outcome=none ;;
-        *) outcome=host; why="ended with exit code $code, which is not a test result" ;;
-    esac
-    # A 0 has to agree with the summary: a rewritten exit code would turn a red run green.
-    if [ "$outcome" = passed ]; then
-        if [ "$total" = 0 ]; then
-            outcome=none
-        elif [ "$failed" != "?" ] && [ "$failed" -gt 0 ]; then
-            outcome=host
-            why="ended with exit code 0 although its summary counts $failed failed"
-        fi
-    fi
-    if [ "$outcome" = host ]; then
-        echo "The test run $1 the change $why; its last lines:" >&2
-        tail -15 "$log" | sed 's/^/  /' >&2
-    fi
-}
+# --- without the change, then with it --------------------------------------------------------------
 
 echo "Building without the change..."
 if ! build red; then
@@ -648,6 +803,7 @@ if ! build red; then
         echo "Take away only the behavioural part with --patch, or prove it another way and say so in the commit."
     fi
     put_back || exit 5
+    [ "$red_only" = 0 ] || exit 3
     echo "Rebuilding with the change put back..."
     build green >/dev/null 2>&1 || echo "Warning: the build with the change put back failed too." >&2
     exit 3
@@ -660,6 +816,19 @@ red_total=$total
 red_failed=$failed
 
 put_back || exit 5
+
+# One mutation of a --each series: the series has the green run.
+if [ "$red_only" = 1 ]; then
+    case "$outcome" in
+        failed)
+            sed 's/^/  /' "$tmp/failed-without.txt"
+            echo "Red: $failed of $total failed $without_what."
+            exit 0 ;;
+        passed) echo "STILL GREEN: $total of $total passed $without_what; the test does not depend on it."; exit 1 ;;
+        none) echo "NO TESTS RAN: the filter matched nothing (${test_args[*]:-no filter})." >&2; exit 4 ;;
+        *) echo "NO RESULT: the test host failed (see above)." >&2; exit 4 ;;
+    esac
+fi
 
 echo "Building with the change..."
 if ! build green; then
@@ -696,5 +865,5 @@ fi
 echo "Failed $without_what:"
 sed 's/^/  /' "$tmp/failed-without.txt"
 echo
-echo "RED as expected: $red_failed of $red_total failed $without_what (${#files[@]} file(s)); $green_label: $total of $total passed."
+echo "RED as expected: $red_failed of $red_total failed $without_what (${#files[@]} file(s)); $green_label: $total of $total passed, in $(basename -- "$test_project"): $(failed_names without)"
 exit 0

@@ -223,7 +223,7 @@ is read in context. What each section is for:
 | Migrations | §3 C |
 | API contract and SDK | §3 C. A response code or an operation removed from a `json/*_2.0.json` is a contract change: a finding unless the endpoint really cannot return that code any more. A document the scan could not compare is named "not compared": read its diff by hand |
 | Localized resources (.resx) | §3 F. `!! placeholder mismatch` is a finding once you have looked at the value (a tag lost or renamed in a translation renders as literal `$Tag` or as nothing); "neutral changed, translation untouched" is one only if the commits do not declare it ("English only for now") |
-| Tests | §3 A3 and §6. A fix commit (its subject starts with "fix") that changes product `.cs` with neither a "RED as expected" line nor a "not proven" line is a remark when the fix changes behaviour (a typo fix is not one): the batch check proves a behavioural fix red or says why not (`fixing-findings.md` §6) |
+| Tests | §3 A3 and §6. A fix commit (its subject starts with "fix") that changes product `.cs` with no "RED before the fix" or "RED as expected" line and no "not proven" line is a remark when the fix changes behaviour (a typo fix is not one): the batch check has the red result of a behavioural fix or says why not (`fixing-findings.md` §6) |
 | Changed endpoints | not a finding by itself: the rows of the cross-cutting matrix (§3 A0) |
 | OpenSpec | the requirements reviewer S reads (§3 S). `!! ... openspec/ untouched` is not a finding by itself: it becomes one when a listed requirement no longer holds on the branch. The `!!` format lines are findings once read: a requirement the branch adds at 500 characters or more, one it brings to 500 or more, or one it makes longer while it is already over (`openspec/config.yaml` asks for under 500), and a ticked task that says it is blocked or not done (`claims.md` §4); with `--worktree` they cover untracked spec files too. A requirement is compared with every body it had at the merge-base under its name or the name a RENAMED pair gives — in the same file, its old path and, for a delta (active or archived), its capability's spec; REMOVED sections are not measured. A requirement with no such old body whose body equals that of a requirement gone from the same file is a rename without a pair, so unchanged; a requirement moved to another spec file is measured as new. An edit of a requirement that was already that long and did not grow is a reminder line without `!!`: not a finding, a note the author may act on. `verification.md rows citing changed files` is a list to check: each row whose lines moved or whose behaviour changed is stale; a row that cites by name (`File.cs::Method`, `claims.md` §4) is listed as stale when the file's code no longer has that name (comments do not count; a renamed file is read at its new path), and otherwise as a row to re-read when the member's behaviour changed. It finds citations by path (a `.claude/` one and a spec file included), alias, file name (marked when several files share it, so the row may cite another one) and folder alias; a row citing a changed file in another form is the reviewer's to find. The first 100 entries (a changed file in one `verification.md`) and 8 line numbers each are printed, all with `--full` |
 | verification.md line citations | each citation of a changed C# file (a path, a file name, `:N` after it, `` `File.cs` `Member` (N) ``): a range that starts on a blank line, a lone brace or inside a statement, or ends on a blank line, an opening brace, the next member's comment or attribute, or inside a statement; a backticked name in the parenthetical right after it that is not in the cited lines; and, for a row the branch left alone, a cited block that moved (with the new lines) or that the branch edited (a hint). What fails the same way at the merge-base is listed as base debt (§4). The `!!` lines are findings once read (`claims.md` §4, `fixing-findings.md` §12) and fail the gate |
@@ -312,7 +312,7 @@ count with the search it used, so a short matrix is visible as short.
 | M9 states that end | each place that decides on a state with an end date (a trial, a lease, a grace period, a tariff or quota in force), found by `findReferences` on the end property, and each writer that can move the end into the past | does the decision compare the end with now; what it answers when the end is later, today, yesterday; cite `[failure-paths.md §9]` |
 | M10 interrupted steps | for each multi-step operation with an effect a retry cannot undo (money, an external call, a claim held across steps): every step x (the step throws, the answer is unknown, the process stops after it, another instance takes the item over) | what is on record at that moment and what the next run does; a cell that ends in a repeated payment, a lost record or a wrong letter is a finding; cite `[failure-paths.md §10]`. Built again over the whole operation after each fix of one cell |
 | M11 cache instance | each value put into a FusionCache by the diff | which process obtains it and which reads it; whether a decision falls back on it; whether it must survive a restart. Obtained in one process and read in another, or a fallback for a decision, in the `"memory"` instance is a finding; an unknown answer that removes a known entry is one too; cite `[caching.md]` "Which instance" |
-| M12 claims | each number, absolute word and statement of a dependency's behaviour the branch writes: the scan's "Claims with numbers", the `<remarks>` and `[SwaggerResponse]` texts of the changed actions, the spec scenarios and `verification.md` rows the branch writes, its commit messages | the constant or the test that pins it, and the one-step mutation that turns that test red (`prove-red.sh --mutate`); a library's behaviour, its characterization test. A value with neither and not marked CODE-ONLY, or a test that stays green under the mutation while the text states the exact value, is a finding; cite `[claims.md §6]` |
+| M12 claims | each number, absolute word and statement of a dependency's behaviour the branch writes: the scan's "Claims with numbers", the `<remarks>` and `[SwaggerResponse]` texts of the changed actions, the spec scenarios and `verification.md` rows the branch writes, its commit messages | the constant or the test that pins it, and, for a value a caller depends on (`claims.md` §6), the one-step mutation that turns that test red (`prove-red.sh --each --mutate`); a library's behaviour, its characterization test. A value with neither and not marked CODE-ONLY, or a test that stays green under the mutation while the text states the exact value, is a finding; cite `[claims.md §6]` |
 | M13 cache answer paths | each `GetOrSet` decision of the diff x the paths that answer it: factory success; factory failure with a stale value, and without; soft timeout with a stale value; hard timeout; an entry written by another process (L2, backplane); a restart with Redis and without | what the caller gets for each state with an end, at three points (the end later, now, past), and the characterization test the cell rests on. An answer past the end, or a cell resting on library behaviour no test shows, is a finding; cite `[failure-paths.md §9]`, `[dependency-behaviour.md §1]` |
 
 M2, M4, M5, M9 and M10 are the reviewer side of `.claude/rules/failure-paths.md` (§3, §8, §7, §9,
@@ -737,10 +737,15 @@ Everything else is a round: points 1-10 below.
    - does the fix add a loop, a requeue or a fallback — then §3 G "termination";
    - does it change what old data means (rows, archives, settings saved before it);
    - did it fix the **class** or only the cited line — run the finding's `siblings` again;
-   - does it come with a test that fails without it; a behavioural fix without one is a remark. Do
-     not judge that by reading the test: run `.claude/scripts/prove-red.sh --commit <fix sha>` with
-     the test's filter (`--patch` with the behavioural hunk when the test calls what the fix adds;
-     `--mutate` one step on each side when the fix pins a value, `tests.md`).
+   - does it come with a test that fails without it; a behavioural fix without one is a remark. The
+     author's result line in the commit ("RED before the fix", "RED as expected") is that evidence:
+     check that it names the fix's test, and do not run it again. Run
+     `.claude/scripts/prove-red.sh --commit <fix sha>` yourself when no line names the test; when the line
+     is only "RED before the fix" and the fix closed a blocker or decides what a caller may see or do; when
+     the test's Arrange, stub or assertion changed after the run the line reports; or when reading the test
+     leaves a doubt you can name. One run per batch where the tests share a project (`--patch` with the
+     behavioural hunk when the test calls what the fix adds; `--each --mutate` one step on each side for
+     a value a caller depends on, `tests.md`).
      STILL GREEN is a finding. A run the stand does not allow goes under "Not verified";
    - run the class matrices (§3 M) over the fix diff: a fix commit adds rows like any other code.
 
@@ -899,7 +904,8 @@ else's branch stays read-only.
    scratchpad (it holds the new files only once they are added, §1 "No new file is left out"; a
    new file the fixes create is offered for `git add` the same way). The batch check, and a §7
    re-check when one runs, then read the files the batch touched against that copy (its fresh
-   reviewer gets the difference), and a behavioural fix is proven with `prove-red.sh --patch`
+   reviewer gets the difference), and a behavioural fix that
+   needs its change taken away (`tests.md`) is proven with `prove-red.sh --patch`
    holding the fix's own hunk instead of `--commit`.
 2. A finding whose fix would change behaviour or scope the user did not ask for goes to the user as
    a question, not into a silent fix.
@@ -931,7 +937,7 @@ Hand-over check
 - passes: <light: one pass, n = .. | full: two independent passes n1 = .., n2 = .., in common m = ..,
   estimated unfound .. | review round <date>: n = ..>; all fixed in one batch
 - batch check: scan hints answered; texts re-read; claims written: <n pinned by a test | n CODE-ONLY>;
-  prove-red: <n proven | not proven: why>;
+  red results: <n before the fix | n by prove-red.sh | not proven: why>;
   §7 re-check with its fresh reviewer: <.. new | not run: no blocker fixed>
 - review without memory: <scope, tree and isolation method of each pass | pending: reason |
   n/a: a review round, no pass of the author's own>

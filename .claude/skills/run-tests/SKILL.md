@@ -5,6 +5,11 @@ description: "Running DocSpace tests: ASC.Tests.slnx, MTP filters for xUnit v3, 
 
 # Running Tests
 
+Before starting a run, check that it is one the schedule asks for: `.claude/rules/tests.md`, "When to run
+what". In short: the new test alone before the fix, the feature folder once after it, each touched suite
+once before the hand-over, the whole solution for a release or on request. A result holds until the code
+it ran changes.
+
 ## Commands
 
 - Everything: `dotnet test ASC.Tests.slnx`
@@ -86,7 +91,11 @@ writes there, NOT to the regular `../Logs/`; a run from a git worktree writes to
 
 ## Regression or flake
 
-Compare against a baseline using `git stash push --include-untracked` in the same working
+Run the failed test alone (`--filter-method`). Green alone, with the changed code not on its path: a flake
+under load. Red alone: run that one test on the baseline, as described below. The whole suite runs on a
+baseline only when there are too many failures to look at one by one.
+
+For a baseline, compare against a baseline using `git stash push --include-untracked` in the same working
 tree, then `git stash pop`. A git worktree at the base commit works too, when it has what a
 worktree run needs: `buildtools` found from it, the `common/resources/DocStore` submodule
 initialised, and the Files templates built from it (`products/ASC.Files/Server/DocStore`) — without

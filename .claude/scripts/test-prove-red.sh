@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Checks prove-red.sh in a throwaway repository with a stand-in for `dotnet`: --before, --each, and the
+# modes that take a change away (uncommitted, --commit, --patch, --mutate). Not covered: --exclude, exit 5. Needs git and bash only, starts no stack and takes seconds. No CI runs
+# it: run it by hand after a change to prove-red.sh.
+#
+# Usage, from anywhere: .claude/scripts/test-prove-red.sh
+
+set -uo pipefail
+
+script=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)/prove-red.sh
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+problems=0
+
+# The stand-in: `build` copies the product to the "binary" and fails when it holds BROKEN; `test` reads the
+# binary, so a missing rebuild shows: it passes when that holds "Limit = 5" and fails otherwise. Each call
+# is logged, which is how the runs and builds are counted.
+mkdir -p "$work/bin"
+cat > "$work/bin/dotnet" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$CALLS"
+code=common/Lib/Code.cs
+case "$1" in
+    build)
+        if grep -q BROKEN "$code"; then echo "Code.cs(1,1): error CS0001: broken"; exit 1; fi
+        cp "$code" "$BINARY" ;;
+    test)
+        case "$*" in
+            *NoSuch*) echo "Test run summary: Zero tests ran"; echo "  total: 0"; exit 8 ;;
+            *Crash*) echo "host crashed"; exit 134 ;;
+            *Interrupt*) if [ "$(grep -c '^test' "$CALLS")" -eq 2 ]; then kill -TERM "$PPID"; fi ;;
+        esac
+        if grep -q "Limit = 5;" "$BINARY"; then
+            printf 'Test run summary: Passed!\n  total: 3\n  failed: 0\n'
+        else
+            printf 'failed N.LimitTests.AtTheLimit(value: 5) (1ms)\n    from T.dll (net11.0|x64)\n  from 5 to 4\n  at LimitTests\n'
+            printf 'failed N.LimitTests.NoMessage (1ms)\n    from T.dll (net11.0|x64)\n'
+            printf 'Test run summary: Failed!\n  total: 3\n  failed: 2\n'
+            exit 2
+        fi ;;
+esac
+EOF
+chmod +x "$work/bin/dotnet"
+export PATH="$work/bin:$PATH" CALLS="$work/calls" BINARY="$work/binary"
+
+mkdir -p "$work/repo/common/Lib" "$work/repo/common/Tests/T"
+cd "$work/repo" || exit 1
+git init -q .
+git config user.email test@example.invalid
+git config user.name test
+git config core.autocrlf false
+printf 'Limit = 4;\nOther = 1;\n' > common/Lib/Code.cs
+echo '<Project />' > common/Tests/T/T.csproj
+echo '<Project />' > common/Lib/Other.csproj
+git add . && git commit -qm base
+T=common/Tests/T/T.csproj
+C=common/Lib/Code.cs
+
+# expect NAME CODE RUNS TEXT ARGS...: the exit code, the number of test runs and a text of the output; the
+# product file is as it was, and the binary is the one of that file, unless $stale says it may not be.
+stale=0
+expect() {
+    local name=$1 code=$2 runs=$3 text=$4 out got n was why=""
+    shift 4
+    was=$(cat "$C")
+    cp "$C" "$BINARY"
+    : > "$CALLS"
+    out=$("$BASH" "$script" "$@" 2>&1)
+    got=$?
+    n=$(grep -c '^test' "$CALLS")
+    [ "$got" -eq "$code" ] || why="$why; exit $got, expected $code"
+    [ "$n" -eq "$runs" ] || why="$why; $n test run(s), expected $runs"
+    [ "${out#*"$text"}" != "$out" ] || why="$why; expected text: $text"
+    [ "$(cat "$C")" = "$was" ] || why="$why; the product file is changed"
+    [ "$stale" = 1 ] || cmp -s "$C" "$BINARY" || why="$why; the binary is not the one of the product file"
+    if [ -n "$why" ]; then
+        echo "FAILED: $name: ${why#; }"
+        printf '%s\n' "$out" | sed 's/^/    /'
+        problems=$((problems + 1))
+    else
+        echo "ok: $name"
+    fi
+}
+
+# The code still has the defect.
+expect "before: red, one run" 0 1 "RED before the fix: 2 of 3 failed" --before --test $T
+expect "before: the line for the commit names project and tests" 0 1 \
+    "RED before the fix: 2 of 3 failed in T.csproj: LimitTests.AtTheLimit, LimitTests.NoMessage" --before --test $T
+expect "before: the reason is the message, not the assembly; none for a test without one" 0 1 "(1ms)
+      from 5 to 4
+  N.LimitTests.NoMessage (1ms)
+
+" --before --test $T
+expect "before: no test matched" 4 1 "NO TESTS RAN" --before --test $T -- --filter-class NoSuch
+expect "before: the host crashed" 4 1 "NO RESULT" --before --test $T -- --filter-class Crash
+expect "before: refuses a mutation" 2 0 "takes nothing away" --before --mutate "$C:Limit = 4=>Limit = 3" --test $T
+expect "each: not green without a mutation stops at once" 4 1 "NOT GREEN WITHOUT A MUTATION" \
+    --each --mutate "$C:Limit = 4=>Limit = 3" --test $T
+expect "each: needs a mutation" 2 0 "--each needs --mutate" --each --test $T
+
+# The fix is in the working tree.
+printf 'Limit = 5;\nOther = 1;\n' > $C
+expect "before: the fix is in already" 1 1 "GREEN ALREADY" --before --test $T
+expect "before: names the product changes in place" 1 1 "Uncommitted product changes are in place (1 file(s))" --before --test $T
+expect "uncommitted change: red, then green" 0 2 "RED as expected: 2 of 3 failed" --test $T
+git add . && git commit -qm fix
+expect "commit: red, then green" 0 2 "RED as expected: 2 of 3 failed" --commit HEAD --test $T
+expect "commit: the line for the commit names the tests" 0 2 "in T.csproj: LimitTests.AtTheLimit, LimitTests.NoMessage" --commit HEAD --test $T
+git diff HEAD^ HEAD > "$work/fix.patch"
+expect "patch: red, then green" 0 2 "RED as expected: 2 of 3 failed" --patch "$work/fix.patch" --test $T
+expect "mutate: a mutation that does not build" 3 0 "Nothing builds with the mutation" --mutate "$C:Other = 1=>BROKEN" --test $T
+expect "mutate: red, then green" 0 2 "RED as expected: 2 of 3 failed" --mutate "$C:Limit = 5=>Limit = 6" --test $T
+expect "each: both sides of one value, three runs" 0 3 "RED as expected: each of 2 mutation(s)" \
+    --each --mutate "$C:Limit = 5=>Limit = 4" --mutate "$C:Limit = 5=>Limit = 6" --test $T
+expect "each: the --old/--new form" 0 2 "RED as expected: each of 1 mutation(s)" \
+    --each --mutate $C --old "Limit = 5" --new "Limit => 5" --test $T
+expect "each: one still green" 1 3 "STILL GREEN  $C: \"Other = 1\"" \
+    --each --mutate "$C:Other = 1=>Other = 2" --mutate "$C:Limit = 5=>Limit = 6" --test $T
+expect "each: one does not build" 3 2 "NO BUILD" \
+    --each --mutate "$C:Other = 1=>BROKEN" --mutate "$C:Limit = 5=>Limit = 6" --test $T
+expect "each: a wrong text is refused before any run" 2 0 "occurs 0 times" \
+    --each --mutate "$C:Limit = 5=>Limit = 6" --mutate "$C:Missing=>X" --test $T
+
+expect "each: a mutation that changes nothing is refused before any run" 2 0 "as it is" \
+    --each --mutate "$C:Limit = 5=>Limit = 6" --mutate "$C:Other = 1=>Other = 1" --test $T
+expect "each: a mutated test file is refused before any run" 2 0 "product code only" \
+    --each --mutate "$C:Limit = 5=>Limit = 6" --mutate "$T:Project=>Broken" --test $T
+expect "each: a text that ends with the last newline" 0 2 "RED as expected: each of 1 mutation(s)" \
+    --each --mutate $C --old $'Limit = 5;\nOther = 1;\n' --new $'Limit = 4;\n' --test $T
+expect "each: --build reaches every state" 0 2 "RED as expected" \
+    --each --mutate "$C:Limit = 5=>Limit = 6" --build common/Lib/Other.csproj --test $T
+[ "$(grep -c '^build common/Lib/Other.csproj' "$CALLS")" -eq 3 ] || { echo "FAILED: --build was not built three times"; problems=$((problems + 1)); }
+stale=1
+expect "each: an interrupt puts the file back and says the binaries are stale" 130 2 "binaries may still hold a mutation" \
+    --each --mutate "$C:Limit = 5=>Limit = 6" --test $T -- --filter-class Interrupt
+stale=0
+
+[ -z "$(git status --porcelain)" ] || { echo "FAILED: the repository is left changed"; git status --short; problems=$((problems + 1)); }
+[ "$problems" -eq 0 ] && echo "All passed." || { echo "$problems problem(s)."; exit 1; }
