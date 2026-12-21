@@ -42,8 +42,8 @@ internal static partial class OFormRequestManagerLogger
     [LoggerMessage(LogLevel.Information, "The template gallery has no file {url}: it answered {status}")]
     public static partial void InformationOFormGalleryFileMissing(this ILogger<OFormRequestManager> logger, string url, int status);
 
-    [LoggerMessage(LogLevel.Information, "A template file address under the trusted address was refused, since it does not end with the extension {ext} of the title: {url}")]
-    public static partial void InformationOFormGalleryOtherExtension(this ILogger<OFormRequestManager> logger, string url, string ext);
+    [LoggerMessage(LogLevel.Information, "A template file address under the trusted address was refused, since it does not end with the extension of the title: {url}")]
+    public static partial void InformationOFormGalleryOtherExtension(this ILogger<OFormRequestManager> logger, string url);
 
     [LoggerMessage(LogLevel.Warning, "The file from the template gallery lacks the expected format signature: {url}")]
     public static partial void WarningOFormGalleryNotForm(this ILogger<OFormRequestManager> logger, string url);

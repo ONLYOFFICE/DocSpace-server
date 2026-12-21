@@ -186,9 +186,10 @@ public class OFormRequestManager(
             var refused = Uri.TryCreate(formUrl, UriKind.Absolute, out var address) && IsHttp(address) ? address : null;
             if (TryGetTrustedFile(formUrl, Path.GetExtension(refused?.AbsolutePath), out _))
             {
+                // Without the extension of the title, which is the caller's text as well
                 if (await IsFirstFailureOfIntervalAsync("refused-extension"))
                 {
-                    logger.InformationOFormGalleryOtherExtension(WithoutQuery(refused), ext);
+                    logger.InformationOFormGalleryOtherExtension(WithoutQuery(refused));
                 }
             }
             else if (await IsFirstFailureOfIntervalAsync(IsOnTrustedHost(refused) ? "refused-trusted-host" : "refused-address"))

@@ -245,7 +245,7 @@ public sealed class OFormRequestManagerTests : IDisposable
         await Assert.ThrowsAsync<ArgumentException>(() => manager.Get(FileAt(gallery.Url, ".docx"), ".pdf"));
         await Assert.ThrowsAsync<ArgumentException>(() => manager.Get(gallery.Url + "/moved/1.pdf", ".pdf"));
 
-        logs.Entries.Count(entry => entry.Level == LogLevel.Information && entry.Message.Contains("extension .pdf of the title", StringComparison.Ordinal)
+        logs.Entries.Count(entry => entry.Level == LogLevel.Information && entry.Message.Contains("extension of the title", StringComparison.Ordinal)
             && entry.Message.EndsWith("/1.docx", StringComparison.Ordinal)).Should().Be(1);
         logs.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.EndsWith("was refused: " + gallery.Url + "/moved/1.pdf", StringComparison.Ordinal))
             .Should().Be(1);
@@ -288,6 +288,23 @@ public sealed class OFormRequestManagerTests : IDisposable
 
         logs.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.EndsWith("was refused: (not an absolute address)", StringComparison.Ordinal)).Should().Be(1);
         logs.Entries.Should().NotContain(entry => entry.Message.Contains("forged", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Get_TitleExtensionWithLineBreaks_IsLoggedWithoutIt()
+    {
+        // The extension of the title comes from the caller too: a file under the trusted address in another format is
+        // logged without it, so a line break in it cannot forge a line of the log
+        var logs = new RecordingLoggerProvider();
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.Get(FileAt(gallery.Url), ".x\r\n2026-12-21 00:00:00|ERROR|forged"));
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Information && entry.Message.EndsWith("extension of the title: " + FileAt(gallery.Url), StringComparison.Ordinal))
+            .Should().Be(1);
+        logs.Entries.Should().NotContain(entry => entry.Message.Contains("forged", StringComparison.Ordinal));
+        gallery.CallCount.Should().Be(0);
     }
 
     [Fact]
