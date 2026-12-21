@@ -59,7 +59,10 @@ public enum AnyDocErrorCode
     /// <summary>A part the format requires is missing.</summary>
     MissingPart = 6,
 
-    /// <summary>The converter failed to read its input.</summary>
+    /// <summary>
+    /// The document is damaged in a way the converter meets as a failed read of its own data, such as a PDF stream that
+    /// ends before its rows do. The input lies in the sandbox's memory, so no storage is read.
+    /// </summary>
     Io = 7,
 
     /// <summary>The input or the conversion exceeded the session's memory limit.</summary>

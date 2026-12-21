@@ -108,6 +108,15 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         _logger.Warnings.Should().ContainSingle().Which.Should().Contain(code);
     }
 
+    [Fact]
+    public async Task ExtractAsync_PdfWhoseCrossReferenceStreamEndsBeforeItsRows_ReturnsNoTextAndOneWarningWithIo()
+    {
+        var text = await ExtractAsync(PdfWithCrossReferenceStreamCutShort(), ".pdf");
+
+        text.Should().BeNull();
+        _logger.Warnings.Should().ContainSingle().Which.Should().Contain(nameof(AnyDocErrorCode.Io));
+    }
+
     [Theory]
     [InlineData("blank.docx", ".docx")]
     [InlineData("blank.pdf", ".pdf")]
@@ -505,6 +514,61 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         }
 
         return stream.ToArray();
+    }
+
+    private static byte[] PdfWithCrossReferenceStreamCutShort()
+    {
+        var pdf = new MemoryStream();
+        var offsets = new List<int>();
+
+        Write("%PDF-1.5\n");
+        foreach (var body in new[]
+        {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            "<< /Length 46 >>\nstream\nBT /F1 12 Tf 72 720 Td (Hello predictor) Tj ET\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+        })
+        {
+            offsets.Add((int)pdf.Length);
+            Write($"{offsets.Count} 0 obj\n{body}\nendobj\n");
+        }
+
+        var crossReference = (int)pdf.Length;
+        offsets.Insert(0, 0);
+        offsets.Add(crossReference);
+
+        var rows = new MemoryStream();
+        var previous = new byte[5];
+        for (var i = 0; i < offsets.Count; i++)
+        {
+            byte[] row = [i == 0 ? (byte)0 : (byte)1, (byte)(offsets[i] >> 16), (byte)(offsets[i] >> 8), (byte)offsets[i], i == 0 ? (byte)0xFF : (byte)0];
+            rows.WriteByte(2);
+            for (var column = 0; column < row.Length; column++)
+            {
+                rows.WriteByte((byte)(row[column] - previous[column]));
+            }
+
+            previous = row;
+        }
+
+        var compressed = new MemoryStream();
+        using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(rows.GetBuffer(), 0, (int)rows.Length - 3);
+        }
+
+        Write($"{offsets.Count - 1} 0 obj\n<< /Type /XRef /Size {offsets.Count} /W [1 3 1] /Root 1 0 R /Filter /FlateDecode /DecodeParms << /Predictor 12 /Columns 5 >> /Length {compressed.Length} >>\nstream\n");
+        compressed.WriteTo(pdf);
+        Write($"\nendstream\nendobj\nstartxref\n{crossReference}\n%%EOF\n");
+
+        return pdf.ToArray();
+
+        void Write(string text)
+        {
+            pdf.Write(Encoding.Latin1.GetBytes(text));
+        }
     }
 
     private static void WriteEntry(ZipArchive archive, string name, string text)

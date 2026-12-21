@@ -71,6 +71,7 @@ public sealed class BuiltinTextExtractor(
         AnyDocErrorCode.Malformed,
         AnyDocErrorCode.Encrypted,
         AnyDocErrorCode.MissingPart,
+        AnyDocErrorCode.Io,
         AnyDocErrorCode.NeedsOcr,
         AnyDocErrorCode.ResourceLimit,
         AnyDocErrorCode.MemoryLimit,
