@@ -67,6 +67,9 @@ public static class WebStudioServiceExtensions
 
         services.AddWebhookSenderHttpClient();
 
+        // The Socket.IO hub the frontend connects to, in place of the Node service common/ASC.Socket.IO.
+        services.AddDocSpaceSocket();
+
         return services;
     }
 

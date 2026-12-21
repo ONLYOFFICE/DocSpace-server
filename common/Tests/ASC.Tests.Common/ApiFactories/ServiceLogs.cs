@@ -73,7 +73,7 @@ public static partial class ServiceLogs
     // The name the single-process host logs under.
     private const string MonolithLog = "monolith";
 
-    private static bool MonolithRequested =>
+    internal static bool MonolithRequested =>
         string.Equals(Environment.GetEnvironmentVariable(MonolithVariable), "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The environment variable of the test process that asks for the Monolith stack.</summary>

@@ -72,6 +72,91 @@ public class MessagesPermissionRoomAccessTests(AspireAppFixture fixture) : Messa
         exception.ErrorContent?.ToString().Should().Contain("Forbidden");
     }
 
+    /// <summary>
+    /// A refused export leaves every folder as it was, and the same member's accepted export lands in the one folder it
+    /// names (SEC-013, the authorization part of F157; the title-shaped part stays with BUG 82711). A refusal is
+    /// answered 403 synchronously and the API names no terminal status for it, so absence is shown by observation: the
+    /// ids seen in the observed folders during a window that starts when the accepted export has landed must be the
+    /// starting ids plus the one accepted document. A document created later than that window, or in a folder this
+    /// test does not look at, is not excluded.
+    /// </summary>
+    [Fact]
+    public async Task TextToDocx_RefusedExport_CreatesNothingAndTheAcceptedOneAddsExactlyOneDocument()
+    {
+        // Arrange
+        var viewerRoom = await CreateCustomRoomAsync("Autotest Export Viewer");
+        var creatorRoom = await CreateCustomRoomAsync("Autotest Export Creator");
+        await CreateFileAsAsync(Owner, viewerRoom, "Autotest Export Control Viewer");
+        await CreateFileAsAsync(Owner, creatorRoom, "Autotest Export Control Creator");
+
+        var member = await AddMemberAsync(EmployeeType.User);
+        await ShareRoomAsync(viewerRoom, member, DocSpace.API.SDK.Model.FileShare.Read);
+        await ShareRoomAsync(creatorRoom, member, DocSpace.API.SDK.Model.FileShare.ContentCreator);
+        var myDocs = await MyDocumentsOfAsync(member);
+        _ = await StableFileIdsAsync(member, myDocs);
+
+        // Each folder read by the member and, for the rooms, also by the owner, who sees more.
+        var views = new (string Name, User Reader, int FolderId)[]
+        {
+            ("Viewer room (member)", member, viewerRoom),
+            ("Viewer room (owner)", Owner, viewerRoom),
+            ("Creator room (member)", member, creatorRoom),
+            ("Creator room (owner)", Owner, creatorRoom),
+            ("member's My Documents", member, myDocs),
+        };
+        var before = new Dictionary<string, List<int>>();
+
+        foreach (var view in views)
+        {
+            before[view.Name] = IdsOf(await ListFilesAsync(view.Reader, view.FolderId));
+        }
+
+        before["Viewer room (owner)"].Should().HaveCount(1, "the Viewer room holds its control file");
+        before["Creator room (owner)"].Should().HaveCount(1, "the Creator room holds its control file");
+
+        // Act
+        var refused = await ExportRefusedAsAsync(member, BuildExport(viewerRoom, ExportTitle("Exported Refused"), "refused"));
+        var acceptedTitle = ExportTitle("Exported Accepted");
+        var accepted = await ExportAsAsync(member, BuildExport(creatorRoom, acceptedTitle, "accepted"));
+        var exported = await WaitForExportedFileAsync(member, creatorRoom, $"{acceptedTitle}.docx");
+
+        // Assert
+        refused.ErrorCode.Should().Be(403);
+        refused.ErrorContent!.ToString().Should().Contain("Forbidden");
+        accepted.StatusCode.Should().Be(HttpStatusCode.Accepted);
+        exported.Should().NotBeNull($"no \"{acceptedTitle}.docx\" in the room");
+        exported!.FileExst.Should().Be(".docx");
+
+        var seen = views.ToDictionary(view => view.Name, _ => new HashSet<int>());
+        var deadline = DateTime.UtcNow + ExportSettle * 2;
+
+        do
+        {
+            foreach (var view in views)
+            {
+                seen[view.Name].UnionWith(IdsOf(await ListFilesAsync(view.Reader, view.FolderId)));
+            }
+
+            await Task.Delay(2000, TestContext.Current.CancellationToken);
+        }
+        while (DateTime.UtcNow < deadline);
+
+        foreach (var view in views)
+        {
+            var expected = new HashSet<int>(before[view.Name]);
+
+            if (view.FolderId == creatorRoom)
+            {
+                expected.Add(exported.Id);
+            }
+
+            seen[view.Name].Order().Should().Equal(expected.Order(), $"{view.Name}: every file id seen in the window");
+        }
+
+        (await ListFilesAsync(Owner, creatorRoom)).Where(file => file.Title.StartsWith("Exported", StringComparison.Ordinal))
+            .Select(file => file.Title).Should().Equal($"{acceptedTitle}.docx");
+    }
+
     // RoomManager goes to a RoomAdmin: a User or a Guest cannot hold it.
     [Theory]
     [InlineData(EmployeeType.User, DocSpace.API.SDK.Model.FileShare.ContentCreator)]

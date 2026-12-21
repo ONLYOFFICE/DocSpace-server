@@ -147,7 +147,7 @@ public sealed class UserManagerWrapper(
 
         if (groupId != Guid.Empty)
         {
-            await userManager.AddUserIntoGroupAsync(newUser.Id, groupId, true);
+            await userManager.AddUserIntoGroupAsync(newUser.Id, groupId);
         }
 
         if (groupId == Guid.Empty && type == EmployeeType.RoomAdmin || type == EmployeeType.DocSpaceAdmin && user.Status == EmployeeStatus.Pending)
@@ -162,7 +162,7 @@ public sealed class UserManagerWrapper(
         return newUser;
     }
 
-    public async Task<UserInfo> AddUserAsync(UserInfo userInfo, string passwordHash, bool afterInvite = false, bool notify = true, EmployeeType type = EmployeeType.RoomAdmin, bool fromInviteLink = false, bool makeUniqueName = true, bool isCardDav = false,
+    public async Task<UserInfo> AddUserAsync(UserInfo userInfo, string passwordHash, bool afterInvite = false, bool notify = true, EmployeeType type = EmployeeType.RoomAdmin, bool fromInviteLink = false, bool makeUniqueName = true,
         bool updateExising = false)
     {
         ArgumentNullException.ThrowIfNull(userInfo);
@@ -202,7 +202,7 @@ public sealed class UserManagerWrapper(
         }
         else
         {
-            newUserInfo = await userManager.SaveUserInfo(userInfo, type, isCardDav);
+            newUserInfo = await userManager.SaveUserInfo(userInfo, type);
             // A user created a moment ago has no password yet, so the "new password must differ from the current
             // one" check in SecurityContext.SetUserPasswordHashAsync (a SELECT by hash) has nothing to compare with.
             await authManager.SetUserPasswordHashAsync(newUserInfo.Id, passwordHash);
@@ -250,13 +250,13 @@ public sealed class UserManagerWrapper(
         switch (type)
         {
             case EmployeeType.Guest:
-                await userManager.AddUserIntoGroupAsync(newUserInfo.Id, Constants.GroupGuest.ID, true);
+                await userManager.AddUserIntoGroupAsync(newUserInfo.Id, Constants.GroupGuest.ID);
                 break;
             case EmployeeType.DocSpaceAdmin:
-                await userManager.AddUserIntoGroupAsync(newUserInfo.Id, Constants.GroupAdmin.ID, true);
+                await userManager.AddUserIntoGroupAsync(newUserInfo.Id, Constants.GroupAdmin.ID);
                 break;
             case EmployeeType.User:
-                await userManager.AddUserIntoGroupAsync(newUserInfo.Id, Constants.GroupUser.ID, true);
+                await userManager.AddUserIntoGroupAsync(newUserInfo.Id, Constants.GroupUser.ID);
                 break;
         }
 

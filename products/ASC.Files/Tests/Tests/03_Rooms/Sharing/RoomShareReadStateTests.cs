@@ -434,4 +434,19 @@ public class RoomShareReadStateTests(
         ids.Should().Contain(user2.Id);
         ids.Should().Contain(groupId);
     }
+
+    [Fact]
+    public async Task GetRoomSecurityInfo_NegativeCount_Returns400()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Share Negative Count");
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _roomsApi.GetRoomSecurityInfoAsync(room.Id, count: -1, cancellationToken: TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+    }
 }

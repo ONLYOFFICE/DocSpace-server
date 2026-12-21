@@ -998,12 +998,6 @@ public class EFUserService(
         return await q.Project().FirstOrDefaultAsync();
     }
 
-    public async Task<IEnumerable<string>> GetDavUserEmailsAsync(int tenant)
-    {
-        await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
-        return await userDbContext.EmailsAsync(tenant).ToListAsync();
-    }
-
     private string GetPasswordHash(Guid userId, string password)
     {
         return Hasher.Base64Hash(password + userId + Encoding.UTF8.GetString(machinePseudoKeys.GetMachineConstant()), HashAlg.SHA512);

@@ -35,7 +35,7 @@ namespace ASC.Web.Api.Tests.Tests._09_Apps;
 
 /// <summary>
 /// PUT /api/2.0/apps/{id}/enabled tells the clients of the portal: <c>AppsSocketManager</c> queues
-/// <c>change-app-enabled</c> for the room <c>{tenant}-apps</c>, and the socket service delivers it there as
+/// <c>change-app-enabled</c> for the room <c>{tenant}-apps</c>, and the socket hub delivers it there as
 /// <c>s:change-app-enabled</c> with <c>{id, enabled}</c>. Saving or dropping the settings document sends nothing.
 /// </summary>
 [Trait("Category", "Apps")]
@@ -51,7 +51,7 @@ public class AppsSocketEventsTests(
     {
         // Arrange
         var id = (await PickAppsAsync(1))[0];
-        await Fixture.WaitForRouterAsync().WaitAsync(Ct);
+        await Fixture.WaitForSocketHubAsync().WaitAsync(Ct);
         await using var socket = await Clients.ConnectSocketAsync(Owner, Ct);
         await socket.SubscribeAsync(false, Ct, "apps");
 

@@ -97,7 +97,7 @@ cannot be sent, the mode stays stored and audited and the call still answers it.
 
 #### Scenario: The announcement cannot be sent
 
-- **WHEN** an account changes the mode and the announcement fails (the socket queue or the tariff read behind it)
+- **WHEN** an account changes the mode and the announcement cannot be queued for the socket hub
 - **THEN** the call answers the new mode, `getFilesSettings` reports it, and the failure is logged as a warning
 
 ### Requirement: Conversion prompt can only be hidden
