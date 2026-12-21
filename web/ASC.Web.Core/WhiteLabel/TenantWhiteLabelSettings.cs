@@ -679,9 +679,13 @@ public class TenantWhiteLabelSettingsHelper(
 
             var (darkData, extDark) = await GetLogoData(currentLogo.Value.Value);
 
-            if (lightData == null && darkData == null)
+            // A slot without a dark variant ignores its dark image, so an entry with nothing else stores nothing and
+            // leaves the slot as it is.
+            var storeDark = darkData != null && CanBeDark(currentLogoType);
+
+            if (lightData == null && !storeDark)
             {
-                return;
+                continue;
             }
 
             if (lightData != null)
@@ -699,7 +703,7 @@ public class TenantWhiteLabelSettingsHelper(
                 }
             }
 
-            if (darkData != null && CanBeDark(currentLogoType))
+            if (storeDark)
             {
                 await SetLogoAsync(tenantWhiteLabelSettings, currentLogoType, extDark, darkData, true, storage);
                 tenantWhiteLabelSettings.SetExt(currentLogoType, extDark, true);
@@ -768,11 +772,14 @@ public class TenantWhiteLabelSettingsHelper(
         {
             canSet = CanBeDark(type);
         }
-        if (data != null && canSet)
+        // A dark file for a slot without a dark variant stores nothing, so the slot stays as it is.
+        if (data == null || !canSet)
         {
-            await SetLogoAsync(tenantWhiteLabelSettings, type, fileExt, data, dark, storage);
-            tenantWhiteLabelSettings.SetExt(type, fileExt, dark);
+            return;
         }
+
+        await SetLogoAsync(tenantWhiteLabelSettings, type, fileExt, data, dark, storage);
+        tenantWhiteLabelSettings.SetExt(type, fileExt, dark);
 
         tenantWhiteLabelSettings.SetIsDefault(type, false);
     }
