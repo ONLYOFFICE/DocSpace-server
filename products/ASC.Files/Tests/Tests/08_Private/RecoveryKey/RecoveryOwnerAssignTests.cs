@@ -56,7 +56,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     /// that was disabled, and removed when asked: the API refuses to disable the owner of a private room, so the owner
     /// is written in the database after the account left.
     /// </summary>
-    private async Task<OwnerScene> SceneWithoutOwner(bool removed = false, bool actingOwner = false, bool successorHoldsTheKey = false, bool fileWithoutAWrap = false)
+    private async Task<OwnerScene> SceneWithoutOwner(bool removed = false, bool actingOwner = false, bool successorHoldsTheKey = false, bool fileWithoutAWrap = false, bool archived = false)
     {
         var scene = await RecoveryRoomOfAnother();
         var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
@@ -75,6 +75,16 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         if (successorHoldsTheKey)
         {
             (await WriteFileKeys(fileId, (successor.Id, successorKeyId, "successor-key"))).Status.Should().Be(200);
+        }
+
+        if (archived)
+        {
+            await ArchiveRoom(scene.RoomId);
+            // The archive is a background operation; the assignment is sent once the room is in it.
+            (await PollUntil(
+                async () => (await _roomsApi.GetRoomInfoAsync(scene.RoomId, TestContext.Current.CancellationToken)).Response.RootFolderType,
+                type => type == FolderType.Archive,
+                TimeSpan.FromSeconds(90))).Should().Be(FolderType.Archive);
         }
 
         var former = scene.RoomOwner;
@@ -167,6 +177,22 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         target.Should().Contain(s.Room.RoomId.ToString(CultureInfo.InvariantCulture));
         description.Should().Contain(s.Former.Id.ToString()).And.Contain(s.Successor.Id.ToString())
             .And.NotContain(ASC.Core.Users.Constants.LostUser.Id.ToString());
+    }
+
+    [Fact]
+    public async Task AnArchivedRoom_GetsItsOwner_AndStaysArchived()
+    {
+        var s = await SceneWithoutOwner(successorHoldsTheKey: true, archived: true);
+
+        var (status, answer) = await Assign(s.Room.RoomId, s.Successor.Id);
+
+        status.Should().Be(200, answer.ToString());
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Successor.Id.ToString());
+        (await AuditRecordsOf(OwnerAssigned)).Should().Be(1);
+
+        await _filesClient.Authenticate(s.Successor);
+        (await _roomsApi.GetRoomInfoAsync(s.Room.RoomId, TestContext.Current.CancellationToken)).Response.RootFolderType
+            .Should().Be(FolderType.Archive, "the room stays in the archive");
     }
 
     [Fact]

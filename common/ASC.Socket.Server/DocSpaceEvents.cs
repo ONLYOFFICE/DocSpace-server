@@ -111,7 +111,9 @@ public sealed partial class DocSpaceEvents
             ["change-private-room-links-settings"] = b => Emit(Room(b), "s:change-private-room-links-settings", w => Obj(w, b, "enabled")),
             ["change-recovery-key"] = b => Emit(Room(b), "s:change-recovery-key", w => Obj(w, b, "id", "state")),
             ["change-recovery-key-pin"] = b => PrivateUserEvent("change-recovery-key-pin", b),
-            ["change-recovery-key-admins"] = ChangeRecoveryKeyAdmins,
+            ["change-recovery-key-admins"] = b => PrivateUsersEvent("change-recovery-key-admins", b),
+            ["change-recovery-key-coverage"] = b => PrivateUsersEvent("change-recovery-key-coverage", b),
+            ["change-room-file-keys"] = b => Emit(Room(b), "s:change-room-file-keys", w => Obj(w, b, "id")),
             ["change-external-sharing-settings"] = b => Emit(Room(b), "s:change-external-sharing-settings", w => Obj(w, b,
                 "externalShare", "defaultShareLinkInternal", "externalShareApplyToDocuments", "externalShareApplyToRooms", "blockExistingLinksOnRestrict")),
             ["external-db-settings"] = b => Emit($"{Str(b, "tenantId")}-external-db-settings", "s:external-db-settings", w => Obj(w, b, "externalDbEnabled")),
@@ -371,11 +373,11 @@ public sealed partial class DocSpaceEvents
     }
 
     /// <summary>
-    /// The list of recovery administrators changed: <c>s:change-recovery-key-admins</c> with no payload to the private
-    /// room of each named user; the client re-reads the list or the file settings. Skipped as a whole unless the tenant
-    /// is a positive integer and userIds an array of GUIDs.
+    /// An event of the recovery key for several users (the list of recovery administrators, the wraps of the key):
+    /// <c>s:{name}</c> with no payload to the private room of each named user, who re-reads what changed. Skipped as a
+    /// whole unless the tenant is a positive integer and userIds an array of GUIDs.
     /// </summary>
-    private void ChangeRecoveryKeyAdmins(JsonElement body)
+    private void PrivateUsersEvent(string name, JsonElement body)
     {
         var tenantId = Get(body, "tenantId");
         var userIds = Get(body, "userIds");
@@ -388,7 +390,7 @@ public sealed partial class DocSpaceEvents
         var tenant = JsValue.ToJsString(tenantId);
         foreach (var userId in userIds.EnumerateArray())
         {
-            Emit($"{tenant}-private-{JsValue.ToJsString(userId)}", "s:change-recovery-key-admins", null);
+            Emit($"{tenant}-private-{JsValue.ToJsString(userId)}", $"s:{name}", null);
         }
     }
 

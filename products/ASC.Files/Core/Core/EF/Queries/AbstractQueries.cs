@@ -146,6 +146,13 @@ public partial class FilesDbContext
         return AbstractQueries.DeleteFileKeysOfUsersAsync(this, tenantId, fileIds, userIds);
     }
 
+    /// <summary>Removes the key the file holds for the user unless it was made for one of the key pairs named.</summary>
+    [PreCompileQuery]
+    public Task<int> DeleteFileKeyUnlessUnderAsync(int tenantId, int fileId, Guid userId, IEnumerable<Guid> keyIds)
+    {
+        return AbstractQueries.DeleteFileKeyUnlessUnderAsync(this, tenantId, fileId, userId, keyIds);
+    }
+
     [PreCompileQuery]
     public Task DeleteAllFileKeysOfUserAsync(int tenantId, Guid userId)
     {
@@ -163,6 +170,13 @@ public partial class FilesDbContext
     public IAsyncEnumerable<DbFileKeys> FileKeysOfRecipientsAsync(int tenantId, int fileId, IEnumerable<Guid> userIds)
     {
         return AbstractQueries.FileKeysOfRecipientsAsync(this, tenantId, fileId, userIds);
+    }
+
+    /// <summary>The keys any of <paramref name="fileIds"/> holds for any of <paramref name="userIds"/>.</summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFileKeys> FileKeysOfRecipientsInFilesAsync(int tenantId, IEnumerable<int> fileIds, IEnumerable<Guid> userIds)
+    {
+        return AbstractQueries.FileKeysOfRecipientsInFilesAsync(this, tenantId, fileIds, userIds);
     }
 
     [PreCompileQuery]
@@ -219,10 +233,6 @@ public partial class FilesDbContext
     }
 
     /// <summary>
-    /// The encrypted current files of a room, at any depth, that need recovery for the user and hold a wrap for the
-    /// recovery key, after a file id, ascending.
-    /// </summary>
-    /// <summary>
     /// The encrypted current files of a room, at any depth, for which the user holds no key under one of the key ids, or no
     /// key at all with <paramref name="anyKey"/>, ascending by id.
     /// </summary>
@@ -232,6 +242,10 @@ public partial class FilesDbContext
         return AbstractQueries.FilesWithoutCurrentKeyAsync(this, tenantId, roomId, userId, keyIds, anyKey);
     }
 
+    /// <summary>
+    /// The encrypted current files of a room, at any depth, that need recovery for the user and hold a wrap for the
+    /// recovery key, after a file id, ascending.
+    /// </summary>
     [PreCompileQuery]
     public IAsyncEnumerable<int> RecoveryFilesAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count)
     {
@@ -468,6 +482,13 @@ static file class AbstractQueries
                         NeedsRecovery = !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId))
                     }));
 
+    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, Task<int>> DeleteFileKeyUnlessUnderAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, int fileId, Guid userId, IEnumerable<Guid> keyIds) =>
+            ctx.DbFileKeys
+                .Where(x => x.TenantId == tenantId && x.FileId == fileId && x.UserId == userId)
+                .Where(x => !keyIds.Contains(x.PublicKeyId))
+                .ExecuteDelete());
+
     public static readonly Func<FilesDbContext, int, Guid, Task> DeleteAllFileKeysOfUserAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, Guid userId) =>
             ctx.DbFileKeys
@@ -482,6 +503,10 @@ static file class AbstractQueries
     public static readonly Func<FilesDbContext, int, int, IEnumerable<Guid>, IAsyncEnumerable<DbFileKeys>> FileKeysOfRecipientsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, int fileId, IEnumerable<Guid> userIds) =>
             ctx.DbFileKeys.AsNoTracking().Where(r => r.TenantId == tenantId && r.FileId == fileId && userIds.Contains(r.UserId)));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IEnumerable<Guid>, IAsyncEnumerable<DbFileKeys>> FileKeysOfRecipientsInFilesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, IEnumerable<int> fileIds, IEnumerable<Guid> userIds) =>
+            ctx.DbFileKeys.AsNoTracking().Where(r => r.TenantId == tenantId && fileIds.Contains(r.FileId) && userIds.Contains(r.UserId)));
 
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, Guid, IAsyncEnumerable<int>> FileIdsWithKeyAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

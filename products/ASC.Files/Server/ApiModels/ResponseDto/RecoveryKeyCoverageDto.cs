@@ -124,10 +124,3 @@ public class RecoveryKeyCoverageRoomDto
     /// <example>false</example>
     public required bool OwnerRemoved { get; set; }
 }
-
-[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public static partial class RecoveryKeyCoverageDtoMapper
-{
-    [MapperIgnoreTarget(nameof(RecoveryKeyCoverageDto.VerifiedOn))]
-    public static partial RecoveryKeyCoverageDto Map(this RecoveryKeyCoverage source);
-}

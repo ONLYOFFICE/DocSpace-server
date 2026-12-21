@@ -77,11 +77,23 @@ public class RecoveryKeyRoomsDto
     public required List<RecoveryKeyRoomDto> Rooms { get; set; }
 }
 
+/// <summary>
+/// The responses of the recovery key that carry the time of a verification, which needs the time zone of the portal.
+/// </summary>
+[Scope]
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public static partial class RecoveryKeyRoomsDtoMapper
+public partial class RecoveryKeyVerificationMapper(ApiDateTimeHelper apiDateTimeHelper)
 {
-    [MapperIgnoreTarget(nameof(RecoveryKeyRoomsDto.VerifiedOn))]
-    public static partial RecoveryKeyRoomsDto Map(this RecoveryKeyRoomsPage source);
+    public partial RecoveryKeyRoomsDto Map(RecoveryKeyRoomsPage source);
+
+    public partial RecoveryKeyCoverageDto Map(RecoveryKeyCoverage source);
+
+    public partial RecoveryKeyVerifiedDto Map(RecoveryKeySettings source);
+
+    private ApiDateTime MapDate(DateTime? value)
+    {
+        return value is { } date ? apiDateTimeHelper.Get(date) : null;
+    }
 }
 
 /// <summary>

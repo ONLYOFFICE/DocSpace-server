@@ -32,8 +32,9 @@ answer do not change, and `changeFileOwner` keeps its own rule.
 
 On a self-hosted installation `DELETE files/{fileId}/access/own` SHALL delete the file key stored for the caller
 of that file and answer 204, also when none was stored. No other key of the file is touched and nothing is
-recorded. It MUST answer 404 for an unknown file, 400 for a file that is not an encrypted file of a private room,
-403 when the caller cannot read the file or its room is archived, and 401 to an anonymous caller.
+recorded. It MUST answer 404 for an unknown file, then 403 when the caller cannot read the file, then 400 for a
+file that is not an encrypted file of a private room and 403 when its room is archived, and 401 to an anonymous
+caller.
 
 #### Scenario: Own key removed
 
@@ -58,13 +59,18 @@ recorded. It MUST answer 404 for an unknown file, 400 for a file that is not an 
   encryption, and a file of an archived private room
 - **THEN** the answers are 404, 400, 400 and 403
 
+#### Scenario: A file the caller cannot read
+
+- **WHEN** a user who reads neither file calls it for a file of a private room and for a file of an ordinary room
+- **THEN** both answers are 403
+
 ### Requirement: Recovery needs a key pair of the user
 
 `POST privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/wraps` and
 `PUT privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access` MUST answer 409 when the user holds no key pair
 or their key set cannot be read, after the checks of the caller, the user and the room. Such a call hands out
-nothing, stores nothing and records nothing. `GET privacyroom/recoveryKey/users/{userId}/keys` answers the empty
-list as before.
+nothing, stores nothing and records nothing. The `GET` routes of the user answer 409 for a key set that cannot be
+read; for no key pair, `keys` answers the empty list as before.
 
 #### Scenario: User without a key pair
 
@@ -81,9 +87,9 @@ list as before.
 
 The events `RecoveryKeyCreated`, `RecoveryKeyReplaced`, `RecoveryKeyAdminsChanged`, `RecoveryKeyWrapsIssued`,
 `RecoveryKeyAccessRestored`, `RoomUserAddedByOrganization`, `RecoveryKeyRoomOwnerAssigned`,
-`RecoveryKeyHeadersRead`, `RecoveryKeyWrapsDeleted` and `RecoveryKeyVerified` SHALL be in the audit trail when the
-call answers. A call for wraps or header bytes MUST answer 500 and hand out nothing when its event cannot be
-saved. With the audit trail off, none is saved and no call is refused.
+`RecoveryKeyHeadersRead`, `RecoveryKeyWrapsDeleted` and `RecoveryKeyVerified` SHALL be saved before the call
+answers. A read of wraps or header bytes MUST answer 500 and hand out nothing without its event; a change stays,
+the failure logged. With the audit trail off, nothing is saved or refused.
 
 #### Scenario: Read at once
 
@@ -95,6 +101,32 @@ saved. With the audit trail off, none is saved and no call is refused.
 
 - **WHEN** the save of the event fails for a call that would hand out wraps
 - **THEN** the answer is 500 and carries no wrap
+
+### Requirement: Stored and deleted wraps are announced
+
+When `PUT files/{fileId}/access` or `PUT files/access` stores a wrap of the recovery key, or `DELETE
+privacyroom/recoveryKey/rooms/{roomId}/wraps` deletes one, the server SHALL send `s:change-recovery-key-coverage`
+without a payload to the portal owner and each recovery administrator. A failed send is logged; the call answers
+as without it.
+
+#### Scenario: Wrap stored
+
+- **WHEN** a member writes the keys of a file of a private room with a wrap for the recovery key while the portal
+  owner's client listens
+- **THEN** the owner's client gets `s:change-recovery-key-coverage`
+
+### Requirement: Changed file keys of a private room are announced
+
+When `PUT files/{fileId}/access`, `PUT files/access`,
+`PUT privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access` or `DELETE files/{fileId}/access/own` stores
+or deletes a file key of a file of a private room, the server SHALL send `s:change-room-file-keys` with the room
+id to the room, once per room and call. A failed send is logged; the call answers as without it.
+
+#### Scenario: Own key deleted
+
+- **WHEN** a member deletes their own file key of a file of the room while the client of another reader of the
+  room listens
+- **THEN** that client gets `s:change-room-file-keys` with the id of the room
 
 ### Requirement: A listed recovery administrator learns the role before a key exists
 
@@ -125,8 +157,8 @@ instance that did not store the list reports it no later than its cache time.
 `GET privacyroom/recoveryKey/rooms`, `PUT privacyroom/recoveryKey/verified` and the routes under
 `privacyroom/recoveryKey/rooms/{roomId}` SHALL serve a recovery administrator, a member of the room or not, and
 MUST answer 403 to anybody else, anonymous 401. They answer 404 while the `e2e-rooms` app is off and without a
-recovery key in `state` `active`. A route with `roomId` answers 404 for an unknown room, 400 for one that is not
-private and 403 for an archived one.
+recovery key in `state` `active`. A route with `roomId` answers 404 for an unknown room, 400 for a room not
+private, 403 for an archived one except in the owner assignment.
 
 #### Scenario: Listed administrator and owner outside the room
 
@@ -153,7 +185,8 @@ private and 403 for an archived one.
 #### Scenario: Room refusals
 
 - **WHEN** `roomId` names no room, a room that is not private, and an archived private room
-- **THEN** the answers are 404, 400 and 403
+- **THEN** the answers are 404, 400 and 403, except that `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` serves
+  the archived room
 
 ### Requirement: The private rooms of the portal are listed to a recovery administrator
 
@@ -304,6 +337,12 @@ wrap, else 409.
 
 - **WHEN** the owner of the room is an active account
 - **THEN** the answer is 422 and the owner stays
+
+#### Scenario: Archived room
+
+- **WHEN** the room is archived and its owner is disabled, and a recovery administrator names a member who holds
+  the keys of every file that has a wrap
+- **THEN** the answer is 200 and the room, still archived, names the member as its owner
 
 #### Scenario: New owner without the keys
 
@@ -987,3 +1026,5 @@ invited, they see it in the section and not in Rooms. Three routes name such a r
 - TO: `### Requirement: The owner and the recovery administrators keep the list`
 - FROM: `### Requirement: Creating and replacing the recovery key need the owner's password`
 - TO: `### Requirement: Changing the recovery key or the list needs the caller's password`
+- FROM: `### Requirement: A list shortened without a call of the owner is announced`
+- TO: `### Requirement: A list shortened without a call is announced`

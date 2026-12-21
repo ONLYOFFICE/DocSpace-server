@@ -48,6 +48,9 @@ internal static partial class RecoveryKeyManagerLogger
     [LoggerMessage(LogLevel.Warning, "Could not tell the clients that the list of recovery administrators changed")]
     public static partial void WarningRecoveryKeyAdminsSocketFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "Could not tell the clients that the wraps of the recovery key changed")]
+    public static partial void WarningRecoveryKeyCoverageSocketFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "Could not take the former recovery administrators out of the stored list")]
     public static partial void WarningRecoveryAdminsPruneFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
 

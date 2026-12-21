@@ -113,4 +113,22 @@ public class RecoveryMemberAddTests(AspireAppFixture fixture) : RecoveryKeyTestB
 
         (await MembersOf(scene)).Should().Equal(before);
     }
+
+    [Fact]
+    public async Task TwoAdditionsAtOnce_AddTheUserOnce_AndTheOtherIs409()
+    {
+        var (scene, _, newcomer, _, admin) = await SceneWithNewcomer();
+
+        await _filesClient.Authenticate(admin);
+        var results = await Task.WhenAll(
+            AddRecoveryMember(scene.RoomId, newcomer.Id, FileShare.Read),
+            AddRecoveryMember(scene.RoomId, newcomer.Id, FileShare.RoomManager));
+
+        results.Select(r => r.Status).Should().BeEquivalentTo([200, 409]);
+        var added = results.Single(r => r.Status == 200).Answer.GetProperty("access").GetInt32();
+        (await MembersOf(scene)).Should().Contain(newcomer.Id, (FileShare)added);
+        (await AuditRecordsOf(RoomUserAddedByOrganization)).Should().Be(1);
+    }
+
+    private const int RoomUserAddedByOrganization = 5181;
 }

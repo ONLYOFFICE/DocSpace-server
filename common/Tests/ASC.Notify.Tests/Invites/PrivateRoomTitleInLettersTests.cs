@@ -53,7 +53,10 @@ public class PrivateRoomTitleInLettersTests
         nameof(DocumentsUploadedToRoomNotifyAction),
         nameof(DocumentUploadedToRoomNotifyAction),
         nameof(DocumentCreatedInRoomNotifyAction),
-        nameof(FolderCreatedInRoomNotifyAction)
+        nameof(FolderCreatedInRoomNotifyAction),
+        nameof(FormSubmittedNotifyAction),
+        nameof(FormReceivedNotifyAction),
+        nameof(FormStartedFillingNotifyAction)
     ];
 
     private static async Task<Dictionary<string, string?>> TagsOf(string actionName, bool isPrivate)
@@ -106,6 +109,21 @@ public class PrivateRoomTitleInLettersTests
                 var folderCreated = services.GetRequiredService<FolderCreatedInRoomNotifyAction>();
                 folderCreated.Init(room, folder);
                 action = folderCreated;
+                break;
+            case nameof(FormSubmittedNotifyAction):
+                var submitted = services.GetRequiredService<FormSubmittedNotifyAction>();
+                submitted.Init(room, file, file, scope.PortalUrl, scope.PortalUrl, scope.PortalUrl, scope.Recipient, scope.PortalUrl, scope.Culture, "Open");
+                action = submitted;
+                break;
+            case nameof(FormReceivedNotifyAction):
+                var received = services.GetRequiredService<FormReceivedNotifyAction>();
+                received.Init(room, file, file, scope.PortalUrl, scope.PortalUrl, scope.PortalUrl, "Filler", scope.PortalUrl, scope.Culture, "Open");
+                action = received;
+                break;
+            case nameof(FormStartedFillingNotifyAction):
+                var started = services.GetRequiredService<FormStartedFillingNotifyAction>();
+                started.Init(room, file, "Filler", scope.PortalUrl, scope.PortalUrl);
+                action = started;
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(actionName), actionName, null);

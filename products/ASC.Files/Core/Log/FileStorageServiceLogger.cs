@@ -49,6 +49,9 @@ internal static partial class FileStorageServiceLogger
     [LoggerMessage(LogLevel.Warning, "The letter about a member added by the organization to the room {roomId} was not queued")]
     public static partial void WarningOrganizationMemberLetterNotQueued(this ILogger logger, int roomId, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "Could not tell the clients that file keys of the room {roomId} changed")]
+    public static partial void WarningRoomFileKeysSocketFailed(this ILogger logger, string roomId, Exception exception);
+
     [LoggerMessage(LogLevel.Information, "Reassign provider {providerId} from {fromUser} to {toUser}")]
     public static partial void InformationReassignProvider(this ILogger logger, int providerId, Guid fromUser, Guid toUser);
 

@@ -347,7 +347,8 @@ Decided by the plan owner on 2026-12-17: any recovery administrator, any private
     wrap under the current id: `fileId` and `header`, the first 4096 bytes of the stored content in base64, fewer
     for a shorter file. Any other id is left out. The stream is opened with `FileDao.GetFileStreamAsync(file, 0, 4096)`, the read the download uses for a range; the
     route itself reads at most 4096 bytes from it and disposes it, since a storage may return the stream to the end
-    of the file; the demand is the one of decision 14 and the wrap, not
+    of the file (what the storage reads to open the stream is its own: a store that encrypts at rest may read more);
+    a file whose stored content is gone is left out, and the other files are served; the demand is the one of decision 14 and the wrap, not
     `FileSecurity.CanDownloadAsync`, which a caller outside the room does not pass. 4096 is the size the client
     reads today for the name of a file. A storage that does not answer fails the call with 500. One
     `RecoveryKeyHeadersRead` record per call that served a file, with the room and the file ids, saved before the

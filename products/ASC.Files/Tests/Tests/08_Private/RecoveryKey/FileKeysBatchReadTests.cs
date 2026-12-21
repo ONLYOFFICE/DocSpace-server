@@ -93,6 +93,20 @@ public class FileKeysBatchReadTests(AspireAppFixture fixture) : RecoveryKeyTestB
     }
 
     [Fact]
+    public async Task AFileThatIsNotThere_Is404_AndTheOtherIsRead()
+    {
+        var scene = await SceneWithRecoveryKey();
+        await _filesClient.Authenticate(scene.Creator);
+
+        var (status, items) = await ReadBatch(scene.FileId, int.MaxValue);
+
+        status.Should().Be(200);
+        ErrorStatus(items[0]).Should().BeNull();
+        ErrorStatus(items[1]).Should().Be(404);
+        items[1].TryGetProperty("fileKeys", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Anonymous_Gets401()
     {
         await _filesClient.Authenticate(null);

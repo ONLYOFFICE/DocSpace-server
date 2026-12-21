@@ -112,6 +112,8 @@ public class RecoveryKeyManager(
 
         return await RunLockedAsync(async () =>
         {
+            await DemandManagerAsync();
+
             // Read past the cache: another instance may have created the key a moment ago, and the settings store has
             // no conditional save, so this read under the lock is what keeps a portal at one key.
             if (await ReadAsync() != null)
@@ -141,6 +143,8 @@ public class RecoveryKeyManager(
 
         return await RunLockedAsync(async () =>
         {
+            await DemandManagerAsync();
+
             var current = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
 
             // A caller whose first answer was lost repeats the call: it gets the key it made, not a refusal.
@@ -355,8 +359,11 @@ public class RecoveryKeyManager(
         return key;
     }
 
-    /// <summary>The room of a route of the recovery key: a room (404), a private one (400), not archived (403).</summary>
-    public async Task<Folder<int>> DemandRecoveryRoomAsync(int roomId)
+    /// <summary>
+    /// The room of a route of the recovery key: a room (404), a private one (400), not archived (403) unless
+    /// <paramref name="allowArchived"/>.
+    /// </summary>
+    public async Task<Folder<int>> DemandRecoveryRoomAsync(int roomId, bool allowArchived = false)
     {
         var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
         if (room is not { IsRoom: true })
@@ -369,7 +376,7 @@ public class RecoveryKeyManager(
             throw new ArgumentException(null, nameof(roomId));
         }
 
-        if (room.RootFolderType == FolderType.Archive)
+        if (room.RootFolderType == FolderType.Archive && !allowArchived)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
@@ -506,6 +513,8 @@ public class RecoveryKeyManager(
 
         return await RunLockedAsync(async () =>
         {
+            await DemandManagerAsync();
+
             if (await ReadAsync() is not { State: RecoveryKeyState.Active } current || current.Id != id)
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the current recovery key");
@@ -528,7 +537,7 @@ public class RecoveryKeyManager(
     /// <summary>The most files one call for headers takes, an id named twice counting once.</summary>
     public const int MaxHeaders = 50;
 
-    /// <summary>The most bytes of a file one call for headers reads.</summary>
+    /// <summary>The most bytes of a file one call for headers returns.</summary>
     public const int HeaderSize = 4096;
 
     /// <summary>
@@ -559,8 +568,16 @@ public class RecoveryKeyManager(
         var headers = new List<RecoveryKeyFileHeader>();
         await foreach (var file in fileDao.GetFilesAsync(wrapped))
         {
-            await using var stream = await fileDao.GetFileStreamAsync(file, 0, HeaderSize);
-            headers.Add(new RecoveryKeyFileHeader(file.Id, Convert.ToBase64String(await ReadHeaderAsync(stream))));
+            try
+            {
+                await using var stream = await fileDao.GetFileStreamAsync(file, 0, HeaderSize);
+                headers.Add(new RecoveryKeyFileHeader(file.Id, Convert.ToBase64String(await ReadHeaderAsync(stream))));
+            }
+            catch (FileNotFoundException)
+            {
+                // A file whose stored content is gone has no header to check; it is left out as any other id is, and
+                // the other files of the call are still served.
+            }
         }
 
         headers.Sort((a, b) => a.FileId.CompareTo(b.FileId));
@@ -598,6 +615,8 @@ public class RecoveryKeyManager(
 
         return await RunLockedAsync(async () =>
         {
+            await DemandManagerAsync();
+
             if (await ReadAsync() is not { State: RecoveryKeyState.Active } key)
             {
                 return ([], false);
@@ -618,6 +637,8 @@ public class RecoveryKeyManager(
             {
                 logger.ErrorRecoveryAuditNotStored(MessageAction.RecoveryKeyWrapsDeleted);
             }
+
+            await AnnounceCoverageAsync();
         });
     }
 
@@ -722,8 +743,19 @@ public class RecoveryKeyManager(
         await DemandRecoveryAsync(userId);
 
         var keys = await encryptionLoginProvider.GetKeysAsync(userId);
+        if (string.IsNullOrEmpty(keys))
+        {
+            return [];
+        }
 
-        return string.IsNullOrEmpty(keys) ? [] : [.. EncryptionKeyPairDtoHelper.ParseKeys(keys, userId).Where(k => !string.IsNullOrEmpty(k.PublicKey))];
+        try
+        {
+            return [.. EncryptionKeyPairDtoHelper.ParseKeys(keys, userId).Where(k => !string.IsNullOrEmpty(k.PublicKey))];
+        }
+        catch (JsonException)
+        {
+            throw new CustomHttpException(HttpStatusCode.Conflict, UnreadableKeySet);
+        }
     }
 
     /// <summary>
@@ -733,7 +765,8 @@ public class RecoveryKeyManager(
     /// with 409. An item is refused with 404 when the file is no encrypted file of the room, 409 when it needs no recovery,
     /// 400 for a key pair the user does not hold now or a key of the wrong size; a failure of the store is 500 for its
     /// item alone. The replacement rule of other writes is not asked: this route has its own caller. A call that stores a
-    /// key is recorded in the audit trail, also when it stops after some files.
+    /// key saves its audit event in the call, also when it stops after some files; an event that could not be saved is
+    /// logged, and the stored keys stay.
     /// </summary>
     public async Task<List<RecoveryWritten>> SetRecoveryAccessAsync(Guid userId, int roomId, List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items)
     {
@@ -770,6 +803,8 @@ public class RecoveryKeyManager(
         return result;
     }
 
+    private const string NeedsNoRecovery = "The file needs no recovery for the user";
+
     private async Task WriteRecoveryItemsAsync(IFileDao<int> fileDao, Guid userId, List<Guid> keyIds, Dictionary<int, bool> targets,
         List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items, List<RecoveryWritten> result)
     {
@@ -778,7 +813,7 @@ public class RecoveryKeyManager(
         {
             RecoveryWriteError error =
                 !targets.TryGetValue(fileId, out var needsRecovery) ? new() { StatusCode = (int)HttpStatusCode.NotFound, Message = FilesCommonResource.ErrorMessage_FileNotFound }
-                : !needsRecovery ? new() { StatusCode = (int)HttpStatusCode.Conflict, Message = "The file needs no recovery for the user" }
+                : !needsRecovery ? new() { StatusCode = (int)HttpStatusCode.Conflict, Message = NeedsNoRecovery }
                 : !keyIds.Contains(publicKeyId) ? new() { StatusCode = (int)HttpStatusCode.BadRequest, Message = "publicKeyId is not a key pair the user holds now" }
                 : string.IsNullOrEmpty(privateKeyEnc) || privateKeyEnc.Length > FileStorageService.MaxFileKeyLength
                     ? new() { StatusCode = (int)HttpStatusCode.BadRequest, Message = $"privateKeyEnc must hold 1 to {FileStorageService.MaxFileKeyLength} characters" }
@@ -788,7 +823,11 @@ public class RecoveryKeyManager(
             {
                 try
                 {
-                    await fileDao.SetFileKey(fileId, [new FileKeyData { UserId = userId, PublicKeyId = publicKeyId, PrivateKeyEnc = privateKeyEnc }]);
+                    // Decided in the store: a key the user got for a current pair since the read is kept, not replaced.
+                    if (!await fileDao.ReplaceFileKeyUnlessCurrentAsync(fileId, new FileKeyData { UserId = userId, PublicKeyId = publicKeyId, PrivateKeyEnc = privateKeyEnc }, keyIds))
+                    {
+                        error = new() { StatusCode = (int)HttpStatusCode.Conflict, Message = NeedsNoRecovery };
+                    }
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
@@ -815,27 +854,22 @@ public class RecoveryKeyManager(
     /// </summary>
     private async Task<List<Guid>> HeldKeyIdsAsync(Guid userId)
     {
-        var keys = await encryptionLoginProvider.GetKeysAsync(userId);
-        List<Guid> ids;
-        try
-        {
-            ids = string.IsNullOrEmpty(keys) ? [] : EncryptionKeyPairDtoHelper.ParseKeyIds(keys, userId);
-        }
-        catch (JsonException)
-        {
-            ids = [];
-        }
+        var ids = await CurrentKeyIdsAsync(userId);
 
         return ids.Count != 0 ? ids : throw new CustomHttpException(HttpStatusCode.Conflict, "The user holds no readable key pair");
     }
 
-    /// <summary>The ids of the key pairs the user holds now; none without a key set.</summary>
+    /// <summary>
+    /// The ids of the key pairs the user holds now; none without a key set. A stored set that cannot be parsed is 409, as
+    /// <see cref="HeldKeyIdsAsync"/> answers it, on every route of the user.
+    /// </summary>
     private async Task<List<Guid>> CurrentKeyIdsAsync(Guid userId)
     {
-        var keys = await encryptionLoginProvider.GetKeysAsync(userId);
-
-        return string.IsNullOrEmpty(keys) ? [] : EncryptionKeyPairDtoHelper.ParseKeyIds(keys, userId);
+        return EncryptionKeyPairDtoHelper.TryParseKeyIds(await encryptionLoginProvider.GetKeysAsync(userId), userId)
+            ?? throw new CustomHttpException(HttpStatusCode.Conflict, UnreadableKeySet);
     }
+
+    private const string UnreadableKeySet = "The key set of the user cannot be read";
 
     /// <summary>
     /// Takes a user whose account was disabled or deleted out of the stored list, under the lock of the key, and announces
@@ -873,6 +907,8 @@ public class RecoveryKeyManager(
 
         var (result, _) = await RunLockedAsync(async () =>
         {
+            await DemandManagerAsync();
+
             var active = await ActiveAdminsAsync();
             if (!sent.All(active.Contains))
             {
@@ -981,7 +1017,8 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Refuses with 403 on an installation that is not self-hosted, and a caller who is neither the portal owner nor a
-    /// recovery administrator on the list read past the cache.
+    /// recovery administrator on the list read past the cache. A change asks it again under the lock of the key, so a
+    /// list that left the caller out in the meantime is not overwritten by the caller.
     /// </summary>
     private async Task DemandManagerAsync()
     {
@@ -1128,10 +1165,22 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Records once for a whole call that it stored wraps for the key for <paramref name="fileIds"/>: the id of the key,
-    /// the number of files and their ids.
+    /// A change of the members of a private room by the organization, under one lock per room, in the order of
+    /// <see cref="RecoveryKeyChangeOrder"/>: an addition and an owner assignment of the same room run one at a time, and
+    /// a release that fails does not turn a stored change into a failure.
     /// </summary>
-    public void RecordWrapsStored<T>(Guid keyId, IReadOnlyCollection<T> fileIds)
+    public async Task RunRoomLockedAsync(int roomId, Func<Task<bool>> change, Func<Task> afterChange)
+    {
+        var handle = await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRecoveryRoomOwnerKey(tenantManager.GetCurrentTenantId(), roomId));
+
+        await RecoveryKeyChangeOrder.RunAsync(handle, async () => (true, await change()), _ => afterChange(), logger.WarningRecoveryKeyLockReleaseFailed);
+    }
+
+    /// <summary>
+    /// Records once for a whole call that it stored wraps for the key for <paramref name="fileIds"/>: the id of the key,
+    /// the number of files and their ids; and tells the recovery administrators that the coverage changed.
+    /// </summary>
+    public async Task RecordWrapsStoredAsync<T>(Guid keyId, IReadOnlyCollection<T> fileIds)
     {
         if (fileIds.Count > 0)
         {
@@ -1141,6 +1190,27 @@ public class RecoveryKeyManager(
                 fileIds.Count.ToString(CultureInfo.InvariantCulture),
                 string.Join(",", fileIds.Select(id => Convert.ToString(id, CultureInfo.InvariantCulture)))
             ]);
+
+            await AnnounceCoverageAsync();
+        }
+    }
+
+    /// <summary>
+    /// Tells the portal owner and the recovery administrators now that wraps of the key were stored or deleted; a
+    /// failure is logged and changes nothing of the call.
+    /// </summary>
+    private async Task AnnounceCoverageAsync()
+    {
+        try
+        {
+            var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+            var admins = RecoveryAdmins.Current(await ReadAdminsAsync(), ownerId, (await ActiveAdminsAsync()).Contains);
+
+            await quotaSocketManager.ChangeRecoveryKeyCoverageAsync([ownerId, .. admins]);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.WarningRecoveryKeyCoverageSocketFailed(exception);
         }
     }
 

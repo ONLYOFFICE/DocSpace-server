@@ -133,6 +133,19 @@ public class OwnFileKeyDeleteTests(AspireAppFixture fixture) : PrivacyRoomTestBa
     }
 
     [Fact]
+    public async Task AFileOutsideAPrivateRoom_ThatTheCallerCannotRead_Is403()
+    {
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest room");
+        var file = await CreateFile("Plain.docx", room.Id);
+        var outsider = await InviteWithKeys(EmployeeType.User);
+
+        // The kind of a file is told only to a caller who reads it, as for a file of a private room.
+        await _filesClient.Authenticate(outsider);
+        (await DeleteOwn(file.Id)).Should().Be(403);
+    }
+
+    [Fact]
     public async Task AnUnknownFile_Is404()
     {
         await _filesClient.Authenticate(Owner);

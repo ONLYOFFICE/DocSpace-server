@@ -194,15 +194,29 @@ public class QuotaSocketManager(
     }
 
     /// <summary>
-    /// The list of recovery administrators changed (<c>PUT api/2.0/privacyroom/recoveryKey/admins</c>).
-    /// The event goes to all connections of each named user in their private room <c>{tenantId}-private-{userId}</c>. It
-    /// carries no value: a client re-reads the list or the file settings.
+    /// The stored list of recovery administrators changed: by <c>PUT api/2.0/privacyroom/recoveryKey/admins</c>, by a
+    /// read of the list that takes out ids that are no recovery administrators now, and when a listed account is
+    /// disabled or deleted. The event goes to all connections of each named user in their private room
+    /// <c>{tenantId}-private-{userId}</c>. It carries no value: a client re-reads the list or the file settings.
     /// </summary>
     public async Task ChangeRecoveryKeyAdminsAsync(IEnumerable<Guid> userIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
 
         await MakeRequest("change-recovery-key-admins", new { tenantId, userIds });
+    }
+
+    /// <summary>
+    /// Wraps for the recovery key were stored or deleted, so the coverage summary and the rooms of the key read
+    /// otherwise. The event goes to all connections of each named user, the portal owner and the recovery
+    /// administrators, in their private room <c>{tenantId}-private-{userId}</c>. It carries no value: a client re-reads
+    /// <c>GET api/2.0/privacyroom/recoveryKey/coverage</c> or <c>GET api/2.0/privacyroom/recoveryKey/rooms</c>.
+    /// </summary>
+    public async Task ChangeRecoveryKeyCoverageAsync(IEnumerable<Guid> userIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+
+        await MakeRequest("change-recovery-key-coverage", new { tenantId, userIds });
     }
 
     public async Task ChangeExternalSharingSettingsAsync(

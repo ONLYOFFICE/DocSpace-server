@@ -1376,7 +1376,7 @@ public abstract class FilesController<T>(
 
         if (result.StoredRecoveryKeyId is { } keyId)
         {
-            recoveryKeyManager.RecordWrapsStored(keyId, [inDto.FileId]);
+            await recoveryKeyManager.RecordWrapsStoredAsync(keyId, [inDto.FileId]);
         }
 
         return result.Map();
@@ -1407,7 +1407,8 @@ public class FilesControllerCommon(
     /// that file, and the other files are not affected. A stored key the caller may not replace is no refusal. Its
     /// recipient is in the item's `refusedUserIds`, and the item has no `error`. Unlike the single call, an item with
     /// more than 500 keys gets `error` with 400. If the data store fails for a file, its item gets `error` with 500.
-    /// The other files go on. Some keys of that file may be stored, so repeat the item. Any signed-in user can call it.
+    /// The other files go on. Some keys of that file may be stored, so repeat the item. If the data store fails while
+    /// the files are read, every item gets `error` with 500, and nothing is stored. Any signed-in user can call it.
     /// Each file requires read access and the right to create content in its room. The call exists on a self-hosted
     /// installation only. On other installations, every caller gets 403. The call changes data, and you can repeat it
     /// with the same body. The call returns 400 if the list has more than 200 items or names a file twice. A file id
@@ -1437,25 +1438,46 @@ public class FilesControllerCommon(
         }
 
         var result = new List<FileKeysBatchWrittenDto>(inDto.Count);
-        // Read from the store once for the whole call, so every item decides on the same key.
+        var items = inDto.Select(item => (item.FileId, Keys: (item.Keys ?? []).Project().ToList())).ToList();
+        // Read from the store once for the whole call, so every item decides on the same key and the same reads.
         var recoveryKey = await fileStorageService.ReadRecoveryKeyAsync();
+        FileStorageService.FileKeysWritePlan<int> plan = null;
+        Exception planFailure = null;
+        try
+        {
+            plan = await fileStorageService.PlanFileKeysWriteAsync([.. items.Select(i => (i.FileId, i.Keys.Select(k => k.UserId).ToList()))], recoveryKey);
+        }
+        catch (FileKeysStoreException e)
+        {
+            // Every item fails as its own store failure would: nothing is stored, and the failure is logged once below.
+            planFailure = e;
+        }
+
         Guid? recoveryKeyId = null;
         var recoveryFiles = new List<int>();
+        var changedRooms = new HashSet<int>();
+        var failedCount = 0;
+        (int FileId, Exception Exception) firstFailure = default;
 
         try
         {
-            // One file at a time through the single-file write, 200 at most: decided for stage 1 until the load
-            // measurement of the plan (design.md, decision 11).
-            foreach (var item in inDto)
+            // The reads of all files are in the plan; each file is decided and written on its own, with the refusals of
+            // the single-file write.
+            foreach (var item in items)
             {
                 try
                 {
-                    if (item.Keys?.Count() > BatchItemKeysLimit)
+                    if (item.Keys.Count > BatchItemKeysLimit)
                     {
                         throw new ArgumentException(null, "keys");
                     }
 
-                    var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, (item.Keys ?? []).Project(), recoveryKey);
+                    if (planFailure != null)
+                    {
+                        throw planFailure;
+                    }
+
+                    var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, item.Keys, recoveryKey, plan, changedRooms);
                     if (written.StoredRecoveryKeyId is { } keyId)
                     {
                         recoveryKeyId = keyId;
@@ -1471,17 +1493,32 @@ public class FilesControllerCommon(
                 catch (Exception e) when (e is not OperationCanceledException)
                 {
                     // A failure of the store is no refusal: the item says so without detail, and the other files go on.
-                    logger.ErrorFileKeysBatchItem(item.FileId, e);
+                    // Logged once per call, with the first failure.
+                    if (failedCount++ == 0)
+                    {
+                        firstFailure = (item.FileId, e);
+                    }
+
                     result.Add(new FileKeysBatchWrittenDto { FileId = item.FileId, SkippedUserIds = [], AlreadyWrittenUserIds = [], RefusedUserIds = [], Error = Error(((int)HttpStatusCode.InternalServerError, ItemFailedMessage)) });
                 }
             }
         }
         finally
         {
+            if (failedCount != 0)
+            {
+                logger.ErrorFileKeysBatchItems(failedCount, firstFailure.FileId, firstFailure.Exception);
+            }
+
+            foreach (var roomId in changedRooms)
+            {
+                await fileStorageService.AnnounceRoomFileKeysAsync(roomId);
+            }
+
             // Also when the call is cancelled after some files: the wraps stored before it stay, so their record does too.
             if (recoveryKeyId is { } storedKeyId)
             {
-                recoveryKeyManager.RecordWrapsStored(storedKeyId, recoveryFiles);
+                await recoveryKeyManager.RecordWrapsStoredAsync(storedKeyId, recoveryFiles);
             }
         }
 
@@ -1492,7 +1529,7 @@ public class FilesControllerCommon(
     /// Returns the file keys issued to the caller for several files. Each item reads one file as
     /// `GET api/2.0/files/{fileId}/access` does, with the same check. The call never returns the keys of other users,
     /// and it does not repeat `userKeys`. The answer has one item per file, and a file named twice gets one item. A file
-    /// the caller cannot read gets `error` with its status code instead of `fileKeys`. The other files are not
+    /// the caller cannot read, or that is not there, gets `error` with its status code instead of `fileKeys`. The other files are not
     /// affected. Any signed-in user can call it. The call exists on a self-hosted installation only. On other
     /// installations, every caller gets 403. The call is read-only, although it uses POST. The call returns 400 if
     /// `fileIds` is missing or has more than 200 ids. An id that is not a number also returns 400. An empty list
@@ -1522,9 +1559,7 @@ public class FilesControllerCommon(
 
         return
         [
-            .. files.Select(f => f.Refusal == null
-                ? new OwnFileKeysBatchDto { FileId = f.FileId, FileKeys = [.. f.Keys.Select(k => k.Map())] }
-                : new OwnFileKeysBatchDto { FileId = f.FileId, Error = new FileKeysBatchErrorDto { StatusCode = (int)HttpStatusCode.Forbidden, Message = f.Refusal } })
+            .. files.Select(f => f.Map())
         ];
     }
 

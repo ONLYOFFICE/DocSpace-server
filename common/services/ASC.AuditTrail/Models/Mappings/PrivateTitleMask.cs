@@ -64,8 +64,8 @@ public static class PrivateTitleMask
     {
         return (MessageAction)action switch
         {
-            MessageAction.RoomCreateUser or MessageAction.RoomRemoveUser or MessageAction.RoomUpdateAccessForUser
-                or MessageAction.UserFileUpdated => [0],
+            MessageAction.RoomCreateUser or MessageAction.RoomUserAddedByOrganization or MessageAction.RoomRemoveUser
+                or MessageAction.RoomUpdateAccessForUser or MessageAction.UserFileUpdated => [0],
             MessageAction.RoomInviteResend => [0, 1],
             MessageAction.RoomGroupAdded or MessageAction.RoomUpdateAccessForGroup => [0, 2],
             MessageAction.RoomGroupRemove => [0, 1],

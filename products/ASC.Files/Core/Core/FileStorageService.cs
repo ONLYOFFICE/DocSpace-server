@@ -4089,8 +4089,6 @@ public class FileStorageService //: IFileStorageService
         _logger.InformationDeletePersonalData(userFromId);
 
         await fileDao.DeleteFileKeysAsync(userFromId);
-        await recoveryKeyManager.DeletePinAsync(userFromId);
-        await recoveryKeyManager.DropAdminAsync(userFromId);
 
         var folderIdMy = await folderDao.GetFolderIDUserAsync(false, userFromId);
         var folderIdTrash = await folderDao.GetFolderIDTrashAsync(false, userFromId);
@@ -4118,6 +4116,10 @@ public class FileStorageService //: IFileStorageService
         }
 
         await fileSecurity.RemoveSubjectAsync(userFromId, true);
+
+        // Last, so that a failure of the pin or the list of recovery administrators does not keep the personal data.
+        await recoveryKeyManager.DeletePinAsync(userFromId);
+        await recoveryKeyManager.DropAdminAsync(userFromId);
     }
 
     public async Task UpdatePersonalFolderModified(Guid userId, bool checkPermission = false)
@@ -5695,8 +5697,9 @@ public class FileStorageService //: IFileStorageService
 
     /// <summary>
     /// Deletes the file key the caller holds for an encrypted file of a private room; nobody else's. 404 for no such file,
-    /// 400 for a file that is not an encrypted file of a private room, 403 when the caller cannot read it or its room is
-    /// archived. Nothing is recorded: the row is the caller's own.
+    /// 403 when the caller cannot read it, then 400 for a file that is not an encrypted file of a private room and 403
+    /// when its room is archived: what kind of file it is is told only to a caller who reads it. Nothing is recorded:
+    /// the row is the caller's own.
     /// </summary>
     public async Task DeleteOwnFileKeyAsync(int fileId)
     {
@@ -5708,6 +5711,11 @@ public class FileStorageService //: IFileStorageService
             throw new FileNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
         }
 
+        if (!await fileSecurity.CanReadAsync(file))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
         var room = file.Encrypted ? await DocSpaceHelper.GetParentRoom(file, daoFactory.GetCacheFolderDao<int>()) : null;
         if (room is not { SettingsPrivate: true })
         {
@@ -5715,12 +5723,15 @@ public class FileStorageService //: IFileStorageService
         }
 
         // In an archived room no key can be issued again, so the caller's own one stays.
-        if (room.RootFolderType == FolderType.Archive || !await fileSecurity.CanReadAsync(file))
+        if (room.RootFolderType == FolderType.Archive)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        await fileDao.DeleteFileKeysAsync([fileId], [authContext.CurrentAccount.ID]);
+        if ((await fileDao.DeleteFileKeysAsync([fileId], [authContext.CurrentAccount.ID])).Count != 0)
+        {
+            await AnnounceRoomFileKeysAsync(room.Id);
+        }
     }
 
     /// <summary>
@@ -5756,33 +5767,42 @@ public class FileStorageService //: IFileStorageService
             throw new ArgumentException(FilesCommonResource.ErrorMessage_RoleNotAvailable, nameof(access));
         }
 
-        if (room.CreateBy == userId || await fileSecurity.GetPureSharesAsync(room, [userId]).AnyAsync())
+        await recoveryKeyManager.RunRoomLockedAsync(room.Id, async () =>
         {
-            throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
-        }
+            // read again under the lock: a call that held it may have added the user or assigned them the owner
+            room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
+            if (room.CreateBy == userId || await fileSecurity.GetPureSharesAsync(room, [userId]).AnyAsync())
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
+            }
 
-        var result = await fileSharingAceHelper.SetAceObjectAsync(
-            [new AceWrapper { Id = userId, SubjectType = SubjectType.User, Access = access }],
-            room, notify: false, message: null, waiveCallerRight: true);
+            var result = await fileSharingAceHelper.SetAceObjectAsync(
+                [new AceWrapper { Id = userId, SubjectType = SubjectType.User, Access = access }],
+                room, notify: false, message: null, waiveCallerRight: true);
 
-        if (!result.Changed)
-        {
-            return;
-        }
+            // A record that appeared through another route in the meantime is no addition by the organization.
+            if (!result.Changed)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
+            }
 
-        if (await filesMessageService.SendStoredAsync(MessageAction.RoomUserAddedByOrganization, room, userId, access, user.DisplayUserName(false, displayUserSettingsHelper)) == null)
+            return true;
+        }, async () =>
         {
-            _logger.ErrorOrganizationMemberNotRecorded(room.Id);
-        }
+            if (await filesMessageService.SendStoredAsync(MessageAction.RoomUserAddedByOrganization, room, userId, access, user.DisplayUserName(false, displayUserSettingsHelper)) == null)
+            {
+                _logger.ErrorOrganizationMemberNotRecorded(room.Id);
+            }
 
-        try
-        {
-            await notifyClient.SendRoomUserAddedByOrganizationAsync(room, user, authContext.CurrentAccount.ID);
-        }
-        catch (Exception e)
-        {
-            _logger.WarningOrganizationMemberLetterNotQueued(room.Id, e);
-        }
+            try
+            {
+                await notifyClient.SendRoomUserAddedByOrganizationAsync(room, user, authContext.CurrentAccount.ID);
+            }
+            catch (Exception e)
+            {
+                _logger.WarningOrganizationMemberLetterNotQueued(room.Id, e);
+            }
+        });
     }
 
     /// <summary>
@@ -5797,13 +5817,15 @@ public class FileStorageService //: IFileStorageService
     public async Task AssignRecoveryRoomOwnerAsync(int roomId, Guid userId)
     {
         var key = await recoveryKeyManager.DemandRecoveryKeyAsync();
-        await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
+        await recoveryKeyManager.DemandRecoveryRoomAsync(roomId, allowArchived: true);
 
-        await using (await distributedLockProvider.TryAcquireFairLockAsync(LockKeyHelper.GetRecoveryRoomOwnerKey(tenantManager.GetCurrentTenantId(), roomId)))
+        Folder<int> room = null;
+        var formerOwnerId = Guid.Empty;
+        await recoveryKeyManager.RunRoomLockedAsync(roomId, async () =>
         {
             // read again under the lock: a call that held it may have assigned an owner
-            var room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
-            var formerOwnerId = room.CreateBy;
+            room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId, allowArchived: true);
+            formerOwnerId = room.CreateBy;
 
             var formerOwner = await userManager.GetUsersAsync(formerOwnerId);
             if (formerOwner.Id == formerOwnerId && formerOwner.Status == EmployeeStatus.Active)
@@ -5830,10 +5852,10 @@ public class FileStorageService //: IFileStorageService
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The user holds no key of a file of the room that has a wrap");
             }
 
-            await ChangeOwnerAsync([room.Id], [], userId, checkAccess: false).ToListAsync();
+            await ChangeOwnerAsync([room.Id], [], userId, checkAccess: false, allowArchived: true).ToListAsync();
 
-            await recoveryKeyManager.RecordRoomOwnerAssignedAsync(room.Id, formerOwnerId, userId);
-        }
+            return true;
+        }, () => recoveryKeyManager.RecordRoomOwnerAssignedAsync(room.Id, formerOwnerId, userId));
     }
 
     /// <summary>
@@ -5841,7 +5863,7 @@ public class FileStorageService //: IFileStorageService
     /// read check and the rows are loaded once for the whole list. A file that does not exist or that the caller cannot
     /// read gets, instead of keys, the refusal text <see cref="GetOwnFileKeysAsync{T}(T)"/> answers for it.
     /// </summary>
-    public async Task<List<(int FileId, List<FileKeys> Keys, string Refusal)>> GetOwnFileKeysOfFilesAsync(IReadOnlyCollection<int> fileIds)
+    public async Task<List<OwnFileKeysOfFile>> GetOwnFileKeysOfFilesAsync(IReadOnlyCollection<int> fileIds)
     {
         var fileDao = daoFactory.GetFileDao<int>();
         var files = await fileDao.GetFilesAsync(fileIds).Cast<FileEntry<int>>().ToListAsync();
@@ -5852,9 +5874,9 @@ public class FileStorageService //: IFileStorageService
 
         return
         [
-            .. fileIds.Select(id => !found.Contains(id) ? (id, null, FilesCommonResource.ErrorMessage_FileNotFound)
-                : !readable.Contains(id) ? (id, null, FilesCommonResource.ErrorMessage_SecurityException)
-                : (id, keysByFile[id].ToList(), (string)null))
+            .. fileIds.Select(id => !found.Contains(id) ? new OwnFileKeysOfFile(id, null, (int)HttpStatusCode.NotFound, FilesCommonResource.ErrorMessage_FileNotFound)
+                : !readable.Contains(id) ? new OwnFileKeysOfFile(id, null, (int)HttpStatusCode.Forbidden, FilesCommonResource.ErrorMessage_SecurityException)
+                : new OwnFileKeysOfFile(id, keysByFile[id].ToList(), null, null))
         ];
     }
 
@@ -5883,41 +5905,53 @@ public class FileStorageService //: IFileStorageService
     public Task<RecoveryKeySettings> ReadRecoveryKeyAsync() => FileKeysStoreException.RunAsync(recoveryKeyManager.ReadAsync);
 
     /// <summary>
-    /// The same with the recovery key the caller read with <see cref="ReadRecoveryKeyAsync"/>, so that a call writing
-    /// several files reads it once. The wrap for the key is stored only while that key is still the current one.
+    /// The same with the recovery key the caller read with <see cref="ReadRecoveryKeyAsync"/>. The wrap for the key is
+    /// stored only while that key is still the current one.
     /// </summary>
     public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys, RecoveryKeySettings recoveryKey)
     {
-        var fileDao = daoFactory.GetFileDao<T>();
-        var file = await FileKeysStoreException.RunAsync(() => fileDao.GetFileAsync(fileId));
+        var entries = keys.ToList();
+        var plan = await PlanFileKeysWriteAsync([(fileId, entries.Select(k => k.UserId).ToList())], recoveryKey);
 
-        if (file == null)
+        return await SetEncryptionInfoAsync(fileId, entries, recoveryKey, plan, null);
+    }
+
+    /// <summary>
+    /// One file of a write of several files, with what <see cref="PlanFileKeysWriteAsync"/> read for all of them, so
+    /// that the call reads the store and asks the access checks once for its files instead of once for each. The room of
+    /// a file whose keys changed is added to <paramref name="changedRooms"/> instead of being announced, so that the
+    /// caller announces each room once after all its files.
+    /// </summary>
+    public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, List<FileKeyData> entries, RecoveryKeySettings recoveryKey,
+        FileKeysWritePlan<T> plan, ISet<T> changedRooms)
+    {
+        if (!plan.Files.TryGetValue(fileId, out var file))
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_FileNotFound);
         }
 
-        if (!await FileKeysStoreException.RunAsync(() => fileSecurity.CanReadAsync(file)))
+        if (!plan.Readable.Contains(fileId))
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        var parentRoom = await FileKeysStoreException.RunAsync(() => DocSpaceHelper.GetParentRoom(file, daoFactory.GetCacheFolderDao<T>()));
+        var parentRoom = plan.RoomOfFile.GetValueOrDefault(fileId);
         if (parentRoom is { SettingsPrivate: false })
         {
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        if (!await FileKeysStoreException.RunAsync(() => fileSecurity.CanCreateAsync(parentRoom)))
+        if (parentRoom == null || !plan.RoomsTheCallerCreatesIn.Contains(parentRoom.Id))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        var entries = keys.ToList();
+        entries = [.. entries];
 
         // A recipient is named once, the recovery key too: which of two values would count is not the server's to pick.
         if (entries.DistinctBy(k => k.UserId).Count() != entries.Count)
         {
-            throw new ArgumentException(null, nameof(keys));
+            throw new ArgumentException(null, "keys");
         }
 
         // Only the size of a member's value is checked: released clients write formats of their own.
@@ -5929,7 +5963,7 @@ public class FileStorageService //: IFileStorageService
         // The recovery key is decided before the read check: it is no member and no link. Its wrap has a fixed format,
         // checked before anything is stored, for the other recipients too.
         // Only a file of the portal's own storage holds file keys; for any other the id is an unknown recipient.
-        var recoveryEntry = recoveryKey is { State: RecoveryKeyState.Active } && file is File<int>
+        var recoveryEntry = HoldsRecoveryWrap(recoveryKey, file)
             ? entries.LastOrDefault(k => k.UserId == recoveryKey.Id)
             : null;
         if (recoveryEntry != null)
@@ -5948,23 +5982,14 @@ public class FileStorageService //: IFileStorageService
             entries.RemoveAll(k => k.UserId == recoveryKey.Id);
         }
 
+        var coveringLinks = plan.CoveringLinks.GetValueOrDefault(fileId) ?? [];
         var accepted = new List<FileKeyData>();
         var skipped = new List<Guid>();
-        HashSet<Guid> coveringLinks = null;
 
         foreach (var k in entries)
         {
-            // A security check keeps the share record it found on the entry and reuses it for whoever is asked about
-            // next, so each recipient gets an instance of their own or they would pass on the previous one's access.
-            if (await FileKeysStoreException.RunAsync(async () => await fileSecurity.CanReadAsync(await fileDao.GetFileAsync(fileId), k.UserId)))
-            {
-                accepted.Add(k);
-                continue;
-            }
-
             // A working link that covers the file is a recipient too: its wrap is a file-key row under the link id.
-            coveringLinks ??= await FileKeysStoreException.RunAsync(() => GetCoveringLinksAsync(file, parentRoom));
-            if (coveringLinks.Contains(k.UserId))
+            if (plan.RecipientReads.Contains((fileId, k.UserId)) || coveringLinks.Contains(k.UserId))
             {
                 accepted.Add(k);
             }
@@ -5974,27 +5999,226 @@ public class FileStorageService //: IFileStorageService
             }
         }
 
+        var fileDao = daoFactory.GetFileDao<T>();
         var refused = new List<Guid>();
+        var storedAny = false;
 
-        if (accepted.Count != 0)
+        try
         {
-            await StoreAcceptedFileKeysAsync(fileDao, file, parentRoom, accepted, refused, async () =>
-                coveringLinks ??= await FileKeysStoreException.RunAsync(() => GetCoveringLinksAsync(file, parentRoom)));
+            if (accepted.Count != 0)
+            {
+                storedAny = (await StoreAcceptedFileKeysAsync(fileDao, file, accepted, refused, plan)).Count != 0;
+            }
+
+            if (recoveryEntry == null)
+            {
+                return new FileKeysWriteResult(skipped, [], refused, null);
+            }
+
+            // Written once: a stored wrap stays as it is, and the other recipients keep what was stored for them. Under the
+            // lock of the replacement: a key replaced since the read gets no wrap, and its id is skipped.
+            var wrapStored = await FileKeysStoreException.RunAsync(() => recoveryKeyManager.StoreWrapIfCurrentAsync(recoveryKey.Id, () => fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry)));
+            storedAny |= wrapStored == true;
+
+            return wrapStored switch
+            {
+                true => new FileKeysWriteResult(skipped, [], refused, recoveryKey.Id),
+                false => new FileKeysWriteResult(skipped, [recoveryKey.Id], refused, null),
+                null => new FileKeysWriteResult([.. skipped, recoveryKey.Id], [], refused, null)
+            };
         }
-
-        if (recoveryEntry == null)
+        finally
         {
-            return new FileKeysWriteResult(skipped, [], refused, null);
+            if (storedAny)
+            {
+                if (changedRooms != null)
+                {
+                    changedRooms.Add(parentRoom.Id);
+                }
+                else
+                {
+                    await AnnounceRoomFileKeysAsync(parentRoom.Id);
+                }
+            }
         }
+    }
 
-        // Written once: a stored wrap stays as it is, and the other recipients keep what was stored for them. Under the
-        // lock of the replacement: a key replaced since the read gets no wrap, and its id is skipped.
-        return await FileKeysStoreException.RunAsync(() => recoveryKeyManager.StoreWrapIfCurrentAsync(recoveryKey.Id, () => fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry))) switch
+    /// <summary>Whether a write may hold a wrap for the recovery key: an active key and a file of the portal's own storage.</summary>
+    private static bool HoldsRecoveryWrap<T>(RecoveryKeySettings recoveryKey, File<T> file)
+    {
+        return recoveryKey is { State: RecoveryKeyState.Active } && file is File<int>;
+    }
+
+    /// <summary>
+    /// Reads what a write of file keys decides on, for all its files at once: the files, the caller's read check, the room
+    /// of each file (one read per parent folder) and the caller's right to write in it, each recipient's read check (one
+    /// batched check per recipient), the working links of each room, the stored keys of the recipients, whether the
+    /// caller manages each room where another recipient's key is stored, and the key sets of the recipients whose key is
+    /// stored. A failure of the store is a <see cref="FileKeysStoreException"/>. The plan holds no refusal: each file is
+    /// refused or written by <see cref="SetEncryptionInfoAsync{T}(T, List{FileKeyData}, RecoveryKeySettings, FileKeysWritePlan{T}, ISet{T})"/>.
+    /// </summary>
+    public Task<FileKeysWritePlan<T>> PlanFileKeysWriteAsync<T>(IReadOnlyCollection<(T FileId, List<Guid> RecipientIds)> items, RecoveryKeySettings recoveryKey)
+    {
+        return FileKeysStoreException.RunAsync(async () =>
         {
-            true => new FileKeysWriteResult(skipped, [], refused, recoveryKey.Id),
-            false => new FileKeysWriteResult(skipped, [recoveryKey.Id], refused, null),
-            null => new FileKeysWriteResult([.. skipped, recoveryKey.Id], [], refused, null)
-        };
+            var plan = new FileKeysWritePlan<T>();
+            var callerId = authContext.CurrentAccount.ID;
+            var fileDao = daoFactory.GetFileDao<T>();
+            var folderDao = daoFactory.GetCacheFolderDao<T>();
+
+            var files = await fileDao.GetFilesAsync(items.Select(i => i.FileId).Distinct().ToList()).ToListAsync();
+            foreach (var file in files)
+            {
+                plan.Files[file.Id] = file;
+            }
+
+            plan.Readable = await fileSecurity.FilterReadAsync(files.Cast<FileEntry<T>>().ToAsyncEnumerable()).Select(f => f.Id).ToHashSetAsync();
+
+            // The folders above each file, read once per parent folder: the room is the first of them, and a link set on any
+            // of them covers the file.
+            var chains = new Dictionary<T, List<Folder<T>>>();
+            foreach (var parentId in files.Where(f => plan.Readable.Contains(f.Id)).Select(f => f.ParentId).Distinct())
+            {
+                chains[parentId] = await folderDao.GetParentFoldersAsync(parentId).ToListAsync();
+            }
+
+            var rooms = new Dictionary<T, Folder<T>>();
+            foreach (var file in files.Where(f => plan.Readable.Contains(f.Id)))
+            {
+                if (chains[file.ParentId].FirstOrDefault(f => f.IsRoom) is { } room)
+                {
+                    plan.RoomOfFile[file.Id] = room;
+                    rooms.TryAdd(room.Id, room);
+                }
+            }
+
+            foreach (var room in rooms.Values.Where(r => r.SettingsPrivate))
+            {
+                if (await fileSecurity.CanCreateAsync(room))
+                {
+                    plan.RoomsTheCallerCreatesIn.Add(room.Id);
+                }
+            }
+
+            var writable = files.Where(f => plan.RoomOfFile.TryGetValue(f.Id, out var room) && plan.RoomsTheCallerCreatesIn.Contains(room.Id)).ToList();
+            var recipientsOf = items.GroupBy(i => i.FileId).ToDictionary(g => g.Key, g => g.SelectMany(i => i.RecipientIds).ToHashSet());
+            var pairs = writable
+                .SelectMany(f => recipientsOf[f.Id]
+                    .Where(id => !HoldsRecoveryWrap(recoveryKey, f) || id != recoveryKey.Id)
+                    .Select(id => (File: f, UserId: id)))
+                .ToList();
+
+            foreach (var group in pairs.GroupBy(p => p.UserId))
+            {
+                // Instances of their own for each recipient: a security check keeps the share record it found on the entry
+                // and reuses it for whoever is asked about next, who would then pass on the previous one's access.
+                var fresh = fileDao.GetFilesAsync(group.Select(p => p.File.Id).ToList()).Cast<FileEntry<T>>();
+                await foreach (var check in fileSecurity.CanReadAsync(fresh, group.Key))
+                {
+                    if (check.Item2)
+                    {
+                        plan.RecipientReads.Add((check.Item1.Id, group.Key));
+                    }
+                }
+            }
+
+            await PlanCoveringLinksAsync(plan, writable, chains);
+
+            List<FileKeys> stored = [];
+            if (pairs.Count != 0)
+            {
+                stored = await fileDao.GetFileKeysOfRecipientsAsync(writable.Select(f => f.Id).ToList(), pairs.Select(p => p.UserId).Distinct());
+            }
+
+            // The query reads every named recipient in every named file: only the pairs of one item count.
+            foreach (var key in stored)
+            {
+                var keyFileId = (T)(object)key.FileId;
+                if (!recipientsOf.TryGetValue(keyFileId, out var recipients) || !recipients.Contains(key.UserId))
+                {
+                    continue;
+                }
+
+                if (!plan.StoredKeyIds.TryGetValue(keyFileId, out var byUser))
+                {
+                    byUser = plan.StoredKeyIds[keyFileId] = [];
+                }
+
+                byUser.TryAdd(key.UserId, key.PublicKeyId);
+            }
+
+            // Read only for a room where another recipient's key is stored: a write of first keys, an upload, does without it.
+            var managed = writable.Where(f => plan.StoredKeyIds.TryGetValue(f.Id, out var byUser) && byUser.Keys.Any(id => id != callerId))
+                .Select(f => plan.RoomOfFile[f.Id])
+                .DistinctBy(r => r.Id);
+            foreach (var room in managed)
+            {
+                if (await fileSharing.CanSetAccessAsync(room))
+                {
+                    plan.RoomsTheCallerManages.Add(room.Id);
+                }
+            }
+
+            var keySetOwners = writable
+                .Where(f => !plan.RoomsTheCallerManages.Contains(plan.RoomOfFile[f.Id].Id) && plan.StoredKeyIds.ContainsKey(f.Id))
+                .SelectMany(f => plan.StoredKeyIds[f.Id].Keys.Where(id => id != callerId && !(plan.CoveringLinks.GetValueOrDefault(f.Id)?.Contains(id) ?? false)))
+                .Distinct()
+                .ToList();
+            if (keySetOwners.Count != 0)
+            {
+                foreach (var (userId, keys) in await encryptionLoginProvider.GetKeysAsync(keySetOwners))
+                {
+                    plan.KeySets[userId] = keys == null ? null : EncryptionKeyPairDtoHelper.TryParseKeyIds(keys, userId);
+                }
+            }
+
+            return plan;
+        });
+    }
+
+    /// <summary>
+    /// The working links of each room of <paramref name="files"/> that cover a file: set on the file, on a folder above it
+    /// or on the room; one read of the links per room.
+    /// </summary>
+    private async Task PlanCoveringLinksAsync<T>(FileKeysWritePlan<T> plan, List<File<T>> files, Dictionary<T, List<Folder<T>>> chains)
+    {
+        var linksOfRoom = new Dictionary<int, List<ShareLinkInRoom>>();
+        foreach (var file in files)
+        {
+            if (file is not File<int> internalFile || plan.RoomOfFile[file.Id] is not Folder<int> internalRoom)
+            {
+                continue;
+            }
+
+            if (!linksOfRoom.TryGetValue(internalRoom.Id, out var links))
+            {
+                links = linksOfRoom[internalRoom.Id] = await shareLinkKeyDao.GetWorkingLinksInRoomAsync(internalRoom.Id);
+            }
+
+            if (links.Count == 0)
+            {
+                continue;
+            }
+
+            var folderIds = chains[file.ParentId].Cast<Folder<int>>().Select(f => f.Id).ToHashSet();
+            plan.CoveringLinks[file.Id] = links.Where(l => l.Covers(internalFile.Id, folderIds)).Select(l => l.LinkId).ToHashSet();
+        }
+    }
+
+    /// <summary>
+    /// Tells the readers of a private room that file keys of its files changed; a failure is logged and changes nothing
+    /// of the call.
+    /// </summary>
+    public async Task AnnounceRoomFileKeysAsync<T>(T roomId)
+    {
+        try
+        {
+            await socketManager.ChangeRoomFileKeysAsync(roomId);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            _logger.WarningRoomFileKeysSocketFailed(roomId.ToString(), e);
+        }
     }
 
     /// <summary>
@@ -6016,22 +6240,19 @@ public class FileStorageService //: IFileStorageService
     /// replaces it as <see cref="FileKeyReplaceRule"/> allows. Each entry not stored goes to <paramref name="refused"/>.
     /// The stored ones are recorded as <see cref="MessageAction.FileKeysSet"/>, also when a later step fails.
     /// </summary>
-    private async Task<List<Guid>> StoreAcceptedFileKeysAsync<T>(IFileDao<T> fileDao, File<T> file, Folder<T> room, List<FileKeyData> accepted,
-        List<Guid> refused, Func<Task<HashSet<Guid>>> coveringLinks)
+    private async Task<List<Guid>> StoreAcceptedFileKeysAsync<T>(IFileDao<T> fileDao, File<T> file, List<FileKeyData> accepted, List<Guid> refused,
+        FileKeysWritePlan<T> plan)
     {
         var callerId = authContext.CurrentAccount.ID;
-        var storedKeyIds = (await FileKeysStoreException.RunAsync(() => fileDao.GetFileKeysOfRecipientsAsync(file.Id, accepted.Select(k => k.UserId))))
-            .ToDictionary(k => k.UserId, k => k.PublicKeyId);
+        var acceptedIds = accepted.Select(k => k.UserId).ToHashSet();
+        var storedKeyIds = (plan.StoredKeyIds.GetValueOrDefault(file.Id) ?? []).Where(k => acceptedIds.Contains(k.Key)).ToDictionary(k => k.Key, k => k.Value);
 
-        // Read only when another recipient's key is stored: a write of first keys, an upload, does without it.
-        var managesRoom = room != null && storedKeyIds.Keys.Any(id => id != callerId) &&
-                          await FileKeysStoreException.RunAsync(() => fileSharing.CanSetAccessAsync(room));
-
-        var currentKeyIds = managesRoom
-            ? []
-            : await CurrentKeyIdsAsync([.. accepted.Select(k => k.UserId).Where(id => id != callerId && storedKeyIds.ContainsKey(id))], coveringLinks);
+        // Asked only where another recipient's key is stored: a write of first keys, an upload, does without it.
+        var managesRoom = storedKeyIds.Keys.Any(id => id != callerId) && plan.RoomsTheCallerManages.Contains(plan.RoomOfFile[file.Id].Id);
+        var currentKeyIds = managesRoom ? [] : plan.CurrentKeyIds(file.Id, accepted.Select(k => k.UserId).Where(id => id != callerId && storedKeyIds.ContainsKey(id)));
 
         var replacing = new List<FileKeyData>();
+        var replacingFormer = new List<(FileKeyData Entry, List<Guid> CurrentKeyIds)>();
         var firstKeys = new List<FileKeyData>();
 
         foreach (var entry in accepted)
@@ -6043,9 +6264,13 @@ public class FileStorageService //: IFileStorageService
                 continue;
             }
 
-            if (FileKeyReplaceRule.MayReplace(callerId, entry.UserId, storedKeyId, replacesAnyway ? [] : currentKeyIds[entry.UserId], managesRoom))
+            if (replacesAnyway)
             {
                 replacing.Add(entry);
+            }
+            else if (FileKeyReplaceRule.MayReplace(callerId, entry.UserId, storedKeyId, currentKeyIds[entry.UserId], managesRoom))
+            {
+                replacingFormer.Add((entry, currentKeyIds[entry.UserId]));
             }
             else
             {
@@ -6060,6 +6285,19 @@ public class FileStorageService //: IFileStorageService
             {
                 await StoreFileKeysAsync(() => fileDao.SetFileKey(file.Id, replacing));
                 stored.AddRange(replacing.Select(k => k.UserId));
+            }
+
+            // A key over one made for a former pair is replaced only while the stored key is still such a one.
+            foreach (var (entry, keyIds) in replacingFormer)
+            {
+                if (await FileKeysStoreException.RunAsync(() => fileDao.ReplaceFileKeyUnlessCurrentAsync(file.Id, entry, keyIds)))
+                {
+                    stored.Add(entry.UserId);
+                }
+                else
+                {
+                    refused.Add(entry.UserId);
+                }
             }
 
             var kept = await FileKeysStoreException.RunAsync(() => fileDao.AddFileKeysIfAbsentAsync(file.Id, firstKeys));
@@ -6078,30 +6316,11 @@ public class FileStorageService //: IFileStorageService
         return stored;
     }
 
-    /// <summary>
-    /// The ids of the key pairs each recipient holds now, read at once: for a link that covers the file its own id, for a
-    /// user the ids of the user's key set, none without a set, and null for a set that cannot be read.
-    /// </summary>
-    private async Task<Dictionary<Guid, List<Guid>>> CurrentKeyIdsAsync(List<Guid> recipientIds, Func<Task<HashSet<Guid>>> coveringLinks)
-    {
-        if (recipientIds.Count == 0)
-        {
-            return [];
-        }
-
-        var links = await coveringLinks();
-        var userIds = recipientIds.Where(id => !links.Contains(id)).ToList();
-        var keySets = await FileKeysStoreException.RunAsync(() => encryptionLoginProvider.GetKeysAsync(userIds));
-
-        return recipientIds.ToDictionary(id => id, id =>
-            links.Contains(id) ? [id]
-            : !keySets.TryGetValue(id, out var keys) ? []
-            : keys == null ? null
-            : EncryptionKeyPairDtoHelper.ParseKeyIds(keys, id));
-    }
-
     /// <summary>The longest file key one entry of a write holds, in characters.</summary>
     public const int MaxFileKeyLength = 4096;
+
+    /// <summary>The caller's own file keys of one file of a batch read, or the status and the text of its refusal instead.</summary>
+    public record OwnFileKeysOfFile(int FileId, List<FileKeys> Keys, int? RefusalStatus, string Refusal);
 
     /// <summary>
     /// The outcome of issuing the keys of one file: who was skipped, whose key was kept because it is written once, whose
@@ -6110,31 +6329,55 @@ public class FileStorageService //: IFileStorageService
     public record FileKeysWriteResult(List<Guid> SkippedUserIds, List<Guid> AlreadyWrittenUserIds, List<Guid> RefusedUserIds, Guid? StoredRecoveryKeyId);
 
     /// <summary>
-    /// The working links of a private room that cover the file: set on the file, on a folder above it or on the room.
+    /// What a write of file keys read before it stores anything (<see cref="PlanFileKeysWriteAsync"/>). A file missing from
+    /// <see cref="Files"/> does not exist; one missing from the other maps has nothing there.
     /// </summary>
-    private async Task<HashSet<Guid>> GetCoveringLinksAsync<T>(File<T> file, Folder<T> room)
+    public sealed class FileKeysWritePlan<T>
     {
-        if (file is not File<int> internalFile || room is not Folder<int> internalRoom)
+        public Dictionary<T, File<T>> Files { get; } = [];
+
+        /// <summary>The files the caller reads.</summary>
+        public HashSet<T> Readable { get; set; } = [];
+
+        /// <summary>The room of each file the caller reads, for a file in a room.</summary>
+        public Dictionary<T, Folder<T>> RoomOfFile { get; } = [];
+
+        /// <summary>The private rooms the caller may write in.</summary>
+        public HashSet<T> RoomsTheCallerCreatesIn { get; } = [];
+
+        /// <summary>The rooms whose access the caller may change, read only where another recipient's key is stored.</summary>
+        public HashSet<T> RoomsTheCallerManages { get; } = [];
+
+        /// <summary>The pairs of a file and a recipient who reads it.</summary>
+        public HashSet<(T FileId, Guid UserId)> RecipientReads { get; } = [];
+
+        /// <summary>The working links that cover each file.</summary>
+        public Dictionary<T, HashSet<Guid>> CoveringLinks { get; } = [];
+
+        /// <summary>The key pair id each stored key of a recipient of a file names.</summary>
+        public Dictionary<T, Dictionary<Guid, Guid>> StoredKeyIds { get; } = [];
+
+        /// <summary>The ids of the key pairs each user holds now: none without a set, null for a set that cannot be read.</summary>
+        public Dictionary<Guid, List<Guid>> KeySets { get; } = [];
+
+        /// <summary>
+        /// The ids of the key pairs each recipient holds now: for a link that covers the file its own id, for a user the ids
+        /// of the user's key set, none without a set, and null for a set that cannot be read.
+        /// </summary>
+        public Dictionary<Guid, List<Guid>> CurrentKeyIds(T fileId, IEnumerable<Guid> recipientIds)
         {
-            return [];
+            var links = CoveringLinks.GetValueOrDefault(fileId);
+
+            return recipientIds.ToDictionary(id => id, id =>
+                links != null && links.Contains(id) ? [id]
+                : KeySets.TryGetValue(id, out var keyIds) ? keyIds
+                : []);
         }
-
-        var links = await shareLinkKeyDao.GetWorkingLinksInRoomAsync(internalRoom.Id);
-        if (links.Count == 0)
-        {
-            return [];
-        }
-
-        var folderIds = await daoFactory.GetCacheFolderDao<int>().GetParentFoldersAsync(internalFile.ParentId)
-            .Select(f => f.Id)
-            .ToHashSetAsync();
-
-        return links.Where(l => l.Covers(internalFile.Id, folderIds)).Select(l => l.LinkId).ToHashSet();
     }
 
     // demandFileKeys refuses a private room whose encrypted files the new owner could not open. The call that reassigns the
     // rooms of a user being deleted leaves it off: nobody is left there to issue the missing keys, and it must not stop the deletion.
-    public async IAsyncEnumerable<FileEntry> ChangeOwnerAsync<T>(IEnumerable<T> foldersId, IEnumerable<T> filesId, Guid userId, FileShare newShare = FileShare.RoomManager, bool demandFileKeys = false, bool checkAccess = true)
+    public async IAsyncEnumerable<FileEntry> ChangeOwnerAsync<T>(IEnumerable<T> foldersId, IEnumerable<T> filesId, Guid userId, FileShare newShare = FileShare.RoomManager, bool demandFileKeys = false, bool checkAccess = true, bool allowArchived = false)
     {
         var userInfo = await userManager.GetUsersAsync(userId);
         if (Equals(userInfo, Constants.LostUser) ||
@@ -6150,7 +6393,8 @@ public class FileStorageService //: IFileStorageService
 
         await foreach (var folder in folders)
         {
-            if (folder.RootFolderType is not FolderType.COMMON and not FolderType.VirtualRooms and not FolderType.RoomTemplates and not FolderType.DefaultTemplates and not FolderType.AiAgents and not FolderType.AiHub)
+            if (folder.RootFolderType is not FolderType.COMMON and not FolderType.VirtualRooms and not FolderType.RoomTemplates and not FolderType.DefaultTemplates and not FolderType.AiAgents and not FolderType.AiHub
+                && !(allowArchived && folder.RootFolderType == FolderType.Archive))
             {
                 throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
             }

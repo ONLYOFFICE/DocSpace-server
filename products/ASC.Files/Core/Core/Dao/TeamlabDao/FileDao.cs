@@ -2974,6 +2974,13 @@ internal class FileDao(
         return await filesDbContext.FileKeysOfRecipientsAsync(_tenantManager.GetCurrentTenantId(), fileId, userIds).Select(r => r.Map()).ToListAsync();
     }
 
+    public async Task<List<FileKeys>> GetFileKeysOfRecipientsAsync(IReadOnlyCollection<int> fileIds, IEnumerable<Guid> userIds)
+    {
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.FileKeysOfRecipientsInFilesAsync(_tenantManager.GetCurrentTenantId(), fileIds, userIds).Select(r => r.Map()).ToListAsync();
+    }
+
     public async Task<List<Guid>> AddFileKeysIfAbsentAsync(int fileId, IReadOnlyCollection<FileKeyData> keys)
     {
         if (keys.Count == 0)
@@ -2981,12 +2988,20 @@ internal class FileDao(
             return [];
         }
 
-        await using (var filesDbContext = await _dbContextFactory.CreateDbContextAsync())
-        {
-            var tenantId = _tenantManager.GetCurrentTenantId();
-            var createOn = _tenantUtil.DateTimeNow();
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var createOn = _tenantUtil.DateTimeNow();
 
-            filesDbContext.DbFileKeys.AddRange(keys.Select(key => new DbFileKeys
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+        // One transaction of its own, rolled back on a duplicate: no row of the batch stays, whatever the provider does
+        // with the rows it inserted before the duplicate.
+        var stored = await strategy.ExecuteAsync(async () =>
+        {
+            await using var context = await _dbContextFactory.CreateDbContextAsync();
+            await using var tx = await context.Database.BeginTransactionAsync();
+
+            context.DbFileKeys.AddRange(keys.Select(key => new DbFileKeys
             {
                 TenantId = tenantId,
                 FileId = fileId,
@@ -2998,15 +3013,25 @@ internal class FileDao(
 
             try
             {
-                await filesDbContext.SaveChangesAsync();
+                await context.SaveChangesAsync();
+                await tx.CommitAsync();
 
-                return [];
+                return true;
             }
             catch (DbUpdateException e) when (MetadataDao.IsDuplicateKey(e))
             {
-                // A row appeared since the caller looked; the batch was rolled back, so each key is tried on its own.
+                await tx.RollbackAsync();
+
+                return false;
             }
+        });
+
+        if (stored)
+        {
+            return [];
         }
+
+        // A row appeared since the caller looked; the batch was rolled back, so each key is tried on its own.
 
         var kept = new List<Guid>();
         foreach (var key in keys)
@@ -3018,6 +3043,47 @@ internal class FileDao(
         }
 
         return kept;
+    }
+
+    public async Task<bool> ReplaceFileKeyUnlessCurrentAsync(int fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var entity = new DbFileKeys
+        {
+            TenantId = tenantId,
+            FileId = fileId,
+            UserId = key.UserId,
+            CreateOn = _tenantUtil.DateTimeNow(),
+            PublicKeyId = key.PublicKeyId,
+            PrivateKeyEnc = key.PrivateKeyEnc
+        };
+
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+        var strategy = filesDbContext.Database.CreateExecutionStrategy();
+
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var context = await _dbContextFactory.CreateDbContextAsync();
+            await using var tx = await context.Database.BeginTransactionAsync();
+
+            // A key made for a current pair stays, so the insert below meets it as a duplicate: two writes at once store
+            // one key, and the other is told it was kept.
+            await context.DeleteFileKeyUnlessUnderAsync(tenantId, fileId, key.UserId, currentKeyIds);
+            context.DbFileKeys.Add(entity);
+            try
+            {
+                await context.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                return true;
+            }
+            catch (DbUpdateException e) when (MetadataDao.IsDuplicateKey(e))
+            {
+                await tx.RollbackAsync();
+
+                return false;
+            }
+        });
     }
 
     public async Task<List<int>> GetFilesWithoutKeyOfAsync(int roomId, Guid holderId, Guid recipientId, int afterFileId, int count)

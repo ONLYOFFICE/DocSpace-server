@@ -34,7 +34,7 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// The whole list of recovery administrators the portal owner sets.
+/// The whole list of recovery administrators that the portal owner or a recovery administrator sets.
 /// </summary>
 public class SetRecoveryKeyAdminsRequestDto
 {

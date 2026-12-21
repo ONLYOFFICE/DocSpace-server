@@ -119,17 +119,19 @@ Read and left as they are:
   `GET privacyroom/{roomId}/access/missing` names a user for a file when the user holds no file key made for a key
   pair of their current set; before, any stored key of the user kept the file out of the answer. A member who
   started over with a new key pair is therefore named for the files issued earlier, and a member without a key pair
-  for every encrypted file of the room. Status codes, fields and the entries for links are the same. The released web client writes the keys the report names, as it does for a new member, on a device that has not
-  pinned the member's former key or has accepted the new one; on a device that still holds the former key it
-  writes them once its user accepts the new key. The server takes them: the stored key names a former pair
-  ("Replacing the stored file key of another recipient"). One request that names a recipient twice answers 400 as
-  before ("A recipient is named once in a file key write"); the client team confirms that the released re-wrap
-  sends each recipient once. Only this route changes: the
+  for every encrypted file of the room. Status codes, fields and the entries for links are the same. The released
+  web client is expected to write the keys the report names, as it does for a new member, on a device that has not
+  pinned the member's former key or has accepted the new one; on a device that still holds the former key, once its
+  user accepts the new key. The server takes them: the stored key names a former pair ("Replacing the stored file
+  key of another recipient"). One request that names a recipient twice answers 400 as before ("A recipient is named
+  once in a file key write"). Both points about the released client, the writes and one recipient per request in
+  its re-wrap, are open until the joint stand run of task 7.4. Only this route changes: the
   owner change, the reassignment of a deleted user's rooms and the entries for links keep the rule "any stored
   key".
 - "The portal owner creates the recovery key" and "The portal owner replaces a recovery key that has no wraps": a
   listed recovery administrator, who got 403, creates and replaces the key with their own password. Nobody who
-  could call them before is refused now.
+  could call them before in a browser session is refused now; a caller signed in otherwise gets 403 ("The routes
+  of the recovery key take a browser session only").
 - "Creating and replacing the recovery key need the owner's password": the password is the caller's own. For the
   portal owner nothing changes.
 - "The portal owner keeps the list of recovery administrators": a listed recovery administrator, who got 403,
@@ -171,7 +173,10 @@ Read and left as they are:
   existing operation loses a field.
 - Webhooks: the addition of a member and the owner change publish what an invitation and `changeFileOwner`
   publish; nothing new.
-- Socket events: no new event. A member added by the organization gets the events of an invitation.
+- Socket events: two new events. `s:change-recovery-key-coverage`, without a payload, goes to the portal owner and
+  the recovery administrators when wraps of the recovery key are stored or deleted, so that an open coverage page
+  reads it again. `s:change-room-file-keys` with the room id goes to the readers of a private room when file keys
+  of its files are stored or one is deleted. A member added by the organization gets the events of an invitation.
 - Backup and restore: the list and the key's record are settings and part of a backup like every setting; file
   keys are not. Deviation PR4 stays as it is: the change neither fixes it nor makes it worse.
 - The portal migration and stored data: nothing stored changes its form. A stored list of more than 4 ids is read

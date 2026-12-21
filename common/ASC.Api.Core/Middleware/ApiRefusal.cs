@@ -35,12 +35,17 @@
 namespace ASC.Api.Core.Middleware;
 
 /// <summary>
-/// The status and the message <see cref="CustomExceptionHandler"/> answers for an exception that refuses the caller's
-/// request (a 4xx), for a route that reports the refusal of one item of a list instead of failing the whole call.
+/// The status and the message of a refusal of the caller's request (a 4xx) for the exceptions listed in
+/// <see cref="Of"/>, as <see cref="CustomExceptionHandler"/> answers them, for a route that reports the refusal of one
+/// item of a list instead of failing the whole call.
 /// </summary>
 public static class ApiRefusal
 {
-    /// <summary>The refusal the handler would answer, or null for any other exception, which fails the call.</summary>
+    /// <summary>
+    /// The refusal for the exceptions of this table, or null for any other exception, which the route reports as a
+    /// failure of the item. An exception the handler maps by other means (a lock that was not taken, a limit of wrong
+    /// attempts) is not in the table.
+    /// </summary>
     public static (int Status, string Message)? Of(Exception exception) => exception switch
     {
         ItemNotFoundException or FileNotFoundException or DirectoryNotFoundException => ((int)HttpStatusCode.NotFound, exception.Message),

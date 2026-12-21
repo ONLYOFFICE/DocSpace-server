@@ -80,6 +80,7 @@ public class PrivateTitleMaskTests
     [InlineData(MessageAction.FileKeysSet, 1, "ea5", UserId)]
     [InlineData(MessageAction.RoomFileKeysRevoked, 1, "ea5", UserId)]
     [InlineData(MessageAction.RoomCreateUser, 0, "rjo", "Marjorie Blanda")]
+    [InlineData(MessageAction.RoomUserAddedByOrganization, 0, "rjo", "Marjorie Blanda")]
     [InlineData(MessageAction.RoomRemoveUser, 0, "rjo", "Marjorie Blanda")]
     [InlineData(MessageAction.RoomUpdateAccessForUser, 0, "rjo", "Marjorie Blanda")]
     [InlineData(MessageAction.RoomGroupAdded, 0, "ale", "Sales")]

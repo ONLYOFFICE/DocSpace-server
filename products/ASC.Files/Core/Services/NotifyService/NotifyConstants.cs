@@ -238,6 +238,7 @@ public sealed class FormSubmittedNotifyAction(TenantManager tenantManager, Displ
             new TagValue(NotifyConstants.TagMessage, originalForm.Title),
             new TagValue(NotifyConstants.TagDocumentTitle, filledForm.Title),
             new TagValue(NotifyConstants.TagDocumentUrl, documentUrl),
+            new TagValue(NotifyConstants.RoomTitle, NotifyConstants.GetRoomTitle(room)),
             new TagValue(NotifyConstants.RoomUrl, roomUrl),
             new TagValue(CommonTags.ToUserName, manager.DisplayUserName(displayUserSettingsHelper)),
             new TagValue(CommonTags.ToUserLink, managerUrl),
@@ -278,6 +279,7 @@ public sealed class FormReceivedNotifyAction(TenantManager tenantManager) : Noti
             new TagValue(NotifyConstants.TagMessage, originalForm.Title),
             new TagValue(NotifyConstants.TagDocumentTitle, filledForm.Title),
             new TagValue(NotifyConstants.TagDocumentUrl, documentUrl),
+            new TagValue(NotifyConstants.RoomTitle, NotifyConstants.GetRoomTitle(room)),
             new TagValue(NotifyConstants.RoomUrl, roomUrl),
             new TagValue(CommonTags.FromUserName, userName),
             new TagValue(CommonTags.FromUserLink, userUrl),
@@ -497,6 +499,7 @@ public class FormStartedFillingNotifyAction(TenantManager tenantManager, BaseCom
         [
             new TagValue(NotifyConstants.TagDocumentUrl, baseCommonLinkUtility.GetFullAbsolutePath(filesLinkUtility.GetFileWebPreviewUrl(fileUtility, file.Title, file.Id))),
             new TagValue(NotifyConstants.TagDocumentTitle, file.Title),
+            new TagValue(NotifyConstants.RoomTitle, NotifyConstants.GetRoomTitle(room)),
             new TagValue(NotifyConstants.RoomUrl, roomUrl),
             new TagValue(CommonTags.FromUserName, userName),
             new TagValue(CommonTags.FromUserLink, userUrl)

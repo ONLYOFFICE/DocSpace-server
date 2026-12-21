@@ -36,7 +36,7 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
 /// The recovery key of the portal: a public key that clients wrap the keys of files of private rooms for, so that the
-/// portal owner can return access to those files.
+/// portal owner and the recovery administrators can return access to those files.
 /// </summary>
 public class RecoveryKeyDto
 {
@@ -60,7 +60,7 @@ public class RecoveryKeyDto
 
     /// <summary>
     /// True when the caller may give users access to their files back with this key: the portal owner, or a
-    /// DocSpace admin the portal owner listed. Absent for anybody else.
+    /// DocSpace admin on the list of recovery administrators. Absent for anybody else.
     /// </summary>
     /// <example>true</example>
     public bool? IsRecoveryAdmin { get; set; }

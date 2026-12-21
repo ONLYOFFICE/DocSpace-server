@@ -36,7 +36,7 @@ namespace ASC.Web.Files.Classes;
 
 /// <summary>
 /// The recovery key of the portal: the public key that the keys of files of private rooms are wrapped for, so that the
-/// portal owner can return access to them. A portal without a key keeps the default record, whose id is empty.
+/// portal owner and the recovery administrators can return access to them. A portal without a key keeps the default record, whose id is empty.
 /// </summary>
 public class RecoveryKeySettings : ISettings<RecoveryKeySettings>
 {

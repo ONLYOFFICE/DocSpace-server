@@ -53,10 +53,10 @@ public class FileKeysBatchWriteTests(AspireAppFixture fixture) : RecoveryKeyTest
     /// <summary>The message of the refusal the single-file call answers for the same file and entry.</summary>
     private async Task<string?> SingleCallRefusal(int fileId, Guid userId)
     {
-        using var response = await new RawApiClient(_filesClient).PutAsync(
-            $"api/2.0/files/{fileId}/access", new[] { new { userId, publicKeyId = userId, privateKeyEnc = "key" } }, TestContext.Current.CancellationToken);
-        ((int)response.StatusCode).Should().Be(403);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var refusal = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.SetEncryptionInfoAsync(
+            fileId, [new AccessRequestKeyDto(userId, userId, "key")], TestContext.Current.CancellationToken));
+        refusal.ErrorCode.Should().Be(403);
+        using var body = JsonDocument.Parse(refusal.ErrorContent.ToString()!);
 
         return body.RootElement.GetProperty("error").GetProperty("message").GetString();
     }

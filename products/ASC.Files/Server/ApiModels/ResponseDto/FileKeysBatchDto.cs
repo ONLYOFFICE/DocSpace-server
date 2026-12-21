@@ -40,8 +40,8 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 public class FileKeysBatchErrorDto
 {
     /// <summary>
-    /// The HTTP status code of the refusal, as the call for this file alone answers it, or 400 when the item has too many
-    /// keys. 500 when the data store failed for this file.
+    /// The HTTP status code of the refusal of this file: the one a call for this file alone answers, or 400 for an item
+    /// over a limit of the route. 500 when the data store failed for this file.
     /// </summary>
     /// <example>403</example>
     public required int StatusCode { get; set; }
@@ -99,6 +99,20 @@ public static partial class FileKeysBatchWrittenDtoMapper
 {
     [MapperIgnoreTarget(nameof(FileKeysBatchWrittenDto.Error))]
     public static partial FileKeysBatchWrittenDto Map(this FileStorageService.FileKeysWriteResult source, int fileId);
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+[UseStaticMapper(typeof(FileKeysDtoMapper))]
+public static partial class OwnFileKeysBatchDtoMapper
+{
+    [MapProperty(nameof(FileStorageService.OwnFileKeysOfFile.Keys), nameof(OwnFileKeysBatchDto.FileKeys))]
+    [MapPropertyFromSource(nameof(OwnFileKeysBatchDto.Error), Use = nameof(MapRefusal))]
+    public static partial OwnFileKeysBatchDto Map(this FileStorageService.OwnFileKeysOfFile source);
+
+    private static FileKeysBatchErrorDto MapRefusal(FileStorageService.OwnFileKeysOfFile source)
+    {
+        return source.RefusalStatus is { } status ? new FileKeysBatchErrorDto { StatusCode = status, Message = source.Refusal } : null;
+    }
 }
 
 /// <summary>

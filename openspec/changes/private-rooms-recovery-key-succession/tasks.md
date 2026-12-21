@@ -321,6 +321,8 @@ not expose").
   `08_Private/RecoveryKey` from raw HTTP to the SDK.
 - The 29 localized files of `FilesPatternResource` get the two texts of the letter from the translators; until
   then a letter in such a culture is sent in the default one.
+- The 29 localized files of `AuditReportResource` get the 11 texts of the audit events of the recovery key from the
+  translators; until then the audit trail shows them in the default culture.
 - Archive together with the client change of the same name. The branch is not merged into `release/v4.1.0` by this
   stage: it is merged once, after the last stage of the plan, and a fresh `release/v4.1.0` is merged into the branch
   at the start of each stage (task 1.1).

@@ -445,10 +445,9 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     /// <summary>The file keys the current caller reads for the file: <c>publicKeyId</c> and <c>privateKeyEnc</c> of each.</summary>
     protected async Task<List<(Guid KeyId, string Key)>> OwnFileKeyPairs(int fileId)
     {
-        var (status, answer) = await RecoveryRouteOf($"api/2.0/files/{fileId}/access");
-        status.Should().Be(200);
+        var info = (await _filesApi.GetEncryptionInfoAsync(fileId, TestContext.Current.CancellationToken)).Response;
 
-        return [.. answer.GetProperty("fileKeys").EnumerateArray().Select(k => (k.GetProperty("publicKeyId").GetGuid(), k.GetProperty("privateKeyEnc").GetString()!))];
+        return [.. info.FileKeys.Select(k => (k.PublicKeyId, k.PrivateKeyEnc))];
     }
 
     /// <summary>An encrypted file of the room to recover, with this wrap for the recovery key.</summary>
@@ -531,6 +530,8 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     /// <summary>The ids of the actions of a file's history as the current caller reads it.</summary>
     protected async Task<List<int>> FileHistoryActions(int fileId)
     {
+        // Raw JSON: the SDK's MessageAction enum has no value for the actions of the recovery key yet, so the generated
+        // model cannot carry them until the next regeneration.
         var raw = new RawApiClient(_filesClient);
         using var response = await raw.GetAsync($"api/2.0/files/file/{fileId}/log", TestContext.Current.CancellationToken);
         response.IsSuccessStatusCode.Should().BeTrue();

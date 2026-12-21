@@ -229,6 +229,18 @@ public class SocketManager(
         });
     }
 
+    /// <summary>
+    /// File keys of files of a private room were stored or deleted, so what <c>GET api/2.0/privacyroom/{roomId}/access/missing</c>
+    /// and <c>GET api/2.0/files/{fileId}/access</c> answer changed. To the readers of the room, with its id only: a client
+    /// re-reads what it shows.
+    /// </summary>
+    public async Task ChangeRoomFileKeysAsync<T>(T roomId)
+    {
+        var room = FolderRoom(roomId);
+
+        await base.MakeRequest("change-room-file-keys", new { room, id = roomId });
+    }
+
     public async Task ChangeAccessRightsAsync<T>(FileEntry<T> fileEntry, Guid userId, FileShare access)
     {
         var room = fileEntry.FileEntryType == FileEntryType.File ? FileRoom(fileEntry.Id) : FolderRoom(fileEntry.Id);

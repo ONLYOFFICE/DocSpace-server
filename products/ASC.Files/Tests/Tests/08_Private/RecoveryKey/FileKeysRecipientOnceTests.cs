@@ -105,18 +105,16 @@ public class FileKeysRecipientOnceTests(AspireAppFixture fixture) : RecoveryKeyT
     /// <summary>A working link with key material on the file, set as the current caller; returns its id.</summary>
     private async Task<Guid> FileLink(int fileId)
     {
-        var raw = new RawApiClient(_filesClient);
-        using var response = await raw.PutAsync($"api/2.0/files/file/{fileId}/links", new
+        var link = (await _filesApi.SetFileExternalLinkAsync(fileId, new FileLinkRequest
         {
-            access = (int)FileShare.Read,
-            title = "Private link",
-            linkPublicKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
-            linkPrivateKeyEnc = Convert.ToBase64String(RandomNumberGenerator.GetBytes(96)),
-            linkProofHash = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
-            passwordRequired = true
-        }, TestContext.Current.CancellationToken);
-        ((int)response.StatusCode).Should().Be(200);
+            Access = FileShare.Read,
+            Title = "Private link",
+            LinkPublicKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+            LinkPrivateKeyEnc = Convert.ToBase64String(RandomNumberGenerator.GetBytes(96)),
+            LinkProofHash = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+            PasswordRequired = true
+        }, TestContext.Current.CancellationToken)).Response;
 
-        return (await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken)).GetProperty("sharedTo").GetProperty("id").GetGuid();
+        return link.SharedLink.Id;
     }
 }

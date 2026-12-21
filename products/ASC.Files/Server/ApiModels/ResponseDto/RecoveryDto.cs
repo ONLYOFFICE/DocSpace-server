@@ -45,8 +45,8 @@ public class RecoveryKeyAdminsDto
     public required Guid OwnerId { get; set; }
 
     /// <summary>
-    /// The DocSpace admins the portal owner listed who are recovery administrators now. Empty when the portal owner
-    /// is the only one.
+    /// The DocSpace admins on the stored list who are recovery administrators now. Empty when the portal owner is the
+    /// only one.
     /// </summary>
     /// <example>["3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b"]</example>
     public required List<Guid> UserIds { get; set; }

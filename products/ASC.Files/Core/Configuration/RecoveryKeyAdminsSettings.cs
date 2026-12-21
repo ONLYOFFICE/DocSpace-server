@@ -34,7 +34,7 @@
 namespace ASC.Web.Files.Classes;
 
 /// <summary>
-/// The recovery administrators the portal owner listed: the DocSpace admins who, besides the owner, give users access
+/// The list of recovery administrators: the DocSpace admins who, besides the portal owner, give users access
 /// to their files back with the recovery key. The owner is not stored. A portal without a list keeps the default
 /// record, which holds no ids.
 /// </summary>

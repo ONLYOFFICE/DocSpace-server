@@ -172,6 +172,27 @@ public class EncryptionKeyPairDtoHelper(
     }
 
     /// <summary>
+    /// The ids of the keys in a stored key set as <see cref="ParseKeyIds"/> reads them: none for an empty set, and null
+    /// for a set that cannot be parsed. The one reader of every path that treats such a set as unreadable.
+    /// </summary>
+    public static List<Guid> TryParseKeyIds(string json, Guid ownerId)
+    {
+        if (string.IsNullOrEmpty(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return ParseKeyIds(json, ownerId);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Reads a user's stored key set. Before key sets existed a user had exactly one pair, stored as
     /// a single <c>{PrivateKeyEnc, PublicKey, UserId}</c> object rather than an array; such a pair is
     /// read as a one-element set with the all-zero identifier and the minimal date, since it was
@@ -470,19 +491,9 @@ public class EncryptionKeyPairDtoHelper(
             return ([], false);
         }
 
-        if (keys == null)
-        {
-            return ([], true);
-        }
+        var ids = keys == null ? null : TryParseKeyIds(keys, userId);
 
-        try
-        {
-            return (keys.Length == 0 ? [] : ParseKeyIds(keys, userId), false);
-        }
-        catch (JsonException)
-        {
-            return ([], true);
-        }
+        return ids == null ? ([], true) : (ids, false);
     }
 
     /// <summary>
