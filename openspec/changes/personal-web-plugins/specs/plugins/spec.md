@@ -643,7 +643,7 @@ the portal plugin is uploaded concurrently or its portal's plugins cannot be rea
 
 #### Scenario: Shipped installation-wide plugin
 
-- **WHEN** a portal reads an installation-wide plugin shipped with the installation
+- **WHEN** a portal reads an installation-wide plugin shipped with the installation whose manifest carries no `createBy` and no `createOn`
 - **THEN** the plugin has `system` true, an empty `createBy` and a zero `createOn`
 
 #### Scenario: Installation-wide plugin on two portals
