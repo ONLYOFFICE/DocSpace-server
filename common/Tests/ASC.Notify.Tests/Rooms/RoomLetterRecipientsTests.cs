@@ -327,14 +327,14 @@ public class RoomLetterRecipientsTests
         (await client.GetNotifiableUsersAsync([member.Id], form, actor.Id)).Should().BeEmpty("only a room has room pushes");
     }
 
-    private static async Task<LetterScope> OpenScopeAsync()
+    internal static async Task<LetterScope> OpenScopeAsync()
     {
         var stack = await LetterStackFixture.CurrentAsync();
 
         return await LetterScope.OpenAsync(stack, CultureInfo.GetCultureInfo(LetterCultures.DefaultCultureName));
     }
 
-    private static FilesNotifyClient Client(LetterScope scope)
+    internal static FilesNotifyClient Client(LetterScope scope)
     {
         return scope.Services.GetRequiredService<FilesNotifyClient>();
     }
@@ -344,7 +344,7 @@ public class RoomLetterRecipientsTests
         return request._senderNames.SequenceEqual([ConfigurationConstants.NotifyPushSenderSysName]);
     }
 
-    private static async Task<List<NotifyRequest>> DeliveredAsync(LetterScope scope, string objectId)
+    internal static async Task<List<NotifyRequest>> DeliveredAsync(LetterScope scope, string objectId)
     {
         var delivered = new List<NotifyRequest>();
 
@@ -359,7 +359,7 @@ public class RoomLetterRecipientsTests
         return delivered;
     }
 
-    private static async Task<UserInfo> CreateMemberAsync(LetterScope scope)
+    internal static async Task<UserInfo> CreateMemberAsync(LetterScope scope)
     {
         var tag = Guid.NewGuid().ToString("N")[..12];
 
@@ -376,19 +376,19 @@ public class RoomLetterRecipientsTests
         return await scope.Services.GetRequiredService<UserManager>().SaveUserInfo(user, EmployeeType.RoomAdmin, paidUserQuotaCheck: false);
     }
 
-    private static async Task SwitchRoomsActivityOffAsync(LetterScope scope, UserInfo user)
+    internal static async Task SwitchRoomsActivityOffAsync(LetterScope scope, UserInfo user)
     {
         await scope.Services.GetRequiredService<StudioNotifyHelper>()
             .SubscribeToNotifyAsync(user.Id, scope.Services.GetRequiredService<RoomsActivityNotifyAction>(), false);
     }
 
-    private static async Task MuteAsync(LetterScope scope, UserInfo user, Folder<int> room)
+    internal static async Task MuteAsync(LetterScope scope, UserInfo user, Folder<int> room)
     {
         await scope.Services.GetRequiredService<SettingsManager>()
             .SaveAsync(new RoomsNotificationSettings { DisabledRooms = [room.Id.ToString()] }, user.Id);
     }
 
-    private static Folder<int> NewRoom(LetterScope scope, FolderType type)
+    internal static Folder<int> NewRoom(LetterScope scope, FolderType type)
     {
         var room = scope.Services.GetRequiredService<Folder<int>>();
 

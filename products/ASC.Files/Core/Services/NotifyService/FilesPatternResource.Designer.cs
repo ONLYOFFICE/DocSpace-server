@@ -295,6 +295,17 @@ namespace ASC.Files.Core.Services.NotifyService {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to h1. A member was added to your room
+        ///
+        ///$AdministratorName, a recovery administrator of your organization, added $AddedUserName to your room &quot;Encrypted room&quot;:&quot;$RoomURL&quot;..
+        /// </summary>
+        public static string pattern_RoomUserAddedByOrganization {
+            get {
+                return ResourceManager.GetString("pattern_RoomUserAddedByOrganization", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to h1. Access granted to document: &quot;$DocumentTitle&quot;:&quot;$DocumentURL&quot;
         ///
         ///$__DateTime $__AuthorName granted you the access to the &quot;$DocumentTitle&quot;:&quot;$DocumentURL&quot; document with the following access rights: &quot;$AccessRights&quot;. 
@@ -483,6 +494,15 @@ namespace ASC.Files.Core.Services.NotifyService {
         public static string subject_RoomRemoved {
             get {
                 return ResourceManager.GetString("subject_RoomRemoved", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. A member was added to your room.
+        /// </summary>
+        public static string subject_RoomUserAddedByOrganization {
+            get {
+                return ResourceManager.GetString("subject_RoomUserAddedByOrganization", resourceCulture);
             }
         }
         

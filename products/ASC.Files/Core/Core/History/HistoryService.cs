@@ -75,6 +75,7 @@ public class HistoryService(
         MessageAction.FolderIndexChanged,
         MessageAction.FolderIndexReordered,
         MessageAction.RoomCreateUser,
+        MessageAction.RoomUserAddedByOrganization,
         MessageAction.RoomUpdateAccessForUser,
         MessageAction.RoomRemoveUser,
         MessageAction.RoomChangeOwner,

@@ -205,7 +205,7 @@ not expose").
   `IT PrivateRoomInviteTests` and `IT PrivateRoomMemberChangesTests` for the write they share; proven red with
   `AUserWithoutAPersonalKey_IsRefused_AndTheRoomHasNoNewMember`, with `TheFiveRefusals_AreToldApart` and with
   `ADocSpaceAdminOutsideTheList_CannotAddAMember`
-- [ ] 5.3 Record `RoomUserAddedByOrganization` for the addition, track it in the history with an interpreter of
+- [x] 5.3 Record `RoomUserAddedByOrganization` for the addition, track it in the history with an interpreter of
   its own, and queue the letter to the acting owner: the notify action, the method of the notify client and the two
   texts in the default culture of `FilesPatternResource`, in their alphabetical place, with the designer
   (decision 17; `.claude/skills/notify-emails`). Integration tests for "A member added by the organization is shown

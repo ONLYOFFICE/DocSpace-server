@@ -238,7 +238,6 @@ public sealed class FormSubmittedNotifyAction(TenantManager tenantManager, Displ
             new TagValue(NotifyConstants.TagMessage, originalForm.Title),
             new TagValue(NotifyConstants.TagDocumentTitle, filledForm.Title),
             new TagValue(NotifyConstants.TagDocumentUrl, documentUrl),
-            new TagValue(NotifyConstants.RoomTitle, NotifyConstants.GetRoomTitle(room)),
             new TagValue(NotifyConstants.RoomUrl, roomUrl),
             new TagValue(CommonTags.ToUserName, manager.DisplayUserName(displayUserSettingsHelper)),
             new TagValue(CommonTags.ToUserLink, managerUrl),
@@ -279,7 +278,6 @@ public sealed class FormReceivedNotifyAction(TenantManager tenantManager) : Noti
             new TagValue(NotifyConstants.TagMessage, originalForm.Title),
             new TagValue(NotifyConstants.TagDocumentTitle, filledForm.Title),
             new TagValue(NotifyConstants.TagDocumentUrl, documentUrl),
-            new TagValue(NotifyConstants.RoomTitle, NotifyConstants.GetRoomTitle(room)),
             new TagValue(NotifyConstants.RoomUrl, roomUrl),
             new TagValue(CommonTags.FromUserName, userName),
             new TagValue(CommonTags.FromUserLink, userUrl),
@@ -499,7 +497,6 @@ public class FormStartedFillingNotifyAction(TenantManager tenantManager, BaseCom
         [
             new TagValue(NotifyConstants.TagDocumentUrl, baseCommonLinkUtility.GetFullAbsolutePath(filesLinkUtility.GetFileWebPreviewUrl(fileUtility, file.Title, file.Id))),
             new TagValue(NotifyConstants.TagDocumentTitle, file.Title),
-            new TagValue(NotifyConstants.RoomTitle, NotifyConstants.GetRoomTitle(room)),
             new TagValue(NotifyConstants.RoomUrl, roomUrl),
             new TagValue(CommonTags.FromUserName, userName),
             new TagValue(CommonTags.FromUserLink, userUrl)
@@ -543,6 +540,31 @@ public sealed class StoppedFormFillingNotifyAction(TenantManager tenantManager, 
     ];
 }
 
+/// <summary>
+/// The letter to the owner of a private room about a member a recovery administrator added, by e-mail only. The room
+/// is named by its link and the placeholder of <see cref="NotifyConstants.GetRoomTitle{T}"/>.
+/// </summary>
+[Scope]
+public sealed class RoomUserAddedByOrganizationNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)
+{
+    public override string ID => "RoomUserAddedByOrganization";
+
+    public override List<Pattern> Patterns =>
+    [
+        new EmailPattern(() => FilesPatternResource.subject_RoomUserAddedByOrganization, () => FilesPatternResource.pattern_RoomUserAddedByOrganization)
+    ];
+
+    public void Init(string roomUrl, string userName, string administratorName)
+    {
+        Tags =
+        [
+            new TagValue(NotifyConstants.RoomUrl, roomUrl),
+            new TagValue(NotifyConstants.TagAddedUserName, userName.HtmlEncode()),
+            new TagValue(NotifyConstants.TagAdministratorName, administratorName.HtmlEncode())
+        ];
+    }
+}
+
 public static class NotifyConstants
 {
     /// <summary>The name of a room as a letter may print it: the title of a private room stays between its members.</summary>
@@ -563,4 +585,6 @@ public static class NotifyConstants
     public static readonly string RoomTitle = "RoomTitle";
     public static readonly string RoomUrl = "RoomURL";
     public static readonly string FolderTitle = "FolderTitle";
+    public static readonly string TagAddedUserName = "AddedUserName";
+    public static readonly string TagAdministratorName = "AdministratorName";
 }

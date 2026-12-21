@@ -106,6 +106,12 @@ public class RoomUserAddedInterpreter : RoomUserAccessBaseInterpreter
     protected override string GetAccess(List<string> description) => description[1];
 }
 
+/// <summary>A member a recovery administrator added: the user and the role, as of <see cref="RoomUserAddedInterpreter"/>.</summary>
+public class RoomUserAddedByOrganizationInterpreter : RoomUserAccessBaseInterpreter
+{
+    protected override string GetAccess(List<string> description) => description[1];
+}
+
 public class RoomUserUpdatedAccessInterpreter : RoomUserAccessBaseInterpreter
 {
     protected override string GetAccess(List<string> description) => description[1];

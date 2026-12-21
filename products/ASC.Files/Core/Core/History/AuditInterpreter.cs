@@ -82,6 +82,7 @@ public class AuditInterpreter(IServiceProvider serviceProvider)
         { (int)MessageAction.FolderMovedToTrash, _folderDeletedInterpreter },
         { (int)MessageAction.FolderDeleted, _folderDeletedInterpreter },
         { (int)MessageAction.RoomCreateUser, new RoomUserAddedInterpreter() },
+        { (int)MessageAction.RoomUserAddedByOrganization, new RoomUserAddedByOrganizationInterpreter() },
         { (int)MessageAction.RoomUpdateAccessForUser, new RoomUserUpdatedAccessInterpreter() },
         { (int)MessageAction.RoomRemoveUser, new RoomUserRemovedInterpreter() },
         { (int)MessageAction.RoomChangeOwner, new ChangeRoomOwnerInterpreter() },

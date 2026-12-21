@@ -219,6 +219,11 @@ $__AuthorName deleted the room: $RoomTitle</value>
   <data name="pattern_RoomUpdateAccessForUser_push" xml:space="preserve">
     <value>Your role in the room "$RoomTitle" has been changed to "$RoomRole"</value>
   </data>
+  <data name="pattern_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>h1. A member was added to your room
+
+$AdministratorName, a recovery administrator of your organization, added $AddedUserName to your room "Encrypted room":"$RoomURL".</value>
+  </data>
   <data name="pattern_ShareDocument" xml:space="preserve">
     <value>h1. Access granted to document: "$DocumentTitle":"$DocumentURL"
 
@@ -290,6 +295,9 @@ $Message</value>
   </data>
   <data name="subject_RoomRemoved" xml:space="preserve">
     <value>${LetterLogoText} notification. Room deleted</value>
+  </data>
+  <data name="subject_RoomUserAddedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} notification. A member was added to your room</value>
   </data>
   <data name="subject_ShareDocument" xml:space="preserve">
     <value>Documents. Access granted to document: $DocumentTitle</value>

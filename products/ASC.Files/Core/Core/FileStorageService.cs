@@ -5729,7 +5729,8 @@ public class FileStorageService //: IFileStorageService
     /// and the room: 400 when the user names no active account (a group included), 422 for a guest, 400 when the room
     /// offers the user's type no such role or it is <see cref="FileShare.None"/>, 409 when the user owns the room or has
     /// a record in it. The access write keeps its own checks; a user without a personal key is refused by it. It sends
-    /// the socket event of the new member and no invitation letter.
+    /// the socket event of the new member and no invitation letter. An addition is recorded as
+    /// <see cref="MessageAction.RoomUserAddedByOrganization"/> in the call, and the owner of the room gets a letter.
     /// </summary>
     public async Task AddRecoveryRoomMemberAsync(int roomId, Guid userId, FileShare access)
     {
@@ -5760,9 +5761,28 @@ public class FileStorageService //: IFileStorageService
             throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
         }
 
-        await fileSharingAceHelper.SetAceObjectAsync(
+        var result = await fileSharingAceHelper.SetAceObjectAsync(
             [new AceWrapper { Id = userId, SubjectType = SubjectType.User, Access = access }],
             room, notify: false, message: null, waiveCallerRight: true);
+
+        if (!result.Changed)
+        {
+            return;
+        }
+
+        if (await filesMessageService.SendStoredAsync(MessageAction.RoomUserAddedByOrganization, room, userId, access, user.DisplayUserName(false, displayUserSettingsHelper)) == null)
+        {
+            _logger.ErrorOrganizationMemberNotRecorded(room.Id);
+        }
+
+        try
+        {
+            await notifyClient.SendRoomUserAddedByOrganizationAsync(room, user, authContext.CurrentAccount.ID);
+        }
+        catch (Exception e)
+        {
+            _logger.WarningOrganizationMemberLetterNotQueued(room.Id, e);
+        }
     }
 
     /// <summary>

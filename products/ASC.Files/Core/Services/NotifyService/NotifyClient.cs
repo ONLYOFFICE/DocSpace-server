@@ -367,6 +367,35 @@ public class NotifyClient(
 
         }
     }
+
+    /// <summary>
+    /// The letter to the owner of <paramref name="room"/> about <paramref name="user"/>, whom the recovery administrator
+    /// <paramref name="administratorId"/> added: by e-mail only, whatever the owner's notification settings and the mute
+    /// of the room say. None goes to an owner who is disabled or removed, or who is the administrator.
+    /// </summary>
+    public async Task SendRoomUserAddedByOrganizationAsync(Folder<int> room, UserInfo user, Guid administratorId)
+    {
+        var owner = await userManager.GetUsersAsync(room.CreateBy);
+        if (owner.Id != room.CreateBy || owner.Removed || owner.Status != EmployeeStatus.Active || owner.Id == administratorId)
+        {
+            return;
+        }
+
+        var recipient = await notifySource.GetRecipientsProvider().GetRecipientAsync(owner.Id.ToString());
+        if (recipient == null)
+        {
+            return;
+        }
+
+        var administrator = await userManager.GetUsersAsync(administratorId);
+        var action = serviceProvider.GetService<RoomUserAddedByOrganizationNotifyAction>();
+        action.Init(pathProvider.GetRoomsUrl(room.Id.ToString(), false),
+            user.DisplayUserName(false, displayUserSettingsHelper), administrator.DisplayUserName(false, displayUserSettingsHelper));
+
+        var client = notifyContext.RegisterClient(serviceProvider, notifySource);
+        await client.SendNoticeToAsync(action, room.UniqID, [recipient], [ConfigurationConstants.NotifyEMailSenderSysName], false);
+    }
+
     public async Task SendRoomMovedArchiveAsync<T>(FileEntry<T> room, IEnumerable<Guid> aces, Guid userId)
     {
         if (room is not { FileEntryType: FileEntryType.Folder } || aces.Count() == 0)

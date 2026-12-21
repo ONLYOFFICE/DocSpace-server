@@ -43,6 +43,12 @@ internal static partial class FileStorageServiceLogger
     [LoggerMessage(LogLevel.Error, "FileStorageService")]
     public static partial void ErrorFileStorageService(this ILogger logger, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "The audit event of a member added by the organization to the room {roomId} was not stored")]
+    public static partial void ErrorOrganizationMemberNotRecorded(this ILogger logger, int roomId);
+
+    [LoggerMessage(LogLevel.Warning, "The letter about a member added by the organization to the room {roomId} was not queued")]
+    public static partial void WarningOrganizationMemberLetterNotQueued(this ILogger logger, int roomId, Exception exception);
+
     [LoggerMessage(LogLevel.Information, "Reassign provider {providerId} from {fromUser} to {toUser}")]
     public static partial void InformationReassignProvider(this ILogger logger, int providerId, Guid fromUser, Guid toUser);
 

@@ -311,8 +311,8 @@ Decided by the plan owner on 2026-12-17: any recovery administrator, any private
     `HistoryService.TrackedActions` with an interpreter of its own, so the history of the room shows it, and it is
     the audit event of the call. The acting owner of the room gets a letter: a new `NotifyAction` with an
     `EmailPattern`, sent by a method of `NotifyClient` to the owner alone, by e-mail only, whatever the owner's
-    notification switches and the mute of the room say; it names the room by its link and by the placeholder of
-    `GetRoomTitle`, the user and the administrator. No letter goes to an owner who is disabled or removed, or who is
+    notification switches and the mute of the room say; it names the room by its link and by the words "Encrypted room" of the pattern
+    itself, translated in the owner's culture, never by its title, and names the user and the administrator. No letter goes to an owner who is disabled or removed, or who is
     the caller. The texts are two keys of `FilesPatternResource` in the default culture, in their alphabetical
     place, with the hand-written designer; the 29 localized files are filled by the translators and fall back to
     the default until then (`.claude/skills/notify-emails`).
