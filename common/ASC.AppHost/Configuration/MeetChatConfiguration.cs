@@ -391,7 +391,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     /// <summary>
     /// The routes of the services on every portal host, as a file the router's server block includes
-    /// (server-dashboards*.conf in buildtools/config/nginx/onlyoffice.conf). The services are reached by their
+    /// (includes/services/server-*.conf in buildtools/config/nginx/onlyoffice.conf). The services are reached by their
     /// container names through the router's resolver, so the router starts whether they are up yet or not; the
     /// server block's own headers already carry the portal's host and scheme (X-Forwarded-Host, X-Forwarded-Proto)
     /// and the WebSocket upgrade.
@@ -479,7 +479,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             File.WriteAllText(policy,
                 "# Written by the DocSpace AppHost (MeetChatConfiguration): the meeting under /meet/ needs the camera.\n"
                 + "~. \"autoplay=(), geolocation=(), camera=(self), interest-cohort=()\";\n");
-            openResty.WithBindMount(policy, "/etc/nginx/includes/permissions-policy-meet.map", isReadOnly: true);
+            openResty.WithBindMount(policy, "/etc/nginx/includes/services/permissions-policy-meet.map", isReadOnly: true);
 
             // The meeting's own server says how long its files keep: its bundles carry the build's version (?v=) and
             // are kept for a year, everything else under /meet/ is revalidated. The router's year-long caching of .js
@@ -490,12 +490,12 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 "# Written by the DocSpace AppHost (MeetChatConfiguration): the meeting's server decides for its bundles.\n"
                 + "~^/meet/[^?]*\\?(.*&)?v= \"\";\n"
                 + "~^/meet/ \"no-cache, no-transform\";\n");
-            openResty.WithBindMount(cache, "/etc/nginx/includes/cache-control-meet.map", isReadOnly: true);
+            openResty.WithBindMount(cache, "/etc/nginx/includes/services/cache-control-meet.map", isReadOnly: true);
         }
 
-        var file = Path.Combine(GeneratedDir, "server-dashboards-meet-chat.conf");
+        var file = Path.Combine(GeneratedDir, "server-meet-chat.conf");
         File.WriteAllText(file, routes.ToString());
-        openResty.WithBindMount(file, "/etc/nginx/includes/server-dashboards-meet-chat.conf", isReadOnly: true);
+        openResty.WithBindMount(file, "/etc/nginx/includes/services/server-meet-chat.conf", isReadOnly: true);
     }
 
     /// <summary>
