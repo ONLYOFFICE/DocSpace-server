@@ -34,16 +34,35 @@
 namespace ASC.Web.Api.Billing.Tests.Tests.AiWallet;
 
 /// <summary>
-/// The AI wallet, which only a DocSpace administrator may read, fill, empty and set up.
+/// The AI wallet: only a DocSpace administrator may read it, and only the payer may move its money or set what pays
+/// after it.
 /// </summary>
 public class AiWalletPermissionsTests(AspireAppFixture fixture) : PaymentPermissionsTestBase(fixture)
 {
-    public static TheoryData<string, EmployeeType> Cases => Matrix(AiWalletAdministratorOperations, NonAdministrators);
+    public static TheoryData<string, EmployeeType> AdministratorCases => Matrix(AiWalletAdministratorOperations, NonAdministrators);
+
+    public static TheoryData<string, EmployeeType> PayerCases => Matrix(AiWalletPayerOperations, NotThePayer);
+
+    public static TheoryData<string> PayerOperations => [.. AiWalletPayerOperations];
 
     [Theory]
-    [MemberData(nameof(Cases))]
+    [MemberData(nameof(AdministratorCases))]
     public async Task AdministratorOperation_NotAnAdministrator_ThrowsForbidden(string operation, EmployeeType role)
     {
         await AssertForbiddenAsync(operation, role);
+    }
+
+    [Theory]
+    [MemberData(nameof(PayerCases))]
+    public async Task PayerOperation_NotThePayer_ThrowsForbidden(string operation, EmployeeType role)
+    {
+        await AssertForbiddenAsync(operation, role);
+    }
+
+    [Theory]
+    [MemberData(nameof(PayerOperations))]
+    public async Task PayerOperation_OwnerWhoIsNotThePayer_ThrowsForbidden(string operation)
+    {
+        await AssertOwnerWhoIsNotThePayerForbiddenAsync(operation);
     }
 }

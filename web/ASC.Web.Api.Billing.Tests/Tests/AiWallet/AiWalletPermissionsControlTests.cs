@@ -34,17 +34,34 @@
 namespace ASC.Web.Api.Billing.Tests.Tests.AiWallet;
 
 /// <summary>
-/// The other side of <see cref="AiWalletPermissionsTests"/>: a DocSpace administrator who is neither the owner nor the
-/// payer is let through, so the refusals come from the role.
+/// The other side of <see cref="AiWalletPermissionsTests"/>: the balance lets through a DocSpace administrator who is
+/// neither the owner nor the payer, and the operations of the payer let through a payer of the lowest role, so the
+/// refusals come from the role and from the payer.
 /// </summary>
 public class AiWalletPermissionsControlTests(AspireAppFixture fixture) : PaymentPermissionsTestBase(fixture)
 {
-    public static TheoryData<string> Operations => [.. AiWalletAdministratorOperations];
+    public static TheoryData<string> AdministratorOperations => [.. AiWalletAdministratorOperations];
+
+    public static TheoryData<string> PayerOperations => [.. AiWalletPayerOperations];
 
     [Theory]
-    [MemberData(nameof(Operations))]
+    [MemberData(nameof(AdministratorOperations))]
     public async Task AdministratorOperation_DocSpaceAdministratorWhoIsNotTheOwner_IsNotRefused(string operation)
     {
         await AssertAdministratorNotRefusedAsync(operation);
+    }
+
+    [Theory]
+    [MemberData(nameof(PayerOperations))]
+    public async Task PayerOperation_UserWhoIsThePayer_IsNotRefused(string operation)
+    {
+        await AssertPayerNotRefusedAsync(operation, EmployeeType.User);
+    }
+
+    [Theory]
+    [MemberData(nameof(PayerOperations))]
+    public async Task PayerOperation_OwnerWhoIsThePayer_IsNotRefused(string operation)
+    {
+        await AssertOwnerNotRefusedAsync(operation);
     }
 }

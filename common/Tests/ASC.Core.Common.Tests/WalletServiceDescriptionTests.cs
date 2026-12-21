@@ -75,6 +75,25 @@ public class WalletServiceDescriptionTests
         quantity.Should().Be(expectedQuantity);
     }
 
+    // A transfer is described by its kind on both sides, whatever service the accounting service gives it: the money
+    // coming into the AI wallet (a credit) as well as leaving the wallet (a debit), and its type is left as it came.
+    [Theory]
+    [InlineData(OperationType.AiCredit, 20, 0, "AI wallet top-up")]
+    [InlineData(OperationType.AiCredit, 0, 20, "AI wallet top-up")]
+    [InlineData(OperationType.AiDebit, 20, 0, "Return from the AI wallet")]
+    [InlineData(OperationType.AiDebit, 0, 20, "Return from the AI wallet")]
+    public void AiTransfer_EitherSideWithAService_IsDescribedByItsKind(OperationType type, decimal credit, decimal debit, string expected)
+    {
+        var operation = new Operation { Service = "ai-tools", Quantity = 20, Credit = credit, Debit = debit, Type = type };
+
+        var (description, _, quantity) = WithCulture(CultureInfo.InvariantCulture,
+            () => ASC.Web.Core.WalletServiceDescriptionManager.GetServiceDescriptionAndUom(operation, null));
+
+        description.Should().Be(expected);
+        quantity.Should().Be(0);
+        operation.Type.Should().Be(type);
+    }
+
     // A description added to the neutral texts only would reach the other languages in English.
     [Fact]
     public void EveryOperationDescription_IsTranslatedInEveryCulture()

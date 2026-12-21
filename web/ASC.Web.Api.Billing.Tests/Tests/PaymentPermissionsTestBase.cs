@@ -151,10 +151,15 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
         "GET payment/customer/goodwill"
     ];
 
-    /// <summary>The AI wallet: its balance, the transfers to it and back, and what pays after it.</summary>
+    /// <summary>The AI wallet as an administrator reads it: its balance.</summary>
     protected static string[] AiWalletAdministratorOperations =>
     [
-        "GET payment/customer/aiBalance",
+        "GET payment/customer/aiBalance"
+    ];
+
+    /// <summary>The AI wallet as the payer keeps it: the transfers to it and back, and what pays after it.</summary>
+    protected static string[] AiWalletPayerOperations =>
+    [
         "POST payment/customer/aiBalance/topUp",
         "POST payment/customer/aiBalance/return",
         "PUT payment/customer/aiBalance/fallback"
@@ -197,7 +202,7 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
     [
         .. SubscriptionPayerOperations, .. WalletPayerOperations, .. CheckoutAdministratorOperations,
         .. CustomerAdministratorOperations, .. UsageOperations, .. UsageReportOperations, .. WalletAdministratorOperations,
-        .. BonusAdministratorOperations, .. AiWalletAdministratorOperations, .. BonusPayerOperations, .. AccountingAdministratorOperations, .. ServiceLimitReadOperations,
+        .. BonusAdministratorOperations, .. AiWalletAdministratorOperations, .. AiWalletPayerOperations, .. BonusPayerOperations, .. AccountingAdministratorOperations, .. ServiceLimitReadOperations,
         .. ServiceLimitWriteOperations
     ];
 

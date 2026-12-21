@@ -110,6 +110,27 @@ public class AccountingClientAiBalanceTests
         handler.CallCount.Should().Be(1);
     }
 
+    // A success without a body cannot be read either: the caller learns nothing of what the service did.
+    [Theory]
+    [InlineData("GET")]
+    [InlineData("PUT")]
+    [InlineData("ai-credit")]
+    [InlineData("ai-debit")]
+    public async Task AiRoutes_EmptyAnswer_IsUnreadable(string route)
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK, "null"));
+
+        Func<Task> act = route switch
+        {
+            "GET" => () => client.GetCustomerAiBalanceAsync("portal-1", TestContext.Current.CancellationToken),
+            "PUT" => () => client.UpdateCustomerAiFallbackAsync("portal-1", AiFallback.Stop),
+            "ai-credit" => () => client.TopUpAiWalletAsync("portal-1", "ref-1", 5.25m, "user-1"),
+            _ => () => client.WithdrawFromAiWalletAsync("portal-1", "ref-1", 5.25m, "user-1")
+        };
+
+        (await act.Should().ThrowAsync<PaymentServiceContractException>()).Which.Service.Should().Be("Accounting");
+    }
+
     [Fact]
     public async Task UpdateCustomerAiFallback_SendsTheNameOfTheSetting()
     {

@@ -93,19 +93,45 @@ public class TariffServiceOwnMoneyTests
         hasMoney.Should().BeNull();
     }
 
-    private static async Task<(bool? HasMoney, HttpStub Accounting)> AskAsync(decimal wallet, StubResponse aiBalance)
+    // Each read is given the whole wait: an empty wallet that answers late leaves the AI wallet its own time.
+    [Fact]
+    public async Task HasPositiveBalance_BothReadsSlow_EachGetsTheWholeWait()
+    {
+        var late = TimeSpan.FromMilliseconds(700);
+
+        var (hasMoney, _) = await AskAsync(0, Reply(HttpStatusCode.OK, AiOn(wallet: 20, quota: 0)) with { Delay = late },
+            walletDelay: late, readTimeout: TimeSpan.FromSeconds(1));
+
+        hasMoney.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HasPositiveBalance_AReadPastTheWait_IsUnknown(bool walletLate)
+    {
+        var late = TimeSpan.FromSeconds(2);
+
+        var (hasMoney, _) = await AskAsync(0, Reply(HttpStatusCode.OK, AiOn(wallet: 20, quota: 0)) with { Delay = walletLate ? default : late },
+            walletDelay: walletLate ? late : default, readTimeout: TimeSpan.FromSeconds(1));
+
+        hasMoney.Should().BeNull();
+    }
+
+    private static async Task<(bool? HasMoney, HttpStub Accounting)> AskAsync(decimal wallet, StubResponse aiBalance,
+        TimeSpan walletDelay = default, TimeSpan? readTimeout = null)
     {
         var (billingClient, _) = CreateBillingClient(new HttpStub(_ => Reply(HttpStatusCode.OK, "\"ok\"")));
         var (accountingClient, accounting) = CreateAccountingClient(request => request.Path switch
         {
-            BalancePath => Reply(HttpStatusCode.OK, $$"""{"accountNumber":42,"accountCurrency":"USD","subAccounts":[{"currency":"USD","amount":{{wallet.ToString(CultureInfo.InvariantCulture)}}}]}"""),
+            BalancePath => Reply(HttpStatusCode.OK, $$"""{"accountNumber":42,"accountCurrency":"USD","subAccounts":[{"currency":"USD","amount":{{wallet.ToString(CultureInfo.InvariantCulture)}}}]}""") with { Delay = walletDelay },
             AiBalancePath => aiBalance,
             _ => Reply(HttpStatusCode.InternalServerError, "")
         });
 
         var tariffService = PaymentStubs.CreateTariffService(accountingClient, billingClient, coreSettings: CreateCoreSettings(PaymentRegion));
 
-        return (await tariffService.HasPositiveBalanceAsync(1, TimeSpan.FromSeconds(5)), accounting);
+        return (await tariffService.HasPositiveBalanceAsync(1, readTimeout ?? TimeSpan.FromSeconds(5)), accounting);
     }
 
     private static string AiOn(int wallet, int quota)
