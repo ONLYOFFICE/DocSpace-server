@@ -115,7 +115,7 @@ public class CsvDocumentProcessingStrategyTests
     public async Task TextProcessor_ShouldRouteCsvToCsvStrategy_AndOthersToGenericStrategy()
     {
         var services = new ServiceCollection()
-            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, NullLogger<DocumentTextExtractor>.Instance))
+            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, TimeSpan.FromMinutes(5), NullLogger<DocumentTextExtractor>.Instance))
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<CsvDocumentProcessingStrategy>()
             .AddSingleton<TextProcessor>()

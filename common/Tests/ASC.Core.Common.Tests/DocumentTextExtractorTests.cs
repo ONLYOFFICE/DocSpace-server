@@ -37,13 +37,18 @@ namespace ASC.Core.Common.Tests;
 /// The plain-text path of <see cref="DocumentTextExtractor"/>: <c>.txt</c>, <c>.csv</c>, <c>.md</c> and <c>.json</c>
 /// are read as UTF-8 and never reach the extractor, and a file whose first 8192 characters hold a C0 control character
 /// that real text files do not carry is refused as binary. A plain-text file larger than the size limit is refused,
-/// whatever size the storage reports for it.
+/// whatever size the storage reports for it, and a storage that does not send it within the read deadline, its opening
+/// included, ends the call with a <see cref="TimeoutException"/>.
 /// </summary>
 public class DocumentTextExtractorTests
 {
     private const string ExtractedByBackend = "extracted by the backend";
 
     private const int SizeLimit = 16384;
+
+    private static readonly TimeSpan _readTimeout = TimeSpan.FromMinutes(5);
+
+    private static readonly TimeSpan _wait = TimeSpan.FromSeconds(30);
 
     [Theory]
     [InlineData(".txt")]
@@ -187,7 +192,7 @@ public class DocumentTextExtractorTests
     {
         var logger = new RecordingLogger<DocumentTextExtractor>();
         var opened = 0;
-        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, logger);
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, logger);
 
         var extracted = await extractor.ExtractAsync(new DocumentContent(_ =>
         {
@@ -208,13 +213,37 @@ public class DocumentTextExtractorTests
     {
         var logger = new RecordingLogger<DocumentTextExtractor>();
         var stream = new CountingStream(Encoding.UTF8.GetBytes(new string('a', SizeLimit * 4)));
-        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, logger);
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, logger);
 
         var extracted = await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), reportedLength, ".csv"), TestContext.Current.CancellationToken);
 
         extracted.Should().BeNull();
         stream.BytesRead.Should().Be(SizeLimit + 1);
         logger.Warnings.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_PlainTextStorageSendsNothing_ThrowsTimeoutAfterTheReadTimeoutAndClosesTheStream()
+    {
+        var stalled = new StalledStream();
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, TimeSpan.FromMilliseconds(200), NullLogger<DocumentTextExtractor>.Instance);
+
+        var extract = () => extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stalled), 1024, ".txt"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        (await extract.Should().ThrowAsync<TimeoutException>()).WithMessage("The storage did not send the document within*");
+        stalled.Closed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_PlainTextStorageIgnoringTheTokenNeverOpensTheFile_ThrowsTimeoutAfterTheReadTimeout()
+    {
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, TimeSpan.FromMilliseconds(200), NullLogger<DocumentTextExtractor>.Instance);
+
+        var extract = () => extractor.ExtractAsync(new DocumentContent(_ => new TaskCompletionSource<Stream>().Task, 1024, ".md"), TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        (await extract.Should().ThrowAsync<TimeoutException>()).WithMessage("The storage did not send the document within*");
     }
 
     [Fact]
@@ -227,7 +256,7 @@ public class DocumentTextExtractorTests
 
     private static async Task<string?> ExtractAsync(byte[] content, string extension, long? reportedLength = null, ILogger<DocumentTextExtractor>? logger = null)
     {
-        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, logger ?? NullLogger<DocumentTextExtractor>.Instance);
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, logger ?? NullLogger<DocumentTextExtractor>.Instance);
         await using var stream = new MemoryStream(content);
 
         return await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), reportedLength ?? stream.Length, extension), TestContext.Current.CancellationToken);

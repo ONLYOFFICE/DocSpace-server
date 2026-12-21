@@ -32,7 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #nullable enable
-namespace ASC.Files.TextExtraction;
+namespace ASC.Files.Core.Text;
 
 /// <summary>
 /// Reads another stream asynchronously and ends a read that brings no byte within <paramref name="idleTimeout"/> with

@@ -34,7 +34,7 @@
 #nullable enable
 namespace ASC.Files.Core.Text;
 
-public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes, ILogger<DocumentTextExtractor> logger)
+public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes, TimeSpan readTimeout, ILogger<DocumentTextExtractor> logger)
 {
     private const int BinaryCheckLength = 8192;
 
@@ -52,7 +52,9 @@ public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes,
     /// of the extraction: by its size before it is opened, or, whatever size the storage reports, once one byte over
     /// the limit is read. It is <see langword="null"/> when its first 8192 characters hold a C0 control character
     /// (U+0000 to U+001F) other than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape,
-    /// decided before the rest is decoded.
+    /// decided before the rest is decoded. It is read through <see cref="DocumentContent.ReadAsync{T}"/>: a storage that
+    /// sends no byte of it for 30 seconds, or does not send all of it within the read deadline of the constructor, its
+    /// opening included, ends the call with a <see cref="TimeoutException"/>.
     /// </summary>
     public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
     {
@@ -68,8 +70,7 @@ public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes,
             return null;
         }
 
-        await using var stream = await document.Open(cancellationToken);
-        await using var content = await stream.ReadAtMostAsync(maxInputBytes, cancellationToken);
+        await using var content = await document.ReadAsync(readTimeout, (stream, token) => stream.ReadAtMostAsync(maxInputBytes, token), logger, cancellationToken);
 
         if (content.Length > maxInputBytes)
         {

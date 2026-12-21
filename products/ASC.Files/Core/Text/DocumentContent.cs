@@ -42,4 +42,65 @@ namespace ASC.Files.Core.Text;
 /// </param>
 /// <param name="Length">The size of the content in bytes, or 0 when the storage does not report it, such as for a Google Docs document.</param>
 /// <param name="Extension">The extension of the file name, with the dot; tells the format when the content does not.</param>
-public readonly record struct DocumentContent(Func<CancellationToken, Task<Stream>> Open, long Length, string Extension);
+public readonly record struct DocumentContent(Func<CancellationToken, Task<Stream>> Open, long Length, string Extension)
+{
+    private static readonly TimeSpan _idleTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Opens the document and reads it with <paramref name="read"/>, the stream disposed when it ends. A read that brings
+    /// no byte for 30 seconds, or a document not read within <paramref name="readTimeout"/>, its opening included, ends
+    /// it with a <see cref="TimeoutException"/>; a cancelled <paramref name="cancellationToken"/> with an
+    /// <see cref="OperationCanceledException"/>. Both limits work through the token given to the storage and to
+    /// <paramref name="read"/>: a stream that does not watch it is not interrupted while it reads, and an opening that
+    /// does not watch it goes on after the call has ended, its stream disposed when it arrives and a failure of it logged
+    /// with <paramref name="logger"/> at the debug level.
+    /// </summary>
+    public async Task<T> ReadAsync<T>(TimeSpan readTimeout, Func<Stream, CancellationToken, Task<T>> read, ILogger logger, CancellationToken cancellationToken)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(readTimeout);
+
+        try
+        {
+            await using var content = new IdleTimeoutStream(await OpenAsync(deadline.Token, logger), _idleTimeout);
+
+            return await read(content, deadline.Token);
+        }
+        catch (OperationCanceledException e) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"The storage did not send the document within {readTimeout}.", e);
+        }
+    }
+
+    private async Task<Stream> OpenAsync(CancellationToken cancellationToken, ILogger logger)
+    {
+        var opening = Open(cancellationToken);
+
+        try
+        {
+            return await opening.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            _ = DisposeWhenOpenedAsync(opening, logger);
+
+            throw;
+        }
+    }
+
+    private static async Task DisposeWhenOpenedAsync(Task<Stream> opening, ILogger logger)
+    {
+        try
+        {
+            await using var stream = await opening;
+        }
+        catch (OperationCanceledException)
+        {
+            // the storage honoured the token, so nothing was opened
+        }
+        catch (Exception e)
+        {
+            logger.DebugAbandonedOpenFailed(e);
+        }
+    }
+}

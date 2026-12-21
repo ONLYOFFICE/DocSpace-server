@@ -49,12 +49,13 @@ namespace ASC.Files.TextExtraction;
 /// (<see cref="TextExtractionPool.EnterAsync"/>), under its cancellation token, with no sandbox and without its stream
 /// opened. With its turn it is read asynchronously on the caller's side, straight into the memory of its sandbox when
 /// its size is known, and only then waits in the <paramref name="priority"/> queue of the pool, whose threads do
-/// nothing but parse. A storage that sends no byte of the document for 30 seconds, or does not send all of it within
-/// <see cref="TextExtractionSettings.ReadTimeout"/> of the turn, its opening included, ends the extraction with a
-/// <see cref="TimeoutException"/>, and a cancelled token ends it with an <see cref="OperationCanceledException"/>;
-/// either way the turn goes to the next document. Neither stops a storage that ignores the token: the opening of a
-/// WebDAV or Google Drive file of unknown size copies the whole body before it gives the stream, and goes on outside
-/// the turn after the extraction has ended, its stream disposed when it arrives.
+/// nothing but parse. It is read through <see cref="DocumentContent.ReadAsync{T}"/>: a storage that sends no byte of
+/// the document for 30 seconds, or does not send all of it within <see cref="TextExtractionSettings.ReadTimeout"/> of
+/// the turn, its opening included, ends the extraction with a <see cref="TimeoutException"/>, and a cancelled token
+/// ends it with an <see cref="OperationCanceledException"/>; either way the turn goes to the next document. Neither
+/// stops a storage that ignores the token: the opening of a WebDAV or Google Drive file of unknown size copies the
+/// whole body before it gives the stream, and goes on outside the turn after the extraction has ended, its stream
+/// disposed when it arrives.
 /// </remarks>
 public sealed class BuiltinTextExtractor(
     TextExtractionPool pool,
@@ -63,8 +64,6 @@ public sealed class BuiltinTextExtractor(
     ExtractionPriority priority) : ITextExtractor
 {
     private const int ReadBytes = 81920;
-
-    private static readonly TimeSpan _readIdleTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly FrozenSet<AnyDocErrorCode> _documentFaults = new[]
     {
@@ -137,75 +136,36 @@ public sealed class BuiltinTextExtractor(
     {
         var extension = Encoding.UTF8.GetByteCount(document.Extension) <= AnyDocSession.MaxExtensionBytes ? document.Extension : string.Empty;
 
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(settings.ReadTimeout);
+        return await document.ReadAsync(settings.ReadTimeout, (content, token) => WriteInputAsync(session, document, extension, content, token), logger, cancellationToken);
+    }
 
-        try
+    private async Task<bool> WriteInputAsync(AnyDocSession session, DocumentContent document, string extension, Stream content, CancellationToken cancellationToken)
+    {
+        if (document.Length == 0)
         {
-            await using var content = new IdleTimeoutStream(await OpenAsync(document, deadline.Token), _readIdleTimeout);
+            using var buffer = await content.ReadAtMostAsync(settings.MaxInputBytes, cancellationToken);
 
-            if (document.Length == 0)
+            if (buffer.Length > settings.MaxInputBytes)
             {
-                using var buffer = await content.ReadAtMostAsync(settings.MaxInputBytes, deadline.Token);
-
-                if (buffer.Length > settings.MaxInputBytes)
-                {
-                    logger.WarningFileOfUnknownSizeTooLarge(settings.MaxInputBytes);
-
-                    return false;
-                }
-
-                var length = (int)buffer.Length;
-                buffer.GetBuffer().AsSpan(0, length).CopyTo(session.GetInputMemory(length, extension).Span);
-
-                return true;
-            }
-
-            if (!await FillAsync(content, session.GetInputMemory((int)document.Length, extension), deadline.Token))
-            {
-                logger.WarningContentLengthMismatch(document.Length);
+                logger.WarningFileOfUnknownSizeTooLarge(settings.MaxInputBytes);
 
                 return false;
             }
 
+            var length = (int)buffer.Length;
+            buffer.GetBuffer().AsSpan(0, length).CopyTo(session.GetInputMemory(length, extension).Span);
+
             return true;
         }
-        catch (OperationCanceledException e) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
-        {
-            throw new TimeoutException($"The storage did not send the document within {settings.ReadTimeout}.", e);
-        }
-    }
 
-    private async Task<Stream> OpenAsync(DocumentContent document, CancellationToken cancellationToken)
-    {
-        var opening = document.Open(cancellationToken);
+        if (!await FillAsync(content, session.GetInputMemory((int)document.Length, extension), cancellationToken))
+        {
+            logger.WarningContentLengthMismatch(document.Length);
 
-        try
-        {
-            return await opening.WaitAsync(cancellationToken);
+            return false;
         }
-        catch (OperationCanceledException)
-        {
-            _ = DisposeWhenOpenedAsync(opening);
 
-            throw;
-        }
-    }
-
-    private async Task DisposeWhenOpenedAsync(Task<Stream> opening)
-    {
-        try
-        {
-            await using var stream = await opening;
-        }
-        catch (OperationCanceledException)
-        {
-            // the storage honoured the token, so nothing was opened
-        }
-        catch (Exception e)
-        {
-            logger.DebugAbandonedOpenFailed(e);
-        }
+        return true;
     }
 
     private static async Task<bool> FillAsync(Stream content, Memory<byte> input, CancellationToken cancellationToken)

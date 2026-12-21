@@ -287,6 +287,8 @@ passes the token to its request.
   interrupted while it reads; an opening that does not watch it is left to finish outside the turn
   (`BuiltinTextExtractorTests.cs::ExtractAsync_StorageIgnoringTheTokenNeverOpensTheDocument_ThrowsTimeoutAfterTheReadTimeoutAndGivesTheTurnToTheNext`).
   Without them, as many stalled streams as the pool has threads would keep the turns of their priority for good.
+  Both limits and the opening live in `DocumentContent.ReadAsync` (`ASC.Files.Core.Text`), which the plain-text path
+  of D10 reads through too.
 - Error mapping, keeping the `null` / throw contract: `Unsupported`, `Malformed`, `Encrypted`, `MissingPart`,
   `NeedsOcr`, `ResourceLimit`, `MemoryLimit`, `Timeout`, `Internal` → `null` and one warning with the code (the
   document is at fault); `InvalidArgument`, `Io` → throw;
@@ -321,7 +323,14 @@ passes the token to its request.
   over it → `null` and a warning before the stream is opened; otherwise the stream is read into a managed buffer
   of at most `maxInputBytes` + 1 bytes (`StreamExtensions.ReadAtMostAsync`, as in D9), and one byte over →
   `null` and a warning, also when the storage reported no size or a smaller one. The first version of the path
-  read the file whole, with no limit, on the request thread of an attachment (review R2). The CSV and JSON
+  read the file whole, with no limit, on the request thread of an attachment (review R2).
+- Read deadline: the plain-text path opens and reads the file through `DocumentContent.ReadAsync`, as the built-in
+  extractor does (D9): a read that brings no byte for 30 seconds, or a file not read within
+  `TextExtractionSettings.ReadTimeout` (5 minutes) of the call, its opening included, ends it with a
+  `TimeoutException`, with either extractor. Before, it read under the caller's token only, so a `.txt` attachment on
+  a storage that stopped answering held the request until the client went away (review round 3, R9).
+  `DocumentTextExtractorTests.cs::ExtractAsync_PlainTextStorageSendsNothing_ThrowsTimeoutAfterTheReadTimeoutAndClosesTheStream`,
+  `ExtractAsync_PlainTextStorageIgnoringTheTokenNeverOpensTheFile_ThrowsTimeoutAfterTheReadTimeout`. The CSV and JSON
   strategies of vectorization read the stream themselves and are not held to it; what a Knowledge room admits
   is bounded by `ai:vectorization:maxContentLengthBytes`.
 - Why the check exists: "Creating chat attachments" refuses archive bytes under a text name
