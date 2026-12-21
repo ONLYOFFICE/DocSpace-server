@@ -117,6 +117,19 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         _logger.Warnings.Should().ContainSingle().Which.Should().Contain(nameof(AnyDocErrorCode.Io));
     }
 
+    [Fact]
+    public async Task ExtractAsync_ExtensionLongerThanTheSandboxTakes_IsLeftOutAndTheDocumentIsStillParsed()
+    {
+        var extension = "." + new string('я', AnyDocSession.MaxExtensionBytes / 2);
+        var document = Sample("sample.docx");
+
+        var text = await ExtractAsync(document, extension);
+
+        Encoding.UTF8.GetByteCount(extension).Should().Be(AnyDocSession.MaxExtensionBytes + 1);
+        text.Should().Contain(Docx);
+        _logger.Warnings.Should().BeEmpty();
+    }
+
     [Theory]
     [InlineData("blank.docx", ".docx")]
     [InlineData("blank.pdf", ".pdf")]
