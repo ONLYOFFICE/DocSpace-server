@@ -98,12 +98,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<KnowledgeWebsitesCount> KnowledgeWebsitesCountsAsync(int tenantId, IEnumerable<int> roomIds)
-    {
-        return KnowledgeWebsiteQueries.KnowledgeWebsitesCountsAsync(this, tenantId, roomIds);
-    }
-
-    [PreCompileQuery]
     public IAsyncEnumerable<AiRoomVectorizationStatus> KnowledgeWebsitesVectorizationStatusesAsync(int tenantId, IEnumerable<int> roomIds)
     {
         return KnowledgeWebsiteQueries.KnowledgeWebsitesVectorizationStatusesAsync(this, tenantId, roomIds);
@@ -168,12 +162,6 @@ public partial class FilesDbContext
     {
         return KnowledgeWebsiteQueries.RequeueKnowledgeWebsiteAsync(this, tenantId, roomId, id, expected);
     }
-}
-
-public class KnowledgeWebsitesCount
-{
-    public int RoomId { get; init; }
-    public int Count { get; init; }
 }
 
 static file class KnowledgeWebsiteQueries
@@ -249,14 +237,6 @@ static file class KnowledgeWebsiteQueries
                     .ThenByDescending(r => r.Id)
                     .Skip(offset)
                     .Take(count));
-
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<KnowledgeWebsitesCount>> KnowledgeWebsitesCountsAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
-                ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId) && r.DeletedOn == null)
-                    .GroupBy(r => r.RoomId)
-                    .Select(g => new KnowledgeWebsitesCount { RoomId = g.Key, Count = g.Count() }));
 
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<AiRoomVectorizationStatus>> KnowledgeWebsitesVectorizationStatusesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

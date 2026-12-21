@@ -63,8 +63,6 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     // so the owner Id is always the one belonging to this test's own portal — never shared.
     protected User Owner => _clients.Owner;
 
-    protected int TenantId => _clients.TenantId;
-
     // ASC.AI's internal storage API (/internal/ai). The router does not publish it: only the Node chat service
     // calls it. A test goes here only to check that internal contract, for what has no public route.
     protected HttpClient _aiClient = null!;
@@ -199,15 +197,6 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected Task<MySqlConnector.MySqlConnection> OpenDatabaseAsync()
     {
         return fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-    }
-
-    /// <summary>
-    /// Sets vectorization up on the portal: the stand has no embedding provider, and without one the portal refuses to
-    /// create a Knowledge room. Call it before the first request of the test, since the settings are cached.
-    /// </summary>
-    protected Task SetUpVectorizationAsync()
-    {
-        return fixture.PlantVectorizationSettingsAsync(TenantId, TestContext.Current.CancellationToken);
     }
 
     protected Task<EventBusProbe> ListenToEventBusAsync(string eventName)

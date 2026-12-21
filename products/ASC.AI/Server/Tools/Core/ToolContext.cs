@@ -48,8 +48,6 @@ public class ToolContext
     [MaxLength(AiHubService.MaxRoomsPerType)]
     public HashSet<int> KnowledgeRoomIds { get; init; } = [];
 
-    /// <summary>Set by ASC.AI.Chat on a tool list and on a call of the knowledge websites tool when the round's tool set has the web crawling tool; a call of another tool and a context without it read as false.</summary>
-    public bool WebCrawlingAvailable { get; init; }
 }
 
 public class ResolvedToolContext
@@ -68,6 +66,4 @@ public class ResolvedToolContext
     /// tools on the FormAnalysis model), so the tools are withheld from the main chat agent.</summary>
     public bool FormSubAgent { get; init; }
 
-    /// <summary>True when the round can open web pages, so the addresses of its Knowledge rooms are of use to it.</summary>
-    public bool WebCrawlingAvailable { get; init; }
 }

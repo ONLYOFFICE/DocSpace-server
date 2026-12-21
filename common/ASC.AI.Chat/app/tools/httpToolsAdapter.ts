@@ -60,7 +60,6 @@ import {
   DOCSPACE_INTEGRATION_SERVER_TYPE as SERVER_TYPE,
   DOCSPACE_INTEGRATION_APPROVAL_SERVER_TYPE,
   getDocumentAgent,
-  WEB_SEARCH_TYPE,
 } from "../../config/index.js";
 
 export { DOCSPACE_INTEGRATION_APPROVAL_SERVER_TYPE };
@@ -115,7 +114,7 @@ export function withGeneratedFileUrl(value: unknown): unknown {
   return { ...value, [dataKey]: { ...data, url: fileEditorUrl(id) } };
 }
 
-// `ToolContext` on the C# side — `{ folderId, formId, attachmentId, knowledgeRoomId, knowledgeRoomIds, webCrawlingAvailable }`.
+// `ToolContext` on the C# side — `{ folderId, formId, attachmentId, knowledgeRoomId, knowledgeRoomIds }`.
 // `entityId` is the opaque widget scope token; for room-bound chat it carries the room id.
 // `attachmentId` keys the per-attachment analyze intent that gates the form-data tools.
 // `knowledgeRoomIds` are the knowledge rooms the composer connected; `knowledgeRoomId` is the
@@ -127,19 +126,7 @@ type ToolContextDto = {
   formSubAgent: boolean;
   knowledgeRoomId: number;
   knowledgeRoomIds: number[];
-  webCrawlingAvailable: boolean;
 };
-
-const WEB_CRAWLING_TOOL = "web_crawling";
-const KNOWLEDGE_WEBSITES_TOOL = "onlyoffice_knowledge_websites";
-
-async function webCrawlingAvailable(entityId: string | undefined): Promise<boolean> {
-  const [config, disabled] = await Promise.all([
-    storage.webSearch.read(entityId),
-    storage.toolPrefs.readDisabled(entityId),
-  ]);
-  return config !== null && !(disabled[WEB_SEARCH_TYPE] ?? []).includes(WEB_CRAWLING_TOOL);
-}
 
 // A ref-carrying content part encodes `{ref, title, kind}` as JSON in
 // `mimeType` (file parts) or `image` (image parts) — mirrors
@@ -237,14 +224,12 @@ function formReadFailure(err: unknown): Error {
 // signatures carry no attachment refs) reuse the same value.
 async function toContext(
   entityId: string | undefined,
-  attachmentId: string[] | undefined,
-  formSubAgent: boolean,
-  webTools: boolean,
+  attachmentId?: string[],
+  formSubAgent = false,
 ): Promise<ToolContextDto> {
   const folderId = parseInt10(entityId, 0) ?? 0;
   const knowledgeRoomIds = getKnowledgeRoomIds();
   const knowledgeRoomId = knowledgeRoomIds[0] ?? 0;
-  const webCrawling = webTools && !formSubAgent && (await webCrawlingAvailable(entityId));
   if (attachmentId && attachmentId.length > 0) {
     let resolved: { formId: number; attachmentId: string };
     try {
@@ -263,7 +248,6 @@ async function toContext(
       formSubAgent,
       knowledgeRoomId,
       knowledgeRoomIds,
-      webCrawlingAvailable: webCrawling,
     };
   }
   return {
@@ -273,7 +257,6 @@ async function toContext(
     formSubAgent,
     knowledgeRoomId,
     knowledgeRoomIds,
-    webCrawlingAvailable: webCrawling,
   };
 }
 
@@ -346,10 +329,7 @@ function withLinkHints(tools: TMCPItem[]): TMCPItem[] {
  */
 export class HttpToolsAdapter implements ToolsAdapter {
   // Set by the form-analysis sub-agent so C# emits the form-data tools for it only; false for main.
-  constructor(
-    private readonly formSubAgent = false,
-    private readonly webTools = true,
-  ) {}
+  constructor(private readonly formSubAgent = false) {}
 
   // `_config.attachmentId` (the engine's whole-thread ref collection) is
   // unused: the controller already resolved the formId into the request
@@ -393,12 +373,7 @@ export class HttpToolsAdapter implements ToolsAdapter {
     entityId?: string,
   ): Promise<unknown> {
     const body = {
-      ...(await toContext(
-        entityId,
-        undefined,
-        this.formSubAgent,
-        this.webTools && toolName === KNOWLEDGE_WEBSITES_TOOL,
-      )),
+      ...(await toContext(entityId, undefined, this.formSubAgent)),
       calls: [{ id: randomUUID(), name: toolName, arguments: args }],
     };
     // Verbose lifecycle logging: DocSpace integration tools run silently
@@ -485,7 +460,7 @@ export class HttpToolsAdapter implements ToolsAdapter {
     // assistant reply starts; a stalled list here delays the whole chat,
     // so time it and report the tool count.
     const started = Date.now();
-    const context = await toContext(entityId, attachmentId, this.formSubAgent, this.webTools);
+    const context = await toContext(entityId, attachmentId, this.formSubAgent);
     logger.info(
       `docspaceTools.list entityId=${entityId ?? "-"} -> ${LIST_PATH} context=${JSON.stringify(context)}`,
     );

@@ -324,11 +324,20 @@ Depends on: 19. Added on 2026-12-21: the websites tool and the crawling flag are
   both indexes; `KnowledgeSearchResult` `{ Title, Text, Url, FileId? }`, `Url ?? GetFileWebEditorUrl(FileId)`
 - [ ] 20.3 Description and prompt of `onlyoffice_knowledge_search`: documents and websites, one citation rule `[Title](url)`
 - [ ] 20.4 A unit test of the hit mapping: a file's hit gets the editor link and its id, a page's hit its address and no id
-- [ ] 20.5 Remove `KnowledgeWebsitesToolFactory`, `WebCrawlingAvailable` (`ToolContext`, `ResolvedToolContext`), the
+- [x] 20.5 Remove `KnowledgeWebsitesToolFactory`, `WebCrawlingAvailable` (`ToolContext`, `ResolvedToolContext`), the
   DAO count of websites per room if nothing else reads it, `KnowledgeWebsitesToolTests`, `KnowledgeWebsitesPromptTests`;
   in `common/ASC.AI.Chat` `webCrawlingAvailable` of `httpToolsAdapter.ts` and its tests (`httpToolsAdapter.test.ts`,
   `formAnalysisSubAgent.test.ts`); `--no-dependencies --no-incremental` builds of the touched projects show no new
-  warning; the TS tests pass
+  warning; the TS tests pass. Done 2026-12-21: removed `KnowledgeWebsitesToolFactory` with `KnowledgeWebsitesPage`,
+  `WebCrawlingAvailable` of both contexts and of `ToolService.ResolveContext`,
+  `AiProjectRoomDao.GetKnowledgeWebsitesCountsAsync` with its compiled query and `KnowledgeWebsitesCount` (the tool was
+  its only reader), `KnowledgeWebsitesToolTests`, `KnowledgeWebsitesPromptTests`, `KnowledgeWebsitesTestBase` and the
+  `BaseTest` members only they used, and the global usings left unused; in `common/ASC.AI.Chat` the flag, its two
+  reads and the adapter's `webTools` argument, with the `new HttpToolsAdapter(false, false)` of
+  `editorToolsController.ts` and the test of it. Builds of ASC.Files.Core, ASC.AI and ASC.AI.Tests: no warning but
+  NU190x. vitest: the three changed files 208 of 208 passed; the whole suite 14 failed, the same 14 by name at
+  1e6205a49a. ASC.AI.Tests: 50 failed, the same 50 by name at 1e6205a49a (51 there, the 51st in a removed test).
+  Not proven red: a removal
 - [ ] 20.6 `openspec validate add-knowledge-base-websites --strict` and `openspec validate --specs`
 
 ## Workflow follow-up

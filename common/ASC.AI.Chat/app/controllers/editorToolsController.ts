@@ -70,7 +70,7 @@ import { assertAiAccess } from "./aiAccess.js";
 
 const EXCLUDED_TOOLS = new Set(["docspace_web_search", "docspace_web_crawling"]);
 
-const httpTools = new HttpToolsAdapter(false, false);
+const httpTools = new HttpToolsAdapter();
 const adapter = composeToolsAdapters(systemToolsSource, httpTools);
 
 // Put the request's knowledge bases in place for the tool context
