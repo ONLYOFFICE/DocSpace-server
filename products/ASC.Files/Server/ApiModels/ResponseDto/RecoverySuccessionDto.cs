@@ -231,6 +231,12 @@ public class RecoveryKeyRoomWrapDto
     public required Guid MakerId { get; set; }
 }
 
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryKeyRoomWrapsDtoMapper
+{
+    public static partial RecoveryKeyRoomWrapsDto Map(this RecoveryKeyRoomWrapsPage source);
+}
+
 /// <summary>
 /// The first bytes of the stored content of one encrypted file.
 /// </summary>

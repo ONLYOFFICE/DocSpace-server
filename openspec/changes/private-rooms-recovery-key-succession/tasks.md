@@ -233,7 +233,7 @@ not expose").
 
 ## 6. Verification of wraps
 
-- [ ] 6.1 Logic of `GET privacyroom/recoveryKey/rooms/{roomId}/wraps` (decision 21): a precompiled query paged
+- [x] 6.1 Logic of `GET privacyroom/recoveryKey/rooms/{roomId}/wraps` (decision 21): a precompiled query paged
   after a file id, the maker read from the stored wrap. Integration tests for "The wraps of a room are read in
   pages": `RecoveryRoomWrapsTests.cs`. Verify: `IT RecoveryRoomWrapsTests`; proven red with
   `AFileOfAnotherRoom_IsNotListed`; the page limit red under `--mutate` one step on each side

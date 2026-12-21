@@ -459,6 +459,36 @@ public class RecoveryKeyManager(
             [roomId.ToString(CultureInfo.InvariantCulture), formerOwnerId.ToString(), ownerId.ToString()]);
     }
 
+    /// <summary>
+    /// One page of the wraps under the current id of the key of the encrypted current files of the room, at any depth,
+    /// after <paramref name="afterFileId"/>, ascending, each with its maker, and whether more follow; after the checks of
+    /// <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>. Nothing is recorded: a wrap opens
+    /// nothing without the key.
+    /// </summary>
+    public async Task<RecoveryKeyRoomWrapsPage> GetRoomWrapsAsync(int roomId, int afterFileId, int count)
+    {
+        var key = await DemandRecoveryKeyAsync();
+        var room = await DemandRecoveryRoomAsync(roomId);
+
+        var wraps = daoFactory.GetFileDao<int>() is FileDao fileDao
+            ? await fileDao.GetRoomRecoveryWrapsAsync(room.Id, key.Id, afterFileId, count + 1)
+            : [];
+        var page = wraps.Count > count ? wraps[..count] : wraps;
+
+        return new RecoveryKeyRoomWrapsPage([.. page.Select(w => new RecoveryKeyRoomWrap(w.FileId, w.PrivateKeyEnc, MakerOf(w.PrivateKeyEnc)))], wraps.Count > count);
+    }
+
+    /// <summary>
+    /// The id of the maker inside a stored wrap, which the write checked with <see cref="IsWrapOf"/>; empty for a value
+    /// that is not a wrap of the current format.
+    /// </summary>
+    public static Guid MakerOf(string wrap)
+    {
+        return CanonicalBase64.TryDecode(wrap, WrapSize, WrapSize, out var bytes) && bytes[4] == WrapVersion
+            ? new Guid(bytes.AsSpan(WrapMakerOffset, 16), bigEndian: true)
+            : Guid.Empty;
+    }
+
     /// <summary>The most files one call for wraps takes, an id named twice counting once.</summary>
     public const int MaxWraps = 200;
 

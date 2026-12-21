@@ -249,6 +249,15 @@ public partial class FilesDbContext
     }
 
     /// <summary>
+    /// The wraps of the recovery key of the encrypted current files of a room, at any depth, after a file id, ascending.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<RecoveryWrap> RoomRecoveryWrapsAsync(int tenantId, int roomId, Guid recoveryKeyId, int afterFileId, int count)
+    {
+        return AbstractQueries.RoomRecoveryWrapsAsync(this, tenantId, roomId, recoveryKeyId, afterFileId, count);
+    }
+
+    /// <summary>
     /// The named files that are encrypted current files of a room, at any depth, each with whether it needs recovery
     /// for the user.
     /// </summary>
@@ -415,6 +424,17 @@ static file class AbstractQueries
                     .Where(k => !ctx.DbFileKeys.Any(u => u.TenantId == tenantId && u.FileId == k.FileId && u.UserId == userId && keyIds.Contains(u.PublicKeyId)))
                     .OrderBy(k => k.FileId)
                     .Select(k => new RecoveryWrap { FileId = k.FileId, PrivateKeyEnc = k.PrivateKeyEnc }));
+
+    public static readonly Func<FilesDbContext, int, int, Guid, int, int, IAsyncEnumerable<RecoveryWrap>> RoomRecoveryWrapsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, Guid recoveryKeyId, int afterFileId, int count) =>
+                ctx.DbFileKeys
+                    .Where(k => k.TenantId == tenantId && k.UserId == recoveryKeyId && k.FileId > afterFileId)
+                    .Where(k => ctx.Files.Any(f => f.TenantId == tenantId && f.Id == k.FileId && f.CurrentVersion && f.Encrypted &&
+                                                   ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId)))
+                    .OrderBy(k => k.FileId)
+                    .Select(k => new RecoveryWrap { FileId = k.FileId, PrivateKeyEnc = k.PrivateKeyEnc })
+                    .Take(count));
 
     public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, IEnumerable<int>, IAsyncEnumerable<RecoveryTarget>> RecoveryTargetsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

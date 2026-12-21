@@ -3078,6 +3078,15 @@ internal class FileDao(
         return await filesDbContext.RecoveryWrapsAsync(tenantId, roomId, userId, keyIds, recoveryKeyId, fileIds).ToListAsync();
     }
 
+    /// <summary>The wraps of the recovery key <paramref name="recoveryKeyId"/> in the room after a file id, ascending.</summary>
+    public async Task<List<RecoveryWrap>> GetRoomRecoveryWrapsAsync(int roomId, Guid recoveryKeyId, int afterFileId, int count)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.RoomRecoveryWrapsAsync(tenantId, roomId, recoveryKeyId, afterFileId, count).ToListAsync();
+    }
+
     public async Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<int> fileIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();

@@ -112,6 +112,12 @@ public class RecoveryWriteError
     public string Message { get; init; }
 }
 
+/// <summary>A wrap for the recovery key of a file of a room, with the id of the user whose app made it.</summary>
+public record RecoveryKeyRoomWrap(int FileId, string PrivateKeyEnc, Guid MakerId);
+
+/// <summary>One page of the wraps of a room, and whether more follow.</summary>
+public record RecoveryKeyRoomWrapsPage(List<RecoveryKeyRoomWrap> Wraps, bool HasMore);
+
 /// <summary>The wrap for the recovery key of one file to recover.</summary>
 public class RecoveryWrap
 {

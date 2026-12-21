@@ -485,11 +485,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SessionOnly]
     [HttpGet("recoveryKey/rooms/{roomId:int}/wraps")]
-    public RecoveryKeyRoomWrapsDto GetRecoveryKeyRoomWraps(GetRecoveryKeyRoomWrapsRequestDto inDto)
+    public async Task<RecoveryKeyRoomWrapsDto> GetRecoveryKeyRoomWraps(GetRecoveryKeyRoomWrapsRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
-
-        return new RecoveryKeyRoomWrapsDto { Wraps = [], HasMore = false };
+        return (await recoveryKeyManager.GetRoomWrapsAsync(inDto.RoomId, inDto.AfterFileId, inDto.Count)).Map();
     }
 
     /// <remarks>
