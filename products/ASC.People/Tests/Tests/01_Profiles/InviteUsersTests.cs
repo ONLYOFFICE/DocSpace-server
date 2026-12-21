@@ -123,6 +123,34 @@ public class InviteUsersTests(AspireAppFixture fixture) : BaseTest(fixture)
         exception.ErrorContent?.ToString().Should().Contain("Access denied");
     }
 
+    // State after the refusal, read by the owner: nobody was invited. The control follows the refused call on purpose (an
+    // invited administrator takes a seat of the portal): the owner's invitation of a DocSpace admin goes through and is
+    // found by its email, so the missing account means "not invited".
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "79500")]
+    public async Task InviteUsers_DocSpaceAdminInvitesDocSpaceAdmin_InvitesNobody()
+    {
+        var inviter = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await _peopleClient.Authenticate(inviter);
+        var email = Initializer.Faker.Internet.Email();
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.InviteUsersAsync(new InviteUsersRequestDto([new UserInvitationRequestDto { Type = EmployeeType.DocSpaceAdmin, Email = email }]), TestContext.Current.CancellationToken));
+        exception.ErrorCode.Should().Be(403);
+
+        await _peopleClient.Authenticate(Owner);
+        var refusedLookup = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.GetProfileByEmailAsync(email, cancellationToken: TestContext.Current.CancellationToken));
+        refusedLookup.ErrorCode.Should().Be(404);
+
+        var allowedEmail = Initializer.Faker.Internet.Email();
+        await _profilesApi.InviteUsersAsync(new InviteUsersRequestDto([new UserInvitationRequestDto { Type = EmployeeType.DocSpaceAdmin, Email = allowedEmail }]), TestContext.Current.CancellationToken);
+        var invited = (await _profilesApi.GetProfileByEmailAsync(allowedEmail, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        invited.IsAdmin.Should().BeTrue("control: the owner's invitation is found by its email");
+        invited.Status.Should().Be(EmployeeStatus.Pending);
+    }
+
     [Fact]
     [Trait("Category", "Bug")]
     [Trait("Bug", "79527")]

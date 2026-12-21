@@ -89,8 +89,8 @@ public abstract class WebPluginTestBase(
         return await _webApi.ReadAsync<WebPluginView>(response, TestContext.Current.CancellationToken);
     }
 
-    /// <summary>The plugins <c>getWebPlugins</c> returns to the current caller, only the caller's personal plugins when <paramref name="personal"/> is set.</summary>
-    protected async Task<List<WebPluginView>> ListPluginsAsync(bool? enabled = null, bool personal = false)
+    /// <summary>The plugins <c>getWebPlugins</c> returns to the current caller, or through <paramref name="webApi"/> to the caller of another portal, only the caller's personal plugins when <paramref name="personal"/> is set.</summary>
+    protected async Task<List<WebPluginView>> ListPluginsAsync(bool? enabled = null, bool personal = false, RawApiClient? webApi = null)
     {
         var query = enabled.HasValue ? $"?enabled={enabled.Value.ToString().ToLowerInvariant()}" : string.Empty;
 
@@ -99,9 +99,11 @@ public abstract class WebPluginTestBase(
             query += query.Length == 0 ? "?personal=true" : "&personal=true";
         }
 
-        using var response = await _webApi.GetAsync($"api/2.0/settings/webplugins{query}", TestContext.Current.CancellationToken);
+        webApi ??= _webApi;
 
-        return await _webApi.ReadAsync<List<WebPluginView>>(response, TestContext.Current.CancellationToken);
+        using var response = await webApi.GetAsync($"api/2.0/settings/webplugins{query}", TestContext.Current.CancellationToken);
+
+        return await webApi.ReadAsync<List<WebPluginView>>(response, TestContext.Current.CancellationToken);
     }
 
     /// <summary>The cookie the plugin list sets to carry the caller's personal Content Security Policy.</summary>

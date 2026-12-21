@@ -61,6 +61,30 @@ internal static class SettingsAudit
     }
 
     /// <summary>
+    /// The audit events carrying <paramref name="action"/> whose target names <paramref name="targetId"/>, polled until
+    /// one shows up or 30 s pass. The target is searched by substring, as the TS suite does. The <c>action</c> filter is
+    /// loose (it can return unrelated recent events), so the list is filtered again here.
+    /// </summary>
+    public static async Task<List<AuditEventDto>> PollAsync(AuditTrailDataApi auditApi, MessageAction action, string targetId)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var events = ((await auditApi.GetAuditEventsByFilterAsync(action: action, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [])
+                .Where(e => e.ActionId == action && (e.Target ?? []).Any(t => t.Contains(targetId, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+
+            if (events.Count > 0 || DateTime.UtcNow >= deadline)
+            {
+                return events;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
     /// One settings row of the calling portal as stored (<c>webstudio_settings</c>): the <c>Data</c> per user id,
     /// <see cref="Guid.Empty"/> for the portal-wide row. MySQL only, like the other raw reads of this suite.
     /// </summary>

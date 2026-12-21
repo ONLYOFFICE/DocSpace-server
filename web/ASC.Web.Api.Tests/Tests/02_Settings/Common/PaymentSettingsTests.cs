@@ -57,7 +57,7 @@ public class PaymentSettingsTests(
         payment.Response.SalesEmail.Should().NotBeNull();
         payment.Response.BuyUrl.Should().NotBeNull();
         payment.Response.CurrentLicense.Should().NotBeNull();
-        payment.Response.Max.Should().BeGreaterThan(0);
+        payment.Response.Max.Should().Be(999, "the default quantity cap, unless core:payment:max-quantity overrides it");
     }
 
     [Fact]

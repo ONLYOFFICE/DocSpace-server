@@ -117,6 +117,7 @@ public class RoomUpdateVdrFieldsTests(
         info.Watermark.Text.Should().Be("Secret");
         info.Watermark.Additions.Should().Be(WatermarkAdditions.UserEmail);
         info.Watermark.Rotate.Should().Be(45);
+        info.Watermark.ImageScale.Should().Be(50);
 
         // Act - disable the watermark
         await _roomsApi.UpdateRoomAsync(room.Id, new UpdateRoomRequest(watermark: new WatermarkRequestDto(enabled: false)), TestContext.Current.CancellationToken);

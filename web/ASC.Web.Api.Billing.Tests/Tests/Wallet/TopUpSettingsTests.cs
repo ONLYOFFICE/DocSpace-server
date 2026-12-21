@@ -101,6 +101,37 @@ public class TopUpSettingsTests(AspireAppFixture fixture) : BaseTest(fixture)
         exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
+    // The event is written after the request returned, so the trail is polled on a deadline.
+    [Fact]
+    public async Task SetTenantWalletSettings_Payer_RecordsATopUpSettingsUpdatedAuditEvent()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email).Balance(10m);
+
+        // Act
+        await _paymentApi.SetTenantWalletSettingsAsync(Settings(), TestContext.Current.CancellationToken);
+
+        // Assert
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        List<AuditEventDto> events;
+
+        while (true)
+        {
+            events = ((await _auditTrailDataApi.GetAuditEventsByFilterAsync(action: MessageAction.CustomerWalletTopUpSettingsUpdated, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [])
+                .Where(e => e.ActionId == MessageAction.CustomerWalletTopUpSettingsUpdated)
+                .ToList();
+
+            if (events.Count > 0 || DateTime.UtcNow >= deadline)
+            {
+                break;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+
+        events.Should().ContainSingle();
+    }
+
     private static TenantWalletSettingsRequestDto Settings()
     {
         return new TenantWalletSettingsRequestDto(new SetWalletTopUpSettingsRequest(enabled: true, minBalance: 10, upToBalance: 50, currency: "USD"));

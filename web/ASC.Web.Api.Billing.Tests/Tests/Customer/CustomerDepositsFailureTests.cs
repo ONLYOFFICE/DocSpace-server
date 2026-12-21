@@ -123,4 +123,21 @@ public class CustomerDepositsFailureTests(AspireAppFixture fixture) : BaseTest(f
         exception.ErrorContent!.ToString().Should().Contain("The invoice link could not be read from the billing service")
             .And.NotContain("stub billing detail").And.NotContain("Billing request failed");
     }
+
+    [Fact]
+    public async Task GetDepositInvoice_UnknownDepositId_ThrowsNotFound()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email).Balance(10m)
+            .On(PaymentService.Accounting, "GET", "/customer/by-name/{portalId}/deposits", OneTopUpWithAnInvoice);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.GetDepositInvoiceAsync(99999999, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+        exception.ErrorContent!.ToString().Should().Contain("Invoice could not be found");
+        PaymentCalls.Should().NotContain(call => call.Route == "/billing/GetInvoiceLink", "no link is asked for a top-up that does not exist");
+    }
 }
