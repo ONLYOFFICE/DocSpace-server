@@ -18,8 +18,10 @@ Knowledge room, a public website, listed above the files and opened by the model
   or an internal address answers 400; a DNS failure does not stop the add.
 - New operations, valid for a Knowledge room only: `getKnowledgeWebsites` (`GET files/rooms/{id}/websites`,
   paged and sorted), `addKnowledgeWebsite` (`POST files/rooms/{id}/websites`) and `deleteKnowledgeWebsite`
-  (`DELETE files/rooms/{id}/websites/{websiteId}`). Rights follow the files of the room: who may add a file
-  may add a website, who may read the room reads its websites.
+  (`DELETE files/rooms/{id}/websites/{websiteId}`), and `retryKnowledgeWebsiteVectorization`
+  (`POST files/rooms/{id}/websites/{websiteId}/vectorization`), which queues the indexing of a website whose
+  indexing failed. Rights follow the files of the room: who may add a file may add a website and index it again,
+  who may read the room reads its websites.
 - `getFolderByFolderId` of a Knowledge room lists the websites before the files in one paged list: a new
   `websites` field next to `files` and `folders`, with `total` and `count` counting websites too. Each part
   keeps its own sort. A type filter (`filterType` other than ByUser) leaves the websites out; `filterValue` matches their
@@ -40,7 +42,7 @@ None. Knowledge rooms, their listing and the knowledge a chat round gets are gov
 
 ### Modified Capabilities
 
-- `ai-agents`: new requirements for the websites of a Knowledge room (the three new operations above), for
+- `ai-agents`: new requirements for the websites of a Knowledge room (the four new operations above), for
   the listing of a Knowledge room through `getFolderByFolderId` (found by "The AI rooms section", "Prerequisites
   and settings of the AI rooms" and "Rights on a Knowledge room's files" of "Vectorization of knowledge"),
   and for the websites a chat round gets (found by "Searching knowledge in a chat", `aiContextGetKnowledgeFolders`,
@@ -59,7 +61,7 @@ None for existing data and callers; the effects below appear only once a room ho
   websites, they take the first positions of the paged list, `total` and `count` include them, and the files
   move to later pages. A caller that pages by `startIndex` plus the number of `files` and `folders` it received
   will ask for overlapping pages. Affected: the web client (../client), which has to read `websites` and page
-  by `count`; the published SDKs and the OpenAPI document, which gain the field and three operations after
+  by `count`; the published SDKs and the OpenAPI document, which gain the field and four operations after
   regeneration. Listings of every other folder, room and section are unchanged (no `websites` field).
 - Webhooks: no trigger is added or changed; a website is not a file or a folder.
 - Socket events: one new event, with the commands `create`, `delete` and `update` (the end of a website's
@@ -72,7 +74,7 @@ None for existing data and callers; the effects below appear only once a room ho
 - AI chat: a round with Knowledge rooms that hold no website, or without the crawling tool, gets the same
   prompt and tools as today.
 - `vectorizationStatus` of a Knowledge room (`getRoomsFolder`, `getRoomInfo`): a room that holds websites carries
-  it even with no file queued, and a website whose indexing failed makes the room `Failed` until it is deleted.
+  it even with no file queued, and a website whose indexing failed makes the room `Failed` until it is deleted or indexed again.
   The web client shows that state as it does for files.
 - Room history (`getFolderHistory`, `createReportFolderHistory`) of a Knowledge room: two new action keys,
   `KnowledgeWebsiteAdded` and `KnowledgeWebsiteDeleted`, with `data` `{ id, url }`. A client that does not know
@@ -88,7 +90,7 @@ No row of `openspec/deviations.md` is touched.
 - Files: a new EF entity and table (one MySQL SaaS migration, design.md "Migration Plan") without a foreign
   key to the room, its rows deleted by `FolderDao.DeleteFolderAsync` with the room's subtree, and a
   `vectorization_status` column; a DAO with precompiled queries; `EntryManager.GetEntriesAsync` (the Knowledge room
-  branch only); `FolderContentDto` (`websites`); three actions in `AiHubController`; `FileSecurity` reused for
+  branch only); `FolderContentDto` (`websites`); four actions in `AiHubController`; `FileSecurity` reused for
   the rights; `SocketManager` plus the hub entries in `common/ASC.Socket.Server/DocSpaceEvents.cs`; audit actions;
   backup declarations; the room history: two tracked actions, their `data` and the text of their report rows.
 - Vectorization: a distributed task per website in ASC.AI.Core, its handler and queue in ASC.AI.Worker (and the

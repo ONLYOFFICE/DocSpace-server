@@ -310,7 +310,8 @@ rooms, and a restore SHALL bring them back in the restored rooms with their crea
 `addKnowledgeWebsite` SHALL queue the indexing of the page at the added address, read through the portal's
 web-search provider, and answer `vectorizationStatus` `InProgress`; `getKnowledgeWebsites` and the listing of the
 room SHALL carry the website's `vectorizationStatus`. The indexing SHALL end `Completed` with the page's chunks
-stored, or `Failed` with none stored, also when it cannot be queued. A failed website SHALL NOT be indexed again.
+stored, or `Failed` with none stored, also when it cannot be queued. A failed website SHALL be indexed again only
+through `retryKnowledgeWebsiteVectorization`.
 
 #### Scenario: Website added
 
@@ -378,6 +379,45 @@ deleted meanwhile or the send fails, which is logged.
 
 - **WHEN** the owner deletes a website while its indexing runs
 - **THEN** no updated-website event is sent for it
+
+### Requirement: Indexing a failed website again
+
+`retryKnowledgeWebsiteVectorization` SHALL queue the indexing of a website of a Knowledge room whose
+`vectorizationStatus` is `Failed` and answer the website with `InProgress`. It SHALL need the right to add a file to
+the room (403), answer 404 for an id that is no Knowledge room or a website the room does not hold, and 409 for a
+website in another state. The clients of the room's readers SHALL receive the updated-website event with `InProgress`.
+
+#### Scenario: Failed website
+
+- **WHEN** the owner indexes again a website whose indexing failed while the portal has no web-search provider
+- **THEN** the answer carries `vectorizationStatus` `InProgress`, and `getKnowledgeWebsites` lists the website
+  `Failed` once the new indexing ends
+
+#### Scenario: Website being indexed
+
+- **WHEN** the owner indexes again a website whose `vectorizationStatus` is `InProgress`
+- **THEN** the system answers 409 and the website stays `InProgress`
+
+#### Scenario: Two calls at once
+
+- **WHEN** the owner sends two calls for one failed website at the same time
+- **THEN** one answers 200 and the other 409
+
+#### Scenario: Who may index again
+
+- **WHEN** a Content creator indexes again a failed website another account added, and a Viewer does the same
+- **THEN** the Content creator gets 200 and the Viewer 403, which leaves the website `Failed`
+
+#### Scenario: Website of another room or deleted
+
+- **WHEN** the owner indexes again, through Knowledge room A, a website of Knowledge room B, or a deleted website
+- **THEN** the system answers 404
+
+#### Scenario: Readers are told
+
+- **WHEN** the owner indexes again a failed website while a Viewer of the room listens to it
+- **THEN** the Viewer's client receives the updated-website event with the ids of the website and the room and
+  `vectorizationStatus` `InProgress`
 
 ### Requirement: Clients are told when a website is added or deleted
 

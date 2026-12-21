@@ -3,7 +3,7 @@
 Each numbered group is one slice for one session: it starts from a tree where the groups it depends on are done,
 and it ends with its own tests green, the batch check of `.claude/rules/fixing-findings.md` §6 run and a commit.
 Read proposal.md, design.md and specs/ai-agents/spec.md first; the requirement names below are those of the spec.
-Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20, groups 13-15 (the indexing of a website, design.md §8) on the same day. Group 16 (deleting a website: a mark, then a sweep, design.md §9) was added on 2026-12-21.
+Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20, groups 13-15 (the indexing of a website, design.md §8) on the same day. Group 16 (deleting a website: a mark, then a sweep, design.md §9) was added on 2026-12-21. Group 17 (indexing a failed website again, design.md §10) was added on 2026-12-21.
 
 ## 1. Storage
 
@@ -251,6 +251,26 @@ Depends on: 13, 14, 15. Added on 2026-12-21.
   `common/Tests/ASC.Core.Common.Tests/VectorStoreCollectionDeleteTests.cs` (the client's own behaviour and the three
   answers on `InMemoryConnection`), 4 of 4 passed, not proven red (decided by the branch author)
 
+## 17. Indexing a failed website again
+
+Depends on: 14, 15, 16. Added on 2026-12-21.
+
+- [ ] 17.1 Add the update that sets `InProgress` on a website that is `Failed` and not marked, answering whether a row
+  changed (design.md §10 "The move")
+- [ ] 17.2 `KnowledgeWebsiteVectorizationTask`: delete the chunks of a failed run, release the heartbeat, then write
+  the outcome; a failed release logged (design.md §10 "The heartbeat of the previous run")
+- [ ] 17.3 `AiHubService.RetryKnowledgeWebsiteVectorizationAsync` (the Create right, 404, 409, the update event and
+  `update-folder` before the publish, the publish and its failure shared with the add) and the
+  `retryKnowledgeWebsiteVectorization` action (`POST files/rooms/{id}/websites/{websiteId}/vectorization`), its
+  request DTO, remarks and responses per `openapi-endpoint-docs.md`; the remarks of `addKnowledgeWebsite` name it;
+  verify `--no-dependencies --no-incremental` builds of ASC.Files.Core, ASC.AI.Core and ASC.Files.Server show no new
+  warning
+- [ ] 17.4 Integration tests of "Indexing a failed website again" in
+  `products/ASC.Files/Tests/Tests/03_Rooms/AiHub/KnowledgeWebsites/`: every scenario, the failed website written by
+  SQL
+- [ ] 17.5 At archive, the `verification.md` rows of "Indexing a failed website again" by their tests of 17.4; the
+  order of the heartbeat release and the outcome write as CODE-ONLY (`KnowledgeWebsiteVectorizationTask`)
+
 ## Workflow follow-up
 
 - Tell the web client team which event to subscribe to (`s:modify-knowledge-website`, room `{tenant}-DIR-{roomId}`) and that `count` and `total` of a Knowledge room include websites.
@@ -259,6 +279,8 @@ Depends on: 13, 14, 15. Added on 2026-12-21.
 - Archive the change after the review requirements are satisfied.
 - Tell the web client team the `update` command of `s:modify-knowledge-website` (`vectorizationStatus` in the
   payload), `vectorizationStatus` of a website, and that a Knowledge room's `vectorizationStatus` counts its websites.
-- Later change: the chunks of a removed tenant, indexing a failed website again (design.md §8, §9, Risks).
+- Later change: the chunks of a removed tenant (design.md §9, Risks).
+- Tell the web client team `retryKnowledgeWebsiteVectorization` (`POST files/rooms/{id}/websites/{websiteId}/vectorization`)
+  for a website whose `vectorizationStatus` is `Failed`, and its 409 for any other state.
 - Separate fix: the cleanups of `FolderDao.DeleteFolderAsync` and `FileDao.SetVectorizationStatusAsync` run on a
   context other than the one their transaction is opened on.

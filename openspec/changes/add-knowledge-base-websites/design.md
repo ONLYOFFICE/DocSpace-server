@@ -40,13 +40,14 @@ See proposal.md for the motivation. The parts of today's server the design build
 - Adding and deleting a website appear in the room history and in its report, with the address.
 - The page of each website is indexed into the vector store, one task per website, with its state on the website
   and on the room (§8).
+- A website whose indexing failed is indexed again on request (§10, decided 2026-12-21; until then it had to be
+  deleted and added again).
 
 **Non-Goals:**
 
 - A title, a description, a fetched page title or a preview of a website (a product decision).
 - Searching page content: the page of each website is indexed (§8), but `onlyoffice_knowledge_search` does not
   read its chunks yet, so a chat round finds websites only through the websites tool (§5).
-- Indexing a failed website again: it is deleted and added again (decided 2026-12-20).
 - Soft deletion of websites and a sweep of orphaned chunks: a later change (§8, "Deleting the chunks").
 - Websites in an agent's Knowledge folder, in any room type other than Knowledge, or in a third-party room.
 - A filter value that lists websites only (`FilterType`); added later if the product asks for it, refused
@@ -131,8 +132,9 @@ total = websitesTotal + foldersTotal + filesTotal
 ### 3. API: `files/rooms/{id}/websites` in `AiHubController`
 
 `getKnowledgeWebsites` (GET, `count`, `startIndex`, `sortBy`, `sortOrder`, `filterValue`),
-`addKnowledgeWebsite` (POST, body `{ url }`, answers the new website) and `deleteKnowledgeWebsite`
-(DELETE `{id}/websites/{websiteId}`). Same section conventions as `getRoomProjects`: 404 for an id that is not a
+`addKnowledgeWebsite` (POST, body `{ url }`, answers the new website), `deleteKnowledgeWebsite`
+(DELETE `{id}/websites/{websiteId}`) and `retryKnowledgeWebsiteVectorization` (POST
+`{id}/websites/{websiteId}/vectorization`, §10). Same section conventions as `getRoomProjects`: 404 for an id that is not a
 Knowledge room, 403 without the right, 403 while AI is off, `count` 1-100 (100 by default), `startIndex` 0 or
 more.
 
@@ -309,11 +311,12 @@ search over the chunks is not part of this change.
 - **State.** `vectorization_status` of the website's row: `InProgress` on insert, `Completed` or `Failed` set by
   the task. The publish runs after the commit in its own catch; when it fails, the row is set `Failed` and the
   update event is sent, both best effort, so that no website stays `InProgress` without a task. If the event was
-  delivered after all, the task writes its own outcome over it.
+  delivered after all, the task writes its own outcome over it. `retryKnowledgeWebsiteVectorization` moves a
+  `Failed` row back to `InProgress` and publishes the event again (§10).
 - **Heartbeat.** The task holds the heartbeat `knowledge_website_vectorization_{id}` (3 min timeout, 1 min pulse,
   as files), not `vectorization_{id}`, whose ids are file ids. It keeps two runs of one website from writing at
   once when the bus delivers an event twice; a run that finds it held ends without touching the row, as
-  `VectorizationTask` does.
+  `VectorizationTask` does. The task releases it before it writes its outcome (§10).
 - **The run.** Set the tenant and sign in the creator (`CreateBy`); AI off or no embedding provider is `Failed`.
   Read the page with `WebCrawlClient.CrawlAsync(url, source: { roomId, "Room", room title })`, the source the
   provider's billing reads. Every answer other than `Ok` is `Failed`. The texts of the pages are joined with an
@@ -378,6 +381,34 @@ of the website any more. A deleted website is now marked, as a file's vectorizat
 - **Why not a separate table of deleted websites.** It would keep the reads and the unique key as they are, but it
   is a second table for one row's state; decided 2026-12-21 to keep the state on the row.
 
+### 10. Indexing a failed website again (added 2026-12-21)
+
+`retryKnowledgeWebsiteVectorization` (POST `files/rooms/{id}/websites/{websiteId}/vectorization`) queues the indexing
+of a website whose indexing failed. Until then a provider outage cost a delete and an add, which gave the website a
+new id and wrote both into the room history.
+
+- **Rights and answers.** As adding: the room's Create right, refused while vectorization is off (403). 404 for an id
+  that is no Knowledge room and for a website the room does not hold, a marked one included (§9). A website that is
+  not `Failed` answers 409: an `InProgress` one is being indexed, a `Completed` one holds its chunks. Reading the
+  page of a `Completed` website again is not part of this change.
+- **The move.** One update sets `InProgress` where the row is `Failed` and not marked, and its row count decides, so
+  of two calls at once only one queues a task and the other answers 409; when it changed nothing, a second read tells
+  a website deleted meanwhile (404) from one in another state (409). Then, as after an add: the update event with
+  `InProgress` and `update-folder` of the room, each best effort, before the publish, so that a task that ends
+  quickly is not followed by an older `InProgress`; then the publish of `KnowledgeWebsiteVectorizationIntegrationEvent`
+  in its own catch, whose failure sets the row `Failed` again with its events (§8 "State"). The answer is the
+  website in the state the call left it in. The event carries the caller, so the task signs in the account that
+  asked for it, not the creator of the website.
+- **No audit, no history.** Indexing a file again writes neither (`VectorizationTaskPublisher`), and the website's id
+  and address do not change.
+- **The heartbeat of the previous run.** A failed run wrote `Failed` while it still held the heartbeat, until its
+  `finally`. A retry in that moment started a task that found the heartbeat held and ended without touching the row,
+  which then stayed `InProgress` for good. The task therefore deletes the chunks of a failed run, releases the
+  heartbeat, and only then writes its outcome; a release that fails is logged, the outcome is still written, and the
+  lock ends with its timeout. A second delivery of one event that comes between the release and the write indexes
+  the page once more, and the outcome written last is kept. The sweep (§9) may meanwhile take a website deleted
+  during the run: the write does not reach a marked row, and both delete the same chunks.
+
 ## Risks / Trade-offs
 
 - [The listing of a Knowledge room gets one more query per page] → Only that branch; the query is on an index
@@ -418,8 +449,11 @@ of the website any more. A deleted website is now marked, as a file's vectorizat
   knowledge search reads the index, they are only stored.
 - [Marked rows] → Every read of the table has to skip them (§9); a new query that forgets the condition shows
   deleted websites.
-- [No retry] → A website whose indexing failed, also on a provider outage, stays `Failed` until it is deleted and
-  added again.
+- [A retry calls the provider again] → Each `retryKnowledgeWebsiteVectorization` reads the page through the
+  portal's web-search provider, which may bill it; only a `Failed` website and only a caller who may add websites
+  can start one, and the number of retries is not limited (§10).
+- [A run that stops with its process] → A website whose task stopped with the worker (a crash, a restart) stays
+  `InProgress`: the retry takes `Failed` websites only, so such a website is deleted and added again.
 - [Empty page] → A page that comes back without text is `Failed`, while a file without text is `Completed`
   ("Vectorization of knowledge"): for a page it almost always means the provider could not extract it.
 - [The stored audit event holds the address] → The audit text shows the id only, but the stored event row
