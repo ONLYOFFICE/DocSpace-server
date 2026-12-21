@@ -311,7 +311,7 @@ not expose").
   `setRecoveryKeyAdmins` by `RecoveryAdminsListTests.cs`, `getFilesSettings` by `RecoveryKeySettingsTests.cs`,
   `getRoomMissingFileKeys` by `MissingKeysCurrentPairTests.cs`, `getFolderHistory` by
   `RecoveryMemberHistoryTests.cs`, `getRecoveryKeyCoverage` by `RecoveryVerifiedTests.cs`
-- [ ] 7.7 Close the stage: every task above ticked or moved to the follow-up with its reason, 7.4 and 7.5 recorded
+- [x] 7.7 Close the stage: every task above ticked or moved to the follow-up with its reason, 7.4 and 7.5 recorded
   as passed. Verify:
   `OPENSPEC_TELEMETRY=0 npx -y @fission-ai/openspec@2.3.0 validate --all --strict`
 
