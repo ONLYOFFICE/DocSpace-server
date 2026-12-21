@@ -54,6 +54,25 @@ public class GroupPermissionUpdateGroupTests(
         exception.ErrorCode.Should().Be(404);
     }
 
+    // POST rejects a spaces-only groupName with 400 (bug 81421); PUT had no such check and saved "   " as the name.
+    [Fact]
+    [Trait("Bug", "85640")]
+    public async Task UpdateGroup_SpacesOnlyGroupName_BadRequestAndNameUnchanged()
+    {
+        var groupName = RandomGroupName();
+        var created = await CreateGroupAsync(groupName, Owner.Id);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _groupApi.UpdateGroupAsync(
+                created.Id,
+                new UpdateGroupRequest(groupName: "   ", groupManager: Owner.Id),
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+        (await _groupApi.GetGroupAsync(created.Id, cancellationToken: TestContext.Current.CancellationToken)).Response.Name
+            .Should().Be(groupName);
+    }
+
     [Fact]
     public async Task UpdateGroup_NonExistingGroupManager_NotSet()
     {

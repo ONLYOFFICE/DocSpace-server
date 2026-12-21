@@ -292,7 +292,6 @@ candidate for a row with a spec number, or for a fix of the test.
 | webhooks-and-api-keys | `CreateApiKey_NonBmpName_IsStoredUnchanged`, `UpdateApiKey_NonBmpName_IsStoredUnchanged` (84484) | A key name with a character outside the BMP answers 500 "An error occurred while saving the entity changes". |
 | invitations | `CheckConfirm_EmpInviteWithoutEmployeeType_DoesNotSurfaceInternalException` (84502) | The answer carries the internal message "Nullable object must have a value". |
 | file-operations | `GetFolder_ByMemberWithoutOpeningTheFile_KeepsTheFilesNewMark` (84797) | The "new" mark of the file is gone after the member only opened the folder. |
-| ai-agents | `Ask_ASavedAllowAlways_Wins` (84298) | A saved "allow always" does not win over "ask". |
 | ai-agents | `Send_OtherProfileInProject_CannotOverrideTheFixedModel` (82914) | A round of a project runs on a model other than the project's; may be part of A16. The thread half (`Create_ThreadInProjectOnAnotherModel_DoesNotStoreIt`, 82915) is fixed: a thread created in a project is stored on the project's model. |
 | ai-agents | `Create_ProjectOnAPortalWithNoModelAnywhere_IsRefusedForWantOfAModel` (`Category=Bug`) | No 409 when the portal has no model for the project. |
 

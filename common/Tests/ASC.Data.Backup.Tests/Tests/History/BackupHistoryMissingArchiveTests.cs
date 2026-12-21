@@ -85,6 +85,46 @@ public class BackupHistoryMissingArchiveTests(
         afterRestore.Select(item => item.Id).Should().NotContain(record.Id, "the record of a gone archive was removed, not only hidden");
     }
 
+    [Fact]
+    public async Task GetBackupHistory_ArchiveDeletedFromTheRoom_LeavesTheHistory()
+    {
+        // Arrange - a Documents backup in a room, and its archive file in that room
+        var ct = TestContext.Current.CancellationToken;
+        await ActAsAsync(BackupCaller.Owner);
+        var roomId = await CreateBackupRoomAsync("Autotest Backup History Room");
+
+        var taskId = await StartBackupAndWaitAsync(new StartBackupRequestDto
+        {
+            StorageType = BackupStorageType.Documents,
+            StorageParams = [new ItemKeyValuePairObjectObject("folderId", roomId.ToString())]
+        });
+
+        var record = (await _backupApi.GetBackupHistoryAsync(cancellationToken: ct)).Response
+            .Single(item => item.Id == Guid.Parse(taskId));
+        var archive = await WaitForFileInRoomAsync(roomId, record.FileName, present: true);
+
+        // Act
+        await _filesApi.DeleteFileAsync(archive!.Id, new DeleteFileRequest { Immediately = true }, true, ct);
+
+        // Assert
+        var deadline = DateTime.UtcNow + _moveTimeout;
+        List<Guid> ids;
+
+        while (true)
+        {
+            ids = ((await _backupApi.GetBackupHistoryAsync(cancellationToken: ct)).Response ?? []).Select(item => item.Id).ToList();
+
+            if (!ids.Contains(record.Id) || DateTime.UtcNow >= deadline)
+            {
+                break;
+            }
+
+            await Task.Delay(1000, ct);
+        }
+
+        ids.Should().NotContain(record.Id);
+    }
+
     // Polls the room until the file is there (present) or no longer there, and returns it or null.
     private async Task<FileDto?> WaitForFileInRoomAsync(int roomId, string title, bool present)
     {

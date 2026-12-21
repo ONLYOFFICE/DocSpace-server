@@ -78,6 +78,17 @@ public class RebrandingContractTests(AspireAppFixture fixture) : RebrandingTestB
     }
 
     [Fact]
+    public async Task GetWhiteLabelLogos_EverySlot_CarriesAHashCacheBusterOnItsLightUrl()
+    {
+        // Act
+        var logos = (await Rebranding.GetWhiteLabelLogosAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        logos.Should().NotBeEmpty();
+        logos.Should().OnlyContain(logo => logo.Path.Light.Contains("?hash=", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task GetWhiteLabelLogos_WithoutTheme_OmitsDarkWhereItEqualsLight()
     {
         // Act

@@ -62,6 +62,7 @@ public sealed class PortalClients : PortalClientsBase
     public PaymentApi PaymentApi { get; }
     public SettingsAuthorizationApi SettingsAuthorizationApi { get; }
     public SettingsStorageApi SettingsStorageApi { get; }
+    public AuditTrailDataApi AuditTrailDataApi { get; }
 
     public PortalClients(PortalContext context) : base(context)
     {
@@ -84,5 +85,6 @@ public sealed class PortalClients : PortalClientsBase
         PaymentApi = new PaymentApi(WebApiHttpClient, webApiConfig);
         SettingsAuthorizationApi = new SettingsAuthorizationApi(WebApiHttpClient, webApiConfig);
         SettingsStorageApi = new SettingsStorageApi(WebApiHttpClient, webApiConfig);
+        AuditTrailDataApi = new AuditTrailDataApi(WebApiHttpClient, webApiConfig);
     }
 }

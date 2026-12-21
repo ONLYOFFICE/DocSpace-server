@@ -212,4 +212,28 @@ public class WebPluginReadTests(
         exception.ErrorCode.Should().Be(404);
         exception.ErrorContent!.ToString().Should().Contain("Plugin not found");
     }
+
+    /// <summary>
+    /// Bug 86024: the contract marks <c>settings</c> and <c>cssUrl</c> of a plugin as required, but the server omits
+    /// null fields, so a plugin without a stylesheet or settings arrives without them. The test is dropped when the
+    /// fix makes them optional in the contract instead. The TS suite reads the portal's built-in plugin; an uploaded
+    /// plugin without a stylesheet or settings is the same case on this stack.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "86024")]
+    public async Task ListPlugins_PluginWithoutStylesheetAndSettings_CarriesTheFieldsTheContractMarksRequired()
+    {
+        // Arrange
+        await UploadAsOwnerAsync("required-fields");
+
+        // Act
+        using var response = await _webApiClient.GetAsync("api/2.0/settings/webplugins", TestContext.Current.CancellationToken);
+        var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        using var document = JsonDocument.Parse(body);
+        var plugin = document.RootElement.GetProperty("response").EnumerateArray().First();
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        plugin.EnumerateObject().Select(p => p.Name).Should().Contain(["settings", "cssUrl"]);
+    }
 }
