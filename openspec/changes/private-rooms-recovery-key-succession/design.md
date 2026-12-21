@@ -622,9 +622,36 @@ times, once per write call of the client; the audit line of `RoomChangeOwner` ha
 The pickers of "Add a member" and "Assign an owner" also list users the server refuses (the room owner, users who
 are not members); the button of the archived room's row is cut off at the window width used.
 
-#### Run of 7.4: not run
+#### Run of 7.4 on 2026-12-21: passed
 
-The stand serves the paired client, not the client of `release/v4.1.0`; 7.4 needs that client and stays open.
+The developer's local stand (`localhost:8092`, self-hosted): the server of this branch at `e2acf9a53a`, the client of
+`release/v4.1.0` at `bf09f3ef691`. The portal was brought back to no recovery key and no recovery administrator after
+the run of 7.5 by removing the key's and the list's settings rows, the pin records and the wraps for the key, then
+letting the five-minute settings cache expire. Run by the server session in the browser, without the client team:
+the portal owner was the room owner, M (user) the member. A device that never pinned M's former key was made by
+deleting the owner's pin store (`docspace-tofu-<ownerId>`) in the browser. Every step matched the step above.
+
+1. The owner made a key pair, created room 31, uploaded two files (71, 72) and invited M: each file got wraps for
+   the owner and M. M unlocked the key and downloaded both files decrypted; the texts matched the uploads.
+2. M reset the key in the profile and made a new one. `access/missing` named M for 71 and 72.
+3. With the pin store deleted, the owner opened room 31 and unlocked the key: the background sweep of the client
+   wrote M's entries for 71 and 72 under M's new key (two `PUT files/{id}/access`, 200). The report was empty.
+4. Room 32 with files 73 and 74, M invited (the owner's device pinned M's key), M opened both, then reset the key
+   again. The owner opened room 32: the sweep skipped M ("skipped members: 1") and wrote nothing; the report named
+   M for 73 and 74. The members panel showed M as "Access pending"; its retry opened the key-change dialog, and the
+   wraps were still those of M's former key while it was open. After "Trust new key" the client wrote 73 and 74
+   (200) and the report was empty. Room 31, which the second reset also left without M's entries, was written by the
+   sweep on the next visit, the key now trusted; its report was empty too.
+5. Every `PUT files/{id}/access` of steps 3 and 4 was answered 200; the single write answers a recipient named twice
+   with 400, and each file holds one row per recipient afterwards. The request bodies were not captured.
+6. In room 32 a password link was created (`PUT files/rooms/32/links`, 200), S was invited as room manager and got
+   wraps for both files, the link got wraps for both files, and the owner was changed to S (`POST files/owner`, 200).
+   Uploads in both rooms worked. Every request of the run was answered 2xx; the requests are those the released
+   client sends, read from the network log, not compared with a run against the base server. The reports of both
+   rooms were empty at the end.
+
+Seen in the run, outside this stage: one view of room 32 after the link was created sent
+`access/missing?userIds=<link id>` about twenty times.
 
 ## Migration Plan
 

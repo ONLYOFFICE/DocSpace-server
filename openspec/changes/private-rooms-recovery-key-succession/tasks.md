@@ -282,7 +282,7 @@ not expose").
 - [x] 7.3 Fill "Hand-over" of design.md: the commits, the limits as they are in the code, the refusals of each
   route in their order, and what a mock has to mirror; write one log entry on the stage page that points to it.
   Verify: `VALIDATE`
-- [ ] 7.4 Run the client of `release/v4.1.0` against the branch together with the client team, on a portal without
+- [x] 7.4 Run the client of `release/v4.1.0` against the branch together with the client team, on a portal without
   a recovery key: a member starts over with a new key pair and the report names them for the files issued earlier.
   Two device states of the room's owner: a device that never pinned the member's former key writes the keys with
   no change of its code; a device that pinned it writes them after its user accepts the new key, and not before.
