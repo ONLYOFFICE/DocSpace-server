@@ -253,7 +253,7 @@ not expose").
   `AWrapOfAnotherRoom_IsKept`, with `TheKeysOfTheMembers_AreKept` and with
   `RecoveryWrapsDeletePasswordTests.cs::AWrongPassword_Is403_AndTheWrapStays`
   and with `RecoveryPasswordRefusalTypesTests.cs::OnTheDeletion_APasswordRefusal_AndARoomRefusal_AreToldApart`; the limit red under `--mutate`
-- [ ] 6.4 Logic of `PUT privacyroom/recoveryKey/verified` and `verifiedOn` in the coverage summary and the room
+- [x] 6.4 Logic of `PUT privacyroom/recoveryKey/verified` and `verifiedOn` in the coverage summary and the room
   list (decision 24) and the event `RecoveryKeyVerified`; the events of the header read and of the deletion landed
   with 6.2 and 6.3, and this task adds the test class of all three. Integration tests for "The time of a finished verification is stored and reported" and "Verification is recorded
   in the audit trail": `RecoveryVerifiedTests.cs` and `RecoveryVerificationAuditTests.cs`. "Coverage of the portal

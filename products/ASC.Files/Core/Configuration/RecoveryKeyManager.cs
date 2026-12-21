@@ -208,7 +208,7 @@ public class RecoveryKeyManager(
             page.ForEach(r => r.OwnerRemoved = !accounts.Contains(r.OwnerId));
         }
 
-        return new RecoveryKeyCoverage { TotalFiles = rooms.Sum(r => r.TotalFiles), UncoveredFiles = rooms.Sum(r => r.UncoveredFiles), Rooms = page };
+        return new RecoveryKeyCoverage { TotalFiles = rooms.Sum(r => r.TotalFiles), UncoveredFiles = rooms.Sum(r => r.UncoveredFiles), Rooms = page, VerifiedOn = key.VerifiedOn };
     }
 
     /// <summary>
@@ -399,7 +399,7 @@ public class RecoveryKeyManager(
             }
         }
 
-        return new RecoveryKeyRoomsPage(total, rooms.Count > count, page);
+        return new RecoveryKeyRoomsPage(total, rooms.Count > count, page, key.VerifiedOn);
     }
 
     /// <summary>
@@ -487,6 +487,42 @@ public class RecoveryKeyManager(
         return CanonicalBase64.TryDecode(wrap, WrapSize, WrapSize, out var bytes) && bytes[4] == WrapVersion
             ? new Guid(bytes.AsSpan(WrapMakerOffset, 16), bigEndian: true)
             : Guid.Empty;
+    }
+
+    /// <summary>
+    /// Stores the server's UTC time as the time of the last finished verification of the key <paramref name="keyId"/> and
+    /// returns the key with it; after the checks of <see cref="DemandRecoveryKeyAsync"/>. No id is 400. Under the lock of
+    /// the key, an id that is not the id of the active key as stored is 409 and stores nothing. A stored time is recorded
+    /// once, with the id of the key, and announced as a change of the key, so open summaries read it again.
+    /// </summary>
+    public async Task<RecoveryKeySettings> SetVerifiedAsync(Guid? keyId)
+    {
+        await DemandRecoveryKeyAsync();
+
+        if (keyId is not { } id || id == Guid.Empty)
+        {
+            throw new ArgumentException(null, nameof(keyId));
+        }
+
+        return await RunLockedAsync(async () =>
+        {
+            if (await ReadAsync() is not { State: RecoveryKeyState.Active } current || current.Id != id)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the current recovery key");
+            }
+
+            var verified = new RecoveryKeySettings { Id = current.Id, PublicKey = current.PublicKey, State = current.State, VerifiedOn = DateTime.UtcNow };
+            if (!await settingsManager.SaveAsync(verified))
+            {
+                throw new Exception("The time of the verification could not be saved.");
+            }
+
+            return (verified, true);
+        }, async key =>
+        {
+            await RecordAsync(MessageAction.RecoveryKeyVerified, MessageTarget.Create(key.Id), [key.Id.ToString()]);
+            await AnnounceAsync(key);
+        });
     }
 
     /// <summary>The most files one call for headers takes, an id named twice counting once.</summary>

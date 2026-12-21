@@ -44,6 +44,9 @@ public class RecoveryKeyCoverage
     public required int UncoveredFiles { get; init; }
 
     public required List<RecoveryKeyRoomCoverage> Rooms { get; init; }
+
+    /// <summary>The time of the last finished verification of the current key, or null while it has none.</summary>
+    public DateTime? VerifiedOn { get; init; }
 }
 
 /// <summary>The encrypted files of one private room and those of them without a wrap for the recovery key.</summary>
@@ -69,7 +72,7 @@ public class RecoveryKeyRoomCoverage
 }
 
 /// <summary>One page of the private rooms of the portal, in ascending order of the room id, and their number.</summary>
-public record RecoveryKeyRoomsPage(int Total, bool HasMore, List<RecoveryKeyRoomCoverage> Rooms);
+public record RecoveryKeyRoomsPage(int Total, bool HasMore, List<RecoveryKeyRoomCoverage> Rooms, DateTime? VerifiedOn);
 
 /// <summary>A private room in Rooms with the files that need recovery for a user, and those of them with a wrap.</summary>
 public class RecoveryRoom

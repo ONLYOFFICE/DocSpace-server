@@ -49,6 +49,12 @@ public class RecoveryKeySettings : ISettings<RecoveryKeySettings>
     /// <summary>The state of the key.</summary>
     public RecoveryKeyState State { get; init; }
 
+    /// <summary>
+    /// The server's UTC time of the last finished verification of the wraps for this key, or null while it has none. A
+    /// replacement stores a new record without it.
+    /// </summary>
+    public DateTime? VerifiedOn { get; init; }
+
     public static Guid ID => new("{2CE5DDBB-26C8-455B-9AF3-D63F26A8E02A}");
 
     public RecoveryKeySettings GetDefault() => new();

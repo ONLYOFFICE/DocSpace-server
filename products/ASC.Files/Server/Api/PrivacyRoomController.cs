@@ -160,7 +160,11 @@ public class PrivacyRoomControllerCommon(
     [HttpGet("recoveryKey/coverage")]
     public async Task<RecoveryKeyCoverageDto> GetRecoveryKeyCoverage(GetRecoveryKeyCoverageRequestDto inDto)
     {
-        return (await recoveryKeyManager.GetCoverageAsync(inDto.StartIndex, inDto.Count)).Map();
+        var coverage = await recoveryKeyManager.GetCoverageAsync(inDto.StartIndex, inDto.Count);
+        var dto = coverage.Map();
+        dto.VerifiedOn = coverage.VerifiedOn is { } verifiedOn ? apiDateTimeHelper.Get(verifiedOn) : null;
+
+        return dto;
     }
 
     /// <remarks>
@@ -390,7 +394,11 @@ public class PrivacyRoomControllerCommon(
     [HttpGet("recoveryKey/rooms")]
     public async Task<RecoveryKeyRoomsDto> GetRecoveryKeyRooms(GetRecoveryKeyRoomsRequestDto inDto)
     {
-        return (await recoveryKeyManager.GetRecoveryKeyRoomsAsync(inDto.AfterRoomId, inDto.Count)).Map();
+        var rooms = await recoveryKeyManager.GetRecoveryKeyRoomsAsync(inDto.AfterRoomId, inDto.Count);
+        var dto = rooms.Map();
+        dto.VerifiedOn = rooms.VerifiedOn is { } verifiedOn ? apiDateTimeHelper.Get(verifiedOn) : null;
+
+        return dto;
     }
 
     /// <remarks>
@@ -570,11 +578,11 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(409, "`id` is not the id of the current recovery key")]
     [SessionOnly]
     [HttpPut("recoveryKey/verified")]
-    public RecoveryKeyVerifiedDto SetRecoveryKeyVerified([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyVerifiedRequestDto inDto)
+    public async Task<RecoveryKeyVerifiedDto> SetRecoveryKeyVerified([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyVerifiedRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
+        var key = await recoveryKeyManager.SetVerifiedAsync(inDto?.Id);
 
-        return new RecoveryKeyVerifiedDto { Id = inDto?.Id ?? Guid.Empty, VerifiedOn = apiDateTimeHelper.Get(DateTime.UtcNow) };
+        return new RecoveryKeyVerifiedDto { Id = key.Id, VerifiedOn = apiDateTimeHelper.Get(key.VerifiedOn) };
     }
 
     /// <remarks>

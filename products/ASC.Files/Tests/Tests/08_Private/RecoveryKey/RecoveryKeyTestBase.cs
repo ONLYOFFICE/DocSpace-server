@@ -510,6 +510,35 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return [.. body.GetProperty("fileIds").EnumerateArray().Select(e => e.GetInt32())];
     }
 
+    /// <summary><c>setRecoveryKeyVerified</c> as the current caller with the body as sent: the status and, on success, the answer.</summary>
+    protected async Task<(int Status, JsonElement Answer)> Verified(string json)
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.PutRawAsync("api/2.0/privacyroom/recoveryKey/verified", json, TestContext.Current.CancellationToken);
+
+        return response.IsSuccessStatusCode
+            ? ((int)response.StatusCode, await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken))
+            : ((int)response.StatusCode, default);
+    }
+
+    /// <summary><c>setRecoveryKeyVerified</c> for this key id.</summary>
+    protected Task<(int Status, JsonElement Answer)> Verified(Guid keyId) => Verified(JsonSerializer.Serialize(new { id = keyId }));
+
+    /// <summary><c>verifiedOn</c> of an answer as sent, or null when the answer has none.</summary>
+    protected static string? VerifiedOn(JsonElement answer) =>
+        answer.TryGetProperty("verifiedOn", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>The ids of the actions of a file's history as the current caller reads it.</summary>
+    protected async Task<List<int>> FileHistoryActions(int fileId)
+    {
+        var raw = new RawApiClient(_filesClient);
+        using var response = await raw.GetAsync($"api/2.0/files/file/{fileId}/log", TestContext.Current.CancellationToken);
+        response.IsSuccessStatusCode.Should().BeTrue();
+        var entries = await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return [.. entries.EnumerateArray().Select(e => e.GetProperty("action").GetProperty("id").GetInt32())];
+    }
+
     /// <summary><c>getRecoveryFiles</c> as the current caller: the status, the ids and <c>hasMore</c>.</summary>
     protected async Task<MissingPage> RecoveryFiles(Guid userId, int roomId, string query = "")
     {
