@@ -56,7 +56,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     /// that was disabled, and removed when asked: the API refuses to disable the owner of a private room, so the owner
     /// is written in the database after the account left.
     /// </summary>
-    private async Task<OwnerScene> Scene(bool removed = false, bool actingOwner = false, bool successorHoldsTheKey = false, bool fileWithoutAWrap = false)
+    private async Task<OwnerScene> SceneWithoutOwner(bool removed = false, bool actingOwner = false, bool successorHoldsTheKey = false, bool fileWithoutAWrap = false)
     {
         var scene = await RecoveryRoomOfAnother();
         var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
@@ -146,7 +146,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     [InlineData(true)]
     public async Task AFormerOwnerDisabledOrRemoved_GetsNoRecord_AndTheEventNamesTheirId(bool removed)
     {
-        var s = await Scene(removed, successorHoldsTheKey: true);
+        var s = await SceneWithoutOwner(removed, successorHoldsTheKey: true);
 
         var (status, answer) = await Assign(s.Room.RoomId, s.Successor.Id);
 
@@ -172,7 +172,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     [Fact]
     public async Task ARoomWithAnActingOwner_Is422_AndTheOwnerStays()
     {
-        var s = await Scene(actingOwner: true, successorHoldsTheKey: true);
+        var s = await SceneWithoutOwner(actingOwner: true, successorHoldsTheKey: true);
 
         (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(422);
 
@@ -183,7 +183,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     [Fact]
     public async Task SomebodyOutsideTheRoom_Is400()
     {
-        var s = await Scene(successorHoldsTheKey: true);
+        var s = await SceneWithoutOwner(successorHoldsTheKey: true);
         var outsider = await InviteWithKeys(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(Owner);
 
@@ -201,7 +201,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     [Fact]
     public async Task AMemberWhoCannotOwnARoom_Is403()
     {
-        var s = await Scene(successorHoldsTheKey: true);
+        var s = await SceneWithoutOwner(successorHoldsTheKey: true);
 
         var (userStatus, userAnswer) = await Assign(s.Room.RoomId, s.Room.Member.Id);
         userStatus.Should().Be(403, userAnswer.ToString());
@@ -220,7 +220,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     [Fact]
     public async Task ANewOwnerWithoutTheKeys_Is409()
     {
-        var s = await Scene();
+        var s = await SceneWithoutOwner();
 
         (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(409);
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
@@ -238,7 +238,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     [Fact]
     public async Task AFileWithoutAWrap_DoesNotStopTheAssignment()
     {
-        var s = await Scene(successorHoldsTheKey: true, fileWithoutAWrap: true);
+        var s = await SceneWithoutOwner(successorHoldsTheKey: true, fileWithoutAWrap: true);
 
         (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
         (await StoredOwner(s.Room.RoomId)).Should().Be(s.Successor.Id.ToString());

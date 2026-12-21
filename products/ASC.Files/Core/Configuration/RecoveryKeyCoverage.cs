@@ -118,6 +118,9 @@ public record RecoveryKeyRoomWrap(int FileId, string PrivateKeyEnc, Guid MakerId
 /// <summary>One page of the wraps of a room, and whether more follow.</summary>
 public record RecoveryKeyRoomWrapsPage(List<RecoveryKeyRoomWrap> Wraps, bool HasMore);
 
+/// <summary>The first bytes of the stored content of an encrypted file, in base64.</summary>
+public record RecoveryKeyFileHeader(int FileId, string Header);
+
 /// <summary>The wrap for the recovery key of one file to recover.</summary>
 public class RecoveryWrap
 {

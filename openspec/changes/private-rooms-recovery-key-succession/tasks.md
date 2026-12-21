@@ -237,7 +237,7 @@ not expose").
   after a file id, the maker read from the stored wrap. Integration tests for "The wraps of a room are read in
   pages": `RecoveryRoomWrapsTests.cs`. Verify: `IT RecoveryRoomWrapsTests`; proven red with
   `AFileOfAnotherRoom_IsNotListed`; the page limit red under `--mutate` one step on each side
-- [ ] 6.2 Logic of `POST .../rooms/{roomId}/headers` (decision 22): the files of the room that hold a wrap in one
+- [x] 6.2 Logic of `POST .../rooms/{roomId}/headers` (decision 22): the files of the room that hold a wrap in one
   query, the bytes with the ranged read of the data access, the route itself reading at most 4096 bytes and disposing the stream, the event `RecoveryKeyHeadersRead` stored
   before the answer. `RecoveryHeadersTests.cs::AFileLongerThanTheHeader_OnDiskStorage_GivesExactly4096Bytes` runs on
   the disk storage of the stand. Integration tests

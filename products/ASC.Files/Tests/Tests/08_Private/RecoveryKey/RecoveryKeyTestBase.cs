@@ -460,6 +460,35 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return fileId;
     }
 
+    /// <summary>An encrypted file the room owner uploads into <paramref name="folderId"/> with these bytes, and a wrap of the owner for the recovery key.</summary>
+    protected async Task<int> FileWithContent(RecoveryScene scene, int folderId, byte[] content)
+    {
+        await _filesClient.Authenticate(scene.RoomOwner);
+        var fileId = await UploadEncryptedFile(folderId, $"header-{Guid.NewGuid():N}.docx", content);
+        (await WriteFileKeys(fileId, (scene.RecoveryKeyId, scene.RecoveryKeyId, Wrap(scene.RoomOwner.Id)))).Status.Should().Be(200);
+
+        return fileId;
+    }
+
+    /// <summary><c>getRecoveryKeyFileHeaders</c> as the portal owner with a raw body: the status and the bytes by file id.</summary>
+    protected async Task<(int Status, List<(int FileId, byte[] Header)> Headers)> RoomHeaders(int roomId, string? json)
+    {
+        await _filesClient.Authenticate(Owner);
+        using var response = await SendRawPrivacyRoomRequest(HttpMethod.Post, $"api/2.0/privacyroom/recoveryKey/rooms/{roomId}/headers", json);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ((int)response.StatusCode, []);
+        }
+
+        var answer = await new RawApiClient(_filesClient).ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return ((int)response.StatusCode, [.. answer.EnumerateArray().Select(h => (h.GetProperty("fileId").GetInt32(), Convert.FromBase64String(h.GetProperty("header").GetString()!)))]);
+    }
+
+    /// <summary><c>getRecoveryKeyFileHeaders</c> for these ids.</summary>
+    protected Task<(int Status, List<(int FileId, byte[] Header)> Headers)> RoomHeaders(int roomId, params IEnumerable<int> fileIds) =>
+        RoomHeaders(roomId, JsonSerializer.Serialize(new { fileIds }));
+
     /// <summary><c>getRecoveryFiles</c> as the current caller: the status, the ids and <c>hasMore</c>.</summary>
     protected async Task<MissingPage> RecoveryFiles(Guid userId, int roomId, string query = "")
     {

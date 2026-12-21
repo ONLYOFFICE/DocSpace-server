@@ -489,6 +489,63 @@ public class RecoveryKeyManager(
             : Guid.Empty;
     }
 
+    /// <summary>The most files one call for headers takes, an id named twice counting once.</summary>
+    public const int MaxHeaders = 50;
+
+    /// <summary>The most bytes of a file one call for headers reads.</summary>
+    public const int HeaderSize = 4096;
+
+    /// <summary>
+    /// The first <see cref="HeaderSize"/> bytes of the stored content of those of <paramref name="fileIds"/> that are
+    /// encrypted current files of the room with a wrap under the current id of the key, ascending; after the checks of
+    /// <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>. No list, or more than
+    /// <see cref="MaxHeaders"/> different ids, is refused before any of them is looked up. A call that serves a file is
+    /// recorded in the audit trail before the answer; a storage that does not answer fails the call.
+    /// </summary>
+    public async Task<List<RecoveryKeyFileHeader>> GetRoomHeadersAsync(int roomId, List<int> fileIds)
+    {
+        var key = await DemandRecoveryKeyAsync();
+        var room = await DemandRecoveryRoomAsync(roomId);
+
+        ArgumentNullException.ThrowIfNull(fileIds);
+        var ids = fileIds.Distinct().ToList();
+        if (ids.Count > MaxHeaders)
+        {
+            throw new ArgumentException($"At most {MaxHeaders} files are taken in one call");
+        }
+
+        if (ids.Count == 0 || daoFactory.GetFileDao<int>() is not FileDao fileDao)
+        {
+            return [];
+        }
+
+        var wrapped = await fileDao.GetRoomWrappedFilesAsync(room.Id, key.Id, ids);
+        var headers = new List<RecoveryKeyFileHeader>();
+        await foreach (var file in fileDao.GetFilesAsync(wrapped))
+        {
+            await using var stream = await fileDao.GetFileStreamAsync(file, 0, HeaderSize);
+            headers.Add(new RecoveryKeyFileHeader(file.Id, Convert.ToBase64String(await ReadHeaderAsync(stream))));
+        }
+
+        headers.Sort((a, b) => a.FileId.CompareTo(b.FileId));
+
+        return await RecoveryAudit.AfterStoredAsync(() => RecordRoomFilesAsync(MessageAction.RecoveryKeyHeadersRead, room.Id, headers.Select(h => h.FileId)), headers);
+    }
+
+    /// <summary>At most <see cref="HeaderSize"/> bytes from the start of the stream: a storage may give it to the end of the file.</summary>
+    private static async Task<byte[]> ReadHeaderAsync(Stream stream)
+    {
+        var buffer = new byte[HeaderSize];
+        var read = 0;
+        int count;
+        while (read < HeaderSize && (count = await stream.ReadAsync(buffer.AsMemory(read))) > 0)
+        {
+            read += count;
+        }
+
+        return read == HeaderSize ? buffer : buffer[..read];
+    }
+
     /// <summary>The most files one call for wraps takes, an id named twice counting once.</summary>
     public const int MaxWraps = 200;
 
@@ -534,9 +591,28 @@ public class RecoveryKeyManager(
             return 0;
         }
 
-        var files = $"{ids.Count.ToString(CultureInfo.InvariantCulture)} ({string.Join(", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
+        return await messageService.SendStoredAsync(action, MessageTarget.Create(userId), [userId.ToString(), roomId.ToString(CultureInfo.InvariantCulture), FilesText(ids)]);
+    }
 
-        return await messageService.SendStoredAsync(action, MessageTarget.Create(userId), [userId.ToString(), roomId.ToString(CultureInfo.InvariantCulture), files]);
+    /// <summary>
+    /// One audit record of a recovery call that served files of a room, with the room as the target, stored in the call;
+    /// nothing for no file, as <see cref="RecordRecoveryAsync"/>.
+    /// </summary>
+    private async Task<int?> RecordRoomFilesAsync(MessageAction action, int roomId, IEnumerable<int> fileIds)
+    {
+        var ids = fileIds.ToList();
+        if (ids.Count == 0)
+        {
+            return 0;
+        }
+
+        return await messageService.SendStoredAsync(action, MessageTarget.Create(roomId), [roomId.ToString(CultureInfo.InvariantCulture), FilesText(ids)]);
+    }
+
+    /// <summary>The files of an audit description: their number, then their ids.</summary>
+    private static string FilesText(List<int> ids)
+    {
+        return $"{ids.Count.ToString(CultureInfo.InvariantCulture)} ({string.Join(", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
     }
 
     /// <summary>An event of a change of the key, stored in the call after the change; one that was not stored is logged.</summary>

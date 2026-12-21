@@ -514,11 +514,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(500, "The storage did not answer; nothing is served")]
     [SessionOnly]
     [HttpPost("recoveryKey/rooms/{roomId:int}/headers")]
-    public List<RecoveryKeyFileHeaderDto> GetRecoveryKeyFileHeaders(GetRecoveryKeyFileHeadersRequestDto inDto)
+    public async Task<List<RecoveryKeyFileHeaderDto>> GetRecoveryKeyFileHeaders(GetRecoveryKeyFileHeadersRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
-
-        return [];
+        return [.. (await recoveryKeyManager.GetRoomHeadersAsync(inDto.RoomId, inDto.Headers?.FileIds)).Select(h => h.Map())];
     }
 
     /// <remarks>

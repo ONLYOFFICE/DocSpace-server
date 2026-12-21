@@ -239,10 +239,10 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return (await _privacyRoomApi.GetRoomMissingFileKeysAsync(roomId, [.. userIds], TestContext.Current.CancellationToken)).Response;
     }
 
-    /// <summary>Uploads a file the way a private-room client does: chunked, with the encrypted flag. The bytes do not matter here.</summary>
-    protected async Task<int> UploadEncryptedFile(int folderId, string title)
+    /// <summary>Uploads a file the way a private-room client does: chunked, with the encrypted flag; 1024 zero bytes unless content is given.</summary>
+    protected async Task<int> UploadEncryptedFile(int folderId, string title, byte[]? content = null)
     {
-        var content = new byte[1024];
+        content ??= new byte[1024];
 
         var session = (await _filesOperationsApi.CreateUploadSessionInFolderAsync(
             folderId,

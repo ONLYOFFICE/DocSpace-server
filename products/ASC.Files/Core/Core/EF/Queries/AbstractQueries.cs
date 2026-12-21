@@ -258,6 +258,16 @@ public partial class FilesDbContext
     }
 
     /// <summary>
+    /// The named files that are encrypted current files of a room, at any depth, and hold a wrap of the recovery key,
+    /// ascending.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> RoomWrappedFilesAsync(int tenantId, int roomId, Guid recoveryKeyId, IEnumerable<int> fileIds)
+    {
+        return AbstractQueries.RoomWrappedFilesAsync(this, tenantId, roomId, recoveryKeyId, fileIds);
+    }
+
+    /// <summary>
     /// The named files that are encrypted current files of a room, at any depth, each with whether it needs recovery
     /// for the user.
     /// </summary>
@@ -435,6 +445,16 @@ static file class AbstractQueries
                     .OrderBy(k => k.FileId)
                     .Select(k => new RecoveryWrap { FileId = k.FileId, PrivateKeyEnc = k.PrivateKeyEnc })
                     .Take(count));
+
+    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<int>, IAsyncEnumerable<int>> RoomWrappedFilesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, Guid recoveryKeyId, IEnumerable<int> fileIds) =>
+                ctx.DbFileKeys
+                    .Where(k => k.TenantId == tenantId && k.UserId == recoveryKeyId && fileIds.Contains(k.FileId))
+                    .Where(k => ctx.Files.Any(f => f.TenantId == tenantId && f.Id == k.FileId && f.CurrentVersion && f.Encrypted &&
+                                                   ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId)))
+                    .OrderBy(k => k.FileId)
+                    .Select(k => k.FileId));
 
     public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, IEnumerable<int>, IAsyncEnumerable<RecoveryTarget>> RecoveryTargetsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

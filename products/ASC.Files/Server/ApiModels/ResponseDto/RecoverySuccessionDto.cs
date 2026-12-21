@@ -255,6 +255,12 @@ public class RecoveryKeyFileHeaderDto
     public required string Header { get; set; }
 }
 
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryKeyFileHeaderDtoMapper
+{
+    public static partial RecoveryKeyFileHeaderDto Map(this RecoveryKeyFileHeader source);
+}
+
 /// <summary>
 /// The files that lost their wrap for the recovery key.
 /// </summary>
