@@ -245,6 +245,11 @@ Depends on: 13, 14, 15. Added on 2026-12-21.
   (its insert has no `vectorization_status`, a column 13.1 made required)
 - [ ] 16.7 At archive, the `verification.md` rows of "Chunks of a deleted website" and "Same address after a
   delete" by their tests of 16.6, the chunks of the sweep as CODE-ONLY (`OrphanVectorsCleanerService`)
+- [x] 16.8 `VectorStoreCollection.DeleteAsync` throws `VectorStoreException` when OpenSearch answers a delete by query
+  with 200 but `timed_out` or with `failures` (design.md §9), so neither the removal after a delete nor the sweep
+  removes a row whose chunks stayed; the file vectors' deletes go through it too. Done 2026-12-21:
+  `common/Tests/ASC.Core.Common.Tests/VectorStoreCollectionDeleteTests.cs` (the client's own behaviour and the three
+  answers on `InMemoryConnection`), 4 of 4 passed, not proven red (decided by the branch author)
 
 ## Workflow follow-up
 

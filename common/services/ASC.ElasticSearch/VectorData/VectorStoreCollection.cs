@@ -215,10 +215,19 @@ public class VectorStoreCollection<TRecord>(
             request.Query = filter;
         }
 
-        await OperationHandler.RunAsync<DeleteByQueryResponse, OpenSearchClientException>(
+        var response = await OperationHandler.RunAsync<DeleteByQueryResponse, OpenSearchClientException>(
             name,
             "bulk_delete",
             async () => await openSearchClient!.DeleteByQueryAsync(request, cancellationToken));
+
+        if (response.TimedOut || response.Failures.Count > 0)
+        {
+            throw new VectorStoreException($"The delete stopped before it deleted every match: timed out {response.TimedOut}, {response.Failures.Count} failures, {response.Deleted} deleted.")
+            {
+                OperationName = "bulk_delete",
+                CollectionName = name
+            };
+        }
     }
 
     private async Task CreateCollectionAsync(CancellationToken cancellationToken)

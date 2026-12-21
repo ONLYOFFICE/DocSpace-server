@@ -363,7 +363,10 @@ of the website any more. A deleted website is now marked, as a file's vectorizat
   website is therefore gone for every caller at once, and the task's checks of §8 see it as deleted.
 - **At once, after the commit.** Both deletes then remove the chunks (`DeleteByWebsiteAsync`, `DeleteByRoomsAsync`)
   in their own catch, as before, and, when that answered, the marked rows (`deleted_on is not null`, one delete for
-  the website or for the rooms). A failure is logged and leaves the marked rows to the sweep.
+  the website or for the rooms). A failure is logged and leaves the marked rows to the sweep. A delete by query that
+  OpenSearch answers with 200 but stopped early (`timed_out`, or `failures` not empty) is a failure too:
+  `VectorStoreCollection.DeleteAsync` throws on it, because the client takes such an answer as valid even with
+  `ThrowExceptions()` (`VectorStoreCollectionDeleteTests.cs::DeleteByQuery_OkAnswerWithAFailure_ClientWithThrowExceptionsDoesNotThrowAndCallsItValid`).
 - **The sweep.** `OrphanVectorsCleanerService` (ASC.AI.Worker, active-passive, period `ai:orphanVectorsCleaner:period`,
   10 minutes by default, read with `ReadInterval` from 5 seconds to 1 day, as `ai:orphanAttachmentsCleaner:period`)
   takes, after the files' rows, up to 100 marked websites marked before the period started, oldest mark first, and
