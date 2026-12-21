@@ -46,6 +46,7 @@ public class DynamicCorsPolicyProviderTests
     [InlineData("/oauth2/token")]
     [InlineData("/oauth2/.well-known/openid-configuration")]
     [InlineData("/.well-known/openid-configuration")]
+    [InlineData("/.well-known/oauth-authorization-server")]
     public async Task OAuthEndpoint_WithTheAccessTokenOfAnyUser_GetsTheOpenPolicy_WithoutAskingForTheApp(string path)
     {
         var policy = await Provider().GetPolicyAsync(Request(path, "Bearer " + AccessToken()), Dynamic);
@@ -62,6 +63,8 @@ public class DynamicCorsPolicyProviderTests
     [InlineData("/api/2.0/files/@my")]
     [InlineData("/api/2.0/clients/6c7cf17b-1bd3-47d5-94c6-be2d3570e168")]
     [InlineData("/oauth2clients")]
+    [InlineData("/.well-known/security.txt")]
+    [InlineData("/.well-known/openid-configuration/other")]
     public async Task OtherPath_WithoutAToken_GetsTheConfiguredPolicy(string path)
     {
         var options = OneOrigin();

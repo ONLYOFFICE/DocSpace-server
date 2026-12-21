@@ -120,11 +120,14 @@ public class DynamicCorsPolicyProvider(
     /// <summary>
     /// The endpoints of the OAuth protocol, which the identity service alone serves. A browser app of any origin calls
     /// them, and the token of such a call belongs to any user of the app: the origins are not read from the app, which
-    /// answers only its creator and the portal's administrators.
+    /// answers only its creator and the portal's administrators. Of the /.well-known paths only the two metadata
+    /// documents of the identity service are such endpoints.
     /// </summary>
     public static bool IsOAuthEndpoint(PathString path)
     {
-        return path.StartsWithSegments("/oauth2") || path.StartsWithSegments("/.well-known");
+        return path.StartsWithSegments("/oauth2")
+            || path.Equals("/.well-known/openid-configuration", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/.well-known/oauth-authorization-server", StringComparison.OrdinalIgnoreCase);
     }
 
     private static CorsPolicy BuildOAuthPolicy(CorsPolicy basePolicy, IEnumerable<string> oauthOrigins)
