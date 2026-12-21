@@ -50,7 +50,7 @@ public sealed class TextExtractionSettingsTests
 
         var settings = new TextExtractionSettings(Configuration(null, null), logger);
 
-        settings.Threads.Should().Be(5);
+        settings.Threads.Should().Be(3);
         settings.MaxMemoryBytes.Should().Be(512 * MiB);
         settings.Timeout.Should().Be(TimeSpan.FromSeconds(60));
         settings.MaxInputBytes.Should().Be(64 * MiB);
@@ -59,7 +59,7 @@ public sealed class TextExtractionSettingsTests
     }
 
     [Theory]
-    [InlineData("x", 5, true)]
+    [InlineData("x", 3, true)]
     [InlineData("0", 1, true)]
     [InlineData("-1", 1, true)]
     [InlineData("1", 1, false)]
@@ -80,10 +80,11 @@ public sealed class TextExtractionSettingsTests
     [InlineData("67108863", 64 * MiB, true)]
     [InlineData("67108864", 64 * MiB, false)]
     [InlineData("536870912", 512 * MiB, false)]
-    [InlineData("1073741824", 1024 * MiB, false)]
-    [InlineData("1073741825", 1024 * MiB, true)]
-    [InlineData("4294967296", 1024 * MiB, true)]
-    public void MaxMemoryBytes_IsReadWithin64MiBAnd1GiB(string value, long expected, bool warned)
+    [InlineData("805306368", 768 * MiB, false)]
+    [InlineData("805306369", 768 * MiB, true)]
+    [InlineData("1073741824", 768 * MiB, true)]
+    [InlineData("4294967296", 768 * MiB, true)]
+    public void MaxMemoryBytes_IsReadWithin64MiBAnd768MiB(string value, long expected, bool warned)
     {
         var logger = new RecordingLogger<TextExtractionSettings>();
 
@@ -132,9 +133,9 @@ public sealed class TextExtractionSettingsTests
     [InlineData("67108864", null, 32 * MiB, false)]
     [InlineData("67108864", "33554432", 32 * MiB, false)]
     [InlineData("67108864", "33554433", 32 * MiB, true)]
-    [InlineData("1073741824", null, 64 * MiB, false)]
-    [InlineData("1073741824", "536870912", 512 * MiB, false)]
-    [InlineData("1073741824", "536870913", 512 * MiB, true)]
+    [InlineData("805306368", null, 64 * MiB, false)]
+    [InlineData("805306368", "402653184", 384 * MiB, false)]
+    [InlineData("805306368", "402653185", 384 * MiB, true)]
     public void MaxInputBytes_IsAtMostHalfOfMaxMemoryBytes(string maxMemoryBytes, string? maxInputBytes, long expected, bool warned)
     {
         var logger = new RecordingLogger<TextExtractionSettings>();

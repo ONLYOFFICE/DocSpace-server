@@ -52,23 +52,24 @@ public sealed class TextExtractionSettings
 
     public TextExtractionSettings(IConfiguration configuration, ILogger<TextExtractionSettings> logger)
     {
-        Threads = configuration.ReadInt(ThreadsKey, 5, 1, 16, logger);
-        MaxMemoryBytes = configuration.ReadLong(MaxMemoryBytesKey, 512 * MiB, 64 * MiB, 1024 * MiB, logger);
+        Threads = configuration.ReadInt(ThreadsKey, 3, 1, 16, logger);
+        MaxMemoryBytes = configuration.ReadLong(MaxMemoryBytesKey, 512 * MiB, 64 * MiB, 768 * MiB, logger);
         Timeout = configuration.ReadInterval(TimeoutKey, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(600), logger);
         var maxInputBytes = MaxMemoryBytes / 2;
         MaxInputBytes = configuration.ReadLong(MaxInputBytesKey, Math.Min(64 * MiB, maxInputBytes), 1 * MiB, maxInputBytes, logger);
     }
 
     /// <summary>
-    /// How many documents are parsed at once in the process: a count of dedicated threads, 1 up to 16, by default 5,
+    /// How many documents are parsed at once in the process: a count of dedicated threads, 1 up to 16, by default 3,
     /// whatever the number of processors. Example: <c>4</c>.
     /// </summary>
     public int Threads { get; init; }
 
     /// <summary>
-    /// The memory one parse may use, the document and its Markdown included, in bytes: 64 MiB up to 1 GiB, by default
-    /// 512 MiB. The Markdown is read from that memory, so the bound keeps it within the longest string .NET makes.
-    /// Example: <c>536870912</c>.
+    /// The memory one parse may use, the document and its Markdown included, in bytes: 64 MiB up to 768 MiB, by
+    /// default 512 MiB. The Markdown is read from that memory into one .NET string, and no limit of its own holds
+    /// its length, so it can reach this many characters; the bound keeps about a quarter of the longest .NET string
+    /// (0x3FFFFFDF characters) to spare. Example: <c>536870912</c>.
     /// </summary>
     public long MaxMemoryBytes { get; init; }
 
