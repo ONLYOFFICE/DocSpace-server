@@ -55,15 +55,16 @@ address counts as a folder: `https://static-oforms.onlyoffice.com/files` and `..
 
 An address is under it when, after parsing as an absolute URI (which also resolves `.` and `..` segments): it has no
 user info; scheme, host and port equal the trusted address's, the host as the parser keeps it (ordinal: the parser
-lowers an ASCII host, but keeps other spellings, such as fullwidth letters, that name the same host in IDN form; the
-request and the client's pipeline per host go by that host, so each spelling would get a breaker of its own); its `AbsolutePath` starts
+lowers the ASCII letters of a host and drops an explicit default port, so those spellings are the trusted address;
+other spellings that name the same host in IDN form, such as fullwidth letters or a trailing dot, are refused); its `AbsolutePath` starts
 with the trusted folder path; and its path, unescaped, holds no `..` segment (the parser resolves `..` and `%2e%2e`
 itself, but keeps the escaped slash of `..%2f`, which a host that unescapes it follows out of the folder). Its path
 must end with the extension of the stored title, compared ignoring case; the query is not compared, so the `?v=4.pdf`
 of the catalog is kept and sent. Each failure is the same 400, decided before any
 request, in the manager, so both endpoints and any later caller get it. A refused address is logged by its parsed
 parts only, never as the caller's text, and one on the trusted host under a throttle of its own, so addresses of
-other hosts any caller sends do not hide the one that shows the templates moved.
+other hosts any caller sends do not hide the one that shows the templates moved. A file under the trusted address
+whose extension is not the title's is the caller's mismatch: it is logged at Information, under a throttle of its own.
 
 Alternative: a list of trusted addresses. Rejected by the owner for now; the check is written per address, so a
 list later only loops it.
@@ -77,13 +78,15 @@ the signature check, the copy. The list request, `ReadListAsync`, `GetFile`, `Ma
 
 The `templateGallery` client is registered with `AllowAutoRedirect = false` (its primary handler is already a
 `SocketsHttpHandler` of its own). A 3xx is then an error status of the file, a 502, and, as a file answer, does not
-count towards the breaker. Without this the handler would follow up to 50 redirects to any host, which would make
+count towards the breaker. Without this the handler would follow redirects to any host, which would make
 the trusted address check worthless. A host that does not register the client gets the default one, which follows
 redirects: the download then refuses an answer whose request address is not the checked one (502), though the
 request to the other address has been made.
 
 A 404 or 410 of the file is the host saying the file is not there: the address the caller gave names no template,
-so the call answers 404 (`failure-paths.md` §4); any other error status stays a 502.
+so the call answers 404 (`failure-paths.md` §4); any other error status stays a 502. Since the caller chose the
+address, the 404 and 410 are logged at Information under a throttle of their own: a caller asking for missing files
+does not hide a failure of the host in the same interval.
 
 With the list request gone, every request of the download is a file request, and the breaker keeps its rule that a
 file answer of any status is an answered request: it now counts only requests that timed out or failed before a
@@ -123,7 +126,13 @@ their texts in `FormGalleryDto` say so.
   gets a blank file named like the template. Mitigation: the client change ships in the same release; the
   proposal lists it.
 - [A catalog page that answers 200 while the catalog is broken] → the check says `true`, the frame shows the
-  catalog's own error or the client's 15-second timeout. Accepted: the check never proved more than an answer.
+  catalog's own error or the client's 15-second timeout (client change `template-gallery-iframe`, `useCatalogFrame`),
+or every creation answers 502 when a proxy of a closed network answers 200 for the page and the file host is cut off.
+Accepted by the owner (2026-12-18): the check says whether the catalog page answers, not that its files can be
+downloaded.
+- [An installation with its own configuration sets the domain and no trusted address] → after the upgrade the gallery
+is off (`false`) until the key is added. Mitigation: a warning logged once at start names the missing address; the
+release notes name the new key.
 - [Strapi-shaped API callers other than DocSpace] → none in this repository after the change; Desktop uses its own
   route of the Lambda.
 

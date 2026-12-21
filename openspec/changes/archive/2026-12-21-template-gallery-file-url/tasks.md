@@ -51,9 +51,10 @@
   (told apart from the length check by `ErrorContent`), `CreateFile_EmptyFormUrl_CreatesTheBlankFile`,
   `CreateFile_FormIdWithoutFormUrl_IsIgnoredAndCreatesTheBlankFile` (the bytes of the blank template), and
   `CreateFileInMyDocuments_FormUrlOnAnotherHost_Returns400`; prove each red with `prove-red.sh` and put its last line in
-  the commit. Proven by hand mutations of the method of `prove-red.sh`, which Git Bash could not run on the machine;
-  `CreateFile_FormIdWithoutFormUrl_IsIgnoredAndCreatesTheBlankFile` is not proven red, since the request has no
-  `formId` field left to mutate (commit f46b6d058f). The tests moved to `01_Files/TemplateGallery/` in 6.4.
+  the commit. Proven by hand mutations of the method of `prove-red.sh`, which Git Bash could not run on the machine
+  (commit f46b6d058f), except `CreateFile_FormIdWithoutFormUrl_IsIgnoredAndCreatesTheBlankFile`: the request has no
+  `formId` field left to mutate, so that one is not proven red and is listed under the Known limitations of the
+  hand-over block of the commit of group 7. The tests moved to `01_Files/TemplateGallery/` in 6.4.
 - [x] 2.3 Update the `file-operations` verification rows of "Creating a blank file by title" that cite the `formId`
   tests to the tests of 1.2–1.4 and 2.2 (each `File.cs::Method`), with the 404 of a missing trusted address as
   unit-tested only (the stand cannot change its configuration per test); verify with
@@ -85,15 +86,8 @@
   Checked on a local portal with the client branch `feature/template-gallery-iframe` (2026-12-17):
   `getTemplateGalleryAvailable` answered `true`; a pick of a DOCX in My documents and of a PDF form in a new form
   room each created a file of exactly the bytes of the catalog file; a `formUrl` on another host answered 400.
-- [ ] 4.2 Regenerate the OpenAPI documents and the SDKs with the `generate-sdk` skill; verify that
-  `sdk/docspace-api-spec/docspace-backend.yaml`, the documents `json/files_2.0.json` and `SDK/json/api-docs.json` of
-  `common/Tools/ASC.Api.Documentation` have `CreateFileRequest.formUrl` and no `formId` in it. Blocked for C#: the
-  `accepted` field of the AI chat's `aiQueueMessages` answer (`common/ASC.AI.Chat/app/openapi.ts`) is a boolean with
-  `const: true`, which the generator turns into an enum that does not compile.
-- [ ] 4.3 Once the `DocSpace.API.SDK` package of `Directory.Packages.props` has `formUrl`, move the `formUrl` tests of
-  `FileCreateFromGalleryTests.cs` and `FileCreateInMyDocumentsFromGalleryTests.cs` to `_filesApi.CreateFileAsync` and
-  `CreateFileInMyDocumentsAsync`, asserting `ApiException.ErrorCode` and `ErrorContent`; the `formId` test stays raw,
-  since the request has no such field.
+- 4.2 and 4.3, the regenerated OpenAPI documents and SDKs and the tests that move to them, are left to the
+  workflow follow-up below: they wait for the SDK release, not for this change.
 
 ## 5. Integration
 
@@ -114,8 +108,8 @@
 
 ## 6. Hand-over check fixes
 
-- [x] 6.1 Compare the host of a `formUrl` with the trusted host as the parser keeps it, not in IDN form, so another
-  spelling of the host gets no pipeline and breaker of its own; answer a 404 or 410 of the file with 404; refuse the
+- [x] 6.1 Compare the host of a `formUrl` with the trusted host as the parser keeps it, not in IDN form, so a
+  spelling the parser keeps apart, such as fullwidth letters, is refused; answer a 404 or 410 of the file with 404; refuse the
   answer of a redirect a client without the gallery's policy followed; verify with
   `OFormRequestManagerTests.cs::Get_TrustedHostSpelledWithOtherLetters_Returns400WithoutAskingIt, Get_FileIsNotOnItsHost_Returns404, Get_ClientWithoutThePolicyFollowsARedirect_Returns502`.
 - [x] 6.2 Read `files:oform:trustedUrl` by its key and log once that the gallery is off when the domain is set and
@@ -130,8 +124,35 @@
   `FileCreateInMyDocumentsFromGalleryTests.cs`; split the length boundaries of the spec delta into scenarios of their
   own and state the configured trusted address in the WHENs that need it.
 
+## 7. Review fixes (review of 4e7ba1374d, 2026-12-18)
+
+- [x] 7.1 Log what the caller chose apart from the failures of the host: a 404 or 410 of the file and a file under
+  the trusted address in another format than the title's at Information, each under a throttle of its own; log a
+  rooted path that parses as a file address as not an address; verify with
+  `OFormRequestManagerTests.cs::Get_MissingFileThenAFailureOfTheHost_BothAreLogged, Get_FileInAnotherFormatThanTheTitle_IsLoggedApartFromAnAddressOffTheTrustedOne, Get_RootedPath_IsLoggedAsNotAnAddress`.
+- [x] 7.2 Pin what the texts say of the host comparison and of the breaker:
+  `OFormRequestManagerTests.cs::Get_TrustedAddressInCapitalsOrWithItsDefaultPort_ReachesIt, Get_AttemptsKeepTimingOut_OpenTheCircuit`;
+  narrow the texts of the host comparison, of the requests a creation makes and of the conditions of the delta's
+  scenarios (no `templateId`, a title without an extension), and add the scenario of a `templateId` with a `formUrl`.
+- [x] 7.3 Set `files:oform:trustedUrl` in the integration-test profiles of the AppHost
+  (`Constants.TemplateGalleryTrustedUrl`), so the `createFile` tests do not depend on `buildtools/config`; send the
+  `formId` of an older client through the SDK; add
+  `FileCreateFromGalleryTests.cs::CreateFile_TemplateIdWithAFormUrlOnAnotherHost_CopiesTheTemplate`; remove the BOM of
+  `FileCreateFromGalleryTests.cs`.
+- [x] 7.4 Name in the descriptions of both actions the 400 of a `formUrl` over 2048 characters next to a `templateId`
+  and the ignored `formId`; name the administrator of an installation without a trusted address among the affected and
+  the accepted availability check among the risks of the design.
+
 ## Workflow follow-up
 
 - Ship with the client change `template-gallery-iframe` (the client sends `formUrl`) and the buildtools branch of the
   same name.
-- Archive the change after review; the archive replaces both requirements in `openspec/specs/file-operations/spec.md`.
+- Regenerate the OpenAPI documents and the SDKs with the `generate-sdk` skill, so that
+  `sdk/docspace-api-spec/docspace-backend.yaml`, `json/files_2.0.json` and `SDK/json/api-docs.json` of
+  `common/Tools/ASC.Api.Documentation` have `CreateFileRequest.formUrl` and no `formId`. Blocked for C#: the `accepted`
+  field of the AI chat's `aiQueueMessages` answer (`common/ASC.AI.Chat/app/openapi.ts`) is a boolean with
+  `const: true`, which the generator turns into an enum that does not compile.
+- Once the `DocSpace.API.SDK` package of `Directory.Packages.props` has `formUrl`, move the `formUrl` tests of
+  `FileCreateFromGalleryTests.cs` and `FileCreateInMyDocumentsFromGalleryTests.cs` to `_filesApi.CreateFileAsync` and
+  `CreateFileInMyDocumentsAsync`, asserting `ApiException.ErrorCode` and `ErrorContent`; the `formId` test then goes
+  back to raw HTTP, since the regenerated request has no such field.

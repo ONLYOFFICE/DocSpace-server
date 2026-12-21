@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -35,22 +35,24 @@ namespace ASC.Files.Tests.Tests._01_Files.TemplateGallery;
 
 /// <summary>
 /// <c>createFile</c> with a <c>formUrl</c>, the address of a template file the catalog of the template gallery posts:
-/// the server downloads it only under the trusted address of the gallery's files (<c>files:oform:trustedUrl</c> of
-/// buildtools/config, which the stack reads), and refuses any other address with 400 before a request.
+/// the server downloads it only under the trusted address of the gallery's files (<c>files:oform:trustedUrl</c>, which
+/// the integration-test stack sets to <c>Constants.TemplateGalleryTrustedUrl</c> of the AppHost), and refuses any other
+/// address with 400 before a request.
 /// </summary>
 /// <remarks>
 /// The tests do not depend on the gallery's external file host, so they pin what is decided before the download: the
 /// refused addresses, the length of the field, an empty <c>formUrl</c> and a <c>formId</c> of an older client. The
 /// download itself, the 404 of an installation without a trusted address or of a file the host does not have, and the
 /// 502 of a failed download are covered by the unit tests of the gallery client (OFormRequestManagerTests).
-/// <c>formUrl</c> is not in the SDK until the SDKs are regenerated, and the request no longer has a <c>formId</c>, so
-/// the calls go through RawApiClient; the <c>formUrl</c> ones move to the SDK once its package has the field.
+/// <c>formUrl</c> is not in the SDK until the SDKs are regenerated, so the calls with it go through RawApiClient and
+/// move to the SDK once its package has the field. The SDK still sends the <c>formId</c> of an older client, so that
+/// call goes through the SDK.
 /// </remarks>
 [Trait("Bug", "78009")]
 [Trait("Feature", "Files")]
 public class FileCreateFromGalleryTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
-    private const string TrustedUrl = "https://static-oforms.onlyoffice.com/files/";
+    private const string TrustedUrl = ASC.AppHost.Configuration.Constants.TemplateGalleryTrustedUrl;
 
     // What the check of the trusted address answers; the check of the length names the field by its own key
     private const string RefusedAddress = "(Parameter 'formUrl')";
@@ -115,8 +117,9 @@ public class FileCreateFromGalleryTests(AspireAppFixture fixture) : BaseTest(fix
 
         using var response = await PostAsync($"api/2.0/files/{folderId}/file",
             new { title = "Autotest Gallery Empty.docx", formUrl = "" });
+        var created = await new RawApiClient(_filesClient).ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
 
-        await AssertBlankDocxAsync(response, folderId);
+        await AssertBlankDocxAsync(created.GetProperty("id").GetInt32(), folderId);
     }
 
     [Fact]
@@ -126,10 +129,28 @@ public class FileCreateFromGalleryTests(AspireAppFixture fixture) : BaseTest(fix
         await _filesClient.Authenticate(Owner);
         var folderId = await GetUserFolderIdAsync(Owner);
 
-        using var response = await PostAsync($"api/2.0/files/{folderId}/file",
-            new { title = "Autotest Gallery Old Client.docx", formId = 21 });
+        var created = (await _filesApi.CreateFileAsync(folderId, new CreateFileRequest("Autotest Gallery Old Client.docx", formId: 21),
+            TestContext.Current.CancellationToken)).Response;
 
-        await AssertBlankDocxAsync(response, folderId);
+        await AssertBlankDocxAsync(created.Id, folderId);
+    }
+
+    [Fact]
+    public async Task CreateFile_TemplateIdWithAFormUrlOnAnotherHost_CopiesTheTemplate()
+    {
+        // A templateId wins: the formUrl is not checked, and the file is created from the template
+        var token = TestContext.Current.CancellationToken;
+        await _filesClient.Authenticate(Owner);
+        var folderId = await GetUserFolderIdAsync(Owner);
+        var template = (await _filesApi.CreateFileAsync(folderId, new CreateFileRequest("Autotest Gallery Template.docx"), token)).Response;
+
+        using var response = await PostAsync($"api/2.0/files/{folderId}/file",
+            new { title = "Autotest Gallery From Template.docx", templateId = template.Id, formUrl = "https://templates.example.com/files/en/docx/1.docx" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var created = await new RawApiClient(_filesClient).ReadAsync<JsonElement>(response, token);
+        var content = await DownloadAsync(created.GetProperty("id").GetInt32());
+        Convert.ToHexString(SHA256.HashData(content)).Should().Be(Convert.ToHexString(SHA256.HashData(await DownloadAsync(template.Id))));
     }
 
     private async Task<HttpResponseMessage> PostAsync(string path, object body)
@@ -150,13 +171,11 @@ public class FileCreateFromGalleryTests(AspireAppFixture fixture) : BaseTest(fix
     /// <summary>
     /// The created file has the bytes of a DOCX created by title alone: the blank template of the caller.
     /// </summary>
-    private async Task AssertBlankDocxAsync(HttpResponseMessage response, int folderId)
+    private async Task AssertBlankDocxAsync(int createdId, int folderId)
     {
-        var token = TestContext.Current.CancellationToken;
-        var created = await new RawApiClient(_filesClient).ReadAsync<JsonElement>(response, token);
-        var blank = (await _filesApi.CreateFileAsync(folderId, new CreateFileRequest("Autotest Gallery Blank.docx"), token)).Response;
+        var blank = (await _filesApi.CreateFileAsync(folderId, new CreateFileRequest("Autotest Gallery Blank.docx"), TestContext.Current.CancellationToken)).Response;
 
-        var content = await DownloadAsync(created.GetProperty("id").GetInt32());
+        var content = await DownloadAsync(createdId);
         var expected = await DownloadAsync(blank.Id);
 
         Convert.ToHexString(SHA256.HashData(content)).Should().Be(Convert.ToHexString(SHA256.HashData(expected)));

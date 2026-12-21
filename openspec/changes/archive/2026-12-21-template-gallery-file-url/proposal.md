@@ -58,7 +58,9 @@ None.
 - **Template gallery availability** (modified). The answer is the same boolean; what makes it `true` changes from
   "the catalog API answers its template list" to "the catalog page answers with a success status". An installation
   whose catalog page is up and whose API is down now answers `true`; one without a trusted file address answers
-  `false`. Affected: the web client, which hides the gallery on `false`; nobody else reads it.
+  `false`. Affected: the web client, which hides the gallery on `false`; and the administrator of an installation
+with its own configuration that sets the domain and no trusted address, whose gallery is off after the upgrade until
+the key is added (logged once at start).
 - **Settings** (no requirement): `formGallery.path` of `getPortalSettings` is read from the configuration and
   becomes empty once the path of the catalog's API is removed from it; its text, and that of `formGallery.ext`, say
   the portal does not use them. The web client of this release reads only `formGallery.domain`.
@@ -72,6 +74,7 @@ No row of `openspec/deviations.md` concerns the gallery. Bug 78009, named by bot
   availability check of the catalog page; the Strapi list types go.
 - `products/ASC.Files/Server/ApiModels/RequestDto/CreateFileRequestDto.cs`, `FilesController.cs`,
   `FilesControllerHelper.cs`, `FileStorageService.CreateNewFileAsync`: `formUrl` in place of `formId`.
-- `common/Tests/ASC.Core.Common.Tests/OFormRequestManagerTests.cs` and the integration tests of `createFile`.
+- `common/Tests/ASC.Core.Common.Tests/OFormRequestManagerTests.cs` and the integration tests of `createFile`; the
+  integration-test profiles of `common/ASC.AppHost` set `files:oform:trustedUrl` themselves.
 - `../buildtools/config/appsettings.json`: the trusted address in, the API path out.
 - `sdk/docspace-api-spec` and the SDKs: regenerated.

@@ -334,7 +334,9 @@ public abstract class FilesController<T>(
     /// the installation trusts for the gallery's files. It must have the same scheme, host, and port. Its path must
     /// lie inside the trusted path. It must have no user info. Its path must end with the extension of the stored
     /// title. Any other address, or one that is too long, returns 400, and the server does not request it. An empty
-    /// `formUrl` counts as none. With a `formUrl`, the call returns 404 when the installation trusts no address for the
+    /// `formUrl` counts as none. With a `templateId`, `formUrl` is not checked, but one over 2048 characters still
+    /// returns 400. The call ignores `formId`, which the request no longer has, and creates the blank file. With a
+    /// `formUrl`, the call returns 404 when the installation trusts no address for the
     /// gallery's files. It also returns 404 when the host of the file says it has no such file. A string `templateId` that
     /// matches no third-party file also returns 404. The call returns 502 if the host of the file is unreachable or
     /// takes over 30 seconds. It also returns 502 if the host answers with another error or a redirect. The server does
@@ -1395,7 +1397,9 @@ public class FilesControllerCommon(
     /// only under the address the installation trusts for the gallery's files. It must have the same scheme, host, and
     /// port. Its path must lie inside the trusted path. It must have no user info. Its path must end with the extension
     /// of the stored title. Any other address, or one that is too long, returns 400, and the portal does not request it.
-    /// An empty `formUrl` counts as none. It returns 402 if the file does not fit into a storage quota. It returns 403
+    /// An empty `formUrl` counts as none. With a `templateId`, `formUrl` is not checked, but one over 2048 characters
+    /// still returns 400. The portal ignores `formId`, which the request no longer has, and creates the blank file.
+    /// It returns 402 if the file does not fit into a storage quota. It returns 403
     /// if the `templateId` file does not exist or the caller cannot read it. A `formUrl` returns 404 when the
     /// installation trusts no address for the gallery's files. It also returns 404 when the host of the file says it
     /// has no such file. If a string `templateId` is not a file of a connected third-party storage, the call also returns

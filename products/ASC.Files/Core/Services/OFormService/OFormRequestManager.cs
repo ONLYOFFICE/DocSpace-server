@@ -181,11 +181,20 @@ public class OFormRequestManager(
         {
             // The templates team may move its files: a refused address on the trusted host is what shows that the
             // trusted address of the configuration has to follow. Any caller can send any other address, so those are
-            // throttled apart and do not hide it
-            var refused = Uri.TryCreate(formUrl, UriKind.Absolute, out var address) ? address : null;
-            if (await IsFirstFailureOfIntervalAsync(IsOnTrustedHost(refused) ? "refused-trusted-host" : "refused-address"))
+            // throttled apart and do not hide it. A file under the trusted address in another format than the title's
+            // is the caller's own mismatch, which says nothing of the trusted address: it has a mark of its own too
+            var refused = Uri.TryCreate(formUrl, UriKind.Absolute, out var address) && IsHttp(address) ? address : null;
+            if (TryGetTrustedFile(formUrl, Path.GetExtension(refused?.AbsolutePath), out _))
             {
-                // The parts of the parsed address only: the text comes from the caller and could forge a line of the log
+                if (await IsFirstFailureOfIntervalAsync("refused-extension"))
+                {
+                    logger.InformationOFormGalleryOtherExtension(WithoutQuery(refused), ext);
+                }
+            }
+            else if (await IsFirstFailureOfIntervalAsync(IsOnTrustedHost(refused) ? "refused-trusted-host" : "refused-address"))
+            {
+                // The parts of the parsed address only: the text comes from the caller and could forge a line of the
+                // log. A rooted path parses as a file address on Linux: that is not an address the server would ask
                 logger.WarningOFormGalleryRefusedAddress(WithoutQuery(refused) ?? NotAnAddress);
             }
 
@@ -233,8 +242,9 @@ public class OFormRequestManager(
         var path = uri.AbsolutePath;
         var segments = Uri.UnescapeDataString(path).Split('/', '\\');
 
-        // The host as the parser keeps it, not its IDN form: the request goes out with it, and the pipeline of the
-        // client is chosen by it, so another spelling of the same host would get a pipeline and a breaker of its own
+        // The host as the parser keeps it, compared ordinally, not its IDN form: the parser lowercases ASCII letters and
+        // drops a default port, so those spellings are the trusted address, while other letters (fullwidth) or a
+        // trailing dot are another host here, whatever host their IDN form names
         var trusted = string.IsNullOrEmpty(uri.UserInfo)
                       && uri.Scheme == _trustedUrl.Scheme
                       && string.Equals(uri.Host, _trustedUrl.Host, StringComparison.Ordinal)
@@ -287,15 +297,22 @@ public class OFormRequestManager(
 
         if (!streamResponse.IsSuccessStatusCode)
         {
+            // The host says the file is not there: the address names no template, and a later call changes nothing.
+            // The caller chose the address, so it is logged apart and below a warning: asking for a missing file must
+            // not hide the host's own failures of the interval
+            if (streamResponse.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+            {
+                if (await IsFirstFailureOfIntervalAsync("file-missing"))
+                {
+                    logger.InformationOFormGalleryFileMissing(WithoutQuery(fileUri), (int)streamResponse.StatusCode);
+                }
+
+                throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
+            }
+
             if (await IsFirstFailureOfIntervalAsync("file-status"))
             {
                 logger.WarningOFormGalleryFileStatus(WithoutQuery(streamResponse.RequestMessage?.RequestUri), (int)streamResponse.StatusCode);
-            }
-
-            // The host says the file is not there: the address names no template, and a later call changes nothing
-            if (streamResponse.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
-            {
-                throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
             }
 
             throw GalleryUnavailable();

@@ -184,8 +184,8 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task Get_TrustedHostSpelledWithOtherLetters_Returns400WithoutAskingIt()
     {
-        // Fullwidth letters name the same host once the address is in its IDN form, but the request and the pipeline of
-        // the client go by the host as written: each spelling would get a pipeline and a breaker of its own
+        // Fullwidth letters name the same host once the address is in its IDN form; the check compares the host as the
+        // parser keeps it, where they are another host
         var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
         var stub = new Uri(gallery.Url);
         var manager = CreateManager(gallery.Url, settings: new() { [TrustedUrlKey] = $"http://localhost:{stub.Port}{stub.AbsolutePath}{FilesPath}" });
@@ -194,6 +194,62 @@ public sealed class OFormRequestManagerTests : IDisposable
             () => manager.Get($"http://ｌｏｃａｌｈｏｓｔ:{stub.Port}{stub.AbsolutePath}{FilesPath}1.pdf", ".pdf"));
 
         exception.ParamName.Should().Be("formUrl");
+        gallery.CallCount.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("HTTP://GALLERY.EXAMPLE/files/en/pdf/1.pdf")]
+    [InlineData("http://gallery.example:80/files/en/pdf/1.pdf")]
+    public async Task Get_TrustedAddressInCapitalsOrWithItsDefaultPort_ReachesIt(string formUrl)
+    {
+        // The parser lowercases the scheme and the ASCII letters of the host and drops a default port: those spellings
+        // are the trusted address itself
+        var requested = new ConcurrentQueue<Uri>();
+        var manager = CreateManager("http://gallery.example", primaryHandler: () => new AnsweringHandler(request =>
+        {
+            requested.Enqueue(request.RequestUri!);
+
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Pdf) };
+        }));
+
+        await using var stream = await manager.Get(formUrl, ".pdf");
+
+        requested.Should().ContainSingle().Which.AbsoluteUri.Should().Be("http://gallery.example/files/en/pdf/1.pdf");
+    }
+
+    [Fact]
+    public async Task Get_RootedPath_IsLoggedAsNotAnAddress()
+    {
+        // On Linux a rooted path parses as an absolute file address: it is refused like any other, and the log does not
+        // name a local file the server never asked for
+        var logs = new RecordingLoggerProvider();
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.Get("/files/en/pdf/1.pdf", ".pdf"));
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.EndsWith("was refused: (not an absolute address)", StringComparison.Ordinal)).Should().Be(1);
+        logs.Entries.Should().NotContain(entry => entry.Message.Contains("file://", StringComparison.Ordinal));
+        gallery.CallCount.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Get_FileInAnotherFormatThanTheTitle_IsLoggedApartFromAnAddressOffTheTrustedOne()
+    {
+        // A file under the trusted address in another format than the title's is the caller's mismatch, logged below a
+        // warning and not as an address off the trusted one; it does not hide such an address in the same interval
+        var logs = new RecordingLoggerProvider();
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.Get(FileAt(gallery.Url, ".docx"), ".pdf"));
+        await Assert.ThrowsAsync<ArgumentException>(() => manager.Get(gallery.Url + "/moved/1.pdf", ".pdf"));
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Information && entry.Message.Contains("extension .pdf of the title", StringComparison.Ordinal)
+            && entry.Message.EndsWith("/1.docx", StringComparison.Ordinal)).Should().Be(1);
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && entry.Message.EndsWith("was refused: " + gallery.Url + "/moved/1.pdf", StringComparison.Ordinal))
+            .Should().Be(1);
+        logs.Entries.Should().NotContain(entry => entry.Message.Contains("outside the trusted address", StringComparison.Ordinal) && entry.Message.EndsWith("1.docx", StringComparison.Ordinal));
         gallery.CallCount.Should().Be(0);
     }
 
@@ -353,6 +409,25 @@ public sealed class OFormRequestManagerTests : IDisposable
         await Assert.ThrowsAsync<ItemNotFoundException>(() => CreateManager(gallery.Url, loggerProvider: logs).Get(FileAt(gallery.Url), ".pdf"));
 
         logs.Entries.Should().NotContain(entry => entry.Level >= LogLevel.Error);
+        logs.Entries.Should().NotContain(entry => entry.Level == LogLevel.Warning && entry.Category == typeof(OFormRequestManager).FullName);
+    }
+
+    [Fact]
+    public async Task Get_MissingFileThenAFailureOfTheHost_BothAreLogged()
+    {
+        // Any caller can ask for a file the host does not have: that must not hide a failure of the host itself in the
+        // same interval
+        var logs = new RecordingLoggerProvider();
+        var forbidden = false;
+        var gallery = Gallery(_ => new StubResponse(Volatile.Read(ref forbidden) ? HttpStatusCode.Forbidden : HttpStatusCode.NotFound));
+        var manager = CreateManager(gallery.Url, loggerProvider: logs);
+
+        await Assert.ThrowsAsync<ItemNotFoundException>(() => manager.Get(FileAt(gallery.Url), ".pdf"));
+        Volatile.Write(ref forbidden, true);
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
+
+        logs.Entries.Count(entry => entry.Level == LogLevel.Information && Regex.IsMatch(entry.Message, @"^The template gallery has no file http\S+: it answered 404$")).Should().Be(1);
+        logs.Entries.Count(entry => entry.Level == LogLevel.Warning && Regex.IsMatch(entry.Message, @"^The template gallery answered 403 for the file http\S+$")).Should().Be(1);
     }
 
     [Fact]
@@ -923,6 +998,24 @@ public sealed class OFormRequestManagerTests : IDisposable
         gallery.CallCount.Should().BeGreaterThanOrEqualTo(2);
     }
 
+    [Fact]
+    public async Task Get_AttemptsKeepTimingOut_OpenTheCircuit()
+    {
+        // An attempt past its timeout is a failure for the breaker: two creations from a host that holds every answer
+        // make 6 such attempts, and the third creation answers 502 without asking it
+        var gallery = Gallery(_ => new StubResponse(HttpStatusCode.OK, Pdf).After(TimeSpan.FromSeconds(5)));
+        var manager = CreateManager(gallery.Url, clientTimeout: Timeout.InfiniteTimeSpan, downloadTimeout: TimeSpan.FromSeconds(10),
+            attemptTimeout: TimeSpan.FromMilliseconds(200));
+
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
+        var asked = gallery.CallCount;
+
+        await AssertGalleryUnavailableAsync(manager, FileAt(gallery.Url));
+
+        gallery.CallCount.Should().Be(asked);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -1475,8 +1568,8 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task IsAvailableAsync_TrueOfAnotherNode_EndsTheLocalFalseBeforeItsMinute()
     {
-        // A process that failed its check keeps "unavailable" to itself for a minute. When another process gets the
-        // list, its "available" goes into the distributed cache and its notification through the backplane ends that
+        // A process that failed its check keeps "unavailable" to itself for a minute. When another process gets an
+        // answer of the catalog page, its "available" goes into the distributed cache and its notification through the backplane ends that
         // minute: the first process answers "available" at once, without asking the gallery again
         var hub = new HeldBackplaneHub();
         var distributed = new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()));
@@ -1500,7 +1593,7 @@ public sealed class OFormRequestManagerTests : IDisposable
     [Fact]
     public async Task IsAvailableAsync_TrueOfAnotherNodeDuringTheLocalCheck_EndsItsFalseWhenItArrives()
     {
-        // Two processes check at almost the same moment: the second gets the list and writes "available" while the
+        // Two processes check at almost the same moment: the second gets an answer of the page and writes "available" while the
         // first is still waiting for the gallery, which then fails it. Until the notification of the "available"
         // arrives, the first process answers its own "unavailable"; when it arrives, after that "unavailable" was
         // stored, it still ends it, and the first process answers "available" without asking the gallery again
@@ -2086,6 +2179,21 @@ public sealed class OFormRequestManagerTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             return Task.FromException<HttpResponseMessage>(exception);
+        }
+    }
+
+    /// <summary>
+    /// A handler in place of the network that answers each request with <paramref name="answer"/>, for an address no
+    /// stub can listen on, such as one on the default port.
+    /// </summary>
+    private sealed class AnsweringHandler(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = answer(request);
+            response.RequestMessage = request;
+
+            return Task.FromResult(response);
         }
     }
 

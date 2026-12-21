@@ -161,6 +161,11 @@ public static class Constants
     // MigrationSizeLimitTests reach it with an archive of a few kilobytes.
     public const long MigrationTestMaxExtractedEntries = 1000;
 
+    // files:oform:trustedUrl of the integration-test profiles (set in ProjectConfigurator), whatever buildtools/config
+    // says: the template gallery tests of Files (FileCreateFromGalleryTests) check the file addresses against it, and
+    // a buildtools/config without the key would switch the gallery off and answer them 404.
+    public const string TemplateGalleryTrustedUrl = "https://static-oforms.onlyoffice.com/files/";
+
     // core:accounting:renewperiod of that profile: how often RenewSubscriptionService looks for wallet subscriptions
     // that are due, and - as core:accounting:renewadvance is not set - how long before its due date one is renewed.
     // The renewal tests (WalletRenewalTests) give a subscription a due date a few such periods ahead and wait for it.
