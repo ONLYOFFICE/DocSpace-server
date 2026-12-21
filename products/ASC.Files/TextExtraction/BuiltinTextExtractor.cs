@@ -188,9 +188,18 @@ public sealed class BuiltinTextExtractor(
         return await content.ReadAsync(new byte[1], cancellationToken) == 0;
     }
 
-    private static string Convert(AnyDocSession session, CancellationToken cancellationToken)
+    private string? Convert(AnyDocSession session, CancellationToken cancellationToken)
     {
         session.Convert(cancellationToken);
+
+        var length = session.GetOutputLength();
+
+        if (length > settings.MaxOutputBytes)
+        {
+            logger.WarningTextTooLong(length, settings.MaxOutputBytes);
+
+            return null;
+        }
 
         return session.ReadOutput();
     }

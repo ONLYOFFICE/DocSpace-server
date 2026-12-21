@@ -197,6 +197,31 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         _logger.Warnings.Should().ContainSingle();
     }
 
+    [Fact]
+    public async Task ExtractAsync_MarkdownOfExactlyTheOutputLimit_ReturnsItsText()
+    {
+        var document = Sample("sample.docx");
+        var markdown = await ExtractAsync(document, ".docx");
+        var length = Encoding.UTF8.GetByteCount(markdown!);
+
+        var text = await ExtractAsync(document, ".docx", Settings(maxOutputBytes: length));
+
+        text.Should().Be(markdown);
+        _logger.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ExtractAsync_MarkdownOneByteOverTheOutputLimit_ReturnsNoTextAndOneWarningWithItsLength()
+    {
+        var document = Sample("sample.docx");
+        var length = Encoding.UTF8.GetByteCount((await ExtractAsync(document, ".docx"))!);
+
+        var text = await ExtractAsync(document, ".docx", Settings(maxOutputBytes: length - 1));
+
+        text.Should().BeNull();
+        _logger.Warnings.Should().ContainSingle().Which.Should().Contain($"its Markdown is {length} bytes, the limit is {length - 1} bytes");
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(1)]
@@ -463,7 +488,7 @@ public sealed class BuiltinTextExtractorTests : IDisposable
         return new DocumentContent(_ => Task.FromResult(stream), length, extension);
     }
 
-    private static TextExtractionSettings Settings(TimeSpan? timeout = null, long? maxInputBytes = null, long? maxMemoryBytes = null, TimeSpan? readTimeout = null)
+    private static TextExtractionSettings Settings(TimeSpan? timeout = null, long? maxInputBytes = null, long? maxMemoryBytes = null, TimeSpan? readTimeout = null, long? maxOutputBytes = null)
     {
         var defaults = new TextExtractionSettings(TextExtractionSettingsTests.Configuration(null, null), new RecordingLogger<TextExtractionSettings>());
 
@@ -472,7 +497,8 @@ public sealed class BuiltinTextExtractorTests : IDisposable
             Timeout = timeout ?? defaults.Timeout,
             MaxInputBytes = maxInputBytes ?? defaults.MaxInputBytes,
             MaxMemoryBytes = maxMemoryBytes ?? defaults.MaxMemoryBytes,
-            ReadTimeout = readTimeout ?? defaults.ReadTimeout
+            ReadTimeout = readTimeout ?? defaults.ReadTimeout,
+            MaxOutputBytes = maxOutputBytes ?? defaults.MaxOutputBytes
         };
     }
 

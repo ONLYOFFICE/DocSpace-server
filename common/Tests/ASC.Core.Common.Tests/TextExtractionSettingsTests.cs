@@ -55,6 +55,7 @@ public sealed class TextExtractionSettingsTests
         settings.Timeout.Should().Be(TimeSpan.FromSeconds(60));
         settings.MaxInputBytes.Should().Be(64 * MiB);
         settings.ReadTimeout.Should().Be(TimeSpan.FromMinutes(5));
+        settings.MaxOutputBytes.Should().Be(64 * MiB);
         logger.Warnings.Should().BeEmpty();
     }
 
@@ -80,11 +81,10 @@ public sealed class TextExtractionSettingsTests
     [InlineData("67108863", 64 * MiB, true)]
     [InlineData("67108864", 64 * MiB, false)]
     [InlineData("536870912", 512 * MiB, false)]
-    [InlineData("805306368", 768 * MiB, false)]
-    [InlineData("805306369", 768 * MiB, true)]
-    [InlineData("1073741824", 768 * MiB, true)]
-    [InlineData("4294967296", 768 * MiB, true)]
-    public void MaxMemoryBytes_IsReadWithin64MiBAnd768MiB(string value, long expected, bool warned)
+    [InlineData("1073741824", 1024 * MiB, false)]
+    [InlineData("1073741825", 1024 * MiB, true)]
+    [InlineData("4294967296", 1024 * MiB, true)]
+    public void MaxMemoryBytes_IsReadWithin64MiBAndOneGiB(string value, long expected, bool warned)
     {
         var logger = new RecordingLogger<TextExtractionSettings>();
 
@@ -136,6 +136,8 @@ public sealed class TextExtractionSettingsTests
     [InlineData("805306368", null, 64 * MiB, false)]
     [InlineData("805306368", "402653184", 384 * MiB, false)]
     [InlineData("805306368", "402653185", 384 * MiB, true)]
+    [InlineData("1073741824", "536870912", 512 * MiB, false)]
+    [InlineData("1073741824", "536870913", 512 * MiB, true)]
     public void MaxInputBytes_IsAtMostHalfOfMaxMemoryBytes(string maxMemoryBytes, string? maxInputBytes, long expected, bool warned)
     {
         var logger = new RecordingLogger<TextExtractionSettings>();

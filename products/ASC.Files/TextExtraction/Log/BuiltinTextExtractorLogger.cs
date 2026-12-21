@@ -42,6 +42,9 @@ internal static partial class BuiltinTextExtractorLogger
     [LoggerMessage(LogLevel.Warning, "Text was not extracted from a file of {contentLength} bytes: the limit is {maxInputBytes} bytes")]
     public static partial void WarningFileTooLarge(this ILogger<BuiltinTextExtractor> logger, long contentLength, long maxInputBytes);
 
+    [LoggerMessage(LogLevel.Warning, "Text was not extracted: its Markdown is {outputLength} bytes, the limit is {maxOutputBytes} bytes")]
+    public static partial void WarningTextTooLong(this ILogger<BuiltinTextExtractor> logger, long outputLength, long maxOutputBytes);
+
     [LoggerMessage(LogLevel.Warning, "Text was not extracted: the file's content is not of its recorded size of {contentLength} bytes")]
     public static partial void WarningContentLengthMismatch(this ILogger<BuiltinTextExtractor> logger, long contentLength);
 

@@ -53,7 +53,7 @@ public sealed class TextExtractionSettings
     public TextExtractionSettings(IConfiguration configuration, ILogger<TextExtractionSettings> logger)
     {
         Threads = configuration.ReadInt(ThreadsKey, 3, 1, 16, logger);
-        MaxMemoryBytes = configuration.ReadLong(MaxMemoryBytesKey, 512 * MiB, 64 * MiB, 768 * MiB, logger);
+        MaxMemoryBytes = configuration.ReadLong(MaxMemoryBytesKey, 512 * MiB, 64 * MiB, 1024 * MiB, logger);
         Timeout = configuration.ReadInterval(TimeoutKey, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(600), logger);
         var maxInputBytes = MaxMemoryBytes / 2;
         MaxInputBytes = configuration.ReadLong(MaxInputBytesKey, Math.Min(64 * MiB, maxInputBytes), 1 * MiB, maxInputBytes, logger);
@@ -66,10 +66,9 @@ public sealed class TextExtractionSettings
     public int Threads { get; init; }
 
     /// <summary>
-    /// The memory one parse may use, the document and its Markdown included, in bytes: 64 MiB up to 768 MiB, by
-    /// default 512 MiB. The Markdown is read from that memory into one .NET string, and no limit of its own holds
-    /// its length, so it can reach this many characters; the bound keeps about a quarter of the longest .NET string
-    /// (0x3FFFFFDF characters) to spare. Example: <c>536870912</c>.
+    /// The memory one parse may use, the document and its Markdown included, in bytes: 64 MiB up to 1 GiB, by
+    /// default 512 MiB. The process may hold this much for each of the <see cref="Threads"/> at once. Example:
+    /// <c>536870912</c>.
     /// </summary>
     public long MaxMemoryBytes { get; init; }
 
@@ -93,4 +92,10 @@ public sealed class TextExtractionSettings
     /// included: 5 minutes, not configurable.
     /// </summary>
     public TimeSpan ReadTimeout { get; init; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// The longest Markdown of a parse that is read, in UTF-8 bytes: 64 MiB, not configurable. Its length is known
+    /// before it is decoded into a .NET string, so a longer one is never decoded: the document gives no text.
+    /// </summary>
+    public long MaxOutputBytes { get; init; } = 64 * MiB;
 }
