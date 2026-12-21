@@ -335,9 +335,8 @@ public abstract class FilesController<T>(
     /// lie inside the trusted path. It must have no user info. Its path must end with the extension of the stored
     /// title. Any other address, or one that is too long, returns 400, and the server does not request it. An empty
     /// `formUrl` counts as none. With a `templateId`, `formUrl` is not checked, but one over 2048 characters still
-    /// returns 400. The call ignores `formId`, which the request no longer has, and creates the blank file. With a
-    /// `formUrl`, the call returns 404 when the installation trusts no address for the
-    /// gallery's files. It also returns 404 when the host of the file says it has no such file. A string `templateId` that
+    /// returns 400. A `formId` other than 0 returns 400. Send the address of the template file in `formUrl` instead.
+    /// With a `formUrl`, the call returns 404 when the installation trusts no address for the gallery's files. It also returns 404 when the host of the file says it has no such file. A string `templateId` that
     /// matches no third-party file also returns 404. The call returns 502 if the host of the file is unreachable or
     /// takes over 30 seconds. It also returns 502 if the host answers with another error or a redirect. The server does
     /// not follow redirects. A file over 50 MB also returns 502. A PDF without
@@ -361,7 +360,7 @@ public abstract class FilesController<T>(
     [RaisesWebhook(WebhookTrigger.FileCreated)]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The file created in the folder: its id and the title the portal actually stored, whose extension may differ from the requested one; `thumbnailStatus` says whether the preview is already built", typeof(FileDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, `formUrl` is longer than 2048 characters, is not an absolute address, has user info, lies outside the address the installation trusts for the gallery's files or does not end with the extension of the stored title, or the connected storage other than SharePoint that holds the folder has no free space left in its own account; free up space there and repeat the call")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, `formId` is not 0, `formUrl` is longer than 2048 characters, is not an absolute address, has user info, lies outside the address the installation trusts for the gallery's files or does not end with the extension of the stored title, or the connected storage other than SharePoint that holds the folder has no free space left in its own account; free up space there and repeat the call")]
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the `templateId` file does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room")]
     [SwaggerResponse(404, "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or a `formUrl` is given and the installation trusts no address for the gallery's files or the host of the file said it has no such file")]
@@ -369,7 +368,7 @@ public abstract class FilesController<T>(
     [HttpPost("{folderId}/file")]
     public async Task<FileDto<T>> CreateFile(CreateFileRequestDto<T> inDto)
     {
-        return await filesControllerHelper.CreateFileAsync(inDto.FolderId, inDto.File.Title, inDto.File.TemplateId, inDto.File.FormUrl, inDto.File.EnableExternalExt);
+        return await filesControllerHelper.CreateFileAsync(inDto.FolderId, inDto.File.Title, inDto.File.TemplateId, inDto.File.FormUrl, inDto.File.FormId, inDto.File.EnableExternalExt);
     }
 
     /// <remarks>
@@ -1398,8 +1397,8 @@ public class FilesControllerCommon(
     /// port. Its path must lie inside the trusted path. It must have no user info. Its path must end with the extension
     /// of the stored title. Any other address, or one that is too long, returns 400, and the portal does not request it.
     /// An empty `formUrl` counts as none. With a `templateId`, `formUrl` is not checked, but one over 2048 characters
-    /// still returns 400. The portal ignores `formId`, which the request no longer has, and creates the blank file.
-    /// It returns 402 if the file does not fit into a storage quota. It returns 403
+    /// still returns 400. A `formId` other than 0 returns 400. Send the address of the template file in `formUrl`
+    /// instead. It returns 402 if the file does not fit into a storage quota. It returns 403
     /// if the `templateId` file does not exist or the caller cannot read it. A `formUrl` returns 404 when the
     /// installation trusts no address for the gallery's files. It also returns 404 when the host of the file says it
     /// has no such file. If a string `templateId` is not a file of a connected third-party storage, the call also returns
@@ -1419,7 +1418,7 @@ public class FilesControllerCommon(
     [RaisesWebhook(WebhookTrigger.FileCreated)]
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The file created in My documents: its id and the title the portal actually stored, whose extension may differ from the requested one; `thumbnailStatus` says whether the preview is already built", typeof(FileDto<int>))]
-    [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, or `formUrl` is longer than 2048 characters, is not an absolute address, has user info, lies outside the address the installation trusts for the gallery's files or does not end with the extension of the stored title")]
+    [SwaggerResponse(400, "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, `formId` is not 0, or `formUrl` is longer than 2048 characters, is not an absolute address, has user info, lies outside the address the installation trusts for the gallery's files or does not end with the extension of the stored title")]
     [SwaggerResponse(402, "The new file does not fit into the storage quota of the portal, the room or the user")]
     [SwaggerResponse(403, "The caller is a guest whose My documents still exists, or the `templateId` file does not exist or cannot be read")]
     [SwaggerResponse(404, "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or a `formUrl` is given and the installation trusts no address for the gallery's files or the host of the file said it has no such file")]
@@ -1427,7 +1426,7 @@ public class FilesControllerCommon(
     [HttpPost("@my/file")]
     public async Task<FileDto<int>> CreateFileInMyDocuments(CreateFileRequest<JsonElement> inDto)
     {
-        return await filesControllerHelperInternal.CreateFileAsync(await globalFolderHelper.FolderMyAsync, inDto.Title, inDto.TemplateId, inDto.FormUrl, inDto.EnableExternalExt);
+        return await filesControllerHelperInternal.CreateFileAsync(await globalFolderHelper.FolderMyAsync, inDto.Title, inDto.TemplateId, inDto.FormUrl, inDto.FormId, inDto.EnableExternalExt);
     }
 
     /// <remarks>

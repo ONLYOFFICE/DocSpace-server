@@ -38,8 +38,8 @@ namespace ASC.Files.Tests.Tests._01_Files.TemplateGallery;
 /// (<see cref="FileCreateFromGalleryTests"/>), which covers the rest.
 /// </summary>
 /// <remarks>
-/// <c>formUrl</c> is not in the SDK until the SDKs are regenerated, so the call goes through RawApiClient; it moves to
-/// the SDK once its package has the field.
+/// <c>formUrl</c> is not in the SDK until the SDKs are regenerated, so the call with it goes through RawApiClient; it
+/// moves to the SDK once its package has the field. The <c>formId</c> of older versions is in the SDK.
 /// </remarks>
 [Trait("Bug", "78009")]
 [Trait("Feature", "Files")]
@@ -55,5 +55,16 @@ public class FileCreateInMyDocumentsFromGalleryTests(AspireAppFixture fixture) :
             TestContext.Current.CancellationToken);
 
         await FileCreateFromGalleryTests.AssertRefusedAddressAsync(response);
+    }
+
+    [Fact]
+    public async Task CreateFileInMyDocuments_FormIdOfAnOlderClient_Returns400()
+    {
+        await _filesClient.Authenticate(Owner);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(() => _filesApi.CreateFileInMyDocumentsAsync(
+            new CreateFileRequest("Autotest Gallery Old Client.docx", formId: 21), TestContext.Current.CancellationToken));
+
+        FileCreateFromGalleryTests.AssertRefusedFormId(exception);
     }
 }

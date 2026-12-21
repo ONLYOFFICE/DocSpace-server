@@ -68,6 +68,13 @@ public class CreateFileRequest<T>
     /// <example>https://static-oforms.onlyoffice.com/files/en/pdf/83312.pdf?v=4.pdf</example>
     [StringLength(2048)]
     public string FormUrl { get; set; }
+
+    /// <summary>
+    /// Not used: the id of a template of the template gallery, which older versions took. A value other than 0
+    /// returns 400; send the address of the template file in `formUrl` instead.
+    /// </summary>
+    /// <example>0</example>
+    public int FormId { get; set; }
 }
 
 /// <summary>

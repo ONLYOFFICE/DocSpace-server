@@ -139,8 +139,15 @@ public class FilesControllerHelper(
         }
     }
 
-    public async Task<FileDto<T>> CreateFileAsync<T>(T folderId, string title, JsonElement templateId, string formUrl, bool enableExternalExt = false)
+    public async Task<FileDto<T>> CreateFileAsync<T>(T folderId, string title, JsonElement templateId, string formUrl, int formId, bool enableExternalExt = false)
     {
+        // The gallery id of older versions names no file any more: a caller that still sends it gets an error, not a
+        // blank file in place of the template
+        if (formId != 0)
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(formId));
+        }
+
         // ReadInt32Id answers a templateId that is not a 32-bit integer with 400; GetInt32 threw a 500.
         var file = templateId.ValueKind switch
         {

@@ -41,12 +41,12 @@ namespace ASC.Files.Tests.Tests._01_Files.TemplateGallery;
 /// </summary>
 /// <remarks>
 /// The tests do not depend on the gallery's external file host, so they pin what is decided before the download: the
-/// refused addresses, the length of the field, an empty <c>formUrl</c> and a <c>formId</c> of an older client. The
-/// download itself, the 404 of an installation without a trusted address or of a file the host does not have, and the
-/// 502 of a failed download are covered by the unit tests of the gallery client (OFormRequestManagerTests).
-/// <c>formUrl</c> is not in the SDK until the SDKs are regenerated, so the calls with it go through RawApiClient and
-/// move to the SDK once its package has the field. The SDK still sends the <c>formId</c> of an older client, so that
-/// call goes through the SDK.
+/// refused addresses, the length of the field, an empty <c>formUrl</c> and the 400 of a <c>formId</c> of an older
+/// client. The download itself, the 404 of an installation without a trusted address or of a file the host does not
+/// have, and the 502 of a failed download are covered by the unit tests of the gallery client
+/// (OFormRequestManagerTests). <c>formUrl</c> is not in the SDK until the SDKs are regenerated, so the calls with it
+/// go through RawApiClient and move to the SDK once its package has the field. The <c>formId</c> of older versions is
+/// in the SDK, so that call goes through it.
 /// </remarks>
 [Trait("Bug", "78009")]
 [Trait("Feature", "Files")]
@@ -123,16 +123,16 @@ public class FileCreateFromGalleryTests(AspireAppFixture fixture) : BaseTest(fix
     }
 
     [Fact]
-    public async Task CreateFile_FormIdWithoutFormUrl_IsIgnoredAndCreatesTheBlankFile()
+    public async Task CreateFile_FormIdOfAnOlderClient_Returns400()
     {
-        // An older client sends the catalog id it used to: the field is unknown now, and the file is the blank one
+        // An older client sends the catalog id it used to: it gets an error, not a blank file in place of the template
         await _filesClient.Authenticate(Owner);
         var folderId = await GetUserFolderIdAsync(Owner);
 
-        var created = (await _filesApi.CreateFileAsync(folderId, new CreateFileRequest("Autotest Gallery Old Client.docx", formId: 21),
-            TestContext.Current.CancellationToken)).Response;
+        var exception = await Assert.ThrowsAsync<ApiException>(() => _filesApi.CreateFileAsync(folderId,
+            new CreateFileRequest("Autotest Gallery Old Client.docx", formId: 21), TestContext.Current.CancellationToken));
 
-        await AssertBlankDocxAsync(created.Id, folderId);
+        AssertRefusedFormId(exception);
     }
 
     [Fact]
@@ -166,6 +166,15 @@ public class FileCreateFromGalleryTests(AspireAppFixture fixture) : BaseTest(fix
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         body.Should().Contain(RefusedAddress).And.NotContain("2048");
+    }
+
+    /// <summary>
+    /// A 400 of the check of <c>formId</c>, which older versions took.
+    /// </summary>
+    internal static void AssertRefusedFormId(ApiException exception)
+    {
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("(Parameter 'formId')");
     }
 
     /// <summary>

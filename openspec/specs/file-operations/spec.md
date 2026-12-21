@@ -30,9 +30,8 @@ also where a bug is open, as the full test run of 365d87fe60 showed it.
 
 `createFile` (`POST api/2.0/files/{folderId}/file`) and `createFileInMyDocuments` (`POST
 api/2.0/files/@my/file`) SHALL create a file from the blank template, normalising its title. A title over 165
-characters SHALL be rejected (400); a section root or a folder id the caller cannot resolve SHALL be refused
-(403). A `formUrl` without a `templateId` SHALL copy that gallery file: 400 outside the trusted template
-address, 404 with none set or no such file, 502 if the download fails (bug 78009).
+characters SHALL get 400, a section root or a folder id the caller cannot resolve 403. A `formUrl` without a `templateId` SHALL copy that gallery file: 400 outside the trusted address,
+404 with none set or no such file, 502 if the download fails (bug 78009). A nonzero `formId` SHALL get 400.
 
 #### Scenario: Title normalisation
 
@@ -103,8 +102,9 @@ address, 404 with none set or no such file, 502 if the download fails (bug 78009
 
 #### Scenario: Gallery template by its id
 
-- **WHEN** a file is created with a `formId` and no `formUrl`
-- **THEN** `formId` is ignored and the file is created from the blank template or from the `templateId`
+- **WHEN** a file is created with a `formId` other than 0, the gallery id older versions took
+- **THEN** the system rejects the request (400) and creates no file, whatever `formUrl` and `templateId` say
+- **AND** a `formId` of 0 counts as none
 
 #### Scenario: Non-PDF file in a Form filling room
 
