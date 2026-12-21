@@ -38,6 +38,7 @@ namespace ASC.Core.Common.Tests;
 /// protobuf serializer the services use, against a Redis stub on loopback that starts after the failure. Characterization: the
 /// library keeps the handler of the failed call and subscribes it once the connection is up, which the guards in
 /// <c>RedisCacheNotify.SubscribeAsync</c> and in its task-handler <c>Subscribe</c> rest on.
+/// On the same clients: what <c>RedisCacheNotify.Unsubscribe</c> does to the other actions of the type.
 /// </summary>
 [Trait("Category", "Caching")]
 public class RedisSubscribeAfterFailureTests
@@ -121,6 +122,44 @@ public class RedisSubscribeAfterFailureTests
 
         (await PollAsync(() => received.Count >= 2 && received.Contains("second"))).Should().BeTrue();
         received.Should().BeEquivalentTo("first", "second");
+    }
+
+    [Fact]
+    public async Task RedisCacheNotify_UnsubscribeFromOneOfTwoActions_LeavesTheChannelAndStopsBothHandlers()
+    {
+        var port = RedisStub.ReservePort();
+        await using var redis = RedisStub.Start(port);
+        using var subscriberConnections = CreateConnections(port);
+        using var publisherConnections = CreateConnections(port);
+        var subscriber = new RedisCacheNotify<DistributedTaskCancelation>(CreateClient(subscriberConnections), NullLogger<RedisCacheNotify<DistributedTaskCancelation>>.Instance);
+        var publisher = new RedisCacheNotify<DistributedTaskCancelation>(CreateClient(publisherConnections), NullLogger<RedisCacheNotify<DistributedTaskCancelation>>.Instance);
+        var channel = $"asc:channel:{typeof(DistributedTaskCancelation).FullName}".ToLowerInvariant();
+        var inserted = new ConcurrentQueue<string>();
+        var updated = new ConcurrentQueue<string>();
+        Action<DistributedTaskCancelation> onInsert = item => inserted.Enqueue(item.Id);
+        Action<DistributedTaskCancelation> onUpdate = item => updated.Enqueue(item.Id);
+        await subscriber.SubscribeAsync(onInsert, CacheNotifyAction.Insert);
+        await subscriber.SubscribeAsync(onUpdate, CacheNotifyAction.Update);
+        await publisher.PublishAsync(new DistributedTaskCancelation { Id = "insert before" }, CacheNotifyAction.Insert);
+        await publisher.PublishAsync(new DistributedTaskCancelation { Id = "update before" }, CacheNotifyAction.Update);
+        (await PollAsync(() => !inserted.IsEmpty && !updated.IsEmpty)).Should().BeTrue();
+
+        redis.HasSubscriber(channel).Should().BeTrue();
+
+        subscriber.Unsubscribe(CacheNotifyAction.Insert);
+
+        (await PollAsync(() => !redis.HasSubscriber(channel))).Should().BeTrue("the channel belongs to the type, not to the action");
+
+        // a new subscription shows that a message published after the one below has arrived, so the old handlers had their chance
+        var resubscribed = new ConcurrentQueue<string>();
+        await publisher.PublishAsync(new DistributedTaskCancelation { Id = "update while unsubscribed" }, CacheNotifyAction.Update);
+        await subscriber.SubscribeAsync(item => resubscribed.Enqueue(item.Id), CacheNotifyAction.Any);
+        await publisher.PublishAsync(new DistributedTaskCancelation { Id = "update after" }, CacheNotifyAction.Update);
+        (await PollAsync(() => !resubscribed.IsEmpty)).Should().BeTrue();
+
+        resubscribed.Should().Equal("update after");
+        inserted.Should().Equal("insert before");
+        updated.Should().Equal("update before");
     }
 
     private static RedisConnectionPoolManager CreateConnections(int port)
