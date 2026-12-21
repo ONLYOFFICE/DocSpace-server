@@ -1204,9 +1204,9 @@ public class PaymentController(
     /// returns 403 if the installation has no billing service. The call is read-only. Each call reads the balance from
     /// the accounting service. An empty result means that the portal has no AI wallet. Then the wallet and the bonuses
     /// pay for AI, as for other services. The result is also empty if the accounting service does not know the portal.
-    /// If the accounting service fails, the call returns 502. A quota bought for a later period is not in the answer
-    /// until that period starts. To add money to the AI wallet, use
-    /// `POST api/2.0/portal/payment/customer/aiBalance/topUp`.
+    /// If the accounting service fails, the call returns 502. If its answer cannot be read, the call returns 500. A
+    /// quota bought for a later period is not in the answer until that period starts. To add money to the AI wallet,
+    /// use `POST api/2.0/portal/payment/customer/aiBalance/topUp`.
     /// </remarks>
     /// <summary>
     /// Get the AI balance
@@ -1215,11 +1215,12 @@ public class PaymentController(
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "The money that can pay for AI, or an empty result when the portal has no AI wallet", typeof(AiBalanceDto))]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
-    [SwaggerResponse(502, "The accounting service did not answer, failed, or gave an unreadable answer")]
+    [SwaggerResponse(500, "The answer of the accounting service is empty or could not be read")]
+    [SwaggerResponse(502, "The accounting service did not answer or failed")]
     [HttpGet("customer/aiBalance")]
     public async Task<AiBalanceDto> GetCustomerAiBalance()
     {
-        var tenantId = await paymentHelper.EnsureAiMoneyRightsAsync();
+        var tenantId = await paymentHelper.EnsureAiMoneyReadRightsAsync();
 
         var balance = await paymentHelper.GetAiBalanceAsync(tenantId);
 
@@ -1229,11 +1230,12 @@ public class PaymentController(
     /// <remarks>
     /// Moves money of the portal from the wallet to the AI wallet. AI spends the AI wallet before the wallet. Bonuses
     /// cannot be moved. The call charges no payment method itself. But automatic top-up can charge it later, if the
-    /// wallet falls below its limit. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the
-    /// installation has no billing service. It returns 404 if the portal has no AI wallet. It returns 400 if `amount`
-    /// is out of range or too precise. If the wallet has less free money than `amount`, the call returns 402. The call
-    /// changes data. Do not repeat it. Each call moves the money again. If the accounting service fails, the call
-    /// returns 502. After any server error, the money may be moved all the same. So read
+    /// wallet falls below its limit. The payer is the user with the email of the billing customer. Only the payer can
+    /// call it. Other callers get 403. The call also returns 403 if the installation has no billing service. It
+    /// returns 404 if the portal has no billing customer or no AI wallet. It returns 400 if `amount` is out of range or
+    /// too precise. If the wallet has less free money than `amount`, the call returns 402. The call changes data. Do
+    /// not repeat it. Each call moves the money again. If the accounting service fails, the call returns 502. If its
+    /// answer cannot be read, the call returns 500. After any server error, the money may be moved all the same. So read
     /// `GET api/2.0/portal/payment/customer/aiBalance` before you try again. By default, the limit is 10 calls a minute
     /// per user. More calls return 429.
     /// </remarks>
@@ -1245,29 +1247,31 @@ public class PaymentController(
     [SwaggerResponse(200, "The money is in the AI wallet", typeof(AiWalletTransferDto))]
     [SwaggerResponse(400, "`amount` is missing, not above zero, over 999999, or has more than 10 digits after the point")]
     [SwaggerResponse(402, "The wallet has less money than `amount` that is free of debts and running requests; bonuses do not count")]
-    [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
-    [SwaggerResponse(404, "This portal has no AI wallet")]
+    [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
+    [SwaggerResponse(404, "This portal has no billing customer or no AI wallet")]
     [SwaggerResponse(429, "This user has made more than ten requests in a minute")]
-    [SwaggerResponse(502, "The accounting service did not answer, failed, or gave an unreadable answer; the money may have been moved")]
+    [SwaggerResponse(500, "The answer of the accounting service is empty or could not be read; the money may have been moved")]
+    [SwaggerResponse(502, "The accounting service did not answer or failed; the money may have been moved")]
     [HttpPost("customer/aiBalance/topUp")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
-    public async Task<AiWalletTransferDto> TopUpAiWallet(AiWalletTransferRequestDto inDto)
+    public async Task<AiWalletTransferDto> TopUpAiWallet(TopUpAiWalletRequestDto inDto)
     {
-        var tenantId = await paymentHelper.EnsureAiMoneyRightsAsync();
+        var tenantId = await paymentHelper.EnsureAiMoneyPayerAsync();
 
         var result = await paymentHelper.TransferAiWalletAsync(tenantId, inDto.Amount, securityContext.CurrentAccount.ID.ToString(), back: false);
 
-        return aiBalanceDtoMapper.Map(result);
+        return result.Map();
     }
 
     /// <remarks>
     /// Moves money of the portal from the AI wallet back to the wallet. Then it can pay for any service. An AI quota
-    /// and bonuses cannot be moved. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the
-    /// installation has no billing service. It returns 404 if the portal has no AI wallet. It returns 400 if `amount`
-    /// is out of range or too precise. If the AI wallet has less free money than `amount`, the call returns 402. Debts
-    /// and some running AI requests hold money. The call changes data. Do not repeat it. Each call moves the money
-    /// again. If the accounting service fails, the call returns 502. After any server error, the money may be moved all
-    /// the same. So read `GET api/2.0/portal/payment/customer/aiBalance` before you try again. By default, the limit is
+    /// and bonuses cannot be moved. The payer is the user with the email of the billing customer. Only the payer can
+    /// call it. Other callers get 403. The call also returns 403 if the installation has no billing service. It
+    /// returns 404 if the portal has no billing customer or no AI wallet. It returns 400 if `amount` is out of range or
+    /// too precise. If the AI wallet has less free money than `amount`, the call returns 402. Debts and some running AI
+    /// requests hold money. The call changes data. Do not repeat it. Each call moves the money again. If the accounting
+    /// service fails, the call returns 502. If its answer cannot be read, the call returns 500. After any server error,
+    /// the money may be moved all the same. So read `GET api/2.0/portal/payment/customer/aiBalance` before you try again. By default, the limit is
     /// 10 calls a minute per user. More calls return 429.
     /// </remarks>
     /// <summary>
@@ -1278,29 +1282,31 @@ public class PaymentController(
     [SwaggerResponse(200, "The money is back in the wallet", typeof(AiWalletTransferDto))]
     [SwaggerResponse(400, "`amount` is missing, not above zero, over 999999, or has more than 10 digits after the point")]
     [SwaggerResponse(402, "The AI wallet has less money than `amount` that is free of debts and of running AI requests")]
-    [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
-    [SwaggerResponse(404, "This portal has no AI wallet")]
+    [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
+    [SwaggerResponse(404, "This portal has no billing customer or no AI wallet")]
     [SwaggerResponse(429, "This user has made more than ten requests in a minute")]
-    [SwaggerResponse(502, "The accounting service did not answer, failed, or gave an unreadable answer; the money may have been moved")]
+    [SwaggerResponse(500, "The answer of the accounting service is empty or could not be read; the money may have been moved")]
+    [SwaggerResponse(502, "The accounting service did not answer or failed; the money may have been moved")]
     [HttpPost("customer/aiBalance/return")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
-    public async Task<AiWalletTransferDto> ReturnFromAiWallet(AiWalletTransferRequestDto inDto)
+    public async Task<AiWalletTransferDto> ReturnFromAiWallet(ReturnFromAiWalletRequestDto inDto)
     {
-        var tenantId = await paymentHelper.EnsureAiMoneyRightsAsync();
+        var tenantId = await paymentHelper.EnsureAiMoneyPayerAsync();
 
         var result = await paymentHelper.TransferAiWalletAsync(tenantId, inDto.Amount, securityContext.CurrentAccount.ID.ToString(), back: true);
 
-        return aiBalanceDtoMapper.Map(result);
+        return result.Map();
     }
 
     /// <remarks>
     /// Sets what pays for AI after the AI wallet is spent. With `MainBalance`, the wallet pays. With `Stop`, AI requests
-    /// are refused until the AI wallet, a quota, or a bonus can pay. Requires a DocSpace admin. Other callers get 403.
-    /// The call also returns 403 if the installation has no billing service. The call changes data, but moves no
-    /// money. AI requests that are running keep the old setting. You can repeat the call with the same body. The call
-    /// returns the AI balance after the change. It returns 404 if the portal has no AI wallet.
-    /// If `fallback` is missing or unknown, the call returns 400. If the accounting service fails, the call returns
-    /// 502. By default, the limit is 10 calls a minute per user. More calls return 429.
+    /// are refused until the AI wallet, a quota, or a bonus can pay. The payer is the user with the email of the
+    /// billing customer. Only the payer can call it. Other callers get 403. The call also returns 403 if the
+    /// installation has no billing service. The call changes data, but moves no money. AI requests that are running
+    /// keep the old setting. You can repeat the call with the same body. The call returns the AI balance after the
+    /// change. It returns 404 if the portal has no billing customer or no AI wallet. If `fallback` is missing or
+    /// unknown, the call returns 400. If the accounting service fails, the call returns 502. If its answer cannot be
+    /// read, the call returns 500. By default, the limit is 10 calls a minute per user. More calls return 429.
     /// </remarks>
     /// <summary>
     /// Set the AI payment fallback
@@ -1309,15 +1315,16 @@ public class PaymentController(
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "The AI balance with the new setting", typeof(AiBalanceDto))]
     [SwaggerResponse(400, "`fallback` is missing or is neither `MainBalance` nor `Stop`")]
-    [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
-    [SwaggerResponse(404, "This portal has no AI wallet")]
+    [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
+    [SwaggerResponse(404, "This portal has no billing customer or no AI wallet")]
     [SwaggerResponse(429, "This user has made more than ten requests in a minute")]
-    [SwaggerResponse(502, "The accounting service did not answer, failed, or gave an unreadable answer")]
+    [SwaggerResponse(500, "The answer of the accounting service is empty or could not be read")]
+    [SwaggerResponse(502, "The accounting service did not answer or failed")]
     [HttpPut("customer/aiBalance/fallback")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
     public async Task<AiBalanceDto> UpdateAiFallback(UpdateAiFallbackRequestDto inDto)
     {
-        var tenantId = await paymentHelper.EnsureAiMoneyRightsAsync();
+        var tenantId = await paymentHelper.EnsureAiMoneyPayerAsync();
 
         var balance = await paymentHelper.UpdateAiFallbackAsync(tenantId, inDto.Fallback);
 

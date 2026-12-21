@@ -338,8 +338,9 @@ public class PortalRetentionJob(
     }
 
     /// <summary>
-    /// Asks the accounting service whether money is left on the portal's wallet, waiting no longer than
-    /// <see cref="PortalRetentionOptions.BalanceTimeoutSeconds"/>; null when it could not tell. The run walks the
+    /// Asks the accounting service whether money is left on the portal's wallet or its AI wallet, waiting no longer
+    /// than <see cref="PortalRetentionOptions.BalanceTimeoutSeconds"/> for each of the two reads; null when it could
+    /// not tell. The run walks the
     /// portals one by one, and every letter after the policy waits for it, so once
     /// <see cref="PortalRetentionOptions.BalanceFailuresBeforeStop"/> requests in a row have failed the service is
     /// not asked again until the next run.
@@ -351,9 +352,7 @@ public class PortalRetentionJob(
             return null;
         }
 
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(Options.BalanceTimeoutSeconds));
-
-        if (await tariffService.HasPositiveBalanceAsync(tenant.Id, deadline.Token) is { } hasBalance)
+        if (await tariffService.HasPositiveBalanceAsync(tenant.Id, TimeSpan.FromSeconds(Options.BalanceTimeoutSeconds)) is { } hasBalance)
         {
             _balanceFailures = 0;
 

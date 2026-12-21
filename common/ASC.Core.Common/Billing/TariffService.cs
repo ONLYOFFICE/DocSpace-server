@@ -153,7 +153,7 @@ public class TariffService(
                             var quota = tenantQuotas.SingleOrDefault(q => q.ProductId == currentPayment.ProductId.ToString());
                             if (quota == null && planKnown)
                             {
-                                logger.WarningPaidProductUnknown(tenantId, currentPayment.ProductId);
+                                await WarnPaidProductUnknownAsync(tenantId, currentPayment.ProductId);
                                 continue;
                             }
 
@@ -661,6 +661,28 @@ public class TariffService(
     internal static string GetAccountingBalanceCacheKey(int tenantId)
     {
         return $"{tenantId}:accounting:balance";
+    }
+
+    private static string GetPaidProductUnknownCacheKey(int tenantId, int productId)
+    {
+        return $"{tenantId}:billing:unknown-product:{productId}";
+    }
+
+    // The product stays unknown until the catalogue gets it, and every read of the tariff from billing meets it again:
+    // the warning is written once an hour per tenant and product, in each process, since the mark is in the "memory" cache.
+    private async Task WarnPaidProductUnknownAsync(int tenantId, int productId)
+    {
+        var memoryCache = cacheProvider.GetMemoryCache();
+        var key = GetPaidProductUnknownCacheKey(tenantId, productId);
+
+        if ((await memoryCache.TryGetAsync<bool>(key)).HasValue)
+        {
+            return;
+        }
+
+        logger.WarningPaidProductUnknown(tenantId, productId);
+
+        await memoryCache.SetAsync(key, true, TimeSpan.FromHours(1));
     }
 
     private async Task ClearCacheAsync(int tenantId)
@@ -2022,12 +2044,17 @@ public class TariffService(
 
     #region Accounting
 
-    public async Task<bool?> HasPositiveBalanceAsync(int tenantId, CancellationToken cancellationToken = default)
+    public async Task<bool?> HasPositiveBalanceAsync(int tenantId, TimeSpan readTimeout)
     {
         if (!accountingClient.Configured)
         {
             return false;
         }
+
+        // Each read gets the whole wait: the AI wallet is asked only after the wallet, so a slow first answer must not
+        // leave the second no time.
+        using var walletDeadline = new CancellationTokenSource(readTimeout);
+        using var aiWalletDeadline = new CancellationTokenSource();
 
         // Not through GetCustomerBalanceAsync: it answers null both for a portal without a wallet and for
         // a failed request, and a decision that may block a portal has to tell the two apart. It also
@@ -2035,18 +2062,24 @@ public class TariffService(
         try
         {
             var portalId = await coreSettings.GetKeyAsync(tenantId);
-            var balance = await accountingClient.GetCustomerBalanceAsync(portalId, cancellationToken);
+            var balance = await accountingClient.GetCustomerBalanceAsync(portalId, walletDeadline.Token);
 
-            return balance?.SubAccounts?.Any(s => s.Amount > 0) == true
-                || await HasAiWalletMoneyAsync(portalId, cancellationToken);
+            if (balance?.SubAccounts?.Any(s => s.Amount > 0) == true)
+            {
+                return true;
+            }
+
+            aiWalletDeadline.CancelAfter(readTimeout);
+
+            return await HasAiWalletMoneyAsync(portalId, aiWalletDeadline.Token);
         }
         catch (AccountingCustomerNotFoundException)
         {
             return false;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (walletDeadline.IsCancellationRequested || aiWalletDeadline.IsCancellationRequested)
         {
-            // The caller gave up waiting: not knowing is the answer, and the caller says so.
+            // A read ran past its wait: not knowing is the answer, and the caller says so.
             return null;
         }
         catch (Exception error)
@@ -2171,7 +2204,7 @@ public class TariffService(
         }
         catch (Exception exception) when (exception is AccountingCustomerNotFoundException or AccountingNotFoundException)
         {
-            logger.DebugAccountingTenant(tenantId.ToString(), exception.Message);
+            logger.DebugAiBalanceNotFound(tenantId, exception);
 
             return null;
         }

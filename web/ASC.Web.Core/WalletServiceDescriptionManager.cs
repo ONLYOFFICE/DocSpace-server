@@ -74,15 +74,19 @@ public class WalletServiceDescriptionManager
         // A BYOK operation is described as the operation of its AI service; the client marks it by the byok flag.
         serviceName = GetBaseServiceName(serviceName);
 
-        if (operation.Type == OperationType.AiCredit && operation.Credit > 0)
-        {
-            serviceName = null;
-            operation.Type = OperationType.Deposit;
-        }
-
-        // An AI quota is sold under a service of its own, but in the history it is the quota that matters.
+        // An AI quota is sold under a service of its own, but in the history it is the quota that matters. A transfer
+        // between the wallet and the AI wallet is described by its kind, in both wallets' histories and whatever service
+        // the accounting service gives it.
         switch (operation.Type)
         {
+            case OperationType.AiCredit:
+                serviceName = "ai-wallet-top-up";
+                quantity = 0;
+                break;
+            case OperationType.AiDebit:
+                serviceName = "ai-wallet-return";
+                quantity = 0;
+                break;
             case OperationType.AiPurchase:
                 serviceName = "ai-quota";
                 break;
@@ -135,14 +139,6 @@ public class WalletServiceDescriptionManager
                     break;
                 case OperationType.Refund:
                     serviceName = "refund";
-                    quantity = 0;
-                    break;
-                case OperationType.AiCredit:
-                    serviceName = "ai-wallet-top-up";
-                    quantity = 0;
-                    break;
-                case OperationType.AiDebit:
-                    serviceName = "ai-wallet-return";
                     quantity = 0;
                     break;
             }

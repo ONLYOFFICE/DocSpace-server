@@ -105,7 +105,7 @@ public class TariffServiceOwnMoneyTests
 
         var tariffService = PaymentStubs.CreateTariffService(accountingClient, billingClient, coreSettings: CreateCoreSettings(PaymentRegion));
 
-        return (await tariffService.HasPositiveBalanceAsync(1, TestContext.Current.CancellationToken), accounting);
+        return (await tariffService.HasPositiveBalanceAsync(1, TimeSpan.FromSeconds(5)), accounting);
     }
 
     private static string AiOn(int wallet, int quota)

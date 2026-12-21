@@ -109,13 +109,15 @@ public interface ITariffService
 
     /// <summary>
     /// Whether money is left on the portal's wallet or its AI wallet: true or false when the accounting service answered
-    /// (a portal it does not know has no wallet, so false), null when it could not be asked or did not answer
-    /// before <paramref name="cancellationToken"/> was cancelled. Only the customer's own money counts, never
-    /// an AI quota, which ends with its period, nor the bonus credits of the goodwill account: the answer decides whether the customer's own money would be lost
-    /// with the portal, and a bonus is a gift, not money the customer paid in. To know whether the portal can pay, which
-    /// counts the bonus, see <see cref="EnsureWalletBalanceAsync"/>.
+    /// (a portal it does not know has no wallet, so false), null when it could not be asked or a read did not answer
+    /// within <paramref name="readTimeout"/>. The wallet is read first, and the AI wallet, with a wait of its own, only
+    /// when the wallet is empty. While the accounting service keeps no AI money apart (no group of AI services is
+    /// chosen there), it shows no AI wallet, and money left on one is not seen. Only the customer's own money counts,
+    /// never an AI quota, which ends with its period, nor the bonus credits of the goodwill account: the answer decides
+    /// whether the customer's own money would be lost with the portal, and a bonus is a gift, not money the customer
+    /// paid in. To know whether the portal can pay, which counts the bonus, see <see cref="EnsureWalletBalanceAsync"/>.
     /// </summary>
-    Task<bool?> HasPositiveBalanceAsync(int tenantId, CancellationToken cancellationToken = default);
+    Task<bool?> HasPositiveBalanceAsync(int tenantId, TimeSpan readTimeout);
     Task<Session> OpenCustomerSessionAsync(int tenantId, string serviceName, string externalRef, int quantity, int duration, string customerParticipantName);
     Task<bool> CloseCustomerSessionAsync(int tenantId, long sessionId);
     Task<Session> ExtendCustomerSessionAsync(int tenantId, long sessionId, int duration);

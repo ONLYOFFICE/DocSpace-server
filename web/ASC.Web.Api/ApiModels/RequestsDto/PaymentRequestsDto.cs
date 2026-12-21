@@ -231,13 +231,27 @@ public class TopUpDepositRequestDto
 }
 
 /// <summary>
-/// How much money moves between the wallet of the portal and its AI wallet.
+/// How much money moves from the wallet of the portal to its AI wallet.
 /// </summary>
-public class AiWalletTransferRequestDto
+public class TopUpAiWalletRequestDto
 {
     /// <summary>
-    /// The amount to move, in the `currency` of `GET api/2.0/portal/payment/customer/aiBalance`. It has at most 10
-    /// digits after the point, the precision the balances have.
+    /// The amount to move, in the `currency` of `GET api/2.0/portal/payment/customer/aiBalance`, with at most 10
+    /// digits after the point.
+    /// </summary>
+    /// <example>20.5</example>
+    [Range(0.0000000001, 999999)]
+    public decimal Amount { get; set; }
+}
+
+/// <summary>
+/// How much money moves from the AI wallet of the portal back to its wallet.
+/// </summary>
+public class ReturnFromAiWalletRequestDto
+{
+    /// <summary>
+    /// The amount to move, in the `currency` of `GET api/2.0/portal/payment/customer/aiBalance`, with at most 10
+    /// digits after the point.
     /// </summary>
     /// <example>20.5</example>
     [Range(0.0000000001, 999999)]
@@ -250,7 +264,8 @@ public class AiWalletTransferRequestDto
 public class UpdateAiFallbackRequestDto
 {
     /// <summary>
-    /// The setting to apply.
+    /// What pays for an AI request once the AI wallet, the AI quota and the bonuses cannot: `MainBalance` lets the
+    /// wallet pay, `Stop` refuses the request.
     /// </summary>
     /// <example>Stop</example>
     [EnumDataType(typeof(AiFallback))]

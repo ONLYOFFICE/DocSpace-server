@@ -41,6 +41,9 @@ internal static partial class PaymentHelperLogger
     [LoggerMessage(LogLevel.Warning, "The clients of tenant {tenantId} were not told that the wallet changed")]
     public static partial void WarningWalletChangeNotSent(this ILogger<PaymentHelper> logger, int tenantId, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "The AI balance of tenant {tenantId} could not be read after the accounting service refused a change; the refusal is answered")]
+    public static partial void WarningAiWalletNotReadAfterRefusal(this ILogger<PaymentHelper> logger, int tenantId, Exception exception);
+
     [LoggerMessage(LogLevel.Error, "The top-up of tenant {tenantId} failed in billing; whether the customer was charged is unknown")]
     public static partial void ErrorTopUpOutcomeUnknown(this ILogger<PaymentHelper> logger, int tenantId, Exception exception);
 

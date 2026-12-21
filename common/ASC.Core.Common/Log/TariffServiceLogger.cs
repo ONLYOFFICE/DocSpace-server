@@ -37,6 +37,9 @@ internal static partial class TariffServiceLogger
     [LoggerMessage(LogLevel.Debug, "Accounting tenant {tenantId}: {message}")]
     public static partial void DebugAccountingTenant(this ILogger<TariffService> logger, string tenantId, string message);
 
+    [LoggerMessage(LogLevel.Debug, "The accounting service shows no AI balance for tenant {tenantId}")]
+    public static partial void DebugAiBalanceNotFound(this ILogger<TariffService> logger, int tenantId, Exception exception);
+
     [LoggerMessage(LogLevel.Debug, "Payment tenant {tenantId} not found: {message}")]
     public static partial void DebugPaymentTenant(this ILogger<TariffService> logger, string tenantId, string message);
 

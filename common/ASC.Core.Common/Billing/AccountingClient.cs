@@ -65,13 +65,15 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     /// <summary>
     /// The money of a customer for AI. An accounting service without this route answers with a plain 404, which comes
     /// as an <see cref="AccountingNotFoundException"/>, and a portal that is not a customer as an
-    /// <see cref="AccountingCustomerNotFoundException"/>.
+    /// <see cref="AccountingCustomerNotFoundException"/>. An empty answer is a <see cref="PaymentServiceContractException"/>,
+    /// as an unreadable one is.
     /// </summary>
     public async Task<AiBalance> GetCustomerAiBalanceAsync(string portalId, CancellationToken cancellationToken = default)
     {
         EnsureConfigured();
 
-        return await accountingApi.GetCustomerAiBalanceAsync(portalId, cancellationToken);
+        return await accountingApi.GetCustomerAiBalanceAsync(portalId, cancellationToken)
+            ?? throw EmptyAnswer("GET /customer/by-name/{portalId}/ai-balance");
     }
 
     /// <summary>
@@ -81,7 +83,8 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     {
         EnsureConfigured();
 
-        return await accountingApi.UpdateCustomerAiFallbackAsync(portalId, new AiFallbackUpdateOperation(fallback));
+        return await accountingApi.UpdateCustomerAiFallbackAsync(portalId, new AiFallbackUpdateOperation(fallback))
+            ?? throw EmptyAnswer("PUT /customer/by-name/{portalId}/ai-fallback");
     }
 
     /// <summary>
@@ -92,7 +95,8 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     {
         EnsureConfigured();
 
-        return await accountingApi.TopUpAiWalletAsync(new AiTransferOperation(portalId, externalRef, amount, customerParticipantName));
+        return await accountingApi.TopUpAiWalletAsync(new AiTransferOperation(portalId, externalRef, amount, customerParticipantName))
+            ?? throw EmptyAnswer("POST /operation/ai-credit");
     }
 
     /// <summary>
@@ -103,7 +107,15 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     {
         EnsureConfigured();
 
-        return await accountingApi.WithdrawFromAiWalletAsync(new AiTransferOperation(portalId, externalRef, amount, customerParticipantName));
+        return await accountingApi.WithdrawFromAiWalletAsync(new AiTransferOperation(portalId, externalRef, amount, customerParticipantName))
+            ?? throw EmptyAnswer("POST /operation/ai-debit");
+    }
+
+    // A success without a body cannot be read either: the caller cannot tell from it what the service did.
+    private static PaymentServiceContractException EmptyAnswer(string operation)
+    {
+        return new PaymentServiceContractException(AccountingHttpClientExtension.ServiceName, operation, null,
+            new JsonException("The answer is empty"));
     }
 
     public async Task<Session> OpenCustomerSessionAsync(string portalId, string serviceName, string externalRef,

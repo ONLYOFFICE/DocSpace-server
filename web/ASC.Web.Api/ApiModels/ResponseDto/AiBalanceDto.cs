@@ -59,8 +59,7 @@ public class AiBalanceDto
     public string Currency { get; init; }
 
     /// <summary>
-    /// The total that the next AI request can be paid with, after debts and running requests of every service. Zero or
-    /// less means that AI requests are refused.
+    /// The total that the next AI request can be paid with, after debts and running requests of every service.
     /// </summary>
     /// <example>92.5</example>
     public decimal Available { get; init; }
@@ -116,7 +115,7 @@ public class AiFundsDto
     public decimal Balance { get; init; }
 
     /// <summary>
-    /// The part of `balance` that debts and running requests leave for a new AI request. It is never below 0.
+    /// The part of `balance` that debts and running requests leave for a new AI request.
     /// </summary>
     /// <example>17.5</example>
     public decimal Available { get; init; }
@@ -146,13 +145,15 @@ public class AiQuotaLotDto
     public decimal Remaining { get; init; }
 
     /// <summary>
-    /// The date and time from which the quota can be spent. It carries its own offset.
+    /// The date and time from which the quota can be spent. It carries its own offset. Null when the accounting
+    /// service gave no start date.
     /// </summary>
     /// <example>2026-12-01T12:00:00.0000000+03:00</example>
     public ApiDateTime StartsAt { get; init; }
 
     /// <summary>
-    /// The date and time when the rest of the quota is lost. It carries its own offset.
+    /// The date and time when the rest of the quota is lost. It carries its own offset. Null when the accounting
+    /// service gave no end date.
     /// </summary>
     /// <example>2027-01-01T12:00:00.0000000+03:00</example>
     public ApiDateTime ExpiresAt { get; init; }
@@ -182,14 +183,18 @@ public class AiWalletTransferDto
     public string Currency { get; init; }
 }
 
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class AiWalletTransferDtoMapper
+{
+    public static partial AiWalletTransferDto Map(this AiTransferResult source);
+}
+
 [Scope]
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public partial class AiBalanceDtoMapper(ApiDateTimeHelper apiDateTimeHelper)
 {
     [MapProperty(nameof(AiBalance.AccountCurrency), nameof(AiBalanceDto.Currency))]
     public partial AiBalanceDto Map(AiBalance source);
-
-    public partial AiWalletTransferDto Map(AiTransferResult source);
 
     // The accounting service gives its times in UTC; the client sees them with the offset of the portal.
     private ApiDateTime MapDate(DateTime? source) => apiDateTimeHelper.Get(BillingTime.AsUtc(source));

@@ -174,8 +174,9 @@ public sealed class PortalRetentionOptions
     };
 
     /// <summary>
-    /// How long a run waits for the accounting service to say whether money is left on a portal's wallet, in
-    /// seconds. A portal it does not answer for in time waits for the next run.
+    /// How long a run waits for each answer of the accounting service on whether money is left on a portal's wallet,
+    /// in seconds: the wallet, and the AI wallet when the wallet is empty, get this wait each. A portal it does not
+    /// answer for in time waits for the next run.
     /// </summary>
     public int BalanceTimeoutSeconds { get; set; } = 5;
 

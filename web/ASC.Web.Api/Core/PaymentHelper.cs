@@ -160,18 +160,33 @@ public class PaymentHelper(
     }
 
     /// <summary>
-    /// Ensures that the tariff service is configured and the current user has administrator rights. The customer is not
-    /// asked for: the accounting service, which keeps the AI money, says itself when it does not know the portal, and
-    /// <see cref="ITariffService.GetCustomerInfoAsync"/> takes a failure of the billing service for "not a customer".
+    /// Ensures that the tariff service is configured and the current user has administrator rights, to read the AI money
+    /// of the portal. The customer is not asked for: the accounting service, which keeps the AI money, says itself when
+    /// it does not know the portal, and <see cref="ITariffService.GetCustomerInfoAsync"/> takes a failure of the billing
+    /// service for "not a customer".
     /// </summary>
     /// <returns>The tenant ID of the current portal.</returns>
-    public async Task<int> EnsureAiMoneyRightsAsync()
+    public async Task<int> EnsureAiMoneyReadRightsAsync()
     {
         DemandConfigured();
 
         await DemandAdminAsync();
 
         return tenantManager.GetCurrentTenantId();
+    }
+
+    /// <summary>
+    /// Ensures that the tariff service is configured, the customer exists and the current user is the payer, to move the
+    /// AI money of the portal or to change what pays for AI: as every operation that moves money, it is the payer's.
+    /// </summary>
+    /// <returns>The tenant ID of the current portal.</returns>
+    public async Task<int> EnsureAiMoneyPayerAsync()
+    {
+        var tenantId = tenantManager.GetCurrentTenantId();
+
+        await DemandCustomerPayerAsync(tenantId);
+
+        return tenantId;
     }
 
     public async Task<string> GetCurrentSubscriptionProductIdAsync(int tenantId)
@@ -623,7 +638,7 @@ public class PaymentHelper(
     /// </summary>
     public async Task<AiBalance> GetAiBalanceAsync(int tenantId)
     {
-        return await ReadAiAnswerAsync(() => tariffService.GetCustomerAiBalanceAsync(tenantId));
+        return await tariffService.GetCustomerAiBalanceAsync(tenantId);
     }
 
     private async Task<AiBalance> GetAiBalanceRequiredAsync(int tenantId)
@@ -631,12 +646,11 @@ public class PaymentHelper(
         return await GetAiBalanceAsync(tenantId) ?? throw AiWalletNotFound();
     }
 
-    private async Task<T> ChangeAiMoneyAsync<T>(int tenantId, Func<Task<T>> change) where T : class
+    private async Task<T> ChangeAiMoneyAsync<T>(int tenantId, Func<Task<T>> change)
     {
         try
         {
-            return await ReadAiAnswerAsync(change)
-                ?? throw new AccountingException("The accounting service gave an empty answer") { ServiceFailed = true };
+            return await change();
         }
         catch (Exception e) when (e is AccountingCustomerNotFoundException or AccountingNotFoundException)
         {
@@ -645,22 +659,27 @@ public class PaymentHelper(
         catch (AccountingException e) when (e.RequestRefused)
         {
             // The AI money may have been switched off since it was read above: then the answer is 404, as before the call.
-            await GetAiBalanceRequiredAsync(tenantId);
+            // A read that fails here says nothing about the refusal, which stays the answer.
+            if (await IsAiWalletGoneAsync(tenantId))
+            {
+                throw AiWalletNotFound();
+            }
 
             throw;
         }
     }
 
-    // An answer that cannot be read is a failure of the accounting service here: 502, as when it does not answer.
-    private static async Task<T> ReadAiAnswerAsync<T>(Func<Task<T>> request)
+    private async Task<bool> IsAiWalletGoneAsync(int tenantId)
     {
         try
         {
-            return await request();
+            return await GetAiBalanceAsync(tenantId) == null;
         }
-        catch (PaymentServiceContractException e)
+        catch (Exception e)
         {
-            throw new AccountingException(e.Message, e) { ServiceFailed = true };
+            logger.WarningAiWalletNotReadAfterRefusal(tenantId, e);
+
+            return false;
         }
     }
 
