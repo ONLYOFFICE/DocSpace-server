@@ -652,6 +652,9 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Назив вештине мора да има од 1 до 64 знака, да садржи само мала слова, цифре и појединачне цртице и не сме да почиње или да се завршава цртицом</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Вештина са називом {0} већ постоји у овој соби. Користите други назив</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Сервер докумената повезан са овим порталом не може да ради са шифрованим фајловима</value>
   </data>

@@ -41,6 +41,9 @@ public sealed class PortalClients : PortalClientsBase
     public HttpClient PeopleHttpClient { get; }
     public HttpClient IdentityHttpClient { get; }
 
+    // Identity (OAuth2) service - the authorization container issues the tokens (/oauth2/token)
+    public HttpClient IdentityAuthorizationHttpClient { get; }
+
     // Identity (OAuth2) service — the registration container serves /api/2.0/clients and /api/2.0/scopes
     public ClientManagementApi ClientManagementApi { get; }
     public ClientQueryingApi ClientQueryingApi { get; }
@@ -136,6 +139,7 @@ public sealed class PortalClients : PortalClientsBase
         WebStudioHttpClient = CreateClient(ResourceNames.WebStudio);
 
         IdentityHttpClient = CreateIdentityClient(ResourceNames.IdentityRegistration, "ASC.Web.Api.Tests/1.0");
+        IdentityAuthorizationHttpClient = CreateIdentityClient(ResourceNames.IdentityAuthorization, "ASC.Web.Api.Tests/1.0");
 
         var identityConfig = new Configuration { BasePath = BasePathOf(ResourceNames.IdentityRegistration) };
         ClientManagementApi = new ClientManagementApi(IdentityHttpClient, identityConfig);

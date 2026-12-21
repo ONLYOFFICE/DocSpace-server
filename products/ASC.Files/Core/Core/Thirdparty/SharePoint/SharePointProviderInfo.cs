@@ -87,7 +87,7 @@ public class SharePointProviderInfo(ILogger<SharePointProviderInfo> logger,
     {
         _clientContext?.Dispose();
 
-        await sharePointProviderInfoHelper.InvalidateAsync();
+        await sharePointProviderInfoHelper.InvalidateAsync(ID);
     }
 
     public void UpdateTitle(string newtitle)
@@ -130,14 +130,14 @@ public class SharePointProviderInfo(ILogger<SharePointProviderInfo> logger,
 
     public async Task<File> GetFileByIdAsync(object id)
     {
-        var key = $"{Selectors.SharePoint.Id}f-" + MakeId(id);
+        var key = SharePointProviderInfoHelper.GetFileCacheKey(MakeId(id));
         var file = sharePointProviderInfoHelper.GetFile(key);
         if (file == null)
         {
             file = await GetFileAsync(id);
             if (file != null)
             {
-                sharePointProviderInfoHelper.AddFile(key, file);
+                sharePointProviderInfoHelper.AddFile(ID, key, file);
             }
         }
 
@@ -209,7 +209,7 @@ public class SharePointProviderInfo(ILogger<SharePointProviderInfo> logger,
         _clientContext.Load(file.ListItemAllFields);
         _clientContext.ExecuteQuery();
 
-        sharePointProviderInfoHelper.AddFile($"{Selectors.SharePoint.Id}f-" + MakeId(id), file);
+        sharePointProviderInfoHelper.AddFile(ID, SharePointProviderInfoHelper.GetFileCacheKey(MakeId(id)), file);
         await sharePointProviderInfoHelper.PublishFolderAsync(MakeId(GetParentFolderId(id)));
 
         return file;
@@ -353,12 +353,12 @@ public class SharePointProviderInfo(ILogger<SharePointProviderInfo> logger,
     {
         get
         {
-            var key = $"{Selectors.SharePoint.Id}d-" + MakeId();
+            var key = SharePointProviderInfoHelper.GetFolderCacheKey(MakeId());
             var folder = sharePointProviderInfoHelper.GetFolder(key);
             if (folder == null)
             {
                 folder = GetFolderByIdAsync(SpRootFolderId).Result;
-                sharePointProviderInfoHelper.AddFolder(key, folder);
+                sharePointProviderInfoHelper.AddFolder(ID, key, folder);
             }
 
             return folder;
@@ -381,14 +381,14 @@ public class SharePointProviderInfo(ILogger<SharePointProviderInfo> logger,
 
     public async Task<Folder> GetFolderByIdAsync(object id)
     {
-        var key = $"{Selectors.SharePoint.Id}d-" + MakeId(id);
+        var key = SharePointProviderInfoHelper.GetFolderCacheKey(MakeId(id));
         var folder = sharePointProviderInfoHelper.GetFolder(key);
         if (folder == null)
         {
             folder = await GetFolderAsync(id);
             if (folder != null)
             {
-                sharePointProviderInfoHelper.AddFolder(key, folder);
+                sharePointProviderInfoHelper.AddFolder(ID, key, folder);
             }
         }
 
@@ -540,7 +540,7 @@ public class SharePointProviderInfo(ILogger<SharePointProviderInfo> logger,
         _clientContext.Load(folder);
         _clientContext.ExecuteQuery();
 
-        await sharePointProviderInfoHelper.CreateFolderAsync(id, MakeId(GetParentFolderId(id)), folder);
+        await sharePointProviderInfoHelper.CreateFolderAsync(ID, id, MakeId(GetParentFolderId(id)), folder);
 
         return folder;
     }
@@ -682,47 +682,39 @@ public class SharePointProviderInfo(ILogger<SharePointProviderInfo> logger,
     }
 }
 
+/// <summary>
+/// The files and folders read from a SharePoint storage, kept in the "memory" cache for <see cref="_cacheExpiration"/>
+/// so the calls of one request and of the next ones do not ask the storage for the same entry again. A change of an
+/// entry drops it, and a reset of the connection drops every entry of that connection, in this process and, over
+/// the backplane of the cache, in the other ones.
+/// </summary>
 [Singleton]
-public class SharePointProviderInfoHelper
+public class SharePointProviderInfoHelper(IFusionCacheProvider cacheProvider)
 {
-    private readonly TimeSpan _cacheExpiration;
-    private readonly ICache _cache;
-    private readonly ICacheNotify<SharePointProviderCacheItem> _notify;
-    private readonly ConcurrentDictionary<string, object> _cacheKeys;
+    private static readonly TimeSpan _cacheExpiration = TimeSpan.FromMinutes(1);
+    private readonly IFusionCache _cache = cacheProvider.GetMemoryCache();
 
-    public SharePointProviderInfoHelper(ICacheNotify<SharePointProviderCacheItem> notify, ICache cache)
+    public static string GetFileCacheKey(string id)
     {
-        _cacheExpiration = TimeSpan.FromMinutes(1);
-        _cache = cache;
-        _cacheKeys = new ConcurrentDictionary<string, object>();
-        _notify = notify;
-
-        _notify.Subscribe(i =>
-        {
-            if (!string.IsNullOrEmpty(i.FileKey))
-            {
-                _cache.Remove($"{Selectors.SharePoint.Id}f-" + i.FileKey);
-            }
-            if (!string.IsNullOrEmpty(i.FolderKey))
-            {
-                _cache.Remove($"{Selectors.SharePoint.Id}d-" + i.FolderKey);
-            }
-            if (string.IsNullOrEmpty(i.FileKey) && string.IsNullOrEmpty(i.FolderKey))
-            {
-                _cache.Remove(_cacheKeys, new Regex($"^{Selectors.SharePoint.Id}f-.*"));
-                _cache.Remove(_cacheKeys, new Regex($"^{Selectors.SharePoint.Id}d-.*"));
-            }
-        }, CacheNotifyAction.Remove);
+        return $"{Selectors.SharePoint.Id}f-" + id;
     }
 
-    public async Task InvalidateAsync()
+    public static string GetFolderCacheKey(string id)
     {
-        await _notify.PublishAsync(new SharePointProviderCacheItem(), CacheNotifyAction.Remove);
+        return $"{Selectors.SharePoint.Id}d-" + id;
+    }
+
+    public async Task InvalidateAsync(int providerId)
+    {
+        await _cache.RemoveByTagAndNotifyAsync(GetTag(providerId));
     }
 
     public async Task PublishFolderAsync(string id)
     {
-        await _notify.PublishAsync(new SharePointProviderCacheItem { FolderKey = id }, CacheNotifyAction.Remove);
+        if (!string.IsNullOrEmpty(id))
+        {
+            await _cache.RemoveAndNotifyAsync(GetFolderCacheKey(id));
+        }
     }
 
     public async Task PublishFolderAsync(string id1, string id2)
@@ -739,41 +731,42 @@ public class SharePointProviderInfoHelper
 
     public async Task PublishFileAsync(string fileId, string folderId)
     {
-        await _notify.PublishAsync(new SharePointProviderCacheItem { FileKey = fileId, FolderKey = folderId }, CacheNotifyAction.Remove);
+        if (!string.IsNullOrEmpty(fileId))
+        {
+            await _cache.RemoveAndNotifyAsync(GetFileCacheKey(fileId));
+        }
+
+        await PublishFolderAsync(folderId);
     }
 
-    public async Task CreateFolderAsync(string id, string parentFolderId, Folder folder)
+    public async Task CreateFolderAsync(int providerId, string id, string parentFolderId, Folder folder)
     {
         await PublishFolderAsync(parentFolderId);
-        var key = $"{Selectors.SharePoint.Id}d-" + id;
-        _cache.Insert(key, folder, DateTime.UtcNow.Add(_cacheExpiration), EvictionCallback);
-        _cacheKeys.TryAdd(key, null);
+        AddFolder(providerId, GetFolderCacheKey(id), folder);
     }
 
     public Folder GetFolder(string key)
     {
-        return _cache.Get<Folder>(key);
+        return _cache.TryGet<Folder>(key).GetValueOrDefault();
     }
 
-    public void AddFolder(string key, Folder folder)
+    public void AddFolder(int providerId, string key, Folder folder)
     {
-        _cache.Insert(key, folder, DateTime.UtcNow.Add(_cacheExpiration), EvictionCallback);
-        _cacheKeys.TryAdd(key, null);
+        _cache.Set(key, folder, _cacheExpiration, [GetTag(providerId)]);
     }
 
     public File GetFile(string key)
     {
-        return _cache.Get<File>(key);
+        return _cache.TryGet<File>(key).GetValueOrDefault();
     }
 
-    public void AddFile(string key, File file)
+    public void AddFile(int providerId, string key, File file)
     {
-        _cache.Insert(key, file, DateTime.UtcNow.Add(_cacheExpiration), EvictionCallback);
-        _cacheKeys.TryAdd(key, null);
+        _cache.Set(key, file, _cacheExpiration, [GetTag(providerId)]);
     }
 
-    private void EvictionCallback(object key, object value, EvictionReason reason, object state)
+    private static string GetTag(int providerId)
     {
-        _cacheKeys.TryRemove(key.ToString(), out _);
+        return CacheExtention.GetProviderTag(Selectors.SharePoint.Id, providerId);
     }
 }

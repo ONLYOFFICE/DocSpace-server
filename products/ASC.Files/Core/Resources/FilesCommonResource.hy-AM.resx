@@ -652,6 +652,9 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Հմտության անունը պետք է լինի 1-ից 64 նիշ, պարունակի միայն փոքրատառեր, թվանշաններ և առանձին գծիկներ և չսկսվի կամ չավարտվի գծիկով</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>{0} անունով հմտություն արդեն կա այս սենյակում։ Օգտագործեք այլ անուն</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Այս պորտալին միացված փաստաթղթերի սերվերը չի կարող աշխատել գաղտնագրված ֆայլերի հետ</value>
   </data>

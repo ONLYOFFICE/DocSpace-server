@@ -169,6 +169,69 @@ public class BulkDownloadContentTests(
         entries![0].Bytes.Should().Equal(source);
     }
 
+    /// <summary>
+    /// With the account's "download as .tar.gz" setting on, the selection comes back as a .tar.gz archive whose entries
+    /// hold the bytes of the files, a file inside a selected folder under the folder's name.
+    /// </summary>
+    [Fact]
+    public async Task BulkDownload_FilesAndFolderAsTarGz_DownloadsAnArchiveWithTheirBytes()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var first = await CreateFileInMy("Autotest BulkDownload Content Tar A.docx", Owner);
+        var second = await CreateFileInMy("Autotest BulkDownload Content Tar Б.docx", Owner);
+        var folder = await CreateFolderInMy("Autotest BulkDownload Content Tar Folder", Owner);
+        var inner = await CreateFile("Autotest BulkDownload Content Tar In Folder.docx", folder.Id);
+        var firstSource = await SourceBytes(first.Id);
+        var secondSource = await SourceBytes(second.Id);
+        var innerSource = await SourceBytes(inner.Id);
+        await _filesSettingsApi.ChangeDownloadZipAsync(new DisplayRequestDto(true), TestContext.Current.CancellationToken);
+
+        // Act
+        var result = await DownloadResult(new DownloadRequestDto(fileIds: [new(first.Id), new(second.Id)], folderIds: [new(folder.Id)], fileConvertIds: []) { ReturnSingleOperation = true });
+
+        // Assert
+        result.Status.Should().Be(200);
+        result.FileName.Should().EndWith(".tar.gz");
+        var entries = await ReadTarGzEntries(result.Bytes);
+        var innerName = $"{folder.Title}/{inner.Title}";
+        entries.Select(e => e.Name).Should().BeEquivalentTo([first.Title, second.Title, innerName]);
+        entries.Single(e => e.Name == first.Title).Bytes.Should().Equal(firstSource);
+        entries.Single(e => e.Name == second.Title).Bytes.Should().Equal(secondSource);
+        entries.Single(e => e.Name == innerName).Bytes.Should().Equal(innerSource);
+    }
+
+    /// <summary>
+    /// The name in the address of the result is one the server wrote there: another value is refused with 400,
+    /// whether it is no base64 at all or base64 of bytes the server did not encrypt.
+    /// </summary>
+    [Theory]
+    [InlineData("not-a-name")]
+    [InlineData("bm90LWEtbmFtZQ==")]
+    public async Task BulkDownload_AddressWithANameTheServerDidNotWrite_Returns400(string name)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var first = await CreateFileInMy("Autotest BulkDownload Content Name A.docx", Owner);
+        var second = await CreateFileInMy("Autotest BulkDownload Content Name B.docx", Owner);
+        var results = (await _filesOperationsApi.BulkDownloadAsync(
+            new DownloadRequestDto(fileIds: [new(first.Id), new(second.Id)], folderIds: [], fileConvertIds: []) { ReturnSingleOperation = true },
+            cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var operation = await WaitForBulkDownload(results);
+        const string parameter = "filename=";
+        var start = operation.Url.IndexOf(parameter, StringComparison.Ordinal);
+        start.Should().BeGreaterThan(0, "control: the address carries the name");
+        var end = operation.Url.IndexOf('&', start);
+        var url = operation.Url[..(start + parameter.Length)] + Uri.EscapeDataString(name) + (end < 0 ? "" : operation.Url[end..]);
+        (await Fetch(operation.Url)).Status.Should().Be(200, "control: the address as issued downloads");
+
+        // Act
+        var fetched = await Fetch(url);
+
+        // Assert
+        fetched.Status.Should().Be(400);
+    }
+
     /// <summary>Starts the bulk download, waits for it to finish without an error and fetches its <c>url</c>.</summary>
     private async Task<Fetched> DownloadResult(DownloadRequestDto request)
     {

@@ -48,10 +48,10 @@ public abstract class SdkCommandBase<TSettings> : AsyncCommand<TSettings>
     /// </summary>
     private string OpenApiToolsConfig => Path.Combine(WorkingDirectory, "openapitools.json");
 
-    protected override ValidationResult Validate(CommandContext context, TSettings settings) =>
+    public override ValidationResult Validate(CommandContext context, TSettings settings) =>
         ToolRunner.ValidateAvailable("openapi-generator-cli", "--openapitools", OpenApiToolsConfig, "version");
 
-    protected override async Task<int> ExecuteAsync(
+    public override async Task<int> ExecuteAsync(
         CommandContext context,
         TSettings settings,
         CancellationToken cancellationToken)

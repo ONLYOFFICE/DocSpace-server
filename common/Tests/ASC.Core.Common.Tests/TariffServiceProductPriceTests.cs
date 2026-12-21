@@ -138,7 +138,7 @@ public class TariffServiceProductPriceTests
             provider.GetRequiredService<BillingClient>(),
             provider.GetRequiredService<IFusionCache>(),
             configuration: provider.GetRequiredService<IConfiguration>(),
-            cache: provider.GetRequiredService<ICache>(),
+            cacheProvider: provider.GetRequiredService<IFusionCacheProvider>(),
             serviceProvider: provider);
 
         return (service, billing, accounting);

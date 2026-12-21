@@ -174,8 +174,8 @@ public class GracePeriodTests(AspireAppFixture fixture) : GracePeriodTestBase(fi
         Payments.Customer(Owner.Email, delayedPaymentMethod: true);
         await RefreshCustomerAsync();
 
-        // Assert: read from the cached tariff, as the restriction is worked out again on every read. This stack runs no
-        // socket service, so the change-tariff event the switch sends is checked by the unit test of TariffService.
+        // Assert: read from the cached tariff, as the restriction is worked out again on every read. The
+        // change-tariff event the switch sends is checked by the unit test of TariffService.
         var (state, restricted) = await ReadTariffAsync(refresh: false);
         state.Should().Be(TariffState.Delay);
         restricted.Should().BeFalse();

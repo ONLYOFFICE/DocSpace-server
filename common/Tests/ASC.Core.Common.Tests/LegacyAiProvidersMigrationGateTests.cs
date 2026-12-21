@@ -39,7 +39,7 @@ public class LegacyAiProvidersMigrationGateTests
     [Fact]
     public async Task EnterLockAsync_LockHeldElsewhere_IsBusy()
     {
-        await using var lease = await LegacyAiProvidersMigrationGate.EnterLockAsync(new RefusingLockProvider());
+        await using var lease = await LegacyAiProvidersMigrationGate.EnterLockAsync(new RefusingLockProvider(), TestContext.Current.CancellationToken);
 
         lease.Entry.Should().Be(LegacyAiProvidersMigrationEntry.Busy);
     }
@@ -49,7 +49,7 @@ public class LegacyAiProvidersMigrationGateTests
     {
         var provider = new InMemoryLockProvider();
 
-        await using var lease = await LegacyAiProvidersMigrationGate.EnterLockAsync(provider);
+        await using var lease = await LegacyAiProvidersMigrationGate.EnterLockAsync(provider, TestContext.Current.CancellationToken);
 
         lease.Entry.Should().Be(LegacyAiProvidersMigrationEntry.Entered);
     }

@@ -33,23 +33,6 @@
 
 namespace ASC.Web.Core.Sms;
 
-[Singleton]
-public class SmsKeyStorageCache
-{
-    private readonly ICacheNotify<SmsKeyCacheKey> _keyCacheNotify;
-
-    public SmsKeyStorageCache(ICacheNotify<SmsKeyCacheKey> keyCacheNotify, ICache cache)
-    {
-        _keyCacheNotify = keyCacheNotify;
-        _keyCacheNotify.Subscribe(r => cache.Remove(r.Key), CacheNotifyAction.Remove);
-    }
-
-    public async Task RemoveFromCacheAsync(string cacheKey)
-    {
-        await _keyCacheNotify.PublishAsync(new SmsKeyCacheKey { Key = cacheKey }, CacheNotifyAction.Remove);
-    }
-}
-
 [Scope]
 public class SmsKeyStorage
 {
@@ -58,18 +41,15 @@ public class SmsKeyStorage
     private readonly int _attemptCount;
     private static readonly SemaphoreSlim _semaphore = new(1);
 
-    private readonly ICache _keyCache;
-    private readonly ICache _checkCache;
+    private readonly IFusionCache _hybridCache;
     private readonly TenantManager _tenantManager;
-    private readonly SmsKeyStorageCache _smsKeyStorageCache;
+    private readonly byte[] _machineKey;
 
-    public SmsKeyStorage(TenantManager tenantManager, IConfiguration configuration, SmsKeyStorageCache smsKeyStorageCache, ICache cache)
+    public SmsKeyStorage(TenantManager tenantManager, IConfiguration configuration, IFusionCache hybridCache, MachinePseudoKeys machinePseudoKeys)
     {
-        _keyCache = cache;
-        _checkCache = cache;
-
+        _hybridCache = hybridCache;
         _tenantManager = tenantManager;
-        _smsKeyStorageCache = smsKeyStorageCache;
+        _machineKey = machinePseudoKeys.GetMachineConstant();
         if (!int.TryParse(configuration["sms:keylength"], out _keyLength))
         {
             _keyLength = 6;
@@ -94,6 +74,13 @@ public class SmsKeyStorage
         return "smskey" + phone + tenantCache;
     }
 
+    // The cache holds a keyed hash of each key sent, not the key: the keys are in a cache the processes share, and
+    // what is read from it does not open a check.
+    private string HashKey(string cacheKey, string key)
+    {
+        return Convert.ToBase64String(HMACSHA256.HashData(_machineKey, Encoding.UTF8.GetBytes("sms-key\n" + cacheKey + "\n" + key)));
+    }
+
     public async Task<(bool, string)> GenerateKeyAsync(string phone)
     {
         ArgumentException.ThrowIfNullOrEmpty(phone);
@@ -102,16 +89,16 @@ public class SmsKeyStorage
         {
             await _semaphore.WaitAsync();
             var cacheKey = BuildCacheKey(phone);
-            var phoneKeys = _keyCache.Get<Dictionary<string, DateTime>>(cacheKey) ?? new Dictionary<string, DateTime>();
+            var phoneKeys = (await _hybridCache.TryGetSharedAsync<Dictionary<string, DateTime>>(cacheKey)).GetValueOrDefault() ?? new Dictionary<string, DateTime>();
             if (phoneKeys.Count > _attemptCount)
             {
                 return (false, null);
             }
 
             var key = RandomNumberGenerator.GetInt32((int)Math.Pow(10, _keyLength - 1), (int)Math.Pow(10, _keyLength)).ToString(CultureInfo.InvariantCulture);
-            phoneKeys[key] = DateTime.UtcNow;
+            phoneKeys[HashKey(cacheKey, key)] = DateTime.UtcNow;
 
-            _keyCache.Insert(cacheKey, phoneKeys, DateTime.UtcNow.Add(StoreInterval));
+            await _hybridCache.SetSharedAsync(cacheKey, phoneKeys, StoreInterval);
             return (true, key);
         }
         finally
@@ -131,7 +118,7 @@ public class SmsKeyStorage
         {
             await _semaphore.WaitAsync();
             var cacheKey = BuildCacheKey(phone);
-            var phoneKeys = _keyCache.Get<Dictionary<string, DateTime>>(cacheKey);
+            var phoneKeys = (await _hybridCache.TryGetSharedAsync<Dictionary<string, DateTime>>(cacheKey)).GetValueOrDefault();
             return phoneKeys != null;
         }
         finally
@@ -149,36 +136,36 @@ public class SmsKeyStorage
         }
 
         var cacheCheck = BuildCacheKey("check" + phone);
-        int.TryParse(_checkCache.Get<string>(cacheCheck), out var counter);
+        var counter = (await _hybridCache.TryGetSharedAsync<int>(cacheCheck)).GetValueOrDefault();
         if (++counter > _attemptCount)
         {
             return Result.TooMuch;
         }
 
-        _checkCache.Insert(cacheCheck, counter.ToString(CultureInfo.InvariantCulture), DateTime.UtcNow.Add(StoreInterval));
+        await _hybridCache.SetSharedAsync(cacheCheck, counter, StoreInterval);
 
         try
         {
             await _semaphore.WaitAsync();
             var cacheKey = BuildCacheKey(phone);
-            var phoneKeys = _keyCache.Get<Dictionary<string, DateTime>>(cacheKey);
+            var phoneKeys = (await _hybridCache.TryGetSharedAsync<Dictionary<string, DateTime>>(cacheKey)).GetValueOrDefault();
             if (phoneKeys == null)
             {
                 return Result.Timeout;
             }
 
-            if (!phoneKeys.TryGetValue(key, out var createDate))
+            if (!phoneKeys.TryGetValue(HashKey(cacheKey, key), out var createDate))
             {
                 return Result.Invalide;
             }
 
-            await _smsKeyStorageCache.RemoveFromCacheAsync(cacheKey);
+            await _hybridCache.RemoveSharedAsync(cacheKey);
             if (createDate.Add(StoreInterval) < DateTime.UtcNow)
             {
                 return Result.Timeout;
             }
 
-            _checkCache.Insert(cacheCheck, (counter - 1).ToString(CultureInfo.InvariantCulture), DateTime.UtcNow.Add(StoreInterval));
+            await _hybridCache.SetSharedAsync(cacheCheck, counter - 1, StoreInterval);
             return Result.Ok;
         }
         finally
