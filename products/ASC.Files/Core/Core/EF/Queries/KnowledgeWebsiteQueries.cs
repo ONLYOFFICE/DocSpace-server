@@ -116,15 +116,39 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> DeleteKnowledgeWebsiteAsync(int tenantId, int roomId, int id)
+    public Task<int> MarkKnowledgeWebsiteDeletedAsync(int tenantId, int roomId, int id)
     {
-        return KnowledgeWebsiteQueries.DeleteKnowledgeWebsiteAsync(this, tenantId, roomId, id);
+        return KnowledgeWebsiteQueries.MarkKnowledgeWebsiteDeletedAsync(this, tenantId, roomId, id, DateTime.UtcNow);
     }
 
     [PreCompileQuery]
-    public Task<int> DeleteKnowledgeWebsitesByRoomsAsync(int tenantId, IEnumerable<int> roomIds)
+    public Task<int> MarkKnowledgeWebsitesDeletedByRoomsAsync(int tenantId, IEnumerable<int> roomIds)
     {
-        return KnowledgeWebsiteQueries.DeleteKnowledgeWebsitesByRoomsAsync(this, tenantId, roomIds);
+        return KnowledgeWebsiteQueries.MarkKnowledgeWebsitesDeletedByRoomsAsync(this, tenantId, roomIds, DateTime.UtcNow);
+    }
+
+    [PreCompileQuery]
+    public Task<int> RemoveDeletedKnowledgeWebsiteAsync(int tenantId, int id)
+    {
+        return KnowledgeWebsiteQueries.RemoveDeletedKnowledgeWebsiteAsync(this, tenantId, id);
+    }
+
+    [PreCompileQuery]
+    public Task<int> RemoveDeletedKnowledgeWebsitesByRoomsAsync(int tenantId, IEnumerable<int> roomIds)
+    {
+        return KnowledgeWebsiteQueries.RemoveDeletedKnowledgeWebsitesByRoomsAsync(this, tenantId, roomIds);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesKnowledgeWebsite> DeletedKnowledgeWebsitesAsync(DateTime cutoffDate, int take)
+    {
+        return KnowledgeWebsiteQueries.DeletedKnowledgeWebsitesAsync(this, cutoffDate, take);
+    }
+
+    [PreCompileQuery]
+    public Task<int> UpdateKnowledgeWebsitesDeletedOnAsync(int tenantId, IEnumerable<int> ids, DateTime deletedOn)
+    {
+        return KnowledgeWebsiteQueries.UpdateKnowledgeWebsitesDeletedOnAsync(this, tenantId, ids, deletedOn);
     }
 
     [PreCompileQuery]
@@ -146,7 +170,7 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
                     .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderBy(r => r.Url)
@@ -158,7 +182,7 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
                     .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderByDescending(r => r.Url)
@@ -170,7 +194,7 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
                     .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderBy(r => r.CreateBy)
@@ -182,7 +206,7 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
                     .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderByDescending(r => r.CreateBy)
@@ -194,7 +218,7 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
                     .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderBy(r => r.CreateOn)
@@ -206,7 +230,7 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
                     .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderByDescending(r => r.CreateOn)
@@ -218,7 +242,7 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId))
+                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId) && r.DeletedOn == null)
                     .GroupBy(r => r.RoomId)
                     .Select(g => new KnowledgeWebsitesCount { RoomId = g.Key, Count = g.Count() }));
 
@@ -226,7 +250,7 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId))
+                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId) && r.DeletedOn == null)
                     .GroupBy(r => new { r.RoomId, r.VectorizationStatus })
                     .Select(g => new AiRoomVectorizationStatus { RoomId = g.Key.RoomId, Status = g.Key.VectorizationStatus }));
 
@@ -234,33 +258,59 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId)
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
                     .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
                     .Count(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy))));
 
     public static readonly Func<FilesDbContext, int, int, int, Task<DbFilesKnowledgeWebsite>> KnowledgeWebsiteAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, int id) =>
-                ctx.KnowledgeWebsites.FirstOrDefault(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id));
+                ctx.KnowledgeWebsites.FirstOrDefault(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null));
 
-    public static readonly Func<FilesDbContext, int, int, int, Task<int>> DeleteKnowledgeWebsiteAsync =
+    public static readonly Func<FilesDbContext, int, int, int, DateTime, Task<int>> MarkKnowledgeWebsiteDeletedAsync =
+        (FilesDbContext ctx, int tenantId, int roomId, int id, DateTime deletedOn) =>
+            ctx.KnowledgeWebsites
+                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null)
+                .ExecuteUpdateAsync(r => r.SetProperty(p => p.DeletedOn, deletedOn));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, DateTime, Task<int>> MarkKnowledgeWebsitesDeletedByRoomsAsync =
+        (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds, DateTime deletedOn) =>
+            ctx.KnowledgeWebsites
+                .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId) && r.DeletedOn == null)
+                .ExecuteUpdateAsync(r => r.SetProperty(p => p.DeletedOn, deletedOn));
+
+    public static readonly Func<FilesDbContext, int, int, Task<int>> RemoveDeletedKnowledgeWebsiteAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, int id) =>
+            (FilesDbContext ctx, int tenantId, int id) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id)
+                    .Where(r => r.TenantId == tenantId && r.Id == id && r.DeletedOn != null)
                     .ExecuteDelete());
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> DeleteKnowledgeWebsitesByRoomsAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> RemoveDeletedKnowledgeWebsitesByRoomsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
                 ctx.KnowledgeWebsites
-                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId))
+                    .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId) && r.DeletedOn != null)
                     .ExecuteDelete());
+
+    public static readonly Func<FilesDbContext, DateTime, int, IAsyncEnumerable<DbFilesKnowledgeWebsite>> DeletedKnowledgeWebsitesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, DateTime cutoffDate, int take) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.DeletedOn != null && r.DeletedOn <= cutoffDate)
+                    .OrderBy(r => r.DeletedOn)
+                    .Take(take));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, DateTime, Task<int>> UpdateKnowledgeWebsitesDeletedOnAsync =
+        (FilesDbContext ctx, int tenantId, IEnumerable<int> ids, DateTime deletedOn) =>
+            ctx.KnowledgeWebsites
+                .Where(r => r.TenantId == tenantId && ids.Contains(r.Id) && r.DeletedOn != null)
+                .ExecuteUpdateAsync(r => r.SetProperty(p => p.DeletedOn, deletedOn));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
     public static readonly Func<FilesDbContext, int, int, int, VectorizationStatus, Task<int>> UpdateKnowledgeWebsiteVectorizationStatusAsync =
         (FilesDbContext ctx, int tenantId, int roomId, int id, VectorizationStatus status) =>
             ctx.KnowledgeWebsites
-                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id)
+                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null)
                 .ExecuteUpdateAsync(r => r.SetProperty(p => p.VectorizationStatus, status));
 }

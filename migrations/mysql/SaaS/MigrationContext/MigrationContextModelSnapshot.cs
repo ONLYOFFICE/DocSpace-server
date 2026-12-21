@@ -16,7 +16,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220163650_MigrationContext_Upgrade116";
+    public override string LastMigrationId => "20261221074230_MigrationContext_Upgrade116";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -4770,6 +4770,14 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                     .HasColumnName("id")
                     .HasAnnotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn);
 
+                b.Property<string>("ActiveUrlHash")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("char(64)")
+                    .HasColumnName("active_url_hash")
+                    .HasComputedColumnSql("IF(`deleted_on` IS NULL, `url_hash`, NULL)", true)
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
                 b.Property<string>("CreateBy")
                     .IsRequired()
                     .HasColumnType("char(38)")
@@ -4780,6 +4788,10 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                 b.Property<DateTime>("CreateOn")
                     .HasColumnType("datetime")
                     .HasColumnName("create_on");
+
+                b.Property<DateTime?>("DeletedOn")
+                    .HasColumnType("datetime")
+                    .HasColumnName("deleted_on");
 
                 b.Property<int>("RoomId")
                     .HasColumnType("int")
@@ -4809,12 +4821,15 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
 
                 b.HasKey("Id");
 
-                b.HasIndex("TenantId", "RoomId", "CreateOn")
-                    .HasDatabaseName("idx_knowledge_website_created");
+                b.HasIndex("DeletedOn")
+                    .HasDatabaseName("idx_knowledge_website_deleted");
 
-                b.HasIndex("TenantId", "RoomId", "UrlHash")
+                b.HasIndex("TenantId", "RoomId", "ActiveUrlHash")
                     .IsUnique()
                     .HasDatabaseName("uq_knowledge_website_url");
+
+                b.HasIndex("TenantId", "RoomId", "CreateOn")
+                    .HasDatabaseName("idx_knowledge_website_created");
 
                 b.ToTable("files_knowledge_website");
 

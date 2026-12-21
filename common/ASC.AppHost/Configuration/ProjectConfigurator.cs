@@ -154,6 +154,7 @@ public class ProjectConfigurator(
                 .WithEnvironment("shutdownTimeoutSeconds", "3")
                 .WithEnvironment("ai:deletedThreadsCleaner:period", "00:00:05")
                 .WithEnvironment("ai:orphanAttachmentsCleaner:period", "0.00:00:05")
+                .WithEnvironment("ai:orphanVectorsCleaner:period", "0.00:00:05")
 
                 // The tests build an agent in several calls and convert it through the internal route:
                 // a background pass in the middle would convert a half-built one.

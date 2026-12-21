@@ -43,6 +43,7 @@ public class DbFilesKnowledgeWebsite : BaseEntity
     public Guid CreateBy { get; set; }
     public DateTime CreateOn { get; set; }
     public VectorizationStatus VectorizationStatus { get; set; }
+    public DateTime? DeletedOn { get; set; }
 
     public DbTenant Tenant { get; set; }
 
@@ -56,6 +57,7 @@ public static class DbFilesKnowledgeWebsiteExtension
 {
     public const int UrlMaxLength = 2048;
     public const int UrlHashLength = 64;
+    private const string ActiveUrlHash = "ActiveUrlHash";
 
     public static ModelBuilderWrapper AddDbFilesKnowledgeWebsite(this ModelBuilderWrapper modelBuilder)
     {
@@ -111,9 +113,23 @@ public static class DbFilesKnowledgeWebsiteExtension
                 entity.Property(e => e.VectorizationStatus)
                     .HasColumnName("vectorization_status");
 
-                entity.HasIndex(e => new { e.TenantId, e.RoomId, e.UrlHash })
+                entity.Property(e => e.DeletedOn)
+                    .HasColumnName("deleted_on")
+                    .HasColumnType("datetime");
+
+                entity.Property<string>(ActiveUrlHash)
+                    .HasColumnName("active_url_hash")
+                    .HasColumnType($"char({UrlHashLength})")
+                    .HasCharSet("utf8")
+                    .UseCollation("utf8_general_ci")
+                    .HasComputedColumnSql("IF(`deleted_on` IS NULL, `url_hash`, NULL)", stored: true);
+
+                entity.HasIndex(nameof(DbFilesKnowledgeWebsite.TenantId), nameof(DbFilesKnowledgeWebsite.RoomId), ActiveUrlHash)
                     .IsUnique()
                     .HasDatabaseName("uq_knowledge_website_url");
+
+                entity.HasIndex(e => e.DeletedOn)
+                    .HasDatabaseName("idx_knowledge_website_deleted");
 
                 entity.HasIndex(e => new { e.TenantId, e.RoomId, e.CreateOn })
                     .HasDatabaseName("idx_knowledge_website_created");
@@ -161,9 +177,17 @@ public static class DbFilesKnowledgeWebsiteExtension
                     .HasColumnName("vectorization_status")
                     .HasColumnType("integer");
 
+                entity.Property(e => e.DeletedOn)
+                    .HasColumnName("deleted_on")
+                    .HasColumnType("timestamptz");
+
                 entity.HasIndex(e => new { e.TenantId, e.RoomId, e.UrlHash })
                     .IsUnique()
+                    .HasFilter("deleted_on IS NULL")
                     .HasDatabaseName("uq_knowledge_website_url");
+
+                entity.HasIndex(e => e.DeletedOn)
+                    .HasDatabaseName("idx_knowledge_website_deleted");
 
                 entity.HasIndex(e => new { e.TenantId, e.RoomId, e.CreateOn })
                     .HasDatabaseName("idx_knowledge_website_created");

@@ -315,7 +315,7 @@ public class AiHubController(
     /// The account that added a website may delete it while it may create content in the knowledge base.
     /// Other callers get 403.
     /// The call changes data and cannot be undone. A repeated call returns 404.
-    /// The call also deletes the indexed text of the website's page. If the vector store does not answer, that text stays.
+    /// The call also deletes the indexed text of the website's page. If the vector store does not answer, a background pass deletes that text later.
     /// A `websiteId` the knowledge base does not hold returns 404, including a website of another knowledge base.
     /// If the ID is not a knowledge base, the call returns 404.
     /// It also returns 403 if AI features are turned off on the portal.

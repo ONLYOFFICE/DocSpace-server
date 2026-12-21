@@ -168,7 +168,24 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         return Convert.ToInt32(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken));
     }
 
-    /// <summary>The addresses the room holds, read from the table in the order they were added.</summary>
+    /// <summary>
+    /// Marks a stored website deleted at <paramref name="deletedOn"/>, as a delete whose removal of the chunks failed leaves
+    /// it. A mark in the future is never older than the period of the sweep, so the sweep leaves the row during the test.
+    /// </summary>
+    protected async Task MarkDeletedAsync(int websiteId, DateTime deletedOn)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_knowledge_website SET deleted_on = @deletedOn WHERE tenant_id = @tenantId AND id = @id;";
+        command.Parameters.AddWithValue("@deletedOn", deletedOn);
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@id", websiteId);
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
+    /// <summary>The addresses the room holds, read from the table in the order they were added, marked rows included.</summary>
     protected async Task<List<string>> StoredUrlsAsync(int roomId)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);

@@ -432,6 +432,7 @@ public class AiHubService(
         try
         {
             await knowledgeWebsiteVectors.DeleteByWebsiteAsync(tenantId, website.Id);
+            await aiProjectRoomDao.RemoveDeletedKnowledgeWebsiteAsync(tenantId, website.Id);
         }
         catch (Exception e)
         {

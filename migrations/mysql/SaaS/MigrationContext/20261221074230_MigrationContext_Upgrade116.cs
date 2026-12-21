@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ASC.Migrations.MySql.SaaS.Migrations;
 
 /// <inheritdoc />
-public partial class _20261220163650_MigrationContext_Upgrade116 : Migration
+public partial class _20261221074230_MigrationContext_Upgrade116 : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -27,7 +27,10 @@ public partial class _20261220163650_MigrationContext_Upgrade116 : Migration
                 create_by = table.Column<string>(type: "char(38)", nullable: false, collation: "utf8_general_ci")
                     .Annotation("MySql:CharSet", "utf8"),
                 create_on = table.Column<DateTime>(type: "datetime", nullable: false),
-                vectorization_status = table.Column<int>(type: "int", nullable: false)
+                vectorization_status = table.Column<int>(type: "int", nullable: false),
+                deleted_on = table.Column<DateTime>(type: "datetime", nullable: true),
+                active_url_hash = table.Column<string>(type: "char(64)", nullable: true, computedColumnSql: "IF(`deleted_on` IS NULL, `url_hash`, NULL)", stored: true, collation: "utf8_general_ci")
+                    .Annotation("MySql:CharSet", "utf8")
             },
             constraints: table =>
             {
@@ -47,9 +50,14 @@ public partial class _20261220163650_MigrationContext_Upgrade116 : Migration
             columns: new[] { "tenant_id", "room_id", "create_on" });
 
         migrationBuilder.CreateIndex(
+            name: "idx_knowledge_website_deleted",
+            table: "files_knowledge_website",
+            column: "deleted_on");
+
+        migrationBuilder.CreateIndex(
             name: "uq_knowledge_website_url",
             table: "files_knowledge_website",
-            columns: new[] { "tenant_id", "room_id", "url_hash" },
+            columns: new[] { "tenant_id", "room_id", "active_url_hash" },
             unique: true);
     }
 

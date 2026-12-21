@@ -1438,7 +1438,7 @@ internal class FolderDao(
 
             if (deletedKnowledgeRoomIds.Count > 0)
             {
-                await context.DeleteKnowledgeWebsitesByRoomsAsync(tenantId, deletedKnowledgeRoomIds);
+                await context.MarkKnowledgeWebsitesDeletedByRoomsAsync(tenantId, deletedKnowledgeRoomIds);
             }
 
             await context.SaveChangesAsync();
@@ -1461,6 +1461,7 @@ internal class FolderDao(
             try
             {
                 await knowledgeWebsiteVectors.DeleteByRoomsAsync(tenantId, deletedKnowledgeRoomIds);
+                await filesDbContext.RemoveDeletedKnowledgeWebsitesByRoomsAsync(tenantId, deletedKnowledgeRoomIds);
             }
             catch (Exception e)
             {

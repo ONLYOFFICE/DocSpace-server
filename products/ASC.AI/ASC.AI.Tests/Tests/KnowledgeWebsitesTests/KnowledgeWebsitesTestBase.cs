@@ -142,6 +142,24 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : Base
         return new KnowledgeRoom(roomId, room.Response.Title, [.. urls]);
     }
 
+    /// <summary>
+    /// Marks the website of the room with this address deleted, as a delete whose removal of the chunks failed leaves it;
+    /// the mark is a day ahead, so the sweep of the AI worker leaves the row during the test.
+    /// </summary>
+    protected async Task MarkDeletedAsync(int roomId, string url)
+    {
+        await using var connection = await OpenDatabaseAsync();
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_knowledge_website SET deleted_on = @deletedOn WHERE tenant_id = @tenantId AND room_id = @roomId AND url = @url;";
+        command.Parameters.AddWithValue("@deletedOn", DateTime.UtcNow.AddDays(1));
+        command.Parameters.AddWithValue("@tenantId", TenantId);
+        command.Parameters.AddWithValue("@roomId", roomId);
+        command.Parameters.AddWithValue("@url", url);
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1);
+    }
+
     /// <summary>The prompt and the tools of a round, as the AI service answers the chat service.</summary>
     protected async Task<ToolList> ListToolsAsync(object context)
     {

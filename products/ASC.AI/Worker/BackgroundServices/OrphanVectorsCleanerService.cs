@@ -38,20 +38,36 @@ public class OrphanVectorsCleanerService(
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
     IDbContextFactory<FilesDbContext> dbContextFactory,
-    IEventBus eventBus)
+    IEventBus eventBus,
+    IHeartBeatFactory heartBeatFactory,
+    KnowledgeWebsiteVectors knowledgeWebsiteVectors)
     : ActivePassiveBackgroundService<OrphanVectorsCleanerService>(logger, scopeFactory)
 {
     private const int BatchSize = 100;
 
-    protected override TimeSpan ExecuteTaskPeriod { get; set; } = TimeSpan.Parse(
-        configuration.GetValue<string>("ai:orphanVectorsCleaner:period") ?? "0:10:0"
-        );
+    private static readonly TimeSpan _defaultPeriod = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan _minPeriod = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _maxPeriod = TimeSpan.FromDays(1);
+
+    private static readonly TimeSpan _heartBeatTimeout = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _heartBeatPulse = _heartBeatTimeout / 3;
+
+    // d.hh:mm:ss, from 5 seconds to 1 day; ten minutes is "0.00:10:00"
+    protected override TimeSpan ExecuteTaskPeriod { get; set; } =
+        configuration.ReadInterval("ai:orphanVectorsCleaner:period", _defaultPeriod, _minPeriod, _maxPeriod, logger);
 
     protected override async Task ExecuteTaskAsync(CancellationToken stoppingToken)
     {
+        var cutoffDate = DateTime.UtcNow - ExecuteTaskPeriod;
+
+        await RequeueFileVectorsAsync(cutoffDate, stoppingToken);
+        await SweepKnowledgeWebsitesAsync(cutoffDate, stoppingToken);
+    }
+
+    private async Task RequeueFileVectorsAsync(DateTime cutoffDate, CancellationToken stoppingToken)
+    {
         try
         {
-            var cutoffDate = DateTime.UtcNow - ExecuteTaskPeriod;
             var totalCount = 0;
 
             while (!stoppingToken.IsCancellationRequested)
@@ -102,6 +118,85 @@ public class OrphanVectorsCleanerService(
         catch (Exception e)
         {
             logger.ErrorCleanUpOrphanVectors(e);
+        }
+    }
+
+    private async Task SweepKnowledgeWebsitesAsync(DateTime cutoffDate, CancellationToken stoppingToken)
+    {
+        try
+        {
+            var totalCount = 0;
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await using var filesDbContext = await dbContextFactory.CreateDbContextAsync(stoppingToken);
+
+                var websites = await filesDbContext.DeletedKnowledgeWebsitesAsync(cutoffDate, BatchSize)
+                    .ToListAsync(stoppingToken);
+
+                if (websites.Count == 0)
+                {
+                    break;
+                }
+
+                foreach (var group in websites.GroupBy(x => x.TenantId))
+                {
+                    await filesDbContext.UpdateKnowledgeWebsitesDeletedOnAsync(group.Key, group.Select(x => x.Id), DateTime.UtcNow);
+                }
+
+                foreach (var website in websites)
+                {
+                    if (await SweepKnowledgeWebsiteAsync(filesDbContext, website, stoppingToken))
+                    {
+                        totalCount++;
+                    }
+                }
+
+                if (websites.Count < BatchSize)
+                {
+                    break;
+                }
+            }
+
+            if (totalCount > 0)
+            {
+                logger.InformationSweptKnowledgeWebsites(totalCount);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.ErrorSweepKnowledgeWebsites(e);
+        }
+    }
+
+    private async Task<bool> SweepKnowledgeWebsiteAsync(FilesDbContext filesDbContext, DbFilesKnowledgeWebsite website, CancellationToken stoppingToken)
+    {
+        IHeartBeat? heartBeat = null;
+
+        try
+        {
+            heartBeat = await heartBeatFactory.CreateAsync(KnowledgeWebsiteVectors.GetHeartBeatKey(website.Id), _heartBeatTimeout, _heartBeatPulse, stoppingToken);
+
+            await knowledgeWebsiteVectors.DeleteByWebsiteAsync(website.TenantId, website.Id, stoppingToken);
+            await filesDbContext.RemoveDeletedKnowledgeWebsiteAsync(website.TenantId, website.Id);
+
+            return true;
+        }
+        catch (HeartBeatExistsException)
+        {
+            return false;
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteNotSwept(website.Id, website.TenantId, e);
+            return false;
+        }
+        finally
+        {
+            if (heartBeat != null)
+            {
+                await heartBeat.StopAsync();
+            }
         }
     }
 }

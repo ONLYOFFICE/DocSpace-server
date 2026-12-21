@@ -56,6 +56,20 @@ public class KnowledgeWebsitesToolTests(AspireAppFixture fixture) : KnowledgeWeb
     }
 
     [Fact]
+    public async Task Call_WebsiteMarkedDeleted_IsNotListedNorCounted()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateKnowledgeRoomAsync(2);
+        await MarkDeletedAsync(room.Id, room.Urls[0]);
+
+        var outcome = await CallWebsitesToolAsync([room.Id], new { roomId = room.Id });
+
+        outcome.Error.Should().BeNull();
+        outcome.Page!.Urls.Should().Equal(room.Urls[1]);
+        outcome.Page.Total.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Call_LimitAboveTheMaximum_AnswersFifty()
     {
         await SetUpVectorizationAsync();

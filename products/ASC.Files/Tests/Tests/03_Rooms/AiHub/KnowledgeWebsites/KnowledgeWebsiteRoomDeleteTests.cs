@@ -35,8 +35,8 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
-/// Websites go with their Knowledge room: deleting the room removes its rows from the table, through the cascading
-/// foreign key of <c>files_knowledge_website.room_id</c>, and a room created afterwards starts with none.
+/// Websites go with their Knowledge room: deleting the room marks its rows in its transaction and removes them once their
+/// chunks are deleted after the commit, and a room created afterwards starts with none.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]

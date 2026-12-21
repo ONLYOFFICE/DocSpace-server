@@ -43,4 +43,13 @@ internal static partial class OrphanVectorsCleanerServiceLogger
 
     [LoggerMessage(LogLevel.Error, "Failed to clean up orphan vectors")]
     public static partial void ErrorCleanUpOrphanVectors(this ILogger logger, Exception exception);
+
+    [LoggerMessage(LogLevel.Information, "Removed {Count} deleted knowledge websites with their chunks")]
+    public static partial void InformationSweptKnowledgeWebsites(this ILogger logger, int count);
+
+    [LoggerMessage(LogLevel.Warning, "The chunks of deleted knowledge website {WebsiteId} of tenant {TenantId} were not deleted, the next pass retries")]
+    public static partial void WarningKnowledgeWebsiteNotSwept(this ILogger logger, int websiteId, int tenantId, Exception exception);
+
+    [LoggerMessage(LogLevel.Error, "Failed to sweep deleted knowledge websites")]
+    public static partial void ErrorSweepKnowledgeWebsites(this ILogger logger, Exception exception);
 }

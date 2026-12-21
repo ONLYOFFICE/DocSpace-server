@@ -75,6 +75,18 @@ public class KnowledgeWebsitesPromptTests(AspireAppFixture fixture) : KnowledgeW
     }
 
     [Fact]
+    public async Task List_WebsiteMarkedDeleted_IsNotCounted()
+    {
+        await SetUpVectorizationAsync();
+        var room = await CreateKnowledgeRoomAsync(2);
+        await MarkDeletedAsync(room.Id, room.Urls[0]);
+
+        var round = await ListToolsAsync(Round(true, room.Id));
+
+        RoomLines(round.Prompt).Should().Equal($"- Knowledge base \"{room.Title}\" (id {room.Id}): 1 website");
+    }
+
+    [Fact]
     public async Task List_RoomsWithoutWebsites_PromptAndToolsAreThoseOfARoundWithoutCrawling()
     {
         await SetUpVectorizationAsync();
