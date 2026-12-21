@@ -274,7 +274,7 @@ not expose").
   whose failures it writes into "Tests failing on the base" first. Verify: no test
   outside `08_Private/RecoveryKey` and the classes this change names needed an edit; the totals and the date are
   written into design.md
-- [ ] 7.2 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is
+- [x] 7.2 Re-emit the OpenAPI documents (`generate-sdk`, stage A) and check that the difference of this change is
   the eight operations, their schemas, `passwordHash` in the request of `setRecoveryKeyAdmins`, `isRecoveryAdmin` in
   the settings, `verifiedOn` in the coverage summary, `date` in the keys of a user to recover, `passwordHash` in the deletion of
   wraps, the five actions, and nothing removed. Verify: the diff of

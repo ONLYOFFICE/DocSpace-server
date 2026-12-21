@@ -481,6 +481,28 @@ No test outside `08_Private/RecoveryKey` needed an edit beyond the classes this 
 `MissingKeysCurrentPairTests.cs` and `OwnFileKeyDeleteTests.cs` are new, `PrivateRoomFileKeysTests.cs` is named by
 task 4.1 and `PrivacyRoomTestBase.cs` gained helpers.
 
+### OpenAPI difference (7.2), 2026-12-21
+
+`files_2.0.json` emitted with `-p:GenerateApiDocs=true` from `ASC.Files.csproj` on the merged base `b59110883f`
+and on the branch at `0baebf9b4b`, compared by operation and schema; the documents are not committed.
+
+- Operations added (8): `getRecoveryKeyRooms`, `addRecoveryRoomMember`, `setRecoveryRoomOwner`,
+  `getRecoveryKeyRoomWraps`, `getRecoveryKeyFileHeaders`, `deleteRecoveryKeyWraps`, `setRecoveryKeyVerified`,
+  `deleteOwnEncryptionInfo`. Operations removed: none.
+- Schemas added (21): the requests and results of these operations (`*Request`, `*RequestDto`, `*Dto`, `*Wrapper`).
+  Schemas removed: none.
+- Fields added: `passwordHash` in `SetRecoveryKeyAdminsRequestDto`, `isRecoveryAdmin` in `FilesSettingsDto`,
+  `verifiedOn` in `RecoveryKeyCoverageDto`, `date` in `RecoveryUserKeyDto`; `passwordHash` of the deletion of wraps
+  is in the new `DeleteRecoveryKeyWrapsRequest`. Fields removed: none.
+- `MessageAction` gained five members, 5181–5185: `RoomUserAddedByOrganization`, `RecoveryKeyRoomOwnerAssigned`,
+  `RecoveryKeyHeadersRead`, `RecoveryKeyWrapsDeleted`, `RecoveryKeyVerified`. None removed.
+- Response texts of ten existing recovery operations changed with the tasks of this stage: the 403 texts name
+  the recovery administrators, the session-only sign-in and the password types, `getRecoveryWraps` and
+  `setRecoveryAccess` declare 409 (no readable key pair, task 1.4), `getRecoveryWraps` declares 500 with its
+  meaning (task 1.5), and the 400 of `setRecoveryKeyAdmins` names the limit of 4 ids. The 404 of
+  `getRecoveryKeyAdmins` and `setRecoveryKeyAdmins` is no longer declared: the list is read and changed without a
+  key (task 3.3).
+
 ## Migration Plan
 
 Nothing stored changes its form and nothing is migrated: the list keeps its record, the key's record gains an
