@@ -83,10 +83,8 @@ public class RecoveryMemberHistoryTests(AspireAppFixture fixture) : RecoveryKeyT
         await _filesClient.Authenticate(admin);
         (await AddRecoveryMember(scene.RoomId, newcomer.Id, FileShare.Editing)).Status.Should().Be(200);
 
-        await _webApiClient.Authenticate(Owner);
-        var events = (await _auditTrailDataApi.GetLastAuditEventsAsync(TestContext.Current.CancellationToken)).Response ?? [];
-
-        var added = events.Where(e => (int?)e.ActionId == AddedByOrganization).Should().ContainSingle().Subject;
+        // The stored rows, not the list of last events: that list ends at the moment of its own request.
+        var added = (await PollUntil(() => AuditRows(AddedByOrganization), rows => rows.Count > 0)).Should().ContainSingle().Subject;
         added.UserId.Should().Be(admin.Id);
         added.Target.Should().Contain(scene.RoomId.ToString(CultureInfo.InvariantCulture));
     }
