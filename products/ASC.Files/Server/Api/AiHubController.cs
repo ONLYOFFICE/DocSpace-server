@@ -277,7 +277,7 @@ public class AiHubController(
     /// To see the result, repeat `GET api/2.0/files/rooms/{id}/websites` until the status is `Completed` or `Failed`.
     /// If the indexing cannot be queued, the call returns the website as `Failed`.
     /// The portal does not repeat a failed indexing.
-    /// To repeat it, use `POST api/2.0/files/rooms/{id}/websites/{websiteId}/vectorization`.
+    /// To repeat it, use `POST api/2.0/files/rooms/{id}/websites/vectorization`.
     /// The website's `security.Vectorization` flag tells when that call is possible.
     /// Requires the right to create content in the knowledge base. Other callers get 403.
     /// If vectorization is turned off on the portal, the call also returns 403.
@@ -315,39 +315,38 @@ public class AiHubController(
     }
 
     /// <remarks>
-    /// Queues the indexing of a knowledge base website again, and returns the website.
+    /// Queues the indexing of knowledge base websites again, and returns them.
     /// This works for a website whose indexing failed or stopped without finishing.
+    /// The call skips any other listed website without an error and returns it unchanged.
     /// The website's `security.Vectorization` flag tells whether the call would queue it.
-    /// The page is read again through the portal's web-search provider and indexed in the background.
-    /// The call returns the website with `vectorizationStatus` `InProgress`.
+    /// Each queued page is read again through the portal's web-search provider and indexed in the background.
+    /// The call returns the listed websites ordered by ID, each in the state the call left it in.
+    /// A queued website has `vectorizationStatus` `InProgress`, or `Failed` if its indexing cannot be queued.
     /// To see the result, repeat `GET api/2.0/files/rooms/{id}/websites` until the status is `Completed` or `Failed`.
-    /// If the indexing cannot be queued, the call returns the website as `Failed`.
     /// Requires the right to create content in the knowledge base. Other callers get 403.
     /// If vectorization is turned off on the portal, the call also returns 403.
-    /// The call changes data. It returns 409 for a website that is being indexed or is `Completed`.
-    /// So a repeated call returns 409 once the new indexing runs.
-    /// A `websiteId` the knowledge base does not hold returns 404, including a deleted website.
+    /// The call changes data. A repeated call skips a website whose new indexing has started or ended `Completed`.
+    /// The call returns 400 if `websiteIds` is missing, empty, or has more than 100 IDs. A repeated ID counts once.
+    /// If the knowledge base does not hold one of the listed websites, the call returns 404 and queues none.
+    /// This includes a deleted website.
     /// If the ID is not a knowledge base, the call returns 404.
     /// It also returns 403 if AI features are turned off on the portal.
-    /// To find the ID of a website, use `GET api/2.0/files/rooms/{id}/websites`.
+    /// To find the IDs of the websites, use `GET api/2.0/files/rooms/{id}/websites`.
     /// </remarks>
-    /// <summary>Index a knowledge base website again</summary>
-    /// <path>api/2.0/files/rooms/{id}/websites/{websiteId}/vectorization</path>
+    /// <summary>Index knowledge base websites again</summary>
+    /// <path>api/2.0/files/rooms/{id}/websites/vectorization</path>
+    /// <collection>list</collection>
     [Tags("Rooms / AI")]
-    [SwaggerResponse(200, "The website, its indexing queued", typeof(KnowledgeWebsiteDto))]
+    [SwaggerResponse(200, "The listed websites, the ones the call could index again queued", typeof(IEnumerable<KnowledgeWebsiteDto>))]
+    [SwaggerResponse(400, "The request body cannot be read, or `websiteIds` is missing, empty or longer than 100 items")]
     [SwaggerResponse(403, "The caller may not create content in the knowledge base, vectorization is turned off, or the AI features are turned off on the portal")]
-    [SwaggerResponse(404, "No knowledge base has this id, or it holds no website with this id")]
-    [SwaggerResponse(409, "The website is being indexed or has been indexed")]
-    [HttpPost("{id}/websites/{websiteId}/vectorization")]
-    public async Task<KnowledgeWebsiteDto> RetryKnowledgeWebsiteVectorization(RetryKnowledgeWebsiteVectorizationRequestDto inDto)
+    [SwaggerResponse(404, "No knowledge base has this id, or it does not hold one of the listed websites")]
+    [HttpPost("{id}/websites/vectorization")]
+    public async Task<IEnumerable<KnowledgeWebsiteDto>> RetryKnowledgeWebsitesVectorization(RetryKnowledgeWebsitesVectorizationRequestDto inDto)
     {
-        var (room, website) = await aiHubService.RetryKnowledgeWebsiteVectorizationAsync(inDto.Id, inDto.WebsiteId);
-        if (website is null)
-        {
-            throw new CustomHttpException(HttpStatusCode.Conflict, FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotToIndexAgain);
-        }
+        var (room, websites) = await aiHubService.RetryKnowledgeWebsitesVectorizationAsync(inDto.Id, inDto.Websites.WebsiteIds);
 
-        return await knowledgeWebsiteDtoMapper.MapAsync(room, website);
+        return await knowledgeWebsiteDtoMapper.MapAsync(room, websites);
     }
 
     /// <remarks>

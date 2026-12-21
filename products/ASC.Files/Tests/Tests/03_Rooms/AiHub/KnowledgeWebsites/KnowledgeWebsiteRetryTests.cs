@@ -34,11 +34,12 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
-/// <c>retryKnowledgeWebsiteVectorization</c>: a website whose indexing failed, or that is <c>InProgress</c> while no task
-/// holds it, is queued again and answered <c>InProgress</c>; the portal of a test cannot index a page (see
-/// <see cref="KnowledgeWebsiteVectorizationTests"/>), so the new indexing ends <c>Failed</c> again. A <c>Completed</c>
-/// website gets 409 (one a task holds is decided by <c>KnowledgeWebsiteIndexAgainTests</c>), a caller without the right
-/// to create content 403, a website the room does not hold and an id that is no Knowledge room 404, and
+/// <c>retryKnowledgeWebsitesVectorization</c>: each listed website whose indexing failed, or that is <c>InProgress</c>
+/// while no task holds it, is queued again and answered <c>InProgress</c>; the portal of a test cannot index a page (see
+/// <see cref="KnowledgeWebsiteVectorizationTests"/>), so the new indexing ends <c>Failed</c> again. A listed
+/// <c>Completed</c> website is skipped and answered as it is (one a task holds is decided by
+/// <c>KnowledgeWebsiteIndexAgainTests</c>), a caller without the right to create content gets 403, a list with a website
+/// the room does not hold and an id that is no Knowledge room 404, an empty list or one of 101 ids 400, and
 /// <c>security.Vectorization</c> of each website says which of them a caller may index again. The websites are written by
 /// SQL: reaching <c>Failed</c> through an add would take the whole indexing of the add first.
 /// </summary>
@@ -59,14 +60,12 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
 
-        using var response = await RetryWebsiteResponseAsync(roomId, websiteId);
+        var websites = await RetryWebsitesAsync(roomId, websiteId);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var website = await Files.ReadAsync<Website>(response, TestContext.Current.CancellationToken);
-        (website.Id, website.Url, website.VectorizationStatus).Should().Be((websiteId, "https://203.0.113.1/pricing", InProgress));
+        websites.Select(w => (w.Id, w.Url, w.VectorizationStatus)).Should().Equal((websiteId, "https://203.0.113.1/pricing", InProgress));
 
-        var websites = await PollWebsitesAsync(roomId, page => page.Single().VectorizationStatus != InProgress);
-        websites.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((websiteId, Failed));
+        var listed = await PollWebsitesAsync(roomId, page => page.Single().VectorizationStatus != InProgress);
+        listed.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((websiteId, Failed));
     }
 
     [Fact]
@@ -76,27 +75,75 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, InProgress);
 
-        using var response = await RetryWebsiteResponseAsync(roomId, websiteId);
+        var websites = await RetryWebsitesAsync(roomId, websiteId);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        (await Files.ReadAsync<Website>(response, TestContext.Current.CancellationToken)).VectorizationStatus.Should().Be(InProgress);
+        websites.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((websiteId, InProgress));
 
-        var websites = await PollWebsitesAsync(roomId, page => page.Single().VectorizationStatus != InProgress);
-        websites.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((websiteId, Failed));
+        var listed = await PollWebsitesAsync(roomId, page => page.Single().VectorizationStatus != InProgress);
+        listed.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((websiteId, Failed));
     }
 
     [Fact]
-    public async Task Retry_CompletedWebsite_Returns409AndStaysCompleted()
+    public async Task Retry_FailedAndCompletedWebsites_QueuesTheFailedOneAndSkipsTheCompletedOne()
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Completed);
+        var completed = await InsertWebsiteAsync(roomId, "https://203.0.113.1/completed", Owner.Id, Completed);
+        var failed = await InsertWebsiteAsync(roomId, "https://203.0.113.1/failed", Owner.Id, Failed);
 
-        using var response = await RetryWebsiteResponseAsync(roomId, websiteId);
+        var websites = await RetryWebsitesAsync(roomId, failed, completed);
 
-        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
-        (await ErrorMessageAsync(response)).Should().Be(NotToIndexAgainMessage);
-        (await GetWebsitesAsync(roomId)).Response!.Single().VectorizationStatus.Should().Be(Completed);
+        websites.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((completed, Completed), (failed, InProgress));
+        (await GetWebsitesAsync(roomId)).Response!.Single(w => w.Id == completed).VectorizationStatus.Should().Be(Completed);
+    }
+
+    [Fact]
+    public async Task Retry_SameIdTwice_ListsTheWebsiteOnce()
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
+
+        var websites = await RetryWebsitesAsync(roomId, websiteId, websiteId);
+
+        websites.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((websiteId, InProgress));
+    }
+
+    [Fact]
+    public async Task Retry_EmptyList_Returns400()
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+
+        using var response = await RetryWebsitesResponseAsync(roomId);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Retry_ListOf101Ids_Returns400AndTheWebsiteStaysFailed()
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
+
+        using var response = await RetryWebsitesResponseAsync(roomId, [websiteId, .. Enumerable.Range(1, 100).Select(i => websiteId + i)]);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await GetWebsitesAsync(roomId)).Response!.Single().VectorizationStatus.Should().Be(Failed);
+    }
+
+    [Fact]
+    public async Task Retry_ListOf100Ids_PassesTheBoundAndReturns404ForTheOnesTheRoomDoesNotHold()
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
+
+        using var response = await RetryWebsitesResponseAsync(roomId, [websiteId, .. Enumerable.Range(1, 99).Select(i => websiteId + i)]);
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await ErrorMessageAsync(response)).Should().Be(NoWebsiteMessage);
     }
 
     [Fact]
@@ -120,17 +167,22 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     }
 
     [Fact]
-    public async Task Retry_TwoCallsAtOnce_OneAnswers200AndTheOther409()
+    public async Task Retry_TwoCallsAtOnce_BothAnswerTheWebsiteInProgress()
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
 
-        var responses = await Task.WhenAll(RetryWebsiteResponseAsync(roomId, websiteId), RetryWebsiteResponseAsync(roomId, websiteId));
+        var responses = await Task.WhenAll(RetryWebsitesResponseAsync(roomId, websiteId), RetryWebsitesResponseAsync(roomId, websiteId));
 
         try
         {
-            responses.Select(r => r.StatusCode).Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.Conflict]);
+            foreach (var response in responses)
+            {
+                response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+                (await Files.ReadAsync<List<Website>>(response, TestContext.Current.CancellationToken))
+                    .Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((websiteId, InProgress));
+            }
         }
         finally
         {
@@ -151,10 +203,9 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
 
         await _filesClient.Authenticate(creator);
-        using var response = await RetryWebsiteResponseAsync(roomId, websiteId);
+        var websites = await RetryWebsitesAsync(roomId, websiteId);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        (await Files.ReadAsync<Website>(response, TestContext.Current.CancellationToken)).VectorizationStatus.Should().Be(InProgress);
+        websites.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((websiteId, InProgress));
     }
 
     [Fact]
@@ -167,7 +218,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
         await InviteToRoom(roomId, viewer, FileShare.Read);
 
         await _filesClient.Authenticate(viewer);
-        using var response = await RetryWebsiteResponseAsync(roomId, websiteId);
+        using var response = await RetryWebsitesResponseAsync(roomId, websiteId);
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await ErrorMessageAsync(response)).Should().Be(NoRightMessage);
@@ -175,32 +226,36 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     }
 
     [Fact]
-    public async Task Retry_WebsiteOfAnotherRoom_Returns404AndItStaysFailed()
+    public async Task Retry_WithAWebsiteOfAnotherRoom_Returns404AndTheRoomsOwnWebsiteStaysFailed()
     {
         await SetUpVectorizationAsync();
         var roomA = await CreateKnowledgeRoomAsync();
         var roomB = await CreateKnowledgeRoomAsync();
-        var websiteId = await InsertWebsiteAsync(roomB, "https://203.0.113.1/pricing", Owner.Id, Failed);
+        var ownId = await InsertWebsiteAsync(roomA, "https://203.0.113.1/own", Owner.Id, Failed);
+        var otherId = await InsertWebsiteAsync(roomB, "https://203.0.113.1/pricing", Owner.Id, Failed);
 
-        using var response = await RetryWebsiteResponseAsync(roomA, websiteId);
+        using var response = await RetryWebsitesResponseAsync(roomA, ownId, otherId);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await ErrorMessageAsync(response)).Should().Be(NoWebsiteMessage);
+        (await GetWebsitesAsync(roomA)).Response!.Single().VectorizationStatus.Should().Be(Failed);
         (await GetWebsitesAsync(roomB)).Response!.Single().VectorizationStatus.Should().Be(Failed);
     }
 
     [Fact]
-    public async Task Retry_DeletedWebsite_Returns404()
+    public async Task Retry_WithADeletedWebsite_Returns404AndTheOtherWebsiteStaysFailed()
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
-        await MarkDeletedAsync(websiteId, DateTime.UtcNow.AddDays(1));
+        var failedId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/failed", Owner.Id, Failed);
+        var deletedId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
+        await MarkDeletedAsync(deletedId, DateTime.UtcNow.AddDays(1));
 
-        using var response = await RetryWebsiteResponseAsync(roomId, websiteId);
+        using var response = await RetryWebsitesResponseAsync(roomId, failedId, deletedId);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await ErrorMessageAsync(response)).Should().Be(NoWebsiteMessage);
+        (await GetWebsitesAsync(roomId)).Response!.Single().VectorizationStatus.Should().Be(Failed);
     }
 
     [Fact]
@@ -211,10 +266,19 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
         var instructionsRoomId = await CreateInstructionsRoomAsync();
 
-        using var response = await RetryWebsiteResponseAsync(instructionsRoomId, websiteId);
+        using var response = await RetryWebsitesResponseAsync(instructionsRoomId, websiteId);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await ErrorMessageAsync(response)).Should().Be(NoRoomMessage);
+    }
+
+    private async Task<List<Website>> RetryWebsitesAsync(int roomId, params int[] websiteIds)
+    {
+        using var response = await RetryWebsitesResponseAsync(roomId, websiteIds);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+
+        return await Files.ReadAsync<List<Website>>(response, TestContext.Current.CancellationToken);
     }
 
     private static Dictionary<int, bool> FlagsOf(List<Website> websites)

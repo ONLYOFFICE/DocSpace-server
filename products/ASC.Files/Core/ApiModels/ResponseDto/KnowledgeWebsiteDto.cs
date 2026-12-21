@@ -71,7 +71,7 @@ public class KnowledgeWebsiteDto
 
     /// <summary>
     /// What the calling account may do with the website. `Vectorization` is true when
-    /// `POST api/2.0/files/rooms/{id}/websites/{websiteId}/vectorization` would queue its indexing again: the account may
+    /// `POST api/2.0/files/rooms/{id}/websites/vectorization` would queue its indexing again: the account may
     /// create content in the knowledge base, and the indexing failed or stopped without finishing.
     /// </summary>
     /// <example>{"Vectorization": false}</example>

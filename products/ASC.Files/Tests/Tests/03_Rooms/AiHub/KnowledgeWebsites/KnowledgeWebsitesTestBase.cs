@@ -54,8 +54,6 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
 
     protected const string NoWebsiteMessage = "The knowledge base holds no such website";
 
-    protected const string NotToIndexAgainMessage = "The website is being indexed or has been indexed";
-
     protected const string InvalidUrlMessage = "The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most 2048 characters long (Parameter 'url')";
 
     protected const string HostNotAllowedMessage = "The host of the website does not exist or is not allowed (Parameter 'url')";
@@ -108,9 +106,14 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
     }
 
-    protected Task<HttpResponseMessage> RetryWebsiteResponseAsync(int roomId, int websiteId)
+    protected Task<HttpResponseMessage> RetryWebsitesResponseAsync(int roomId, object body)
     {
-        return Files.PostAsync($"api/2.0/files/rooms/{roomId}/websites/{websiteId}/vectorization", new { }, TestContext.Current.CancellationToken);
+        return Files.PostAsync($"api/2.0/files/rooms/{roomId}/websites/vectorization", body, TestContext.Current.CancellationToken);
+    }
+
+    protected Task<HttpResponseMessage> RetryWebsitesResponseAsync(int roomId, params int[] websiteIds)
+    {
+        return RetryWebsitesResponseAsync(roomId, new { websiteIds });
     }
 
     /// <summary>

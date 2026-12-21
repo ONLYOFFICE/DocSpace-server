@@ -333,9 +333,6 @@
   <data name="ErrorMessage_KnowledgeWebsiteNotFound" xml:space="preserve">
     <value>The knowledge base holds no such website</value>
   </data>
-  <data name="ErrorMessage_KnowledgeWebsiteNotToIndexAgain" xml:space="preserve">
-    <value>The website is being indexed or has been indexed</value>
-  </data>
   <data name="ErrorMessage_LockedFile" xml:space="preserve">
     <value>The file is currently locked by another user</value>
   </data>

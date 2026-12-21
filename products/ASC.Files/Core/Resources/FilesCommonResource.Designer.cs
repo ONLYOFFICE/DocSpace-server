@@ -772,15 +772,6 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The website is being indexed or has been indexed.
-        /// </summary>
-        public static string ErrorMessage_KnowledgeWebsiteNotToIndexAgain {
-            get {
-                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteNotToIndexAgain", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to The file is currently locked by another user.
         /// </summary>
         public static string ErrorMessage_LockedFile {

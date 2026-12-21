@@ -116,6 +116,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<DbFilesKnowledgeWebsite> KnowledgeWebsitesByIdsAsync(int tenantId, int roomId, IEnumerable<int> ids)
+    {
+        return KnowledgeWebsiteQueries.KnowledgeWebsitesByIdsAsync(this, tenantId, roomId, ids);
+    }
+
+    [PreCompileQuery]
     public Task<int> MarkKnowledgeWebsiteDeletedAsync(int tenantId, int roomId, int id)
     {
         return KnowledgeWebsiteQueries.MarkKnowledgeWebsiteDeletedAsync(this, tenantId, roomId, id, DateTime.UtcNow);
@@ -272,6 +278,12 @@ static file class KnowledgeWebsiteQueries
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int roomId, int id) =>
                 ctx.KnowledgeWebsites.FirstOrDefault(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null));
+
+    public static readonly Func<FilesDbContext, int, int, IEnumerable<int>, IAsyncEnumerable<DbFilesKnowledgeWebsite>> KnowledgeWebsitesByIdsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int roomId, IEnumerable<int> ids) =>
+                ctx.KnowledgeWebsites
+                    .Where(r => r.TenantId == tenantId && r.RoomId == roomId && ids.Contains(r.Id) && r.DeletedOn == null));
 
     public static readonly Func<FilesDbContext, int, int, int, DateTime, Task<int>> MarkKnowledgeWebsiteDeletedAsync =
         (FilesDbContext ctx, int tenantId, int roomId, int id, DateTime deletedOn) =>

@@ -85,23 +85,27 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
     }
 
     [Fact]
-    public async Task Retry_FailedWebsite_ReachesAViewerWithInProgress()
+    public async Task Retry_FailedWebsites_ReachAViewerWithInProgress()
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
+        var otherId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/docs", Owner.Id, Failed);
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, viewer, FileShare.Read);
         await using var socket = await ConnectSocket(viewer);
         await socket.SubscribeAsync(true, TestContext.Current.CancellationToken, $"DIR-{roomId}");
 
         await _filesClient.Authenticate(Owner);
-        using var response = await RetryWebsiteResponseAsync(roomId, websiteId);
+        using var response = await RetryWebsitesResponseAsync(roomId, websiteId, otherId);
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
-        var updated = await socket.WaitForAsync(ModifyKnowledgeWebsite, Updated(websiteId), _indexingTimeout, TestContext.Current.CancellationToken);
-        updated.Payload.GetProperty("roomId").GetInt32().Should().Be(roomId);
-        updated.Payload.GetProperty("vectorizationStatus").GetInt32().Should().Be(InProgress);
+        foreach (var id in new[] { websiteId, otherId })
+        {
+            var updated = await socket.WaitForAsync(ModifyKnowledgeWebsite, Updated(id), _indexingTimeout, TestContext.Current.CancellationToken);
+            updated.Payload.GetProperty("roomId").GetInt32().Should().Be(roomId);
+            updated.Payload.GetProperty("vectorizationStatus").GetInt32().Should().Be(InProgress);
+        }
     }
 
     private static Func<JsonElement, bool> Updated(int websiteId)

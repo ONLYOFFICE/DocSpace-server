@@ -34,9 +34,25 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// Request to index again a website of a knowledge base whose indexing failed.
+/// The websites to index again.
 /// </summary>
-public class RetryKnowledgeWebsiteVectorizationRequestDto
+/// <example>{"websiteIds": [42, 43]}</example>
+public class RetryKnowledgeWebsitesVectorizationRequest
+{
+    /// <summary>
+    /// IDs of 1 to 100 websites of the knowledge base; a repeated ID counts once. Take them from
+    /// `GET api/2.0/files/rooms/{id}/websites` of the same knowledge base, where `security.Vectorization` is true.
+    /// </summary>
+    /// <example>[42, 43]</example>
+    [MinLength(1)]
+    [MaxLength(ApiContext.MaxCount)]
+    public required HashSet<int> WebsiteIds { get; set; }
+}
+
+/// <summary>
+/// Request to index again the websites of a knowledge base whose indexing failed or stopped.
+/// </summary>
+public class RetryKnowledgeWebsitesVectorizationRequestDto
 {
     /// <summary>
     /// ID of the knowledge base. Take it from `GET api/2.0/files/rooms` with `searchArea=AiHub`.
@@ -46,9 +62,8 @@ public class RetryKnowledgeWebsiteVectorizationRequestDto
     public required int Id { get; set; }
 
     /// <summary>
-    /// ID of the website. Take it from `GET api/2.0/files/rooms/{id}/websites` of the same knowledge base.
+    /// The websites to index again.
     /// </summary>
-    /// <example>42</example>
-    [FromRoute(Name = "websiteId")]
-    public required int WebsiteId { get; set; }
+    [FromBody]
+    public required RetryKnowledgeWebsitesVectorizationRequest Websites { get; set; }
 }

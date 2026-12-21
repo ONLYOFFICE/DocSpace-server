@@ -211,6 +211,16 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     }
 
     /// <summary>
+    /// Returns the websites of the Knowledge room with these ids; an id the room does not hold is not in the answer.
+    /// </summary>
+    public async Task<List<KnowledgeWebsite>> GetKnowledgeWebsitesByIdsAsync(int tenantId, int roomId, IEnumerable<int> ids)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.KnowledgeWebsitesByIdsAsync(tenantId, roomId, ids).Select(ToKnowledgeWebsite).ToListAsync();
+    }
+
+    /// <summary>
     /// Marks the website of the Knowledge room with this id deleted and answers whether a row was marked, so of two requests
     /// that delete one website at the same time only one answers true. A marked website is gone for every reader; its row
     /// stays until <see cref="RemoveDeletedKnowledgeWebsiteAsync"/> or the sweep of the AI worker removes it after its chunks.
