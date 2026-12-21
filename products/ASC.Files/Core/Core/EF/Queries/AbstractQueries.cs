@@ -192,6 +192,23 @@ public partial class FilesDbContext
     }
 
     /// <summary>
+    /// The private rooms of <see cref="PrivateRoomsCoverageAsync"/> with an id greater than <paramref name="afterRoomId"/>,
+    /// ascending, at most <paramref name="count"/>.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<RecoveryKeyRoomCoverage> PrivateRoomsCoveragePageAsync(int tenantId, Guid recipientId, int afterRoomId, int count)
+    {
+        return AbstractQueries.PrivateRoomsCoveragePageAsync(this, tenantId, recipientId, afterRoomId, count);
+    }
+
+    /// <summary>The number of the private rooms of <see cref="PrivateRoomsCoverageAsync"/>.</summary>
+    [PreCompileQuery]
+    public Task<int> PrivateRoomsCountAsync(int tenantId)
+    {
+        return AbstractQueries.PrivateRoomsCountAsync(this, tenantId);
+    }
+
+    /// <summary>
     /// Every private room in Rooms, not archived, with its encrypted current files at any depth that need recovery for the
     /// user (no key of the user under one of <paramref name="keyIds"/>), and those of them with a wrap for the recovery key.
     /// </summary>
@@ -312,6 +329,38 @@ static file class AbstractQueries
                                                               ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id) &&
                                                               !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == recipientId))
                     }));
+
+    public static readonly Func<FilesDbContext, int, Guid, int, int, IAsyncEnumerable<RecoveryKeyRoomCoverage>> PrivateRoomsCoveragePageAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, Guid recipientId, int afterRoomId, int count) =>
+                ctx.Folders
+                    .Where(r => r.TenantId == tenantId && r.Id > afterRoomId)
+                    .Where(r => ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == r.Id && s.Private))
+                    .Where(r => ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId &&
+                                                     (p.FolderType == FolderType.VirtualRooms || p.FolderType == FolderType.Archive)))
+                    .OrderBy(r => r.Id)
+                    .Take(count)
+                    .Select(r => new RecoveryKeyRoomCoverage
+                    {
+                        RoomId = r.Id,
+                        Title = r.Title,
+                        OwnerId = r.CreateBy,
+                        Archived = ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId && p.FolderType == FolderType.Archive),
+                        TotalFiles = ctx.Files.Count(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted &&
+                                                          ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id)),
+                        UncoveredFiles = ctx.Files.Count(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted &&
+                                                              ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id) &&
+                                                              !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == recipientId))
+                    }));
+
+    public static readonly Func<FilesDbContext, int, Task<int>> PrivateRoomsCountAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId) =>
+                ctx.Folders
+                    .Where(r => r.TenantId == tenantId)
+                    .Where(r => ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == r.Id && s.Private))
+                    .Count(r => ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId &&
+                                                     (p.FolderType == FolderType.VirtualRooms || p.FolderType == FolderType.Archive))));
 
     public static readonly Func<FilesDbContext, int, Guid, IEnumerable<Guid>, Guid, IAsyncEnumerable<RecoveryRoom>> RecoveryRoomsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

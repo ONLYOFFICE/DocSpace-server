@@ -301,6 +301,34 @@ public class RecoveryKeyManager(
     /// </summary>
     public async Task<(UserInfo User, RecoveryKeySettings Key, Folder<int> Room)> DemandRecoveryAsync(Guid userId, int? roomId = null)
     {
+        var key = await DemandRecoveryKeyAsync();
+
+        var user = await userManager.GetUsersAsync(userId);
+        if (user.Id != userId || user.Removed || user.Status != EmployeeStatus.Active)
+        {
+            throw new ItemNotFoundException("The user is not an active user");
+        }
+
+        if (roomId == null)
+        {
+            return (user, key, null);
+        }
+
+        var room = await DemandRecoveryRoomAsync(roomId.Value);
+        if (!await fileSecurity.CanReadAsync(room, userId))
+        {
+            throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
+        }
+
+        return (user, key, room);
+    }
+
+    /// <summary>
+    /// The checks of every route of the recovery key up to the key: self-hosted (403), a recovery administrator (403), the
+    /// private rooms app (404) and an active key (404). The caller's own rights in a room are never asked.
+    /// </summary>
+    public async Task<RecoveryKeySettings> DemandRecoveryKeyAsync()
+    {
         DemandStandalone();
 
         var callerId = authContext.CurrentAccount.ID;
@@ -324,18 +352,13 @@ public class RecoveryKeyManager(
             throw new ItemNotFoundException("The portal has no active recovery key");
         }
 
-        var user = await userManager.GetUsersAsync(userId);
-        if (user.Id != userId || user.Removed || user.Status != EmployeeStatus.Active)
-        {
-            throw new ItemNotFoundException("The user is not an active user");
-        }
+        return key;
+    }
 
-        if (roomId == null)
-        {
-            return (user, key, null);
-        }
-
-        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId.Value);
+    /// <summary>The room of a route of the recovery key: a room (404), a private one (400), not archived (403).</summary>
+    public async Task<Folder<int>> DemandRecoveryRoomAsync(int roomId)
+    {
+        var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
         if (room is not { IsRoom: true })
         {
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
@@ -346,12 +369,37 @@ public class RecoveryKeyManager(
             throw new ArgumentException(null, nameof(roomId));
         }
 
-        if (room.RootFolderType == FolderType.Archive || !await fileSecurity.CanReadAsync(room, userId))
+        if (room.RootFolderType == FolderType.Archive)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        return (user, key, room);
+        return room;
+    }
+
+    /// <summary>
+    /// One page of every private room of the portal, archived ones and ones without files included, after
+    /// <paramref name="afterRoomId"/> in ascending order of the room id, with the state of the owner's account and the
+    /// files without a wrap; after the checks of <see cref="DemandRecoveryKeyAsync"/>. The caller need not be a member.
+    /// </summary>
+    public async Task<RecoveryKeyRoomsPage> GetRecoveryKeyRoomsAsync(int afterRoomId, int count)
+    {
+        var key = await DemandRecoveryKeyAsync();
+
+        var (total, rooms) = await daoFactory.GetFileDao<int>().GetPrivateRoomsCoveragePageAsync(key.Id, afterRoomId, count + 1);
+        var page = rooms.Count > count ? rooms[..count] : rooms;
+
+        if (page.Count > 0)
+        {
+            var accounts = (await userManager.GetUsersAsync(EmployeeStatus.All)).ToDictionary(u => u.Id);
+            foreach (var room in page)
+            {
+                room.OwnerRemoved = !accounts.TryGetValue(room.OwnerId, out var owner);
+                room.OwnerDisabled = owner?.Status == EmployeeStatus.Terminated;
+            }
+        }
+
+        return new RecoveryKeyRoomsPage(total, rooms.Count > count, page);
     }
 
     /// <summary>

@@ -179,7 +179,7 @@ not expose").
 
 ## 5. Successor and rooms without an owner
 
-- [ ] 5.1 Split the common checks (decision 14) so that a route without a user calls the part up to the key and the
+- [x] 5.1 Split the common checks (decision 14) so that a route without a user calls the part up to the key and the
   room; the routes of stage 3a keep their order. Logic of `GET privacyroom/recoveryKey/rooms` (decision 15): a precompiled query of its own, ordered by the room
   id, after an id and limited, and one for the total; the coverage summary keeps its query and its paging, which
   `IT RecoveryKeyCoverageTests` shows. Integration tests for "The room routes of the recovery key admit recovery administrators

@@ -63,7 +63,13 @@ public class RecoveryKeyRoomCoverage
 
     /// <summary>Whether the account of <see cref="OwnerId"/> no longer exists; not read by the query.</summary>
     public bool OwnerRemoved { get; set; }
+
+    /// <summary>Whether the account of <see cref="OwnerId"/> is disabled; not read by the query.</summary>
+    public bool OwnerDisabled { get; set; }
 }
+
+/// <summary>One page of the private rooms of the portal, in ascending order of the room id, and their number.</summary>
+public record RecoveryKeyRoomsPage(int Total, bool HasMore, List<RecoveryKeyRoomCoverage> Rooms);
 
 /// <summary>A private room in Rooms with the files that need recovery for a user, and those of them with a wrap.</summary>
 public class RecoveryRoom

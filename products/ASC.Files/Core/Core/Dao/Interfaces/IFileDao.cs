@@ -590,6 +590,12 @@ public interface IFileDao<T>
     Task<List<RecoveryKeyRoomCoverage>> GetPrivateRoomsCoverageAsync(Guid recipientId);
 
     /// <summary>
+    /// The number of the rooms of <see cref="GetPrivateRoomsCoverageAsync"/>, and those of them with an id greater than
+    /// <paramref name="afterRoomId"/>, ascending, at most <paramref name="count"/>.
+    /// </summary>
+    Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, int afterRoomId, int count);
+
+    /// <summary>
     /// Every private room in Rooms, not archived, with its encrypted current files at any depth for which
     /// <paramref name="userId"/> holds no key under one of <paramref name="keyIds"/>, and those of them with a key of
     /// <paramref name="recoveryKeyId"/>; rooms without such files are included with zero.

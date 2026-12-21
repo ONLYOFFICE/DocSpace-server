@@ -387,11 +387,9 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(404, "The private rooms app is off, or the portal has no active recovery key")]
     [SessionOnly]
     [HttpGet("recoveryKey/rooms")]
-    public RecoveryKeyRoomsDto GetRecoveryKeyRooms(GetRecoveryKeyRoomsRequestDto inDto)
+    public async Task<RecoveryKeyRoomsDto> GetRecoveryKeyRooms(GetRecoveryKeyRoomsRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
-
-        return new RecoveryKeyRoomsDto { Total = 0, HasMore = false, Rooms = [] };
+        return (await recoveryKeyManager.GetRecoveryKeyRoomsAsync(inDto.AfterRoomId, inDto.Count)).Map();
     }
 
     /// <remarks>

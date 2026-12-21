@@ -77,6 +77,13 @@ public class RecoveryKeyRoomsDto
     public required List<RecoveryKeyRoomDto> Rooms { get; set; }
 }
 
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class RecoveryKeyRoomsDtoMapper
+{
+    [MapperIgnoreTarget(nameof(RecoveryKeyRoomsDto.VerifiedOn))]
+    public static partial RecoveryKeyRoomsDto Map(this RecoveryKeyRoomsPage source);
+}
+
 /// <summary>
 /// A private room of the portal, with what the recovery key covers in it.
 /// </summary>
