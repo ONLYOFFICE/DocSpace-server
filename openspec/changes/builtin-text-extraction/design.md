@@ -279,6 +279,8 @@ passes the token to its request.
 
 - `Length` over `maxInputBytes` → `null` before the stream is opened; a stream that yields more or less than
   `Length` → `null`.
+- Markdown longer than `MaxOutputBytes` (64 MiB of UTF-8) → `null` and one warning with its length, before it is
+  decoded (D12).
 - With its turn (D7) the document gets its sandbox and is read into the sandbox's input buffer with
   `ReadAsync`, 81920 bytes at most per read: a stream that implements only the array overload is asked for an
   array of the size of the read, which must not be the size of the document
@@ -362,21 +364,29 @@ empty text still yields no chunks. Otherwise a binary `.md` would end `Completed
 
 Section `files:textExtraction`, read by the built-in extractor and, for `maxInputBytes`, by the plain-text path
 (D10), through `ConfigurationValueExtensions` with bounds: `threads` (default 3, 1..16),
-`maxMemoryBytes` (512 MiB, 64 MiB..768 MiB), `timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..half of `maxMemoryBytes`, the default lowered to that half when it is smaller:
+`maxMemoryBytes` (512 MiB, 64 MiB..1 GiB), `timeout` (60 s, 1..600 s), `maxInputBytes` (64 MiB, 1 MiB..half of `maxMemoryBytes`, the default lowered to that half when it is smaller:
 the document is held in the sandbox's memory beside its parse). An
 unreadable value falls back to the default and an out-of-range one to the nearest bound, each with a warning;
 neither stops the host.
 
 The Markdown is a range of the sandbox's memory (`State::convert` in `anydoc-host` `session.rs`), so `maxMemoryBytes` bounds
-it; it is read into one .NET string, and no limit of its own holds its length (the branch's author decided
-against one). The upper bound was 4 GiB, the most a 32-bit wasm memory holds; review R2 lowered it to 1 GiB and
-review round 3 (R4) to 768 MiB. Markdown of 2 GiB or more failed `checked((int)length)` in
-`NativeMethods.ReadUtf8` with an `OverflowException` that no fault code covers: a 500 for an attachment. Markdown
-of more than 0x3FFFFFDF characters is longer than the longest .NET string (checked by hand on .NET 11.0.1:
-0x3FFFFFDF characters allocate, 0x3FFFFFE0 throw `OutOfMemoryException`; not a test, it needs 2 GiB per run).
-The 1 GiB bound was 33 characters above that limit, and only the module's own memory, a part of the bound, kept
-the Markdown below it; 768 MiB stays 268435423 characters below it, about a quarter of the longest string.
-`maxInputBytes`, at most half of `maxMemoryBytes`, is then at most 384 MiB.
+it, and it is read into one .NET string. Its own limit is `TextExtractionSettings.MaxOutputBytes`, 64 MiB of UTF-8,
+not configurable: `BuiltinTextExtractor` asks the session for the length (`AnyDocSession.GetOutputLength`) and
+decodes nothing longer; such a document gives `null` and one warning with the length, as a document over a limit
+of the sandbox does (D9). The limit is not derived from `maxInputBytes`: a small compressed document can give far
+more Markdown than its size, a large one little. 64 MiB keeps the output string at 128 MiB at most and bounds what
+the vectorization holds and sends for embedding per file.
+
+The upper bound of `maxMemoryBytes` was 4 GiB, the most a 32-bit wasm memory holds; review R2 lowered it to 1 GiB
+and review round 3 (R4) to 768 MiB, while no limit of its own held the Markdown. Markdown of 2 GiB or more failed
+`checked((int)length)` in `NativeMethods.ReadUtf8` with an `OverflowException` that no fault code covers: a 500 for
+an attachment. Markdown of more than 0x3FFFFFDF characters is longer than the longest .NET string (checked by hand
+on .NET 11.0.1: 0x3FFFFFDF characters allocate, 0x3FFFFFE0 throw `OutOfMemoryException`; not a test, it needs
+2 GiB per run), and the 1 GiB bound was 33 characters above that limit. With `MaxOutputBytes` the string is held
+far below both, so the bound is 1 GiB again: like the heap of a forked parser JVM in Apache Tika, the memory of a
+parse is a budget the administrator sets per thread, and the process may hold `threads` × `maxMemoryBytes` for the
+sandboxes. `maxInputBytes`, at most half of `maxMemoryBytes`, is then at most 512 MiB, within the `int` length of
+`AnyDocSession.GetInputMemory`.
 
 ### D13. Existing data
 
@@ -401,17 +411,21 @@ by the new path only when it is attached or vectorized again.
   N × `maxInputBytes` for the documents that are read or wait for a thread, whose sandboxes hold only the input
   (2N documents have a turn, N per priority, and N threads parse), plus the managed buffer of each document of
   unknown size, up to `maxInputBytes` + 1 bytes, held while it is read and copied into its sandbox (D9). The
-  output string is UTF-16 decoded from Markdown that can take almost all of `maxMemoryBytes`, so it can reach
-  about twice that size while the sandbox still holds the Markdown (`AnyDocSession.ReadOutput`). With the default
-  limits of `TextExtractionSettings` (`maxMemoryBytes` 512 MiB, `maxInputBytes` 64 MiB) all the terms come to about
-  N × (512 + 1024 + 64 + 64) MiB: a parse, its output string, a document that waits in its sandbox and the buffer
-  of a document of unknown size. That is about 3 × 1664 MiB = 4992 MiB (4.9 GiB) with the default 3 threads and
-  about 16 × 1664 MiB = 26 GiB with 16. At the upper bounds (16 threads, `maxMemoryBytes` 768 MiB, `maxInputBytes`
-  384 MiB) the terms come to 16 × (768 + 1536 + 384 + 384) MiB = 16 × 3072 MiB = 48 GiB. The sandboxes alone,
+  output string is UTF-16 decoded from at most `MaxOutputBytes` (64 MiB) of Markdown, so it takes at most 128 MiB
+  while the sandbox still holds the Markdown (`AnyDocSession.ReadOutput`, D12). With the default limits of
+  `TextExtractionSettings` (`maxMemoryBytes` 512 MiB, `maxInputBytes` 64 MiB) all the terms come to about
+  N × (512 + 128 + 64 + 64) MiB: a parse, its output string, a document that waits in its sandbox and the buffer
+  of a document of unknown size. That is about 3 × 768 MiB = 2304 MiB (2.25 GiB) with the default 3 threads and
+  about 16 × 768 MiB = 12 GiB with 16. At the upper bounds (16 threads, `maxMemoryBytes` 1 GiB, `maxInputBytes`
+  512 MiB) the terms come to 16 × (1024 + 128 + 512 + 512) MiB = 16 × 2176 MiB = 34 GiB. The sandboxes alone,
   without the output strings and the buffers, come to 3 × (512 + 64) MiB = 1728 MiB with the defaults,
-  16 × (512 + 64) MiB = 9 GiB with 16 threads and 16 × (768 + 384) MiB = 18 GiB at the upper bounds. N is per
+  16 × (512 + 64) MiB = 9 GiB with 16 threads and 16 × (1024 + 512) MiB = 24 GiB at the upper bounds. N is per
   process: in the microservices AI.Server and AI.Worker each hold such a pool, the monolith one. The threads
   setting is the knob.
+- [Memory: the text of a vectorized file outside the pool] → `GenericDocumentProcessingStrategy` holds the whole
+  text of a file, from the built-in extractor at most `MaxOutputBytes` of Markdown, while
+  `TextChunkingHelper.Split` cuts it into chunks, after the parse has given its thread back; the threads setting
+  does not bound how many such texts are held at once.
 - [Memory: plain-text files are read outside the pool] → each holds at most `maxInputBytes` + 1 bytes and the
   text decoded from them while it is read, and while its buffer grows also the smaller one it outgrows; how
   many are read at once is bounded by the requests and the vectorization queue, not by the threads setting.
