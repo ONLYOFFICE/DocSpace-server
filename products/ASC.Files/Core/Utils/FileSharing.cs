@@ -74,7 +74,8 @@ public class FileSharingAceHelper(
         string message,
         string culture = null,
         bool socket = true,
-        bool beforeOwnerChange = false)
+        bool beforeOwnerChange = false,
+        bool waiveCallerRight = false)
     {
         if (entry == null)
         {
@@ -120,6 +121,7 @@ public class FileSharingAceHelper(
                 return roomType == FolderType.PublicRoom && r.SubjectType == SubjectType.PrimaryExternalLink && r.Access == FileShare.Read;
             }) &&
             !beforeOwnerChange &&
+            !waiveCallerRight &&
             !await fileSharingHelper.CanSetAccessAsync(accessEntry))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);

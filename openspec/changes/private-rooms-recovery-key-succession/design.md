@@ -300,9 +300,12 @@ Decided by the plan owner on 2026-12-17: any recovery administrator, any private
     missing key has a refusal of its own" (`EncryptionKeyNotSetException`). So a client tells the refusals apart
     by the status and, for 403, by that type: 422 a guest, 409 a member, 403 with the type no personal key, and
     403 without it the archived room, the only other 403 a recovery administrator gets from the route.
-    `FileSecurity` is not touched. Task 5.2 first reads
-    through CodeGraph what `FileStorageService.SetAceObjectAsync` does after the helper returns and keeps what an
-    addition needs besides the record of decision 17.
+    `FileSecurity` is not touched. After the helper returns, `FileStorageService.SetAceObjectAsync` does two things
+    for a new member of a room: it records `RoomCreateUser` and, when asked to notify, sends the invitation letter.
+    The addition keeps neither: decision 17 records its own action and writes to the owner. The helper itself sends
+    the socket event of the new member and, when asked to notify, the letter to an existing user; the addition calls
+    it with `notify` false, so the event stays and no letter goes to the user. A guest holds no key pair and so is
+    never a member of a private room: the 422 and the 409 do not meet on one user.
 17. **The room sees it.** The addition records the new action `RoomUserAddedByOrganization` through
     `FilesMessageService.SendAsync` with the room, the user and the role, in place of `RoomCreateUser`: it joins
     `HistoryService.TrackedActions` with an interpreter of its own, so the history of the room shows it, and it is

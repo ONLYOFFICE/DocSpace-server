@@ -494,6 +494,31 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         $"INSERT INTO webstudio_settings (TenantID, ID, UserID, Data) VALUES ({TenantId}, 'f2374c64-6b8c-48d8-b8ca-13936f959d13', " +
         $"'00000000-0000-0000-0000-000000000000', '{JsonSerializer.Serialize(new { UserIds = userIds })}') ON DUPLICATE KEY UPDATE Data = VALUES(Data);");
 
+    /// <summary>
+    /// <c>addRecoveryRoomMember</c> as the current caller with the body as sent: the status and the answer, the refusal's
+    /// body included.
+    /// </summary>
+    protected async Task<(int Status, JsonElement Answer)> AddRecoveryMember(int roomId, string json)
+    {
+        using var response = await SendRawPrivacyRoomRequest(HttpMethod.Put, $"api/2.0/privacyroom/recoveryKey/rooms/{roomId}/members", json);
+        var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        var root = text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone();
+        var answer = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("response", out var inner) ? inner : root;
+
+        return ((int)response.StatusCode, answer);
+    }
+
+    protected Task<(int Status, JsonElement Answer)> AddRecoveryMember(int roomId, Guid userId, FileShare access) =>
+        AddRecoveryMember(roomId, JsonSerializer.Serialize(new { userId, access = (int)access }));
+
+    /// <summary>The members of the room with their roles, read by its owner; the client is left signed in as the owner.</summary>
+    protected async Task<Dictionary<Guid, FileShare>> MembersOf(RecoveryScene scene)
+    {
+        await _filesClient.Authenticate(scene.RoomOwner);
+
+        return await Accesses(scene.RoomId);
+    }
+
     /// <summary>The <c>error.type</c> of a refusal the recovery key routes answered; empty when it has none.</summary>
     protected static string ErrorType(JsonElement answer) =>
         answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("error", out var error) && error.TryGetProperty("type", out var type)

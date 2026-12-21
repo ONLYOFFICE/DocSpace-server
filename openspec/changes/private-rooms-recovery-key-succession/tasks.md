@@ -196,7 +196,7 @@ not expose").
   `RecoveryRoomsListTests.cs::AnAdministratorOutsideTheRooms_ReadsTheirTitles_AndNothingElseOfThem` and rewrite the
   row. Verify: `IT RecoveryRoomRoutesAccessTests`, `IT RecoveryRoomsListTests`, then `IT RecoveryAccessTests`;
   proven red with `ADocSpaceAdminOutsideTheList_Is403`; the page limit red under `--mutate` one step on each side
-- [ ] 5.2 Read through CodeGraph what `FileStorageService.SetAceObjectAsync` does after the access write returns
+- [x] 5.2 Read through CodeGraph what `FileStorageService.SetAceObjectAsync` does after the access write returns
   and write into decision 16 what an addition keeps. Then: logic of
   `PUT privacyroom/recoveryKey/rooms/{roomId}/members` through the access write with the parameter that waives the
   caller's right, the 400 and 409 of the route before it, and no change in `FileSecurity`. Integration tests for "A

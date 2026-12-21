@@ -228,8 +228,7 @@ nobody.
 
 #### Scenario: Guest
 
-- **WHEN** `userId` names a guest, with a role the room offers no guest, then with one it offers, and then a guest
-  who is already a member of the room
+- **WHEN** `userId` names a guest, with a role the room offers no guest, and then with one it offers
 - **THEN** each answer is 422: the route decides it before the access of the room is written
 
 #### Scenario: User without a personal key

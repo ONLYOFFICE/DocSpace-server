@@ -36,6 +36,8 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// <summary>
 /// <c>GET privacyroom/recoveryKey/rooms</c> serves the portal owner and a listed recovery administrator and answers
 /// 403 to anybody else, 404 while the app is off or without an active recovery key, and 400 for a page out of range.
+/// <c>PUT privacyroom/recoveryKey/rooms/{roomId}/members</c> refuses a DocSpace admin outside the list and a room that is
+/// unknown (404), not private (400) or archived (403).
 /// </summary>
 [Trait("Category", "Security")]
 [Trait("Feature", "PrivacyRoom")]
@@ -129,5 +131,35 @@ public class RecoveryRoomRoutesAccessTests(AspireAppFixture fixture) : RecoveryK
         await _filesClient.Authenticate(Owner);
         (await RecoveryRoute("rooms?count=100")).Status.Should().Be(200);
         (await RecoveryRoute("rooms?count=101")).Status.Should().Be(400);
+    }
+
+    [Fact]
+    public async Task ADocSpaceAdminOutsideTheList_CannotAddAMember()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var newcomer = await InviteWithKeys(EmployeeType.RoomAdmin);
+        var before = await MembersOf(scene);
+
+        await _filesClient.Authenticate(admin);
+        (await AddRecoveryMember(scene.RoomId, newcomer.Id, FileShare.Editing)).Status.Should().Be(403);
+
+        (await MembersOf(scene)).Should().Equal(before).And.NotContainKey(newcomer.Id);
+    }
+
+    [Fact]
+    public async Task TheMemberRoute_RefusesAnUnknown_AnOrdinary_AndAnArchivedRoom()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var newcomer = await InviteWithKeys(EmployeeType.RoomAdmin);
+        await _filesClient.Authenticate(scene.RoomOwner);
+        var ordinaryRoomId = (await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest ordinary", roomType: RoomType.CustomRoom), TestContext.Current.CancellationToken)).Response.Id;
+        var archivedRoomId = (await CreatePrivateRoom("Autotest Recovery archived", RoomType.CustomRoom)).Id;
+        await ArchiveRoom(archivedRoomId);
+
+        await _filesClient.Authenticate(Owner);
+        (await AddRecoveryMember(int.MaxValue, newcomer.Id, FileShare.Editing)).Status.Should().Be(404);
+        (await AddRecoveryMember(ordinaryRoomId, newcomer.Id, FileShare.Editing)).Status.Should().Be(400);
+        (await AddRecoveryMember(archivedRoomId, newcomer.Id, FileShare.Editing)).Status.Should().Be(403);
     }
 }

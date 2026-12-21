@@ -5724,6 +5724,48 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
+    /// Adds <paramref name="userId"/> to the private room <paramref name="roomId"/> with <paramref name="access"/> for a
+    /// recovery administrator, who need not be a member or hold the right to share the room. After the checks of the key
+    /// and the room: 400 when the user names no active account (a group included), 422 for a guest, 400 when the room
+    /// offers the user's type no such role or it is <see cref="FileShare.None"/>, 409 when the user owns the room or has
+    /// a record in it. The access write keeps its own checks; a user without a personal key is refused by it. It sends
+    /// the socket event of the new member and no invitation letter.
+    /// </summary>
+    public async Task AddRecoveryRoomMemberAsync(int roomId, Guid userId, FileShare access)
+    {
+        await recoveryKeyManager.DemandRecoveryKeyAsync();
+        var room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
+
+        var user = await userManager.GetUsersAsync(userId);
+        if (user.Id != userId || userId == Guid.Empty || user.Removed || user.Status != EmployeeStatus.Active)
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_UserNotFound, nameof(userId));
+        }
+
+        var userType = await userManager.GetUserTypeAsync(user);
+        if (userType == EmployeeType.Guest)
+        {
+            throw new CustomHttpException(HttpStatusCode.UnprocessableEntity, "A guest cannot be added to a private room by the organization");
+        }
+
+        if (access == FileShare.None
+            || !FileSecurity.AvailableUserAccesses.TryGetValue(userType, out var userAccesses) || !userAccesses.Contains(access)
+            || !FileSecurity.IsAvailableAccess(access, SubjectType.User, room.FolderType))
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_RoleNotAvailable, nameof(access));
+        }
+
+        if (room.CreateBy == userId || await fileSecurity.GetPureSharesAsync(room, [userId]).AnyAsync())
+        {
+            throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
+        }
+
+        await fileSharingAceHelper.SetAceObjectAsync(
+            [new AceWrapper { Id = userId, SubjectType = SubjectType.User, Access = access }],
+            room, notify: false, message: null, waiveCallerRight: true);
+    }
+
+    /// <summary>
     /// The file keys issued to the caller for each file of <paramref name="fileIds"/>, in the order given. The files, the
     /// read check and the rows are loaded once for the whole list. A file that does not exist or that the caller cannot
     /// read gets, instead of keys, the refusal text <see cref="GetOwnFileKeysAsync{T}(T)"/> answers for it.

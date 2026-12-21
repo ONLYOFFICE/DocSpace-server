@@ -47,7 +47,8 @@ public class PrivacyRoomControllerCommon(
     MessageService messageService,
     RecoveryKeyManager recoveryKeyManager,
     TenantManager tenantManager,
-    ApiDateTimeHelper apiDateTimeHelper)
+    ApiDateTimeHelper apiDateTimeHelper,
+    FileStorageService fileStorageService)
     : ControllerBase
 {
     /// <remarks>
@@ -418,11 +419,14 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(422, "The user is a guest")]
     [SessionOnly]
     [HttpPut("recoveryKey/rooms/{roomId:int}/members")]
-    public RecoveryRoomMemberDto AddRecoveryRoomMember(AddRecoveryRoomMemberRequestDto inDto)
+    public async Task<RecoveryRoomMemberDto> AddRecoveryRoomMember(AddRecoveryRoomMemberRequestDto inDto)
     {
-        recoveryKeyManager.DemandStandalone();
+        var userId = inDto.Member?.UserId ?? Guid.Empty;
+        var access = inDto.Member?.Access ?? FileShare.None;
 
-        return new RecoveryRoomMemberDto { RoomId = inDto.RoomId, UserId = inDto.Member?.UserId ?? Guid.Empty, Access = inDto.Member?.Access ?? FileShare.None };
+        await fileStorageService.AddRecoveryRoomMemberAsync(inDto.RoomId, userId, access);
+
+        return new RecoveryRoomMemberDto { RoomId = inDto.RoomId, UserId = userId, Access = access };
     }
 
     /// <remarks>
