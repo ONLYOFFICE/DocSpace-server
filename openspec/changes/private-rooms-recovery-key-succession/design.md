@@ -481,6 +481,9 @@ No test outside `08_Private/RecoveryKey` needed an edit beyond the classes this 
 `MissingKeysCurrentPairTests.cs` and `OwnFileKeyDeleteTests.cs` are new, `PrivateRoomFileKeysTests.cs` is named by
 task 4.1 and `PrivacyRoomTestBase.cs` gained helpers.
 
+After the merge of `release/v4.1.0` (`10e14e84a3`, the socket hub moved to `ASC.Socket.Server`), at `28ab84cb55`:
+the same 1570 tests, 6 failed, the six that fail on the base; the SaaS suite 13 tests, none failed.
+
 ### OpenAPI difference (7.2), 2026-12-21
 
 `files_2.0.json` emitted with `-p:GenerateApiDocs=true` from `ASC.Files.csproj` on the merged base `b59110883f`
