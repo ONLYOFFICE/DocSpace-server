@@ -195,36 +195,30 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// How many encrypted files of the private rooms of the portal have a wrap for the key, over every private room, and
-    /// the page of rooms with files without one, in ascending order of the room id. For the portal owner only; it names
-    /// a room the owner is not a member of by its title and opens nothing of it. Not found while the private rooms app
-    /// is off.
+    /// the page of rooms with files without one, in ascending order of the room id; after the checks of
+    /// <see cref="DemandRecoveryKeyAsync"/>. It names a room the caller is not a member of by its title and opens nothing
+    /// of it.
     /// </summary>
     public async Task<RecoveryKeyCoverage> GetCoverageAsync(int startIndex, int count)
     {
-        DemandOwner();
+        var key = await DemandRecoveryKeyAsync();
 
-        if (!await privateRoomsGate.IsEnabledAsync())
-        {
-            throw new ItemNotFoundException("The end-to-end encrypted rooms app is turned off");
-        }
+        var (totals, rooms) = await daoFactory.GetFileDao<int>().GetUncoveredRoomsPageAsync(key.Id, key.VerifiedOn, startIndex, count);
 
-        if (await ReadAsync() is not { State: RecoveryKeyState.Active } key)
-        {
-            throw new ItemNotFoundException("The portal has no active recovery key");
-        }
-
-        // shortcut: every private room is read with its counts and paged here, kept after the load measurement of the
-        // stage (task 7.4); move the paging into the query when a portal has far more private rooms than the stand had.
-        var rooms = await daoFactory.GetFileDao<int>().GetPrivateRoomsCoverageAsync(key.Id);
-        var page = rooms.Where(r => r.UncoveredFiles > 0).OrderBy(r => r.RoomId).Skip(startIndex).Take(count).ToList();
-
-        if (page.Count > 0)
+        if (rooms.Count > 0)
         {
             var accounts = (await userManager.GetUsersAsync(EmployeeStatus.All)).Select(u => u.Id).ToHashSet();
-            page.ForEach(r => r.OwnerRemoved = !accounts.Contains(r.OwnerId));
+            rooms.ForEach(r => r.OwnerRemoved = !accounts.Contains(r.OwnerId));
         }
 
-        return new RecoveryKeyCoverage { TotalFiles = rooms.Sum(r => r.TotalFiles), UncoveredFiles = rooms.Sum(r => r.UncoveredFiles), Rooms = page, VerifiedOn = key.VerifiedOn };
+        return new RecoveryKeyCoverage
+        {
+            TotalFiles = totals.TotalFiles,
+            UncoveredFiles = totals.UncoveredFiles,
+            UncheckedFiles = totals.UncheckedFiles,
+            Rooms = rooms,
+            VerifiedOn = key.VerifiedOn
+        };
     }
 
     /// <summary>
@@ -405,7 +399,7 @@ public class RecoveryKeyManager(
     {
         var key = await DemandRecoveryKeyAsync();
 
-        var (total, rooms) = await daoFactory.GetFileDao<int>().GetPrivateRoomsCoveragePageAsync(key.Id, afterRoomId, count + 1);
+        var (total, rooms) = await daoFactory.GetFileDao<int>().GetPrivateRoomsCoveragePageAsync(key.Id, key.VerifiedOn, afterRoomId, count + 1);
         var page = rooms.Count > count ? rooms[..count] : rooms;
 
         if (page.Count > 0)

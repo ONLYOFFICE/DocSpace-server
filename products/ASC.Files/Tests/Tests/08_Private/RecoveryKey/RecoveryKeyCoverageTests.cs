@@ -123,6 +123,22 @@ public class RecoveryKeyCoverageTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     [Fact]
+    public async Task AListedAdministratorOutsideTheRooms_ReadsTheSummaryOfThePortalOwner()
+    {
+        await CreateRecoveryKeyAsOwner();
+        await RoomOfAnotherWithAnUncoveredFile();
+        await _filesClient.Authenticate(Owner);
+        var (_, ofOwner) = await Coverage();
+
+        await ListedAdmin();
+        var (status, ofAdmin) = await Coverage();
+
+        status.Should().Be(200);
+        ofAdmin.GetProperty("rooms").GetArrayLength().Should().Be(1);
+        ofAdmin.GetRawText().Should().Be(ofOwner.GetRawText());
+    }
+
+    [Fact]
     public async Task AMemberOfTheRoom_Gets403()
     {
         var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();

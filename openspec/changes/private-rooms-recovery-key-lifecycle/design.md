@@ -81,7 +81,16 @@ Non-goals: replacing a key that has wraps, reading wraps of a former key, a list
    request are unchanged.
 10. **Coverage.** The page and the three totals come from the database: one query for the totals, one for the page. The
     date of a stored file key is kept in the time of the portal and `VerifiedOn` in UTC: the bound is converted once,
-    before the query. `GetRecoveryKeyRoomsAsync` uses the same query for `uncheckedFiles`.
+    before the query. `GetRecoveryKeyRoomsAsync` uses the same query for `uncheckedFiles`. MySQL keeps that date to the
+    second, so a wrap stored in the second of the verification counts as unchecked.
+
+    Measured in task 5.2 on 2026-12-22 on the test stand, 10 rooms of 10 000 files, nine of ten with a wrap, five calls
+    each, never verified and then verified:
+
+    | Route | Never verified | Verified |
+    |---|---|---|
+    | coverage summary | 4.6 s the first call, then 1.1 to 1.3 s | 0.9 to 1.2 s |
+    | room list | 0.8 to 1.0 s | 0.5 to 0.7 s |
 11. **The time of the words** is the word of the caller, stored for a reminder. No code decides anything by it.
 12. **Attempts per caller.** The counter of the sign-in takes an optional argument that keys the count by the caller alone;
     only `DemandPasswordAsync` passes it. The event of a wrong password is best effort; blocked calls record nothing, so

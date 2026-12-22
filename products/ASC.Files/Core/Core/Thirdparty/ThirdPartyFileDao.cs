@@ -954,9 +954,14 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         return Task.FromResult(new List<RecoveryKeyRoomCoverage>());
     }
 
-    public Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, int afterRoomId, int count)
+    public Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, DateTime? verifiedOn, int afterRoomId, int count)
     {
         return Task.FromResult((0, new List<RecoveryKeyRoomCoverage>()));
+    }
+
+    public Task<(RecoveryKeyCoverageTotals Totals, List<RecoveryKeyRoomCoverage> Rooms)> GetUncoveredRoomsPageAsync(Guid recipientId, DateTime? verifiedOn, int startIndex, int count)
+    {
+        return Task.FromResult((new RecoveryKeyCoverageTotals(0, 0, 0), new List<RecoveryKeyRoomCoverage>()));
     }
 
     public Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId)

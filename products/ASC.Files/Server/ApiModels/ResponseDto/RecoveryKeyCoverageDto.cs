@@ -55,7 +55,7 @@ public class RecoveryKeyCoverageDto
     /// wrap is newer than `verifiedOn`, or the current key was never verified.
     /// </summary>
     /// <example>12</example>
-    public int? UncheckedFiles { get; set; }
+    public required int UncheckedFiles { get; set; }
 
     /// <summary>
     /// When the last full verification of the wraps of the current recovery key finished. Absent while it has never
@@ -119,7 +119,7 @@ public class RecoveryKeyCoverageRoomDto
     /// never verified.
     /// </summary>
     /// <example>12</example>
-    public int? UncheckedFiles { get; set; }
+    public required int UncheckedFiles { get; set; }
 
     /// <summary>
     /// True when the room is archived.

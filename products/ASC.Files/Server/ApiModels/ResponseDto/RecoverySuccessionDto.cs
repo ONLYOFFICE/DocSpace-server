@@ -185,7 +185,7 @@ public class RecoveryKeyRoomDto
     /// never verified.
     /// </summary>
     /// <example>2</example>
-    public int? UncheckedFiles { get; set; }
+    public required int UncheckedFiles { get; set; }
 }
 
 /// <summary>

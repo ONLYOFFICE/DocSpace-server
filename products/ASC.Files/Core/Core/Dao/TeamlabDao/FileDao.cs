@@ -3102,14 +3102,41 @@ internal class FileDao(
         return await filesDbContext.PrivateRoomsCoverageAsync(tenantId, recipientId).ToListAsync();
     }
 
-    public async Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, int afterRoomId, int count)
+    public async Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, DateTime? verifiedOn, int afterRoomId, int count)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var rooms = await filesDbContext.PrivateRoomsCoveragePageAsync(tenantId, recipientId, afterRoomId, count).ToListAsync();
+        var rooms = await filesDbContext.PrivateRoomsCoveragePageAsync(tenantId, recipientId, UncheckedFrom(verifiedOn), false, afterRoomId, 0, count).ToListAsync();
 
         return (await filesDbContext.PrivateRoomsCountAsync(tenantId), rooms);
+    }
+
+    public async Task<(RecoveryKeyCoverageTotals Totals, List<RecoveryKeyRoomCoverage> Rooms)> GetUncoveredRoomsPageAsync(Guid recipientId, DateTime? verifiedOn, int startIndex, int count)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        var uncheckedFrom = UncheckedFrom(verifiedOn);
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        var rooms = await filesDbContext.PrivateRoomsCoveragePageAsync(tenantId, recipientId, uncheckedFrom, true, 0, startIndex, count).ToListAsync();
+
+        return (await filesDbContext.PrivateRoomsCoverageTotalsAsync(tenantId, recipientId, uncheckedFrom) ?? new RecoveryKeyCoverageTotals(0, 0, 0), rooms);
+    }
+
+    /// <summary>
+    /// The first stored date of a file key that <paramref name="verifiedOn"/> does not cover, in the portal's time as the
+    /// dates are kept. MySQL keeps them to the second, so a key of the second of the verification counts as unchecked.
+    /// </summary>
+    private DateTime UncheckedFrom(DateTime? verifiedOn)
+    {
+        if (verifiedOn is not { } utc)
+        {
+            return DateTime.MinValue;
+        }
+
+        var local = _tenantUtil.DateTimeFromUtc(utc);
+
+        return local.AddTicks(-(local.Ticks % TimeSpan.TicksPerSecond));
     }
 
     public async Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId)

@@ -257,11 +257,12 @@ public class PrivacyRoomControllerCommon(
     /// <remarks>
     /// Returns how many encrypted files of the private rooms of the portal have a wrap for the recovery key. It also
     /// lists the rooms that still have files without one, in ascending order of `roomId`. The totals cover all private
-    /// rooms, archived ones included, whatever the page. Use `startIndex` and `count` to read the list in pages. The
-    /// list shows room titles. It shows them also when the portal owner is not a member. Only the portal owner can call it.
+    /// rooms, archived ones included, whatever the page. `uncheckedFiles` counts the files whose wrap is newer than the
+    /// last verification. Use `startIndex` and `count` to read the list in pages. The list shows room titles. It shows
+    /// them also when the caller is not a member. Only a recovery administrator can call it, the portal owner included.
     /// Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an
-    /// installation that is not self-hosted, every caller gets 403. The call is read-only. A portal without a recovery
-    /// key returns 404. While the end-to-end encrypted rooms app is turned off, the portal owner gets 404. The call
+    /// installation that is not self-hosted, every caller gets 403. The call is read-only. A portal without an active
+    /// recovery key returns 404. It also returns 404 while the end-to-end encrypted rooms app is turned off. The call
     /// returns 400 if `count` or `startIndex` is out of range or not a number.
     /// </remarks>
     /// <summary>
@@ -270,8 +271,8 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/coverage</path>
     [SwaggerResponse(200, "The totals of the portal and one page of the rooms with files without a wrap", typeof(RecoveryKeyCoverageDto))]
     [SwaggerResponse(400, "`count` or `startIndex` is out of range or not a number")]
-    [SwaggerResponse(403, "The caller is not the portal owner, or the installation is not self-hosted; or the request is signed in with an API key, an OAuth token, or basic authentication")]
-    [SwaggerResponse(404, "The portal has no recovery key, or the end-to-end encrypted rooms app is turned off")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, or the installation is not self-hosted; or the request is signed in with an API key, an OAuth token, or basic authentication")]
+    [SwaggerResponse(404, "The portal has no active recovery key, or the end-to-end encrypted rooms app is turned off")]
     [SessionOnly]
     [HttpGet("recoveryKey/coverage")]
     public async Task<RecoveryKeyCoverageDto> GetRecoveryKeyCoverage(GetRecoveryKeyCoverageRequestDto inDto)
@@ -491,9 +492,10 @@ public class PrivacyRoomControllerCommon(
 
     /// <remarks>
     /// Returns one page of the private rooms of the portal for a recovery administrator. Each room has its owner, the
-    /// state of the owner's account and two counts. It counts the encrypted files of the room in `totalFiles`, and
-    /// those without a wrap in `uncoveredFiles`. Archived rooms and rooms without files are listed too. The rooms come
-    /// in ascending order of `roomId`. While `hasMore` is true, send the last `roomId` as `afterRoomId` for the next
+    /// state of the owner's account and three counts. It counts the encrypted files of the room in `totalFiles`, and
+    /// those without a wrap in `uncoveredFiles`. `uncheckedFiles` counts the files whose wrap is newer than the last
+    /// verification. Archived rooms and rooms without files are listed too. The rooms come in ascending order of
+    /// `roomId`. While `hasMore` is true, send the last `roomId` as `afterRoomId` for the next
     /// page. The caller need not be a member of a room. Only a recovery administrator can call it, the portal owner
     /// included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets
     /// 403. On an installation that is not self-hosted, every caller gets 403. The call is read-only. It returns 404
