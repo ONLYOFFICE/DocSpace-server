@@ -41,6 +41,10 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 [Trait("Feature", "PrivacyRoom")]
 public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
+    private const int PasswordRefused = 5187;
+    private const string RefusedType = "ASC.Files.Core.Helpers.RecoveryKeyPasswordRefusedException";
+    private const string BlockedType = "ASC.Files.Core.Helpers.RecoveryKeyPasswordBlockedException";
+
     private static string WrongPassword => Initializer.GetClientPassword("not the owner's password");
 
     private string RightPassword => Initializer.GetClientPassword(Owner.Password);
@@ -124,6 +128,67 @@ public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     /// <summary>
+    /// The attempts are counted per caller, whatever address they come from. The services trust <c>X-Forwarded-For</c>
+    /// from the loopback the test client comes from, so the header is the address of the call. Another caller at the last
+    /// of these addresses is not blocked, and the sign-in of the blocked caller works.
+    /// </summary>
+    [Fact]
+    public async Task WrongPasswordsFromSeveralAddresses_BlockTheCaller_AndNobodyElse()
+    {
+        await CreateRecoveryKeyAsOwner();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await _filesClient.Authenticate(Owner);
+        (await SetAdmins(admin.Id)).Status.Should().Be(200);
+        var attempts = await AttemptCount();
+        await _filesClient.Authenticate(admin);
+        try
+        {
+            for (var i = 0; i < attempts; i++)
+            {
+                SetAddress($"198.51.100.{i + 10}");
+                ErrorType((await ReplaceWithError(WrongPassword)).Answer).Should().Be(RefusedType);
+            }
+
+            SetAddress("203.0.113.99");
+            var (status, blocked) = await ReplaceWithError(Initializer.GetClientPassword(admin.Password));
+            status.Should().Be(403);
+            ErrorType(blocked).Should().Be(BlockedType);
+            for (var i = 0; i < 10; i++)
+            {
+                ErrorType((await ReplaceWithError(WrongPassword)).Answer).Should().Be(BlockedType);
+            }
+
+            await _filesClient.Authenticate(Owner);
+            (await ReplaceWithError(RightPassword)).Status.Should().Be(200);
+        }
+        finally
+        {
+            _filesClient.DefaultRequestHeaders.Remove("X-Forwarded-For");
+        }
+
+        await _webApiClient.Authenticate(null);
+        (await _authenticationApi.AuthenticateMeAsync(new AuthRequestDto(userName: admin.Email, password: admin.Password), TestContext.Current.CancellationToken))
+            .Response.Token.Should().NotBeNullOrEmpty();
+        (await AuditRows(PasswordRefused)).Should().HaveCount(attempts).And.OnlyContain(row => row.UserId == admin.Id);
+    }
+
+    [Fact]
+    public async Task AWrongPassword_IsOneEventOfTheCaller_AndARefusalBeforeItIsNone()
+    {
+        await CreateRecoveryKeyAsOwner();
+        var outsider = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await _filesClient.Authenticate(outsider);
+        (await SendAdmins(JsonSerializer.Serialize(new { userIds = Array.Empty<Guid>(), passwordHash = WrongPassword }))).Status.Should().Be(403);
+        await _filesClient.Authenticate(Owner);
+        (await SendAdmins(JsonSerializer.Serialize(new { userIds = Array.Empty<Guid>() }))).Status.Should().Be(400);
+        (await AuditRows(PasswordRefused)).Should().BeEmpty();
+
+        (await SendAdmins(JsonSerializer.Serialize(new { userIds = Array.Empty<Guid>(), passwordHash = WrongPassword }))).Status.Should().Be(403);
+
+        (await AuditRows(PasswordRefused)).Should().ContainSingle().Which.UserId.Should().Be(Owner.Id);
+    }
+
+    /// <summary>
     /// A call refused for its key or for a missing password does not reach the password and is not counted: after two
     /// of them, one wrong attempt less than the limit still leaves room for the right password.
     /// </summary>
@@ -160,6 +225,16 @@ public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     private Task<(int Status, JsonElement Response)> Send(bool replace, object body) => replace ? ReplaceRecoveryKey(body) : CreateRecoveryKey(body);
+
+    /// <summary>A replacement by the current caller with this password hash: the status and the whole answer.</summary>
+    private Task<(int Status, JsonElement Answer)> ReplaceWithError(string passwordHash) =>
+        ReplaceRecoveryKey(new { publicKey = NewPublicKey(), passwordHash });
+
+    private void SetAddress(string address)
+    {
+        _filesClient.DefaultRequestHeaders.Remove("X-Forwarded-For");
+        _filesClient.DefaultRequestHeaders.Add("X-Forwarded-For", address);
+    }
 
     private async Task<Guid?> CurrentKeyId() => (await RecoveryKeyInSettings())?.GetProperty("id").GetGuid();
 }

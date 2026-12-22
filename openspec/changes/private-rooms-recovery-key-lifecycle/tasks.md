@@ -39,7 +39,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 - [x] 1.4 The recovery write takes a file with a wrap only: the query of the targets gets the id of the key, and
   `SetRecoveryAccessAsync` uses the key `DemandRecoveryAsync` returns. The refusal is 404, not 409: the client counts 409 as
   returned. Verify: `IT RecoveryWriteTests`. Red: the file without a wrap
-- [ ] 1.5 Count wrong passwords of the key routes per caller (decision 12) and record a wrong password (action 5187).
+- [x] 1.5 Count wrong passwords of the key routes per caller (decision 12) and record a wrong password (action 5187).
   `CreationRefused_RecordsNothing` and `ReplacementRefused_RecordsNothing` follow the new requirement. Verify:
   `IT RecoveryKeyPasswordTests`, `IT RecoveryWrapsDeletePasswordTests`, `IT RecoveryKeyAuditTests`. Red: attempts from two
   addresses

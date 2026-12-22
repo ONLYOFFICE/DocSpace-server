@@ -351,6 +351,9 @@
   <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
     <value>File keys of the recovery key read in the room {0}, files: {1}</value>
   </data>
+  <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
+    <value>Wrong password for the recovery key sent by {0}</value>
+  </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>External link {1} of {0} opened</value>
   </data>

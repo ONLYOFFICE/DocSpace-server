@@ -2554,6 +2554,15 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Wrong password for the recovery key sent by {0}.
+        /// </summary>
+        public static string RecoveryKeyPasswordRefused {
+            get {
+                return ResourceManager.GetString("RecoveryKeyPasswordRefused", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to File keys for the recovery key {0} stored, files: {1}.
         /// </summary>
         public static string RecoveryKeyWrapsStored {

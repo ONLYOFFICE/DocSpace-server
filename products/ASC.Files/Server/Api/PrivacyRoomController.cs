@@ -60,8 +60,8 @@ public class PrivacyRoomControllerCommon(
     /// returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64. A point of small order also returns
     /// 400. The `passwordHash` field is the caller's own password, hashed as for the sign-in. A missing or empty one
     /// returns 400. A wrong one returns 403, including the owner's password sent by an administrator. Wrong attempts
-    /// are limited per caller as at the sign-in. While they are blocked, the call returns 403. To read the key later,
-    /// use the `recoveryKey` field of `GET api/2.0/files/settings`. If the key cannot be saved, the call returns 500,
+    /// are limited per caller, whatever address they come from. While they are blocked, the call returns 403. To read
+    /// the key later, use the `recoveryKey` field of `GET api/2.0/files/settings`. If the key cannot be saved, the call returns 500,
     /// and you can repeat it.
     /// </remarks>
     /// <summary>
@@ -93,8 +93,8 @@ public class PrivacyRoomControllerCommon(
     /// recovery key returns 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64.
     /// A point of small order also returns 400. The field `passwordHash` holds the caller's own password, hashed as
     /// for the sign-in. A missing or empty one returns 400. A wrong one returns 403, including the owner's password
-    /// sent by an administrator. Wrong attempts are limited per caller as at the sign-in. While they are blocked, the
-    /// call returns 403. If the new key cannot be saved, the call returns 500, and you can repeat it. To create the
+    /// sent by an administrator. Wrong attempts are limited per caller, whatever address they come from. While they are
+    /// blocked, the call returns 403. If the new key cannot be saved, the call returns 500, and you can repeat it. To create the
     /// first key, use `POST api/2.0/privacyroom/recoveryKey`.
     /// </remarks>
     /// <summary>
@@ -324,8 +324,8 @@ public class PrivacyRoomControllerCommon(
     /// 403 from the next call on. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On
     /// an installation that is not self-hosted, every caller gets 403. The `passwordHash` field is the caller's own
     /// password, hashed as for the sign-in. A missing or empty one returns 400. A wrong one returns 403, including the
-    /// owner's password sent by an administrator. Wrong attempts are limited per caller as at the sign-in. While they
-    /// are blocked, the call returns 403. The call changes data. You can repeat it with the same body. If the list
+    /// owner's password sent by an administrator. Wrong attempts are limited per caller, whatever address they
+    /// come from. While they are blocked, the call returns 403. The call changes data. You can repeat it with the same body. If the list
     /// cannot be saved, the call returns 500. To read the list, use `GET api/2.0/privacyroom/recoveryKey/admins`.
     /// </remarks>
     /// <summary>
@@ -666,8 +666,8 @@ public class PrivacyRoomControllerCommon(
     /// also gets 403. On an installation that is not self-hosted, every caller gets 403. The call changes data and
     /// cannot be undone. A repeated call deletes nothing more and returns an empty `fileIds`. The call returns 400 for
     /// a missing or too long `fileIds`. It also returns 400 for a missing `passwordHash` or a room that is not private.
-    /// A wrong password returns 403. Wrong attempts are limited as at the sign-in. While they are blocked, the call
-    /// returns 403. These two 403 answers carry their own `error.type`, and no other refusal does. It also returns 403
+    /// A wrong password returns 403. Wrong attempts are limited per caller, whatever address they come from. While
+    /// they are blocked, the call returns 403. These two 403 answers carry their own `error.type`, and no other refusal does. It also returns 403
     /// for an archived room. It returns 404 while the private rooms app is off. It also returns 404 for an unknown room
     /// or a portal without an active recovery key.
     /// </remarks>

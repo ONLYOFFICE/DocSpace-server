@@ -52,7 +52,8 @@ public class RecoveryAuditOrderTests
         MessageAction.RecoveryKeyHeadersRead,
         MessageAction.RecoveryKeyWrapsDeleted,
         MessageAction.RecoveryKeyVerified,
-        MessageAction.RecoveryKeyRoomWrapsRead
+        MessageAction.RecoveryKeyRoomWrapsRead,
+        MessageAction.RecoveryKeyPasswordRefused
     ];
 
     [Fact]

@@ -729,6 +729,9 @@ public enum MessageAction
     [Description("File keys of the recovery key read")]
     RecoveryKeyRoomWrapsRead = 5186,
 
+    [Description("Wrong password for the recovery key")]
+    RecoveryKeyPasswordRefused = 5187,
+
     [Description("File saved, user quota exceeded")]
     FileSavedButUserQuotaExceeded = 5201,
 

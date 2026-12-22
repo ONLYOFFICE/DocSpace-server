@@ -66,6 +66,7 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         // The creation that went through is the marker that the records of the refused calls would be in by now.
         await PollUntil(() => AuditRecords(RecoveryKeyCreatedAction, first.GetProperty("id").GetGuid()), count => count > 0);
         (await AuditRecordsOf(RecoveryKeyCreatedAction)).Should().Be(1);
+        (await AuditRows(5187)).Should().BeEmpty("none of these calls was refused for its password");
     }
 
     [Fact]
@@ -112,6 +113,7 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         // The creation that went through is the marker that the records of the refused calls would be in by now.
         await PollUntil(() => AuditRecords(RecoveryKeyCreatedAction, first.GetProperty("id").GetGuid()), count => count > 0);
         (await AuditRecordsOf(RecoveryKeyReplacedAction)).Should().Be(0);
+        (await AuditRows(5187)).Should().BeEmpty("none of these calls was refused for its password");
     }
 
     [Fact]
@@ -153,7 +155,7 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
 
         var mappers = (await _auditTrailDataApi.GetAuditTrailMappersAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
 
-        mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).Should().Contain("RecoveryKeyRoomWrapsRead");
+        mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).Should().Contain(["RecoveryKeyRoomWrapsRead", "RecoveryKeyPasswordRefused"]);
     }
 
     private async Task<List<string>> WrapsStoredDescriptions()

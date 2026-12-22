@@ -1083,7 +1083,8 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// The caller's own password as the sign-in checks it: absent is 400; then the attempts, counted under the caller's
-    /// id with the limits of the sign-in, so another caller's attempts never block this one. Blocked attempts throw
+    /// id alone, whatever address they come from, with the limits of the sign-in, so another caller's attempts never block
+    /// this one. A wrong password is recorded, a blocked attempt is not. Blocked attempts throw
     /// <see cref="RecoveryKeyPasswordBlockedException"/>, a wrong password <see cref="RecoveryKeyPasswordRefusedException"/>,
     /// both 403: the caller is signed in and stays so. Another user's password, the owner's included, is a wrong one.
     /// </summary>
@@ -1099,7 +1100,7 @@ public class RecoveryKeyManager(
 
         try
         {
-            await bruteForceLoginManager.AttemptAsync(login, RecaptchaType.Default, null, caller);
+            await bruteForceLoginManager.AttemptAsync(login, RecaptchaType.Default, null, caller, anyAddress: true);
         }
         catch (BruteForceCredentialException)
         {
@@ -1107,6 +1108,8 @@ public class RecoveryKeyManager(
         }
         catch (AuthenticationException)
         {
+            await RecordAsync(MessageAction.RecoveryKeyPasswordRefused, MessageTarget.Create(authContext.CurrentAccount.ID), [login]);
+
             throw new RecoveryKeyPasswordRefusedException();
         }
     }

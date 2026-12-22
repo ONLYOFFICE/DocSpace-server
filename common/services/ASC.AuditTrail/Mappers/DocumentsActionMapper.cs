@@ -350,7 +350,8 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
                 ActionType.UpdateAccess, [
                     MessageAction.RecoveryKeyAdminsChanged,
                     MessageAction.RecoveryKeyAccessRestored,
-                    MessageAction.RecoveryKeyRoomOwnerAssigned
+                    MessageAction.RecoveryKeyRoomOwnerAssigned,
+                    MessageAction.RecoveryKeyPasswordRefused
                 ]
             },
             {

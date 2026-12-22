@@ -112,21 +112,26 @@ public class BruteForceLoginManager(
         }
     }
 
-    public async Task<UserInfo> AttemptAsync(string login, RecaptchaType recaptchaType, string recaptchaResponse, UserInfo user)
+    /// <summary>
+    /// Counts an attempt of <paramref name="login"/> and refuses it when the attempts are blocked or <paramref name="user"/>
+    /// is nobody. The attempts are counted per login and address, or with <paramref name="anyAddress"/> per login alone.
+    /// </summary>
+    public async Task<UserInfo> AttemptAsync(string login, RecaptchaType recaptchaType, string recaptchaResponse, UserInfo user, bool anyAddress = false)
     {
         var requestIp = MessageSettings.GetIP(httpContextAccessor.HttpContext?.Request);
         var secretEmail = SetupInfo.IsSecretEmail(login);
 
         var recaptchaPassed = secretEmail || await CheckRecaptchaAsync(recaptchaType, recaptchaResponse, requestIp);
 
-        var blockCacheKey = GetBlockCacheKey(login, requestIp);
+        var countedAddress = anyAddress ? "any" : requestIp;
+        var blockCacheKey = GetBlockCacheKey(login, countedAddress);
 
         if (!recaptchaPassed && await GetFromCache<string>(blockCacheKey) != null)
         {
             throw new BruteForceCredentialException();
         }
 
-        await using (await distributedLockProvider.TryAcquireFairLockAsync(GetLockKey(requestIp, login)))
+        await using (await distributedLockProvider.TryAcquireFairLockAsync(GetLockKey(countedAddress, login)))
         {
             if (!recaptchaPassed && await GetFromCache<string>(blockCacheKey) != null)
             {
@@ -140,7 +145,7 @@ public class BruteForceLoginManager(
 
             if (!recaptchaPassed)
             {
-                historyCacheKey = GetHistoryCacheKey(login, requestIp);
+                historyCacheKey = GetHistoryCacheKey(login, countedAddress);
 
                 settings = new LoginSettingsWrapper(await settingsManager.LoadAsync<LoginSettings>());
                 var checkTime = now.Subtract(settings.CheckPeriod);
