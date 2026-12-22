@@ -35,14 +35,13 @@ namespace ASC.Web.Api.Tests.Tests._08_OAuth2.ClientQuerying;
 
 /// <summary>
 /// GET /api/2.0/clients/consents — the OAuth2 consents the caller has granted to third-party
-/// apps. A real, non-empty consent can only be produced by the authorization-code browser flow
-/// (see <c>authorization.spec.ts</c>), which is not automatable here, so only the cases that need
-/// no prior consent are ported: an empty list, the pagination envelope, and the permission checks.
+/// apps: an empty list, the pagination envelope, the permission checks, and a consent given
+/// through the authorization flow (the consent scenario of the Java <c>AbstractRegistrationServiceIT</c>).
 ///
-/// The two positive cases read raw JSON for the same reason as <see cref="GetClientsTests"/>: the
+/// The positive cases read raw JSON for the same reason as <see cref="GetClientsTests"/>: the
 /// generated <c>PageableModificationResponse.LastModifiedOn</c> is a non-nullable <c>DateTime</c>
-/// that is <c>null</c> on the wire whenever there is no last-seen cursor, which is always true
-/// here since neither case has a prior consent — see <see cref="ClientQueryingTestBase"/>.
+/// that is <c>null</c> on the wire whenever there is no last-seen cursor — see
+/// <see cref="ClientQueryingTestBase"/>.
 /// </summary>
 [Trait("Category", "OAuth2")]
 public class GetConsentsTests(
@@ -60,6 +59,21 @@ public class GetConsentsTests(
 
         // Assert
         page.GetProperty("data").EnumerateArray().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetConsents_AfterAConsent_ListsTheClient()
+    {
+        // Arrange
+        var client = await CreateFlowClientAsync();
+        await CodeAsync(client.ClientId);
+
+        // Act
+        var page = await GetPageAsync("api/2.0/clients/consents?limit=50");
+
+        // Assert
+        page.GetProperty("data").EnumerateArray().Select(c => c.GetProperty("client").GetProperty("client_id").GetString())
+            .Should().Equal(client.ClientId);
     }
 
     [Fact]

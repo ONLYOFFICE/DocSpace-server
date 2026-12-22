@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Microsoft.Extensions.Configuration;
-
 #pragma warning disable ASPIREINTERACTION001
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -129,8 +127,9 @@ switch (launchProfile)
         // The integration-test graph with the Monolith in place of the services, as a single-server installation
         // runs it: the Monolith gets no Redis and no RabbitMQ, so the cache has the memory of the one process, and
         // the event bus, the cache notifications and the locks are the in-process ones. A suite asks for it with
-        // DOCSPACE_TEST_MONOLITH=true (AspireHostFixture.Monolith). The two containers are in the stack for the
-        // identity services, which do not start without them. What needs the services on Redis or RabbitMQ - the
+        // DOCSPACE_TEST_MONOLITH=true (AspireHostFixture.Monolith). The Monolith hosts the .NET identity service too,
+        // so no other identity process shares its tables; the two containers are in the stack for the Java identity
+        // services of IDENTITY_JAVA=true, which do not start without them. What needs the services on Redis or RabbitMQ - the
         // router's CSP block, a test that reads the cache or the bus directly - is not there.
         connectionManager
             .AddRabbitMq(withManagementPlugin: false)
@@ -147,8 +146,12 @@ switch (launchProfile)
         configurator
             // It also serves the sockets, as Web.Studio does in integration-test.
             .AddProject<ASC_Monolith>(Constants.MonolithPort)
-            .AddIdentity()
             .AddAiChat();
+
+        if (!Constants.IsDotNetIdentity(builder.Configuration))
+        {
+            configurator.AddIdentity();
+        }
 
         break;
     case "integration-test-billing":

@@ -77,6 +77,11 @@ public class BackupCoverageTests
         ["identity_pending_messages"] = "Transient outbox of messages the broker did not confirm; no tenant column.",
         ["identity_purge_cursors"] = "Where the stale-grant purge event resumes; it starts over on its own.",
         ["identity_shedlock"] = "Distributed lock state.",
+        ["identity_oauth_tokens"] = "Codes and tokens are signed and encrypted with the keys of the installation " +
+                                    "that issued them; no tenant column.",
+        ["identity_oauth_keys"] = "Key material of the installation; no tenant column.",
+        ["identity_oauth_java_moves"] = "What the move of the Java service's data did on this installation; no tenant column.",
+        ["identity_oauth_scopes"] = "The scope catalogue, seeded by the migrations and the same for every portal.",
         ["dbip_lookup"] = "GeoIP reference data, rebuilt from its own source.",
         ["core_userdav"] = "Which users had an address book on the Radicale server; nothing reads or writes it " +
                            "since that integration was removed.",
