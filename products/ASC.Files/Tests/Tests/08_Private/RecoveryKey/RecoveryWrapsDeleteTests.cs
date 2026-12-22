@@ -74,6 +74,20 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         (await Missing(scene.RoomId)).FileIds.Should().Contain(fileId);
     }
 
+    [Fact]
+    public async Task DuringAChange_OnlyTheWrapsOfTheCurrentKeyAreDeleted()
+    {
+        var (scene, files, currentId) = await RoomToCarryOver(files: 2);
+        (await StoreRoomWraps(scene.RoomId, currentId, (files[0], Wrap(Owner.Id)))).Items.Should().Equal((files[0], null));
+
+        var (status, answer) = await Delete(scene.RoomId, files);
+
+        status.Should().Be(200);
+        DeletedFiles(answer).Should().Equal(files[0]);
+        (await RowsUnder(currentId)).Should().Be(0);
+        (await RowsUnder(scene.RecoveryKeyId)).Should().Be(2, "the wraps of the former key are the owner's to delete");
+    }
+
     /// <summary>The deletion passes its checks while the key is still active, and waits for the disabling.</summary>
     [Fact]
     public async Task AKeyDisabledMeanwhile_Is404_AndTheWrapStays()

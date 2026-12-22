@@ -82,6 +82,20 @@ public class RecoveryFormerUsersTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     [Fact]
+    public async Task AUserOfADeletedKey_IsListedUnderTheKeyMadeAfterIt()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        await _filesClient.Authenticate(Owner);
+        (await RecoveryWrite(scene.Member.Id, scene.RoomId, (fileId, scene.MemberKeyId, Wrap(scene.RecoveryKeyId)))).Items.Should().Equal((fileId, null));
+        (await SetKeyState("disable", scene.RecoveryKeyId)).Status.Should().Be(200);
+        (await DeleteKey(scene.RecoveryKeyId)).Should().Be(204);
+        await CreateRecoveryKeyAsOwner();
+
+        (await FormerUsers()).Users.Should().Equal((scene.Member.Id, 1));
+    }
+
+    [Fact]
     public async Task ADisabledUser_IsNotListed()
     {
         var (scene, files, _) = await RoomIssuedWithTheFormerKey(files: 1);
@@ -122,7 +136,7 @@ public class RecoveryFormerUsersTests(AspireAppFixture fixture) : RecoveryKeyTes
     [InlineData("?count=0", 400)]
     [InlineData("?count=101", 400)]
     [InlineData("?afterUserId=x", 400)]
-    public async Task APage_IsFromOneToAHundred_AndEmptyOnAPortalThatNeverReplacedItsKey(string query, int status)
+    public async Task APage_IsFromOneToAHundred_AndEmptyOnAPortalWithoutAFormerKey(string query, int status)
     {
         var scene = await RecoveryRoomOfAnother();
         var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);

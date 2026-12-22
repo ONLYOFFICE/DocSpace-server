@@ -13,9 +13,9 @@
 
 On a self-hosted installation `PUT privacyroom/recoveryKey` SHALL replace the portal's recovery key with one made from
 `publicKey` and answer 200 with a new `id`, that `publicKey`, `state` `active` and `isRecoveryAdmin` true, whether or
-not files have wraps. Anybody but the owner and a recovery administrator gets 403, anonymous 401. While the key is
-disabled or a wrap of a former key is stored, the call MUST answer 409 and change nothing. No key answers 404; the
-current `publicKey` 200.
+not files have wraps. Anybody but the owner and a recovery administrator gets 403, anonymous 401; no key answers 404, a
+disabled one 409. The active key's `publicKey` answers 200, changing nothing; another MUST answer 409 while a wrap of a
+former key is stored.
 
 #### Scenario: Key without wraps
 
@@ -181,7 +181,8 @@ recovery administrator may call it; anybody else gets 403, anonymous 401. No key
 
 The `id` of a recovery key that was replaced or deleted SHALL stay reserved for the portal: a link MUST NOT be created
 under it, and revoking a link MUST NOT delete a file key stored under it. The time of a verification, the time the
-phrase was confirmed, a new key and a change of the state keep the reserved ids. `getFilesSettings` alone returns them.
+phrase was confirmed, a new key and a change of the state keep the reserved ids. `recoveryKey` of `getFilesSettings` and
+the answers that describe the key return them.
 
 #### Scenario: Link under a former id
 
@@ -310,6 +311,70 @@ nothing.
 - **WHEN** the save of the new key fails
 - **THEN** no audit event is recorded and no socket event is sent
 
+### Requirement: The wraps of a room are read in pages
+
+`GET privacyroom/recoveryKey/rooms/{roomId}/wraps` SHALL answer 200 with `wraps` and `hasMore`: for each encrypted
+file of the room, in all its folders, that holds a wrap for the current recovery key, `fileId`, the wrap in
+`privateKeyEnc` and its maker in `makerId`; in ascending order of `fileId`, those greater than `afterFileId` (default 0),
+`count` at most (default 200). `count` MUST be from 1 to 200 and `afterFileId` 0 or more, else 400. The `keyId` of the
+former key serves its files.
+
+#### Scenario: Files with and without a wrap
+
+- **WHEN** a room has two files with a wrap, one in a subfolder, written by two members, and one without
+- **THEN** `wraps` holds the two with the stored wraps and the ids of the two members
+
+#### Scenario: Two pages
+
+- **WHEN** three files hold a wrap and it is called with `count` 2, and then with `afterFileId` set to the last id
+- **THEN** the first answer holds the two smallest ids with `hasMore` true, the second the third with `hasMore`
+  false
+
+#### Scenario: At and over the limit, zero and negative values
+
+- **WHEN** `count` is 200, then 201, 0 or -1, or `afterFileId` is -1
+- **THEN** the first answer is 200 and each other is 400
+
+#### Scenario: The read is recorded
+
+- **WHEN** a recovery administrator reads a page that holds two wraps, and then a page without any
+- **THEN** `getLastAuditEvents` holds one `RecoveryKeyRoomWrapsRead` event with the room and the two file ids, and
+  none for the second page
+
+#### Scenario: The event cannot be saved
+
+- **WHEN** the save of the event fails for a page that holds a wrap
+- **THEN** the answer is 500 and carries no wrap
+
+### Requirement: Header bytes of files that have a wrap
+
+`POST privacyroom/recoveryKey/rooms/{roomId}/headers` SHALL take `fileIds` and answer 200 with a list, one item
+per encrypted file of the room that holds a wrap for the current recovery key: `fileId` and `header`, the first
+4096 bytes of the stored file in base64, or the whole file when it is shorter, for at most 50 files a call. Any
+other id MUST be left out: a file without a wrap, a file of another room, a file stored without encryption. The
+`keyId` of the former key serves its files.
+
+#### Scenario: File with a wrap
+
+- **WHEN** a recovery administrator who is not a member names a file of 10 000 bytes that holds a wrap
+- **THEN** the answer holds its `fileId` and the first 4096 bytes of the stored file
+
+#### Scenario: File on disk storage
+
+- **WHEN** the installation keeps its files on disk and the stored file holds more than 4096 bytes
+- **THEN** `header` holds 4096 bytes and no more
+
+#### Scenario: Short file
+
+- **WHEN** the stored file holds 100 bytes
+- **THEN** `header` holds those 100 bytes
+
+#### Scenario: Ids that are not served
+
+- **WHEN** `fileIds` names a file without a wrap, a file of another private room that holds one, and a file stored
+  without encryption
+- **THEN** the answer is 200 with an empty list
+
 ## REMOVED Requirements
 
 ### Requirement: A replacement deletes the wraps left under the former key
@@ -374,10 +439,10 @@ stores nothing of it.
 
 ### Requirement: The wraps of a former key stay until the portal owner deletes them
 
-`DELETE privacyroom/recoveryKey/former` SHALL take `id` of the key replaced last and `passwordHash`, delete every wrap
+`DELETE privacyroom/recoveryKey/former` SHALL take the last `id` of `formerKeys` and `passwordHash`, delete every wrap
 stored under it, whatever room its file is in, and answer 204. Only the portal owner may call it: anybody else gets 403,
 anonymous 401. A missing `id` answers 400, a portal without a key 404, another `id` 409; no wrap left 204, changing
-nothing. No other route deletes a wrap of a former key, and the call MUST delete no other file key.
+nothing. No other route of the recovery key deletes a wrap of a former key, and the call MUST delete no other file key.
 
 #### Scenario: Deleted
 
@@ -420,8 +485,8 @@ nothing. No other route deletes a wrap of a former key, and the call MUST delete
 `GET privacyroom/recoveryKey/rooms/{roomId}/wraps` SHALL take an optional query field `keyId`, and `POST` of its
 `headers` an optional field `keyId` in the body. The `id` of the former key serves the files of the room that have a wrap
 for it and none for the current key, with the limits, the order and the refusals of the call without the field. The `id`
-of the current key serves what the call without it does. Any other id, or no wrap of a former key on the portal, MUST
-answer 404.
+of the current key serves what the call without it does. Any other `keyId`, and that of a former key without a wrap,
+MUST answer 404.
 
 #### Scenario: Wraps of the former key
 

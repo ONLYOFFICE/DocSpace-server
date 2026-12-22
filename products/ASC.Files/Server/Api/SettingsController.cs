@@ -253,8 +253,8 @@ public class SettingsController(
     /// preferences, the portal switches, the format tables, the editor URLs, and the upload limits. Any signed-in
     /// user can call it. A visitor with an external link can also call it without signing in. Other callers get 401.
     /// The call is read-only. Most setting calls of this section return only the value they changed. Read the other
-    /// values here. On a portal with a recovery key, `recoveryKey` describes it and names the former keys. Only a
-    /// recovery administrator gets all its fields.
+    /// values here. On a portal with a recovery key, a signed-in caller also gets `recoveryKey`. It describes the key
+    /// and names the former keys. Only a recovery administrator gets all its fields.
     /// </remarks>
     /// <summary>Get file settings</summary>
     /// <path>api/2.0/files/settings</path>

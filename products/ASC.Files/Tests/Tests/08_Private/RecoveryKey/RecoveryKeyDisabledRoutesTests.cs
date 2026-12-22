@@ -95,16 +95,23 @@ public class RecoveryKeyDisabledRoutesTests(AspireAppFixture fixture) : Recovery
             (HttpMethod.Put, $"{room}/members", new { userId = scene.Member.Id, access = (int)FileShare.Read }),
             (HttpMethod.Put, $"{room}/owner", new { userId = scene.Member.Id }),
             (HttpMethod.Delete, $"{room}/wraps", new { fileIds = new[] { fileId }, passwordHash = password }),
+            (HttpMethod.Put, $"{room}/wraps", new { id = scene.RecoveryKeyId, wraps = new[] { new { fileId, privateKeyEnc = Wrap(Owner.Id) } } }),
+            (HttpMethod.Get, $"{key}/former/users", null),
             (HttpMethod.Put, $"{key}/verified", new { id = scene.RecoveryKeyId })
         ];
         await Disable(scene.RecoveryKeyId);
 
+        var others = new List<string>();
         foreach (var (method, path, body) in routes)
         {
             using var response = await SendRawPrivacyRoomRequest(method, path, body == null ? null : JsonSerializer.Serialize(body));
-
-            ((int)response.StatusCode).Should().Be(404, $"{method} {path}");
+            if ((int)response.StatusCode != 404)
+            {
+                others.Add($"{method} {path}: {(int)response.StatusCode}");
+            }
         }
+
+        string.Join(", ", others).Should().BeEmpty();
 
         (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle("the wrap stays stored");
         (await StoredKeys(fileId, scene.Member.Id)).Should().BeEmpty();

@@ -93,8 +93,8 @@ trusts which key.
     recovery administrator, and only when the settings name a former key.
 12. **The page of users is cut in memory.** The database groups by user; the active accounts are known from the user
     manager; the page is taken after both. The number of groups is at most the number of users.
-13. **One condition for "needs recovery".** The former ids go into the five queries as a list of texts, empty on a portal that
-    never replaced its key, and into the write: `DeleteFileKeyUnlessUnderAsync` also deletes a row whose sender is in the
+13. **One condition for "needs recovery".** The former ids go into the five queries as a list of texts, empty on a portal
+    without a former key, and into the write: `DeleteFileKeyUnlessUnderAsync` also deletes a row whose sender is in the
     list, in the transaction that inserts the new one. A row the user wrote meanwhile names another sender, is not deleted,
     and the insert meets it: 409.
 
@@ -108,7 +108,7 @@ trusts which key.
 15. **No letter about the end of a change**: only the portal owner ends it, and the letters go to the owner about what others
     did. The replacement keeps its letter.
 16. **`formerKeyFiles` is counted by the queries of the coverage**: a second join in the totals, one more count per room in the
-    page. A portal that never replaced its key asks for an empty id, which no row has.
+    page. A portal without a former key asks for an empty id, which no row has.
 
     Measured in task 3.3 on 2026-12-22 on the test stand with the setup of decision 10 of the lifecycle change: 10 rooms of
     10 000 files, nine of ten with a wrap, five calls each, never verified.
@@ -133,6 +133,7 @@ trusts which key.
 | Member and administrator at once | one wrap for the current key | the other is told that there is one |
 | Deletion breaks off | every former wrap: one statement | repeated |
 | Deletion: the answer is lost | no former wrap | 204, nothing recorded twice |
+| Deletion: the process stops before its event | no former wrap, no event | 204; no event names the deletion |
 | Deletion during an administrator's write | the lock lets one finish first | after the deletion: 404 in the items |
 | Recovery write: the user replaces the issued key first | the user's own key | 409 in the item |
 
@@ -208,7 +209,7 @@ green with the code: the runs above, and `RecoveryFormerUsersTests` again after 
 
 | Test | What was taken away |
 |---|---|
-| `RecoveryFormerWrapsDeleteTests::ARecoveryAdministrator_AndAMember_AreRefusedBeforeTheBody_AndTheWrapsStay` | the owner's check of the deletion, before the password and under the lock |
+| `RecoveryFormerWrapsDeleteTests::ARecoveryAdministrator_AndAMember_AreRefusedBeforeTheBody_AndTheWrapsStay` | the owner's check of the deletion: the one before the password and the one under the lock together, so the second is not proven by itself |
 | `RecoveryKeyPasswordTests::TheDeletionOfFormerWraps_NeedsTheOwnersPassword` | the password of the deletion |
 | `RecoveryFormerWrapsDeleteTests::AnotherId_AndNoId_AreRefused_AndTheWrapsStay` | the comparison of the id in the deletion |
 | `RecoveryFormerWrapsDeleteTests::ARepeatedCall_AndAKeyReplacedWithoutWraps_Are204_AndRecordNothing` | the condition that wraps were deleted, for the event |
@@ -219,7 +220,7 @@ green with the code: the runs above, and `RecoveryFormerUsersTests` again after 
 | `RecoveryKeySettingsTests::KeysReplacedWithoutWraps_AreNamedOldestFirst_AndNoChangeIsOpen` | the mark that the phrase may be known |
 | `RecoveryWrapsStoreTests::AValueThatIsNoWrapOfTheFixedFormat_Is400` | the format of a stored wrap |
 | `RecoveryWrapsStoreTests::AnotherKey_Is409ForTheCall_AndNothingIsStored` | the comparison of the key id in the store |
-| `RecoveryWrapsStoreTests::TheCallersOfNoRight_AreRefusedBeforeTheBody_AndNothingIsStored` | the role check of the store, before the body and under the lock |
+| `RecoveryWrapsStoreTests::TheCallersOfNoRight_AreRefusedBeforeTheBody_AndNothingIsStored` | the role check of the store: the one before the body and the one under the lock together, so the second is not proven by itself |
 | `RecoveryWrapsStoreTests::AfterTheFormerWrapsWereDeleted_TheItemIs404` | the 404 of a file without a wrap of the former key |
 | `RecoveryWrapsStoreLimitsTests::AFailureOfTheStore_IsThe500OfItsItem_AndTheOthersAreStoredAndRecorded` | the error of one item |
 | `RecoveryFileKeysEventTests::WrapsAnAdministratorStores_TellThePortalOwner_AndTheRoom` | the socket event of the stored wraps |
@@ -239,10 +240,26 @@ green with the code: the runs above, and `RecoveryFormerUsersTests` again after 
 | `RecoveryFormerUsersTests::ADisabledUser_IsNotListed` | the condition on active users |
 | `RecoveryFormerUsersTests::TheFilesOfAnArchivedRoom_AreCounted_AndAFileOutsideThePrivateRoomsIsNot` | the archive, and the condition on private rooms, one at a time |
 | `RecoveryFormerUsersTests::TwoUsers_AreServedInPages_AscendingById` | the start of a page after the last user |
-| `RecoveryFormerUsersTests::APage_IsFromOneToAHundred_AndEmptyOnAPortalThatNeverReplacedItsKey` | the limit of a page: 99 and 101 in place of 100 |
+| `RecoveryFormerUsersTests::APage_IsFromOneToAHundred_AndEmptyOnAPortalWithoutAFormerKey` | the limit of a page: 99 and 101 in place of 100 |
 | `RecoveryFormerUsersTests::AListedAdministrator_ReadsTheList_AndAnybodyElseIsRefused` | the role check of the list |
 | `RecoveryKeySaasTests::TheRoutesOfTheRotationStage_Are403ForThePortalOwner` | the check that the installation is self-hosted |
 | `RecoverySenderTextTests::TheText_IsTheOneAKeyOfTheSenderHolds` | the start of the text of the sender: 51 and 53 in place of 52; its length: 19 and 21 in place of 20 |
+
+### Tests of the hand-over check
+
+On 2026-12-22, after the fixes of the hand-over check, the same way in one batch: seven new or changed tests, all red.
+`RecoveryKeyDisabledRoutesTests::EveryRouteThatNeedsAnActiveKey_Is404` ran once more after its message was changed to name
+every route that answers something else. The folder `_08_Privacy.RecoveryKey` is green with the code, 510 of 510.
+
+| Test | What was taken away |
+|---|---|
+| `RecoveryKeyReplaceRaceTests::ADeletionWhileTheKeyIsReplaced_WaitsForIt_AndTheFormerWrapStays` | the lock of the deletion of a room's wraps |
+| `RecoveryFormerWrapsDeleteTests::AStoreDuringTheDeletion_WaitsForIt_AndItsItemIs404` | the lock of the store of wraps |
+| `RecoveryWrapsDeleteTests::DuringAChange_OnlyTheWrapsOfTheCurrentKeyAreDeleted` | the limit of that deletion to the current key |
+| `RecoveryWrapsStoreTests::WithTheAppOff_TheAnswerIs404_AndNothingIsStored` | the check of the app in the store |
+| `RecoveryKeyDisabledRoutesTests::EveryRouteThatNeedsAnActiveKey_Is404` | the state of the key in the store and in the list of the users |
+| `RecoveryFormerUsersTests::AUserOfADeletedKey_IsListedUnderTheKeyMadeAfterIt` | the deleted keys among the former ones |
+| `RecoveryFormerWrapsReadTests::TheEventOfARead_HoldsTheIdOfTheKeyThatWasRead` | the order of the values in the audit event |
 
 ### OpenAPI (task 6.3)
 

@@ -57,7 +57,7 @@ public class ChangeRecoveryKeyStateRequestDto
 public class DeleteFormerRecoveryKeyWrapsRequestDto
 {
     /// <summary>
-    /// The id of the key that was replaced last: the `id` of `formerKey` of `recoveryKey` in `GET api/2.0/files/settings`.
+    /// The id of the last former key: the last `id` of `formerKeys` of `recoveryKey` in `GET api/2.0/files/settings`.
     /// </summary>
     /// <example>5b0c7d9e-1f2a-4b3c-8d4e-5f6a7b8c9d0e</example>
     public Guid? Id { get; set; }

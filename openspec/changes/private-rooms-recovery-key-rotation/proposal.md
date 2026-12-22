@@ -46,8 +46,7 @@ Read and left as they are:
 
 - `private-rooms`: "The recovery key is a recipient of file keys", "A wrap for the recovery key has a fixed format": the
   member's writes do not change. "Files of a room without a wrap for the recovery key": a file with a wrap for the former
-  key alone is listed, so members prepare it again. "The wraps of a room are read in pages", "Header bytes of files that
-  have a wrap": without `keyId` as before. "A recovery administrator deletes wraps of the recovery key": the current key
+  key alone is listed, so members prepare it again. "A recovery administrator deletes wraps of the recovery key": the current key
   only. "The wraps of a disabled key are deleted on its date": a key with a change open cannot be disabled, so the pass
   never meets two keys with wraps.
 - `history-and-audit`: "What the audit trail records": the new actions are audit events by its rule.
@@ -64,15 +63,19 @@ No route named here is in a released version, except `getFilesSettings`.
 - "Replacing the recovery key is announced and recorded": the event also holds the mark.
 - "Files that need recovery for a user": a file whose key was issued with a former recovery key counts too.
 - "A recovery administrator disables the recovery key": one more 409.
-- "The id of a former recovery key is not reused": the file settings return the former ids.
+- "The id of a former recovery key is not reused": the file settings and the answers that describe the key return the former
+  ids.
+- "The wraps of a room are read in pages", "Header bytes of files that have a wrap": as before without `keyId`; with that
+  of the former key they serve its files.
+- "Changed file keys of a private room are announced": the write of wraps by a recovery administrator announces them too.
 - "Changing the recovery key or the list needs the caller's password", "Stored and deleted wraps are announced", "A stored
   change of the recovery key is recorded whatever follows": they name the new routes.
 - The web client: a released version calls none of these routes and does not read the new fields. The client of this
   branch refuses to replace a key with wraps before it asks the server; the paired change removes that.
 - The OpenAPI document and the SDKs: three operations, one field in three requests, new fields in three answers. No
   operation loses a field.
-- Webhooks: none. Socket events: no new one; `s:change-recovery-key` and `s:change-recovery-key-coverage` are sent in more
-  cases.
+- Webhooks: none. Socket events: no new one; `s:change-recovery-key`, `s:change-recovery-key-coverage` and
+  `s:change-room-file-keys` are sent in more cases.
 - Backup and restore, portal migration, stored data: the mark and the time of creation are fields of the stored settings
   of the key. A record without them is read as a key without a date, and a former key without the mark. No table changes.
 - A portal without a recovery key: every answer as before, and no new query.

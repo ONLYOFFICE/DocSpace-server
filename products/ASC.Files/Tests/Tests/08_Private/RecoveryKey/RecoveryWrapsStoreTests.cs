@@ -257,4 +257,16 @@ public class RecoveryWrapsStoreTests(AspireAppFixture fixture) : RecoveryKeyTest
         (await StoreRoomWraps(int.MaxValue, "{}")).Status.Should().Be(404);
         (await StoreRoomWraps(ordinaryRoomId, keyId, [])).Status.Should().Be(400);
     }
+
+    [Fact]
+    public async Task WithTheAppOff_TheAnswerIs404_AndNothingIsStored()
+    {
+        var (scene, files, currentId) = await RoomToCarryOver(files: 1);
+        await SetApp(false);
+        await _filesClient.Authenticate(Owner);
+
+        (await StoreRoomWraps(scene.RoomId, currentId, (files[0], Wrap(Owner.Id)))).Status.Should().Be(404);
+
+        (await RowsUnder(currentId)).Should().Be(0);
+    }
 }

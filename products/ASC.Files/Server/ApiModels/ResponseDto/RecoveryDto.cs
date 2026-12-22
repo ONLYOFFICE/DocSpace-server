@@ -202,7 +202,7 @@ public static partial class RecoveryUserKeyDtoMapper
 }
 
 /// <summary>
-/// The outcome of writing the file key of one file for the user being restored.
+/// The outcome for one file of a call that stores file keys: for the user being restored, or for the recovery key.
 /// </summary>
 public class RecoveryAccessWrittenDto
 {
@@ -213,8 +213,8 @@ public class RecoveryAccessWrittenDto
     public required int FileId { get; set; }
 
     /// <summary>
-    /// Set only when the key of this file was not stored: the refusal of the file, or a failure of the store.
-    /// Absent when the key was stored.
+    /// Set only when nothing was stored for this file: the refusal of the file, or a failure of the store. Absent when
+    /// the item was stored.
     /// </summary>
     public FileKeysBatchErrorDto Error { get; set; }
 }

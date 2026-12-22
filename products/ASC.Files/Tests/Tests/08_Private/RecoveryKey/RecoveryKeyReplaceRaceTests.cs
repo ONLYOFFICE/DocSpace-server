@@ -139,27 +139,30 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
     }
 
     /// <summary>
-    /// The deletion of the last wrap and a replacement of the key are sent at once by the owner. Whichever takes the lock of
-    /// the key first, the replacement answers 200, and the deletion names the file only when it came first: after the
-    /// replacement it asks for the wraps of the current key, and the wrap of the former one stays.
+    /// The deletion of a room's wraps comes while the replacement saves the new key (see
+    /// <see cref="AWriteWhileTheKeyIsReplaced_WaitsForIt_AndSkipsTheFormerId"/>). It passes its checks with the former key,
+    /// waits, and then asks for the wraps of the new one: it names no file, and the wrap of the former key stays.
     /// </summary>
     [Fact]
-    public async Task ADeletionOfTheLastWrap_AndAReplacement_RunOneAfterTheOther()
+    public async Task ADeletionWhileTheKeyIsReplaced_WaitsForIt_AndTheFormerWrapStays()
     {
         var roomId = await OwnerRoom();
         var fileId = await UploadEncryptedFile(roomId, "raced.docx");
         var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
         (await WriteFileKeys(fileId, (former, Wrap(Owner.Id)))).Status.Should().Be(200);
 
-        var delete = DeleteRoomWraps(roomId, Initializer.GetClientPassword(Owner.Password), fileId);
-        var replace = ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
-        await Task.WhenAll(delete, replace);
+        await WhileTheKeySaveIsHeld(async saveStarted =>
+        {
+            var replace = ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+            await saveStarted();
 
-        (await delete).Status.Should().Be(200);
-        (await replace).Status.Should().Be(200);
-        (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().NotBe(former);
-        var deleted = DeletedFiles((await delete).Answer);
-        deleted.Should().BeSubsetOf([fileId]);
-        (await RowsUnder(former)).Should().Be(1 - deleted.Count);
+            var (status, answer) = await DeleteRoomWraps(roomId, Initializer.GetClientPassword(Owner.Password), fileId);
+
+            (await replace).Status.Should().Be(200);
+            status.Should().Be(200);
+            DeletedFiles(answer).Should().BeEmpty();
+        });
+
+        (await RowsUnder(former)).Should().Be(1);
     }
 }

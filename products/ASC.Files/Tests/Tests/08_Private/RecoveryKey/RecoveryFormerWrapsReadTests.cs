@@ -185,11 +185,10 @@ public class RecoveryFormerWrapsReadTests(AspireAppFixture fixture) : RecoveryKe
 
         foreach (var action in new[] { RoomWrapsRead, HeadersRead })
         {
-            (await AuditRows(action)).Select(r => JsonSerializer.Deserialize<string[]>(r.Description)).Should().BeEquivalentTo(new[]
-            {
-                new[] { room, $"1 ({files[0]})", scene.RecoveryKeyId.ToString() },
-                new[] { room, $"1 ({files[1]})", currentId.ToString() }
-            });
+            // Joined: the rows come in any order, the values of each do not.
+            (await AuditRows(action)).Select(r => string.Join('|', JsonSerializer.Deserialize<string[]>(r.Description)!)).Should().BeEquivalentTo(
+                $"{room}|1 ({files[0]})|{scene.RecoveryKeyId}",
+                $"{room}|1 ({files[1]})|{currentId}");
         }
     }
 }

@@ -195,7 +195,7 @@ public class RecoveryKeyManager(
         return key.FormerKeys is [.., var former] && await daoFactory.GetFileDao<int>().HasFileKeysAsync(former.Id) ? former : null;
     }
 
-    /// <summary>The id of the key replaced last, with or without wraps; empty, which no wrap has, when none was replaced.</summary>
+    /// <summary>The id of the last former key, with or without wraps; empty, which no wrap has, on a portal without one.</summary>
     private static Guid FormerIdOf(RecoveryKeySettings key)
     {
         return key.FormerKeys is [.., var former] ? former.Id : Guid.Empty;
@@ -808,7 +808,7 @@ public class RecoveryKeyManager(
     private async Task RecordDeletedAsync((RecoveryKeySettings Key, int Wraps) deleted, MessageInitiator? initiator = null)
     {
         var id = deleted.Key.Id;
-        await RecordAsync(MessageAction.RecoveryKeyDeleted, MessageTarget.Create(id), [id.ToString(), $"{deleted.Wraps}"], initiator);
+        await RecordAsync(MessageAction.RecoveryKeyDeleted, MessageTarget.Create(id), [id.ToString(), deleted.Wraps.ToString(CultureInfo.InvariantCulture)], initiator);
         await AnnounceAsync(deleted.Key);
     }
 
@@ -930,10 +930,11 @@ public class RecoveryKeyManager(
     private const string HasWrap = "The file has a wrap for the current recovery key";
 
     /// <summary>
-    /// Deletes every wrap of the key replaced last, <paramref name="keyId"/>, which finishes the change: for the portal owner
+    /// Deletes every wrap of the last former key, <paramref name="keyId"/>, which finishes the change: for the portal owner
     /// with their own password. After the role: a missing id (400), the password (see <see cref="DemandPasswordAsync"/>),
     /// then under the lock of the key no key (404) and another id (409). A deletion is recorded and announced once; a call
-    /// that finds no wrap does nothing.
+    /// that finds no wrap does nothing. The event comes after the deletion: when the process stops between them, no event
+    /// names the deletion, and the repeated call finds no wrap.
     /// </summary>
     public async Task DeleteFormerWrapsAsync(Guid? keyId, string passwordHash)
     {
@@ -953,7 +954,7 @@ public class RecoveryKeyManager(
             var current = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
             if (current.FormerKeys is not [.., var former] || former.Id != id)
             {
-                throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the recovery key replaced last");
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the last former recovery key");
             }
 
             // shortcut: one statement, 3.8 s for 50 000 wraps in a table of a million rows; delete in parts when a portal has more.
@@ -962,7 +963,7 @@ public class RecoveryKeyManager(
             return ((Current: current, Wraps: wraps), wraps > 0);
         }, async deleted =>
         {
-            await RecordAsync(MessageAction.RecoveryKeyFormerWrapsDeleted, MessageTarget.Create(id), [id.ToString(), $"{deleted.Wraps}"]);
+            await RecordAsync(MessageAction.RecoveryKeyFormerWrapsDeleted, MessageTarget.Create(id), [id.ToString(), deleted.Wraps.ToString(CultureInfo.InvariantCulture)]);
             await AnnounceAsync(deleted.Current);
         });
     }

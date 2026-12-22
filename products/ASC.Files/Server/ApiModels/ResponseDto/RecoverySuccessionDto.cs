@@ -373,3 +373,9 @@ public class FormerRecoveryKeyUserDto
     /// <example>3</example>
     public required int Files { get; set; }
 }
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class FormerRecoveryKeyUserDtoMapper
+{
+    public static partial FormerRecoveryKeyUserDto Map(this IssuedKeysHolder source);
+}

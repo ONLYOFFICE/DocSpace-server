@@ -126,6 +126,45 @@ public class RecoveryFormerWrapsDeleteTests(AspireAppFixture fixture) : Recovery
         (await RowsUnder(former.KeyId)).Should().Be(1);
     }
 
+    /// <summary>
+    /// A trigger of the test database holds the deletion for a few seconds and holds a named lock of the database server
+    /// meanwhile. The store that comes then waits for it and finds no wrap of the former key. The trigger and the lock name
+    /// one portal, so parallel tests are not touched.
+    /// </summary>
+    [Fact]
+    public async Task AStoreDuringTheDeletion_WaitsForIt_AndItsItemIs404()
+    {
+        var (scene, files, currentId) = await RoomToCarryOver(files: 1);
+        var trigger = $"test_hold_wrap_deletion_{TenantId}";
+        var marker = $"test_wrap_deletion_started_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE DELETE ON files_file_keys FOR EACH ROW
+            BEGIN
+                IF OLD.tenant_id = {TenantId} AND OLD.user_id = '{scene.RecoveryKeyId}' THEN
+                    DO GET_LOCK('{marker}', 0);
+                    DO SLEEP(4);
+                    DO RELEASE_LOCK('{marker}');
+                END IF;
+            END
+            """);
+        try
+        {
+            var delete = DeleteFormerWraps(scene.RecoveryKeyId);
+            await SaveStarted(marker);
+
+            var (status, items) = await StoreRoomWraps(scene.RoomId, currentId, (files[0], Wrap(Owner.Id)));
+
+            (await delete).Status.Should().Be(204);
+            status.Should().Be(200);
+            items.Should().Equal((files[0], 404));
+            (await RowsUnder(currentId)).Should().Be(0);
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+    }
+
     [Fact]
     public async Task ADeletionThatFails_LeavesTheChangeOpen_AndIsRepeated()
     {
