@@ -38,6 +38,7 @@ namespace ASC.AI.Api;
 [ApiExplorerSettings(IgnoreApi = true)]
 [AiFeature]
 [DisableResponseWrapper]
+[DisableFormValueModelBinding]
 public class AiGatewayProxyController(
     IHttpClientFactory httpClientFactory,
     AiGateway aiGateway,
@@ -145,16 +146,12 @@ public class AiGatewayProxyController(
             }
         }
 
-        if (Request.ContentLength is > 0)
+        if (!TryCreateContent(Request, out var content))
         {
-            if (!MediaTypeHeaderValue.TryParse(Request.ContentType ?? "application/json", out var contentType))
-            {
-                return BadRequest();
-            }
-
-            request.Content = new StreamContent(Request.Body);
-            request.Content.Headers.ContentType = contentType;
+            return BadRequest();
         }
+
+        request.Content = content;
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(Request.HttpContext.RequestAborted);
         cts.CancelAfter(aiGateway.ResponseTimeout);
@@ -181,6 +178,30 @@ public class AiGatewayProxyController(
         await Response.CompleteAsync();
 
         return new EmptyResult();
+    }
+
+    /// <summary>
+    /// The body the gateway gets: the bytes of the request under its own content type, <c>application/json</c> when it
+    /// names none, and nothing when the request declares no length. False for a content type that does not parse.
+    /// </summary>
+    public static bool TryCreateContent(HttpRequest request, out HttpContent? content)
+    {
+        content = null;
+
+        if (request.ContentLength is not > 0)
+        {
+            return true;
+        }
+
+        if (!MediaTypeHeaderValue.TryParse(request.ContentType ?? "application/json", out var contentType))
+        {
+            return false;
+        }
+
+        content = new StreamContent(request.Body);
+        content.Headers.ContentType = contentType;
+
+        return true;
     }
 
     private static bool IsPathAllowed(string path)

@@ -256,8 +256,9 @@ function withOnlyofficeExtras(
 // provider error arriving after the window reaches the SDK as its envelope in
 // a 200 body instead of an `APIError`.
 //
-// Image generation always uses JSON padding. Image edits use it when the
-// bridge specifies a non-streaming request. The chat route leaves a one-shot
+// Image generation always uses JSON padding. An image edit uses it when the
+// bridge specifies a non-streaming request; a raw multipart edit is kept alive
+// only as a stream, when its `Accept` header asks for one. The chat route leaves a one-shot
 // response uncommitted until the provider answers.
 
 // How long the provider may stay silent before the response is committed and
@@ -271,8 +272,8 @@ const UPSTREAM_HEADERS_GRACE_MS = 10_000;
 // The padded path waits longer: a ping frame costs nothing, but padding spends
 // the status line, so it is deferred until the proxy limit is genuinely near.
 // Most provider errors (a rejected prompt, a bad size) answer well inside this
-// and keep their status; an image request's own body is a prompt, so nothing
-// of the window is lost to the upload.
+// and keep their status. Counted from the request's arrival as well: a
+// generation's body is a prompt, but an edit's upload spends part of it.
 const JSON_PAD_GRACE_MS = 20_000;
 const SSE_PING = ": ping\n\n";
 
@@ -281,6 +282,12 @@ const SSE_PING = ": ping\n\n";
 // spliced into the JSON itself would break the parse — so the heartbeat is
 // always stopped before the first relayed chunk.
 const JSON_PAD = " ";
+
+// A relayed stream that ends in a blank line is between two events. The end of
+// a line alone is not enough: an image stream names its event on a line of its
+// own (`event: ...`) ahead of `data:`, and the blank line of a ping put between
+// the two ends an event that has no data yet.
+const SSE_EVENT_END = /(?:\n\r?\n|\r\r)$/;
 
 // A streaming round, decided without parsing: the plugin's SDK serializes its
 // bodies with `JSON.stringify` (and so does the re-serialization above), so a
@@ -441,9 +448,10 @@ function isJsonContentType(contentType: string | undefined): boolean {
   return (contentType ?? "").toLowerCase().includes("json");
 }
 
-// The one parse this route spends on the plugin's body (only JSON, only up
-// to `MAX_PARSE_BYTES`; a body of another content type is forwarded
-// untouched, and so is a bigger chat body), serving two purposes:
+// What a chat or generation body is parsed for (only JSON, only up to
+// `MAX_PARSE_BYTES`; a body of another content type is forwarded untouched,
+// and so is a bigger chat body). An edit does not come here: its bridge
+// envelope is read by `parseImageEditEnvelope`, whatever its size.
 //
 // - `images/generations`: check the documented OpenAI fields, so a body the
 //   provider would answer with a 500 is refused here with a 400 (Bug 84414).
@@ -694,13 +702,11 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
 
     const streaming = imageEdit ? editStreaming : expectsSse(body, req.headers["accept"]);
 
-    // A keep-alive frame may only go out on a line boundary: the bytes here
-    // are the provider's, and splicing a frame into a half-written `data:`
-    // line would corrupt it. A completed line is enough — this route is
-    // OpenAI-compatible by contract, where every event is a single `data:`
-    // line, so the blank line of an injected comment can at worst dispatch an
-    // already-complete event one chunk early.
+    // A keep-alive frame may only go out between two events: the bytes here
+    // are the provider's, and a frame spliced into a half-written event would
+    // corrupt it.
     let atFrameBoundary = true;
+    let relayedTail = "";
     const canPing = () => atFrameBoundary;
 
     // Settled, not awaited: the grace window below races this promise, and a
@@ -729,10 +735,11 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     let earlyKind: "sse" | "json" | null = null;
 
     // What this round could be kept alive with, if anything: whitespace on a
-    // route whose answer is always a JSON body, an SSE comment on a streaming
-    // round, nothing otherwise. `alwaysJson` wins over the request's own flag:
-    // on such a route a stream cannot come back, so a `stream` flag that only
-    // looks set must not commit an SSE content type over a JSON reply.
+    // route whose answer is always a JSON body and on a bridge edit that is not
+    // streamed, an SSE comment on a streaming round, nothing otherwise.
+    // `alwaysJson` wins over the request's own flag: on such a route a stream
+    // cannot come back, so a `stream` flag that only looks set must not commit
+    // an SSE content type over a JSON reply.
     const keepAlive = alwaysJson || (bridgeEdit && !streaming) ? "json" : streaming ? "sse" : null;
 
     if (keepAlive) {
@@ -892,7 +899,8 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       transform(chunk: Buffer | string, _encoding, callback) {
         const buf: Buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
         heartbeat?.touch();
-        atFrameBoundary = buf.length === 0 || buf.subarray(-1).toString("latin1") === "\n";
+        relayedTail = (relayedTail + buf.subarray(-3).toString("latin1")).slice(-3);
+        atFrameBoundary = relayedTail === "" || SSE_EVENT_END.test(relayedTail);
         callback(null, buf);
       },
     });
@@ -914,7 +922,8 @@ export const openaiPassthroughController = {
   // Prompt-cache breakpoints are chat-only: image generation carries no
   // message list, and the library marks them in `getStream` alone.
   chatCompletions: passthrough("chat/completions", true),
-  // Image edits choose their keep-alive from the bridge's stream hint.
+  // Image edits choose their keep-alive from the bridge's stream hint, or from
+  // the `Accept` header of a raw multipart request.
   // Image generation always answers with JSON.
   imagesGenerations: passthrough("images/generations", false, true),
   imagesEdits: passthrough("images/edits"),

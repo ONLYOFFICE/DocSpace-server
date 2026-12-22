@@ -46,6 +46,7 @@ import {
   CALLER,
   CHAT,
   completion,
+  EDITS,
   envelope,
   GATEWAY,
   IMAGES,
@@ -386,6 +387,7 @@ describe("the profile", () => {
   it.each([
     ["chat/completions", CHAT, "aiOpenaiChatCompletions"],
     ["images/generations", IMAGES, "aiOpenaiImagesGenerations"],
+    ["images/edits", EDITS, "aiOpenaiImagesEdits"],
   ])(
     "answers a 403 of the AI service for the profile on %s in the OpenAI envelope, with no call to the provider",
     async (_route, path, operationId) => {
@@ -1023,6 +1025,7 @@ describe("the scope check of a model call", () => {
   it.each([
     ["chat/completions", CHAT, "aiOpenaiChatCompletions"],
     ["images/generations", IMAGES, "aiOpenaiImagesGenerations"],
+    ["images/edits", EDITS, "aiOpenaiImagesEdits"],
   ])(
     "answers 403 on %s when the AI service refuses the model call, and reads no profile and calls no provider",
     async (_route, path, operationId) => {
@@ -1071,7 +1074,7 @@ describe("the scope check of a model call", () => {
 });
 
 describe("images/edits", () => {
-  const route = `/api/2.0/ai/openai/${PROFILE_ID}/v1/images/edits`;
+  const route = EDITS;
   const contentType = "multipart/form-data; boundary=test-boundary";
 
   it("decodes and forwards the original multipart bytes with server credentials", async () => {
@@ -1126,11 +1129,25 @@ describe("images/edits", () => {
   }, 20_000);
 
   it.each([
+    null,
+    [],
+    "text",
+    42,
+    {},
+    { contentType },
+    { multipartBase64: null, contentType },
+    { multipartBase64: 42, contentType },
+    { multipartBase64: "AAA", contentType },
+    { multipartBase64: "AA==" },
+    { multipartBase64: "AA==", contentType: null },
+    { multipartBase64: "AA==", contentType: 42 },
+    { multipartBase64: "AA==", contentType: "multipart/form-data" },
+    { multipartBase64: "AA==", contentType, stream: null },
     { multipartBase64: "", contentType },
     { multipartBase64: "%%%%", contentType },
     { multipartBase64: "AA==", contentType: "application/json" },
     { multipartBase64: "AA==", contentType, stream: "true" },
-  ])("rejects a malformed bridge envelope before contacting the provider", async (body) => {
+  ])("rejects the malformed bridge envelope %j before contacting the provider", async (body) => {
     useProfile();
     const calls = useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
     const reply = await post(route, JSON.stringify(body));
@@ -1173,9 +1190,7 @@ describe("images/edits", () => {
       );
 
       expect(reply.status).toBe(200);
-      expect(calls[0]?.body).toBe(
-        `${form}${field("metadata", source)}--test-boundary--\r\n`,
-      );
+      expect(calls[0]?.body).toBe(`${form}${field("metadata", source)}--test-boundary--\r\n`);
     });
 
     it("adds it to a raw multipart request too", async () => {
@@ -1183,10 +1198,14 @@ describe("images/edits", () => {
       useFile(upstream, "17", "Offer.docx");
       const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
 
-      const reply = await post(`${route}?entityId=17&entityKind=file`, `${form}--test-boundary--\r\n`, {
-        ...CALLER,
-        "Content-Type": contentType,
-      });
+      const reply = await post(
+        `${route}?entityId=17&entityKind=file`,
+        `${form}--test-boundary--\r\n`,
+        {
+          ...CALLER,
+          "Content-Type": contentType,
+        },
+      );
 
       expect(reply.status).toBe(200);
       expect(calls[0]?.body).toBe(`${form}${field("metadata", source)}--test-boundary--\r\n`);
@@ -1207,7 +1226,11 @@ describe("images/edits", () => {
 
     it.each([
       ["names no entry", "", form],
-      ["already has a metadata field", "?entityId=17&entityKind=file", form + field("metadata", "{}")],
+      [
+        "already has a metadata field",
+        "?entityId=17&entityKind=file",
+        form + field("metadata", "{}"),
+      ],
     ])("leaves the form alone when it %s", async (_what, query, body) => {
       useProfile(profileDto({ providerType: "onlyoffice" }));
       useFile(upstream, "17", "Offer.docx");
@@ -1268,5 +1291,146 @@ describe("images/edits", () => {
     });
     expect(reply.status).toBe(200);
     expect(captured).toEqual(new Uint8Array(bytes));
+  });
+
+  it.each([
+    ["broken JSON", '{"multipartBase64":', CALLER],
+    ["an empty JSON body", "", CALLER],
+    ["another content type", "a cat", { ...CALLER, "Content-Type": "text/plain" }],
+    ["no content type", "a cat", { Authorization: "Bearer caller-token" }],
+  ])("answers 400 to %s, with no call to the provider", async (_what, body, headers) => {
+    useProfile();
+    const calls = useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
+
+    const reply = await post(route, body, headers as Record<string, string>);
+
+    expect(reply.status).toBe(400);
+    expect(json(reply)).toMatchObject({ error: { type: "invalid_request_error" } });
+    expect(responseViolations("aiOpenaiImagesEdits", 400, json(reply))).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  const edit = JSON.stringify({ contentType, multipartBase64: "AA==" });
+
+  it("relays the answer of the provider in the published shape", async () => {
+    useProfile();
+    useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
+
+    const reply = await post(route, edit);
+
+    expect(reply.status).toBe(200);
+    expect(json(reply)).toEqual(imageResult);
+    expect(responseViolations("aiOpenaiImagesEdits", 200, json(reply))).toEqual([]);
+  });
+
+  it.each([400, 429])("relays a provider %i with its status and body", async (status) => {
+    useProfile();
+    const providerError = {
+      error: { message: "Refused", type: "invalid_request_error", code: null, param: "image" },
+    };
+    useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(providerError, { status }));
+
+    const reply = await post(route, edit);
+
+    expect(reply.status).toBe(status);
+    expect(json(reply)).toEqual(providerError);
+    expect(responseViolations("aiOpenaiImagesEdits", status, json(reply))).toEqual([]);
+  });
+
+  it.each([
+    ["answers a 5xx", () => new HttpResponse("at Gateway.Stack()", { status: 500 })],
+    ["cannot be reached", () => HttpResponse.error()],
+  ])("answers a fixed 502 when the provider %s", async (_what, answer) => {
+    useProfile();
+    useProvider(`${PROVIDER}/images/edits`, answer);
+
+    const reply = await post(route, edit);
+
+    expect(reply.status).toBe(502);
+    expect(json(reply)).toEqual(envelope("Upstream request failed", "server_error"));
+    expect(reply.body).not.toContain("Gateway.Stack");
+    expect(responseViolations("aiOpenaiImagesEdits", 502, json(reply))).toEqual([]);
+  });
+
+  // The limit is on the multipart bytes; the envelope may add its base64 and 4 KiB on top.
+  const bridgeLimit = (limit: number) => Math.ceil(limit / 3) * 4 + 4096;
+
+  it.each([
+    ["raw multipart", contentType, "openai", 100 * MB],
+    ["raw multipart", contentType, "onlyoffice", 28 * MB],
+    ["a bridge envelope", "application/json", "openai", bridgeLimit(100 * MB)],
+    ["a bridge envelope", "application/json", "onlyoffice", bridgeLimit(28 * MB)],
+  ])(
+    "answers 413 to %s (%s) for the %s provider from a declared length of %i bytes and one",
+    async (_what, type, providerType, limit) => {
+      useProfile(profileDto({ providerType }));
+      const headers = { ...CALLER, "Content-Type": type };
+
+      const over = await post(route, undefined, {
+        ...headers,
+        "Content-Length": String(limit + 1),
+      });
+
+      expect(over.status).toBe(413);
+      expect(json(over)).toEqual(envelope("Request body too large", "invalid_request_error"));
+      expect(responseViolations("aiOpenaiImagesEdits", 413, json(over))).toEqual([]);
+
+      // At the limit the handler goes on to read the body: nothing is answered until the client leaves.
+      const atLimit = send(server.port, {
+        path: route,
+        headers: { ...headers, "Content-Length": String(limit) },
+      });
+      await until(() => upstream.seen.length === 4);
+      atLimit.abort();
+      await until(() => vi.mocked(logger.warn).mock.calls.length > 0);
+      expect(vi.mocked(logger.warn).mock.calls[0]?.[0]).toMatch(
+        /^openai passthrough: reading request body failed: /,
+      );
+    },
+  );
+
+  it("answers 413 to a chunked multipart body that grows over 28 MB for the ONLYOFFICE provider", async () => {
+    useProfile(profileDto({ providerType: "onlyoffice" }));
+
+    const reply = await send(server.port, {
+      path: route,
+      headers: { ...CALLER, "Content-Type": contentType },
+      body: Buffer.alloc(28 * MB + 1, 0x20),
+      chunked: true,
+    }).done;
+
+    expect(reply.status).toBe(413);
+    expect(upstream.seen).toHaveLength(2);
+  });
+
+  it.each([
+    ["has no closing delimiter", "--test-boundary\r\n"],
+    ["ends its last part without a line break", "--test-boundary\r\n\r\nx--test-boundary--\r\n"],
+  ])("forwards a form that %s as it came", async (_what, body) => {
+    useProfile(profileDto({ providerType: "onlyoffice" }));
+    useFile(upstream, "17", "Offer.docx");
+    const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+
+    await post(`${route}?entityId=17&entityKind=file`, body, {
+      ...CALLER,
+      "Content-Type": contentType,
+    });
+
+    expect(calls[0]?.body).toBe(body);
+  });
+
+  it("forwards the form without a source when the caller cannot read the entry", async () => {
+    useProfile(profileDto({ providerType: "onlyoffice" }));
+    upstream.use(http.get(`*/api/2.0/files/file/17`, () => docspaceError(403)));
+    const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+    const body = "--test-boundary\r\n\r\nx\r\n--test-boundary--\r\n";
+
+    const reply = await post(`${route}?entityId=17&entityKind=file`, body, {
+      ...CALLER,
+      "Content-Type": contentType,
+    });
+
+    expect(reply.status).toBe(200);
+    expect(calls[0]?.body).toBe(body);
   });
 });

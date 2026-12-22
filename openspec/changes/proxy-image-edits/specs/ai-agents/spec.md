@@ -1,0 +1,116 @@
+## MODIFIED Requirements
+
+### Requirement: OpenAI-compatible passthrough
+
+`aiOpenaiChatCompletions` and `aiOpenaiImagesGenerations` SHALL relay the request for the profile named in
+the path to its provider and answer verbatim to DocSpace admins, Room admins and Users (Guest 403,
+anonymous 401, AI off 403). A malformed `profileId` SHALL answer 400 and an unknown one 404; `stream` true streams;
+an image generation on a text-only model answers 400. The gateway proxy exposes only models, chat completions,
+image generation and edits, search and contents (others 404).
+
+#### Scenario: Chat completion with every optional field
+
+- **WHEN** the owner posts a completion request with temperature, max tokens and a Cyrillic prompt
+- **THEN** the system answers 200 with a `chat.completion` whose text survives the round trip
+
+#### Scenario: Guest refused
+
+- **WHEN** a Guest posts a completion or an image generation
+- **THEN** the system answers 403
+
+#### Scenario: Image body that is not a JSON object
+
+- **WHEN** the owner posts an image generation whose body is empty, malformed or not a JSON object, sent
+  with any `Content-Type`
+- **THEN** the system answers 400 and the provider is not called
+
+#### Scenario: Form through the gateway proxy
+
+- **WHEN** a member posts a multipart form to `gateway/images/edits` or `gateway/byok/{profileId}/images/edits`
+- **THEN** the gateway gets the bytes and the `Content-Type` of the form as they were sent
+
+## ADDED Requirements
+
+### Requirement: Image edits through the passthrough
+
+`aiOpenaiImagesEdits` SHALL relay a multipart form to the image edit route of the provider of the profile in the path,
+for the callers and with the refusals of "OpenAI-compatible passthrough". The body is the form itself, or a JSON
+envelope with the base64 of its bytes (`multipartBase64`), its `contentType` with a boundary and an optional boolean
+`stream`. Any other body SHALL answer 400, before the provider is called.
+
+#### Scenario: Both forms of the body
+
+- **WHEN** a User posts an image edit as multipart, and the same form in the envelope, on a third-party profile
+- **THEN** both answer 200 and the provider gets the bytes and the `Content-Type` of the form
+
+#### Scenario: Neither a form nor an envelope
+
+- **WHEN** the owner posts a JSON body without `multipartBase64`, an empty `multipartBase64`, a `contentType` without a
+  boundary, a `stream` that is not a boolean, or a body of another content type
+- **THEN** the system answers 400 and the provider is not called
+
+#### Scenario: Guest edits an image
+
+- **WHEN** a Guest posts an image edit
+- **THEN** the system answers 403 and the provider is not called
+
+### Requirement: Size of an image edit
+
+`aiOpenaiImagesEdits` SHALL answer 413 to a form over 100 MiB, or over 28 MiB for a profile of the ONLYOFFICE provider,
+without calling the provider. For the envelope the limit holds for the decoded form; the envelope itself may be as long
+as the base64 of the limit plus 4096 bytes.
+
+#### Scenario: Form at the limit and over it
+
+- **WHEN** a request declares a multipart body of exactly the limit, and one a byte longer
+- **THEN** the first is read and the second answers 413
+
+#### Scenario: Envelope at its limit and over it
+
+- **WHEN** a request declares an envelope as long as the base64 of the limit plus 4096 bytes, and one a byte longer
+- **THEN** the first is read and the second answers 413
+
+#### Scenario: Decoded form over the limit
+
+- **WHEN** an envelope within its own limit carries a form of 28 MiB and a byte for the ONLYOFFICE provider
+- **THEN** the system answers 413 and the gateway is not called
+
+### Requirement: Keep-alive of an image edit
+
+While the provider has sent no headers, `aiOpenaiImagesEdits` SHALL answer 200 and keep the answer alive: 10 seconds
+after a streamed request arrived with SSE comments, 20 seconds after an envelope without `stream` true with JSON
+whitespace. A form is streamed when its `Accept` names `text/event-stream`; without it nothing is sent. A failure after
+that 200 is reported in the body. In a relayed stream a comment stands only between two events.
+
+#### Scenario: Envelope that is not streamed
+
+- **WHEN** the provider sends no headers for 20 seconds and then answers 200, a 4xx or a 5xx with JSON
+- **THEN** the answer is a 200 whose body, after the whitespace, is the provider's JSON for a 200 or a 4xx and an error
+  object without the provider's body for a 5xx
+
+#### Scenario: Provider that is silent on a stream
+
+- **WHEN** the provider sends no headers for 10 seconds after a request with `stream` true and then fails
+- **THEN** the answer is a 200 event stream with one error event
+
+#### Scenario: Silence inside an event
+
+- **WHEN** a provider sends the `event:` line of an event and is silent for 30 seconds before its `data:`
+- **THEN** no comment is written between the two lines
+
+### Requirement: Entry an image edit is made for
+
+For a profile of the ONLYOFFICE provider `aiOpenaiImagesEdits` SHALL add a `metadata` field to the form, a JSON string
+with the id, type and title of the entry named by `entityId` and `entityKind`. Nothing is added when no entry is named or
+the caller cannot read it, when the bytes of the form already hold `name="metadata"`, when its closing delimiter is
+missing or does not start a line, or for another provider.
+
+#### Scenario: Edit in a document
+
+- **WHEN** a member edits an image on a profile of the ONLYOFFICE provider with `entityId` of a file and `entityKind` `file`
+- **THEN** the gateway gets the form with one more field `metadata` ahead of its end and every other byte unchanged
+
+#### Scenario: Entry the caller cannot read
+
+- **WHEN** the entry answers 403 to the caller
+- **THEN** the edit is relayed without `metadata`

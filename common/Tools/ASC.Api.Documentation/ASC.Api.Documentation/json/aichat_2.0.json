@@ -15848,7 +15848,7 @@
         ],
         "operationId": "aiOpenaiImagesEdits",
         "summary": "OpenAI image editing passthrough",
-        "description": "Edits images using the provider and credentials of the selected profile. Send multipart form data or wrap the same bytes in a JSON bridge envelope. In the envelope, set `stream` to match the provider's multipart `stream` field. For raw multipart requests, send `Accept: text/event-stream` to enable the streaming keep-alive before the provider answers. A streaming request that waits more than 10 seconds for provider headers receives SSE comments. A non-streaming bridge request that waits more than 20 seconds receives JSON whitespace. After either keep-alive starts, the HTTP status is 200 and failures are reported in the response body. A client disconnect cancels the provider call.",
+        "description": "Edits images using the provider and credentials of the selected profile. Send multipart form data or wrap the same bytes in a JSON bridge envelope. For a profile of the ONLYOFFICE provider, the service may add a `metadata` form field. It names the entry the edit is billed to. In the envelope, set `stream` to match the provider's multipart `stream` field. For raw multipart requests, send `Accept: text/event-stream` to enable the streaming keep-alive before the provider answers. Both waits below start when the request arrives, so they include its upload. A streaming request without provider headers after 10 seconds receives SSE comments. A non-streaming bridge request without them after 20 seconds receives JSON whitespace. A raw request without that `Accept` header gets no keep-alive. After either keep-alive starts, the HTTP status is 200 and failures are reported in the response body. A client disconnect cancels the provider call.",
         "responses": {
           "200": {
             "description": "The provider's image response or server-sent events. A failure after a keep-alive starts is delivered in the response body.",
@@ -15868,7 +15868,7 @@
             }
           },
           "400": {
-            "description": "The bridge envelope is invalid, the provider refused the multipart request, or the AI service refused the profile identifier.",
+            "description": "The request is neither JSON nor multipart, the bridge envelope is invalid, the provider refused the multipart request, or the AI service refused the profile identifier.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16302,7 +16302,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "The multipart fields follow the provider's image edit API. The bridge envelope carries the same multipart bytes and their original Content-Type header.",
+          "description": "The multipart fields follow the provider's image edit API. The bridge envelope carries the same multipart bytes and their original Content-Type header. For a profile of the ONLYOFFICE provider the service may add a `metadata` field to the form.",
           "x-codegen-request-body-name": "AiOpenaiImagesEditsRequest",
           "content": {
             "application/json": {
@@ -16326,7 +16326,7 @@
                   },
                   "model": {
                     "type": "string",
-                    "description": "Model used by the editor bridge to select the profile."
+                    "description": "Not read by this service: the profile comes from the path."
                   },
                   "stream": {
                     "type": "boolean",

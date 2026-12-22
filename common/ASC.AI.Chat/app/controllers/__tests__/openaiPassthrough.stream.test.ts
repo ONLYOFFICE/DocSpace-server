@@ -46,6 +46,7 @@ import {
   CALLER,
   CHAT,
   completion,
+  EDITS,
   IMAGES,
   imageResult,
   PROVIDER,
@@ -227,7 +228,7 @@ describe("image edit streaming", () => {
     const held = heldAnswer();
     const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
     const exchange = start(
-      CHAT.replace("/chat/completions", "/images/edits"),
+      EDITS,
       JSON.stringify({
         model: "dall-e-2",
         stream: false,
@@ -249,7 +250,7 @@ describe("image edit streaming", () => {
     const held = heldAnswer();
     const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
     const exchange = start(
-      CHAT.replace("/chat/completions", "/images/edits"),
+      EDITS,
       JSON.stringify({
         stream: false,
         contentType: "multipart/form-data; boundary=test",
@@ -271,7 +272,7 @@ describe("image edit streaming", () => {
     const held = heldAnswer();
     const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
     const exchange = start(
-      CHAT.replace("/chat/completions", "/images/edits"),
+      EDITS,
       JSON.stringify({
         model: "gpt-image-1",
         stream: true,
@@ -288,6 +289,150 @@ describe("image edit streaming", () => {
     provider.push("data: [DONE]\n\n");
     provider.close();
     expect((await exchange.done).body).toBe(SSE_PING + "data: [DONE]\n\n");
+  });
+
+  const contentType = "multipart/form-data; boundary=test";
+  const RAW = { ...CALLER, "Content-Type": contentType };
+
+  it("writes no ping between the event line of an image event and its data", async () => {
+    useProfile(upstream);
+    const provider = controlledStream();
+    useProvider(upstream, `${PROVIDER}/images/edits`, () => sse(provider.stream));
+    const exchange = start(EDITS, "form", { ...RAW, Accept: "text/event-stream" });
+    await until(() => upstream.seen.length === 3);
+
+    const line = "event: image_edit.completed\n";
+    provider.push(line);
+    await until(() => bodyOf(exchange) === line);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(bodyOf(exchange)).toBe(line);
+
+    // The blank line that ends the event comes in a chunk of its own.
+    provider.push("data: {}\n");
+    provider.push("\n");
+    const event = `${line}data: {}\n\n`;
+    await until(() => bodyOf(exchange) === event);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await until(() => bodyOf(exchange) === event + SSE_PING);
+    provider.close();
+    expect((await exchange.done).body).toBe(event + SSE_PING);
+  });
+
+  it.each([
+    ["data: 1\r\n", false],
+    ["data: 1\r\n\r\n", true],
+    ["data: 1\r\r", true],
+  ])("after %j a ping is written: %s", async (sent, pinged) => {
+    useProfile(upstream);
+    const provider = controlledStream();
+    useProvider(upstream, `${PROVIDER}/images/edits`, () => sse(provider.stream));
+    const exchange = start(EDITS, "form", { ...RAW, Accept: "text/event-stream" });
+    await until(() => upstream.seen.length === 3);
+
+    provider.push(sent);
+    await until(() => bodyOf(exchange) === sent);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+
+    expect(bodyOf(exchange)).toBe(pinged ? sent + SSE_PING : sent);
+    provider.close();
+    await exchange.done;
+  });
+
+  /** An edit whose provider is silent until the keep-alive has committed the 200. */
+  async function editCommitted(stream: boolean) {
+    useProfile(upstream);
+    const held = heldAnswer();
+    const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
+    const exchange = start(EDITS, JSON.stringify({ stream, contentType, multipartBase64: "AA==" }));
+    await until(() => calls.length === 1);
+    await vi.advanceTimersByTimeAsync(stream ? 9_999 : 19_999);
+    await settle();
+    expect(exchange.current()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await until(() => bodyOf(exchange) === (stream ? SSE_PING : " "));
+    return { exchange, held };
+  }
+
+  const refusal = {
+    error: { message: "Bad image", type: "invalid_request_error", code: null, param: "image" },
+  };
+  const failure = (message: string) => ({
+    error: { message, type: "server_error", code: null, param: null },
+  });
+
+  it.each([
+    ["a 4xx", () => HttpResponse.json(refusal, { status: 400 }), refusal],
+    [
+      "a 5xx",
+      () => new HttpResponse("at Gateway.Stack()", { status: 500 }),
+      failure("Upstream request failed"),
+    ],
+    ["no answer", () => HttpResponse.error() as Response, failure("Upstream request failed")],
+  ])(
+    "reports %s after the JSON padding in the body of the 200",
+    async (_what, answer, expected) => {
+      const { exchange, held } = await editCommitted(false);
+
+      held.release(answer());
+      const reply = await exchange.done;
+
+      expect(reply.status).toBe(200);
+      expect(JSON.parse(reply.body)).toEqual(expected);
+      expect(reply.body).not.toContain("Gateway.Stack");
+    },
+  );
+
+  it.each([
+    ["a 4xx", () => HttpResponse.json(refusal, { status: 400 }), refusal],
+    [
+      "a 5xx",
+      () => new HttpResponse("at Gateway.Stack()", { status: 500 }),
+      failure("Upstream request failed with status 500"),
+    ],
+    [
+      "no answer",
+      () => HttpResponse.error() as Response,
+      failure("Upstream request failed with status 502"),
+    ],
+  ])("reports %s after an SSE comment as one event", async (_what, answer, expected) => {
+    const { exchange, held } = await editCommitted(true);
+
+    held.release(answer());
+    const reply = await exchange.done;
+
+    expect(reply.status).toBe(200);
+    expect(reply.body).toBe(`${SSE_PING}data: ${JSON.stringify(expected)}\n\n`);
+  });
+
+  it("keeps a raw multipart edit alive when its Accept header asks for a stream", async () => {
+    useProfile(upstream);
+    const held = heldAnswer();
+    const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
+    const exchange = start(EDITS, "form", { ...RAW, Accept: "text/event-stream" });
+    await until(() => calls.length === 1);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await until(() => bodyOf(exchange) === SSE_PING);
+
+    held.release(sse(new Blob(["data: 1\n\n"]).stream()));
+    expect((await exchange.done).body).toBe(`${SSE_PING}data: 1\n\n`);
+  });
+
+  it("sends nothing before the provider answers a raw multipart edit without that header", async () => {
+    useProfile(upstream);
+    const held = heldAnswer();
+    const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
+    const exchange = start(EDITS, 'form "stream":true', RAW);
+    await until(() => calls.length === 1);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settle();
+    expect(exchange.current()).toBeUndefined();
+
+    held.release(HttpResponse.json(imageResult));
+    expect(JSON.parse((await exchange.done).body)).toEqual(imageResult);
   });
 });
 

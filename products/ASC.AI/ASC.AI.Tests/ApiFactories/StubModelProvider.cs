@@ -112,7 +112,7 @@ public sealed class StubModelProvider : IDisposable
             }));
 
         _server
-            .Given(Request.Create().WithPath("/v1/images/generations").UsingPost())
+            .Given(Request.Create().WithPath("/v1/images/generations", "/v1/images/edits").UsingPost())
             .RespondWith(Response.Create().WithStatusCode(200).WithHeader("Content-Type", "application/json").WithBodyAsJson(new
             {
                 created = 0,
