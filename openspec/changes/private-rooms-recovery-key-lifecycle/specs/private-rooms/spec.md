@@ -196,8 +196,8 @@ call it: anybody else gets 403, anonymous 401. No key answers 404; an `id` of an
 
 #### Scenario: Broken off
 
-- **WHEN** the call fails after a part of the wraps was deleted
-- **THEN** the key stays disabled and cannot be enabled, and a repeated call or the background pass deletes the rest
+- **WHEN** the call answers 500 because the wraps could not be deleted
+- **THEN** the key stays disabled and cannot be enabled, and a repeated call or the background pass deletes it
 
 #### Scenario: Sent again
 
@@ -239,8 +239,8 @@ key can be created once the pass has ended; until then `POST privacyroom/recover
 
 #### Scenario: Interrupted
 
-- **WHEN** the pass stops after a part of the wraps and runs again
-- **THEN** the rest is deleted and one event of the deletion is recorded
+- **WHEN** a pass cannot delete the wraps and a later one can
+- **THEN** the later one deletes them, and one event of the deletion is recorded
 
 #### Scenario: Another portal
 

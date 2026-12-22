@@ -54,6 +54,7 @@ public class RecoveryKeyManager(
     EncryptionLoginProvider encryptionLoginProvider,
     BruteForceLoginManager bruteForceLoginManager,
     NotifyClient notifyClient,
+    RecoveryKeyDeletionDelay deletionDelay,
     ILogger<RecoveryKeyManager> logger)
 {
     /// <summary>The size of the public key in bytes.</summary>
@@ -577,7 +578,7 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Disables the active key <paramref name="keyId"/>: for the portal owner or a recovery administrator with their own
-    /// password. The key keeps its wraps until <see cref="DeletionDelay"/> has passed. The lock is the one under which
+    /// password. The key keeps its wraps until <see cref="RecoveryKeyDeletionDelay"/> has passed. The lock is the one under which
     /// <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so none is stored once this returned.
     /// </summary>
     public async Task<RecoveryKeySettings> DisableAsync(Guid? keyId, string passwordHash)
@@ -593,7 +594,7 @@ public class RecoveryKeyManager(
 
             var now = DateTime.UtcNow;
 
-            return current with { State = RecoveryKeyState.Disabled, DisabledBy = authContext.CurrentAccount.ID, DisabledOn = now, DeletesOn = now + DeletionDelay };
+            return current with { State = RecoveryKeyState.Disabled, DisabledBy = authContext.CurrentAccount.ID, DisabledOn = now, DeletesOn = now + deletionDelay.Value, DeletionNoticeOn = null };
         }, MessageAction.RecoveryKeyDisabled, async (key, callerId) =>
         {
             var ownerId = tenantManager.GetCurrentTenant().OwnerId;
@@ -615,16 +616,36 @@ public class RecoveryKeyManager(
         }
     }
 
-    /// <summary>How long a disabled key keeps its wraps.</summary>
-    public static readonly TimeSpan DeletionDelay = TimeSpan.FromDays(7);
+    /// <summary>
+    /// A change of the state of the key <paramref name="keyId"/> with the checks of <see cref="RunOnKeyAsync"/>. A stored
+    /// change is recorded and announced, and <paramref name="letter"/> gets it with the id of the caller.
+    /// </summary>
+    private Task<RecoveryKeySettings> ChangeKeyAsync(Guid? keyId, string passwordHash, Func<Task> demandRole, Func<RecoveryKeySettings, RecoveryKeySettings> change, MessageAction action, Func<RecoveryKeySettings, Guid, Task> letter = null)
+    {
+        return RunOnKeyAsync(keyId, passwordHash, demandRole, async current =>
+        {
+            var changed = change(current);
+            await SaveStateAsync(changed);
+
+            return changed;
+        }, async key =>
+        {
+            await RecordAsync(action, MessageTarget.Create(key.Id), [key.Id.ToString()]);
+            if (letter != null)
+            {
+                await QueueLetterAsync(callerId => letter(key, callerId));
+            }
+
+            await AnnounceAsync(key);
+        });
+    }
 
     /// <summary>
-    /// A change of the state of the key <paramref name="keyId"/> after the check of the caller's role: a missing id (400),
-    /// the password (see <see cref="DemandPasswordAsync"/>), then under the lock of the key the role again, no key (404),
-    /// another key (409) and the refusals of <paramref name="change"/>. A stored change is recorded and announced, and
-    /// <paramref name="letter"/> gets it with the id of the caller.
+    /// Runs <paramref name="change"/> on the key <paramref name="keyId"/> after the check of the caller's role: a missing id
+    /// (400), the password (see <see cref="DemandPasswordAsync"/>), then under the lock of the key the role again, no key
+    /// (404), another key (409) and the refusals of <paramref name="change"/>.
     /// </summary>
-    private async Task<RecoveryKeySettings> ChangeKeyAsync(Guid? keyId, string passwordHash, Func<Task> demandRole, Func<RecoveryKeySettings, RecoveryKeySettings> change, MessageAction action, Func<RecoveryKeySettings, Guid, Task> letter = null)
+    private async Task<T> RunOnKeyAsync<T>(Guid? keyId, string passwordHash, Func<Task> demandRole, Func<RecoveryKeySettings, Task<T>> change, Func<T, Task> afterChange)
     {
         if (keyId is not { } id || id == Guid.Empty)
         {
@@ -643,23 +664,16 @@ public class RecoveryKeyManager(
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the current recovery key");
             }
 
-            var changed = change(current);
-            if (!await settingsManager.SaveAsync(changed))
-            {
-                throw new Exception("The state of the recovery key could not be saved.");
-            }
+            return (await change(current), true);
+        }, afterChange);
+    }
 
-            return (changed, true);
-        }, async key =>
+    private async Task SaveStateAsync(RecoveryKeySettings key)
+    {
+        if (!await settingsManager.SaveAsync(key))
         {
-            await RecordAsync(action, MessageTarget.Create(key.Id), [key.Id.ToString()]);
-            if (letter != null)
-            {
-                await QueueLetterAsync(callerId => letter(key, callerId));
-            }
-
-            await AnnounceAsync(key);
-        });
+            throw new Exception("The state of the recovery key could not be saved.");
+        }
     }
 
     /// <summary>
@@ -687,7 +701,7 @@ public class RecoveryKeyManager(
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The recovery key is being deleted");
             }
 
-            return current with { State = RecoveryKeyState.Active, DisabledBy = null, DisabledOn = null, DeletesOn = null };
+            return current with { State = RecoveryKeyState.Active, DisabledBy = null, DisabledOn = null, DeletesOn = null, DeletionNoticeOn = null };
         }, MessageAction.RecoveryKeyEnabled);
     }
 
@@ -696,10 +710,74 @@ public class RecoveryKeyManager(
     {
         DemandOwner();
 
-        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+        return RunOnKeyAsync(keyId, passwordHash, () =>
+        {
+            DemandOwner();
+
+            return Task.CompletedTask;
+        }, current => current.State == RecoveryKeyState.Disabled
+            ? DeleteWithWrapsAsync(current)
+            : throw new CustomHttpException(HttpStatusCode.Conflict, "The recovery key is active"),
+        deleted => RecordDeletedAsync(deleted));
     }
 
-    private const string NotAvailableYet = "The operation is not available yet";
+    /// <summary>
+    /// What the background pass owes the disabled key of the current portal, decided under the lock of the key on the record
+    /// read again: from its date on it deletes the key with its wraps, whatever the state of the <c>e2e-rooms</c> app, and
+    /// within <see cref="RecoveryKeySettings.DeletionNotice"/> before the date it tells the portal owner, once per disabling.
+    /// </summary>
+    public Task RunDeletionPassAsync()
+    {
+        return RunLockedAsync<(RecoveryKeySettings Key, int? Wraps)>(async () =>
+        {
+            var now = DateTime.UtcNow;
+            var key = await ReadAsync();
+
+            if (key?.IsDeletionDue(now) == true)
+            {
+                return (await DeleteWithWrapsAsync(key), true);
+            }
+
+            if (key?.IsDeletionNoticeDue(now) == true)
+            {
+                key = key with { DeletionNoticeOn = now };
+                await SaveStateAsync(key);
+
+                return ((key, null), true);
+            }
+
+            return (default, false);
+        }, done => done.Wraps == null
+            ? QueueLetterAsync(_ => notifyClient.SendRecoveryKeyDeletionNearAsync(done.Key.DeletesOn.Value))
+            : RecordDeletedAsync(done, MessageInitiator.AutoCleanUp));
+    }
+
+    /// <summary>
+    /// Under the lock of the key. The date is stored first: a deletion that breaks off leaves a key nobody can enable, and
+    /// the next call or pass finishes it. The number is that of the wraps this run deleted.
+    /// </summary>
+    private async Task<(RecoveryKeySettings Key, int? Wraps)> DeleteWithWrapsAsync(RecoveryKeySettings key)
+    {
+        var now = DateTime.UtcNow;
+        if (!key.IsDeletionDue(now))
+        {
+            key = key with { DeletesOn = now };
+            await SaveStateAsync(key);
+        }
+
+        // shortcut: one statement, 0.5 to 1.2 s for 100 000 wraps; delete in parts when a portal has millions of them.
+        var wraps = await daoFactory.GetFileDao<int>().DeleteFileKeysAsync(key.Id);
+        await SaveStateAsync(new RecoveryKeySettings { FormerKeys = key.FormerKeysWithThis(RecoveryKeyRetirement.Deleted) });
+
+        return (key, wraps);
+    }
+
+    private async Task RecordDeletedAsync((RecoveryKeySettings Key, int? Wraps) deleted, MessageInitiator? initiator = null)
+    {
+        var id = deleted.Key.Id;
+        await RecordAsync(MessageAction.RecoveryKeyDeleted, MessageTarget.Create(id), [id.ToString(), $"{deleted.Wraps}"], initiator);
+        await AnnounceAsync(deleted.Key);
+    }
 
     /// <summary>The most files one call for headers takes, an id named twice counting once.</summary>
     public const int MaxHeaders = 50;
@@ -910,9 +988,9 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>An event of a change of the key, stored in the call after the change; one that was not stored is logged.</summary>
-    private async Task RecordAsync(MessageAction action, MessageTarget target, string[] description)
+    private async Task RecordAsync(MessageAction action, MessageTarget target, string[] description, MessageInitiator? initiator = null)
     {
-        if (await messageService.SendStoredAsync(action, target, description) == null)
+        if (await messageService.SendStoredAsync(action, target, description, initiator: initiator) == null)
         {
             logger.ErrorRecoveryAuditNotStored(action);
         }

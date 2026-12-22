@@ -427,6 +427,14 @@ public class NotifyClient(
         }
     }
 
+    /// <summary>Queues the letter to the portal owner that the disabled recovery key is deleted on <paramref name="deletesOn"/>, in UTC.</summary>
+    public async Task SendRecoveryKeyDeletionNearAsync(DateTime deletesOn)
+    {
+        var owner = await userManager.GetUsersAsync(tenantManager.GetCurrentTenant().OwnerId);
+        await SendByOrganizationAsync<RecoveryKeyDeletionNearNotifyAction>(owner.Id, ASC.Core.Configuration.Constants.CoreSystem.ID, RecoveryKeyObject,
+            (action, _) => action.Init(owner, deletesOn));
+    }
+
     /// <summary>
     /// Queues the letter to <paramref name="ownerId"/>, the new owner of the portal, that it has a recovery key, with the UTC
     /// date <paramref name="deletesOn"/> of its deletion when the key is disabled.

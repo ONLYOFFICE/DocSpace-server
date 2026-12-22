@@ -299,6 +299,17 @@ namespace ASC.Files.Core.Services.NotifyService {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to h1. The recovery key will be deleted soon
+        ///
+        ///The recovery key of your portal is disabled. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. To keep the key, enable it before that in the settings of the portal..
+        /// </summary>
+        public static string pattern_RecoveryKeyDeletionNear {
+            get {
+                return ResourceManager.GetString("pattern_RecoveryKeyDeletionNear", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to h1. Your portal has a recovery key
         ///
         ///You are now the owner of a portal that has a recovery key. With this key, recovery administrators can give users back their access to files of private rooms. The key works only with 24 words that the portal does not store: ask the people who keep them to hand them over to you.
@@ -593,6 +604,15 @@ namespace ASC.Files.Core.Services.NotifyService {
         public static string subject_RecoveryKeyDisabled {
             get {
                 return ResourceManager.GetString("subject_RecoveryKeyDisabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. The recovery key will be deleted soon.
+        /// </summary>
+        public static string subject_RecoveryKeyDeletionNear {
+            get {
+                return ResourceManager.GetString("subject_RecoveryKeyDeletionNear", resourceCulture);
             }
         }
         

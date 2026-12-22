@@ -74,6 +74,7 @@ public static class FilesWorkerServiceExtensions
             services.AddActivePassiveHostedService<AutoDeletePersonalFolderService>(configuration);
             services.AddActivePassiveHostedService<AutoDeactivateExpiredApiKeysService>(configuration);
             services.AddActivePassiveHostedService<DeleteExpiredService>(configuration);
+            services.AddActivePassiveHostedService<RecoveryKeyDeletionService>(configuration);
             services.AddActivePassiveHostedService<CleanupLifetimeExpiredService>(configuration);
             services.AddActivePassiveHostedService<FrozenThumbnailProcessingService>(configuration);
 

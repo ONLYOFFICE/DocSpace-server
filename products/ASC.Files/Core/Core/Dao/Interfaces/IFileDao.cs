@@ -558,8 +558,8 @@ public interface IFileDao<T>
     /// <summary>Removes the keys of <paramref name="fileIds"/> held for <paramref name="userIds"/> and returns the users who held one.</summary>
     Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<T> fileIds, IEnumerable<Guid> userIds);
 
-    /// <summary>Removes every file key held for <paramref name="userId"/> on the portal.</summary>
-    Task DeleteFileKeysAsync(Guid userId);
+    /// <summary>Removes every file key held for <paramref name="userId"/> on the portal and returns their number.</summary>
+    Task<int> DeleteFileKeysAsync(Guid userId);
 
     /// <summary>The keys <paramref name="userId"/> holds for any of <paramref name="fileIds"/>, in one query.</summary>
     Task<List<FileKeys>> GetFileKeysAsync(IEnumerable<T> fileIds, Guid userId);

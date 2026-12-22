@@ -2924,12 +2924,12 @@ internal class FileDao(
         return holders;
     }
 
-    public async Task DeleteFileKeysAsync(Guid userId)
+    public async Task<int> DeleteFileKeysAsync(Guid userId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        await filesDbContext.DeleteAllFileKeysOfUserAsync(tenantId, userId);
+        return await filesDbContext.DeleteAllFileKeysOfUserAsync(tenantId, userId);
     }
 
     public async Task<List<FileKeys>> GetFileKeysAsync(IEnumerable<int> fileIds, Guid userId)

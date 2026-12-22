@@ -909,9 +909,9 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         return Task.FromResult(new List<Guid>());
     }
 
-    public Task DeleteFileKeysAsync(Guid userId)
+    public Task<int> DeleteFileKeysAsync(Guid userId)
     {
-        return Task.CompletedTask;
+        return Task.FromResult(0);
     }
 
     public Task<List<FileKeys>> GetFileKeysAsync(IEnumerable<string> fileIds, Guid userId)

@@ -653,6 +653,54 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
 
     protected const string RecoveryKeySettingsId = "2ce5ddbb-26c8-455b-9af3-d63f26a8e02a";
 
+    /// <summary><c>deleteRecoveryKey</c> as the current caller, with the password of <see cref="PrivacyRoomTestBase.RecoveryCaller"/>.</summary>
+    protected async Task<int> DeleteKey(Guid id, string? password = null)
+    {
+        var json = JsonSerializer.Serialize(new { id, passwordHash = Initializer.GetClientPassword(password ?? (RecoveryCaller ?? Owner).Password) });
+        using var response = await SendRawPrivacyRoomRequest(HttpMethod.Delete, CreatePath, json);
+
+        return (int)response.StatusCode;
+    }
+
+    /// <summary>Moves the date of the deletion in the stored record: a disabled key waits 7 days for it.</summary>
+    protected Task SetDeletesOn(DateTime utc) => ExecuteSql(
+        $"UPDATE webstudio_settings SET Data = JSON_SET(Data, '$.DeletesOn', '{utc.ToString("O", CultureInfo.InvariantCulture)}') WHERE TenantID = {TenantId} AND ID = '{RecoveryKeySettingsId}';");
+
+    /// <summary>
+    /// Runs <paramref name="act"/> while the store refuses to delete a wrap of the key: no route makes it fail. The trigger
+    /// names one key, so parallel tests are not touched.
+    /// </summary>
+    protected async Task WhileWrapsCannotBeDeleted(Guid keyId, Func<Task> act)
+    {
+        var trigger = $"test_keep_wraps_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE DELETE ON files_file_keys FOR EACH ROW
+            BEGIN
+                IF OLD.user_id = '{keyId}' THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            await act();
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+    }
+
+    /// <summary>The stored record of the recovery key as JSON text.</summary>
+    protected async Task<string?> StoredRecord()
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT Data FROM webstudio_settings WHERE TenantID = {TenantId} AND ID = '{RecoveryKeySettingsId}';";
+
+        return (string?)await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+    }
+
     /// <summary>Waits on a deadline until a trigger of the test holds the named lock: the held write has started.</summary>
     protected async Task SaveStarted(string marker)
     {

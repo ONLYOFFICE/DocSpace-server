@@ -114,10 +114,10 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Disables the recovery key of the portal. Apps then wrap no new file key for it. The wraps stay stored for 7
-    /// days, but no call returns them. After that time the portal deletes the key with its wraps. Until then, only the
-    /// portal owner can enable the key again. File keys that users received earlier still open their files. Requires
-    /// the portal owner or a recovery administrator. Other callers get 403. A sign-in with an API key, an OAuth token,
+    /// Disables the recovery key of the portal. Apps then wrap no new file key for it. The wraps stay stored until
+    /// `deletesOn`, by default for 7 days, but no call returns them. After that time the portal deletes the key with its
+    /// wraps. Until then, only the portal owner can enable the key again. File keys that users received earlier still
+    /// open their files. Requires the portal owner or a recovery administrator. Other callers get 403. A sign-in with an API key, an OAuth token,
     /// or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The
     /// call changes data, and a repeated call returns 409. If `id` is not the current recovery key, the call also
     /// returns 409. A portal without a recovery key returns 404. The call returns 400 if `id` or `passwordHash` is

@@ -137,6 +137,28 @@ public class RecoveryKeyLettersTests
     }
 
     [Fact]
+    public async Task ThePortalOwner_IsToldOnce_ThatTheDeletionIsNear()
+    {
+        using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
+        var manager = scope.Services.GetRequiredService<RecoveryKeyManager>();
+        var settings = scope.Services.GetRequiredService<SettingsManager>();
+        await settings.SaveAsync(new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = "public-key-of-the-portal", State = RecoveryKeyState.Disabled, DeletesOn = DateTime.UtcNow.AddHours(23) });
+        try
+        {
+            await manager.RunDeletionPassAsync();
+            await manager.RunDeletionPassAsync();
+        }
+        finally
+        {
+            await settings.SaveAsync(new RecoveryKeySettings());
+        }
+
+        var letter = (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().ContainSingle().Subject;
+        letter.NotifyAction.Should().BeOfType<RecoveryKeyDeletionNearNotifyAction>();
+        AssertEmail(letter, scope.Tenant.OwnerId);
+    }
+
+    [Fact]
     public async Task ANewPortalOwner_IsToldAboutTheKey_OnlyWhenThePortalHasOne()
     {
         using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();

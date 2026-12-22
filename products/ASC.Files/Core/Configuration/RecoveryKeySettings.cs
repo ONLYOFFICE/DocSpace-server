@@ -72,6 +72,9 @@ public record RecoveryKeySettings : ISettings<RecoveryKeySettings>
     /// <summary>The UTC time the disabled key is deleted at with its wraps, or null while the key is active.</summary>
     public DateTime? DeletesOn { get; init; }
 
+    /// <summary>The server's UTC time the letter about the near deletion was due, or null before it and while the key is active.</summary>
+    public DateTime? DeletionNoticeOn { get; init; }
+
     /// <summary>The keys of the portal that were replaced or deleted, oldest first; null while there is none.</summary>
     public IReadOnlyList<FormerRecoveryKey> FormerKeys { get; init; }
 
@@ -107,6 +110,16 @@ public record RecoveryKeySettings : ISettings<RecoveryKeySettings>
         // The portal's record is the row of the empty user id.
         return coreBaseSettings.Standalone ? (await settingsManager.LoadForUsersAsync<RecoveryKeySettings>([Guid.Empty]))[Guid.Empty] : null;
     }
+
+    /// <summary>How long before the deletion the portal owner is told about it.</summary>
+    public static readonly TimeSpan DeletionNotice = TimeSpan.FromHours(24);
+
+    /// <summary>Whether this is a disabled key whose date has come.</summary>
+    public bool IsDeletionDue(DateTime utcNow) => Id != Guid.Empty && State == RecoveryKeyState.Disabled && DeletesOn <= utcNow;
+
+    /// <summary>Whether this is a disabled key with <see cref="DeletionNotice"/> or less left whose owner was not told yet.</summary>
+    public bool IsDeletionNoticeDue(DateTime utcNow) =>
+        Id != Guid.Empty && State == RecoveryKeyState.Disabled && DeletionNoticeOn == null && DeletesOn > utcNow && DeletesOn - utcNow <= DeletionNotice;
 
     /// <summary>The former keys of the portal with this key added to them.</summary>
     public IReadOnlyList<FormerRecoveryKey> FormerKeysWithThis(RecoveryKeyRetirement reason) =>

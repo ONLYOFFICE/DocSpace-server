@@ -341,7 +341,8 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
                 ActionType.Delete, [
                     MessageAction.PrivacyRoomKeyDeleted,
                     MessageAction.RoomFileKeysRevoked,
-                    MessageAction.RecoveryKeyWrapsDeleted
+                    MessageAction.RecoveryKeyWrapsDeleted,
+                    MessageAction.RecoveryKeyDeleted
                 ]
             },
             {

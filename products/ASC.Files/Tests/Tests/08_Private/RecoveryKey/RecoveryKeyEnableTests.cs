@@ -90,18 +90,23 @@ public class RecoveryKeyEnableTests(AspireAppFixture fixture) : RecoveryKeyTestB
         await AssertStaysDisabled();
     }
 
-    /// <summary>The date is moved in the stored record: the key waits 7 days for it.</summary>
+    /// <summary>The store keeps the wrap, so the background pass does not end the key before the call.</summary>
     [Fact]
     public async Task FromTheDateOfTheDeletionOn_Is409()
     {
-        var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
-        (await SetKeyState("disable", keyId)).Status.Should().Be(200);
-        var reached = DateTime.UtcNow.AddSeconds(-1).ToString("O", CultureInfo.InvariantCulture);
-        await ExecuteSql($"UPDATE webstudio_settings SET Data = JSON_SET(Data, '$.DeletesOn', '{reached}') WHERE TenantID = {TenantId} AND ID = '{RecoveryKeySettingsId}';");
+        var scene = await SceneWithRecoveryKey();
+        await _filesClient.Authenticate(Owner);
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(Owner.Id)))).Status.Should().Be(200);
+        (await SetKeyState("disable", scene.KeyId)).Status.Should().Be(200);
 
-        (await SetKeyState("enable", keyId)).Status.Should().Be(409);
+        await WhileWrapsCannotBeDeleted(scene.KeyId, async () =>
+        {
+            await SetDeletesOn(DateTime.UtcNow.AddSeconds(-1));
 
-        await AssertStaysDisabled();
+            (await SetKeyState("enable", scene.KeyId)).Status.Should().Be(409);
+
+            await AssertStaysDisabled();
+        });
     }
 
     [Fact]

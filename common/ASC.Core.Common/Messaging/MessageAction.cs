@@ -738,6 +738,9 @@ public enum MessageAction
     [Description("Recovery key enabled")]
     RecoveryKeyEnabled = 5189,
 
+    [Description("Recovery key deleted")]
+    RecoveryKeyDeleted = 5190,
+
     [Description("Words of the recovery key checked")]
     RecoveryKeyWordsChecked = 5191,
 

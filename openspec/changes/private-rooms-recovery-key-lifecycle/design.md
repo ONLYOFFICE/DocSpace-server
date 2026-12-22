@@ -65,17 +65,27 @@ Non-goals: replacing a key that has wraps, reading wraps of a former key, a list
    the key; the route and the background pass both call it. Under the lock of the key it checks `Id` and the state, stores
    `deletesOn` as now, deletes, moves the key to `FormerKeys` and empties `Id`; then the event and the announcement. The date
    is stored first so that a call that breaks off leaves a key nobody can enable and the pass finishes. The answer is 204.
-6. **From `deletesOn` on nobody enables the key.** So a half-deleted key never becomes active, and the pass needs no check
-   between two parts of its work. The plan had such a check; this rule replaces it.
+6. **From `deletesOn` on nobody enables the key.** So a key whose deletion broke off never becomes active again.
 7. **The pass.** Each period (default one minute, from the configuration, so that a stand need not wait 7 days: the delay
    of 7 days is configurable too) the service reads the setting of every portal and takes those that are `disabled`. For a
    portal with 24 hours or less left and no `DeletionNoticeOn` it stores the time and queues the letter. For a portal whose
-   date has come it calls the method of decision 5, with the system as the author of the event. An error of one portal is logged and does not stop the others. On an installation that is
-   not self-hosted the service does nothing.
-8. **One statement or parts: measured first** (task 4.1). `DeleteFileKeysAsync(Guid)` gets the number of deleted rows as its
-   result. If deleting 100 000 rows holds other writes of the table for more than a second, the method deletes in
-   parts of 1 000 within the same call; the number in the event is then kept in the record between parts. If the call would
-   last more than 30 seconds, stop and ask the developer.
+   date has come it calls the method of decision 5, with the system as the author of the event. An error of one portal is
+   logged and does not stop the others. On an installation that is not self-hosted the service does nothing, and a portal
+   that is not active waits until it is. The two values are `files:recoveryKey:deletionPeriod` (5 seconds to 1 hour) and
+   `files:recoveryKey:deletionDelay` (1 minute to 365 days); a new delay counts for keys disabled after it.
+8. **One statement** (decision of the developer, 2026-12-22, on the measurement of task 4.1). `DeleteFileKeysAsync(Guid)`
+   returns the number of deleted rows, and either every wrap is deleted or none. Measured on the test stand: 100 000 rows of
+   one id, with an upload into a private room and the store of its file key running in a loop.
+
+   | Way | Deletion, three runs | Longest upload during it |
+   |---|---|---|
+   | no deletion, 8 s | | 1214 ms (median 249 ms) |
+   | one statement | 1223, 804, 467 ms | 1250, 851, 502 ms |
+   | parts of 1 000 | 4229, 3968, 3004 ms | 461, 225, 132 ms |
+
+   An upload may wait as long as the statement runs, and that time grows with the rows; more than 100 000 were not
+   measured. Parts shorten the wait and make the call three to six times longer. The number in the event is that of the run
+   that ended the key.
 9. **An event outside a request.** The awaited send of the message service stored nothing without a request (confirmed in
    task 4.2 in `SendStoredAsync`). It takes an optional initiator now: the pass names `AutoCleanUp`, and callers that have a
    request are unchanged.

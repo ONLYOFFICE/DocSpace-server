@@ -209,3 +209,20 @@ public class RecoveryKeyExistsDisabledLetterTests : LetterTestBase<RecoveryKeyEx
         letter.Body.Should().Contain("24 words").And.Contain("The key is disabled").And.Contain("2030");
     }
 }
+
+/// <summary>The text of <c>RecoveryKeyDeletionNear</c>.</summary>
+public class RecoveryKeyDeletionNearLetterTests : LetterTestBase<RecoveryKeyDeletionNearNotifyAction>
+{
+    protected override Task InitAsync(RecoveryKeyDeletionNearNotifyAction action, LetterScope scope)
+    {
+        action.Init(scope.Recipient, RecoveryKeyLetter.DeletesOn);
+
+        return Task.CompletedTask;
+    }
+
+    protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. The recovery key will be deleted soon");
+        letter.Body.Should().Contain("The recovery key will be deleted soon").And.Contain("2030").And.Contain("enable it before that");
+    }
+}

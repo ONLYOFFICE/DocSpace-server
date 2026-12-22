@@ -34,7 +34,7 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// The id of a recovery key that was replaced stays reserved: no link takes it, and the revocation of a link leaves the
+/// The id of a recovery key that was replaced or deleted stays reserved: no link takes it, and the revocation of a link leaves the
 /// file keys stored under it.
 /// </summary>
 [Trait("Category", "CRUD")]
@@ -63,6 +63,30 @@ public class RecoveryKeyFormerIdsTests(AspireAppFixture fixture) : ExternalLinks
 
         using var allowed = await PutFileLink(fileId, new LinkBody { LinkId = Guid.NewGuid() });
         ((int)allowed.StatusCode).Should().Be(200, "a link under a fresh id is written");
+    }
+
+    [Fact]
+    public async Task ALinkUnderTheIdOfADeletedKey_IsRefused_AlsoAfterChangesOfTheNextKey()
+    {
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "linked.docx");
+        var deleted = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        (await SetKeyState("disable", deleted)).Status.Should().Be(200);
+        using (var deletion = await SendRawPrivacyRoomRequest(HttpMethod.Delete, CreatePath, JsonSerializer.Serialize(new { id = deleted, passwordHash = Initializer.GetClientPassword(Owner.Password) })))
+        {
+            ((int)deletion.StatusCode).Should().Be(204);
+        }
+
+        await AssertNoLinkUnder(fileId, deleted);
+        var next = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        using (var verified = await SendRawPrivacyRoomRequest(HttpMethod.Put, "api/2.0/privacyroom/recoveryKey/verified", JsonSerializer.Serialize(new { id = next })))
+        {
+            ((int)verified.StatusCode).Should().Be(200);
+        }
+
+        (await SetKeyState("disable", next)).Status.Should().Be(200);
+        (await SetKeyState("enable", next)).Status.Should().Be(200);
+        await AssertNoLinkUnder(fileId, deleted);
     }
 
     /// <summary>

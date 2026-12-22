@@ -1,0 +1,93 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+using ASC.Common.Utils;
+
+namespace ASC.Files.Worker.Services;
+
+/// <summary>
+/// Deletes the disabled recovery keys whose date has come and tells the portal owner a day before
+/// (<see cref="RecoveryKeyManager.RunDeletionPassAsync"/>). An error of one portal is logged and does not stop the others; the
+/// next pass tries again. Does nothing on an installation that is not self-hosted, and leaves a portal that is not active
+/// until it is.
+/// </summary>
+[Singleton]
+public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogger<RecoveryKeyDeletionService> logger, IConfiguration configuration)
+    : ActivePassiveBackgroundService<RecoveryKeyDeletionService>(logger, scopeFactory)
+{
+    private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
+
+    // d.hh:mm:ss, from 5 seconds to 1 hour; one minute is "0.00:01:00"
+    protected override TimeSpan ExecuteTaskPeriod { get; set; } =
+        configuration.ReadInterval("files:recoveryKey:deletionPeriod", TimeSpan.FromMinutes(1), TimeSpan.FromSeconds(5), TimeSpan.FromHours(1), logger);
+
+    protected override async Task ExecuteTaskAsync(CancellationToken stoppingToken)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+        if (!scope.ServiceProvider.GetRequiredService<CoreBaseSettings>().Standalone)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var keys = await scope.ServiceProvider.GetRequiredService<SettingsManager>().LoadOfAllTenantsAsync<RecoveryKeySettings>();
+
+        foreach (var tenantId in keys.Where(k => k.Value.IsDeletionDue(now) || k.Value.IsDeletionNoticeDue(now)).Select(k => k.Key))
+        {
+            stoppingToken.ThrowIfCancellationRequested();
+
+            try
+            {
+                await RunAsync(tenantId);
+            }
+            catch (Exception exception)
+            {
+                logger.ErrorRecoveryKeyDeletion(tenantId, exception);
+            }
+        }
+    }
+
+    private async Task RunAsync(int tenantId)
+    {
+        await using var scope = _scopeFactory.CreateAsyncScope();
+
+        var tenant = await scope.ServiceProvider.GetRequiredService<TenantManager>().SetCurrentTenantAsync(tenantId);
+        if (tenant is not { Status: TenantStatus.Active })
+        {
+            return;
+        }
+
+        await scope.ServiceProvider.GetRequiredService<SecurityContext>().AuthenticateMeWithoutCookieAsync(ASC.Core.Configuration.Constants.CoreSystem);
+        await scope.ServiceProvider.GetRequiredService<RecoveryKeyManager>().RunDeletionPassAsync();
+    }
+}

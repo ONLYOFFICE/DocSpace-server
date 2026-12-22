@@ -656,6 +656,23 @@ public sealed class RecoveryKeyDisabledNotifyAction(TenantManager tenantManager)
     }
 }
 
+/// <summary>The letter to the portal owner that a disabled recovery key is deleted within a day, by e-mail only.</summary>
+[Scope]
+public sealed class RecoveryKeyDeletionNearNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)
+{
+    public override string ID => "RecoveryKeyDeletionNear";
+
+    public override List<Pattern> Patterns =>
+    [
+        new EmailPattern(() => FilesPatternResource.subject_RecoveryKeyDeletionNear, () => FilesPatternResource.pattern_RecoveryKeyDeletionNear)
+    ];
+
+    public void Init(UserInfo recipient, DateTime deletesOn)
+    {
+        Tags = [new TagValue(NotifyConstants.TagDeletesOn, NotifyConstants.UtcText(deletesOn, GetCulture(recipient)))];
+    }
+}
+
 /// <summary>The letter to a new portal owner that the portal has a recovery key, by e-mail only; a disabled key comes with the date it is deleted on.</summary>
 [Scope]
 public sealed class RecoveryKeyExistsNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)

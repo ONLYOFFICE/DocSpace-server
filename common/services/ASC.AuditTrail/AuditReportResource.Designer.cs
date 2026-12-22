@@ -2581,6 +2581,15 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Recovery key {0} deleted with its wraps. Number of wraps: {1}.
+        /// </summary>
+        public static string RecoveryKeyDeleted {
+            get {
+                return ResourceManager.GetString("RecoveryKeyDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Words of the recovery key checked.
         /// </summary>
         public static string RecoveryKeyWordsChecked {

@@ -71,6 +71,7 @@ public class MessagesRepository(
         MessageAction.RecoveryKeyPasswordRefused,
         MessageAction.RecoveryKeyDisabled,
         MessageAction.RecoveryKeyEnabled,
+        MessageAction.RecoveryKeyDeleted,
         MessageAction.RecoveryKeyWordsChecked
     ];
 

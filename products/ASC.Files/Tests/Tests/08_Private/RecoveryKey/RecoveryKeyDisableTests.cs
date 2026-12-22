@@ -174,14 +174,4 @@ public class RecoveryKeyDisableTests(AspireAppFixture fixture) : RecoveryKeyTest
 
         return (await RecoveryKeyInSettings())!.Value.GetProperty("state").GetString();
     }
-
-    /// <summary>The key's record as the settings table holds it.</summary>
-    private async Task<string?> StoredRecord()
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT Data FROM webstudio_settings WHERE TenantID = {TenantId} AND ID = '{RecoveryKeySettingsId}';";
-
-        return (string?)await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
-    }
 }
