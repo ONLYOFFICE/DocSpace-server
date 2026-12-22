@@ -827,7 +827,7 @@ While the end-to-end encrypted rooms app (`e2e-rooms`) is off, `getRootFolders` 
 ### Requirement: Membership decides who sees a private room
 
 A private room MUST NOT be listed to an Owner or DocSpace admin who is not a member, unlike an ordinary room. Once
-invited, they see it in the section and not in Rooms. Three routes name such a room by `roomId` and `title` and open nothing of it: `GET privacyroom/recoveryKey/coverage` to the portal owner, and `GET privacyroom/recoveryKey/users/{userId}/rooms` and `GET privacyroom/recoveryKey/rooms` to a recovery administrator.
+invited, they see it in the section and not in Rooms. Three routes name such a room by `roomId` and `title` to a recovery administrator and open nothing of it: `GET privacyroom/recoveryKey/coverage`, `GET privacyroom/recoveryKey/rooms` and `GET privacyroom/recoveryKey/users/{userId}/rooms`.
 
 #### Scenario: Administrator outside, then invited
 
@@ -843,7 +843,7 @@ invited, they see it in the section and not in Rooms. Three routes name such a r
 
 #### Scenario: DocSpace admin outside asks for the coverage summary
 
-- **WHEN** a DocSpace admin who is not the portal owner calls `GET privacyroom/recoveryKey/coverage`
+- **WHEN** a DocSpace admin who is not a recovery administrator calls `GET privacyroom/recoveryKey/coverage`
 - **THEN** the answer is 403 and names no room
 
 #### Scenario: Recovery administrator outside reads the rooms of a user
@@ -1622,8 +1622,7 @@ Creating, changing, revoking and opening a link of a private item SHALL be recor
 ### Requirement: The owner or a recovery administrator creates the recovery key
 
 On a self-hosted installation `POST privacyroom/recoveryKey` SHALL create the portal's recovery key from `publicKey`
-and answer 201 with `id`, `publicKey`, `state` `active` and `isRecoveryAdmin` true; the server issues the `id`. Anybody but the owner and a recovery administrator gets 403, anonymous 401. A portal holds one recovery key: a call on a portal that has one MUST answer
-409 and change nothing. The request carries the public half of the key and the caller's `passwordHash`.
+and answer 201 with `id`, `publicKey`, `state` `active` and `isRecoveryAdmin` true; the server issues the `id`. Anybody but the owner and a recovery administrator gets 403, anonymous 401. A portal holds one recovery key: a call on a portal that has one, disabled or not, MUST answer 409. The request carries the public half of the key and the caller's `passwordHash`.
 
 #### Scenario: Owner creates the key
 
@@ -1678,10 +1677,10 @@ malformed or differently sized value MUST be refused with 400, creating nothing.
 
 ### Requirement: The recovery key is reported with the file settings
 
-Once the recovery key exists, `getFilesSettings` SHALL report it as `recoveryKey` with `id`, `publicKey` and `state` to
-every signed-in caller, a guest included, and with `isRecoveryAdmin` true to a recovery administrator alone. The field
-MUST be absent while the portal has no recovery key, and for a caller who is not signed in and reads the settings as
-the visitor of a link. Nothing else of the answer changes but `isRecoveryAdmin` of the settings themselves.
+While the portal has a recovery key, `getFilesSettings` SHALL report it as `recoveryKey` with `id`, `publicKey` and
+`state`, `active` or `disabled`, to every signed-in caller, a guest included, and with `isRecoveryAdmin` true to a
+recovery administrator alone. The field MUST be absent before a key is created, after it was deleted, and for a
+caller who is not signed in and reads the settings as the visitor of a link.
 
 #### Scenario: Portal without a key
 
@@ -1705,11 +1704,17 @@ the visitor of a link. Nothing else of the answer changes but `isRecoveryAdmin` 
   `getFilesSettings` through the instance that stored the list
 - **THEN** `recoveryKey` of the first two holds `isRecoveryAdmin` true, and that of the other two does not hold true
 
+#### Scenario: Key disabled, and deleted
+
+- **WHEN** the key is disabled and a user reads `getFilesSettings`, and again after the key was deleted
+- **THEN** the first answer holds the same `id` and `publicKey` with `state` `disabled`, and the second has no
+  `recoveryKey`
+
 ### Requirement: Another instance learns of a new recovery key within its cache time
 
-An instance of the files service other than the one that created or replaced the recovery key MAY, while it answers
-from a settings record it cached before, report the former state of `recoveryKey` in `getFilesSettings`. The instance
-that made the change SHALL report it at once. `setEncryptionInfo`, `PUT files/access` and the `linkId` check of a new
+An instance of the files service other than the one that created, replaced, disabled, enabled or deleted the recovery
+key MAY, while it answers from a settings record it cached before, report the former state of `recoveryKey` in
+`getFilesSettings`. The instance that made the change SHALL report it at once. `setEncryptionInfo`, `PUT files/access` and the `linkId` check of a new
 link MUST apply the stored key on every instance at once.
 
 #### Scenario: The creating instance
@@ -2043,8 +2048,7 @@ list.
 ### Requirement: A recovery key that has no wraps is replaced
 
 On a self-hosted installation `PUT privacyroom/recoveryKey` SHALL replace the portal's recovery key with one made from
-`publicKey` and answer 200 with a new `id`, the sent `publicKey`, `state` `active` and `isRecoveryAdmin` true. Anybody but the owner and a recovery administrator gets 403, anonymous 401. While a file that `GET privacyroom/recoveryKey/coverage` counts holds a wrap
-for the current key the call MUST answer 409 and change nothing. No key answers 404; the current `publicKey` 200.
+`publicKey` and answer 200 with a new `id`, the sent `publicKey`, `state` `active` and `isRecoveryAdmin` true. Anybody but the owner and a recovery administrator gets 403, anonymous 401. While a file the coverage summary counts holds a wrap, or the key is disabled, the call MUST answer 409 and change nothing. No key answers 404; the current `publicKey` 200.
 
 #### Scenario: Key without wraps
 
@@ -2064,7 +2068,7 @@ for the current key the call MUST answer 409 and change nothing. No key answers 
 
 #### Scenario: The same public key
 
-- **WHEN** the portal owner sends the `publicKey` the current key has
+- **WHEN** the portal owner sends the `publicKey` the current key has, while that key is active
 - **THEN** the answer is 200 with the current `id`, `publicKey` and `state`, whether or not the key has wraps
 - **AND** no announcement is sent and no audit record is written
 
@@ -2318,10 +2322,10 @@ anonymous 401.
 
 ### Requirement: Coverage of the portal by the recovery key
 
-`GET privacyroom/recoveryKey/coverage` SHALL answer the portal owner 200 with `totalFiles`, the encrypted files of all
-private rooms, archived ones included, `uncoveredFiles`, those of them without a wrap for the recovery key, and `rooms`:
-one entry per room that has such files with `roomId`, `title`, `totalFiles`, `uncoveredFiles`, `archived`, `ownerId`
-and `ownerRemoved`. Anybody else gets 403, anonymous 401, a portal without a key or with the `e2e-rooms` app off 404.
+`GET privacyroom/recoveryKey/coverage` SHALL answer a recovery administrator 200 with `totalFiles`, the encrypted files of all
+private rooms, archived ones included, `uncoveredFiles`, those without a wrap, `uncheckedFiles`, and `rooms`: one
+entry per room with uncovered files, with `roomId`, `title`, the three counts, `archived`, `ownerId` and
+`ownerRemoved`. Anybody else gets 403, anonymous 401; without an active key or with the `e2e-rooms` app off 404.
 
 #### Scenario: Two rooms, one covered
 
@@ -2340,7 +2344,7 @@ and `ownerRemoved`. Anybody else gets 403, anonymous 401, a portal without a key
 
 #### Scenario: Somebody else
 
-- **WHEN** a DocSpace admin who is not the portal owner, or a member of every room, calls it
+- **WHEN** a DocSpace admin who is not a recovery administrator, or a member of every room, calls it
 - **THEN** the answer is 403
 
 #### Scenario: Portal without a key
@@ -2352,6 +2356,11 @@ and `ownerRemoved`. Anybody else gets 403, anonymous 401, a portal without a key
 
 - **WHEN** the portal owner calls it on a portal with a recovery key while the `e2e-rooms` app is off
 - **THEN** the answer is 404 and names no room, and with the app on again the summary is answered as before
+
+#### Scenario: Listed recovery administrator
+
+- **WHEN** a listed recovery administrator who is a member of no private room calls it
+- **THEN** the answer is 200 and equals that of the portal owner
 
 ### Requirement: The rooms of the coverage summary are read in pages
 
@@ -2482,8 +2491,8 @@ reports no `recoveryKey`.
 
 ### Requirement: A stored change of the recovery key is recorded whatever follows
 
-Once `POST privacyroom/recoveryKey`, `PUT privacyroom/recoveryKey`, `setEncryptionInfo` or `PUT files/access` has
-stored a key or a wrap for it, the call SHALL answer as stored, record its audit event and send its socket event, also
+Once a call that creates, replaces, disables, enables or deletes the recovery key or stores the time of a check with
+it, `setEncryptionInfo` or `PUT files/access` has stored its change, the call SHALL answer as stored, record its audit event and send its socket event, also
 when the lock of the key cannot be released afterwards. A failure before the change is stored records and sends
 nothing.
 
@@ -2722,8 +2731,8 @@ administrators now, to the portal owner and to every recovery administrator. Any
 
 A recovery administrator SHALL be the portal owner, or a listed user who is an active account and a DocSpace admin at
 the moment of the call. A listed user who is demoted, disabled or deleted MUST be refused by every recovery route and
-left out of `GET privacyroom/recoveryKey/admins` from the next call on. The stored list drops such an id no later than
-its next read or save. A promotion after that does not bring the user back: a new list adds them again.
+left out of `GET privacyroom/recoveryKey/admins` from the next call on. The stored list drops such an id in the
+background, or at the next read of the list. A promotion after that does not bring the user back.
 
 #### Scenario: Demoted
 
@@ -2742,8 +2751,7 @@ its next read or save. A promotion after that does not bring the user back: a ne
 
 #### Scenario: Promoted again
 
-- **WHEN** a listed DocSpace admin is made a room admin, the portal owner reads the list, and the user is made a
-  DocSpace admin again
+- **WHEN** a listed DocSpace admin is made a room admin, the background removal has run, and the user is made a DocSpace admin again without the list being read in between
 - **THEN** `GET privacyroom/recoveryKey/admins` does not name them and their recovery calls answer 403, until a list that holds their id is saved
 
 ### Requirement: Changing the list of recovery administrators is recorded and announced
@@ -2766,8 +2774,8 @@ answer, the call still answers 200. A refused call and one that changes nothing 
 
 ### Requirement: A list shortened without a call is announced
 
-When an id leaves the stored list of recovery administrators because its account was disabled, or because a read of
-the list found it no recovery administrator now, the server SHALL send `s:change-recovery-key-admins` without a payload
+When an id leaves the stored list of recovery administrators because its account was disabled or is no longer a
+DocSpace admin, or because a read of the list found it no recovery administrator now, the server SHALL send `s:change-recovery-key-admins` without a payload
 to the portal owner and to each user of the former list, and record no audit event. A failed save of such a read is
 logged, and the read still answers 200.
 
@@ -2777,12 +2785,17 @@ logged, and the read still answers 200.
   administrator's client listen
 - **THEN** both clients get `s:change-recovery-key-admins`
 
+#### Scenario: Administrator demoted
+
+- **WHEN** a listed DocSpace admin is made a room admin and nobody reads the list
+- **THEN** the id leaves the stored list in the background, and the portal owner's client gets
+  `s:change-recovery-key-admins`
+
 ### Requirement: The recovery routes admit recovery administrators only
 
 The routes under `privacyroom/recoveryKey/users/{userId}` SHALL serve a recovery administrator, a member of the room
 or not, and MUST answer 403 to anybody else, anonymous 401. They answer 404 while the `e2e-rooms` app is off, without
-a recovery key in `state` `active`, and when `userId` names no active account. A route with `roomId` answers 404 for
-an unknown room, 400 for one that is not private, and 403 for an archived room or one the user cannot read.
+a recovery key in `state` `active`, and when `userId` names no active account. A route with `roomId` answers 404 for an unknown room, 400 for one that is not private, and 403 for one the user cannot read, archived or not.
 
 #### Scenario: Listed administrator and owner outside the room
 
@@ -2808,9 +2821,19 @@ an unknown room, 400 for one that is not private, and 403 for an archived room o
 
 #### Scenario: Room refusals
 
-- **WHEN** `roomId` names no room, a room that is not private, an archived private room, and a private room the user
-  is not a member of
-- **THEN** the answers are 404, 400, 403 and 403
+- **WHEN** `roomId` names no room, a room that is not private, and a private room the user is not a member of
+- **THEN** the answers are 404, 400 and 403
+
+#### Scenario: Archived room
+
+- **WHEN** a recovery administrator reads the files to recover, their wraps and the keys of a member of an archived
+  private room, and writes file keys for that member
+- **THEN** each call is served as for a room in Rooms
+
+#### Scenario: Administrator recovers their own access
+
+- **WHEN** a recovery administrator calls the routes with their own `userId`
+- **THEN** each call is served, and the audit event names them as the caller and as the user
 
 ### Requirement: Files that need recovery for a user
 
@@ -2831,9 +2854,7 @@ are left out. A user without a key pair needs recovery for every encrypted file.
 
 ### Requirement: Private rooms of a user that have files to recover
 
-`GET privacyroom/recoveryKey/users/{userId}/rooms` SHALL answer 200 with `rooms`: one entry per private room, not
-archived, that the user reads and that has files that need recovery, with `roomId`, `title`, `filesToRecover` and
-`recoverableFiles`, those of them that hold a wrap for the recovery key. Entries are in ascending order of `roomId`,
+`GET privacyroom/recoveryKey/users/{userId}/rooms` SHALL answer 200 with `rooms`: one entry per private room, archived ones included, that the user reads and that has files that need recovery, with `roomId`, `title`, `archived`, `filesToRecover` and `recoverableFiles`, those that hold a wrap. Entries are in ascending order of `roomId`,
 `count` at most (default 100, from 1 to 100) after `startIndex` (default 0); a value out of range answers 400.
 
 #### Scenario: Two rooms
@@ -2844,7 +2865,7 @@ archived, that the user reads and that has files that need recovery, with `roomI
 #### Scenario: Archived room
 
 - **WHEN** the only room with files to recover is archived
-- **THEN** `rooms` is empty
+- **THEN** `rooms` holds it with `archived` true
 
 #### Scenario: At and over the limit, zero and negative values
 
@@ -2927,9 +2948,7 @@ an id that is not a number, or no `fileIds` MUST answer 400; an empty list answe
 ### Requirement: A recovery administrator writes file keys for the user
 
 `PUT privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access` SHALL take a list of `{ fileId, publicKeyId,
-privateKeyEnc }`, one entry per file, and store each as the user's one file key of it, answering 200 with one item per
-file in the order sent. An item MUST carry `error` and store nothing: 404 when the file is no encrypted file of the
-room, 409 when it needs no recovery, 400 when `publicKeyId` is no key id of the user's current set or `privateKeyEnc`
+privateKeyEnc }`, one per file, and store each as the user's file key of it, answering 200 with one item per file in the order sent. An item MUST carry `error` and store nothing: 404 for no encrypted file of the room with a wrap, 409 when it needs no recovery, 400 when `publicKeyId` is no key id of the user's current set or `privateKeyEnc`
 is not of 1 to 4096 characters.
 
 #### Scenario: Keys written
@@ -2957,6 +2976,13 @@ is not of 1 to 4096 characters.
 
 - **WHEN** the same list is sent again after it was stored
 - **THEN** every item carries `error` with `statusCode` 409 and the stored keys are unchanged
+
+#### Scenario: File without a wrap
+
+- **WHEN** one item names a file that needs recovery and holds a wrap, and another a file that needs recovery and
+  holds none
+- **THEN** the first is stored, the second carries `error` with `statusCode` 404, and the `RecoveryKeyAccessRestored`
+  event names the first file alone
 
 ### Requirement: The recovery write is limited to 200 files
 
@@ -3024,8 +3050,11 @@ nothing there.
 
 ### Requirement: Changing the recovery key or the list needs the caller's password
 
-`POST` and `PUT privacyroom/recoveryKey` and `PUT privacyroom/recoveryKey/admins` SHALL take `passwordHash`, the caller's password hashed as for the sign-in, and check it as the sign-in does. A missing or empty value answers 400 and a wrong one 403, also for a caller who signs in through a directory or a single sign-on and has set no password of the portal. Wrong attempts are limited per caller as at the sign-in; a blocked caller gets 403. A refused call changes,
-records and announces nothing.
+`POST`, `PUT` and `DELETE privacyroom/recoveryKey`, `PUT` of its `disable` and `enable`, and `PUT` of its `admins`
+SHALL take `passwordHash`, the caller's password hashed as for the sign-in. A missing or empty value answers 400, a
+wrong one 403, also for a caller of a directory or a single sign-on without a password of the portal. As many wrong
+attempts as the sign-in tolerates block the caller with 403, whatever address they come from. A refused call changes
+and announces nothing.
 
 #### Scenario: Right password
 
@@ -3075,6 +3104,17 @@ records and announces nothing.
 - **WHEN** a listed recovery administrator sends as many wrong passwords as the sign-in tolerates, and the portal
   owner then sends the right password of their own
 - **THEN** the call of the owner is not refused for the attempts of the administrator
+
+#### Scenario: Attempts from several addresses
+
+- **WHEN** a caller sends as many wrong passwords as the sign-in tolerates, each from another address, and then the
+  right one
+- **THEN** the last answer is 403 with the type of blocked attempts
+
+#### Scenario: The sign-in is not affected
+
+- **WHEN** the attempts of a caller are blocked on these routes, and the caller signs in with the right password
+- **THEN** the sign-in answers as it does without those attempts
 
 ### Requirement: A file key made for a former key pair is missing
 
@@ -3161,11 +3201,10 @@ read; for no key pair, `keys` answers the empty list as before.
 
 ### Requirement: The events of the recovery key are saved before the answer
 
-The events `RecoveryKeyCreated`, `RecoveryKeyReplaced`, `RecoveryKeyAdminsChanged`, `RecoveryKeyWrapsIssued`,
-`RecoveryKeyAccessRestored`, `RoomUserAddedByOrganization`, `RecoveryKeyRoomOwnerAssigned`,
-`RecoveryKeyHeadersRead`, `RecoveryKeyWrapsDeleted` and `RecoveryKeyVerified` SHALL be saved before the call
-answers. A read of wraps or header bytes MUST answer 500 and hand out nothing without its event; a change stays,
-the failure logged. With the audit trail off, nothing is saved or refused.
+Every audit event a route under `privacyroom/recoveryKey` records SHALL be saved before the call answers. A read of
+wraps, of one user's files or of a room, and a read of header bytes MUST answer 500 and hand out nothing without its
+event. A change stays when its event cannot be saved, and a refusal stays a refusal; the failure is logged. With the
+audit trail off, nothing is saved or refused.
 
 #### Scenario: Read at once
 
@@ -3177,6 +3216,11 @@ the failure logged. With the audit trail off, nothing is saved or refused.
 
 - **WHEN** the save of the event fails for a call that would hand out wraps
 - **THEN** the answer is 500 and carries no wrap
+
+#### Scenario: The event of a change cannot be saved
+
+- **WHEN** the save of the event fails for a call that disables the key
+- **THEN** the answer is 200 and the key is disabled
 
 ### Requirement: Stored and deleted wraps are announced
 
@@ -3233,8 +3277,7 @@ instance that did not store the list reports it no later than its cache time.
 `GET privacyroom/recoveryKey/rooms`, `PUT privacyroom/recoveryKey/verified` and the routes under
 `privacyroom/recoveryKey/rooms/{roomId}` SHALL serve a recovery administrator, a member of the room or not, and
 MUST answer 403 to anybody else, anonymous 401. They answer 404 while the `e2e-rooms` app is off and without a
-recovery key in `state` `active`. A route with `roomId` answers 404 for an unknown room, 400 for a room not
-private, 403 for an archived one except in the owner assignment.
+recovery key in `state` `active`. A route with `roomId` answers 404 for an unknown room, 400 for a room not private; adding a member alone answers 403 for an archived one.
 
 #### Scenario: Listed administrator and owner outside the room
 
@@ -3261,16 +3304,20 @@ private, 403 for an archived one except in the owner assignment.
 #### Scenario: Room refusals
 
 - **WHEN** `roomId` names no room, a room that is not private, and an archived private room
-- **THEN** the answers are 404, 400 and 403, except that `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` serves
-  the archived room
+- **THEN** the answers are 404 and 400, and the archived room is served by every route but `PUT privacyroom/recoveryKey/rooms/{roomId}/members`, which answers 403
+
+#### Scenario: Wraps of an archived room
+
+- **WHEN** a recovery administrator reads the wraps and the header bytes of an archived private room and deletes its
+  wraps with the right password
+- **THEN** each call is served, and a key whose only wraps were in that room can be replaced
 
 ### Requirement: The private rooms of the portal are listed to a recovery administrator
 
 `GET privacyroom/recoveryKey/rooms` SHALL answer 200 with `total`, the number of private rooms of Rooms and of the
 archive, `hasMore`, and `rooms`: in ascending order of `roomId`, those greater than `afterRoomId` (default 0),
 `count` at most (default 100, from 1 to 100), each with `roomId`, `title`, `ownerId`, `ownerDisabled`,
-`ownerRemoved`, `archived`, `totalFiles`, its encrypted files, and `uncoveredFiles`, those without a wrap. A value
-out of range answers 400.
+`ownerRemoved`, `archived`, `totalFiles`, `uncoveredFiles` and `uncheckedFiles`. A value out of range answers 400.
 
 #### Scenario: Rooms of the portal
 
@@ -3394,11 +3441,10 @@ the letter is delivered.
 - **WHEN** the owner of the room is disabled
 - **THEN** the member is added and no letter is queued
 
-### Requirement: A recovery administrator assigns an owner to a room without one
+### Requirement: A recovery administrator assigns an owner to a private room
 
 `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` SHALL make `userId` the owner of the room and answer 200 with
-`roomId` and `ownerId`, only while the account of the current owner is disabled or removed: otherwise the answer
-MUST be 422. `userId` must name a member of the room with an active account, else 400; a room admin or DocSpace
+`roomId` and `ownerId`, whether the current owner is active, disabled or removed; a former owner whose account is active stays as a room manager. `userId` MUST name a member of the room with an active account, else 400; a room admin or DocSpace
 admin with a personal key, else 403; who holds a key for a current key pair of every file of the room that has a
 wrap, else 409.
 
@@ -3411,8 +3457,8 @@ wrap, else 409.
 
 #### Scenario: Acting owner
 
-- **WHEN** the owner of the room is an active account
-- **THEN** the answer is 422 and the owner stays
+- **WHEN** the owner of the room is an active account and a recovery administrator names a member who holds the keys of every file that has a wrap
+- **THEN** the answer is 200, the room names the member as its owner, and the former owner is a room manager who still reads the files
 
 #### Scenario: Archived room
 
@@ -3441,6 +3487,16 @@ wrap, else 409.
 - **WHEN** `userId` names a member who is a user, and then a member who is a room admin and deleted their key pair
 - **THEN** the answers are 403, and 403 with the `error.type` of a missing encryption key
 
+#### Scenario: The present owner is named
+
+- **WHEN** `userId` names the present owner of the room
+- **THEN** the answer is 200 and nothing is changed, recorded or sent
+
+#### Scenario: Former owner disabled afterwards
+
+- **WHEN** an administrator disables the former owner after the call, and the former owner owns no other private room
+- **THEN** the account is disabled
+
 ### Requirement: Assigning an owner is recorded
 
 A call of `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` that changed the owner SHALL record the audit event
@@ -3460,7 +3516,7 @@ A call of `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` that changed the ow
 
 #### Scenario: Refused
 
-- **WHEN** the call answers 409 or 422
+- **WHEN** the call answers 400, 403 or 409, or names the present owner
 - **THEN** no event is recorded
 
 ### Requirement: The wraps of a room are read in pages
@@ -3486,6 +3542,17 @@ the wrap, and `makerId`, the user who made it; in ascending order of `fileId`, t
 
 - **WHEN** `count` is 200, then 201, 0 or -1, or `afterFileId` is -1
 - **THEN** the first answer is 200 and each other is 400
+
+#### Scenario: The read is recorded
+
+- **WHEN** a recovery administrator reads a page that holds two wraps, and then a page without any
+- **THEN** `getLastAuditEvents` holds one `RecoveryKeyRoomWrapsRead` event with the room and the two file ids, and
+  none for the second page
+
+#### Scenario: The event cannot be saved
+
+- **WHEN** the save of the event fails for a page that holds a wrap
+- **THEN** the answer is 500 and carries no wrap
 
 ### Requirement: Header bytes of files that have a wrap
 
@@ -3585,16 +3652,15 @@ wrong one and a blocked caller 403. A refused call deletes and records nothing.
 
 ### Requirement: A refused password has refusals of its own
 
-On `POST` and `PUT privacyroom/recoveryKey`, `PUT privacyroom/recoveryKey/admins` and
-`DELETE privacyroom/recoveryKey/rooms/{roomId}/wraps` a wrong `passwordHash` MUST answer 403 with `error.type`
+On every route of the recovery key that takes it, a wrong `passwordHash` MUST answer 403 with `error.type`
 `ASC.Files.Core.Helpers.RecoveryKeyPasswordRefusedException`, and a caller whose attempts are blocked 403 with `error.type`
 `ASC.Files.Core.Helpers.RecoveryKeyPasswordBlockedException`. No refusal for the role, the room, the installation or the
 kind of sign-in carries either type.
 
 #### Scenario: Refusals told apart on the deletion of wraps
 
-- **WHEN** a recovery administrator sends a wrong password for a private room in Rooms, the right one for an
-  archived private room, and then as many wrong ones as the sign-in tolerates and one more
+- **WHEN** a recovery administrator sends a wrong password for a private room, a DocSpace admin who is not listed the
+  right one of their own, and then the administrator as many wrong ones as the sign-in tolerates and one more
 - **THEN** each answer is 403; the first carries `error.type` `ASC.Files.Core.Helpers.RecoveryKeyPasswordRefusedException`, the second
   neither type, and the last `ASC.Files.Core.Helpers.RecoveryKeyPasswordBlockedException`
 
@@ -3608,7 +3674,7 @@ kind of sign-in carries either type.
 
 #### Scenario: Blocked attempts
 
-- **WHEN** a caller whose attempts are blocked sends the right password to any of the four routes
+- **WHEN** a caller whose attempts are blocked sends the right password to any of these routes
 - **THEN** the answer is 403 with `error.type` `ASC.Files.Core.Helpers.RecoveryKeyPasswordBlockedException`, and the caller's session
   still works
 
@@ -3641,15 +3707,14 @@ of an ordinary member and take every kind of sign-in.
 ### Requirement: The time of a finished verification is stored and reported
 
 `PUT privacyroom/recoveryKey/verified` SHALL take `id` of the verified recovery key, store the server's UTC time
-with it and answer 200 with `id` and `verifiedOn`. The time means that every private room that is not archived was
-checked; an archived room does not prevent it. An `id` other than the current key's MUST answer 409, a missing one
+with it and answer 200 with `id` and `verifiedOn`. The time means that every private room was checked, archived ones included. An `id` other than the current key's MUST answer 409, a missing one
 400. The coverage summary and `GET privacyroom/recoveryKey/rooms` report `verifiedOn` once, at the top of the
 answer, until then absent.
 
 #### Scenario: Verified
 
 - **WHEN** a recovery administrator sends the `id` of the current key
-- **THEN** the answer holds a `verifiedOn` in UTC, and the coverage summary and the room list report the same value
+- **THEN** the answer holds a `verifiedOn`, and the coverage summary and the room list report the same value
 
 #### Scenario: Never verified
 
@@ -3658,8 +3723,7 @@ answer, until then absent.
 
 #### Scenario: Archived room
 
-- **WHEN** the portal has an archived private room, whose wraps and header bytes no route serves, and a recovery
-  administrator sends the `id` of the current key
+- **WHEN** the portal has an archived private room, whose wraps and header bytes the routes serve, and a recovery administrator sends the `id` of the current key
 - **THEN** the answer is 200 with `verifiedOn`, and the room list still names that room with `archived` true
 
 #### Scenario: Another key
@@ -3674,11 +3738,11 @@ answer, until then absent.
 
 ### Requirement: Verification is recorded in the audit trail
 
-A call that served header bytes of at least one file SHALL record one `RecoveryKeyHeadersRead` event, and a call
-that deleted at least one wrap one `RecoveryKeyWrapsDeleted` event, each with the caller, the `roomId`, the number
-of files and their ids. A stored time of verification records one `RecoveryKeyVerified` event with the caller and
-the `id` of the key. None is an entry of the history of a file or a room. A call that served, deleted or stored
-nothing MUST record nothing.
+A call that served wraps of a room SHALL record one `RecoveryKeyRoomWrapsRead` event, one that served header bytes one
+`RecoveryKeyHeadersRead`, and one that deleted wraps one `RecoveryKeyWrapsDeleted`, each with the caller, the
+`roomId`, the number of files and their ids. A stored time of verification records `RecoveryKeyVerified` with the
+caller and the `id` of the key. None is an entry of a history. A call that served, deleted or stored nothing MUST
+record nothing.
 
 #### Scenario: Header bytes served
 
@@ -3695,6 +3759,12 @@ nothing MUST record nothing.
 
 - **WHEN** a call answers 403, serves an empty list or deletes no wrap
 - **THEN** no event is recorded
+
+#### Scenario: Wraps of a room served
+
+- **WHEN** a recovery administrator is served the wraps of two files of a room
+- **THEN** one `RecoveryKeyRoomWrapsRead` event names the administrator, the room and both files, and
+  `getFolderHistory` of the room has no entry for it
 
 ### Requirement: The routes of the succession stage answer 403 where the recovery key does not exist
 
@@ -3714,3 +3784,406 @@ first. A recovery key record or a list already in the portal's settings changes 
 - **WHEN** the settings of a SaaS portal already hold a recovery key record and a list, and a listed user reads
   `getFilesSettings` and calls the eight routes
 - **THEN** the settings answer has no `isRecoveryAdmin` and each route answers 403
+
+### Requirement: A wrong password of a key route is recorded
+
+A call of a route of the recovery key that takes `passwordHash` SHALL record one `RecoveryKeyPasswordRefused` event
+with the caller when the password is wrong. A call refused because the attempts of the caller are blocked, a call
+without a password and a call refused before the password is checked MUST record none. The answer does not depend on
+whether the event was saved.
+
+#### Scenario: Wrong password
+
+- **WHEN** a recovery administrator sends a wrong password to `PUT privacyroom/recoveryKey/admins`
+- **THEN** the answer is 403 and `getLastAuditEvents` holds one `RecoveryKeyPasswordRefused` event of that caller
+
+#### Scenario: Blocked caller
+
+- **WHEN** a caller whose attempts are blocked sends ten more passwords
+- **THEN** each answer is 403 and no event is recorded for them
+
+#### Scenario: Refused before the password
+
+- **WHEN** a DocSpace admin who is not listed sends a wrong password, and the portal owner sends none
+- **THEN** the answers are 403 and 400 and no event is recorded
+
+### Requirement: The former owner gets a letter about a new owner
+
+After `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` changed the owner, the server SHALL queue one e-mail to the
+former owner that names the new owner and the administrator, and the room by its link and not by its title. It is
+sent whatever notification kinds the former owner switched off. No letter is queued for a former owner who is
+disabled or removed, or who made the call. The answer does not depend on the letter.
+
+#### Scenario: Acting owner replaced
+
+- **WHEN** a recovery administrator assigns another owner to a room whose owner is active
+- **THEN** one letter to the former owner is queued, with both names and without the title of the room
+
+#### Scenario: Owner disabled
+
+- **WHEN** the former owner is disabled
+- **THEN** the owner is changed and no letter is queued
+
+### Requirement: The portal owner gets letters about the recovery key
+
+The server SHALL queue one e-mail to the portal owner after somebody else created or replaced the recovery key, changed
+the list of recovery administrators or deleted wraps of a room. The letter names who did it, and the room by its
+link and not by its title; it holds no public key, word or file name. A call of the owner and a call that changed
+nothing MUST queue none. The answer does not depend on the letter.
+
+#### Scenario: Another administrator
+
+- **WHEN** a listed recovery administrator replaces the key, changes the list, and deletes two wraps of a room in one
+  call
+- **THEN** three letters to the portal owner are queued
+
+#### Scenario: The owner
+
+- **WHEN** the portal owner does the same
+- **THEN** no letter is queued
+
+#### Scenario: The letter cannot be queued
+
+- **WHEN** the queue refuses the letter
+- **THEN** the call answers 200 and the change stays
+
+### Requirement: Recovered access follows the membership of the room
+
+After `PUT privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access` stored file keys, the server SHALL check again
+that the user reads the room. When the user does not, the keys stored by the call are deleted, each of their items
+carries `error` with `statusCode` 403, and the audit event names the files that kept a key, if any. A deletion that
+fails is logged, and its files stay in the event.
+
+#### Scenario: Removed during the call
+
+- **WHEN** the user is removed from the room after the items were checked and before the answer
+- **THEN** the items carry `error` with `statusCode` 403, the user holds no key stored by the call, and no
+  `RecoveryKeyAccessRestored` event is recorded
+
+#### Scenario: Member throughout
+
+- **WHEN** the user stays a member
+- **THEN** the items have no `error` and the event names every stored file
+
+### Requirement: A disabled key is described to recovery administrators
+
+While the recovery key is disabled, `recoveryKey` of `getFilesSettings` SHALL hold `disabledBy`, `disabledOn` and
+`deletesOn`, for the portal owner and the listed recovery administrators, and MUST NOT hold them for
+anybody else or while the key is active. `wordsCheckedOn`, the time the words were last checked, is reported to the
+same callers in either state, and is absent until then.
+
+#### Scenario: Recovery administrator and member
+
+- **WHEN** the key is disabled, and a listed recovery administrator and a user read the settings
+- **THEN** the first answer names who disabled it, when, and a `deletesOn` 7 days later by default, and the second holds
+  `state` `disabled` and none of the three fields
+
+#### Scenario: Active key
+
+- **WHEN** a recovery administrator reads the settings while the key is active
+- **THEN** the answer holds none of the three fields
+
+### Requirement: A recovery administrator disables the recovery key
+
+`PUT privacyroom/recoveryKey/disable` SHALL take `id` of the key and `passwordHash`, set the key to `disabled` with a
+deletion date, by default 7 days later, and answer 200 with the key as the settings report it. The portal owner and a listed
+recovery administrator may call it; anybody else gets 403, anonymous 401. No key answers 404, a missing `id` 400, an
+`id` of another key and a key already disabled 409. No stored wrap is deleted by the call.
+
+#### Scenario: Disabled
+
+- **WHEN** a listed recovery administrator sends the `id` of the active key with the hash of their own password
+- **THEN** the answer is 200 with `state` `disabled` and `deletesOn` by default 7 days after `disabledOn`, and
+  `s:change-recovery-key` is sent as for a replacement
+
+#### Scenario: Somebody else
+
+- **WHEN** a DocSpace admin who is not listed, or a user, calls it
+- **THEN** the answer is 403 and the key stays active
+
+#### Scenario: Another key, no id, disabled twice
+
+- **WHEN** `id` names another key, then is missing, and then the key is disabled and the call repeated
+- **THEN** the answers are 409, 400, 200 and 409, and `deletesOn` is the one of the third call
+
+#### Scenario: Portal without a key
+
+- **WHEN** the portal owner calls it on a portal without a recovery key
+- **THEN** the answer is 404
+
+### Requirement: A disabled key takes and gives nothing
+
+While the recovery key is disabled, the server SHALL store no wrap for it and return its `id` in `skippedUserIds`, and
+every route that needs a key in `state` `active` MUST answer 404. A batch in progress stores no wrap after the change
+of the state. The other file keys, the file keys issued earlier with the recovery key and the list of recovery
+administrators are read and written as before. `POST` and `PUT privacyroom/recoveryKey` answer 409.
+
+#### Scenario: Wrap for a disabled key
+
+- **WHEN** a Content creator writes the keys of a file for a member and for the disabled key
+- **THEN** the answer is 200 with the `id` of the key in `skippedUserIds`, and the member reads the file key
+
+#### Scenario: Disabled during a batch
+
+- **WHEN** the key is disabled while `PUT files/access` handles a batch with a wrap for it in every item
+- **THEN** no wrap is stored after `PUT privacyroom/recoveryKey/disable` answered, and the other keys of the batch are
+
+#### Scenario: Recovery routes
+
+- **WHEN** a recovery administrator reads the rooms of a user, the wraps of a room and the coverage summary
+- **THEN** each answer is 404
+
+#### Scenario: Another key
+
+- **WHEN** the portal owner sends a valid `publicKey` to `POST` and to `PUT privacyroom/recoveryKey`
+- **THEN** each answer is 409 and the disabled key stays
+
+#### Scenario: Access returned earlier
+
+- **WHEN** a user reads with `getEncryptionInfo` a file key issued with the recovery key before it was disabled
+- **THEN** the answer is as before
+
+### Requirement: The portal owner enables a disabled key
+
+`PUT privacyroom/recoveryKey/enable` SHALL take `id` and `passwordHash`, set a disabled key to `active` with the same
+`id`, `publicKey`, wraps and time of verification, and answer 200 with it. Only the portal owner may call it: anybody
+else gets 403, a listed recovery administrator included, anonymous 401. No key answers 404; an `id` of another key, an
+active key, and a key whose `deletesOn` has come 409.
+
+#### Scenario: Enabled
+
+- **WHEN** the portal owner enables the key before `deletesOn`
+- **THEN** the answer is 200 with `state` `active`, the wraps stored before are served, the files uploaded meanwhile are
+  counted as without a wrap, and `s:change-recovery-key` is sent
+
+#### Scenario: Listed recovery administrator
+
+- **WHEN** the recovery administrator who disabled the key sends the right password of their own
+- **THEN** the answer is 403 and the key stays disabled
+
+#### Scenario: Deletion date reached
+
+- **WHEN** `deletesOn` has come and the wraps are not deleted yet
+- **THEN** the answer is 409 and the key stays disabled
+
+### Requirement: The portal owner deletes a disabled key at once
+
+`DELETE privacyroom/recoveryKey` SHALL take `id` and `passwordHash` in its body, delete every wrap of a disabled key
+in the call, those of files in the trash and in the archive included, and answer 204 once none is left; from then on
+the portal has no recovery key and a new one can be created. No other file key is deleted. Only the portal owner may
+call it: anybody else gets 403, anonymous 401. No key answers 404; an `id` of another key and an active key 409.
+
+#### Scenario: Deleted before its date
+
+- **WHEN** the portal owner sends the `id` of the disabled key on the first day
+- **THEN** the answer is 204, no wrap of the key is stored any more, `getFilesSettings` reports no `recoveryKey`,
+  `s:change-recovery-key` is sent, and `POST privacyroom/recoveryKey` right after it answers 201
+
+#### Scenario: Broken off
+
+- **WHEN** the call answers 500 because the wraps could not be deleted
+- **THEN** the key stays disabled and cannot be enabled, and a repeated call or the background pass deletes it
+
+#### Scenario: Sent again
+
+- **WHEN** the call is repeated after it answered 204
+- **THEN** the answer is 404
+
+#### Scenario: Active key
+
+- **WHEN** the portal owner sends the `id` of an active key
+- **THEN** the answer is 409 and nothing is deleted
+
+#### Scenario: Listed recovery administrator
+
+- **WHEN** a listed recovery administrator calls it for a disabled key
+- **THEN** the answer is 403
+
+### Requirement: The wraps of a disabled key are deleted on its date
+
+Once `deletesOn` has come, a background pass SHALL delete every wrap of the key, those of files in the trash, in the
+archive and outside private rooms included, and then report no recovery key for the portal. It runs whether or not the
+`e2e-rooms` app is on, and waits while the portal is not active. A pass that was interrupted is finished by the next one. No other file key is deleted. A new
+key can be created once the pass has ended; until then `POST privacyroom/recoveryKey` answers 409.
+
+#### Scenario: Date reached
+
+- **WHEN** `deletesOn` has come and the pass has run
+- **THEN** no wrap of the key is stored, every member still reads their own file keys, `s:change-recovery-key` is sent,
+  and `POST privacyroom/recoveryKey` answers 201 with another `id`
+
+#### Scenario: Files in the trash and in the archive
+
+- **WHEN** wraps belong to a file in the trash and to a file of an archived private room
+- **THEN** both are deleted
+
+#### Scenario: App off
+
+- **WHEN** the `e2e-rooms` app is off when `deletesOn` comes
+- **THEN** the wraps are deleted all the same
+
+#### Scenario: Interrupted
+
+- **WHEN** a pass cannot delete the wraps and a later one can
+- **THEN** the later one deletes them, and one event of the deletion is recorded
+
+#### Scenario: Another portal
+
+- **WHEN** another portal of the installation has a key that is active, or disabled with a later date
+- **THEN** nothing of it is deleted
+
+### Requirement: The end of a recovery key is recorded in the audit trail
+
+The calls that disable and enable the recovery key SHALL record `RecoveryKeyDisabled` and `RecoveryKeyEnabled` with the
+caller and the `id` of the key. A deletion records one `RecoveryKeyDeleted` event with the `id` and the number of
+wraps deleted by the run that ended the key: with the portal owner as its author when the owner's call ended it, and the
+system when a pass did.
+A refused call MUST record nothing but a wrong password.
+
+#### Scenario: Whole life
+
+- **WHEN** a recovery administrator disables the key, and the portal owner enables it, disables it and deletes it
+- **THEN** `getLastAuditEvents` holds two `RecoveryKeyDisabled` events, one `RecoveryKeyEnabled` and one
+  `RecoveryKeyDeleted` with the owner and the number of wraps
+
+#### Scenario: Date reached
+
+- **WHEN** the background pass deletes the wraps on `deletesOn`
+- **THEN** one `RecoveryKeyDeleted` event names the system as its author
+
+#### Scenario: Refused
+
+- **WHEN** a call answers 400, 404 or 409
+- **THEN** no event is recorded
+
+### Requirement: Letters about the end of a recovery key
+
+After the key was disabled, the server SHALL queue an e-mail with who did it and the deletion date to the portal owner
+and to every recovery administrator but the caller. The first background pass that finds 24 hours
+or less left before `deletesOn` queues one more to the portal owner; none is sent when the owner deletes the key or
+enables it before. The letters hold no public key and no word. The answer does not depend on them.
+
+#### Scenario: Disabled by a recovery administrator
+
+- **WHEN** one of two listed recovery administrators disables the key
+- **THEN** a letter is queued for the portal owner and for the other administrator
+
+#### Scenario: One day left
+
+- **WHEN** the background pass runs twice in the last 24 hours before `deletesOn`
+- **THEN** one letter to the portal owner is queued
+
+#### Scenario: Enabled in time
+
+- **WHEN** the portal owner enables the key two days before `deletesOn`
+- **THEN** no second letter is queued
+
+### Requirement: The id of a former recovery key is not reused
+
+The `id` of a recovery key that was replaced or deleted SHALL stay reserved for the portal: a link MUST NOT be created
+under it, and revoking a link MUST NOT delete a file key stored under it. The time of a verification, the time the
+words were checked, a new key and a change of the state keep the reserved ids. No route returns them.
+
+#### Scenario: Link under a former id
+
+- **WHEN** a room manager creates a link whose id is that of a deleted recovery key
+- **THEN** the link is refused as it is for the current key
+
+#### Scenario: Kept over later changes
+
+- **WHEN** a key is deleted, another is created, verified, disabled and enabled
+- **THEN** a link under the id of the first key is still refused
+
+### Requirement: Files not checked since the last verification are counted
+
+The coverage summary and each room of `GET privacyroom/recoveryKey/rooms` SHALL report `uncheckedFiles`: the files that
+hold a wrap stored after `verifiedOn`, or every file with a wrap while the current key was never verified. The time
+of a wrap is read in the time zone the portal is set to at the call: a change of the zone after the wrap was stored
+shifts it. The summary counts the whole portal at its top.
+
+#### Scenario: Wraps before and after a verification
+
+- **WHEN** two files got a wrap before the verification and one after it
+- **THEN** `uncheckedFiles` is 1
+
+#### Scenario: Never verified
+
+- **WHEN** three files hold a wrap and nobody verified the current key
+- **THEN** `uncheckedFiles` is 3
+
+#### Scenario: Time zone of the portal
+
+- **WHEN** the portal is set to a zone 9 hours ahead of UTC, and a wrap is stored an hour before the verification
+- **THEN** the file is not counted
+
+### Requirement: The time the words were checked is stored
+
+`PUT privacyroom/recoveryKey/words-checked` SHALL take `id` of the recovery key, store the server's UTC time with it and
+answer 200 with `id` and `wordsCheckedOn`. A recovery administrator may call it; anybody else gets 403, anonymous 401.
+No active key answers 404, a missing `id` 400, an `id` of another key 409. The server gets no words and takes the call
+as a statement of the caller. The call records `RecoveryKeyWordsChecked` with the caller and the `id`.
+
+#### Scenario: Stored
+
+- **WHEN** a recovery administrator sends the `id` of the active key
+- **THEN** the answer holds `wordsCheckedOn`, `getFilesSettings` reports it to recovery administrators, and
+  `s:change-recovery-key` is sent
+
+#### Scenario: Another key, and no id
+
+- **WHEN** `id` names a key that was replaced, and then the body has no `id`
+- **THEN** the answers are 409 and 400 and the stored time is unchanged
+
+#### Scenario: Key replaced
+
+- **WHEN** the key is replaced after its words were checked
+- **THEN** the settings hold no `wordsCheckedOn`
+
+#### Scenario: Somebody else
+
+- **WHEN** a DocSpace admin who is not listed calls it
+- **THEN** the answer is 403
+
+### Requirement: A new portal owner gets a letter about the recovery key
+
+When the owner of a portal that has a recovery key changes, the server SHALL queue one e-mail to the new owner that says
+that the key exists, whether it is disabled and until when, and that the 24 words have to be handed over by the people
+who keep them. It MUST queue none without a recovery key, once `deletesOn` has come, and to a user who is no longer the
+owner when the change is handled. The change of the owner does not depend on the letter.
+
+#### Scenario: Portal with a key
+
+- **WHEN** the owner of a portal with an active recovery key hands the portal over
+- **THEN** one letter to the new owner is queued and it holds no word and no public key
+
+#### Scenario: Portal without a key
+
+- **WHEN** the portal has no recovery key
+- **THEN** no letter of the recovery key is queued
+
+#### Scenario: Date reached, or handed over again
+
+- **WHEN** `deletesOn` of the key has come, or the new owner handed the portal over before the change was handled
+- **THEN** no letter is queued for that user
+
+### Requirement: The batch read of own file keys names the content of the file
+
+An item of `POST files/access/own` SHALL carry `viewUrl`, the address `getFileInfo` gives the caller for the content of
+the same file, next to the caller's keys. An item with `error` MUST NOT carry it. Nothing else of the answer changes.
+
+#### Scenario: File of the caller
+
+- **WHEN** a member reads their own keys of two files of a private room and of a file they cannot read
+- **THEN** the first two items carry the `viewUrl` that `getFileInfo` returns for the file, and the third carries
+  `error` and no `viewUrl`
+
+### Requirement: The routes of the end of a recovery key answer 403 where it does not exist
+
+On an installation that is not self-hosted, `PUT privacyroom/recoveryKey/disable`, `PUT privacyroom/recoveryKey/enable`,
+`DELETE privacyroom/recoveryKey` and `PUT privacyroom/recoveryKey/words-checked` MUST answer 403 to every signed-in
+caller, whatever the body, and the background pass SHALL do nothing.
+
+#### Scenario: SaaS portal
+
+- **WHEN** the owner of a SaaS portal calls each of the routes with a valid body and with an empty one
+- **THEN** each answer is 403 and nothing is stored or recorded

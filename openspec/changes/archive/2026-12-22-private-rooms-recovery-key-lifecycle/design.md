@@ -350,6 +350,31 @@ On 2026-12-22, over the commit that writes this section: `openspec validate --al
 not operations of this change. `scan.py --worktree` has one gate line: `release/v4.1.0` changed rules and review tooling after the
 branch left it, so the base is brought in before the hand-over check.
 
+### Final suites, after the hand-over check
+
+On 2026-12-22 at `2644a433ff`, which holds the fixes of the hand-over check and the current `release/v4.1.0`. "Known defects" are
+tests the repository marks `[Trait("Category", "Bug")]`; no test of the recovery key failed.
+
+| Run | Tests | Failed | Known defects | The rest |
+|---|---|---|---|---|
+| `ASC.Core.Common.Tests`, whole | 3631 | 1 | 0 | the one of task 8.1 |
+| `ASC.Notify.Tests`, whole | 5143 | 11 | 6 | 5 expect English text and got the language of the machine |
+| `ASC.Files.Tests`, whole | 7367 | 80 | 63 | 9 of "Tests failing on the base", 4 the language, 2 the address, 2 named below |
+| `ASC.People.Tests`: `_02_UserType`, `_03_UserStatus`, `_13_Groups` | 276 | 3 | 1 | 2 the language |
+| `ASC.Web.Api.Tests`: `_02_Settings`, `_03_Authentication`, `_05_Security` | 1537 | 223 | 16 | 204 the address, 3 named below |
+| `ASC.Web.Api.Billing.Tests`: `RecoveryKey` | 14 | 0 | 0 | none |
+
+- The language: the 11 tests pass with `LANG=en_US.UTF-8`.
+- The address: the webhook receiver of the tests cannot listen on its address on this machine, so these tests did not run their
+  assertions.
+- `FolderHistoryReportTerminateTests::Terminate_RightAfterStart_EndsCanceledWithoutResultOrCompletedWithResult`, the two failed
+  tests of `StorageUpdateTests` and the one of `AccessToDevToolsAffectsApiKeyUpdateTests` pass when run again apart from the rest.
+- `SocketFolderEventsTests::DeleteRecent_WithAFolderId_DoesNotTakeTheFolderOffItsParentList` fails again; its comment says it is
+  red until a decision is made. The branch changes neither the test nor the two methods it reaches.
+
+`prove-red.sh --patch` on the same commit: `RecoveryAdminsEventTests::ADemotedAdministrator_LeavesTheList_AndTheOthersGetTheEvent_WithoutARead`
+is red without the event of a demotion and green with it.
+
 ## Hand-over
 
 Written by task 8.3 from the code at `b7228531ca`. It gives what differs from "Hand-over" of the archived change
