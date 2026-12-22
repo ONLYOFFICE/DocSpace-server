@@ -6,22 +6,37 @@ The base is the branch after the archive of `private-rooms-recovery-key-successi
 `release/v4.1.0`; both are task 1.1. The deltas of this change quote the main specs as they are after that archive, so
 the change is validated against them only then.
 
-Read in the code at `01ce4c03e0` on 2026-12-22; task 1.1 reads it again through CodeGraph after the merge:
+Read in the code at `01ce4c03e0` on 2026-12-22 and again at `093fbb49b5`, after the merge and the archive, the same day:
 
 - `RecoveryKeySettings` holds `Id`, `PublicKey`, `State`, `VerifiedOn`; `RecoveryKeyState` has `Active` alone. The record is
   one JSON value per portal. `SaveNewAsync` and `SetVerifiedAsync` write a whole new record.
 - Every write of a wrap goes through `RecoveryKeyManager.StoreWrapIfCurrentAsync`, which reads the stored record under the
   lock of the key and asks for `State: Active` and the same `Id`. `ReplaceAsync` holds the same lock.
 - Readers that ask for `State: Active`: `StoreWrapIfCurrentAsync`, `DemandRecoveryKeyAsync`, `SetVerifiedAsync`,
-  `DeleteRoomWrapsAsync`, the recipient check in `EncryptionKeyPairDto.cs`, `FileStorageService` near line 6063. Readers that
-  do not: `CreateAsync`, `ReplaceAsync`, `GetCoverageAsync`, `FilesSettingsDto`, `ShareLinkKeyDao.DeleteAsync`,
+  `DeleteRoomWrapsAsync`, `GetRecoveryKeyMissingFilesAsync` in `EncryptionKeyPairDto.cs`, `HoldsRecoveryWrap` in
+  `FileStorageService`. Readers that do not: `CreateAsync`, `ReplaceAsync`, `GetCoverageAsync`, `FilesSettingsDto`, `ShareLinkKeyDao.DeleteAsync`,
   `FileSharing` (two checks of a link id).
+
+  | Reader | What it reads | Disabled key |
+  |---|---|---|
+  | `StoreWrapIfCurrentAsync`, `HoldsRecoveryWrap` | the active key | no wrap is stored, the id is in `skippedUserIds` |
+  | `DemandRecoveryKeyAsync`, before every recovery and room route | the active key | 404 |
+  | `DeleteRoomWrapsAsync` under the lock | the active key | 404 |
+  | `SetVerifiedAsync` under the lock | the active key | 404, or 409 when it was disabled meanwhile |
+  | `GetCoverageAsync` | the active key, from task 3.3 on | 404 |
+  | `GetRecoveryKeyMissingFilesAsync` | the active key | an empty page |
+  | `CreateAsync` | the record | 409 |
+  | `ReplaceAsync` | the key in any state | 409, from task 3.3 on |
+  | `FilesSettingsDtoConverter` through `GetAsync` | the key in any state | reported with `state` `disabled` |
+  | `ValidatePrivateLinksAsync`, `IsRecoveryKeyAsync`, `ShareLinkKeyDao.DeleteAsync` | the reserved ids | as for an active key |
 - `IFileDao.DeleteFileKeysAsync(Guid)` deletes every file key stored under one id, in one statement.
 - `CleanupLifetimeExpiredService` is an `ActivePassiveBackgroundService` of the Files worker with a period and a delay from
   the configuration; `DbSettingsManager.LoadOfAllTenantsAsync` reads one setting of every portal
   (`PortalRetentionJob` uses it).
-- `UserManager` publishes `UserDisabledIntegrationEvent`; its handler is in the Files worker. `ASC.Web.Api`, which changes
-  the type of a user and the owner of a portal, holds no code of Files.
+- `UserManager` publishes `UserDisabledIntegrationEvent`; its handler is in the Files worker. The type of a user is changed
+  by `UserController` of ASC.People, which references ASC.Files.Core, and by background code (reassignment, LDAP); each
+  demotion passes `UserManager.RemoveUserFromGroupAsync`. The owner of a portal is changed by
+  `OwnerController.UpdatePortalOwner` of `ASC.Web.Api`, which holds no code of Files.
 
 ## Goals / Non-Goals
 

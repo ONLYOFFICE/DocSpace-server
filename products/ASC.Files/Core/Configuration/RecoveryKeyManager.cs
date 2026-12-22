@@ -106,6 +106,9 @@ public class RecoveryKeyManager(
     /// </summary>
     public Task<RecoveryKeySettings> ReadAsync() => RecoveryKeySettings.ReadStoredAsync(settingsManager, coreBaseSettings);
 
+    /// <summary>The ids of the recovery key and of the former ones, see <see cref="RecoveryKeySettings.ReadReservedIdsAsync"/>.</summary>
+    public Task<HashSet<Guid>> ReadReservedIdsAsync() => RecoveryKeySettings.ReadReservedIdsAsync(settingsManager, coreBaseSettings);
+
     public async Task<RecoveryKeySettings> CreateAsync(string publicKey, string passwordHash)
     {
         await DemandManagerWithPasswordAsync(publicKey, passwordHash);
@@ -116,12 +119,13 @@ public class RecoveryKeyManager(
 
             // Read past the cache: another instance may have created the key a moment ago, and the settings store has
             // no conditional save, so this read under the lock is what keeps a portal at one key.
-            if (await ReadAsync() != null)
+            var stored = await RecoveryKeySettings.ReadRecordAsync(settingsManager, coreBaseSettings);
+            if (stored.Id != Guid.Empty)
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The portal already has a recovery key");
             }
 
-            return (await SaveNewAsync(publicKey), true);
+            return (await SaveNewAsync(publicKey, stored.FormerKeys), true);
         }, async key =>
         {
             await RecordAsync(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), [key.Id.ToString()]);
@@ -164,7 +168,7 @@ public class RecoveryKeyManager(
             await fileDao.DeleteFileKeysAsync(current.Id);
             former = current;
 
-            return (await SaveNewAsync(publicKey), true);
+            return (await SaveNewAsync(publicKey, current.FormerKeysWithThis(RecoveryKeyRetirement.Replaced)), true);
         }, async key =>
         {
             await RecordAsync(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString()]);
@@ -522,7 +526,7 @@ public class RecoveryKeyManager(
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the current recovery key");
             }
 
-            var verified = new RecoveryKeySettings { Id = current.Id, PublicKey = current.PublicKey, State = current.State, VerifiedOn = DateTime.UtcNow };
+            var verified = current with { VerifiedOn = DateTime.UtcNow };
             if (!await settingsManager.SaveAsync(verified))
             {
                 throw new Exception("The time of the verification could not be saved.");
@@ -1196,9 +1200,9 @@ public class RecoveryKeyManager(
         return (await userManager.GetUsersAsync(EmployeeStatus.Active)).Select(u => u.Id).Where(members.Contains).ToHashSet();
     }
 
-    private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey)
+    private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey, IReadOnlyList<FormerRecoveryKey> formerKeys)
     {
-        var key = new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = publicKey, State = RecoveryKeyState.Active };
+        var key = new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = publicKey, State = RecoveryKeyState.Active, FormerKeys = formerKeys };
 
         if (!await settingsManager.SaveAsync(key))
         {

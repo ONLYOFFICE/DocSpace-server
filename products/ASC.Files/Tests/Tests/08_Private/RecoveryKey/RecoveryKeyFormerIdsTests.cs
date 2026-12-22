@@ -1,0 +1,119 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
+
+/// <summary>
+/// The id of a recovery key that was replaced stays reserved: no link takes it, and the revocation of a link leaves the
+/// file keys stored under it.
+/// </summary>
+[Trait("Category", "CRUD")]
+[Trait("Feature", "PrivacyRoom")]
+public class RecoveryKeyFormerIdsTests(AspireAppFixture fixture) : ExternalLinks.PrivateLinkTestBase(fixture)
+{
+    [Fact]
+    public async Task ALinkUnderAFormerId_IsRefused_AlsoAfterAnotherReplacementAndAVerification()
+    {
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "linked.docx");
+        var first = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var second = await Replaced();
+        await AssertNoLinkUnder(fileId, first);
+
+        var current = await Replaced();
+        using (var verified = await SendRawPrivacyRoomRequest(HttpMethod.Put, "api/2.0/privacyroom/recoveryKey/verified", JsonSerializer.Serialize(new { id = current })))
+        {
+            ((int)verified.StatusCode).Should().Be(200);
+        }
+
+        foreach (var id in new[] { first, second, current })
+        {
+            await AssertNoLinkUnder(fileId, id);
+        }
+
+        using var allowed = await PutFileLink(fileId, new LinkBody { LinkId = Guid.NewGuid() });
+        ((int)allowed.StatusCode).Should().Be(200, "a link under a fresh id is written");
+    }
+
+    /// <summary>
+    /// No route makes a link under a reserved id, so the id of the replaced key is changed in the stored record to that of
+    /// a link that exists.
+    /// </summary>
+    [Fact]
+    public async Task ARevokedLinkUnderAFormerId_LeavesTheFileKeys_AndAnotherLinkTakesItsOwnAlong()
+    {
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "linked.docx");
+        await CreateRecoveryKeyAsOwner();
+        await Replaced();
+        var reserved = await StoreFileLink(fileId);
+        var other = await StoreFileLink(fileId);
+        (await WriteFileKeys(fileId, (reserved, "link-key"), (other, "link-key"))).Skipped.Should().BeEmpty();
+        await Execute($"UPDATE webstudio_settings SET Data = JSON_SET(Data, '$.FormerKeys[0].Id', '{reserved}') " +
+                      $"WHERE TenantID = {TenantId} AND ID = '2ce5ddbb-26c8-455b-9af3-d63f26a8e02a';");
+
+        await RevokeFileLink(fileId, reserved);
+        await RevokeFileLink(fileId, other);
+
+        (await RowsUnder(reserved)).Should().Be(1);
+        (await RowsUnder(other)).Should().Be(0);
+    }
+
+    private async Task<Guid> Replaced()
+    {
+        var (status, answer) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        status.Should().Be(200);
+
+        return answer.GetProperty("id").GetGuid();
+    }
+
+    private async Task AssertNoLinkUnder(int fileId, Guid id)
+    {
+        using var response = await PutFileLink(fileId, new LinkBody { LinkId = id });
+
+        ((int)response.StatusCode).Should().Be(400);
+        (await FileLinkCount(fileId)).Should().Be(0);
+    }
+
+    private async Task<long> RowsUnder(Guid id) =>
+        Convert.ToInt64(await Execute($"SELECT COUNT(*) FROM files_file_keys WHERE tenant_id = {TenantId} AND user_id = '{id}';"), CultureInfo.InvariantCulture);
+
+    private async Task<object?> Execute(string sql)
+    {
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        return await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+    }
+}

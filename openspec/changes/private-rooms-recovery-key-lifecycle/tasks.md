@@ -54,7 +54,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 3. The state of the key
 
-- [ ] 3.1 The settings record of decision 1 with one method that makes a changed record; the reserved ids in the two checks of
+- [x] 3.1 The settings record of decision 1 with one method that makes a changed record; the reserved ids in the two checks of
   `FileSharing` and in `ShareLinkKeyDao.DeleteAsync`; `ReplaceAsync` adds the former key. Complete the table of readers of the
   state in design.md. Verify: `RecoveryKeyFormerIdsTests` (new), `IT RecoveryKeyWrapLifetimeTests`,
   `IT RecoveryKeyStoreReadTests` with a stored record of the former form. Red: a link under a former id

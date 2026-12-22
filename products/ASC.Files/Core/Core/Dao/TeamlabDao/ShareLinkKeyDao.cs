@@ -189,12 +189,12 @@ public class ShareLinkKeyDao(
 
     /// <summary>
     /// Deletes the key material of a link, the wraps of file keys made for it and the wraps of its secret, in one
-    /// transaction. The wraps under the id of the portal's recovery key stay: they are no link's.
+    /// transaction. The wraps under the id of the portal's recovery key, or of a former one, stay: they are no link's.
     /// </summary>
     public async Task DeleteAsync(Guid linkId)
     {
         var tenantId = tenantManager.GetCurrentTenantId();
-        var keepFileKeys = (await RecoveryKeySettings.ReadStoredAsync(settingsManager, coreBaseSettings))?.Id == linkId;
+        var keepFileKeys = (await RecoveryKeySettings.ReadReservedIdsAsync(settingsManager, coreBaseSettings)).Contains(linkId);
 
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
         var strategy = filesDbContext.Database.CreateExecutionStrategy();
