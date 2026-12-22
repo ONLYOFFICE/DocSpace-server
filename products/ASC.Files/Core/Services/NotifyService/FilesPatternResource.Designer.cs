@@ -266,11 +266,66 @@ namespace ASC.Files.Core.Services.NotifyService {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to h1. The list of recovery administrators was changed
+        ///
+        ///$AdministratorName, a recovery administrator of your organization, changed the list of recovery administrators. You can check the list in the settings of your portal..
+        /// </summary>
+        public static string pattern_RecoveryKeyAdminsChanged {
+            get {
+                return ResourceManager.GetString("pattern_RecoveryKeyAdminsChanged", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to h1. A recovery key was created
+        ///
+        ///$AdministratorName, a recovery administrator of your organization, created a recovery key for the private rooms of your portal. With this key, recovery administrators can give users back their access to encrypted files..
+        /// </summary>
+        public static string pattern_RecoveryKeyCreated {
+            get {
+                return ResourceManager.GetString("pattern_RecoveryKeyCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to h1. The recovery key was replaced
+        ///
+        ///$AdministratorName, a recovery administrator of your organization, replaced the recovery key of your portal. The former key can no longer be used..
+        /// </summary>
+        public static string pattern_RecoveryKeyReplaced {
+            get {
+                return ResourceManager.GetString("pattern_RecoveryKeyReplaced", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to h1. Recovery data of a room was deleted
+        ///
+        ///$AdministratorName, a recovery administrator of your organization, deleted recovery data of files in the room &quot;Encrypted room&quot;:&quot;$RoomURL&quot;. The recovery key does not cover these files until their recovery data is created again..
+        /// </summary>
+        public static string pattern_RecoveryKeyWrapsDeleted {
+            get {
+                return ResourceManager.GetString("pattern_RecoveryKeyWrapsDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to $FromUserName moved the room &quot;$RoomTitle&quot; to the archive.
         /// </summary>
         public static string pattern_RoomMovedArchive_push {
             get {
                 return ResourceManager.GetString("pattern_RoomMovedArchive_push", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to h1. Your room has a new owner
+        ///
+        ///$AdministratorName, a recovery administrator of your organization, made $NewOwnerName the owner of your room &quot;Encrypted room&quot;:&quot;$RoomURL&quot;. You stay in the room as a room manager..
+        /// </summary>
+        public static string pattern_RoomOwnerReplacedByOrganization {
+            get {
+                return ResourceManager.GetString("pattern_RoomOwnerReplacedByOrganization", resourceCulture);
             }
         }
         
@@ -485,6 +540,51 @@ namespace ASC.Files.Core.Services.NotifyService {
         public static string subject_MailMergeEnd_push {
             get {
                 return ResourceManager.GetString("subject_MailMergeEnd_push", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. The list of recovery administrators was changed.
+        /// </summary>
+        public static string subject_RecoveryKeyAdminsChanged {
+            get {
+                return ResourceManager.GetString("subject_RecoveryKeyAdminsChanged", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. A recovery key was created.
+        /// </summary>
+        public static string subject_RecoveryKeyCreated {
+            get {
+                return ResourceManager.GetString("subject_RecoveryKeyCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. The recovery key was replaced.
+        /// </summary>
+        public static string subject_RecoveryKeyReplaced {
+            get {
+                return ResourceManager.GetString("subject_RecoveryKeyReplaced", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. Recovery data of a room was deleted.
+        /// </summary>
+        public static string subject_RecoveryKeyWrapsDeleted {
+            get {
+                return ResourceManager.GetString("subject_RecoveryKeyWrapsDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. Your room has a new owner.
+        /// </summary>
+        public static string subject_RoomOwnerReplacedByOrganization {
+            get {
+                return ResourceManager.GetString("subject_RoomOwnerReplacedByOrganization", resourceCulture);
             }
         }
         

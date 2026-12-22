@@ -208,8 +208,33 @@ This is an email notification to inform you that you have requested the mailing 
 
 The successfully sent mail messages can be found in your "Sent":"$__VirtualRootPath/addons/mail/#sent" folder of the Mail module.</value>
   </data>
+  <data name="pattern_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>h1. The list of recovery administrators was changed
+
+$AdministratorName, a recovery administrator of your organization, changed the list of recovery administrators. You can check the list in the settings of your portal.</value>
+  </data>
+  <data name="pattern_RecoveryKeyCreated" xml:space="preserve">
+    <value>h1. A recovery key was created
+
+$AdministratorName, a recovery administrator of your organization, created a recovery key for the private rooms of your portal. With this key, recovery administrators can give users back their access to encrypted files.</value>
+  </data>
+  <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
+    <value>h1. The recovery key was replaced
+
+$AdministratorName, a recovery administrator of your organization, replaced the recovery key of your portal. The former key can no longer be used.</value>
+  </data>
+  <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>h1. Recovery data of a room was deleted
+
+$AdministratorName, a recovery administrator of your organization, deleted recovery data of files in the room "Encrypted room":"$RoomURL". The recovery key does not cover these files until their recovery data is created again.</value>
+  </data>
   <data name="pattern_RoomMovedArchive_push" xml:space="preserve">
     <value>$FromUserName moved the room "$RoomTitle" to the archive</value>
+  </data>
+  <data name="pattern_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>h1. Your room has a new owner
+
+$AdministratorName, a recovery administrator of your organization, made $NewOwnerName the owner of your room "Encrypted room":"$RoomURL". You stay in the room as a room manager.</value>
   </data>
   <data name="pattern_RoomRemoved" xml:space="preserve">
     <value>h1. $__AuthorName deleted a room
@@ -292,6 +317,21 @@ $Message</value>
   </data>
   <data name="subject_MailMergeEnd_push" xml:space="preserve">
     <value>Mailing is complete.</value>
+  </data>
+  <data name="subject_RecoveryKeyAdminsChanged" xml:space="preserve">
+    <value>${LetterLogoText} notification. The list of recovery administrators was changed</value>
+  </data>
+  <data name="subject_RecoveryKeyCreated" xml:space="preserve">
+    <value>${LetterLogoText} notification. A recovery key was created</value>
+  </data>
+  <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
+    <value>${LetterLogoText} notification. The recovery key was replaced</value>
+  </data>
+  <data name="subject_RecoveryKeyWrapsDeleted" xml:space="preserve">
+    <value>${LetterLogoText} notification. Recovery data of a room was deleted</value>
+  </data>
+  <data name="subject_RoomOwnerReplacedByOrganization" xml:space="preserve">
+    <value>${LetterLogoText} notification. Your room has a new owner</value>
   </data>
   <data name="subject_RoomRemoved" xml:space="preserve">
     <value>${LetterLogoText} notification. Room deleted</value>

@@ -53,6 +53,7 @@ public class RecoveryKeyManager(
     FileSecurity fileSecurity,
     EncryptionLoginProvider encryptionLoginProvider,
     BruteForceLoginManager bruteForceLoginManager,
+    NotifyClient notifyClient,
     ILogger<RecoveryKeyManager> logger)
 {
     /// <summary>The size of the public key in bytes.</summary>
@@ -129,6 +130,7 @@ public class RecoveryKeyManager(
         }, async key =>
         {
             await RecordAsync(MessageAction.RecoveryKeyCreated, MessageTarget.Create(key.Id), [key.Id.ToString()]);
+            await QueueLetterAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyCreatedNotifyAction>);
             await AnnounceAsync(key);
         });
     }
@@ -177,6 +179,7 @@ public class RecoveryKeyManager(
         }, async key =>
         {
             await RecordAsync(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString()]);
+            await QueueLetterAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyReplacedNotifyAction>);
             await AnnounceAsync(key);
         });
     }
@@ -778,6 +781,7 @@ public class RecoveryKeyManager(
                 logger.ErrorRecoveryAuditNotStored(MessageAction.RecoveryKeyWrapsDeleted);
             }
 
+            await QueueLetterAsync(callerId => notifyClient.SendRecoveryKeyWrapsDeletedAsync(room, callerId));
             await AnnounceCoverageAsync();
         });
     }
@@ -865,6 +869,22 @@ public class RecoveryKeyManager(
         return $"{ids.Count.ToString(CultureInfo.InvariantCulture)} ({string.Join(", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
     }
 
+    /// <summary>
+    /// A letter about a change the caller made, queued after its event. One that cannot be queued is logged: the change is
+    /// stored, and the call answers it.
+    /// </summary>
+    private async Task QueueLetterAsync(Func<Guid, Task> send)
+    {
+        try
+        {
+            await send(authContext.CurrentAccount.ID);
+        }
+        catch (Exception e)
+        {
+            logger.WarningRecoveryKeyLetterNotQueued(e);
+        }
+    }
+
     /// <summary>An event of a change of the key, stored in the call after the change; one that was not stored is logged.</summary>
     private async Task RecordAsync(MessageAction action, MessageTarget target, string[] description)
     {
@@ -906,8 +926,9 @@ public class RecoveryKeyManager(
     /// when it needs no recovery, 400 for a key pair the user does not hold now or a key of the wrong size; a failure of the store is 500 for its
     /// item alone. The replacement rule of other writes is not asked: this route has its own caller. A call that stores a
     /// key saves its audit event in the call, also when it stops after some files; an event that could not be saved is
-    /// logged, and the stored keys stay. <paramref name="announceStored"/> runs after the event when a key was stored,
-    /// also then.
+    /// logged, and the stored keys stay. Before the event the room is checked again: for a user who does not read it any
+    /// more, the keys the call stored are deleted and their items are 403 (<see cref="DropUnlessReadAsync"/>).
+    /// <paramref name="announceStored"/> runs after the event when a key stayed, also then.
     /// </summary>
     public async Task<List<RecoveryWritten>> SetRecoveryAccessAsync(Guid userId, int roomId, List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items,
         Func<Task> announceStored = null)
@@ -936,18 +957,66 @@ public class RecoveryKeyManager(
         }
         finally
         {
-            if (await RecordRecoveryAsync(MessageAction.RecoveryKeyAccessRestored, userId, room.Id, result.Where(r => r.Error == null).Select(r => r.FileId)) == null)
+            var kept = await DropUnlessReadAsync(fileDao, userId, room.Id, result);
+
+            if (await RecordRecoveryAsync(MessageAction.RecoveryKeyAccessRestored, userId, room.Id, kept) == null)
             {
                 logger.ErrorRecoveryAuditNotStored(MessageAction.RecoveryKeyAccessRestored);
             }
 
-            if (announceStored != null && result.Any(r => r.Error == null))
+            if (announceStored != null && kept.Count != 0)
             {
                 await announceStored();
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Checks after a write that the user still reads the room, and returns the files that keep the key the call stored.
+    /// For a user who left, the keys are deleted and the items get 403. A failure is logged and its files are returned:
+    /// a check that did not answer is no refusal, and a key that was not deleted stays on record.
+    /// </summary>
+    private async Task<List<int>> DropUnlessReadAsync(IFileDao<int> fileDao, Guid userId, int roomId, List<RecoveryWritten> result)
+    {
+        var stored = result.Where(r => r.Error == null).Select(r => r.FileId).ToList();
+        if (stored.Count == 0)
+        {
+            return stored;
+        }
+
+        try
+        {
+            // A new object: the check of rights keeps the shares it read on the one it was given.
+            var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
+            if (room != null && await fileSecurity.CanReadAsync(room, userId))
+            {
+                return stored;
+            }
+
+            for (var i = 0; i < result.Count; i++)
+            {
+                if (result[i].Error == null)
+                {
+                    result[i] = new RecoveryWritten
+                    {
+                        FileId = result[i].FileId,
+                        Error = new() { StatusCode = (int)HttpStatusCode.Forbidden, Message = FilesCommonResource.ErrorMessage_SecurityException }
+                    };
+                }
+            }
+
+            await fileDao.DeleteFileKeysAsync(stored, [userId]);
+
+            return [];
+        }
+        catch (Exception e)
+        {
+            logger.ErrorRecoveredKeysNotChecked(roomId, e);
+
+            return stored;
+        }
     }
 
     private const string NeedsNoRecovery = "The file needs no recovery for the user";
@@ -1074,6 +1143,7 @@ public class RecoveryKeyManager(
             var removed = change.stored.Except(change.sent).ToList();
             await RecordAsync(MessageAction.RecoveryKeyAdminsChanged, MessageTarget.Create(change.sent.Concat(removed).ToList()),
                 [AuditIds(change.sent), AuditIds(removed)]);
+            await QueueLetterAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyAdminsChangedNotifyAction>);
             await AnnounceAdminsAsync([ownerId, .. change.sent, .. change.stored]);
         });
 

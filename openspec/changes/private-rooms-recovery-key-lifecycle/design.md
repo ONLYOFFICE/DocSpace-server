@@ -122,7 +122,7 @@ Non-goals: replacing a key that has wraps, reading wraps of a former key, a list
 
     The room is read as a new object: the check of rights keeps the shares it read on the object it was given.
 16. **An acting owner can be replaced** (decision of the owner of the plan, 2026-12-22). The former owner becomes a room manager,
-    which `ChangeOwnerAsync` does already, and gets a letter; no password is asked. Naming the present owner is a
+    which `ChangeOwnerAsync` does already for an active account, and gets a letter; no password is asked. Naming the present owner is a
     repeated call: 200, nothing recorded.
 17. **Letters.** All follow the letter of stage 3b about an added member: queued after the record of the audit trail, in a
     `try` of their own, a room named by its link.

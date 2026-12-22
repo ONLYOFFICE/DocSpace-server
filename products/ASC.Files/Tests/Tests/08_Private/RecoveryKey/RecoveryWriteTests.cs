@@ -151,4 +151,58 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         (await RecoveryWrite(scene.Member.Id, scene.RoomId, (fileId, scene.MemberKeyId, "k1"))).Status.Should().Be(401);
         (await StoredKeys(fileId, scene.Member.Id)).Should().BeEmpty();
     }
+
+    /// <summary>
+    /// A trigger of the test database holds the insert of the member's file key on a named lock of the database server that
+    /// the test owns, so the member leaves the room after the item was checked and before its key is stored. The trigger
+    /// and the locks name one portal; the trigger is dropped after the test.
+    /// </summary>
+    [Fact]
+    public async Task AUserRemovedDuringTheCall_KeepsNoKey_AndNothingIsRecorded()
+    {
+        const int accessRestored = 5180;
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        var trigger = $"test_hold_recovered_key_{TenantId}";
+        var marker = $"test_recovered_key_started_{TenantId}";
+        var gate = $"test_recovered_key_gate_{TenantId}";
+        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT GET_LOCK('{gate}', 0);";
+        Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture).Should().Be(1);
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE INSERT ON files_file_keys FOR EACH ROW
+            BEGIN
+                IF NEW.tenant_id = {TenantId} AND NEW.user_id = '{scene.Member.Id}' THEN
+                    DO GET_LOCK('{marker}', 0);
+                    DO GET_LOCK('{gate}', 20);
+                    DO RELEASE_LOCK('{gate}');
+                    DO RELEASE_LOCK('{marker}');
+                END IF;
+            END
+            """);
+        try
+        {
+            await _filesClient.Authenticate(Owner);
+            var write = RecoveryWrite(scene.Member.Id, scene.RoomId, (fileId, scene.MemberKeyId, "restored"));
+            await SaveStarted(marker);
+
+            await _filesClient.Authenticate(scene.RoomOwner);
+            await InviteToRoom(scene.RoomId, scene.Member, FileShare.None);
+            command.CommandText = $"SELECT RELEASE_LOCK('{gate}');";
+            await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+
+            var (status, items) = await write;
+            status.Should().Be(200);
+            items.Should().Equal((fileId, 403));
+            (await StoredKeys(fileId, scene.Member.Id)).Should().BeEmpty();
+            (await AuditRecordsOf(accessRestored)).Should().Be(0);
+        }
+        finally
+        {
+            command.CommandText = $"SELECT RELEASE_LOCK('{gate}');";
+            await command.ExecuteScalarAsync(CancellationToken.None);
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+    }
 }

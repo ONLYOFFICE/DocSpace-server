@@ -568,6 +568,94 @@ public sealed class RoomUserAddedByOrganizationNotifyAction(TenantManager tenant
     }
 }
 
+/// <summary>The letter to the former owner of a private room a recovery administrator gave another owner, by e-mail only; the room is named by its link.</summary>
+[Scope]
+public sealed class RoomOwnerReplacedByOrganizationNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)
+{
+    public override string ID => "RoomOwnerReplacedByOrganization";
+
+    public override List<Pattern> Patterns =>
+    [
+        new EmailPattern(() => FilesPatternResource.subject_RoomOwnerReplacedByOrganization, () => FilesPatternResource.pattern_RoomOwnerReplacedByOrganization)
+    ];
+
+    public void Init(string roomUrl, string ownerName, string administratorName)
+    {
+        Tags =
+        [
+            new TagValue(NotifyConstants.RoomUrl, roomUrl),
+            new TagValue(NotifyConstants.TagNewOwnerName, ownerName.HtmlEncode()),
+            new TagValue(NotifyConstants.TagAdministratorName, administratorName.HtmlEncode())
+        ];
+    }
+}
+
+/// <summary>A letter to the portal owner about a change of the recovery key somebody else made, by e-mail only. It names who made it.</summary>
+public abstract class RecoveryKeyChangedNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)
+{
+    public void Init(string administratorName)
+    {
+        Tags = [new TagValue(NotifyConstants.TagAdministratorName, administratorName.HtmlEncode())];
+    }
+}
+
+/// <summary>The recovery key of the portal was created.</summary>
+[Scope]
+public sealed class RecoveryKeyCreatedNotifyAction(TenantManager tenantManager) : RecoveryKeyChangedNotifyAction(tenantManager)
+{
+    public override string ID => "RecoveryKeyCreated";
+
+    public override List<Pattern> Patterns =>
+    [
+        new EmailPattern(() => FilesPatternResource.subject_RecoveryKeyCreated, () => FilesPatternResource.pattern_RecoveryKeyCreated)
+    ];
+}
+
+/// <summary>The recovery key of the portal was replaced.</summary>
+[Scope]
+public sealed class RecoveryKeyReplacedNotifyAction(TenantManager tenantManager) : RecoveryKeyChangedNotifyAction(tenantManager)
+{
+    public override string ID => "RecoveryKeyReplaced";
+
+    public override List<Pattern> Patterns =>
+    [
+        new EmailPattern(() => FilesPatternResource.subject_RecoveryKeyReplaced, () => FilesPatternResource.pattern_RecoveryKeyReplaced)
+    ];
+}
+
+/// <summary>The list of recovery administrators was changed.</summary>
+[Scope]
+public sealed class RecoveryKeyAdminsChangedNotifyAction(TenantManager tenantManager) : RecoveryKeyChangedNotifyAction(tenantManager)
+{
+    public override string ID => "RecoveryKeyAdminsChanged";
+
+    public override List<Pattern> Patterns =>
+    [
+        new EmailPattern(() => FilesPatternResource.subject_RecoveryKeyAdminsChanged, () => FilesPatternResource.pattern_RecoveryKeyAdminsChanged)
+    ];
+}
+
+/// <summary>The letter to the portal owner about wraps of a room somebody else deleted, by e-mail only; the room is named by its link.</summary>
+[Scope]
+public sealed class RecoveryKeyWrapsDeletedNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)
+{
+    public override string ID => "RecoveryKeyWrapsDeleted";
+
+    public override List<Pattern> Patterns =>
+    [
+        new EmailPattern(() => FilesPatternResource.subject_RecoveryKeyWrapsDeleted, () => FilesPatternResource.pattern_RecoveryKeyWrapsDeleted)
+    ];
+
+    public void Init(string roomUrl, string administratorName)
+    {
+        Tags =
+        [
+            new TagValue(NotifyConstants.RoomUrl, roomUrl),
+            new TagValue(NotifyConstants.TagAdministratorName, administratorName.HtmlEncode())
+        ];
+    }
+}
+
 public static class NotifyConstants
 {
     /// <summary>The name of a room as a letter may print it: the title of a private room stays between its members.</summary>
@@ -590,4 +678,5 @@ public static class NotifyConstants
     public static readonly string FolderTitle = "FolderTitle";
     public static readonly string TagAddedUserName = "AddedUserName";
     public static readonly string TagAdministratorName = "AdministratorName";
+    public static readonly string TagNewOwnerName = "NewOwnerName";
 }

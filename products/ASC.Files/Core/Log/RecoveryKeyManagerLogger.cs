@@ -57,6 +57,12 @@ internal static partial class RecoveryKeyManagerLogger
     [LoggerMessage(LogLevel.Error, "Could not store the file key of file {fileId} written for a recovery")]
     public static partial void ErrorRecoveryWriteItem(this ILogger<RecoveryKeyManager> logger, int fileId, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "Could not check that the user still reads the room {roomId}, or delete the file keys stored for a user who does not")]
+    public static partial void ErrorRecoveredKeysNotChecked(this ILogger<RecoveryKeyManager> logger, int roomId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The letter about a change of the recovery key was not queued")]
+    public static partial void WarningRecoveryKeyLetterNotQueued(this ILogger<RecoveryKeyManager> logger, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "Could not release the lock of the recovery key")]
     public static partial void WarningRecoveryKeyLockReleaseFailed(this ILogger<RecoveryKeyManager> logger, Exception exception);
 }

@@ -191,14 +191,36 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     [Fact]
-    public async Task ARoomWithAnActingOwner_Is422_AndTheOwnerStays()
+    public async Task AnActingOwner_IsReplaced_StaysAsARoomManager_AndCanBeDisabled()
     {
         var s = await SceneWithoutOwner(actingOwner: true, successorHoldsTheKey: true);
 
-        (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(422);
+        var (status, answer) = await Assign(s.Room.RoomId, s.Successor.Id);
 
-        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Room.RoomOwner.Id.ToString());
+        status.Should().Be(200, answer.ToString());
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Successor.Id.ToString());
+        (await AuditRecordsOf(OwnerAssigned)).Should().Be(1);
+
+        await _filesClient.Authenticate(s.Successor);
+        (await MembersOf(s.Room)).Should().Contain(s.Former.Id, FileShare.RoomManager);
+        await _filesClient.Authenticate(s.Former);
+        (await _filesApi.GetFileInfoAsync(s.FileId, cancellationToken: TestContext.Current.CancellationToken)).Response.Id.Should().Be(s.FileId);
+
+        await TerminateUser(s.Former);
+    }
+
+    [Fact]
+    public async Task ThePresentOwner_IsTakenAgain_AndNothingIsRecorded()
+    {
+        var s = await SceneWithoutOwner(actingOwner: true);
+
+        var (status, answer) = await Assign(s.Room.RoomId, s.Former.Id);
+
+        status.Should().Be(200, answer.ToString());
+        answer.GetProperty("ownerId").GetGuid().Should().Be(s.Former.Id);
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
         (await AuditRecordsOf(OwnerAssigned)).Should().Be(0);
+        (await AuditRecordsOf(ChangeOwner)).Should().Be(0);
     }
 
     [Fact]

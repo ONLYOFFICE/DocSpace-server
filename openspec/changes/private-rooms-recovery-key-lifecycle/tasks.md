@@ -94,7 +94,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 - [x] 6.1 A demoted administrator leaves the list (decision 13): the event, its handler, the subscription. Verify:
   `IT RecoveryAdminsStandingTests`, by the change of the type and by the removal of the product administrator
-- [ ] 6.2 The letters to the portal owner about the key, the list and the wraps. Verify: new `RecoveryKeyLettersTests` in
+- [x] 6.2 The letters to the portal owner about the key, the list and the wraps. Verify: new `RecoveryKeyLettersTests` in
   `NT`; the answer of the route when the queue refuses
 - [ ] 6.3 The letter about a disabled key and the one a day before. Verify: `NT RecoveryKeyLettersTests`,
   `IT RecoveryKeyDeletionPassTests`
@@ -108,12 +108,12 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   `IT RecoveryAccessTests`, `IT RecoveryRoomRoutesAccessTests`, `IT RecoveryVerifiedTests`; the tests that refused an archived
   room are split into an ordinary room, refused, and an archived one, served; an administrator recovers their own access. Red:
   the addition of a member to an archived room
-- [ ] 7.2 The owner assignment for an acting owner, with the letter to the former one. Verify: `IT RecoveryOwnerAssignTests`,
+- [x] 7.2 The owner assignment for an acting owner, with the letter to the former one. Verify: `IT RecoveryOwnerAssignTests`,
   `NT RecoveryKeyLettersTests`
 - [x] 7.3 `ReplaceAsync` asks whether a wrap exists. Then time the pass of the client over one room of 1 000 files, and build the one
   lock per batch only by the rule of decision 18; the times go into design.md. Verify: `IT RecoveryKeyReplaceTests`,
   `IT RecoveryKeyReplaceRaceTests`, `IT FileKeysBatchWriteTests`
-- [ ] 7.4 The second check of the recovery write by the table of decision 15. Verify: `IT RecoveryWriteTests`, `IT RecoveryAuditTests`.
+- [x] 7.4 The second check of the recovery write by the table of decision 15. Verify: `IT RecoveryWriteTests`, `IT RecoveryAuditTests`.
   Red: the user removed during the call
 
 ## 8. Closing

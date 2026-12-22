@@ -5806,13 +5806,15 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
-    /// Makes <paramref name="userId"/> the owner of a private room whose owner's account is disabled or removed, for a
-    /// recovery administrator, after the checks of <see cref="RecoveryKeyManager.DemandRecoveryKeyAsync"/> and
-    /// <see cref="RecoveryKeyManager.DemandRecoveryRoomAsync"/>, in this order: an acting owner (422), a user with no
+    /// Makes <paramref name="userId"/> the owner of a private room for a recovery administrator, whatever the state of the
+    /// present owner's account, after the checks of <see cref="RecoveryKeyManager.DemandRecoveryKeyAsync"/> and
+    /// <see cref="RecoveryKeyManager.DemandRecoveryRoomAsync"/>, in this order: a user with no
     /// record in the room or no active account (400), a guest or a user (403), no personal key (403), a file of the room
-    /// with a wrap whose key the user holds for no current key pair (409). The change is <see cref="ChangeOwnerAsync{T}"/>
+    /// with a wrap whose key the user holds for no current key pair (409). The present owner is taken again, and nothing
+    /// is changed, recorded or sent. The change is <see cref="ChangeOwnerAsync{T}"/>
     /// without its checks of the caller, which records <see cref="MessageAction.RoomChangeOwner"/>; the former owner,
-    /// read before it, is named in <see cref="MessageAction.RecoveryKeyRoomOwnerAssigned"/>. One call per room at a time.
+    /// read before it, is named in <see cref="MessageAction.RecoveryKeyRoomOwnerAssigned"/> and gets a letter. One call per
+    /// room at a time.
     /// </summary>
     public async Task AssignRecoveryRoomOwnerAsync(int roomId, Guid userId)
     {
@@ -5820,6 +5822,7 @@ public class FileStorageService //: IFileStorageService
         await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
 
         Folder<int> room = null;
+        UserInfo user = null;
         var formerOwnerId = Guid.Empty;
         await recoveryKeyManager.RunRoomLockedAsync(roomId, async () =>
         {
@@ -5827,15 +5830,14 @@ public class FileStorageService //: IFileStorageService
             room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
             formerOwnerId = room.CreateBy;
 
-            var formerOwner = await userManager.GetUsersAsync(formerOwnerId);
-            if (formerOwner.Id == formerOwnerId && formerOwner.Status == EmployeeStatus.Active)
+            user = await userManager.GetUsersAsync(userId);
+            var active = user.Id == userId && userId != Guid.Empty && user.Status == EmployeeStatus.Active;
+            if (active && userId == formerOwnerId)
             {
-                throw new CustomHttpException(HttpStatusCode.UnprocessableEntity, "The owner of the room is an active account");
+                return false;
             }
 
-            var user = await userManager.GetUsersAsync(userId);
-            if (user.Id != userId || userId == Guid.Empty || user.Status != EmployeeStatus.Active
-                || !await fileSecurity.GetPureSharesAsync(room, [userId]).AnyAsync(r => r.Share is not (FileShare.Restrict or FileShare.None)))
+            if (!active || !await fileSecurity.GetPureSharesAsync(room, [userId]).AnyAsync(r => r.Share is not (FileShare.Restrict or FileShare.None)))
             {
                 throw new ArgumentException(FilesCommonResource.ErrorMessage_UserNotFound, nameof(userId));
             }
@@ -5855,7 +5857,19 @@ public class FileStorageService //: IFileStorageService
             await ChangeOwnerAsync([room.Id], [], userId, checkAccess: false, allowArchived: true).ToListAsync();
 
             return true;
-        }, () => recoveryKeyManager.RecordRoomOwnerAssignedAsync(room.Id, formerOwnerId, userId));
+        }, async () =>
+        {
+            await recoveryKeyManager.RecordRoomOwnerAssignedAsync(room.Id, formerOwnerId, userId);
+
+            try
+            {
+                await notifyClient.SendRoomOwnerReplacedByOrganizationAsync(room, formerOwnerId, user, authContext.CurrentAccount.ID);
+            }
+            catch (Exception e)
+            {
+                _logger.WarningOrganizationOwnerLetterNotQueued(room.Id, e);
+            }
+        });
     }
 
     /// <summary>

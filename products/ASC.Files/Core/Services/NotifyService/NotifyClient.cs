@@ -373,27 +373,70 @@ public class NotifyClient(
     /// <paramref name="administratorId"/> added: by e-mail only, whatever the owner's notification settings and the mute
     /// of the room say. None goes to an owner who is disabled or removed, or who is the administrator.
     /// </summary>
-    public async Task SendRoomUserAddedByOrganizationAsync(Folder<int> room, UserInfo user, Guid administratorId)
+    public Task SendRoomUserAddedByOrganizationAsync(Folder<int> room, UserInfo user, Guid administratorId)
     {
-        var owner = await userManager.GetUsersAsync(room.CreateBy);
-        if (owner.Id != room.CreateBy || owner.Removed || owner.Status != EmployeeStatus.Active || owner.Id == administratorId)
+        return SendByOrganizationAsync<RoomUserAddedByOrganizationNotifyAction>(room.CreateBy, administratorId, room.UniqID,
+            (action, administratorName) => action.Init(pathProvider.GetRoomsUrl(room.Id.ToString(), false), user.DisplayUserName(false, displayUserSettingsHelper), administratorName));
+    }
+
+    /// <summary>
+    /// Queues the letter to <paramref name="formerOwnerId"/>, the owner of a private room until
+    /// <paramref name="administratorId"/> made <paramref name="owner"/> the owner (<see cref="SendByOrganizationAsync{TAction}"/>).
+    /// </summary>
+    public Task SendRoomOwnerReplacedByOrganizationAsync(Folder<int> room, Guid formerOwnerId, UserInfo owner, Guid administratorId)
+    {
+        return SendByOrganizationAsync<RoomOwnerReplacedByOrganizationNotifyAction>(formerOwnerId, administratorId, room.UniqID,
+            (action, administratorName) => action.Init(pathProvider.GetRoomsUrl(room.Id.ToString(), false), owner.DisplayUserName(false, displayUserSettingsHelper), administratorName));
+    }
+
+    /// <summary>The object of the letters about the recovery key of the portal, which name no room.</summary>
+    public const string RecoveryKeyObject = "RecoveryKey";
+
+    /// <summary>
+    /// Queues the letter <typeparamref name="TAction"/> to the portal owner about a change of the recovery key or of the list
+    /// of recovery administrators that <paramref name="administratorId"/> made (<see cref="SendByOrganizationAsync{TAction}"/>).
+    /// </summary>
+    public Task SendRecoveryKeyChangedAsync<TAction>(Guid administratorId) where TAction : RecoveryKeyChangedNotifyAction
+    {
+        return SendByOrganizationAsync<TAction>(tenantManager.GetCurrentTenant().OwnerId, administratorId, RecoveryKeyObject,
+            (action, administratorName) => action.Init(administratorName));
+    }
+
+    /// <summary>
+    /// Queues the letter to the portal owner about wraps of <paramref name="room"/> that <paramref name="administratorId"/>
+    /// deleted (<see cref="SendByOrganizationAsync{TAction}"/>).
+    /// </summary>
+    public Task SendRecoveryKeyWrapsDeletedAsync(Folder<int> room, Guid administratorId)
+    {
+        return SendByOrganizationAsync<RecoveryKeyWrapsDeletedNotifyAction>(tenantManager.GetCurrentTenant().OwnerId, administratorId, room.UniqID,
+            (action, administratorName) => action.Init(pathProvider.GetRoomsUrl(room.Id.ToString(), false), administratorName));
+    }
+
+    /// <summary>
+    /// Queues a letter to <paramref name="recipientId"/> about something <paramref name="administratorId"/> did for the
+    /// organization: by e-mail only, whatever the recipient's notification settings say. None goes to an account that is
+    /// disabled or removed, or to the administrator.
+    /// </summary>
+    private async Task SendByOrganizationAsync<TAction>(Guid recipientId, Guid administratorId, string objectId, Action<TAction, string> init) where TAction : NotifyAction
+    {
+        var user = await userManager.GetUsersAsync(recipientId);
+        if (user.Id != recipientId || user.Removed || user.Status != EmployeeStatus.Active || user.Id == administratorId)
         {
             return;
         }
 
-        var recipient = await notifySource.GetRecipientsProvider().GetRecipientAsync(owner.Id.ToString());
+        var recipient = await notifySource.GetRecipientsProvider().GetRecipientAsync(user.Id.ToString());
         if (recipient == null)
         {
             return;
         }
 
         var administrator = await userManager.GetUsersAsync(administratorId);
-        var action = serviceProvider.GetService<RoomUserAddedByOrganizationNotifyAction>();
-        action.Init(pathProvider.GetRoomsUrl(room.Id.ToString(), false),
-            user.DisplayUserName(false, displayUserSettingsHelper), administrator.DisplayUserName(false, displayUserSettingsHelper));
+        var action = serviceProvider.GetService<TAction>();
+        init(action, administrator.DisplayUserName(false, displayUserSettingsHelper));
 
         var client = notifyContext.RegisterClient(serviceProvider, notifySource);
-        await client.SendNoticeToAsync(action, room.UniqID, [recipient], [ConfigurationConstants.NotifyEMailSenderSysName], false);
+        await client.SendNoticeToAsync(action, objectId, [recipient], [ConfigurationConstants.NotifyEMailSenderSysName], false);
     }
 
     public async Task SendRoomMovedArchiveAsync<T>(FileEntry<T> room, IEnumerable<Guid> aces, Guid userId)

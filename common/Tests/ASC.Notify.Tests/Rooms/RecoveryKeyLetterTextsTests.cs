@@ -1,0 +1,146 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+
+namespace ASC.Notify.Tests.Rooms;
+
+/// <summary>What the letters about the recovery key have in common: the name of who made the change, printed encoded.</summary>
+internal static class RecoveryKeyLetter
+{
+    public const string AdministratorName = "Recovery <Admin>";
+}
+
+/// <summary>The text of <c>RoomOwnerReplacedByOrganization</c>.</summary>
+public class RoomOwnerReplacedByOrganizationLetterTests : LetterTestBase<RoomOwnerReplacedByOrganizationNotifyAction>
+{
+    protected override Task InitAsync(RoomOwnerReplacedByOrganizationNotifyAction action, LetterScope scope)
+    {
+        action.Init(scope.PortalUrl.TrimEnd('/') + "/rooms/shared/4242", "New <Owner>", RecoveryKeyLetter.AdministratorName);
+
+        return Task.CompletedTask;
+    }
+
+    protected override void AssertContent(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Body.Should().Contain("Recovery &lt;Admin&gt;").And.NotContain(RecoveryKeyLetter.AdministratorName)
+            .And.Contain("New &lt;Owner&gt;").And.Contain("/rooms/shared/4242");
+    }
+
+    protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. Your room has a new owner");
+        letter.Body.Should().Contain("Your room has a new owner").And.Contain("a recovery administrator of your organization");
+    }
+}
+
+/// <summary>The text of <c>RecoveryKeyCreated</c>.</summary>
+public class RecoveryKeyCreatedLetterTests : LetterTestBase<RecoveryKeyCreatedNotifyAction>
+{
+    protected override Task InitAsync(RecoveryKeyCreatedNotifyAction action, LetterScope scope)
+    {
+        action.Init(RecoveryKeyLetter.AdministratorName);
+
+        return Task.CompletedTask;
+    }
+
+    protected override void AssertContent(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Body.Should().Contain("Recovery &lt;Admin&gt;").And.NotContain(RecoveryKeyLetter.AdministratorName);
+    }
+
+    protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. A recovery key was created");
+        letter.Body.Should().Contain("A recovery key was created").And.Contain("a recovery administrator of your organization");
+    }
+}
+
+/// <summary>The text of <c>RecoveryKeyReplaced</c>.</summary>
+public class RecoveryKeyReplacedLetterTests : LetterTestBase<RecoveryKeyReplacedNotifyAction>
+{
+    protected override Task InitAsync(RecoveryKeyReplacedNotifyAction action, LetterScope scope)
+    {
+        action.Init(RecoveryKeyLetter.AdministratorName);
+
+        return Task.CompletedTask;
+    }
+
+    protected override void AssertContent(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Body.Should().Contain("Recovery &lt;Admin&gt;").And.NotContain(RecoveryKeyLetter.AdministratorName);
+    }
+
+    protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. The recovery key was replaced");
+        letter.Body.Should().Contain("The recovery key was replaced").And.Contain("a recovery administrator of your organization");
+    }
+}
+
+/// <summary>The text of <c>RecoveryKeyAdminsChanged</c>.</summary>
+public class RecoveryKeyAdminsChangedLetterTests : LetterTestBase<RecoveryKeyAdminsChangedNotifyAction>
+{
+    protected override Task InitAsync(RecoveryKeyAdminsChangedNotifyAction action, LetterScope scope)
+    {
+        action.Init(RecoveryKeyLetter.AdministratorName);
+
+        return Task.CompletedTask;
+    }
+
+    protected override void AssertContent(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Body.Should().Contain("Recovery &lt;Admin&gt;").And.NotContain(RecoveryKeyLetter.AdministratorName);
+    }
+
+    protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. The list of recovery administrators was changed");
+        letter.Body.Should().Contain("The list of recovery administrators was changed").And.Contain("a recovery administrator of your organization");
+    }
+}
+
+/// <summary>The text of <c>RecoveryKeyWrapsDeleted</c>.</summary>
+public class RecoveryKeyWrapsDeletedLetterTests : LetterTestBase<RecoveryKeyWrapsDeletedNotifyAction>
+{
+    protected override Task InitAsync(RecoveryKeyWrapsDeletedNotifyAction action, LetterScope scope)
+    {
+        action.Init(scope.PortalUrl.TrimEnd('/') + "/rooms/shared/4242", RecoveryKeyLetter.AdministratorName);
+
+        return Task.CompletedTask;
+    }
+
+    protected override void AssertContent(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Body.Should().Contain("Recovery &lt;Admin&gt;").And.NotContain(RecoveryKeyLetter.AdministratorName)
+            .And.Contain("/rooms/shared/4242");
+    }
+
+    protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. Recovery data of a room was deleted");
+        letter.Body.Should().Contain("Recovery data of a room was deleted").And.Contain("a recovery administrator of your organization");
+    }
+}

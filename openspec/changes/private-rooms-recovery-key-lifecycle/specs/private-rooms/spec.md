@@ -784,7 +784,7 @@ answer, until then absent.
 ### Requirement: A recovery administrator assigns an owner to a private room
 
 `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` SHALL make `userId` the owner of the room and answer 200 with
-`roomId` and `ownerId`, whether the current owner is active, disabled or removed; a former owner with an account stays as a room manager. `userId` MUST name a member of the room with an active account, else 400; a room admin or DocSpace
+`roomId` and `ownerId`, whether the current owner is active, disabled or removed; a former owner whose account is active stays as a room manager. `userId` MUST name a member of the room with an active account, else 400; a room admin or DocSpace
 admin with a personal key, else 403; who holds a key for a current key pair of every file of the room that has a
 wrap, else 409.
 

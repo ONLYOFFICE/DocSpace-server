@@ -555,15 +555,15 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Makes a member of a private room its owner while the room has no acting owner. It works only while the account
-    /// of the current owner is disabled or removed. Otherwise the call returns 422. If `userId` has no role in the room
+    /// Makes a member of a private room its owner. The account of the current owner can be active, disabled, or removed.
+    /// An active former owner stays in the room as a room manager and gets a letter. If `userId` has no role in the room
     /// or no active account, the call returns 400. The new owner must be a room admin or a DocSpace admin with a
     /// personal key. Anybody else returns 403. The new owner must also hold the key of every file of the room that has
     /// a wrap. Such a key counts only under a key pair the new owner holds now. If one is missing, the call returns
     /// 409. It also returns 409 when the key set of the new owner cannot be read. Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with
     /// an API key, an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted,
-    /// every caller gets 403. The call changes data. A repeated call returns 422, because the room then has an acting
-    /// owner. An archived room is taken too. The call returns 400 for a room that is not private. It returns 404 while
+    /// every caller gets 403. The call changes data. If `userId` already owns the room, the call returns 200 and
+    /// changes nothing. An archived room is taken too. The call returns 400 for a room that is not private. It returns 404 while
     /// the private rooms app is off. It also returns 404 for an unknown room or a portal without an active recovery
     /// key.
     /// </remarks>
@@ -576,7 +576,6 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the user is no room admin or DocSpace admin with a personal key, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SwaggerResponse(409, "The user holds no key of a file of the room that has a wrap, or their key set cannot be read")]
-    [SwaggerResponse(422, "The account of the current owner of the room is active")]
     [RaisesWebhook(WebhookTrigger.RoomUpdated)]
     [SessionOnly]
     [HttpPut("recoveryKey/rooms/{roomId:int}/owner")]
