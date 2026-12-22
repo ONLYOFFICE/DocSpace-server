@@ -94,7 +94,7 @@ public class RecoveryRoomDto
 
     /// <summary>
     /// The encrypted files of the room, in all its folders, that the user holds no key for under a key pair they
-    /// hold now.
+    /// hold now, or only a key issued with a former recovery key.
     /// </summary>
     /// <example>3</example>
     public required int FilesToRecover { get; set; }

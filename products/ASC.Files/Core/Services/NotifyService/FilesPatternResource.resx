@@ -240,7 +240,7 @@ The key is disabled. It is deleted on $DeletesOn, unless you enable it before th
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. The recovery key was replaced
 
-$AdministratorName, a recovery administrator of your organization, replaced the recovery key of your portal. The former key can no longer be used.</value>
+$AdministratorName, a recovery administrator of your organization, replaced the recovery key of your portal. If files have recovery data made for the former key, it stays until you delete it in the settings of the portal. Before you delete it, check that these files have recovery data for the new key.</value>
   </data>
   <data name="pattern_RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>h1. Recovery data of a room was deleted

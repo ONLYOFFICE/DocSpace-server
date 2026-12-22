@@ -56,13 +56,13 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   `IT RecoveryFilesTests`, `IT RecoveryWriteTests`, `IT RecoveryWrapsTests`; `UT` of the text of an id against a key made
   with it
 - [x] 4.2 `GET privacyroom/recoveryKey/former/users` (decision 12). Verify: new `RecoveryFormerUsersTests`
-- [ ] 4.3 Tell the client team that the logic is complete, with the commit
+- [x] 4.3 Tell the client team that the logic is complete, with the commit
 
 ## 5. Texts
 
-- [ ] 5.1 The descriptions of the changed operations by `.claude/rules/openapi-endpoint-docs.md`: the replacement, `disable`,
+- [x] 5.1 The descriptions of the changed operations by `.claude/rules/openapi-endpoint-docs.md`: the replacement, `disable`,
   both reads, the recovery routes, the settings. Verify: `scan.py --worktree --gate`
-- [ ] 5.2 The rows of `verification.md` for every requirement the change adds or modifies, each citing its test by name.
+- [x] 5.2 The rows of `verification.md` for every requirement the change adds or modifies, each citing its test by name.
   Verify: `scan.py --worktree --gate`
 
 ## 6. Closing
