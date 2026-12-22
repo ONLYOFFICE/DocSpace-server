@@ -1,0 +1,170 @@
+# Design
+
+## Context
+
+The base is the branch after the archive of `private-rooms-recovery-key-succession` and the merge of a fresh
+`release/v4.1.0`; both are task 1.1. The deltas of this change quote the main specs as they are after that archive, so
+the change is validated against them only then.
+
+Read in the code at `01ce4c03e0` on 2026-12-22; task 1.1 reads it again through CodeGraph after the merge:
+
+- `RecoveryKeySettings` holds `Id`, `PublicKey`, `State`, `VerifiedOn`; `RecoveryKeyState` has `Active` alone. The record is
+  one JSON value per portal. `SaveNewAsync` and `SetVerifiedAsync` write a whole new record.
+- Every write of a wrap goes through `RecoveryKeyManager.StoreWrapIfCurrentAsync`, which reads the stored record under the
+  lock of the key and asks for `State: Active` and the same `Id`. `ReplaceAsync` holds the same lock.
+- Readers that ask for `State: Active`: `StoreWrapIfCurrentAsync`, `DemandRecoveryKeyAsync`, `SetVerifiedAsync`,
+  `DeleteRoomWrapsAsync`, the recipient check in `EncryptionKeyPairDto.cs`, `FileStorageService` near line 6063. Readers that
+  do not: `CreateAsync`, `ReplaceAsync`, `GetCoverageAsync`, `FilesSettingsDto`, `ShareLinkKeyDao.DeleteAsync`,
+  `FileSharing` (two checks of a link id).
+- `IFileDao.DeleteFileKeysAsync(Guid)` deletes every file key stored under one id, in one statement.
+- `CleanupLifetimeExpiredService` is an `ActivePassiveBackgroundService` of the Files worker with a period and a delay from
+  the configuration; `DbSettingsManager.LoadOfAllTenantsAsync` reads one setting of every portal
+  (`PortalRetentionJob` uses it).
+- `UserManager` publishes `UserDisabledIntegrationEvent`; its handler is in the Files worker. `ASC.Web.Api`, which changes
+  the type of a user and the owner of a portal, holds no code of Files.
+
+## Goals / Non-Goals
+
+Goals: a key can be disabled, enabled and deleted; nothing is deleted that can still be taken back; the summary serves
+the people who run the key; the rules of stages 3a and 3b are complete. No change of the database schema.
+
+Non-goals: replacing a key that has wraps, reading wraps of a former key, a list of former keys in any answer.
+
+## Decisions
+
+1. **The state lives in the settings record.** New fields: `DisabledBy`, `DisabledOn`, `DeletesOn`, `DeletionNoticeOn`,
+   `WordsCheckedOn` and `FormerKeys`, a list of `Id`, `PublicKey`, `RetiredOn` and a reason (`Replaced`, `Deleted`). All
+   times are UTC. A record without them reads as an active key. Every writer starts from the stored record and changes
+   its own fields: one method makes the new record, so that a verification cannot lose the list of former keys. After a
+   deletion `Id` is empty and `FormerKeys` stays; `ReadAsync` answers null for it as today, and the checks of a link id
+   read the reserved ids by a method of their own.
+2. **A disabled key is a key that is not `Active`.** The readers above that ask for the state need no change. Create and
+   replace answer 409, the summary 404. Task 3.1 keeps the table of readers in this file complete.
+3. **Order of refusals of the new routes**, as `POST privacyroom/recoveryKey`: the kind of sign-in and the installation
+   (403), the role (403), the body (400), the password (400, 403), then under the lock no key (404), another `id` (409),
+   the state (409). They do not depend on the `e2e-rooms` app, as creating and replacing do not: an administrator who
+   switched the app off can still end the key.
+4. **`id` in every body.** The caller ends the key they see. A page that is behind gets 409 and not the end of
+   another key.
+5. **`DELETE` deletes in the call** (decision of the owner of the plan, 2026-12-22). One method deletes the wraps and retires
+   the key; the route and the background pass both call it. Under the lock of the key it checks `Id` and the state, stores
+   `deletesOn` as now, deletes, moves the key to `FormerKeys` and empties `Id`; then the event and the announcement. The date
+   is stored first so that a call that breaks off leaves a key nobody can enable and the pass finishes. The answer is 204.
+6. **From `deletesOn` on nobody enables the key.** So a half-deleted key never becomes active, and the pass needs no check
+   between two parts of its work. The plan had such a check; this rule replaces it.
+7. **The pass.** Each period (default one minute, from the configuration, so that a stand need not wait 7 days: the delay
+   of 7 days is configurable too) the service reads the setting of every portal and takes those that are `disabled`. For a
+   portal with 24 hours or less left and no `DeletionNoticeOn` it stores the time and queues the letter. For a portal whose
+   date has come it calls the method of decision 5, with the system as the author of the event. An error of one portal is logged and does not stop the others. On an installation that is
+   not self-hosted the service does nothing.
+8. **One statement or parts: measured first** (task 4.1). `DeleteFileKeysAsync(Guid)` gets the number of deleted rows as its
+   result. If deleting 100 000 rows holds other writes of the table for more than a second, the method deletes in
+   parts of 1 000 within the same call; the number in the event is then kept in the record between parts. If the call would
+   last more than 30 seconds, stop and ask the developer.
+9. **An event outside a request.** The awaited send of the message service stores nothing without a request. Task 4.2
+   confirms it and gives the send an initiator (`AutoCleanUp`), without changing callers that have a request.
+10. **Coverage.** The page and the three totals come from the database: one query for the totals, one for the page. The
+    date of a stored file key is kept in the time of the portal and `VerifiedOn` in UTC: the bound is converted once,
+    before the query. `GetRecoveryKeyRoomsAsync` uses the same query for `uncheckedFiles`.
+11. **The time of the words** is the word of the caller, stored for a reminder. No code decides anything by it.
+12. **Attempts per caller.** The counter of the sign-in takes an optional argument that keys the count by the caller alone;
+    only `DemandPasswordAsync` passes it. The event of a wrong password is best effort; blocked calls record nothing, so
+    that the trail cannot be filled.
+13. **A demoted administrator.** An event modelled on `UserDisabledIntegrationEvent` is published where every demotion passes,
+    the removal of a user from the group of DocSpace admins, after the save and whether or not a socket message is asked
+    for. The handler reads the role from the store again and calls `DropAdminAsync`. A user promoted again before the
+    handler ran stays in the list: they are a DocSpace admin.
+14. **Archived rooms: each reader decides.**
+
+    | Route or query | Archived room |
+    |---|---|
+    | rooms, files, wraps, keys of a user; recovery write | served |
+    | wraps, header bytes, deletion of wraps of a room | served |
+    | owner assignment | served (as before) |
+    | addition of a member | 403 (as before) |
+    | `setEncryptionInfo`, `PUT files/access`, `DELETE files/{fileId}/access/own` | 403 (as before) |
+    | coverage summary, room list | counted (as before) |
+
+15. **The recovery write checks the room again.**
+
+    | Step | Failure | What is left |
+    |---|---|---|
+    | checks of the room and the items | refusal | nothing written |
+    | file keys written | 500 in the item | the other items |
+    | room read again, reading right of the user | user left: keys of this call deleted, 403 in the items | nothing |
+    | deletion of those keys | logged, files stay in the event | keys of a file the user cannot reach |
+    | event | logged | the keys |
+
+    The room is read as a new object: the check of rights keeps the shares it read on the object it was given.
+16. **An acting owner can be replaced** (decision of the owner of the plan, 2026-12-22). The former owner becomes a room manager,
+    which `ChangeOwnerAsync` does already, and gets a letter; no password is asked. Naming the present owner is a
+    repeated call: 200, nothing recorded.
+17. **Letters.** All follow the letter of stage 3b about an added member: queued after the record of the audit trail, in a
+    `try` of their own, a room named by its link.
+
+    | Letter | To | When |
+    |---|---|---|
+    | key created or replaced, list changed, wraps deleted | portal owner | somebody else did it |
+    | key disabled | portal owner and recovery administrators, not the caller | at once |
+    | a day left | portal owner | once per disabling |
+    | new room owner | former owner, when active and not the caller | at once |
+    | the portal has a recovery key | new portal owner | at the change of the owner |
+
+    The last one is sent by the Files worker on an event of `ASC.Web.Api` (task 6.5 confirms there is no existing one).
+    Enabling a key sends no letter: the settings show it.
+18. **One lock for a batch, if it pays** (task 7.3). `PUT files/access` takes the lock of the key once per file. The pass of the
+    client over a room is timed on the stand; only if one lock per call makes it at least a quarter faster is it built. The
+    replacement asks the database whether a wrap exists instead of counting every room; that is done in any case.
+19. **`viewUrl` in the batch read of own keys** is what lets the client compare a key somebody else issued with the file
+    before it wraps that key for the organization. It is made as in `getFileInfo`, without a request per file.
+
+New audit actions, next to 5185: `RecoveryKeyRoomWrapsRead` 5186, `RecoveryKeyPasswordRefused` 5187, `RecoveryKeyDisabled` 5188,
+`RecoveryKeyEnabled` 5189, `RecoveryKeyDeleted` 5190, `RecoveryKeyWordsChecked` 5191.
+Each is added in one commit to: the enum, the set stored in the call, the actions mapper, the texts and their designer
+file, the snapshot of the persisted enums, `RecoveryAuditOrderTests` and `RecoveryKeyAuditTests`.
+
+## Shapes for the client (group 2)
+
+- Settings: `recoveryKey { id, publicKey, state, isRecoveryAdmin?, disabledBy?, disabledOn?, deletesOn?, wordsCheckedOn? }`.
+- `PUT recoveryKey/disable`, `PUT recoveryKey/enable`: body `{ id, passwordHash }`, answer the key as in the settings.
+  `DELETE recoveryKey`: the same body, answer 204. `PUT recoveryKey/words-checked`: body `{ id }`, answer `{ id, wordsCheckedOn }`.
+- `uncheckedFiles` in the summary, in its rooms and in the rooms of the list; `archived` in the rooms of a user;
+  `viewUrl` in an item of `POST files/access/own`.
+
+## Risks / Trade-offs
+
+- [A listed administrator disables the key while the owner is away] → no wrap is deleted for 7 days, two letters go to the
+  owner, only the owner decides either way.
+- [A user who never opened returned files loses the way to them on a device that never confirmed the key, once the key is
+  deleted] → their own entry replaces the issued one at the first opening; the client says it before the key is disabled.
+- [The pass reads the setting of every portal each period] → one query over one setting id; an installation of this kind
+  has few portals.
+- [`FormerKeys` grows] → one entry per replacement or deletion, each behind a password.
+- [The letters are only as good as the mail of the portal] → the state is in the settings answer and in the audit trail.
+
+## Tests failing on the base
+
+Filled by task 1.1.
+
+## Migration Plan
+
+Nothing stored is rewritten. The released client reads a disabled key as no key. Rolling the server back while a key is
+disabled makes an older server of this branch read an unknown state; such a server was never released.
+
+## Open Questions
+
+To settle with the client team in task 1.2, each with the answer this design assumes:
+
+1. Is the state `disabled` with `deletesOn` in the past enough for a key whose date has come and whose wraps the pass has not
+   deleted yet? Assumed: yes.
+2. Does a user with an unopenable own key in an archived room need `DELETE files/{fileId}/access/own` there? Assumed: no, 403
+   stays.
+3. Do the names `words-checked`, `uncheckedFiles` and `wordsCheckedOn` suit the client? Assumed: yes.
+
+## Closing runs
+
+Filled by group 8.
+
+## Hand-over
+
+Filled by task 8.3.
