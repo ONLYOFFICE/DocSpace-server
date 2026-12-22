@@ -62,6 +62,21 @@ public class BackupFileNameTests(
         records.Select(record => record.FileName).Should().OnlyHaveUniqueItems();
     }
 
+    /// <summary>The archive name is <c>alias_yyyy-MM-dd_HH-mm-ss.ext</c>; the extension varies.</summary>
+    [Fact]
+    public async Task StartBackup_ArchiveName_CarriesTheDateAndTimeOfTheBackup()
+    {
+        // Arrange
+        var ids = await StartBackToBackAsync(1);
+
+        // Act
+        var history = await _backupApi.GetBackupHistoryAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        history.Response.Single(record => record.Id == ids[0]).FileName
+            .Should().MatchRegex(@"_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.");
+    }
+
     [Fact]
     public async Task DeleteBackup_OfBackToBackBackups_KeepsTheOthers()
     {

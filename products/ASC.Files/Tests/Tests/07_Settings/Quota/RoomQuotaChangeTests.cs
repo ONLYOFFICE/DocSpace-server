@@ -191,4 +191,25 @@ public class RoomQuotaChangeTests(
         info.SendFormToExternalDB.Should().BeTrue();
         info.SaveFormAsXLSX.Should().BeTrue();
     }
+
+    /// <summary>A room quota above the portal's total storage is refused with 400, as it is for a user.</summary>
+    [Fact]
+    [Trait("Bug", "86106")]
+    public async Task UpdateRoomsQuota_AboveTheTotalStorage_Returns400()
+    {
+        await _filesClient.Authenticate(Owner);
+        await _webApiClient.Authenticate(Owner);
+        await EnableRoomQuota();
+
+        var room = await CreateCustomRoom("Autotest Quota Above Total Room " + Guid.NewGuid().ToString()[..8]);
+        var total = (await _portalQuotaApi.GetPortalQuotaAsync(TestContext.Current.CancellationToken)).Response.MaxTotalSize;
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _quotaApi.UpdateRoomsQuotaAsync(
+                new UpdateRoomsQuotaRequestDto([new(room.Id)], total + QuotaMinimalBytes),
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("The entered value is greater than the total storage");
+    }
 }

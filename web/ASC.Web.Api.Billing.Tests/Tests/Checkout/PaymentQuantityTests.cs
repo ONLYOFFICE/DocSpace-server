@@ -43,6 +43,7 @@ public class PaymentQuantityTests(AspireAppFixture fixture) : BaseTest(fixture)
     private const string ValidUrl = "https://example.com/payment";
 
     [Fact]
+    [Trait("Bug", "81436")]
     public async Task GetPaymentUrl_ZeroQuantity_ThrowsBadRequestWithoutAskingForACheckout()
     {
         // Arrange

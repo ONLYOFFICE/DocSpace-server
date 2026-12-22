@@ -56,7 +56,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
 
         await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey)))
         {
-            var tasks = await LoadForUpdateAsync(cacheKey);
+            var tasks = await LoadFromCacheAsync(cacheKey);
             var task = FindLast(tasks, file);
 
             if (task != null)
@@ -99,7 +99,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
     {
         await using (await TakeLockOrNoneAsync(cacheKey))
         {
-            var tasks = await LoadForUpdateAsync(cacheKey);
+            var tasks = await LoadFromCacheAsync(cacheKey);
 
             if (tasks.RemoveAll(x => IsSameEntry(x, val)) > 0)
             {
@@ -155,7 +155,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
 
         await using (await TakeLockOrNoneAsync(cacheKey))
         {
-            await SaveToCacheAsync(Merge(await LoadForUpdateAsync(cacheKey), loaded, kept), cacheKey);
+            await SaveToCacheAsync(Merge(await LoadFromCacheAsync(cacheKey), loaded, kept), cacheKey);
         }
     }
 
@@ -298,7 +298,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
 
         await using (await TakeLockOrNoneAsync(cacheKey))
         {
-            var tasks = await LoadForUpdateAsync(cacheKey);
+            var tasks = await LoadFromCacheAsync(cacheKey);
 
             if (tasks.RemoveAll(IsOrphanCacheItem) > 0)
             {
@@ -311,9 +311,8 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
 
     private async Task SaveToCacheAsync(List<FileConverterOperationResult> queueTasks, string cacheKey)
     {
-        // An empty queue is stored as an empty list, not removed: LoadForUpdateAsync takes "no entry on the distributed
-        // level" for "no answer" and falls back on the copy in the memory of the process, which on a process that lags
-        // still holds the entries another process has finished.
+        // Not SetSharedAsync: that one leaves no copy in the memory of this process while the distributed level
+        // answers, and LoadFromCacheAsync falls back on this copy when the level cannot be read.
         await hybridCache.SetAsync(cacheKey, queueTasks, TimeSpan.FromMinutes(15));
     }
 
@@ -322,30 +321,19 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
         return $"{Cache_key_prefix}_{typeof(T).Name}".ToLowerInvariant();
     }
 
+    /// <summary>
+    /// A copy of the list as it is stored now. With a distributed level it is read there and not from the copy in the
+    /// memory of this process: another process (the API adds requests and hands results out, the converter saves its
+    /// passes) changes the list at any moment, and the notification of its write is ignored by a process whose own copy
+    /// is newer by its clock, so with the clocks of two hosts apart that copy stayed in place until it expired: the
+    /// converter did not see new requests and the API kept answering progress 0 (BackplaneClockSkewBehaviourTests).
+    /// No entry there is an empty queue. Only when the level cannot be read does the copy in memory stand in.
+    /// </summary>
     private async Task<List<FileConverterOperationResult>> LoadFromCacheAsync(string cacheKey)
     {
-        return await hybridCache.GetOrDefaultAsync<List<FileConverterOperationResult>>(cacheKey) ?? [];
-    }
+        var stored = await hybridCache.TryGetSharedAsync<List<FileConverterOperationResult>>(cacheKey);
 
-    /// <summary>
-    /// A copy of the list for a caller that holds the lock of the queue and is about to save a changed list: read from
-    /// the distributed level when the cache has one, since the copy in the memory of this process lags behind a list
-    /// another process has just saved until its notification arrives. When that level gives no answer (no entry
-    /// there, or it could not be read) the copy in memory stands in, as it did before this read existed.
-    /// </summary>
-    private async Task<List<FileConverterOperationResult>> LoadForUpdateAsync(string cacheKey)
-    {
-        if (!hybridCache.HasDistributedCache)
-        {
-            return [.. await LoadFromCacheAsync(cacheKey)];
-        }
-
-        return [.. await hybridCache.GetOrDefaultAsync<List<FileConverterOperationResult>>(cacheKey, setupAction: ReadDistributedLevel) ?? await LoadFromCacheAsync(cacheKey)];
-    }
-
-    private static void ReadDistributedLevel(FusionCacheEntryOptions options)
-    {
-        options.SetSkipMemoryCacheRead(true);
+        return [.. stored.GetValueOrDefault([]) ?? []];
     }
 
     private static string GetLockKey(string cacheKey)

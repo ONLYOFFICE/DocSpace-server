@@ -103,6 +103,9 @@ public sealed class PortalClients : PortalClientsBase
     public CommonSettingsApi CommonSettingsApi { get; }
     public SettingsQuotaApi SettingsQuotaApi { get; }
 
+    /// <summary>The audit trail (<c>/api/2.0/security/audit</c>), read as the owner.</summary>
+    public DocSpace.API.SDK.Api.Security.AuditTrailDataApi AuditTrailDataApi { get; }
+
     // Web.Api: the portal quota and its features (automationapi gates the editor generator tools)
     public DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi { get; }
 
@@ -166,6 +169,7 @@ public sealed class PortalClients : PortalClientsBase
         OAuth2Api = new DocSpace.API.SDK.Api.Security.OAuth2Api(WebApiHttpClient, webApiConfig);
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new SettingsQuotaApi(WebApiHttpClient, webApiConfig);
+        AuditTrailDataApi = new DocSpace.API.SDK.Api.Security.AuditTrailDataApi(WebApiHttpClient, webApiConfig);
         QuotaApi = new DocSpace.API.SDK.Api.Portal.QuotaApi(WebApiHttpClient, webApiConfig);
         AccessToDevToolsApi = new DocSpace.API.SDK.Api.Security.AccessToDevToolsApi(WebApiHttpClient, webApiConfig);
     }

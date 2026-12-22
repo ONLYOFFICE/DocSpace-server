@@ -127,9 +127,28 @@ payment method it pushes the balance to the clients and re-arms the low-balance 
 
 #### Scenario: Outcome of the charge unknown
 
-- **WHEN** the billing service fails or its answer to the charge cannot be read
-- **THEN** `topUpDeposit` answers `false` as for a decline, although the charge may have been applied
+- **WHEN** the billing service fails or does not answer, or its answer to the charge cannot be read
+- **THEN** `topUpDeposit` answers 402, or 500 for the unreadable answer, not the `false` of a decline, as the charge may have been applied
+- **AND** the message of the 402 is a fixed text that does not repeat the status or the body billing answered with
 - **AND** a top-up the server starts itself to cover a purchase stops there instead of charging again
+
+#### Scenario: Balance unreadable after an accepted charge
+
+- **WHEN** billing accepts the charge and the balance does not show it in time or cannot be read
+- **THEN** `topUpDeposit` still answers `true`
+- **AND** a top-up the server starts itself to cover a purchase compares the balance with the amount it worked the shortfall out from, so it always waits for the balance, takes a charge the balance does not show in time as unconfirmed and stops there
+- **AND** when the balance could not be read before the charge, `topUpDeposit` answers without waiting for the balance
+
+#### Scenario: First top-up of a customer without a wallet
+
+- **WHEN** the accounting service does not know the customer yet, billing accepts the charge and the balance then shows the money
+- **THEN** `topUpDeposit` answers `true` as soon as a read of the balance shows the money
+
+#### Scenario: Balance falls while the top-up is awaited
+
+- **WHEN** billing accepts the charge and another payment lowers the balance before the money shows
+- **THEN** only a balance above the one read before the charge confirms the top-up
+- **AND** a top-up the server starts itself to cover a purchase does not charge again for the same shortfall
 
 #### Scenario: Account in a currency no longer open
 

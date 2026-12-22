@@ -63,10 +63,12 @@ internal sealed class ServiceCacheCluster(IDistributedCache level)
     private readonly List<BackplaneSubscriptionOptions> _subscribers = [];
 
     /// <summary>The default cache of one more process.</summary>
-    public FusionCache CreateDefaultCache()
+    /// <param name="clockOffset">How far the clock of the process is off: the backplane messages it sends carry
+    /// times shifted by it, as those of a host whose clock runs behind (negative) or ahead (positive).</param>
+    public FusionCache CreateDefaultCache(TimeSpan clockOffset = default)
     {
         var cache = ServiceHybridCache.Create(level);
-        cache.SetupBackplane(new Backplane(this));
+        cache.SetupBackplane(new Backplane(this, clockOffset));
 
         return cache;
     }
@@ -102,7 +104,7 @@ internal sealed class ServiceCacheCluster(IDistributedCache level)
         }
     }
 
-    private sealed class Backplane(ServiceCacheCluster cluster) : IFusionCacheBackplane
+    private sealed class Backplane(ServiceCacheCluster cluster, TimeSpan clockOffset = default) : IFusionCacheBackplane
     {
         private BackplaneSubscriptionOptions? _options;
 
@@ -146,6 +148,8 @@ internal sealed class ServiceCacheCluster(IDistributedCache level)
 
         public ValueTask PublishAsync(BackplaneMessage message, FusionCacheEntryOptions options, CancellationToken token = default)
         {
+            message.Timestamp += clockOffset.Ticks;
+
             return cluster.SendAsync(_options!, message);
         }
     }
