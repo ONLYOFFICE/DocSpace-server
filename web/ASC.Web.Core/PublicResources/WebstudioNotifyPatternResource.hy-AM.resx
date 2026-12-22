@@ -1398,7 +1398,7 @@ $TrulyYours</value>
   <data name="pattern_saas_agent_invite_existing_user" xml:space="preserve">
     <value>Ողջույն!
 
-${__AuthorName}-ը հրավիրել է ձեզ միանալ "$Message":"$InviteLink" գործակալին "${__VirtualRootPath}":"${__VirtualRootPath}" հասցեում:
+$__AuthorName-ը հրավիրել է ձեզ միանալ "$Message":"$InviteLink" գործակալին "${__VirtualRootPath}":"${__VirtualRootPath}" հասցեում:
 
 $OrangeButton
 
@@ -1485,7 +1485,7 @@ $TrulyYours</value>
   <data name="pattern_saas_room_invite_existing_user" xml:space="preserve">
     <value>Բարեւ Ձեզ!
 
-${__AuthorName}-ը ձեզ հրավիրել է միանալու սենյակ "$Message":"$InviteLink"՝ "${__VirtualRootPath}":"${__VirtualRootPath}".
+$__AuthorName-ը ձեզ հրավիրել է միանալու սենյակ "$Message":"$InviteLink"՝ "${__VirtualRootPath}":"${__VirtualRootPath}".
 
 $OrangeButton
 
@@ -1911,7 +1911,7 @@ $TrulyYours</value>
     <value>${__VirtualRootHost} պորտալի պրոֆիլի փոփոխության ծանուցում</value>
   </data>
   <data name="subject_send_whats_new" xml:space="preserve">
-    <value>Ինչ նորություններ կան ձեր ${__VirtualRootHost} պորտալում ${Date}-ի համար</value>
+    <value>Ինչ նորություններ կան ձեր ${__VirtualRootHost} պորտալում $Date-ի համար</value>
   </data>
   <data name="subject_set_password" xml:space="preserve">
     <value>Սահմանեք գաղտնաբառ ${LetterLogoText}-ի համար</value>

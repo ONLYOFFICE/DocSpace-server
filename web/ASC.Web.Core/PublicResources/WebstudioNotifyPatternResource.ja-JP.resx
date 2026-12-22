@@ -795,24 +795,24 @@ ${LetterLogoText} のスペース *"${__VirtualRootPath}":"${__VirtualRootPath}"
 
 #if($CanUnblock == "True")
 #if($Unpaid == "True")
-良いお知らせ：まだ間に合います。${DeleteDateShort}までにスペースのブロックを解除し、サブスクリプションを更新すれば、作業を再開できます。すべてがそのままの状態で残っています。
+良いお知らせ：まだ間に合います。$DeleteDateShortまでにスペースのブロックを解除し、サブスクリプションを更新すれば、作業を再開できます。すべてがそのままの状態で残っています。
 #else
-良いお知らせ：まだ間に合います。${DeleteDateShort}までにスペースのブロックを解除するだけで、すべてがそのままの状態で戻ります。
+良いお知らせ：まだ間に合います。$DeleteDateShortまでにスペースのブロックを解除するだけで、すべてがそのままの状態で戻ります。
 #end
 
 $OrangeButton
 
 #if($Unpaid == "True")
-別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいデータがある場合は、${DeleteDateShort}までにスペースのブロックを解除してバックアップしてください。
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいデータがある場合は、$DeleteDateShortまでにスペースのブロックを解除してバックアップしてください。
 #else
-別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルがある場合は、${DeleteDateShort}までにスペースのブロックを解除してダウンロードしてください。
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルがある場合は、$DeleteDateShortまでにスペースのブロックを解除してダウンロードしてください。
 #end
 #else
-良いお知らせ：まだ間に合います。${DeleteDateShort}までにサポートチームにご連絡いただければ、スペースをそのままの状態で復元できるようお手伝いします。
+良いお知らせ：まだ間に合います。$DeleteDateShortまでにサポートチームにご連絡いただければ、スペースをそのままの状態で復元できるようお手伝いします。
 
 $OrangeButton
 
-別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルがある場合は、${DeleteDateShort}までにお知らせください。ファイルにアクセスできるようお手伝いします。
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルがある場合は、$DeleteDateShortまでにお知らせください。ファイルにアクセスできるようお手伝いします。
 #end
 
 $TrulyYours</value>
@@ -857,24 +857,24 @@ ${LetterLogoText} のスペース *"${__VirtualRootPath}":"${__VirtualRootPath}"
 
 #if($CanUnblock == "True")
 #if($Unpaid == "True")
-スペースを維持したい場合は、まだ間に合います。${DeleteDateShort}までにスペースのブロックを解除し、サブスクリプションを更新すれば、作業を再開できます。すべてがそのままの状態で残っています。
+スペースを維持したい場合は、まだ間に合います。before $DeleteDateShortまでにスペースのブロックを解除し、サブスクリプションを更新すれば、作業を再開できます。すべてがそのままの状態で残っています。
 #else
-スペースを維持したい場合は、まだ間に合います。${DeleteDateShort}までにスペースのブロックを解除するだけで、すべてがそのままの状態で戻ります。
+スペースを維持したい場合は、まだ間に合います。$DeleteDateShortまでにスペースのブロックを解除するだけで、すべてがそのままの状態で戻ります。
 #end
 
 $OrangeButton
 
 #if($Unpaid == "True")
-別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいデータがある場合は、${DeleteDateShort}までにスペースのブロックを解除してバックアップしてください。その後は復元できなくなります。
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいデータがある場合は、$DeleteDateShortまでにスペースのブロックを解除してバックアップしてください。その後は復元できなくなります。
 #else
-別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルがある場合は、${DeleteDateShort}までにスペースのブロックを解除してダウンロードしてください。その後は復元できなくなります。
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルがある場合は、$DeleteDateShortまでにスペースのブロックを解除してダウンロードしてください。その後は復元できなくなります。
 #end
 #else
-スペースを維持したい場合は、まだ間に合います。${DeleteDateShort}までにサポートチームにご連絡いただければ、スペースをそのままの状態で復元できるようお手伝いします。
+スペースを維持したい場合は、まだ間に合います。$DeleteDateShortまでにサポートチームにご連絡いただければ、スペースをそのままの状態で復元できるようお手伝いします。
 
 $OrangeButton
 
-別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルがある場合は、${DeleteDateShort}までにお知らせください。ファイルにアクセスできるようお手伝いします。その後は復元できなくなります。
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルがある場合は、$DeleteDateShortまでにお知らせください。ファイルにアクセスできるようお手伝いします。その後は復元できなくなります。
 #end
 
 $TrulyYours</value>
@@ -889,29 +889,46 @@ $TrulyYours</value>
 *$BlockDate*: スペースがブロックされ、サインインできなくなります。
 *$DeleteDate*: スペースとそのすべてのデータが完全に削除されます。
 
-良いお知らせ：スペースの維持は簡単です。${BlockDateShort}までに一度サインインするだけで、すべてがそのままの状態で保たれます。
+良いお知らせ：スペースの維持は簡単です。$BlockDateShortまでに一度サインインするだけで、すべてがそのままの状態で保たれます。
 
 $OrangeButton
 
-スペースが不要になった場合は、何もする必要はありません。保存しておきたいファイルは${BlockDateShort}までにダウンロードしてください。
+スペースが不要になった場合は、何もする必要はありません。保存しておきたいファイルは$BlockDateShortまでにダウンロードしてください。
 
 $TrulyYours</value>
   </data>
   <data name="pattern_saas_owner_retention_unpaid_warning" xml:space="preserve">
-    <value>h1.サブスクリプションは終了しましたが、スペースはまだ残っています
+    <value>#if($Unpaid == "True")
+h1.サブスクリプションは終了しましたが、スペースと残高はまだ残っています
 
-*"${__VirtualRootPath}":"${__VirtualRootPath}"* の ${LetterLogoText} サブスクリプションは *$DueDate* に終了しました。これまでご利用いただき、ありがとうございました。${LetterLogoText} がお仕事を少しでも楽にできていれば幸いです。
+*"${__VirtualRootPath}":"${__VirtualRootPath}"* の ${LetterLogoText} サブスクリプションは *$DueDate* に終了しました。これまでご利用いただき、ありがとうございました。ウォレットにはまだ残高があります（ "残高を確認":"$URL1" ）。知らないうちに失われることがないよう、お知らせします。
 
 快適にご利用いただくため、サブスクリプションが終了したスペースはブロックしています。お客様のスペースについては次のとおりです：
 
 *$BlockDate*: スペースがブロックされ、サインインできなくなります。
-*$DeleteDate*: スペースとそのすべてのデータが完全に削除されます。
+*$DeleteDate*: スペースとそのすべてのデータが、ウォレットの残高とともに完全に削除されます。
 
-良いお知らせ：スペースの維持は簡単です。${BlockDateShort}までにサブスクリプションを更新するだけで、ドキュメント、設定、チームはそのまま保たれます。
+良いお知らせ：どちらも簡単に維持できます。$BlockDateShortまでにサブスクリプションを更新するだけで、ドキュメント、設定、残高はそのまま保たれます。ウォレットの残高で費用の一部をまかなえる場合もあります。
 
 $OrangeButton
 
-別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいデータは${BlockDateShort}までに必ずバックアップしてください。
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいデータは$BlockDateShortまでに必ずバックアップしてください。
+#else
+h1.スペースに残高が残っています
+
+しばらくの間、${LetterLogoText} のスペース *"${__VirtualRootPath}":"${__VirtualRootPath}"* にどなたもサインインしていませんが、その "ウォレット":"$URL1" にはまだ残高があります。知らないうちに失われることがないよう、お知らせします。
+
+快適にご利用いただくため、使用されていないスペースはブロックしています。お客様のスペースについては次のとおりです：
+
+*$BlockDate*: スペースがブロックされ、サインインできなくなります。
+*$DeleteDate*: スペースとそのすべてのデータが、ウォレットの残高とともに完全に削除されます。
+
+良いお知らせ：どちらも簡単に維持できます。$BlockDateShortまでに一度サインインするだけで、ドキュメント、設定、残高はそのまま保たれます。
+
+$OrangeButton
+
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルは$BlockDateShortまでに必ずダウンロードしてください。
+#end
 
 $TrulyYours</value>
   </data>
@@ -926,11 +943,11 @@ h1.サブスクリプションは終了しましたが、スペースと残高�
 *$BlockDate*: スペースがブロックされ、サインインできなくなります。
 *$DeleteDate*: スペースとそのすべてのデータが、ウォレットの残高とともに完全に削除されます。
 
-良いお知らせ：どちらも簡単に維持できます。${BlockDateShort}までにサブスクリプションを更新するだけで、ドキュメント、設定、残高はそのまま保たれます。ウォレットの残高で費用の一部をまかなえる場合もあります。
+良いお知らせ：どちらも簡単に維持できます。$BlockDateShortまでにサブスクリプションを更新するだけで、ドキュメント、設定、残高はそのまま保たれます。ウォレットの残高で費用の一部をまかなえる場合もあります。
 
 $OrangeButton
 
-別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいデータは${BlockDateShort}までに必ずバックアップしてください。
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいデータは$BlockDateShortまでに必ずバックアップしてください。
 #else
 h1.スペースに残高が残っています
 
@@ -941,11 +958,11 @@ h1.スペースに残高が残っています
 *$BlockDate*: スペースがブロックされ、サインインできなくなります。
 *$DeleteDate*: スペースとそのすべてのデータが、ウォレットの残高とともに完全に削除されます。
 
-良いお知らせ：どちらも簡単に維持できます。${BlockDateShort}までに一度サインインするだけで、ドキュメント、設定、残高はそのまま保たれます。
+良いお知らせ：どちらも簡単に維持できます。$BlockDateShortまでに一度サインインするだけで、ドキュメント、設定、残高はそのまま保たれます。
 
 $OrangeButton
 
-別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルは${BlockDateShort}までに必ずダウンロードしてください。
+別の方法を選ばれた場合でも、まったく問題ありません。保存しておきたいファイルは$BlockDateShortまでに必ずダウンロードしてください。
 #end
 
 $TrulyYours</value>
@@ -1764,22 +1781,22 @@ $TrulyYours</value>
     <value>ポータル ${PortalUrl} はデータ保持ポリシーによりブロックされました</value>
   </data>
   <data name="subject_saas_owner_retention_blocked" xml:space="preserve">
-    <value>${LetterLogoText} のスペースはブロックされましたが、データは${DeleteDateShort}まで安全に保管されます</value>
+    <value>${LetterLogoText} のスペースはブロックされましたが、データは $DeleteDateShort まで安全に保管されます</value>
   </data>
   <data name="subject_saas_owner_retention_deleted" xml:space="preserve">
     <value>${LetterLogoText} のスペースは削除されました</value>
   </data>
   <data name="subject_saas_owner_retention_deletion_reminder" xml:space="preserve">
-    <value>${LetterLogoText} のスペースはまもなく削除されます（削除日: ${DeleteDateShort}）</value>
+    <value>${LetterLogoText} のスペースはまもなく削除されます（削除日: $DeleteDateShort）</value>
   </data>
   <data name="subject_saas_owner_retention_final_reminder" xml:space="preserve">
-    <value>${LetterLogoText} のスペースを維持する最後のチャンスです（削除日: ${DeleteDateShort}）</value>
+    <value>${LetterLogoText} のスペースを維持する最後のチャンスです（削除日: $DeleteDateShort）</value>
   </data>
   <data name="subject_saas_owner_retention_inactivity_warning" xml:space="preserve">
-    <value>${LetterLogoText} のスペースがお待ちしています（${BlockDateShort}までに対応が必要です）</value>
+    <value>${LetterLogoText} のスペースがお待ちしています（$BlockDateShort までに対応が必要です）</value>
   </data>
   <data name="subject_saas_owner_retention_unpaid_warning" xml:space="preserve">
-    <value>${LetterLogoText} のスペースがお待ちしています（${BlockDateShort}までに対応が必要です）</value>
+    <value>${LetterLogoText} のスペースがお待ちしています（$BlockDateShort までに対応が必要です）</value>
   </data>
   <data name="subject_saas_owner_retention_wallet_warning" xml:space="preserve">
     <value>${LetterLogoText} のスペースに残高が残っています（$BlockDateまでに対応が必要です）</value>

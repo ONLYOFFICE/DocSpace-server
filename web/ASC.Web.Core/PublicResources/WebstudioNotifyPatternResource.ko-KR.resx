@@ -795,24 +795,24 @@ $TrulyYours</value>
 
 #if($CanUnblock == "True")
 #if($Unpaid == "True")
-좋은 소식은 아직 늦지 않았다는 것입니다. ${DeleteDateShort} 전에 공간 차단을 해제한 후 구독을 갱신하시면 다시 업무를 시작할 수 있습니다. 모든 것이 그대로 남아 있습니다.
+좋은 소식은 아직 늦지 않았다는 것입니다. $DeleteDateShort 전에 공간 차단을 해제한 후 구독을 갱신하시면 다시 업무를 시작할 수 있습니다. 모든 것이 그대로 남아 있습니다.
 #else
-좋은 소식은 아직 늦지 않았다는 것입니다. ${DeleteDateShort} 전에 공간 차단을 해제하시면 모든 것이 그대로 유지됩니다.
+좋은 소식은 아직 늦지 않았다는 것입니다. $DeleteDateShort 전에 공간 차단을 해제하시면 모든 것이 그대로 유지됩니다.
 #end
 
 $OrangeButton
 
 #if($Unpaid == "True")
-다른 선택을 하셨더라도 괜찮습니다. 보관하려는 데이터가 있다면 ${DeleteDateShort} 전에 공간 차단을 해제하고 백업하세요.
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 데이터가 있다면 $DeleteDateShort 전에 공간 차단을 해제하고 백업하세요.
 #else
-다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일이 있다면 ${DeleteDateShort} 전에 공간 차단을 해제하고 다운로드하세요.
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일이 있다면$DeleteDateShort 전에 공간 차단을 해제하고 다운로드하세요.
 #end
 #else
-좋은 소식은 아직 늦지 않았다는 것입니다. ${DeleteDateShort} 전에 지원팀에 문의하시면 공간을 그대로 복구할 수 있도록 도와드리겠습니다.
+좋은 소식은 아직 늦지 않았다는 것입니다. $DeleteDateShort 전에 지원팀에 문의하시면 공간을 그대로 복구할 수 있도록 도와드리겠습니다.
 
 $OrangeButton
 
-다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일이 있다면 ${DeleteDateShort} 전에 알려 주세요. 파일에 액세스할 수 있도록 도와드리겠습니다.
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일이 있다면$DeleteDateShort 전에 알려 주세요. 파일에 액세스할 수 있도록 도와드리겠습니다.
 #end
 
 $TrulyYours</value>
@@ -857,24 +857,24 @@ $TrulyYours</value>
 
 #if($CanUnblock == "True")
 #if($Unpaid == "True")
-공간을 유지하고 싶으시다면 아직 시간이 있습니다. ${DeleteDateShort} 전에 공간 차단을 해제한 후 구독을 갱신하시면 다시 업무를 시작할 수 있습니다. 모든 것이 그대로 남아 있습니다.
+공간을 유지하고 싶으시다면 아직 시간이 있습니다. $DeleteDateShort 전에 공간 차단을 해제한 후 구독을 갱신하시면 다시 업무를 시작할 수 있습니다. 모든 것이 그대로 남아 있습니다.
 #else
-공간을 유지하고 싶으시다면 아직 시간이 있습니다. ${DeleteDateShort} 전에 공간 차단을 해제하시면 모든 것이 그대로 유지됩니다.
+공간을 유지하고 싶으시다면 아직 시간이 있습니다. $DeleteDateShort 전에 공간 차단을 해제하시면 모든 것이 그대로 유지됩니다.
 #end
 
 $OrangeButton
 
 #if($Unpaid == "True")
-다른 선택을 하셨더라도 괜찮습니다. 보관하려는 데이터가 있다면 ${DeleteDateShort} 전에 공간 차단을 해제하고 백업하세요. 이후에는 복구할 수 없습니다.
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 데이터가 있다면 $DeleteDateShort 전에 공간 차단을 해제하고 백업하세요. 이후에는 복구할 수 없습니다.
 #else
-다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일이 있다면 ${DeleteDateShort} 전에 공간 차단을 해제하고 다운로드하세요. 이후에는 복구할 수 없습니다.
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일이 있다면 $DeleteDateShort 전에 공간 차단을 해제하고 다운로드하세요. 이후에는 복구할 수 없습니다.
 #end
 #else
-공간을 유지하고 싶으시다면 아직 시간이 있습니다. ${DeleteDateShort} 전에 지원팀에 문의하시면 공간을 그대로 복구할 수 있도록 도와드리겠습니다.
+공간을 유지하고 싶으시다면 아직 시간이 있습니다. $DeleteDateShort 전에 지원팀에 문의하시면 공간을 그대로 복구할 수 있도록 도와드리겠습니다.
 
 $OrangeButton
 
-다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일이 있다면 ${DeleteDateShort} 전에 알려 주세요. 파일에 액세스할 수 있도록 도와드리겠습니다. 이후에는 복구할 수 없습니다.
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일이 있다면 $DeleteDateShort 전에 알려 주세요. 파일에 액세스할 수 있도록 도와드리겠습니다. 이후에는 복구할 수 없습니다.
 #end
 
 $TrulyYours</value>
@@ -889,29 +889,46 @@ $TrulyYours</value>
 *$BlockDate*: 공간이 차단되며 로그인할 수 없게 됩니다.
 *$DeleteDate*: 공간과 모든 데이터가 영구적으로 삭제됩니다.
 
-좋은 소식은 공간을 유지하기가 쉽다는 것입니다. ${BlockDateShort} 전에 한 번만 로그인하시면 모든 것이 그대로 유지됩니다.
+좋은 소식은 공간을 유지하기가 쉽다는 것입니다. $BlockDateShort 전에 한 번만 로그인하시면 모든 것이 그대로 유지됩니다.
 
 $OrangeButton
 
-더 이상 공간이 필요하지 않다면 아무것도 하지 않으셔도 됩니다. 보관하려는 파일은 ${BlockDateShort} 전에 꼭 다운로드하세요.
+더 이상 공간이 필요하지 않다면 아무것도 하지 않으셔도 됩니다. 보관하려는 파일은 $BlockDateShort 전에 꼭 다운로드하세요.
 
 $TrulyYours</value>
   </data>
   <data name="pattern_saas_owner_retention_unpaid_warning" xml:space="preserve">
-    <value>h1.구독은 종료되었지만 공간은 그대로 남아 있습니다
+    <value>#if($Unpaid == "True")
+h1.구독은 종료되었지만 공간과 잔액은 그대로 남아 있습니다
 
-*"${__VirtualRootPath}":"${__VirtualRootPath}"* 의 ${LetterLogoText} 구독이 *$DueDate* 에 종료되었습니다. 그동안 함께해 주셔서 감사합니다. ${LetterLogoText} 덕분에 업무가 조금이나마 편해지셨기를 바랍니다.
+*"${__VirtualRootPath}":"${__VirtualRootPath}"* 의 ${LetterLogoText} 구독이 *$DueDate* 에 종료되었습니다. 그동안 함께해 주셔서 감사합니다. 지갑에 아직 잔액이 남아 있습니다( "잔액 확인":"$URL1" ). 모르는 사이에 잔액을 잃지 않도록 미리 알려 드립니다.
 
 원활한 운영을 위해 구독이 종료된 공간은 차단하고 있습니다. 회원님의 공간에는 다음과 같이 적용됩니다:
 
 *$BlockDate*: 공간이 차단되며 로그인할 수 없게 됩니다.
-*$DeleteDate*: 공간과 모든 데이터가 영구적으로 삭제됩니다.
+*$DeleteDate*: 공간과 모든 데이터가 지갑의 잔액과 함께 영구적으로 삭제됩니다.
 
-좋은 소식은 공간을 유지하기가 쉽다는 것입니다. ${BlockDateShort} 전에 구독을 갱신하시면 문서, 설정, 팀이 모두 그대로 유지됩니다.
+좋은 소식은 둘 다 쉽게 유지할 수 있다는 것입니다. $BlockDateShort 전에 구독을 갱신하시면 문서, 설정, 잔액이 모두 그대로 유지됩니다. 지갑 잔액으로 비용의 일부를 충당할 수도 있습니다.
 
 $OrangeButton
 
-다른 선택을 하셨더라도 괜찮습니다. 보관하려는 데이터는 ${BlockDateShort} 전에 꼭 백업하세요.
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 데이터는 $BlockDateShort 전에 꼭 백업하세요.
+#else
+h1.공간에 아직 잔액이 남아 있습니다
+
+한동안 ${LetterLogoText} 공간 *"${__VirtualRootPath}":"${__VirtualRootPath}"* 에 로그인한 사람이 없지만, 공간의 "지갑":"$URL1" 에는 아직 잔액이 남아 있습니다. 모르는 사이에 잔액을 잃지 않도록 미리 알려 드립니다.
+
+원활한 운영을 위해 사용하지 않는 공간은 차단하고 있습니다. 회원님의 공간에는 다음과 같이 적용됩니다:
+
+*$BlockDate*: 공간이 차단되며 로그인할 수 없게 됩니다.
+*$DeleteDate*: 공간과 모든 데이터가 지갑의 잔액과 함께 영구적으로 삭제됩니다.
+
+좋은 소식은 둘 다 쉽게 유지할 수 있다는 것입니다. $BlockDateShort 전에 한 번만 로그인하시면 문서, 설정, 잔액이 모두 그대로 유지됩니다.
+
+$OrangeButton
+
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일은 $BlockDateShort 전에 꼭 다운로드하세요.
+#end
 
 $TrulyYours</value>
   </data>
@@ -926,11 +943,11 @@ h1.구독은 종료되었지만 공간과 잔액은 그대로 남아 있습니�
 *$BlockDate*: 공간이 차단되며 로그인할 수 없게 됩니다.
 *$DeleteDate*: 공간과 모든 데이터가 지갑의 잔액과 함께 영구적으로 삭제됩니다.
 
-좋은 소식은 둘 다 쉽게 유지할 수 있다는 것입니다. ${BlockDateShort} 전에 구독을 갱신하시면 문서, 설정, 잔액이 모두 그대로 유지됩니다. 지갑 잔액으로 비용의 일부를 충당할 수도 있습니다.
+좋은 소식은 둘 다 쉽게 유지할 수 있다는 것입니다. $BlockDateShort 전에 구독을 갱신하시면 문서, 설정, 잔액이 모두 그대로 유지됩니다. 지갑 잔액으로 비용의 일부를 충당할 수도 있습니다.
 
 $OrangeButton
 
-다른 선택을 하셨더라도 괜찮습니다. 보관하려는 데이터는 ${BlockDateShort} 전에 꼭 백업하세요.
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 데이터는 $BlockDateShort 전에 꼭 백업하세요.
 #else
 h1.공간에 아직 잔액이 남아 있습니다
 
@@ -941,11 +958,11 @@ h1.공간에 아직 잔액이 남아 있습니다
 *$BlockDate*: 공간이 차단되며 로그인할 수 없게 됩니다.
 *$DeleteDate*: 공간과 모든 데이터가 지갑의 잔액과 함께 영구적으로 삭제됩니다.
 
-좋은 소식은 둘 다 쉽게 유지할 수 있다는 것입니다. ${BlockDateShort} 전에 한 번만 로그인하시면 문서, 설정, 잔액이 모두 그대로 유지됩니다.
+좋은 소식은 둘 다 쉽게 유지할 수 있다는 것입니다. $BlockDateShort 전에 한 번만 로그인하시면 문서, 설정, 잔액이 모두 그대로 유지됩니다.
 
 $OrangeButton
 
-다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일은 ${BlockDateShort} 전에 꼭 다운로드하세요.
+다른 선택을 하셨더라도 괜찮습니다. 보관하려는 파일은 $BlockDateShort 전에 꼭 다운로드하세요.
 #end
 
 $TrulyYours</value>
@@ -1817,22 +1834,22 @@ $TrulyYours</value>
     <value>데이터 보존 정책에 따라 포털이 차단되었습니다: ${PortalUrl}</value>
   </data>
   <data name="subject_saas_owner_retention_blocked" xml:space="preserve">
-    <value>${LetterLogoText} 공간이 차단되었지만 데이터는 ${DeleteDateShort}까지 안전하게 보관됩니다</value>
+    <value>${LetterLogoText} 공간이 차단되었지만 데이터는 $DeleteDateShort 까지 안전하게 보관됩니다</value>
   </data>
   <data name="subject_saas_owner_retention_deleted" xml:space="preserve">
     <value>${LetterLogoText} 공간이 삭제되었습니다</value>
   </data>
   <data name="subject_saas_owner_retention_deletion_reminder" xml:space="preserve">
-    <value>${LetterLogoText} 공간이 곧 삭제됩니다(삭제일: ${DeleteDateShort})</value>
+    <value>${LetterLogoText} 공간이 곧 삭제됩니다(삭제일: $DeleteDateShort)</value>
   </data>
   <data name="subject_saas_owner_retention_final_reminder" xml:space="preserve">
-    <value>${LetterLogoText} 공간을 유지할 마지막 기회입니다(삭제일: ${DeleteDateShort})</value>
+    <value>${LetterLogoText} 공간이 곧 삭제됩니다(삭제일: $DeleteDateShort)</value>
   </data>
   <data name="subject_saas_owner_retention_inactivity_warning" xml:space="preserve">
-    <value>${LetterLogoText} 공간이 회원님을 기다리고 있습니다(${BlockDateShort}까지 조치 필요)</value>
+    <value>${LetterLogoText} 공간이 회원님을 기다리고 있습니다 ($BlockDateShort 까지 조치 필요)</value>
   </data>
   <data name="subject_saas_owner_retention_unpaid_warning" xml:space="preserve">
-    <value>${LetterLogoText} 공간이 회원님을 기다리고 있습니다(${BlockDateShort}까지 조치 필요)</value>
+    <value>${LetterLogoText} 공간이 회원님을 기다리고 있습니다 ($BlockDateShort 까지 조치 필요)</value>
   </data>
   <data name="subject_saas_owner_retention_wallet_warning" xml:space="preserve">
     <value>${LetterLogoText} 공간에 아직 잔액이 남아 있습니다($BlockDate까지 조치 필요)</value>
