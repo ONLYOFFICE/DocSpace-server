@@ -435,9 +435,11 @@ by the new path only when it is attached or vectorized again.
   detector is a later change for both paths.
 - [A vectorization job waits in the extraction queue past its 3-minute heartbeat timeout
   (`VectorizationTask.Timeout`)] → the heartbeat pulses on a timer of its own and keeps running (task 7.7).
-- [The queue's cleaner cancels a running task not published for `TimeUntilUnregisterInSeconds` (60 s by default);
+- [The queue's cleaner cancels a running task not published for `TimeUntilUnregisterInSeconds` (60 s by default,
+  10 minutes for the queue of `VectorizationTask`, `AiWorkerServiceExtensions`);
   `VectorizationTask` publishes only after a batch of embeddings, so a wait in the extraction queue plus a parse
-  longer than that ends the task] → pre-existing, left to a separate change of `DistributedTaskQueue` (the service
+  longer than that ends the task] → the 10 minutes make it rarer, they do not exclude it: the wait for a turn has
+  no limit. The defect itself is pre-existing, left to a separate change of `DistributedTaskQueue` (the service
   renews the lease of the tasks it runs itself). Before the branch (`d5d515f748`) `OpenSearchTextExtractor.ExtractAsync`
   sent `_simulate` with `CancellationToken.None`, so a task waited for OpenSearch's answer, however long, and
   `VectorizationTask` already called `PublishChanges` only after its first batch of embeddings. The lease is renewed
