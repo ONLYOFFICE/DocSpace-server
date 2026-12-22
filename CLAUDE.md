@@ -114,7 +114,7 @@ Conventions for writing integration tests (per-test portal, roles, `ApiException
 dotnet test ASC.Tests.slnx
 ```
 
-**How often** (`.claude/rules/tests.md`, "When to run what"): the new test is written first and run once, red, before the fix; after the fix its feature folder runs once; before the hand-over each suite whose product code the branch changed runs once. The whole solution is for a release or a request, not for every branch, and a result holds until the code it ran changes.
+**How often** (`.claude/rules/tests.md`, "When to run what"): the new test is written first and run once, red, before the fix; after the fix its feature folder runs once; a feature is proven once, when it is ready (`prove-red.sh --since <base>`), not on each commit or task group; before the hand-over each suite whose product code the branch changed runs once. The whole solution is for a release or a request, not for every branch, and a result holds until the code it ran changes.
 
 ## Git Workflow
 

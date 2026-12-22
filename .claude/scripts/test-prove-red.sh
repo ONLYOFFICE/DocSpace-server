@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks prove-red.sh in a throwaway repository with a stand-in for `dotnet`: --before, --each, and the
-# modes that take a change away (uncommitted, --commit, --patch, --mutate). Not covered: --exclude, exit 5. Needs git and bash only, starts no stack and takes seconds. No CI runs
+# modes that take a change away (uncommitted, --commit, --since, --patch, --mutate). Not covered: --exclude, exit 5. Needs git and bash only, starts no stack and takes seconds. No CI runs
 # it: run it by hand after a change to prove-red.sh.
 #
 # Usage, from anywhere: .claude/scripts/test-prove-red.sh
@@ -134,6 +134,23 @@ stale=1
 expect "each: an interrupt puts the file back and says the binaries are stale" 130 2 "binaries may still hold a mutation" \
     --each --mutate "$C:Limit = 5=>Limit = 6" --test $T -- --filter-class Interrupt
 stale=0
+
+# A feature of several commits: the fix above, a new file, a test. Its base has moved on meanwhile.
+git branch upstream HEAD^
+echo 'New = 1;' > common/Lib/New.cs && git add . && git commit -qm "feature, part 2"
+echo '// test' > common/Tests/T/Test.cs && git add . && git commit -qm "feature, tests"
+git checkout -q upstream && echo 'Up = 1;' > common/Lib/Up.cs && git add . && git commit -qm "base moved" && git checkout -q -
+expect "since: every commit of the feature is taken away in one run" 0 2 "RED as expected: 2 of 3 failed without the product changes since" --since upstream --test $T
+expect "since: the feature's files only, not what the base got meanwhile" 0 2 "(2 file(s)); green with it" --since upstream --test $T
+[ -f common/Lib/New.cs ] || { echo "FAILED: since: the new file is not put back"; problems=$((problems + 1)); }
+expect "since: no product change" 2 0 "No product change to take away" --since HEAD --test $T
+expect "since: not a commit" 2 0 "Not a commit: nosuch" --since nosuch --test $T
+expect "since: refuses --commit" 2 0 "exclude each other" --since upstream --commit HEAD --test $T
+expect "since: refuses a mutation" 2 0 "--mutate excludes" --since upstream --mutate "$C:Limit = 5=>Limit = 6" --test $T
+expect "before: refuses --since" 2 0 "takes nothing away" --before --since upstream --test $T
+echo 'Late = 1;' > common/Lib/Late.cs
+expect "since: an uncommitted product change would stay in place, refused" 5 0 "common/Lib/Late.cs" --since upstream --test $T
+rm common/Lib/Late.cs
 
 [ -z "$(git status --porcelain)" ] || { echo "FAILED: the repository is left changed"; git status --short; problems=$((problems + 1)); }
 [ "$problems" -eq 0 ] && echo "All passed." || { echo "$problems problem(s)."; exit 1; }

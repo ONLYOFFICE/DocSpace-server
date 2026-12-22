@@ -11,7 +11,7 @@
 #
 # Usage (from the repo root, server/):
 #   .claude/scripts/prove-red.sh --before [--build PROJECT]... --test PROJECT [-- ARGS...]
-#   .claude/scripts/prove-red.sh [--commit SHA | --patch FILE | [--each] --mutate MUTATION...]
+#   .claude/scripts/prove-red.sh [--commit SHA | --since REF | --patch FILE | [--each] --mutate MUTATION...]
 #                                [--exclude PATH]... [--build PROJECT]... --test PROJECT [-- ARGS...]
 #
 #   --test PROJECT   the test project (.csproj) to build and run
@@ -20,6 +20,9 @@
 #                    away. Exit 0 when a test failed; the failed tests are listed with the first line of
 #                    their message, to check that each new test is there and fails for the expected reason
 #   --commit SHA     take away the product part of that commit (the re-check of a committed fix)
+#   --since REF      take away the product part of every commit since the branch left REF (its merge-base with
+#                    HEAD): the one proof of a finished feature, e.g. --since origin/develop. Refused while
+#                    a product file has uncommitted changes, which would stay in place
 #   --patch FILE     take away only the change in FILE, a diff as `git diff` writes it whose reverse
 #                    gives the code without the behaviour under test. Use it when the test calls what
 #                    the change adds, so taking the whole change away leaves it unable to build (exit 3)
@@ -86,6 +89,7 @@ usage() {
 }
 
 commit=""
+since=""
 patch=""
 # One entry per --mutate, in the order given: the file as passed, OLD and NEW.
 mut_files=()
@@ -128,6 +132,7 @@ while [ $# -gt 0 ]; do
         --each) each=1; shift ;;
         --red-only) red_only=1; shift ;;
         --commit) commit="${2:-}"; shift 2 || usage ;;
+        --since) since="${2:-}"; shift 2 || usage ;;
         --patch) patch="${2:-}"; shift 2 || usage ;;
         --mutate)
             [ $# -ge 2 ] || usage
@@ -156,10 +161,12 @@ done
 git rev-parse --git-dir >/dev/null 2>&1 && [ -z "$(git rev-parse --show-prefix)" ] || {
     echo "Run from the repo root (server/)." >&2; exit 2; }
 [ -f "$test_project" ] || { echo "Test project not found: $test_project" >&2; exit 2; }
-[ -n "$commit" ] && [ -n "$patch" ] && { echo "--commit and --patch exclude each other." >&2; exit 2; }
+modes=0
+for m in "$commit" "$since" "$patch"; do [ -z "$m" ] || modes=$((modes + 1)); done
+[ "$modes" -le 1 ] || { echo "--commit, --since and --patch exclude each other." >&2; exit 2; }
 [ -z "$patch" ] || [ -f "$patch" ] || { echo "Patch not found: $patch" >&2; exit 2; }
-[ ${#mut_files[@]} -eq 0 ] || [ -z "$commit$patch" ] || { echo "--mutate excludes --commit and --patch." >&2; exit 2; }
-if [ "$before" = 1 ] && { [ -n "$commit$patch" ] || [ $(( each + red_only + ${#mut_files[@]} + ${#excludes[@]} )) -gt 0 ]; }; then
+[ ${#mut_files[@]} -eq 0 ] || [ "$modes" -eq 0 ] || { echo "--mutate excludes --commit, --since and --patch." >&2; exit 2; }
+if [ "$before" = 1 ] && { [ "$modes" -gt 0 ] || [ $(( each + red_only + ${#mut_files[@]} + ${#excludes[@]} )) -gt 0 ]; }; then
     echo "--before takes nothing away: it goes with --build, --test and the test arguments only." >&2
     exit 2
 fi
@@ -568,9 +575,24 @@ if [ -n "$commit" ]; then
         echo "$commit is a merge or a root commit; pass the commit of the fix itself." >&2
         exit 2
     fi
+    range_from="$commit^"
+    range_to=$commit
     split_product < <(git diff-tree --no-commit-id --name-only -r --no-renames "$commit")
     what="the product part of $(git rev-parse --short "$commit")"
     none="the commit changes no product file"
+elif [ -n "$since" ]; then
+    git rev-parse --verify -q "$since^{commit}" >/dev/null || { echo "Not a commit: $since" >&2; exit 2; }
+    range_from=$(git merge-base "$since" HEAD) || { echo "$since and HEAD have no common commit." >&2; exit 2; }
+    range_to=HEAD
+    split_product < <(changed_paths)
+    if [ ${#files[@]} -gt 0 ]; then
+        echo "Uncommitted product changes would stay in place while the feature is taken away; commit them first:" >&2
+        printf '  %s\n' "${files[@]}" >&2
+        exit 5
+    fi
+    split_product < <(git diff --name-only --no-renames "$range_from" HEAD)
+    what="the product changes since $(git rev-parse --short "$range_from")"
+    none="no commit since the merge-base with $since changes a product file"
 elif [ ${#mut_files[@]} -gt 0 ]; then
     # Product files only, as for a patch: a mutated test would test another test.
     split_product < <(printf '%s\n' "${m_paths[@]}")
@@ -671,7 +693,7 @@ put_back() {
             k=$((k + 1))
         done
         [ -z "$bad" ] || { cannot_put_back "not put back:$bad"; return 1; }
-    elif [ -n "$commit" ]; then
+    elif [ -n "$commit$since" ]; then
         # The files were as in HEAD before the take-away, so HEAD puts them back from any state of it.
         local f
         for f in "${files[@]}"; do
@@ -710,14 +732,14 @@ on_exit() {
 }
 trap on_exit EXIT
 
-if [ -n "$commit" ]; then
+if [ -n "$commit$since" ]; then
     if ! git diff --quiet HEAD -- "${files[@]}" || [ -n "$(git ls-files --others --exclude-standard -- "${files[@]}")" ]; then
-        echo "The files of $commit have uncommitted edits; commit or stash them first." >&2
+        echo "The files of $what have uncommitted edits; commit or stash them first." >&2
         exit 5
     fi
-    git diff --binary "$commit^" "$commit" -- "${files[@]}" > "$tmp/change.patch"
+    git diff --binary "$range_from" "$range_to" -- "${files[@]}" > "$tmp/change.patch"
     if ! git apply --check -R --whitespace=nowarn "$tmp/change.patch" 2>"$tmp/apply.log"; then
-        echo "The product part of $commit no longer reverses cleanly on HEAD (later commits changed the same lines):" >&2
+        echo "Cannot take away $what from HEAD (later commits changed the same lines):" >&2
         head -5 "$tmp/apply.log" >&2
         exit 5
     fi
@@ -725,7 +747,7 @@ if [ -n "$commit" ]; then
     echo "If this run is interrupted, put the change back with: $restore_hint"
     taken_away=1
     git apply -R --whitespace=nowarn "$tmp/change.patch" || {
-        echo "git apply could not take away the product part of $commit; the files are put back from HEAD." >&2
+        echo "git apply could not take away $what; the files are put back from HEAD." >&2
         exit 5
     }
     taken_away=2
@@ -800,7 +822,7 @@ if ! build red; then
         echo "Nothing builds with the mutation in place. If the errors are in the mutated code, pick a mutation that compiles."
     else
         echo "Nothing builds without the change: the test uses what the change adds, or the code without it does not compile."
-        echo "Take away only the behavioural part with --patch, or prove it another way and say so in the commit."
+        echo "Take away only the behavioural part with --patch, or mutate the decisions the tests pin (--each --mutate)."
     fi
     put_back || exit 5
     [ "$red_only" = 0 ] || exit 3

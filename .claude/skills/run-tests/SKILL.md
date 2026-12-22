@@ -6,7 +6,8 @@ description: "Running DocSpace tests: ASC.Tests.slnx, MTP filters for xUnit v3, 
 # Running Tests
 
 Before starting a run, check that it is one the schedule asks for: `.claude/rules/tests.md`, "When to run
-what". In short: the new test alone before the fix, the feature folder once after it, each touched suite
+what". In short: the new test alone before the fix, the feature folder once after it; for a feature,
+only the test being worked on until it is ready, then one proof and the folder once; each touched suite
 once before the hand-over, the whole solution for a release or on request. A result holds until the code
 it ran changes.
 

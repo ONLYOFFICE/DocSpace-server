@@ -15,9 +15,9 @@ after editing any `.cs` file.
 
 ## Checklist
 
-- Written and seen red before the fix (`prove-red.sh --before`), its last line in the commit; the fix is taken away again only in the listed cases; if impossible here, "not proven red" and why (Able to fail)
+- Written and seen red before the fix (`prove-red.sh --before`), its last line in the commit; the fix is taken away again only in the listed cases; a feature is proven once, when it is ready (`--since`); if impossible here, "not proven red" and why (Able to fail)
 - A test that pins a value a caller depends on is red under `--each --mutate` one step on each side, or the texts state a range (Able to fail)
-- Each run is one the schedule asks for: the new test before the fix, its folder after it, the touched suites once before the hand-over (When to run what)
+- Each run is one the schedule asks for: the new test before the fix, its folder after it, the touched suites once before the hand-over, no proof per commit (When to run what)
 - It asserts the effect (letters, rows, stored state), not that nothing threw or an empty snapshot (Able to fail)
 - Only what lies outside the process is stubbed, at the HTTP boundary, as the real contract says (Able to fail)
 - A right is checked with the lowest role holding it; routes, counts and messages compared exactly (Able to fail)
@@ -151,7 +151,7 @@ A guard test that stays green without the change it guards protects nothing, and
 does not tell: reviews kept finding tests that passed with the fix reverted. So see it fail, and do it
 at the cheapest moment: before the fix is written.
 
-**Test first.** Write the test, say how it will fail, and run it once on the code without the fix:
+**Test first, for a fix.** (A feature: "A feature is proven once" below.) Write the test, say how it will fail, and run it once on the code without the fix:
 
 ```bash
 .claude/scripts/prove-red.sh --before --test common/Tests/ASC.Core.Common.Tests/ASC.Core.Common.Tests.csproj -- --filter-class "*NotifyRepeatOptInTests"
@@ -179,8 +179,9 @@ at the cheapest moment: before the fix is written.
 - a reviewer doubts a particular test.
 
 Then `.claude/scripts/prove-red.sh` takes the product part of the change away, runs the test and expects
-red, puts the change back and expects green: two builds and two runs. Run it once per batch, with one
-filter for all its tests, and check its list of failed tests for each of them. Paste its last line into
+red, puts the change back and expects green: two builds and two runs. Run it once per batch (one bug,
+all findings of one review, or one whole feature; never a commit or a task group), with one filter for
+all its tests, and check its list of failed tests for each of them. Paste its last line into
 the commit message.
 
 ```bash
@@ -194,6 +195,22 @@ of a commit. When the
 test calls what the change adds, the whole change cannot be taken away (exit 3): pass `--patch` with
 only the behavioural hunk. When the run is impossible here (environment, cost), the commit says "not
 proven red" and why.
+
+**A feature is proven once.** Its tests are written along with it, over many commits, and need no red
+run of their own: while it is being written, run the test you are working on. When the feature is ready
+and committed, take all of it away in one run per test project, over all its new tests:
+
+```bash
+.claude/scripts/prove-red.sh --since origin/develop --test products/ASC.Files/Tests/ASC.Files.Tests.csproj -- --filter-namespace "*_03_Rooms.Covers*"
+```
+
+- `--since` names the branch the feature was cut from. A new test missing from the list of failed tests
+  passes without the feature: correct it, or say in the commit that it guards behaviour that must stay.
+- A test that fails only because the endpoint or the class is not there shows nothing about its
+  assertion. For what the feature decides (who may do it, a limit, an end date), and when nothing builds
+  without the feature (exit 3), add one `--each` series with a mutation per decision.
+- A defect of the feature found before it is ready is part of it and gets no proof of its own; one found
+  after that is a fix, test first.
 
 A test that pins a value a caller depends on — a threshold, a limit, an end date, a count that decides
 what someone gets, loses or pays — is proven red by a mutation of that value by one step on each side,
@@ -436,6 +453,8 @@ given, so a run answers a question nobody has answered yet, and one run answers 
 | Before the fix | the new tests only, once, red (`prove-red.sh --before`) | the suite around them |
 | While the fix is not green | the one failing test | its class or folder |
 | The fix is written | the folder of the feature, once; it holds the new tests | the test, then its class, then its folder |
+| A feature is being written | the one test being worked on | `prove-red.sh` or the folder on each commit or task group |
+| The feature is ready | one `prove-red.sh --since <base>` per test project over all its new tests, then its folder once | a proof per commit, per task or per test |
 | A batch of findings | all its new tests red in one run per project, all fixes, one green run per project | a red and a green run per finding |
 | Before the hand-over | each suite whose product code the branch changed, once, on the final code | a suite the branch does not reach |
 | The whole solution | for a release, the run marks of the specs (`openspec-maintain`), or on request | every branch |
