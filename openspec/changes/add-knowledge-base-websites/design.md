@@ -44,7 +44,6 @@ See proposal.md for the motivation. The parts of today's server the design build
 
 - A description or a preview of a website, and a title somebody types in (a product decision). The page's own
   title was a non-goal too until 2026-12-22 (§11).
-- Filtering the websites by title: the filter stays by address (§2).
 - Ranking files and pages in the server: OpenSearch orders the one list (§5).
 - Hits split by source, or a filter by source: no caller needs one (decided 2026-12-21).
 - Soft deletion of websites and a sweep of orphaned chunks: a later change (§8, "Deleting the chunks").
@@ -87,8 +86,8 @@ unique `(tenant_id, room_id, active_url_hash)`, index `(tenant_id, room_id, crea
 - **Why a hash in the key.** `url` cannot be in a unique index: 2 048 characters exceed the key limit of
   MySQL (3 072 bytes) and of a PostgreSQL btree entry (about 2 704 bytes), and the MySQL collation would
   compare without case. `url_hash` is the SHA-256 of the stored address (its UTF-8 bytes) in lowercase hex,
-  `char(64)`, computed by the server on insert; it serves only the unique key. The filter by address
-  reads `url` within the rows of one room, without an index of its own.
+  `char(64)`, computed by the server on insert; it serves only the unique key. The text filter
+  reads `url` and `title` within the rows of one room, without an index of its own.
 
 ### 2. Listing: a third part in front of the paged list, Knowledge rooms only
 
@@ -110,7 +109,7 @@ total = websitesTotal + foldersTotal + filesTotal
   of them from `from` on. A Knowledge room has no folders; the folder query stays and returns nothing.
 - Every other folder, room and section keeps its code path; the new part is behind the room type check.
 - **Filters.** `filterType` other than `None` and `ByUser` leaves the websites part empty and uncounted. `filterValue`
-  (with or without `withSubFolders`, the room is flat) matches a substring of the address, case-insensitive,
+  (with or without `withSubFolders`, the room is flat) matches a substring of the address or of the title (§11), case-insensitive,
   in SQL. `subjectId`/`excludeSubject` filters websites by creator like files: a group (`ByUser` with a group id, the
   only way the listing reads a subject as a group) keeps the websites of its members and ignores `excludeSubject`,
   as the file query does. `extension` and the metadata filter
@@ -454,7 +453,9 @@ The list showed bare addresses. The indexing already reads the page's title for 
   deleted_on, sort_title)`; on PostgreSQL `(tenant_id, room_id, sort_title, id)` with the filter `deleted_on IS NULL`,
   as PostgreSQL 18.4 sorted the whole room with `deleted_on` in the key (both tried on 2026-12-22 on a room of 10 000
   websites). A page far down the list and the total still read the rows before it.
-- **The filter stays by address.** `filterValue` reads `url`, as before.
+- **The filter reads both.** `filterValue` keeps a website whose `url` or `title` holds the text (it read `url` alone
+  until 2026-12-22): the list shows the title, and the address of an indexed website is still known to who added it.
+  Not `sort_title`: it holds no address once there is a title.
 - **History, its report and the audit trail keep the address** (§3): they name what was added, and the title is not
   known at that moment.
 - **Websites indexed before the column** have no title until they are indexed again, which

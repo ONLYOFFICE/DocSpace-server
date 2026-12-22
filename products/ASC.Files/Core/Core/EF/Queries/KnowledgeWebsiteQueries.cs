@@ -177,7 +177,7 @@ static file class KnowledgeWebsiteQueries
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
-                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText) || r.Title.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderBy(r => r.SortTitle)
                     .ThenBy(r => r.Id)
@@ -189,7 +189,7 @@ static file class KnowledgeWebsiteQueries
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
-                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText) || r.Title.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderByDescending(r => r.SortTitle)
                     .ThenByDescending(r => r.Id)
@@ -201,7 +201,7 @@ static file class KnowledgeWebsiteQueries
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
-                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText) || r.Title.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderBy(r => r.CreateBy)
                     .ThenBy(r => r.Id)
@@ -213,7 +213,7 @@ static file class KnowledgeWebsiteQueries
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
-                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText) || r.Title.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderByDescending(r => r.CreateBy)
                     .ThenByDescending(r => r.Id)
@@ -225,7 +225,7 @@ static file class KnowledgeWebsiteQueries
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
-                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText) || r.Title.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderBy(r => r.CreateOn)
                     .ThenBy(r => r.Id)
@@ -237,7 +237,7 @@ static file class KnowledgeWebsiteQueries
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators, int offset, int count) =>
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
-                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText) || r.Title.ToLower().Contains(lowerText))
                     .Where(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy)))
                     .OrderByDescending(r => r.CreateOn)
                     .ThenByDescending(r => r.Id)
@@ -257,7 +257,7 @@ static file class KnowledgeWebsiteQueries
             (FilesDbContext ctx, int tenantId, int roomId, string lowerText, bool byCreators, IEnumerable<Guid> creators, bool excludeCreators) =>
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.DeletedOn == null)
-                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText))
+                    .Where(r => lowerText == null || r.Url.ToLower().Contains(lowerText) || r.Title.ToLower().Contains(lowerText))
                     .Count(r => !byCreators || (!excludeCreators && creators.Contains(r.CreateBy)) || (excludeCreators && !creators.Contains(r.CreateBy))));
 
     public static readonly Func<FilesDbContext, int, int, int, Task<DbFilesKnowledgeWebsite>> KnowledgeWebsiteAsync =

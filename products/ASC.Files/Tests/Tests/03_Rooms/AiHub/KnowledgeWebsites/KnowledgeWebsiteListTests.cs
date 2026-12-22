@@ -166,6 +166,22 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
         page.Total.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData("PRICING")]
+    [InlineData("/A")]
+    public async Task List_FilteredByTitle_MatchesTitleOrAddress(string text)
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        await InsertWebsiteAsync(roomId, "https://203.0.113.1/a", Owner.Id, title: "Pricing - Example");
+        await InsertWebsiteAsync(roomId, "https://203.0.113.1/b", Owner.Id);
+
+        var page = await GetWebsitesAsync(roomId, $"?filterValue={text}");
+
+        UrlsOf(page).Should().Equal("https://203.0.113.1/a");
+        page.Total.Should().Be(1);
+    }
+
     [Fact]
     public async Task List_RoomWithoutWebsites_EmptyPageAndTotal0()
     {

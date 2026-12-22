@@ -1086,7 +1086,7 @@ public class EntryManager(IDaoFactory daoFactory,
     /// <summary>
     /// Returns the websites of the Knowledge room that a page of its listing starting at <paramref name="from"/> shows in front
     /// of its files, and how many websites match the filters. A type filter, an extension and a metadata filter select files
-    /// only and leave the websites out; the search text matches their address, whether or not it searches the content of
+    /// only and leave the websites out; the search text matches their address and title, whether or not it searches the content of
     /// the files; the subject selects them by their creator as it selects files, a group by the creators among its members. The websites are counted only when the page does not show where they end: a page that holds fewer than it
     /// asked for, or none although it starts at the first, gives their number itself. A <paramref name="count"/> of 0 reads
     /// none and counts them.

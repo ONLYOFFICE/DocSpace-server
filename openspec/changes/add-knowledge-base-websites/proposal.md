@@ -26,7 +26,7 @@ Knowledge room, a public website, listed above the files and opened by the model
 - `getFolderByFolderId` of a Knowledge room lists the websites before the files in one paged list: a new
   `websites` field next to `files` and `folders`, with `total` and `count` counting websites too. Each part
   keeps its own sort. A type filter (`filterType` other than ByUser) leaves the websites out; `filterValue` matches their
-  address. No other folder, room or section changes.
+  address and title. No other folder, room or section changes.
 - A new socket event tells the readers of the room that a website was added or deleted.
 - AI chat: the knowledge search (`onlyoffice_knowledge_search`) of a round finds the indexed pages of its
   Knowledge rooms' websites in the same query as their files; OpenSearch orders one list of both, and a page's

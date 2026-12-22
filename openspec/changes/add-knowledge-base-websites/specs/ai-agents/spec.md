@@ -97,7 +97,7 @@ When DNS does not answer within 3 s or fails otherwise, the call SHALL answer 40
 ### Requirement: Listing the websites of a Knowledge room
 
 `getKnowledgeWebsites` SHALL answer one page of a Knowledge room's websites with the number that match as the
-total; `filterValue` SHALL keep those whose address holds it, case-insensitive. Read access to the room SHALL
+total; `filterValue` SHALL keep those whose address or page title holds it, case-insensitive. Read access to the room SHALL
 be needed (403), 404 for any other id. `count` SHALL be 1 to 100, 100 when omitted, `startIndex` 0 or more,
 else 400.
 
@@ -105,6 +105,11 @@ else 400.
 
 - **WHEN** the owner lists the same websites with `filterValue` `/B`
 - **THEN** the page holds b only and the total is 1
+
+#### Scenario: Filtered by title
+
+- **WHEN** a Knowledge room holds `https://203.0.113.1/a` with the title `Pricing - Example` and `https://203.0.113.1/b` without one, and the owner lists its websites with `filterValue` `pricing`
+- **THEN** the page holds a only and the total is 1
 
 #### Scenario: Room without websites
 
@@ -272,7 +277,7 @@ answer no `websites`.
 
 In `getFolderByFolderId` of a Knowledge room, a `filterType` other than None and ByUser, `extension` and a
 metadata filter SHALL leave the websites out of the page and of `total`. `filterValue` SHALL keep the websites
-whose address holds it, case-insensitive, and `userIdOrGroupId` with `excludeSubject` SHALL select them by their
+whose address or page title holds it, case-insensitive, and `userIdOrGroupId` with `excludeSubject` SHALL select them by their
 creator as it selects files by theirs, a group by the creators among its members.
 
 #### Scenario: Filter by type

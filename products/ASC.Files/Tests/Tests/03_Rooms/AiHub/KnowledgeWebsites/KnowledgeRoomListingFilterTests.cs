@@ -112,6 +112,18 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
     }
 
     [Fact]
+    public async Task Listing_FilterValue_MatchesTheTitle()
+    {
+        var roomId = await CreateKnowledgeRoomAsync(["https://203.0.113.1/help"], []);
+        await InsertWebsiteAsync(roomId, "https://203.0.113.1/a", Owner.Id, title: "Pricing - Example");
+
+        var page = await GetListingAsync(roomId, "?filterValue=pricing");
+
+        page.WebsiteUrls.Should().Equal("https://203.0.113.1/a");
+        page.Total.Should().Be(1);
+    }
+
+    [Fact]
     public async Task Listing_CreatorFilter_TheWebsiteThatCreatorAdded()
     {
         var (roomId, creator) = await CreateRoomWithWebsitesOfTwoCreatorsAsync();

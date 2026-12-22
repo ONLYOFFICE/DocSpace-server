@@ -382,6 +382,9 @@ Depends on: 14, 15, 16. Added on 2026-12-22.
   index in both provider sections, `Upgrade116` generated again (design.md §11); test
   `KnowledgeWebsiteListTests.cs::List_SortedByName_TitleElseAddressWithoutScheme` (passed 2026-12-22 on MySQL, not proven
   red; the PostgreSQL index was tried by hand only)
+- [x] 21.6 `filterValue` matches the address or the title, in the list and in the listing of the room; tests
+  `KnowledgeWebsiteListTests.cs::List_FilteredByTitle_MatchesTitleOrAddress`,
+  `KnowledgeRoomListingFilterTests.cs::Listing_FilterValue_MatchesTheTitle` (passed 2026-12-22, not proven red)
 
 ## Workflow follow-up
 

@@ -156,9 +156,9 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     }
 
     /// <summary>
-    /// Returns one page of the websites of the Knowledge room: those whose address holds <paramref name="text"/>, case-insensitive,
+    /// Returns one page of the websites of the Knowledge room: those whose address or page title holds <paramref name="text"/>, case-insensitive,
     /// and, with <paramref name="creators"/>, those they added (or, with <paramref name="excludeCreators"/>, those they did not add).
-    /// <see cref="SortedByType.AZ"/> sorts by address, <see cref="SortedByType.Author"/> by creator, any other value by creation
+    /// <see cref="SortedByType.AZ"/> sorts by title, or by address without its scheme while there is none, <see cref="SortedByType.Author"/> by creator, any other value by creation
     /// time; ties by id in the same direction. A <paramref name="count"/> of 0 returns nothing, a negative one every website
     /// from <paramref name="offset"/> on, as the folder and file pages do.
     /// </summary>

@@ -229,7 +229,7 @@ public class AiHubController(
     /// Returns the websites of a knowledge base, one page at a time.
     /// Requires read access to the knowledge base. Other callers get 403.
     /// The call is read-only.
-    /// The call keeps only the websites whose address contains `filterValue`, case-insensitive.
+    /// The call keeps only the websites whose address or page title contains `filterValue`, case-insensitive.
     /// The total in the answer counts the matching websites of all pages.
     /// A `sortBy` of `AZ` sorts by page title. A website without a page title takes its address without `http://` or `https://`.
     /// `Author` sorts by the ID of the account that added the website.

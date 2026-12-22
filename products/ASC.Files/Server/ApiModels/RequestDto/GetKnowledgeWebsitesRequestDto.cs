@@ -76,7 +76,7 @@ public class GetKnowledgeWebsitesRequestDto
     public SortOrder? SortOrder { get; set; }
 
     /// <summary>
-    /// The text to search for in the website addresses.
+    /// The text to search for in the website addresses and page titles.
     /// </summary>
     /// <example>pricing</example>
     [FromQuery(Name = "filterValue")]
