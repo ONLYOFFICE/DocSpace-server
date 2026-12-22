@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// the clearing null, and the written forms without an offset or with another one, which are read as UTC and converted.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataDateAcceptedValueTests(AspireAppFixture fixture) : MetadataFieldTypeTestBase(fixture)
+public class MetadataDateAcceptedValueTests(AspireAppFixture fixture, SharedPortal shared) : MetadataFieldTypeTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     public static TheoryData<MetadataEntryKind, string?> Utc => MetadataKindData.Both<string?>(
         "0001-01-01T00:00:00Z",
         "9999-12-31T23:59:59Z",

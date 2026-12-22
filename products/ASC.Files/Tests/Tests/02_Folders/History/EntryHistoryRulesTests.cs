@@ -182,8 +182,10 @@ public class EntryHistoryRulesTests(
         // Act: marking as favourite is audited but not in the tracked set; the rename after it is tracked
         await _filesApi.ToggleFileFavoriteAsync(file.Id, true, TestContext.Current.CancellationToken);
         await _filesApi.UpdateFileAsync(file.Id, new UpdateFileRequest(title: "File Log Untracked Renamed"), TestContext.Current.CancellationToken);
+        // the rename was made after the mark, so its record is the later of the two; half a second more for a record
+        // written out of order
         await PollFileHistoryEntryAsync(file.Id, MessageAction.FileRenamed);
-        await Task.Delay(2_000, TestContext.Current.CancellationToken);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
 
         // Assert
         var history = (await _filesApi.GetFileHistoryAsync(file.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
@@ -223,7 +225,7 @@ public class EntryHistoryRulesTests(
                 return entry;
             }
 
-            await Task.Delay(1_000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

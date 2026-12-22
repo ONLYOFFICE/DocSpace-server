@@ -38,6 +38,7 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// filter. The <c>@templates</c> alias refuses it the way the numeric id does.
 /// </summary>
 [Trait("Category", "Metadata")]
+[SlowClass]
 public class MetadataSectionAliasFiltersTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     private const string ClientField = "Client";

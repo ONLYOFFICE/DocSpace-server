@@ -51,6 +51,13 @@ public sealed class DocumentServiceHttpClientSettings
     public const int MinRetryCount = 1;
     public const int MaxRetryCount = 20;
 
+    /// <summary>
+    /// Set on a request whose caller waits for the answer and gains nothing from another attempt at an address nobody
+    /// listens on: a refused connection ends it at once. Without it a refused connection is retried as any other
+    /// failure, which carries a request over a restart of the document service.
+    /// </summary>
+    public static readonly HttpRequestOptionsKey<bool> FailOnRefusedConnectionKey = new("docservice-fail-on-refused-connection");
+
     public DocumentServiceHttpClientSettings(IConfiguration configuration, ILogger<DocumentServiceHttpClientSettings> logger)
     {
         // Time one attempt may take, in milliseconds: 1000 to 100000, e.g. 30000. The clients keep the default
@@ -63,18 +70,49 @@ public sealed class DocumentServiceHttpClientSettings
 
         var delays = Backoff.DecorrelatedJitterBackoffV2(medianFirstRetryDelay: TimeSpan.FromSeconds(1), retryCount: RetryCount).ToArray();
 
+        Func<RetryPredicateArguments<HttpResponseMessage>, ValueTask<bool>> canPass = new PredicateBuilder<HttpResponseMessage>()
+            .Handle<HttpRequestException>()
+            .Handle<TaskCanceledException>()
+            .Handle<TimeoutRejectedException>()
+            .HandleResult(response => !response.IsSuccessStatusCode && !IsDefiniteRefusal(response.StatusCode));
+
         RetryOptions = new RetryStrategyOptions<HttpResponseMessage>
         {
             MaxRetryAttempts = RetryCount,
 
-            ShouldHandle = new PredicateBuilder<HttpResponseMessage>()
-                            .Handle<HttpRequestException>()
-                            .Handle<TaskCanceledException>()
-                            .Handle<TimeoutRejectedException>()
-                            .HandleResult(response => !response.IsSuccessStatusCode),
+            ShouldHandle = args => EndsOnRefusedConnection(args) ? ValueTask.FromResult(false) : canPass(args),
 
             DelayGenerator = args => ValueTask.FromResult<TimeSpan?>(delays[args.AttemptNumber])
         };
+    }
+
+    private static bool EndsOnRefusedConnection(RetryPredicateArguments<HttpResponseMessage> args)
+    {
+        return args.Outcome.Exception is HttpRequestException { InnerException: SocketException { SocketErrorCode: SocketError.ConnectionRefused } }
+            && args.Context.GetRequestMessage() is { } request
+            && request.Options.TryGetValue(FailOnRefusedConnectionKey, out var fail)
+            && fail;
+    }
+
+    /// <summary>
+    /// A refusal of the request itself, which the same request meets again: retrying it only held the caller for the
+    /// whole backoff. The other client errors are retried as before: 404 and 409 can pass when a file is still being
+    /// written or copied to a node, 408, 423, 425 and 429 ask for a later attempt.
+    /// </summary>
+    private static bool IsDefiniteRefusal(HttpStatusCode status)
+    {
+        return status is HttpStatusCode.BadRequest
+            or HttpStatusCode.Unauthorized
+            or HttpStatusCode.PaymentRequired
+            or HttpStatusCode.Forbidden
+            or HttpStatusCode.MethodNotAllowed
+            or HttpStatusCode.NotAcceptable
+            or HttpStatusCode.Gone
+            or HttpStatusCode.LengthRequired
+            or HttpStatusCode.RequestEntityTooLarge
+            or HttpStatusCode.RequestUriTooLong
+            or HttpStatusCode.UnsupportedMediaType
+            or HttpStatusCode.UnprocessableEntity;
     }
 
     /// <summary>

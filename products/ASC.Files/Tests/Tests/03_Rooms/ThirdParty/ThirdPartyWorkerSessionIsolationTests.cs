@@ -62,7 +62,6 @@ namespace ASC.Files.Tests.Tests._03_Rooms.ThirdParty;
 /// </remarks>
 [Trait("Category", "Rooms")]
 [Trait("Requires", "Nextcloud")]
-[Collection("Nextcloud")]
 public class ThirdPartyWorkerSessionIsolationTests(
     AspireAppFixture fixture)
     : ThirdPartyTestBase(fixture)
@@ -134,15 +133,11 @@ public class ThirdPartyWorkerSessionIsolationTests(
     /// </summary>
     private async Task<NextcloudAccount> CreateNextcloudUser()
     {
-        var login = $"dsworker{Guid.NewGuid():N}"[..20];
-        var account = new NextcloudAccount($"{NextcloudOrigin}/remote.php/dav/files/{login}/", login, $"Qx!{Guid.NewGuid():N}");
-
         using var admin = CreateNextcloudClient(NextcloudLogin, NextcloudPassword);
 
-        using var created = await admin.PostAsync(
-            "ocs/v2.php/cloud/users?format=json",
-            new FormUrlEncodedContent(new Dictionary<string, string> { ["userid"] = account.Login, ["password"] = account.Password }),
-            TestContext.Current.CancellationToken);
+        var (created, login, password) = await CreateNextcloudUserAgainWhenBusy(admin, "dsworker", _nextcloudUsersToDelete);
+        using var _ = created;
+        var account = new NextcloudAccount($"{NextcloudOrigin}/remote.php/dav/files/{login}/", login, password);
 
         // Only a refusal of the right itself (a non-admin account set through NEXTCLOUD_*) is an environment this
         // test cannot run in. On the integration-test stack the account is the container's admin, so a wrong
@@ -152,8 +147,6 @@ public class ThirdPartyWorkerSessionIsolationTests(
         created.IsSuccessStatusCode.Should().BeTrue(
             "the Nextcloud admin must be able to create a user: {0} {1}",
             (int)created.StatusCode, await created.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-
-        _nextcloudUsersToDelete.Add(account.Login);
 
         // The first sign-in prepares the user's home, so that the connection finds it.
         (await PropfindStatus(account.DavUrl, account)).Should().Be(HttpStatusCode.MultiStatus, "the new Nextcloud user must be able to sign in");

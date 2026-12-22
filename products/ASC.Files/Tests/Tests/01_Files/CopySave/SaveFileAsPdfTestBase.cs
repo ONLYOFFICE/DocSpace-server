@@ -43,9 +43,12 @@ namespace ASC.Files.Tests.Tests._01_Files.CopySave;
 /// only the positive case in <see cref="SaveFileAsPdfTests"/> does.
 /// </remarks>
 public abstract class SaveFileAsPdfTestBase(
-    AspireAppFixture fixture)
-    : BaseTest(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     /// <summary>The titles of the files directly inside a folder, read as the current caller.</summary>
     protected async Task<List<string>> GetFileTitles(int folderId)
     {

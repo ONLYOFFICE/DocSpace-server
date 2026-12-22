@@ -45,6 +45,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Upload")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomUploadSessionTests(AspireAppFixture fixture) : PrivateRoomContentTestBase(fixture)
 {
     public static TheoryData<string> PlaceLosses => ["removed", "lowered to Read", "deleted their account key"];

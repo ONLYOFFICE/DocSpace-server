@@ -64,11 +64,10 @@ public abstract class WebhookDeliveryTestBase(
 
     /// <summary>
     /// How long the sender in Web.Studio sleeps between two polls when nothing is due: a due retry can wait that long
-    /// before it is claimed. A copy of <c>WorkerService._waitingPeriod</c> (web/ASC.Web.Studio/WebHooks/Services), a
-    /// private field of a service the test project does not reference and not a setting of the profile, so it cannot
-    /// be shared; keep the two in step.
+    /// before it is claimed. The value the AppHost passes to the services (<c>webhooks:pollPeriod</c>), instead of the
+    /// production 5 seconds.
     /// </summary>
-    protected static TimeSpan SenderPollPeriod { get; } = TimeSpan.FromSeconds(5);
+    protected static TimeSpan SenderPollPeriod => ASC.AppHost.Configuration.Constants.WebhookTestPollPeriod;
 
     /// <summary>
     /// A <c>next_attempt_on</c> that is already due: the sender claims such a record at its next poll, at most

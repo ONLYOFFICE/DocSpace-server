@@ -43,6 +43,9 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
     protected override IEnumerable<string> Resources =>
         [ResourceNames.People, ResourceNames.Files, .. IdentityResources];
 
+    // A member is deleted at the identity service through the router.
+    protected override bool NeedsRouter => true;
+
     protected override PortalClients CreateClients(PortalContext context)
     {
         return new PortalClients(context);

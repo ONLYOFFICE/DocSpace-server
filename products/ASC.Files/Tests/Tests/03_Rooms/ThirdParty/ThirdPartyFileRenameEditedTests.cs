@@ -40,7 +40,6 @@ namespace ASC.Files.Tests.Tests._03_Rooms.ThirdParty;
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Requires", "Nextcloud")]
-[Collection("Nextcloud")]
 public class ThirdPartyFileRenameEditedTests(
     AspireAppFixture fixture)
     : ThirdPartyTestBase(fixture)

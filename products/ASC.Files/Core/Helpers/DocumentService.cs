@@ -119,7 +119,7 @@ public static class DocumentService
     /// <param name="thumbnail">Thumbnail settings</param>
     /// <param name="spreadsheetLayout"></param>
     /// <param name="options"></param>
-    /// <param name="isAsync">Perform conversions asynchronously</param>
+    /// <param name="isAsync">Answer at once with the state of the conversion; otherwise wait until it has ended</param>
     /// <param name="signatureSecret">Secret key to generate the token</param>
     /// <param name="signatureHeader">Header to transfer the token</param>
     /// <param name="sslVerification">Enable SSL verification</param>
@@ -151,6 +151,33 @@ public static class DocumentService
        IHttpClientFactory clientFactory,
        bool toForm)
     {
+        return GetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options,
+            isAsync, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm, TimeSpan.FromMilliseconds(DocumentServiceHttpClientSettings.DefaultTimeoutMilliseconds));
+    }
+
+    /// <summary>
+    /// The conversion of the public overload, with <paramref name="waitLimit"/>: how long a conversion the caller waits
+    /// for may take, its requests included.
+    /// </summary>
+    internal static Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> GetConvertedUriAsync(
+        string documentConverterUrl,
+        string documentUri,
+        string fromExtension,
+        string toExtension,
+        string documentRevisionId,
+        string password,
+        string region,
+        ThumbnailData thumbnail,
+        SpreadsheetLayout spreadsheetLayout,
+        Options options,
+        bool isAsync,
+        string signatureSecret,
+        string signatureHeader,
+        bool sslVerification,
+        IHttpClientFactory clientFactory,
+        bool toForm,
+        TimeSpan waitLimit)
+    {
         fromExtension = string.IsNullOrEmpty(fromExtension) ? Path.GetExtension(documentUri) : fromExtension;
         if (string.IsNullOrEmpty(fromExtension))
         {
@@ -162,7 +189,18 @@ public static class DocumentService
             throw new ArgumentNullException(nameof(toExtension), "Extension for conversion is not known");
         }
 
-        return InternalGetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options, isAsync, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm);
+        // Always started asynchronously: a request that waits for the end looks at the result once a second on the service,
+        // so a conversion of 0.25 s answered after 1 s (10.0.5.1, 2026-12-20). The whole wait, its requests and the pauses
+        // between them, ends after the limit: DefaultTimeoutMilliseconds, the default limit of one attempt of such a
+        // request, for every caller of the public overload.
+        return isAsync
+            ? AskAsync(CancellationToken.None)
+            : DocumentServicePolling.AskUntilEndedAsync(AskAsync, answer => answer.ResultPercent >= 100, waitLimit);
+
+        Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> AskAsync(CancellationToken cancellationToken)
+        {
+            return InternalGetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options, true, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm, cancellationToken);
+        }
     }
 
     private static async Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> InternalGetConvertedUriAsync(
@@ -181,7 +219,8 @@ public static class DocumentService
        string signatureHeader,
        bool sslVerification,
        IHttpClientFactory clientFactory,
-       bool toForm)
+       bool toForm,
+       CancellationToken cancellationToken)
     {
         var title = Path.GetFileName(documentUri ?? "");
         title = string.IsNullOrEmpty(title) || title.Contains('?') ? Guid.NewGuid().ToString() : title;
@@ -240,9 +279,9 @@ public static class DocumentService
         request.Content = new StringContent(bodyString, Encoding.UTF8, "application/json");
         string dataResponse;
 
-        using (var response = await httpClient.SendAsync(request))
+        using (var response = await httpClient.SendAsync(request, cancellationToken))
         {
-            dataResponse = await response.Content.ReadAsStringAsync();
+            dataResponse = await response.Content.ReadAsStringAsync(cancellationToken);
         }
 
         return GetResponseUri(dataResponse);
@@ -525,9 +564,24 @@ public static class DocumentService
             body.Token = token;
         }
 
-        var bodyString = JsonSerializer.Serialize(body, _bodySettings);
-
-        request.Content = new StringContent(bodyString, Encoding.UTF8, "application/json");
+        if (string.IsNullOrEmpty(scriptUrl))
+        {
+            // A request without a script asks about a build that was started before, and has no body: the document service
+            // stores any body as the script of the build the key names, so a build still waiting in its queue ran the
+            // parameters of the request instead of its script and failed with error -3 (DocbuilderPollCharacterizationTests).
+            // The token goes in the header only: the service would take it from the address too, but an address is written
+            // to the access logs of the service and of the proxies on the way, and the token has no end of validity. The
+            // service takes it from the header: DocsBuilderRunTests poll through this request on the stand, whose document
+            // service checks tokens, and fail without the header.
+            request.RequestUri = new Uri(FilesLinkUtility.AddQueryString(docbuilderUrl, new Dictionary<string, string> {
+                { "async", isAsync ? "true" : "false" },
+                { "key", requestKey }
+            }), UriKind.RelativeOrAbsolute);
+        }
+        else
+        {
+            request.Content = new StringContent(JsonSerializer.Serialize(body, _bodySettings), Encoding.UTF8, "application/json");
+        }
 
         string dataResponse;
 
