@@ -199,7 +199,7 @@ public class RecoveryKeyLettersTests
         await WithListedAdministratorsAsync(scope, async (caller, other) =>
         {
             await manager.CreateAsync(PublicKey(), Password);
-            var key = await manager.ReplaceAsync(PublicKey(), Password);
+            var key = await manager.ReplaceAsync(PublicKey(), Password, phraseMayBeKnown: false);
             await manager.SetAdminsAsync([caller.Id], Password);
             await manager.SetAdminsAsync([caller.Id, other.Id], Password);
             await manager.DisableAsync(key.Id, Password);
