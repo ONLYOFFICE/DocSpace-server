@@ -89,15 +89,10 @@ public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes,
             return null;
         }
 
-        var text = new StringBuilder();
+        var bytes = content.GetBuffer().AsSpan(0, (int)content.Length);
+        var preamble = reader.CurrentEncoding.Preamble;
 
-        while (read > 0)
-        {
-            text.Append(buffer, 0, read);
-            read = await reader.ReadAsync(buffer, cancellationToken);
-        }
-
-        return text.ToString();
+        return reader.CurrentEncoding.GetString(bytes.StartsWith(preamble) ? bytes[preamble.Length..] : bytes);
     }
 
     /// <summary>

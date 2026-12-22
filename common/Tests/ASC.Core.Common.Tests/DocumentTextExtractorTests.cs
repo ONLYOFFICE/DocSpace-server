@@ -174,6 +174,33 @@ public class DocumentTextExtractorTests
     }
 
     [Theory]
+    [InlineData(new byte[] { 0xFF }, "\uFFFD")]
+    [InlineData(new byte[] { 0x80, 0x80 }, "\uFFFD\uFFFD")]
+    [InlineData(new byte[] { 0xC0, 0xAF }, "\uFFFD\uFFFD")]
+    [InlineData(new byte[] { 0xD0 }, "\uFFFD")]
+    [InlineData(new byte[] { 0xE2, 0x82 }, "\uFFFD")]
+    [InlineData(new byte[] { 0xF0, 0x9F, 0x98 }, "\uFFFD")]
+    [InlineData(new byte[] { 0xED, 0xA0, 0x80 }, "\uFFFD\uFFFD\uFFFD")]
+    public async Task ExtractAsync_InvalidUtf8_IsReplacedAsAStreamReaderReplacesIt(byte[] invalid, string replacement)
+    {
+        foreach (var prefixLength in new[] { 0, 1023, 8191, 9000 })
+        {
+            var prefix = new string('a', prefixLength);
+
+            foreach (var suffix in new[] { "", "z" })
+            {
+                byte[] content = [.. Encoding.UTF8.GetBytes(prefix), .. invalid, .. Encoding.UTF8.GetBytes(suffix)];
+                using var reader = new StreamReader(new MemoryStream(content), Encoding.UTF8);
+
+                var extracted = await ExtractAsync(content, ".txt");
+
+                extracted.Should().Be(prefix + replacement + suffix);
+                extracted.Should().Be(await reader.ReadToEndAsync(TestContext.Current.CancellationToken));
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(".txt", SizeLimit)]
     [InlineData(".json", 0)]
     public async Task ExtractAsync_PlainTextFileOfExactlyTheSizeLimit_ReturnsItsText(string extension, long reportedLength)
