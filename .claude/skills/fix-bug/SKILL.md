@@ -46,10 +46,11 @@ reproduction from the number alone.
 ## 3. Prove it is red
 
 ```bash
-dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj -- --filter-trait "Bug=12345"
+.claude/scripts/prove-red.sh --before --test products/ASC.Files/Tests/ASC.Files.Tests.csproj -- --filter-trait "Bug=12345"
 ```
 
-Read the failure and check it is the bug being described, not a broken Arrange (a wrong access
+It builds, runs the test once and prints "RED before the fix: ..." with the names of the failed tests; that line
+goes into the commit message. Read the failure and check it is the bug being described, not a broken Arrange (a wrong access
 level in an invitation fails the same way — see the access matrix section of the tests rule).
 
 **If the test passes, stop here.** The bug is either already fixed or not reproducible as
@@ -66,17 +67,18 @@ Follow `.claude/rules/csharp-style.md`, including the mandatory `dotnet format s
 
 ## 5. Prove it is green
 
-Run the bug's own test plus everything around it, because a validation fix in particular tends
-to move neighbouring cases:
+Run the feature folder once. It holds the bug's own test and the cases around it, which a validation
+fix in particular tends to move:
 
 ```bash
-# the bug itself
-dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj -- --filter-trait "Bug=12345"
-
-# its class, then its whole feature folder
-dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj -- --filter-class "*RoomCoverValidationTests"
 dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj -- --filter-namespace "*_03_Rooms.Covers*"
 ```
+
+Check that the bug's test is among those that ran; when it lives in another folder, run that folder
+too. If something is red, work on that one test (`--filter-method`) and run the folder again when it is
+green. The test was red before the fix, so the fix is not taken away again, except in the cases the
+tests rule lists ("A test has to be able to fail"): the test changed after step 3, or the fix closes a
+blocker or decides what a caller may see or do.
 
 **Keep the `[Trait("Bug", ...)]`.** It is the permanent link to the bug record, so a regression
 points straight back at the number. Update only the `<summary>`: describe the old behaviour in
