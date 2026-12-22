@@ -16,7 +16,7 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222131252_MigrationContext_Upgrade116";
+    public override string LastMigrationId => "20261222161247_MigrationContext_Upgrade117";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6098,6 +6098,646 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                 b.HasAnnotation("MySql:CharSet", "utf8");
             });
 
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthApplication", b =>
+            {
+                b.Property<string>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<bool>("AllowPkce")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("allow_pkce");
+
+                b.Property<string>("AllowedOrigins")
+                    .HasColumnType("text")
+                    .HasColumnName("allowed_origins")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ApplicationType")
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("application_type")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ClientId")
+                    .HasMaxLength(100)
+                    .HasColumnType("varchar")
+                    .HasColumnName("client_id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ClientSecret")
+                    .HasColumnType("text")
+                    .HasColumnName("client_secret")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ClientType")
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("client_type")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ConcurrencyToken")
+                    .IsConcurrencyToken()
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("concurrency_token")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ConsentType")
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("consent_type")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("CreatedBy")
+                    .IsRequired()
+                    .HasColumnType("varchar(38)")
+                    .HasColumnName("created_by")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<DateTime>("CreatedOn")
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_on");
+
+                b.Property<string>("Description")
+                    .HasColumnType("text")
+                    .HasColumnName("description")
+                    .UseCollation("utf8mb4_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8mb4");
+
+                b.Property<string>("DisplayName")
+                    .HasMaxLength(256)
+                    .HasColumnType("varchar")
+                    .HasColumnName("display_name")
+                    .UseCollation("utf8mb4_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8mb4");
+
+                b.Property<string>("DisplayNames")
+                    .HasColumnType("text")
+                    .HasColumnName("display_names")
+                    .UseCollation("utf8mb4_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8mb4");
+
+                b.Property<bool>("Enabled")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("enabled");
+
+                b.Property<string>("EncryptedSecret")
+                    .HasColumnType("text")
+                    .HasColumnName("encrypted_secret")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<bool>("IsPublic")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("is_public");
+
+                b.Property<string>("JsonWebKeySet")
+                    .HasColumnType("text")
+                    .HasColumnName("json_web_key_set")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Logo")
+                    .HasColumnType("mediumtext")
+                    .HasColumnName("logo")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ModifiedBy")
+                    .HasColumnType("varchar(38)")
+                    .HasColumnName("modified_by")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<DateTime?>("ModifiedOn")
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("modified_on");
+
+                b.Property<string>("Permissions")
+                    .HasColumnType("text")
+                    .HasColumnName("permissions")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("PolicyUrl")
+                    .HasColumnType("text")
+                    .HasColumnName("policy_url")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("PostLogoutRedirectUris")
+                    .HasColumnType("text")
+                    .HasColumnName("post_logout_redirect_uris")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Properties")
+                    .HasColumnType("text")
+                    .HasColumnName("properties")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("RedirectUris")
+                    .HasColumnType("text")
+                    .HasColumnName("redirect_uris")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Requirements")
+                    .HasColumnType("text")
+                    .HasColumnName("requirements")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Settings")
+                    .HasColumnType("text")
+                    .HasColumnName("settings")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<int>("TenantId")
+                    .HasColumnType("int")
+                    .HasColumnName("tenant_id");
+
+                b.Property<string>("TermsUrl")
+                    .HasColumnType("text")
+                    .HasColumnName("terms_url")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("WebsiteUrl")
+                    .HasColumnType("text")
+                    .HasColumnName("website_url")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.HasKey("Id")
+                    .HasName("PRIMARY");
+
+                b.HasIndex("ClientId")
+                    .IsUnique()
+                    .HasDatabaseName("client_id");
+
+                b.HasIndex("TenantId", "CreatedOn")
+                    .HasDatabaseName("tenant_id_created_on");
+
+                b.ToTable("identity_oauth_applications");
+
+                b.HasAnnotation("MySql:CharSet", "utf8");
+            });
+
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthAuthorization", b =>
+            {
+                b.Property<string>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ApplicationId")
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("application_id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ConcurrencyToken")
+                    .IsConcurrencyToken()
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("concurrency_token")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<DateTime?>("CreationDate")
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("creation_date");
+
+                b.Property<DateTime>("ModifiedOn")
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("modified_on");
+
+                b.Property<string>("Properties")
+                    .HasColumnType("text")
+                    .HasColumnName("properties")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Scopes")
+                    .HasColumnType("text")
+                    .HasColumnName("scopes")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Status")
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("status")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Subject")
+                    .HasMaxLength(400)
+                    .HasColumnType("varchar")
+                    .HasColumnName("subject")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<int>("TenantId")
+                    .HasColumnType("int")
+                    .HasColumnName("tenant_id");
+
+                b.Property<string>("Type")
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("type")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.HasKey("Id")
+                    .HasName("PRIMARY");
+
+                b.HasIndex("CreationDate")
+                    .HasDatabaseName("creation_date");
+
+                b.HasIndex("Type", "ModifiedOn")
+                    .HasDatabaseName("type_modified_on");
+
+                b.HasIndex("TenantId", "Subject", "ModifiedOn")
+                    .HasDatabaseName("tenant_id_subject_modified_on");
+
+                b.HasIndex("ApplicationId", "Status", "Subject", "Type")
+                    .HasDatabaseName("application_id_status_subject_type");
+
+                b.ToTable("identity_oauth_authorizations");
+
+                b.HasAnnotation("MySql:CharSet", "utf8");
+            });
+
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthJavaMove", b =>
+            {
+                b.Property<string>("ClientId")
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("client_id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("PrincipalId")
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar")
+                    .HasColumnName("principal_id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<DateTime>("MovedOn")
+                    .HasColumnType("datetime")
+                    .HasColumnName("moved_on");
+
+                b.HasKey("ClientId", "PrincipalId")
+                    .HasName("PRIMARY");
+
+                b.ToTable("identity_oauth_java_moves");
+
+                b.HasAnnotation("MySql:CharSet", "utf8");
+            });
+
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthKey", b =>
+            {
+                b.Property<string>("Id")
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<DateTime>("CreatedOn")
+                    .HasColumnType("datetime")
+                    .HasColumnName("created_on");
+
+                b.Property<string>("Use")
+                    .IsRequired()
+                    .HasMaxLength(16)
+                    .HasColumnType("varchar")
+                    .HasColumnName("use")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Value")
+                    .IsRequired()
+                    .HasColumnType("text")
+                    .HasColumnName("value")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.HasKey("Id")
+                    .HasName("PRIMARY");
+
+                b.ToTable("identity_oauth_keys");
+
+                b.HasAnnotation("MySql:CharSet", "utf8");
+            });
+
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthScope", b =>
+            {
+                b.Property<string>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ConcurrencyToken")
+                    .IsConcurrencyToken()
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("concurrency_token")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Description")
+                    .HasColumnType("text")
+                    .HasColumnName("description")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Descriptions")
+                    .HasColumnType("text")
+                    .HasColumnName("descriptions")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("DisplayName")
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar")
+                    .HasColumnName("display_name")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("DisplayNames")
+                    .HasColumnType("text")
+                    .HasColumnName("display_names")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Group")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar")
+                    .HasColumnName("group")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(200)
+                    .HasColumnType("varchar")
+                    .HasColumnName("name")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Properties")
+                    .HasColumnType("text")
+                    .HasColumnName("properties")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Resources")
+                    .HasColumnType("text")
+                    .HasColumnName("resources")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar")
+                    .HasColumnName("type")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.HasKey("Id")
+                    .HasName("PRIMARY");
+
+                b.HasIndex("Name")
+                    .IsUnique()
+                    .HasDatabaseName("name");
+
+                b.ToTable("identity_oauth_scopes");
+
+                b.HasAnnotation("MySql:CharSet", "utf8");
+
+                b.HasData(
+                    new
+                    {
+                        Id = "8a3e92c1-a3cf-4c4f-80e7-7ee9b211e11d",
+                        ConcurrencyToken = "8a3e92c1-a3cf-4c4f-80e7-7ee9b211e11d",
+                        Group = "accounts",
+                        Name = "accounts:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "a01a636f-1f6b-4843-bdad-868f9d9d577a",
+                        ConcurrencyToken = "a01a636f-1f6b-4843-bdad-868f9d9d577a",
+                        Group = "accounts",
+                        Name = "accounts:write",
+                        Type = "write"
+                    },
+                    new
+                    {
+                        Id = "dd13ca0c-24d8-4c3b-879a-0f74db58ec19",
+                        ConcurrencyToken = "dd13ca0c-24d8-4c3b-879a-0f74db58ec19",
+                        Group = "profiles",
+                        Name = "accounts.self:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "13cea272-d814-4f16-a253-5a25e09ed985",
+                        ConcurrencyToken = "13cea272-d814-4f16-a253-5a25e09ed985",
+                        Group = "profiles",
+                        Name = "accounts.self:write",
+                        Type = "write"
+                    },
+                    new
+                    {
+                        Id = "6b2af41d-78bc-45da-a325-6fe89ece7733",
+                        ConcurrencyToken = "6b2af41d-78bc-45da-a325-6fe89ece7733",
+                        Group = "ai",
+                        Name = "ai:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "5ed95d9c-d659-48b5-8497-e1aaa796d1cf",
+                        ConcurrencyToken = "5ed95d9c-d659-48b5-8497-e1aaa796d1cf",
+                        Group = "ai",
+                        Name = "ai:write",
+                        Type = "write"
+                    },
+                    new
+                    {
+                        Id = "887bf87f-c9c9-40c2-8a57-d7574ba16ff3",
+                        ConcurrencyToken = "887bf87f-c9c9-40c2-8a57-d7574ba16ff3",
+                        Group = "files",
+                        Name = "files:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "ce3f3a3f-e65a-4be8-9442-e9dcd73c03cc",
+                        ConcurrencyToken = "ce3f3a3f-e65a-4be8-9442-e9dcd73c03cc",
+                        Group = "files",
+                        Name = "files:write",
+                        Type = "write"
+                    },
+                    new
+                    {
+                        Id = "ae870418-7842-411e-a3be-8cbf5d64f000",
+                        ConcurrencyToken = "ae870418-7842-411e-a3be-8cbf5d64f000",
+                        Group = "openid",
+                        Name = "openid",
+                        Type = "openid"
+                    },
+                    new
+                    {
+                        Id = "72794f59-182e-4a0c-997a-d91e93087dd6",
+                        ConcurrencyToken = "72794f59-182e-4a0c-997a-d91e93087dd6",
+                        Group = "rooms",
+                        Name = "rooms:read",
+                        Type = "read"
+                    },
+                    new
+                    {
+                        Id = "cd83f5ad-3f10-4e05-851b-1efb77dbd9cd",
+                        ConcurrencyToken = "cd83f5ad-3f10-4e05-851b-1efb77dbd9cd",
+                        Group = "rooms",
+                        Name = "rooms:write",
+                        Type = "write"
+                    });
+            });
+
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthToken", b =>
+            {
+                b.Property<string>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ApplicationId")
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("application_id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("AuthorizationId")
+                    .HasMaxLength(36)
+                    .HasColumnType("varchar")
+                    .HasColumnName("authorization_id")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("ConcurrencyToken")
+                    .IsConcurrencyToken()
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("concurrency_token")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<DateTime?>("CreationDate")
+                    .HasColumnType("datetime")
+                    .HasColumnName("creation_date");
+
+                b.Property<DateTime?>("ExpirationDate")
+                    .HasColumnType("datetime")
+                    .HasColumnName("expiration_date");
+
+                b.Property<string>("Payload")
+                    .HasColumnType("text")
+                    .HasColumnName("payload")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Properties")
+                    .HasColumnType("text")
+                    .HasColumnName("properties")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<DateTime?>("RedemptionDate")
+                    .HasColumnType("datetime")
+                    .HasColumnName("redemption_date");
+
+                b.Property<string>("ReferenceId")
+                    .HasMaxLength(100)
+                    .HasColumnType("varchar")
+                    .HasColumnName("reference_id")
+                    .UseCollation("utf8_bin")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Status")
+                    .HasMaxLength(50)
+                    .HasColumnType("varchar")
+                    .HasColumnName("status")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Subject")
+                    .HasMaxLength(400)
+                    .HasColumnType("varchar")
+                    .HasColumnName("subject")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.Property<string>("Type")
+                    .HasMaxLength(150)
+                    .HasColumnType("varchar")
+                    .HasColumnName("type")
+                    .UseCollation("utf8_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8");
+
+                b.HasKey("Id")
+                    .HasName("PRIMARY");
+
+                b.HasIndex("AuthorizationId")
+                    .HasDatabaseName("authorization_id");
+
+                b.HasIndex("CreationDate")
+                    .HasDatabaseName("creation_date");
+
+                b.HasIndex("ReferenceId")
+                    .IsUnique()
+                    .HasDatabaseName("reference_id");
+
+                b.HasIndex("ApplicationId", "Subject", "Status", "Type")
+                    .HasDatabaseName("application_id_subject_status_type");
+
+                b.ToTable("identity_oauth_tokens");
+
+                b.HasAnnotation("MySql:CharSet", "utf8");
+            });
+
         modelBuilder.Entity("ASC.MessagingSystem.EF.Model.DbAuditEvent", b =>
             {
                 b.Property<int>("Id")
@@ -8119,6 +8759,38 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                 b.Navigation("User");
             });
 
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthApplication", b =>
+            {
+                b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Tenant");
+            });
+
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthAuthorization", b =>
+            {
+                b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
+                    .WithMany()
+                    .HasForeignKey("TenantId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Tenant");
+            });
+
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthToken", b =>
+            {
+                b.HasOne("ASC.Identity.Core.EF.Model.OAuthAuthorization", "Authorization")
+                    .WithMany("Tokens")
+                    .HasForeignKey("AuthorizationId")
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                b.Navigation("Authorization");
+            });
+
         modelBuilder.Entity("ASC.MessagingSystem.EF.Model.DbAuditEvent", b =>
             {
                 b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
@@ -8290,6 +8962,11 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
             {
                 b.Navigation("ChatSettings")
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthAuthorization", b =>
+            {
+                b.Navigation("Tokens");
             });
 
         modelBuilder.Entity("ASC.MessagingSystem.EF.Model.DbAuditEvent", b =>

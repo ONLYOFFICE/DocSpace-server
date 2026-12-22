@@ -553,7 +553,8 @@ always ended `Failed`, and nothing told the client why.
 
 - One EF migration in `migrations/mysql/SaaS`, creating the table, the unique key, the indexes and the foreign
   key to the tenant (regenerated on 2026-12-20 for the status column and without the room key, on 2026-12-21
-  for `deleted_on` and `active_url_hash`, and on 2026-12-22 for `title` and `sort_title`: it was never on `release/v4.1.0`; a local database that applied an earlier
+  for `deleted_on` and `active_url_hash`, and on 2026-12-22 for `title` and `sort_title`, then as
+  `20261222161247_MigrationContext_Upgrade117` on top of the `Upgrade116` of `release/v4.1.0`: it was never on `release/v4.1.0`; a local database that applied an earlier
   version drops the table and its row of `__EFMigrationsHistory` by hand): `ASC.Migration.Creator` writes only the `*.SaaS` projects, and `ASC.Migration.Runner` applies the SaaS
   migrations to a Standalone database before the Standalone ones, which hold data only. The PostgreSQL
   projects have not been generated since 2025-02 (`20250212114605_MigrationContextMigrate`); the model gets

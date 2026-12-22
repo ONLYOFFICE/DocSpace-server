@@ -65,7 +65,9 @@ rules:
       by name, `File.cs::Method`, not by line.
     - >-
       For every new or modified requirement, add a task for an integration test, including the boundary
-      scenarios, following .claude/rules/tests.md.
+      scenarios, following .claude/rules/tests.md. Do not add a red proof (prove-red.sh) or a suite run to
+      each task or task group: one task at the end proves all new tests at once (tests.md, "A feature is
+      proven once") and runs the feature folder once.
     - >-
       Add a final task to re-check the touched specs with `openspec validate --specs --no-interactive` and to
       run `python -I -X utf8 .claude/skills/openspec-maintain/scripts/api_test_coverage.py --spec <capability>`

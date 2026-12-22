@@ -12,6 +12,7 @@
   <Project Path="../../../products/ASC.People/Server/ASC.People.csproj" />
   <Project Path="../../services/ASC.ApiSystem/ASC.ApiSystem.csproj" />
   <Project Path="../../services/ASC.Data.Backup/ASC.Data.Backup.csproj" />
+  <Project Path="../../services/ASC.Identity/ASC.Identity.csproj" />
   <Project Path="../../../web/ASC.Web.Api/ASC.Web.Api.csproj" />
   <Properties Name="MSBuild">
     <Property Name="GenerateApiDocs" Value="true" />

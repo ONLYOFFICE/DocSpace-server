@@ -161,7 +161,15 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     private string HostOf(string resource)
     {
-        return OnMonolithStack && _monolithServices.Contains(resource) ? ResourceNames.Monolith : resource;
+        if (!OnMonolithStack)
+        {
+            return resource;
+        }
+
+        // The Monolith hosts the .NET identity service; the Java one (IDENTITY_JAVA=true) keeps its own containers.
+        var hosted = _monolithServices.Contains(resource) || (resource == ResourceNames.IdentityRegistration && !HasResource(resource));
+
+        return hosted ? ResourceNames.Monolith : resource;
     }
 
     /// <summary>
@@ -730,6 +738,16 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     public bool HasResource(string resourceName) =>
         _app.Services.GetRequiredService<DistributedApplicationModel>().Resources.Any(resource => resource.Name == resourceName);
+
+    /// <summary>
+    /// The identity (OAuth2) resources of the run, for a suite's <see cref="Resources"/> or <see cref="LazyResources"/>:
+    /// the .NET service under the registration name, plus the authorization container when the AppHost starts the Java
+    /// service (IDENTITY_JAVA=true).
+    /// </summary>
+    protected IEnumerable<string> IdentityResources =>
+        HasResource(ResourceNames.IdentityAuthorization)
+            ? [ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization]
+            : [ResourceNames.IdentityRegistration];
 
     /// <summary>
     /// A value of the AppHost configuration. The services read the same <c>buildtools/config</c>
