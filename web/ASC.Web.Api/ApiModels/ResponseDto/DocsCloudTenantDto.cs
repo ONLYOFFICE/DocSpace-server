@@ -189,6 +189,11 @@ public class DocsCloudConfigDto
     /// The IP filter configuration.
     /// </summary>
     public DocsCloudIpFilterConfigDto IpFilter { get; init; }
+
+    /// <summary>
+    /// The file conversion limits. Null means that no limit is set for the tenant and the editor's own limits apply.
+    /// </summary>
+    public DocsCloudConverterConfigDto Converter { get; init; }
 }
 
 /// <summary>
@@ -274,6 +279,53 @@ public class DocsCloudIpFilterRuleDto
     /// </summary>
     /// <example>true</example>
     public bool Allowed { get; init; }
+}
+
+/// <summary>
+/// Represents the file conversion limits of a Docs Connect tenant.
+/// </summary>
+public class DocsCloudConverterConfigDto
+{
+    /// <summary>
+    /// The size, in bytes, of the largest file the editor downloads to open or convert. Null means that the editor's own limit applies.
+    /// </summary>
+    /// <example>209715200</example>
+    public long? MaxDownloadBytes { get; init; }
+
+    /// <summary>
+    /// The limits on the unpacked size of an Office Open XML file, by kind of file. Null means that the editor's own limits apply.
+    /// </summary>
+    public DocsCloudInputLimitsConfigDto InputLimits { get; init; }
+}
+
+/// <summary>
+/// Represents the limits on the unpacked size of a file that a Docs Connect tenant opens, by kind of file.
+/// </summary>
+public class DocsCloudInputLimitsConfigDto
+{
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a text document (docx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Null means that the editor's own limit applies.
+    /// </summary>
+    /// <example>104857600</example>
+    public long? Document { get; init; }
+
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a spreadsheet (xlsx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Null means that the editor's own limit applies.
+    /// </summary>
+    /// <example>524288000</example>
+    public long? Spreadsheet { get; init; }
+
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a presentation (pptx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Null means that the editor's own limit applies.
+    /// </summary>
+    /// <example>104857600</example>
+    public long? Presentation { get; init; }
+
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a diagram (vsdx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Null means that the editor's own limit applies.
+    /// </summary>
+    /// <example>104857600</example>
+    public long? Diagram { get; init; }
 }
 
 /// <summary>

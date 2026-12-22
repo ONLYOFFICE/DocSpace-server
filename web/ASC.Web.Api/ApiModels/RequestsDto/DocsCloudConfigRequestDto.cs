@@ -64,6 +64,11 @@ public class DocsCloudConfigRequestDto
     /// The IP filter configuration.
     /// </summary>
     public DocsCloudIpFilterConfigRequest IpFilter { get; set; }
+
+    /// <summary>
+    /// The file conversion limits.
+    /// </summary>
+    public DocsCloudConverterConfigRequest Converter { get; set; }
 }
 
 /// <summary>
@@ -149,6 +154,59 @@ public class DocsCloudIpFilterRuleRequest
     /// </summary>
     /// <example>true</example>
     public bool Allowed { get; set; }
+}
+
+/// <summary>
+/// Represents the file conversion limits of a Docs Connect tenant.
+/// </summary>
+public class DocsCloudConverterConfigRequest
+{
+    /// <summary>
+    /// The size, in bytes, of the largest file the editor downloads to open or convert. Leave it out to use the editor's own limit.
+    /// </summary>
+    /// <example>209715200</example>
+    // Only the lower bound: the upper one is a setting of DocsCloud, which answers 400 with the bound in the text.
+    [Range(typeof(long), "1", "9223372036854775807")]
+    public long? MaxDownloadBytes { get; set; }
+
+    /// <summary>
+    /// The limits on the unpacked size of an Office Open XML file, by kind of file. Leave them out to use the editor's own limits.
+    /// </summary>
+    public DocsCloudInputLimitsConfigRequest InputLimits { get; set; }
+}
+
+/// <summary>
+/// Represents the limits on the unpacked size of a file that a Docs Connect tenant opens, by kind of file.
+/// </summary>
+public class DocsCloudInputLimitsConfigRequest
+{
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a text document (docx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Leave it out to use the editor's own limit.
+    /// </summary>
+    /// <example>104857600</example>
+    [Range(typeof(long), "1", "9223372036854775807")]
+    public long? Document { get; set; }
+
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a spreadsheet (xlsx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Leave it out to use the editor's own limit.
+    /// </summary>
+    /// <example>524288000</example>
+    [Range(typeof(long), "1", "9223372036854775807")]
+    public long? Spreadsheet { get; set; }
+
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a presentation (pptx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Leave it out to use the editor's own limit.
+    /// </summary>
+    /// <example>104857600</example>
+    [Range(typeof(long), "1", "9223372036854775807")]
+    public long? Presentation { get; set; }
+
+    /// <summary>
+    /// The largest unpacked size, in bytes, of a diagram (vsdx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Leave it out to use the editor's own limit.
+    /// </summary>
+    /// <example>104857600</example>
+    [Range(typeof(long), "1", "9223372036854775807")]
+    public long? Diagram { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Source)]

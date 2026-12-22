@@ -306,8 +306,8 @@ public class DocsCloudController(
 
     /// <remarks>
     /// Returns the configuration of the Docs Connect tenant of the current portal. It includes the tenant name, the
-    /// security secret and header, the server file size limit, and anonymous access. It also includes the WOPI switch
-    /// and the IP filter rules. The portal needs a Docs Connect tenant from `POST api/2.0/settings/docscloud/trial`
+    /// security secret and header, the server file size limit, and anonymous access. It also includes the WOPI switch,
+    /// the IP filter rules, and the file conversion limits. The portal needs a Docs Connect tenant from `POST api/2.0/settings/docscloud/trial`
     /// or a Docs Connect purchase. Without one, the call returns 400, and `GET api/2.0/settings/docscloud/tenant`
     /// returns an empty result. Requires the EditPortalSettings permission, which the portal owner and DocSpace
     /// admins have. Other callers get 403. The call is read-only. The portal caches the answer for an hour. To read
@@ -324,7 +324,7 @@ public class DocsCloudController(
     /// <path>api/2.0/settings/docscloud/tenant/config</path>
     /// <param name="refresh">Pass `true` to skip the cached copy and request the configuration from Docs Connect again, replacing the cached one; with the default `false` the answer may be up to an hour old.</param>
     [Tags("Settings / DocsCloud")]
-    [SwaggerResponse(200, "The configuration of the Docs Connect tenant of the portal, with its security, server, WOPI and IP filter settings", typeof(DocsCloudConfigDto))]
+    [SwaggerResponse(200, "The configuration of the Docs Connect tenant of the portal, with its security, server, WOPI, IP filter and converter settings", typeof(DocsCloudConfigDto))]
     [SwaggerResponse(400, "The portal has no activated Docs Connect tenant, so there is no configuration to return")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpGet("tenant/config")]
@@ -340,13 +340,15 @@ public class DocsCloudController(
     /// Docs Connect stored it. The portal needs a Docs Connect tenant from `POST api/2.0/settings/docscloud/trial` or
     /// a Docs Connect purchase. Without one, the call returns 400, and `GET api/2.0/settings/docscloud/tenant`
     /// returns an empty result. First read the current values with `GET api/2.0/settings/docscloud/tenant/config`.
-    /// Then send back whole sections: `security`, `server`, `wopi`, and `ipFilter`. Sections you leave out do not
-    /// reach Docs Connect. In a section you send, an unset field becomes `0`, `false`, or empty. Requires the
+    /// Then send back whole sections: `security`, `server`, `wopi`, `ipFilter`, and `converter`. Sections you leave
+    /// out do not reach Docs Connect. In a section you send, an unset field becomes `0`, `false`, or empty. In
+    /// `converter`, an unset limit goes back to the editor's own one. Requires the
     /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403. The call
     /// changes data, and you can repeat it with the same body. The next read returns the new values without
     /// `refresh=true`. The call changes only these settings, never the subscription, the user quota, or the license.
-    /// It returns 400 if the body cannot be read, a text is too long, or `server.fileSizeLimit` is out of range. In
-    /// that case, nothing reaches Docs Connect.
+    /// It returns 400 if the body cannot be read, a text is too long, `server.fileSizeLimit` is out of range, or a
+    /// `converter` limit is below 1. In that case, nothing reaches Docs Connect. A `converter` limit above the maximum
+    /// that Docs Connect allows also returns 400, and Docs Connect saves nothing.
     /// </remarks>
     /// <summary>
     /// Update the Docs Connect tenant configuration
@@ -354,7 +356,7 @@ public class DocsCloudController(
     /// <path>api/2.0/settings/docscloud/tenant/config</path>
     [Tags("Settings / DocsCloud")]
     [SwaggerResponse(200, "The configuration of the Docs Connect tenant as Docs Connect stored it after the update", typeof(DocsCloudConfigDto))]
-    [SwaggerResponse(400, "The request body cannot be read, a text field is longer than 255 characters, the file size limit is outside 0-209715200 bytes, or the portal has no activated Docs Connect tenant")]
+    [SwaggerResponse(400, "The request body cannot be read, a text field is longer than 255 characters, the file size limit is outside 0-209715200 bytes, a converter limit is below 1 or above the maximum Docs Connect allows, or the portal has no activated Docs Connect tenant")]
     [SwaggerResponse(403, "The caller has no portal-settings right")]
     [HttpPut("tenant/config")]
     public async Task<DocsCloudConfigDto> UpdateTenantConfig(DocsCloudConfigRequestDto inDto)

@@ -624,8 +624,8 @@ the configuration, the user lists and the active-user count, and answer 400 with
 ### Requirement: Updating the Docs Connect configuration
 
 `updateTenantConfig` SHALL refuse with 400, before contacting Docs Connect, a `tenantName`, `security.secret`,
-`security.header` or `ipFilter.rules` address over 255 characters and a `server.fileSizeLimit` outside its range. A valid
-update is sent to Docs Connect, recorded in the audit trail and answered with the stored configuration.
+`security.header` or `ipFilter.rules` address over 255 characters, a `server.fileSizeLimit` outside its range and a
+`converter` limit below 1. A valid update is sent to Docs Connect, recorded in the audit trail and answered with the stored configuration.
 
 #### Scenario: Text too long
 
@@ -635,6 +635,11 @@ update is sent to Docs Connect, recorded in the audit trail and answered with th
 #### Scenario: File size limit
 
 - **WHEN** the owner sends `server.fileSizeLimit` 9999999999
+- **THEN** the answer is 400
+
+#### Scenario: Converter limit above the maximum of Docs Connect
+
+- **WHEN** the owner sends a `converter` limit that Docs Connect refuses with 400
 - **THEN** the answer is 400
 
 ### Requirement: Docs Connect quota report

@@ -152,6 +152,8 @@ WireMock and tests the behaviour. `DocsCloudClient` itself was not read.
 | **Updating the configuration** | | |
 | 256 characters 400 naming the field (bug 83327) | `DC/DocsCloudTenantConfigValidationTests.cs::UpdateTenantConfig_TenantNameTooLong_ReturnsBadRequest, UpdateTenantConfig_SecuritySecretTooLong_ReturnsBadRequest, UpdateTenantConfig_SecurityHeaderTooLong_ReturnsBadRequest, UpdateTenantConfig_IpFilterAddressTooLong_ReturnsBadRequest` | TEST-CONFIRMED [run: PASS] |
 | 9999999999 gives 400 (bug 83326) | `DC/DocsCloudTenantConfigValidationTests.cs::UpdateTenantConfig_FileSizeLimitAboveInt32Range_ReturnsBadRequest` | TEST-CONFIRMED [run: PASS] |
+| Converter limit below 1 gives 400 | `DocsCloudConfigRequestDto.cs::DocsCloudConverterConfigRequest, DocsCloudInputLimitsConfigRequest`; the same rule on the core model has the unit test `ConverterLimit_BelowOne_IsRejected`, not run yet | CODE-ONLY |
+| Converter limit Docs Connect refuses gives 400 | `DocsCloudClient.cs::CreateExceptionAsync`: a status below 500 is no service failure | CODE-ONLY |
 | Valid update answered with the stored configuration; the next read sees it | `BT/DocsCloudTenantTests.cs::UpdateTenantConfig_ChangesTheConfigTheNextReadReturns` | TEST-CONFIRMED [run: PASS] |
 | Audit entry | `PH::UpdateTenantConfigAsync`; not done: the billing suite has no audit reader | CODE-ONLY |
 | **Quota report** | | |
