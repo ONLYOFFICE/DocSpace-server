@@ -45,7 +45,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [Fact]
     public async Task Delete_ByTheContentCreatorWhoAddedIt_IsNoLongerListed()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var creator = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
@@ -63,7 +63,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [Fact]
     public async Task Delete_ByARoomManager_AWebsiteAContentCreatorAdded_IsDeleted()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var creator = await InviteContact(EmployeeType.User);
         var manager = await InviteContact(EmployeeType.RoomAdmin);
@@ -81,7 +81,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [Fact]
     public async Task Delete_ByTheRoomOwner_AWebsiteAContentCreatorAdded_IsDeleted()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var creator = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
@@ -97,7 +97,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [Fact]
     public async Task Delete_ByAnotherContentCreator_Returns403AndTheWebsiteStays()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var creator = await InviteContact(EmployeeType.User);
         var another = await InviteContact(EmployeeType.User);
@@ -117,7 +117,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [Fact]
     public async Task Delete_ByAViewer_Returns403AndTheWebsiteStays()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var viewer = await InviteContact(EmployeeType.User);
@@ -134,7 +134,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [Fact]
     public async Task Delete_ByTheCreatorMadeAViewer_Returns403AndTheWebsiteStays()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var creator = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, creator, FileShare.ContentCreator);
@@ -166,7 +166,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [Fact]
     public async Task Delete_ByAUserWithNoRoleInTheRoom_Returns403AndTheWebsiteStays()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var outsider = await InviteContact(EmployeeType.RoomAdmin);
@@ -182,7 +182,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [Fact]
     public async Task Delete_ThroughAnotherKnowledgeRoom_Returns404AndTheWebsiteStays()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomA = await CreateKnowledgeRoomAsync();
         var roomB = await CreateKnowledgeRoomAsync();
         var website = await AddWebsiteAsync(roomB, "https://203.0.113.1/pricing");
@@ -197,7 +197,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [Fact]
     public async Task Delete_Twice_SecondReturns404()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         await DeleteWebsiteAsync(roomId, website.Id);
@@ -214,7 +214,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
     [InlineData("Missing")]
     public async Task Delete_IdThatIsNoKnowledgeRoom_Returns404(string kind)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var knowledgeRoomId = await CreateKnowledgeRoomAsync();
         var website = await AddWebsiteAsync(knowledgeRoomId, "https://203.0.113.1/pricing");
         var id = kind switch

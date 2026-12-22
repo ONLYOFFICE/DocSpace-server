@@ -44,7 +44,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [Fact]
     public async Task Add_ByTheOwner_AnswersTheWebsite()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var before = DateTimeOffset.UtcNow;
 
@@ -60,7 +60,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [Fact]
     public async Task Add_AddressWithSurroundingSpaces_StoresItTrimmed()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         var website = await AddWebsiteAsync(roomId, " https://203.0.113.1/pricing ");
@@ -72,7 +72,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [Fact]
     public async Task Add_AddressOfTheMaximumLength_IsAdded()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var url = UrlOfLength(2048);
 
@@ -85,7 +85,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [Fact]
     public async Task Add_AddressAboveTheMaximumLength_Returns400AndAddsNothing()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         using var response = await AddWebsiteResponseAsync(roomId, UrlOfLength(2049));
@@ -108,7 +108,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [InlineData("https://user:secret@example.com/")]
     public async Task Add_NoWebAddress_Returns400AndAddsNothing(string url)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         using var response = await AddWebsiteResponseAsync(roomId, url);
@@ -121,7 +121,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [Fact]
     public async Task Add_BodyWithoutUrl_Returns400AndAddsNothing()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         using var response = await AddWebsiteResponseAsync(roomId, new { });
@@ -133,7 +133,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [Fact]
     public async Task Add_SameAddressTwice_Returns409AndKeepsOneWebsite()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
@@ -147,7 +147,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [Fact]
     public async Task Add_SameAddressWithOtherCase_IsAnotherWebsite()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
@@ -159,7 +159,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [Fact]
     public async Task Add_SameAddressToTwoRooms_AddsItToBoth()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var firstRoomId = await CreateKnowledgeRoomAsync();
         var secondRoomId = await CreateKnowledgeRoomAsync();
 
@@ -173,7 +173,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [Fact]
     public async Task Add_SameAddressTwiceAtOnce_AddsOneWebsiteAndAnswers409ToTheOther()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         var responses = await Task.WhenAll(
@@ -200,7 +200,7 @@ public class KnowledgeWebsiteAddTests(AspireAppFixture fixture) : KnowledgeWebsi
     [MemberData(nameof(OtherIds))]
     public async Task Add_IdThatIsNoKnowledgeRoom_Returns404(string kind)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var id = kind switch
         {
             "Instructions" => await CreateInstructionsRoomAsync(),

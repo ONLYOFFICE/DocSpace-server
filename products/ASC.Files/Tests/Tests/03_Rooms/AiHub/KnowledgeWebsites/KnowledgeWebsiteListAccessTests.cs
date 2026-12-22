@@ -44,7 +44,7 @@ public class KnowledgeWebsiteListAccessTests(AspireAppFixture fixture) : Knowled
     [Fact]
     public async Task List_ByAViewer_GetsThePage()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var viewer = await InviteContact(EmployeeType.User);
@@ -60,7 +60,7 @@ public class KnowledgeWebsiteListAccessTests(AspireAppFixture fixture) : Knowled
     [Fact]
     public async Task List_ByAUserWithNoRoleInTheRoom_Returns403()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var outsider = await InviteContact(EmployeeType.User);
@@ -79,7 +79,7 @@ public class KnowledgeWebsiteListAccessTests(AspireAppFixture fixture) : Knowled
     [InlineData(1)]
     public async Task List_SortedByAuthor_GroupsByCreatorThenById(int sortOrder)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var member = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, member, FileShare.ContentCreator);

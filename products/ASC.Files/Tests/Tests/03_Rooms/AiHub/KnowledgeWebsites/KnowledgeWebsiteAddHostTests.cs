@@ -48,7 +48,7 @@ public class KnowledgeWebsiteAddHostTests(AspireAppFixture fixture) : KnowledgeW
     [InlineData("http://[::1]/")]
     public async Task Add_BlockedAddress_Returns400AndAddsNothing(string url)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 

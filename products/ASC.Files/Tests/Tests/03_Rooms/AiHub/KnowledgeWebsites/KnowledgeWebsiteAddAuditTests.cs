@@ -44,7 +44,7 @@ public class KnowledgeWebsiteAddAuditTests(AspireAppFixture fixture) : Knowledge
     [Fact]
     public async Task Add_IsAuditedWithTheRoomAndTheWebsiteId()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
@@ -61,7 +61,7 @@ public class KnowledgeWebsiteAddAuditTests(AspireAppFixture fixture) : Knowledge
     [Fact]
     public async Task Add_SameAddressTwice_IsAuditedOnce()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
@@ -79,7 +79,7 @@ public class KnowledgeWebsiteAddAuditTests(AspireAppFixture fixture) : Knowledge
     [Fact]
     public async Task Add_ByAViewer_IsNotAudited()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;

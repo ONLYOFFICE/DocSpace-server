@@ -35,7 +35,8 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
 /// Who may call <c>addKnowledgeWebsite</c>: the right to create content in the Knowledge room, which a room manager and
-/// a content creator have and a viewer has not, and which nobody has while vectorization is off.
+/// a content creator have and a viewer has not, and which nobody has while vectorization is off. A portal without web
+/// search is in <see cref="KnowledgeWebsiteWebSearchOffTests"/>.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]
@@ -51,7 +52,7 @@ public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : Knowledg
     [MemberData(nameof(Creators))]
     public async Task Add_ByAMemberWhoMayCreateContent_IsAdded(EmployeeType employeeType, FileShare access)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var member = await InviteContact(employeeType);
         await InviteToRoom(roomId, member, access);
@@ -66,7 +67,7 @@ public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : Knowledg
     [Fact]
     public async Task Add_ByAViewer_Returns403AndAddsNothing()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, viewer, FileShare.Read);
@@ -82,7 +83,7 @@ public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : Knowledg
     [Fact]
     public async Task Add_ByAUserWithNoRoleInTheRoom_Returns403()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var outsider = await InviteContact(EmployeeType.RoomAdmin);
 
@@ -96,11 +97,13 @@ public class KnowledgeWebsiteAddAccessTests(AspireAppFixture fixture) : Knowledg
 
     /// <summary>
     /// Vectorization is not set up on this portal, so the Knowledge room is an Instructions room turned into one in the
-    /// database: the state of a room made while vectorization was on, after it was switched off.
+    /// database: the state of a room made while vectorization was on, after it was switched off. Web search is on, so
+    /// vectorization alone refuses the website.
     /// </summary>
     [Fact]
     public async Task Add_VectorizationOff_Returns403AsUploadingAFileDoes()
     {
+        await SetUpWebSearchAsync();
         var roomId = await CreateInstructionsRoomAsync();
         await MakeKnowledgeRoomAsync(roomId);
 

@@ -6,8 +6,8 @@
 
 `addKnowledgeWebsite` SHALL add an address to a Knowledge room and answer it with `id`, `url`, `title`, `createdBy`
 and `created`. The address SHALL be an absolute `http` or `https` URL with a host and no user name, space or control
-character, at most 2 048 characters after trimming, else 400; the same address twice in a room SHALL answer 409. It SHALL need the right to add a file to
-the room (403) and answer 404 for any id that is no Knowledge room.
+character, at most 2 048 characters after trimming, else 400; the same address twice in a room SHALL answer 409. It
+SHALL need `security.CreateWebsite` of the room (403) and answer 404 for any id that is no Knowledge room.
 
 #### Scenario: Website added
 
@@ -69,6 +69,53 @@ the room (403) and answer 404 for any id that is no Knowledge room.
 
 - **WHEN** vectorization is switched off and the owner adds a website to an existing Knowledge room
 - **THEN** the system answers 403, as adding a file there does
+
+#### Scenario: Web search off
+
+- **WHEN** the portal has no web search and the owner adds a website to a Knowledge room
+- **THEN** the system answers 403 and nothing is added, while a file can still be added to the room
+
+### Requirement: A room tells whether a website may be added
+
+The `security` of a room SHALL carry `CreateWebsite`, true only for a Knowledge room whose `security.Create` is true
+for the caller while web search is on for the portal. Web search is on while the AI search service of the wallet is
+enabled on a portal with the AI gateway, and while a web-search configuration is stored on any other portal.
+
+#### Scenario: Web search on
+
+- **WHEN** a Content creator and a Viewer read a Knowledge room of a portal with web search
+- **THEN** `security.CreateWebsite` is true for the Content creator and false for the Viewer
+
+#### Scenario: Web search off, files still allowed
+
+- **WHEN** the owner reads a Knowledge room of a portal without web search
+- **THEN** its `security.Create` is true and its `security.CreateWebsite` is false
+
+#### Scenario: Vectorization off
+
+- **WHEN** vectorization is off on a portal with web search and the owner reads a Knowledge room
+- **THEN** its `security.Create` and `security.CreateWebsite` are false
+
+#### Scenario: Other rooms
+
+- **WHEN** the owner of a portal with web search reads an Instructions room and a Custom room
+- **THEN** `security.CreateWebsite` is false for each
+
+### Requirement: Clients are told when web search is switched
+
+When `changeTenantWalletServiceState` switches `AISearch`, and when a web-search configuration is stored or cleared,
+the clients of the portal SHALL receive the AI configuration event, after which they read `security` again. A failure
+to send it after a configuration is stored or cleared SHALL be logged and SHALL NOT fail the call.
+
+#### Scenario: Configuration stored and cleared
+
+- **WHEN** a DocSpace admin of a self-hosted portal stores a web-search configuration, then clears it
+- **THEN** a client of the portal receives the AI configuration event after each call
+
+#### Scenario: AI search service switched
+
+- **WHEN** the owner switches `AISearch` on, then off
+- **THEN** a client of the portal receives the AI configuration event after each call
 
 ### Requirement: The host of an added website is checked through DNS
 
@@ -220,6 +267,11 @@ hold, and a room id that is no Knowledge room, SHALL answer 404.
 - **WHEN** vectorization is off on the portal and the owner deletes a website they added
 - **THEN** the system answers 200 and the website is gone
 
+#### Scenario: Creator deletes while web search is off
+
+- **WHEN** web search is off on the portal and a Content creator deletes a website they added
+- **THEN** the system answers 200 and the website is gone
+
 #### Scenario: Room manager deletes another's website
 
 - **WHEN** a Room manager deletes a website a Content creator added
@@ -329,9 +381,10 @@ through `retryKnowledgeWebsitesVectorization`.
 - **WHEN** the owner adds a website
 - **THEN** the answer carries `vectorizationStatus` `InProgress`
 
-#### Scenario: Web search not configured
+#### Scenario: Page not read
 
-- **WHEN** the owner adds a website while the portal has no web-search provider
+- **WHEN** the owner adds a website whose page the web-search provider does not read, or web search is switched off
+  before its indexing starts
 - **THEN** `getKnowledgeWebsites` and `getFolderByFolderId` of the room list it with `vectorizationStatus` `Failed`
   once its indexing ends
 
@@ -398,7 +451,8 @@ deleted meanwhile or the send fails, which is logged.
 
 #### Scenario: Indexing failed
 
-- **WHEN** the owner adds a website while the portal has no web-search provider and a Viewer of the room listens to it
+- **WHEN** the owner adds a website whose page the web-search provider does not read and a Viewer of the room listens
+  to it
 - **THEN** the Viewer's client receives the updated-website event with the command, the ids of the website and the
   room, `vectorizationStatus` `Failed` and the address as `title`, and nothing else
 
@@ -415,14 +469,14 @@ deleted meanwhile or the send fails, which is logged.
 ### Requirement: Indexing a failed website again
 
 `retryKnowledgeWebsitesVectorization` SHALL queue the indexing of each listed website of a Knowledge room that is
-`Failed`, or `InProgress` while no task holds it, and skip the others without an error. It SHALL need the right to
-add a file to the room (403), and answer 404, queuing nothing, for an id that is no Knowledge room or a listed
-website the room does not hold. The answer SHALL list the websites in their state after the call; readers get the
+`Failed`, or `InProgress` while no task holds it, and skip the others without an error. It SHALL need
+`security.CreateWebsite` of the room (403), and answer 404, queuing nothing, for an id that is no Knowledge room or a
+listed website the room does not hold. The answer SHALL list the websites in their state after the call; readers get the
 updated-website event of each queued one.
 
 #### Scenario: Failed website
 
-- **WHEN** the owner indexes again a website whose indexing failed while the portal has no web-search provider
+- **WHEN** the owner indexes again a failed website whose page the web-search provider still does not read
 - **THEN** the answer lists it with `vectorizationStatus` `InProgress`, and `getKnowledgeWebsites` lists the
   website `Failed` once the new indexing ends
 
@@ -452,6 +506,11 @@ updated-website event of each queued one.
 - **WHEN** a Content creator indexes again a failed website another account added, and a Viewer does the same
 - **THEN** the Content creator gets 200 and the Viewer 403, which leaves the website `Failed`
 
+#### Scenario: Web search off
+
+- **WHEN** web search is off on the portal and the owner indexes again a failed website
+- **THEN** the system answers 403 and the website stays `Failed`
+
 #### Scenario: Website of another room or deleted
 
 - **WHEN** the owner indexes again, through Knowledge room A, a failed website of A together with a website of
@@ -476,6 +535,11 @@ Each website that `getKnowledgeWebsites`, the listing of its room, `addKnowledge
   `InProgress` website no task holds
 - **THEN** the owner reads `Vectorization` true on the `Failed` and the `InProgress` one and false on the
   `Completed` one, and the Viewer reads false on all three
+
+#### Scenario: The flag while web search is off
+
+- **WHEN** web search is off on the portal and the owner reads a `Failed` website
+- **THEN** its `Vectorization` is false
 
 ### Requirement: Clients are told when a website is added or deleted
 

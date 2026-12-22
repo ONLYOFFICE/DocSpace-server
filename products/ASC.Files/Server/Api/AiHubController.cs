@@ -280,8 +280,8 @@ public class AiHubController(
     /// The portal does not repeat a failed indexing.
     /// To repeat it, use `POST api/2.0/files/rooms/{id}/websites/vectorization`.
     /// The website's `security.Vectorization` flag tells when that call is possible.
-    /// Requires the right to create content in the knowledge base. Other callers get 403.
-    /// If vectorization is turned off on the portal, the call also returns 403.
+    /// Requires `security.CreateWebsite` of the knowledge base to be true for the caller. Other callers get 403.
+    /// It needs the right to create content there, with vectorization and web search turned on.
     /// The call changes data, and a repeated call with the same address returns 409.
     /// It removes the spaces around the address and compares the rest exactly.
     /// So two spellings of one page are two websites.
@@ -300,7 +300,7 @@ public class AiHubController(
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The website added to the knowledge base", typeof(KnowledgeWebsiteDto))]
     [SwaggerResponse(400, "The address is missing, empty, longer than 2048 characters without the surrounding spaces, not an absolute http or https URL with a host, or holds a user name, a space or a control character, or its host does not exist, could not be checked in DNS, or is or resolves to an address the portal blocks")]
-    [SwaggerResponse(403, "The caller may not create content in the knowledge base, vectorization is turned off, or the AI features are turned off on the portal")]
+    [SwaggerResponse(403, "The caller may not create content in the knowledge base, or vectorization, web search or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No knowledge base has this id")]
     [SwaggerResponse(409, "The knowledge base already holds this address")]
     [HttpPost("{id}/websites")]
@@ -324,15 +324,15 @@ public class AiHubController(
     /// The call returns the listed websites ordered by ID, each in the state the call left it in.
     /// A queued website has `vectorizationStatus` `InProgress`, or `Failed` if its indexing cannot be queued.
     /// To see the result, repeat `GET api/2.0/files/rooms/{id}/websites` until the status is `Completed` or `Failed`.
-    /// Requires the right to create content in the knowledge base. Other callers get 403.
-    /// If vectorization is turned off on the portal, the call also returns 403.
+    /// Requires `security.CreateWebsite` of the knowledge base to be true for the caller. Other callers get 403.
+    /// It needs the right to create content there, with vectorization and web search turned on.
     /// The call changes data. A repeated call skips a website whose new indexing has started or ended `Completed`.
     /// The call returns 400 if `websiteIds` is missing, empty, or has more than 100 IDs. A repeated ID counts once.
     /// If the knowledge base does not hold one of the listed websites, the call returns 404 and queues none.
     /// This includes a deleted website.
     /// If the ID is not a knowledge base, the call returns 404.
     /// It also returns 403 if AI features are turned off on the portal.
-    /// To find the IDs of the websites, use `GET api/2.0/files/rooms/{id}/websites`.
+    /// To find website IDs, use `GET api/2.0/files/rooms/{id}/websites`.
     /// </remarks>
     /// <summary>Index knowledge base websites again</summary>
     /// <path>api/2.0/files/rooms/{id}/websites/vectorization</path>
@@ -340,7 +340,7 @@ public class AiHubController(
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The listed websites, the ones the call could index again queued", typeof(IEnumerable<KnowledgeWebsiteDto>))]
     [SwaggerResponse(400, "The request body cannot be read, or `websiteIds` is missing, empty or longer than 100 items")]
-    [SwaggerResponse(403, "The caller may not create content in the knowledge base, vectorization is turned off, or the AI features are turned off on the portal")]
+    [SwaggerResponse(403, "The caller may not create content in the knowledge base, or vectorization, web search or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No knowledge base has this id, or it does not hold one of the listed websites")]
     [HttpPost("{id}/websites/vectorization")]
     public async Task<IEnumerable<KnowledgeWebsiteDto>> RetryKnowledgeWebsitesVectorization(RetryKnowledgeWebsitesVectorizationRequestDto inDto)

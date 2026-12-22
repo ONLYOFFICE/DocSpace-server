@@ -53,7 +53,7 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
     [Fact]
     public async Task Indexing_Failed_ReachesAViewerWithTheIdsTheStateAndTheTitleOnly()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, viewer, FileShare.Read);
@@ -73,7 +73,7 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
     [Fact]
     public async Task Indexing_Ends_SendsUpdateFolderOfTheRoomToTheSection()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var sectionId = (await GetAiHubSectionAsync()).GetProperty("current").GetProperty("id").GetInt32();
         await using var socket = await ConnectSocket(Owner);
@@ -88,7 +88,7 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
     [Fact]
     public async Task Retry_FailedWebsites_ReachAViewerWithInProgress()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed, "Pricing");
         var otherId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/docs", Owner.Id, Failed);

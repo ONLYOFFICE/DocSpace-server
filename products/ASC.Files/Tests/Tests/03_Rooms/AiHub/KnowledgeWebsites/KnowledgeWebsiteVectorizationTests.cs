@@ -37,8 +37,8 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 /// The indexing of a website added to a Knowledge room: the answer of <c>addKnowledgeWebsite</c> carries the state the
 /// row is stored with, and the task the AI worker runs writes its outcome, which <c>getKnowledgeWebsites</c> and
 /// <c>getFolderByFolderId</c> show; the room's own <c>vectorizationStatus</c> counts its websites. The portal of a test
-/// cannot index a page: the embedding key that <see cref="AiHubTestBase.SetUpVectorizationAsync"/> plants is not a real
-/// one, and the portal has no web-search provider, so the indexing ends <c>Failed</c>.
+/// cannot index a page: the embedding key and the web-search provider that
+/// <see cref="KnowledgeWebsitesTestBase.SetUpWebsitesAsync"/> plants are not real ones, so the indexing ends <c>Failed</c>.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]
@@ -53,7 +53,7 @@ public class KnowledgeWebsiteVectorizationTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task Add_AnswersTheWebsiteInProgress()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/help");
@@ -65,7 +65,7 @@ public class KnowledgeWebsiteVectorizationTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task Title_StoredPageTitle_IsListed_AndTheAddressWithoutOne()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var titled = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Completed, "Pricing 💶 - Example");
         var untitled = await InsertWebsiteAsync(roomId, "https://203.0.113.1/docs", Owner.Id, Completed);
@@ -79,7 +79,7 @@ public class KnowledgeWebsiteVectorizationTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task Indexing_PageNotIndexed_ListsTheWebsiteFailed()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var added = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
@@ -96,7 +96,7 @@ public class KnowledgeWebsiteVectorizationTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task VectorizationStatus_OnlyAFailedWebsite_IsFailedInTheSectionAndInTheRoom()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await InsertWebsiteAsync(roomId, "https://203.0.113.1/failed", Owner.Id, Failed);
 

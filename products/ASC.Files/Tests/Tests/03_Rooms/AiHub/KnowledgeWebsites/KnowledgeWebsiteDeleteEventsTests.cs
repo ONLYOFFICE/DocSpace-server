@@ -47,7 +47,7 @@ public class KnowledgeWebsiteDeleteEventsTests(AspireAppFixture fixture) : Knowl
     [Fact]
     public async Task Delete_ByARoomManager_ReachesAViewerWithTheId()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var manager = await InviteContact(EmployeeType.RoomAdmin);
@@ -66,7 +66,7 @@ public class KnowledgeWebsiteDeleteEventsTests(AspireAppFixture fixture) : Knowl
     [Fact]
     public async Task Delete_Twice_SendsNoSecondEvent()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
         var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");
@@ -86,7 +86,7 @@ public class KnowledgeWebsiteDeleteEventsTests(AspireAppFixture fixture) : Knowl
     [Fact]
     public async Task Delete_ByAnotherContentCreator_SendsNoEvent()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var refusedWebsite = await AddWebsiteAsync(roomId, "https://203.0.113.1/refused");
         var later = await AddWebsiteAsync(roomId, "https://203.0.113.1/later");

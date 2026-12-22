@@ -44,6 +44,7 @@ public class AiAccessibility(
     TenantManager tenantManager,
     AiGateway aiGateway,
     ProfileStorage profileStorage,
+    WebSearchReader webSearchReader,
     SettingsManager settingsManager)
 {
     public async Task<bool> IsAccessEnabledAsync()
@@ -84,5 +85,10 @@ public class AiAccessibility(
         var settings = await settingsManager.LoadAsync<EncryptedVectorizationSettings>(tenantId);
 
         return settings.ProviderType != EmbeddingProviderType.None && settings.IsConfigured;
+    }
+
+    public async Task<bool> IsWebSearchEnabledAsync()
+    {
+        return await webSearchReader.IsEnabledAsync(tenantManager.GetCurrentTenantId());
     }
 }

@@ -48,7 +48,7 @@ public class KnowledgeWebsiteAddEventsTests(AspireAppFixture fixture) : Knowledg
     [Fact]
     public async Task Add_ByAContentCreator_ReachesAViewerWithTheIdsOnly()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var creator = await InviteContact(EmployeeType.User);
         var viewer = await InviteContact(EmployeeType.User);
@@ -67,7 +67,7 @@ public class KnowledgeWebsiteAddEventsTests(AspireAppFixture fixture) : Knowledg
     [Fact]
     public async Task Add_SameAddressTwice_SendsNoSecondEvent()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await using var socket = await ConnectAndWatchAsync(Owner, roomId);
         var first = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
@@ -85,7 +85,7 @@ public class KnowledgeWebsiteAddEventsTests(AspireAppFixture fixture) : Knowledg
     [Fact]
     public async Task Add_ByAViewer_SendsNoEvent()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, viewer, FileShare.Read);

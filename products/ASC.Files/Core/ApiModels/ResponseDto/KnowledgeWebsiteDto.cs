@@ -78,8 +78,8 @@ public class KnowledgeWebsiteDto
 
     /// <summary>
     /// What the calling account may do with the website. `Vectorization` is true when
-    /// `POST api/2.0/files/rooms/{id}/websites/vectorization` would queue its indexing again: the account may
-    /// create content in the knowledge base, and the indexing failed or stopped without finishing.
+    /// `POST api/2.0/files/rooms/{id}/websites/vectorization` would queue its indexing again: `security.CreateWebsite`
+    /// of the knowledge base is true for the account, and the indexing failed or stopped without finishing.
     /// </summary>
     /// <example>{"Vectorization": false}</example>
     public IDictionary<FileSecurity.FilesSecurityActions, bool> Security { get; set; }
@@ -100,7 +100,7 @@ public partial class KnowledgeWebsiteDtoMapper(
 
     public async Task<List<KnowledgeWebsiteDto>> MapAsync<T>(Folder<T> room, IReadOnlyCollection<KnowledgeWebsite> websites)
     {
-        var toIndexAgain = websites.Count > 0 && await fileSecurity.CanCreateAsync(room)
+        var toIndexAgain = websites.Count > 0 && await fileSecurity.CanCreateWebsiteAsync(room)
             ? await vectorizationHelper.GetKnowledgeWebsitesToIndexAgainAsync(websites)
             : new HashSet<int>();
 

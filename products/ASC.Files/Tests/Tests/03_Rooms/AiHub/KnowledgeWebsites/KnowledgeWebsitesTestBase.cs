@@ -38,7 +38,9 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 /// <c>sdk/docspace-api-sdk-csharp</c> predates them (the rebuilt DocSpace.API.SDK 4.1.0 package has them under an
 /// unchanged version, so a machine that cached the earlier 4.1.0 builds without them); the rooms, the invitations
 /// and the audit trail go through the SDK. A Knowledge room needs
-/// vectorization, so a test calls <see cref="AiHubTestBase.SetUpVectorizationAsync"/> before its first request.
+/// vectorization, and adding a website or indexing one again also needs web search, so a test calls
+/// <see cref="SetUpWebsitesAsync"/> before its first request; a test of a portal without one of the two sets up the other
+/// alone.
 /// </summary>
 public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHubTestBase(fixture)
 {
@@ -57,6 +59,24 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
     protected const string InvalidUrlMessage = "The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most 2048 characters long (Parameter 'url')";
 
     protected const string HostNotAllowedMessage = "The host of the website does not exist or is not allowed (Parameter 'url')";
+
+    /// <summary>
+    /// Sets up what a website of a Knowledge room needs: vectorization and web search. Call it before the first request of
+    /// the test.
+    /// </summary>
+    protected async Task SetUpWebsitesAsync()
+    {
+        await SetUpVectorizationAsync();
+        await SetUpWebSearchAsync();
+    }
+
+    /// <summary>
+    /// Turns web search on for the portal, with a provider that reads no page. Call it before the first request of the test.
+    /// </summary>
+    protected Task SetUpWebSearchAsync()
+    {
+        return Fixture.PlantWebSearchSettingsAsync(TenantId, TestContext.Current.CancellationToken);
+    }
 
     protected async Task<int> CreateKnowledgeRoomAsync()
     {
@@ -175,8 +195,8 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
     }
 
     /// <summary>
-    /// Writes a website of the room into the table, for a portal without vectorization, where adding one through the API
-    /// is refused. The hash is the one the server stores: SHA-256 of the address, lower-case hex. The state of the indexing
+    /// Writes a website of the room into the table, for a portal without vectorization or web search, where adding one
+    /// through the API is refused. The hash is the one the server stores: SHA-256 of the address, lower-case hex. The state of the indexing
     /// is <c>InProgress</c> (0), the one an add stores, unless <paramref name="vectorizationStatus"/> says otherwise;
     /// <paramref name="title"/> is the page title a completed indexing stores.
     /// </summary>
@@ -272,7 +292,7 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
     /// <summary>A Knowledge room holding these websites and these files, each added in the order given.</summary>
     protected async Task<int> CreateKnowledgeRoomAsync(string[] urls, string[] fileTitles)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         foreach (var url in urls)

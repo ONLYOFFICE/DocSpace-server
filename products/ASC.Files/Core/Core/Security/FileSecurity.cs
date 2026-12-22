@@ -352,7 +352,8 @@ public class FileSecurity(
                     FilesSecurityActions.HistoryExport,
                     FilesSecurityActions.UseChat,
                     FilesSecurityActions.CanUseAi,
-                    FilesSecurityActions.CreateKnowledgeBase
+                    FilesSecurityActions.CreateKnowledgeBase,
+                    FilesSecurityActions.CreateWebsite
                 }
             }
     }.ToFrozenDictionary();
@@ -436,6 +437,15 @@ public class FileSecurity(
     public async Task<bool> CanCreateKnowledgeBaseAsync<T>(Folder<T> room)
     {
         return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateKnowledgeBase);
+    }
+
+    /// <summary>
+    /// Whether the calling account may add a website to the Knowledge room: the Create right on the room, and web search
+    /// on for the portal, since the page of a website is read through it.
+    /// </summary>
+    public async Task<bool> CanCreateWebsiteAsync<T>(Folder<T> room)
+    {
+        return await CanAsync(room, authContext.CurrentAccount.ID, FilesSecurityActions.CreateWebsite);
     }
 
     /// <summary>
@@ -1407,6 +1417,16 @@ public class FileSecurity(
             }
 
             action = FilesSecurityActions.Read;
+        }
+
+        if (action == FilesSecurityActions.CreateWebsite)
+        {
+            if (folder is not { FolderType: FolderType.KnowledgeRoom } || !await aiAccessibility.IsWebSearchEnabledAsync())
+            {
+                return false;
+            }
+
+            action = FilesSecurityActions.Create;
         }
 
         if (file != null && action == FilesSecurityActions.FillForms && !file.IsPdf)
@@ -4597,6 +4617,9 @@ public class FileSecurity(
         HistoryExport,
 
         [Description("Create knowledge base")]
-        CreateKnowledgeBase
+        CreateKnowledgeBase,
+
+        [Description("Create website")]
+        CreateWebsite
     }
 }

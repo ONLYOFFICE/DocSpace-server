@@ -45,7 +45,7 @@ public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : Knowle
     [Fact]
     public async Task AddAndDelete_AreAuditedWithTheRoomAndTheWebsiteId()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
@@ -64,7 +64,7 @@ public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : Knowle
     [Fact]
     public async Task Delete_Twice_IsAuditedOnce()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
@@ -85,7 +85,7 @@ public class KnowledgeWebsiteDeleteAuditTests(AspireAppFixture fixture) : Knowle
     [Fact]
     public async Task Delete_ByAnotherContentCreator_IsNotAudited()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         await _webApiClient.Authenticate(Owner);
         var title = $"audit-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;

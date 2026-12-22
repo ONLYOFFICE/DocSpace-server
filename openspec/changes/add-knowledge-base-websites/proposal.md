@@ -21,8 +21,10 @@ Knowledge room, a public website, listed above the files and opened by the model
   paged and sorted), `addKnowledgeWebsite` (`POST files/rooms/{id}/websites`) and `deleteKnowledgeWebsite`
   (`DELETE files/rooms/{id}/websites/{websiteId}`), and `retryKnowledgeWebsitesVectorization`
   (`POST files/rooms/{id}/websites/vectorization`), which queues the indexing of the listed websites whose
-  indexing failed or stopped and skips the others. Rights follow the files of the room: who may add a file may add a website and index it again,
-  who may read the room reads its websites.
+  indexing failed or stopped and skips the others. Rights follow the files of the room: who may add a file may add a
+  website and index it again while web search is on for the portal, who may read the room reads its websites.
+- The `security` of a room gains `CreateWebsite`: the room's `Create` and web search on, for a Knowledge room. Adding
+  and indexing again answer 403 without it. Switching web search sends the AI configuration event to the clients.
 - `getFolderByFolderId` of a Knowledge room lists the websites before the files in one paged list: a new
   `websites` field next to `files` and `folders`, with `total` and `count` counting websites too. Each part
   keeps its own sort. A type filter (`filterType` other than ByUser) leaves the websites out; `filterValue` matches their
@@ -64,8 +66,10 @@ None for existing data and callers; the effects below appear only once a room ho
   by `count`; the published SDKs and the OpenAPI document, which gain the field and four operations after
   regeneration. Listings of every other folder, room and section are unchanged (no `websites` field).
 - Webhooks: no trigger is added or changed; a website is not a file or a folder.
+- `security` of every folder and room gains the key `CreateWebsite`, false for all but Knowledge rooms.
 - Socket events: one new event, with the commands `create`, `delete` and `update` (the end of a website's
-  indexing); no existing event changes its name, room or payload. `s:modify-folder` is not
+  indexing); no existing event changes its name, room or payload. `s:change-ai-config` is also sent when the
+  `AISearch` service is switched and when a web-search configuration is stored or cleared. `s:modify-folder` is not
   reused, because the web client treats every entry of a type other than file as a folder and website ids
   would collide with folder ids.
 - Backup and restore: a new table is backed up and restored with the room. A backup made before the change
@@ -100,4 +104,6 @@ No row of `openspec/deviations.md` is touched.
 - AI: `KnowledgeSearchEngine` sends one hybrid query to both indexes (`VectorSearchView`, a search-only view over
   several index names with `ignore_unavailable`); its hit gains `url` and loses `relativeUrl`; the knowledge search's description and prompt
   name websites.
-- SDKs and OpenAPI documents: regenerated for the new field and operations.
+- Web search: the rule whether it is on moves from `WebSearchStorageService` (ASC.AI) to `WebSearchReader`
+  (ASC.AI.Integration), which `AiAccessibility` asks for `FileSecurity`.
+- SDKs and OpenAPI documents: regenerated for the new field, the new `security` key and the operations.

@@ -56,7 +56,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     [Fact]
     public async Task List_NoSort_OrdersByCreationTimeNotById()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var a = await AddWebsiteAsync(roomId, "https://203.0.113.1/a");
         await AddWebsiteAsync(roomId, "https://203.0.113.1/b");
@@ -70,7 +70,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     [Fact]
     public async Task List_SortedByCreationTimeAscending_OldestFirst()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var a = await AddWebsiteAsync(roomId, "https://203.0.113.1/a");
         await AddWebsiteAsync(roomId, "https://203.0.113.1/b");
@@ -107,7 +107,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     [InlineData(1)]
     public async Task List_SortedByName_TitleElseAddressWithoutScheme(int sortOrder)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await InsertWebsiteAsync(roomId, "https://a.example.com/", Owner.Id, title: "Help");
         await InsertWebsiteAsync(roomId, "http://faq.example.com/", Owner.Id);
@@ -171,7 +171,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     [InlineData("/A")]
     public async Task List_FilteredByTitle_MatchesTitleOrAddress(string text)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await InsertWebsiteAsync(roomId, "https://203.0.113.1/a", Owner.Id, title: "Pricing - Example");
         await InsertWebsiteAsync(roomId, "https://203.0.113.1/b", Owner.Id);
@@ -185,7 +185,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     [Fact]
     public async Task List_RoomWithoutWebsites_EmptyPageAndTotal0()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         var page = await GetWebsitesAsync(roomId);
@@ -249,7 +249,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
     [MemberData(nameof(OtherIds))]
     public async Task List_IdThatIsNoKnowledgeRoom_Returns404(string kind)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var id = kind switch
         {
             "Instructions" => await CreateInstructionsRoomAsync(),
@@ -265,7 +265,7 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
 
     private async Task<int> CreateRoomWithThreeWebsitesAsync(params string[] urls)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         foreach (var url in urls.Length > 0 ? urls : ["https://203.0.113.1/a", "https://203.0.113.1/b", "https://203.0.113.1/c"])

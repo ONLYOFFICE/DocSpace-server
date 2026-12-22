@@ -45,7 +45,7 @@ public class KnowledgeWebsiteRoomDeleteTests(AspireAppFixture fixture) : Knowled
     [Fact]
     public async Task DeleteRoom_WithWebsites_RemovesThemAndANewRoomHoldsNone()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var deletedRoomId = await CreateKnowledgeRoomAsync();
         await AddWebsiteAsync(deletedRoomId, "https://203.0.113.1/pricing");
         await AddWebsiteAsync(deletedRoomId, "https://203.0.113.1/help");

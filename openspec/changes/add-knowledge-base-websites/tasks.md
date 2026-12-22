@@ -386,7 +386,25 @@ Depends on: 14, 15, 16. Added on 2026-12-22.
   `KnowledgeWebsiteListTests.cs::List_FilteredByTitle_MatchesTitleOrAddress`,
   `KnowledgeRoomListingFilterTests.cs::Listing_FilterValue_MatchesTheTitle` (passed 2026-12-22, not proven red)
 
+## 22. Web search off
+
+Depends on: 17, 18, 19. Added on 2026-12-22 (design.md §12).
+
+- [x] 22.1 `WebSearchReader` in `ASC.AI.Integration` (`ReadAsync`, `IsEnabledAsync`), asked by `WebSearchStorageService`
+  and by `AiAccessibility.IsWebSearchEnabledAsync`
+- [x] 22.2 `FilesSecurityActions.CreateWebsite` in the `security` of folders and `FileSecurity.CanCreateWebsiteAsync`,
+  asked by the add, the retry and the flag of a website; the delete keeps `CanCreateAsync`
+- [x] 22.3 `change-ai-config` when `AISearch` is switched and when a web-search configuration is stored or cleared
+- [x] 22.4 The remarks and response texts of `addKnowledgeWebsite` and `retryKnowledgeWebsitesVectorization`, the summary
+  of `KnowledgeWebsiteDto.Security`
+- [x] 22.5 Integration tests: web search stored for the existing website tests, the scenarios of "A room tells whether a
+  website may be added", "Clients are told when web search is switched" and the new scenarios of the add, the delete, the
+  retry and the flag
+
 ## Workflow follow-up
+
+- Tell the web client team `security.CreateWebsite` of a Knowledge room (`Create` true with it false: web search is off)
+  and that `s:change-ai-config` is also sent when web search is switched, after which it reads `security` again.
 
 - Tell the web client team `title` of a website, always filled, in the API and in the `update` command of
   `s:modify-knowledge-website`: the client shows it instead of a name it makes from `url`.

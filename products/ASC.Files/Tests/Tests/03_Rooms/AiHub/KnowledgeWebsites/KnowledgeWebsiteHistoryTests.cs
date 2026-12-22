@@ -45,7 +45,7 @@ public class KnowledgeWebsiteHistoryTests(AspireAppFixture fixture) : KnowledgeW
     [Fact]
     public async Task History_AddAndDelete_EntriesNameTheInitiatorTheWebsiteAndTheAddress()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var manager = await InviteContact(EmployeeType.RoomAdmin);
         await InviteToRoom(roomId, manager, FileShare.RoomManager);
@@ -71,7 +71,7 @@ public class KnowledgeWebsiteHistoryTests(AspireAppFixture fixture) : KnowledgeW
     [Fact]
     public async Task History_TwoAddsWithinOneMinute_FoldIntoOneEntry()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         await WaitForTheStartOfAMinuteIfItEndsSoonAsync();
 
@@ -87,7 +87,7 @@ public class KnowledgeWebsiteHistoryTests(AspireAppFixture fixture) : KnowledgeW
     [Fact]
     public async Task History_RefusedAdds_WriteNothing()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, viewer, FileShare.Read);

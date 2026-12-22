@@ -64,7 +64,7 @@ public class KnowledgeRoomListingTests(AspireAppFixture fixture) : KnowledgeWebs
     [Fact]
     public async Task Listing_Website_CarriesItsIdCreatorAndAddress()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var added = await AddWebsiteAsync(roomId, "https://203.0.113.1/help");
 
@@ -179,7 +179,7 @@ public class KnowledgeRoomListingTests(AspireAppFixture fixture) : KnowledgeWebs
     [MemberData(nameof(OtherFolders))]
     public async Task Listing_OtherFolder_CarriesNoWebsites(string kind)
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var folderId = kind switch
         {
             "Custom" => (await CreateCustomRoom($"Autotest websites {Guid.NewGuid():N}")).Id,

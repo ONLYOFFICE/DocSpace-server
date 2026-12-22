@@ -141,8 +141,8 @@ more.
   already means "make a knowledge base out of room `{id}`", so a `knowledgeBase/websites` segment would read as
   the websites of the source room. The section precedent is a plain noun under the room.
 - **Rights**, decided on the stored room, through `FileSecurity`: read the room to list; add with the room's
-  Create right (Room manager, Content creator, owner and admins as for files; refused while vectorization is off,
-  as creating a file there is); delete: whoever may delete any file of the room (Room manager, owner, DocSpace admin
+  `CreateWebsite` right (§12: the Create right of files, refused while vectorization is off, and web search on);
+  delete: whoever may delete any file of the room (Room manager, owner, DocSpace admin
   with a share), or the creator of the website while they hold the Create right, as the creator of a file does.
 - **Validation.** Absolute URI, scheme `http` or `https`, a host, no user name, no whitespace or control
   character inside, at most 2 048 characters after trimming; otherwise 400. The address is stored as sent, so
@@ -345,7 +345,8 @@ knowledge search reads the chunks (§5).
   does not change. No UNION and no new index: the MySQL plan reads only the rows of the page's rooms (checked
   2026-12-20 on MySQL 9.7.1, see tasks.md 15.2). The task sends `update-folder` of the room after
   its outcome, as `VectorizationTask` does.
-- **Tests.** The integration stacks have no web-search provider, so a crawl answers `NotConfigured`: the tests add a
+- **Tests.** The integration stacks have no web-search provider, so the tests store a configuration of a provider the
+  AI chat service does not support (§12): the add is allowed and the crawl fails. They add a
   website and see it reach `Failed`, with the update event and the room's state; this proves the publish, the
   subscription, the handler, the queue, the status write and the events. `Completed`, the chunks and a delete
   during a run need a stand-in for the provider and the embeddings and are CODE-ONLY.
@@ -400,7 +401,8 @@ an add, which gave the website a new id and wrote both into the room history.
   and whether the heartbeat is alive), and `VectorizationHelper.GetKnowledgeWebsitesToIndexAgainAsync` applies it to
   a list with one read of the heartbeats (`IHeartBeatMonitor.GetAliveAsync`, one Redis batch); the action and the
   flag below both ask it.
-- **Rights and answers.** As adding: the room's Create right, refused while vectorization is off (403). One read
+- **Rights and answers.** As adding: the room's `CreateWebsite` right, refused while vectorization or web search is
+  off (403, §12). One read
   takes the listed websites; 404, with nothing queued, for an id that is no Knowledge room and when the room does not
   hold one of them, a marked one included (§9). Any other website is skipped: a `Completed` one holds its chunks, an
   `InProgress` one is being indexed. Reading the page of a `Completed` website again is not part of this change.
@@ -427,7 +429,7 @@ an add, which gave the website a new id and wrote both into the room history.
   the page once more, and the outcome written last is kept. The sweep (§9) may meanwhile take a website deleted
   during the run: the write does not reach a marked row, and both delete the same chunks.
 - **The flag.** `KnowledgeWebsiteDto.security` holds `Vectorization`, as `security` of a file does: true when the
-  caller has the room's Create right (which is false while vectorization is off) and the website may be indexed
+  caller has the room's `CreateWebsite` right (§12) and the website may be indexed
   again. `KnowledgeWebsiteDtoMapper` decides it, once per call for the right and with one read of the heartbeats per
   list, for `getKnowledgeWebsites`, the listing of the room, and the answers of `addKnowledgeWebsite` and
   `retryKnowledgeWebsitesVectorization`. A heartbeat that runs out (at most its 3-minute timeout,
@@ -461,6 +463,34 @@ The list showed bare addresses. The indexing already reads the page's title for 
 - **Websites indexed before the column** have no title until they are indexed again, which
   `retryKnowledgeWebsitesVectorization` does not do for a `Completed` one: they are deleted and added again. The
   table was never released.
+
+### 12. Web search off (added 2026-12-22)
+
+A website is read through the portal's web search. Until now a website could be added while web search was off: it
+always ended `Failed`, and nothing told the client why.
+
+- **Two rights on one room.** A Knowledge room takes two kinds of entries. Both need vectorization, a website also
+  needs web search. So `security` of the room keeps `Create` for files and gains `CreateWebsite` for websites.
+  `FileSecurity.FilterEntryAsync` answers false for any folder that is not a Knowledge room and while web search is
+  off, and otherwise goes on as `Create`, which holds the roles and vectorization; `CreateKnowledgeBase` is built the
+  same way. `Create` true with `CreateWebsite` false on a Knowledge room means that web search is off.
+  - Not in `Create`: files need no web search.
+  - Not a `webSearchEnabled` next to `vectorizationEnabled` of the AI settings: the Files client decides what it offers
+    on `security`, and the caller's role would have to be joined to that flag on the client.
+- **Who asks it.** `addKnowledgeWebsite`, `retryKnowledgeWebsitesVectorization` (403 for the whole call, as while
+  vectorization is off) and the `Vectorization` flag of a website, once per list. Deleting keeps the Create right:
+  the creator deletes a website while web search is off.
+- **Where the rule lives.** `WebSearchReader` (`ASC.AI.Integration`, next to `ProfileReader`): with the AI gateway the
+  `AISearch` service of the wallet, otherwise the stored configuration. It was in `WebSearchStorageService` of the AI
+  service, which Files cannot reference; that service now asks the reader. The AI chat service is not asked: with the
+  gateway web search is built in and has no stored configuration. `IsEnabledAsync` does not decrypt the key, so a
+  stored key that no longer decrypts counts as on, and the indexing ends `Failed`.
+- **Cost.** Two settings reads at most, from the cache of `SettingsManager`, and only for Knowledge rooms: other
+  folders of a listing are answered before them.
+- **Switched off later.** Indexed websites stay and are found; one still waiting for its indexing ends `Failed`.
+- **The event.** `change-ai-config` was sent for `AITools` only. It is now sent for `AISearch` too and after a
+  web-search configuration is stored or cleared, so that a client can read `security` again. The web client of the
+  Files module does not subscribe to it yet.
 
 ## Risks / Trade-offs
 

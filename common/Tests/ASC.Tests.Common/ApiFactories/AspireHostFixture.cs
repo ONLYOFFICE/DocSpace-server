@@ -689,7 +689,23 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// a Knowledge room. The key is not a real one, so nothing indexes the files. Call it before anything reads the
     /// settings of the portal, since that answer is cached.
     /// </summary>
-    public async Task PlantVectorizationSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    public Task PlantVectorizationSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        return PlantSettingsAsync(tenantId, "b8a3d0b7-63b0-408c-8cb8-d0213ab3ef83", """{"ProviderType":1,"Key":"test","IsConfigured":true}""", cancellationToken);
+    }
+
+    /// <summary>
+    /// Writes the web-search configuration of the portal straight into <c>webstudio_settings</c>: the stack of a suite
+    /// may have no AI service to save it through, and without it the portal refuses to add a website to a Knowledge
+    /// room. The AI chat service has no request for this provider, so no page is requested from the Internet. Call it
+    /// before anything reads the settings of the portal, since that answer is cached.
+    /// </summary>
+    public Task PlantWebSearchSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        return PlantSettingsAsync(tenantId, "586c6a45-e13c-4d8a-a442-d5ea27e96d3e", """{"Provider":"stub-search"}""", cancellationToken);
+    }
+
+    private async Task PlantSettingsAsync(int tenantId, string settingsId, string data, CancellationToken cancellationToken)
     {
         await using var connection = await OpenDatabaseAsync(cancellationToken);
         await using var command = connection.CreateCommand();
@@ -697,11 +713,13 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         command.CommandText =
             """
             INSERT INTO webstudio_settings (TenantID, ID, UserID, Data, last_modified)
-            VALUES (@tenantId, 'b8a3d0b7-63b0-408c-8cb8-d0213ab3ef83', @userId, '{"ProviderType":1,"Key":"test","IsConfigured":true}', UTC_TIMESTAMP());
+            VALUES (@tenantId, @id, @userId, @data, UTC_TIMESTAMP());
             """;
 
         command.Parameters.AddWithValue("@tenantId", tenantId);
+        command.Parameters.AddWithValue("@id", settingsId);
         command.Parameters.AddWithValue("@userId", Guid.Empty.ToString());
+        command.Parameters.AddWithValue("@data", data);
 
         await command.ExecuteNonQueryAsync(cancellationToken);
     }

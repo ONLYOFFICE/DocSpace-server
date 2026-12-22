@@ -72,6 +72,14 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     /// <summary>The payment services of the whole run, for what belongs to no single portal.</summary>
     protected PaymentServiceStub PaymentServices => fixture.Payments;
 
+    /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
+    protected async Task<PortalSocket> ConnectSocket(User user)
+    {
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
+    }
+
     /// <summary>The requests the payment services got about this test's portal, in the order they arrived.</summary>
     protected IReadOnlyList<PaymentServiceCall> PaymentCalls => fixture.Payments.CallsFor(TenantId);
 

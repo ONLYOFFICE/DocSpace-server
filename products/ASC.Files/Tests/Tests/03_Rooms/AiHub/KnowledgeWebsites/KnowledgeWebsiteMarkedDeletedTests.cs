@@ -42,7 +42,7 @@ public class KnowledgeWebsiteMarkedDeletedTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task List_MarkedWebsite_IsNotListedNorCounted()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var kept = await InsertWebsiteAsync(roomId, "https://203.0.113.1/kept", Owner.Id);
         var marked = await InsertWebsiteAsync(roomId, "https://203.0.113.1/marked", Owner.Id);
@@ -62,7 +62,7 @@ public class KnowledgeWebsiteMarkedDeletedTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task VectorizationStatus_OnlyAMarkedFailedWebsite_IsNotFailed()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var marked = await InsertWebsiteAsync(roomId, "https://203.0.113.1/failed", Owner.Id, Failed);
         await MarkDeletedAsync(marked, DateTime.UtcNow.AddDays(1));
@@ -77,7 +77,7 @@ public class KnowledgeWebsiteMarkedDeletedTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task Add_AddressOfAMarkedWebsite_IsAddedAgain()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         const string url = "https://203.0.113.1/pricing";
         var marked = await InsertWebsiteAsync(roomId, url, Owner.Id);
@@ -93,7 +93,7 @@ public class KnowledgeWebsiteMarkedDeletedTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task Add_AfterADelete_TheSameAddressIsAddedAgain()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         const string url = "https://203.0.113.1/pricing";
         var deleted = await AddWebsiteAsync(roomId, url);
@@ -109,7 +109,7 @@ public class KnowledgeWebsiteMarkedDeletedTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task Delete_MarkedWebsite_Returns404()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var marked = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id);
         await MarkDeletedAsync(marked, DateTime.UtcNow.AddDays(1));
@@ -123,7 +123,7 @@ public class KnowledgeWebsiteMarkedDeletedTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task Sweep_MarkOlderThanThePeriod_RemovesTheRowAndKeepsAYoungerMark()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var old = await InsertWebsiteAsync(roomId, "https://203.0.113.1/old", Owner.Id);
         var young = await InsertWebsiteAsync(roomId, "https://203.0.113.1/young", Owner.Id);

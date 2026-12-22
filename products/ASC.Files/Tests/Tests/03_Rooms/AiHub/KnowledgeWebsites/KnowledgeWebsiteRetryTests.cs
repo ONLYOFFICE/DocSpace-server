@@ -56,7 +56,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_FailedWebsite_AnswersInProgressAndEndsFailedAgain()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
 
@@ -71,7 +71,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_InProgressWebsiteNoTaskHolds_AnswersInProgressAndEndsFailed()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, InProgress);
 
@@ -86,7 +86,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_FailedAndCompletedWebsites_QueuesTheFailedOneAndSkipsTheCompletedOne()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var completed = await InsertWebsiteAsync(roomId, "https://203.0.113.1/completed", Owner.Id, Completed);
         var failed = await InsertWebsiteAsync(roomId, "https://203.0.113.1/failed", Owner.Id, Failed);
@@ -100,7 +100,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_SameIdTwice_ListsTheWebsiteOnce()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
 
@@ -112,7 +112,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_EmptyList_Returns400()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
 
         using var response = await RetryWebsitesResponseAsync(roomId);
@@ -123,7 +123,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_ListOf101Ids_Returns400AndTheWebsiteStaysFailed()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
 
@@ -136,7 +136,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_ListOf100Ids_PassesTheBoundAndReturns404ForTheOnesTheRoomDoesNotHold()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
 
@@ -149,7 +149,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Security_Vectorization_TrueForFailedAndStoppedWebsitesOfACreator_FalseForAViewer()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var failed = await InsertWebsiteAsync(roomId, "https://203.0.113.1/failed", Owner.Id, Failed);
         var completed = await InsertWebsiteAsync(roomId, "https://203.0.113.1/completed", Owner.Id, Completed);
@@ -169,7 +169,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_TwoCallsAtOnce_BothAnswerTheWebsiteInProgress()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
 
@@ -196,7 +196,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_ByAContentCreator_AWebsiteAnotherAccountAdded_AnswersInProgress()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
         var creator = await InviteContact(EmployeeType.User);
@@ -211,7 +211,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_ByAViewer_Returns403AndTheWebsiteStaysFailed()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
         var viewer = await InviteContact(EmployeeType.User);
@@ -228,7 +228,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_WithAWebsiteOfAnotherRoom_Returns404AndTheRoomsOwnWebsiteStaysFailed()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomA = await CreateKnowledgeRoomAsync();
         var roomB = await CreateKnowledgeRoomAsync();
         var ownId = await InsertWebsiteAsync(roomA, "https://203.0.113.1/own", Owner.Id, Failed);
@@ -245,7 +245,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_WithADeletedWebsite_Returns404AndTheOtherWebsiteStaysFailed()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var failedId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/failed", Owner.Id, Failed);
         var deletedId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
@@ -261,7 +261,7 @@ public class KnowledgeWebsiteRetryTests(AspireAppFixture fixture) : KnowledgeWeb
     [Fact]
     public async Task Retry_IdThatIsNoKnowledgeRoom_Returns404()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
         var instructionsRoomId = await CreateInstructionsRoomAsync();

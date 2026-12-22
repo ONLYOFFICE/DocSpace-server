@@ -633,7 +633,7 @@ public class PaymentHelper(
 
         messageService.Send(MessageAction.CustomerWalletServicesSettingsUpdated, service.ToStringFast());
 
-        if (service == TenantWalletService.AITools)
+        if (IsAiService(service))
         {
             await quotaSocketManager.ChangeAiConfigAsync();
         }

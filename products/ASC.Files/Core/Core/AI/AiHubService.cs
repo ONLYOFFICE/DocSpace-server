@@ -320,7 +320,7 @@ public class AiHubService(
     {
         var room = await GetKnowledgeRoomAsync(roomId);
 
-        if (!await fileSecurity.CanCreateAsync(room))
+        if (!await fileSecurity.CanCreateWebsiteAsync(room))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }
@@ -379,7 +379,7 @@ public class AiHubService(
     {
         var room = await GetKnowledgeRoomAsync(roomId);
 
-        if (!await fileSecurity.CanCreateAsync(room))
+        if (!await fileSecurity.CanCreateWebsiteAsync(room))
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_Create);
         }

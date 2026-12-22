@@ -44,7 +44,7 @@ public class KnowledgeWebsiteHistoryReportTests(AspireAppFixture fixture) : Know
     [Fact]
     public async Task Report_AddAndDelete_RowsNameTheAddressAndTheRoom()
     {
-        await SetUpVectorizationAsync();
+        await SetUpWebsitesAsync();
         var title = $"report-websites-{Guid.NewGuid():N}";
         var roomId = (await CreateSectionRoomAsync(RoomType.KnowledgeRoom, title)).Id;
         var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
