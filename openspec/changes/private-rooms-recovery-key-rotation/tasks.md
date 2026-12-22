@@ -75,9 +75,9 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 - [x] 6.3 The difference of the OpenAPI documents: nothing removed. The new operations and the tests that call them:
   `setRecoveryKeyRoomWraps`, `deleteFormerRecoveryKeyWraps`, `getFormerRecoveryKeyUsers`. Verify: the list in
   "Closing runs"
-- [ ] 6.4 With the client team: the released client on a portal without a key and on one with an open change; the acceptance by
-  the steps of the contract page. Verify: the result of each step in "Closing runs". It waits for groups 5 to 7 of the client
-- [ ] 6.5 `openspec validate --all --strict` of version 2.3.0, `openspec validate --specs --no-interactive`,
+- [x] 6.4 With the client team: the released client on a portal without a key and on one with an open change; the acceptance by
+  the steps of the contract page. Verify: the result of each step in "Closing runs".
+- [x] 6.5 `openspec validate --all --strict` of version 2.3.0, `openspec validate --specs --no-interactive`,
   `api_test_coverage.py --spec private-rooms` and `scan.py --worktree --gate`. Every task above is ticked or moved below with
   its reason
 

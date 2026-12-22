@@ -309,12 +309,74 @@ All three are refused on a SaaS portal: `RecoveryKeySaasTests::TheRoutesOfTheRot
 
 ### Joint runs (task 6.4)
 
-Filled when the client team has finished its half.
+On 2026-12-23 on one self-hosted stand on the developer's machine: the server of this branch at `5f0d70af0b`, Document
+Server 10.0.5.65 (a test build with the encryption library), Mailpit, `files:recoveryKey:deletionDelay` 10 minutes. Run by the
+server session in the browser, without the client team, by users made for the run: the portal owner, A and B (recovery
+administrators), R, S and Q (room admins), M, N and P (users). Letters were read in Mailpit, socket events in the pages of the
+users, the stored entries and the audit events in the database. Requests and screenshots are kept outside the repository. No
+recorded request of a page was answered with a 5xx.
+
+#### The released client: passed
+
+The client of `release/v4.1.0` at `a58a675957a`. None of the 369 and 510 requests recorded in the two runs names the recovery key.
+
+1. A portal without a key: the owner created a room, uploaded two files, invited M and R and created a link with a password.
+   M downloaded a file with the uploaded text. The owner made R the owner of the room and left it.
+2. A portal with an open change: R created a room, uploaded two files, invited N and S and created a link with a password. N
+   downloaded files of this room and one prepared before the change. R made S the owner and left; N opened the second file.
+
+In both runs the new owner could not open the files after the former one had left. That was seen in the acceptance of the
+former stage too and is not a part of this change.
+
+#### The acceptance: passed
+
+The client of the paired branch at `941cb30042a`. The numbers are those of "Приёмка этапа" of the contract page. The key was
+changed three times: an ordinary change, one with the mark `phraseMayBeKnown`, and an ordinary one.
+
+1. A changed a key with 7 wraps. The tab named both fingerprints and 7 files, `disable` answered 409, and
+   `s:change-recovery-key` reached the open pages of the owner, R and N. A stopped the carrying over after the first of three
+   rooms: 3 files were done, 4 left. The next run asked for the words again, read the other two rooms alone and did the rest.
+2. In the second change R and S trusted the key as A started to carry over: every file got one wrap for the new key. In the third
+   the requests of R and A for the same 4 files were held and let go together. A's were stored, R's answer named the key in
+   `alreadyWrittenUserIds` for each file, and each file had one wrap for each of the two keys.
+3. One wrap was spoiled in the database. It was not carried over, and the result named 1 file and its author, S.
+4. The two files of an archived room were carried over in the same run.
+5. In the third change S and Q trusted the new key, and their browsers prepared the 3 files of one room and, after Q had brought
+   it back from the archive, the 2 of the other. No former words were entered for them.
+6. M held 5 files issued with the first key. On a new device they were closed after the change, with "Request access again". A
+   returned them from the list of the tab, the list became empty, and M trusted the new key on that device and opened a file.
+7. R trusted the new key, and a file R uploaded got a wrap. S refused it, and a file S uploaded got none, which the coverage of
+   the room showed; when S trusted the next key, it was prepared, and so was the file of the spoiled wrap. Q and P did not come
+   until the third change and could open their files then.
+8. After the change with the mark the files issued to M were closed in the client, in the SDK and in the editor, all three of
+   which had opened them before. A returned them, and a document opened in the editor and the files in the client and the SDK.
+9. The owner ended each change with the owner's password: 7, 7 and 9 wraps were deleted, the number the audit event names. In the
+   first one a file with the spoiled wrap alone was left, and the dialog said so. After the first and the third change the key was
+   disabled.
+
+What the run showed besides the steps:
+
+- The entry a user makes for themself in place of an issued one is stored only for a user who may store keys in the room. R, the
+  owner of the room, got own entries and left the list at the first visit. For M, a viewer, the client sends the entry at every
+  visit and the item is answered with 403; M stays on the list until an administrator returns the files again.
+- For the client team: the list says that the files are closed whenever any former key has the mark, also for a user whose files
+  were issued with a key without it and do open; the editor answers a closed file with "Something went wrong." and no reason; the
+  current words entered as the former ones get the text that they do not belong to the key of this portal; a user who refused
+  the new key is asked again each time the page is opened.
+
+#### Suites after the merge of the base
+
+On 2026-12-23 at `5f0d70af0b`. The failures are compared with "Tests failing on the base"; the merged base itself was not run.
+
+| Run | Tests | Failed | Against the base |
+|---|---|---|---|
+| `ASC.Files.Tests`: `_07_Settings` | 440 | 4 | the same quota tests |
+| `ASC.Web.Api.Billing.Tests`, whole | 588 | 7 | the same seven |
+| `ASC.Notify.Tests`, whole | 5143 | 6 | not run on the base: all in `RoomLetterRecipientsTests`, marked `Category=Bug` |
 
 ### Checks of the change (task 6.5)
 
-On 2026-12-22, over the commit that writes this section: `openspec validate --all --strict` of version 2.3.0 passes, 39 of 39,
+On 2026-12-23, over the commit that writes the joint runs: `openspec validate --all --strict` of version 2.3.0 passes, 39 of 39,
 and `--specs`, 30 of 30. `api_test_coverage.py --spec private-rooms`: 66 operations, two not called, `getPrivateRoomsFolder` and
 `privateRoomLinks`, which are not operations of this change; it reads the committed document, so the three new ones are in the
-table above. `scan.py --worktree --gate` has no gate line, over this commit and over the whole branch. The task stays open until
-the joint runs are done.
+table above. `scan.py --worktree --gate` has no gate line, over this commit and over the whole branch.
