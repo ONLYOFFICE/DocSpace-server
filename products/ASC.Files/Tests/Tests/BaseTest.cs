@@ -61,6 +61,9 @@ public class BaseTest(
     /// <summary>A client of this portal that returns a redirect with its <c>Location</c> instead of following it.</summary>
     protected HttpClient CreateClientWithoutRedirects(string resourceName) => _clients.CreateClientWithoutRedirects(resourceName);
 
+    /// <summary>A Files client of its own on this portal, for a request of one identity racing a request of another.</summary>
+    protected FilesSession CreateFilesSession() => _clients.CreateFilesSession();
+
     protected HttpClient _filesClient = null!;
     protected HttpClient _peopleClient = null!;
     protected HttpClient _webApiClient = null!;
@@ -93,6 +96,7 @@ public class BaseTest(
 
     protected CommonSettingsApi _commonSettingsApi = null!;
     protected DocSpace.API.SDK.Api.Settings.QuotaApi _settingsQuotaApi = null!;
+    protected DocSpace.API.SDK.Api.Portal.QuotaApi _portalQuotaApi = null!;
     protected AuthenticationApi _authenticationApi = null!;
 
     //   FileShare.None
@@ -160,6 +164,7 @@ public class BaseTest(
 
         _commonSettingsApi = _clients.CommonSettingsApi;
         _settingsQuotaApi = _clients.SettingsQuotaApi;
+        _portalQuotaApi = _clients.PortalQuotaApi;
         _authenticationApi = _clients.AuthenticationApi;
 
         await _filesClient.Authenticate(Owner);

@@ -68,6 +68,29 @@ public class WhiteLabelLogosSaveFromFilesTests(AspireAppFixture fixture) : White
         (await GetIsDefaultBySlotAsync())["Favicon"].Should().BeFalse("the file is the light favicon");
     }
 
+    /// <summary>
+    /// Bug 84674: a file name that does not start with the numeric logo slot made the server's own
+    /// <c>Convert.ToInt32</c> on the name throw, which surfaced as an unhandled 500 instead of a validation error.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "84674")]
+    public async Task SaveWhiteLabelSettingsFromFiles_FileNameWithoutLeadingSlot_ReturnsBadRequest()
+    {
+        // Arrange
+        await PayForCustomizationAsync();
+        using var content = new MultipartFormDataContent();
+        var file = new ByteArrayContent(Convert.FromBase64String(PngBase64));
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        content.Add(file, "file", "weird-name.png");
+
+        // Act
+        using var response = await _webApiClient.PostAsync(
+            "api/2.0/settings/whitelabel/logos/savefromfiles", content, TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     private async Task SaveFromFileAsync(string fileName)
     {
         using var content = new MultipartFormDataContent();

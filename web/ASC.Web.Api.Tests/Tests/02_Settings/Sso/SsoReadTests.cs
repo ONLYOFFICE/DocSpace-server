@@ -86,4 +86,78 @@ public class SsoReadTests(AspireAppFixture fixture) : SsoTestBase(fixture)
         settings.IdpSettings.Should().BeNull();
         settings.SpLoginLabel.Should().BeNull();
     }
+
+    /// <summary>
+    /// The SDK documents that an anonymous caller gets only <c>hideAuthPage</c> and every other field empty. That is
+    /// worth something only with a configuration that holds secrets, so the portal is given one (a service-provider key
+    /// pair, a login label, a user type) and the anonymous answer is searched for every one of them, also behind the
+    /// legacy <c>?config=saml</c> spelling of the same route. The key is a synthetic marker in PEM clothing.
+    /// </summary>
+    [Fact]
+    public async Task GetSsoSettings_AnonymousOnConfiguredPortal_CarriesNoPrivateKeyAndNoConfiguredValue()
+    {
+        // Arrange
+        var stamp = Guid.NewGuid().ToString("N")[..8];
+        var keyMarker = $"AUTOTESTPRIVATEKEY{stamp}";
+        var crtMarker = $"AUTOTESTCERTIFICATE{stamp}";
+        var label = $"Autotest SSO Label {stamp}";
+        var entityId = $"https://idp-{stamp}.example.com/entity";
+        var ssoUrl = $"https://idp-{stamp}.example.com/sso";
+
+        await _webApiClient.Authenticate(Owner);
+        await SaveAsync(SettingsJson(settings =>
+        {
+            settings["enableSso"] = true;
+            settings["spLoginLabel"] = label;
+            settings["usersType"] = 3;
+            settings["disableEmailVerification"] = true;
+            settings["idpSettings"] = new Dictionary<string, object?>
+            {
+                ["entityId"] = entityId,
+                ["ssoUrl"] = ssoUrl,
+                ["ssoBinding"] = ValidBinding
+            };
+            settings["spCertificates"] = new[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["selfSigned"] = false,
+                    ["action"] = "signing",
+                    ["crt"] = $"-----BEGIN CERTIFICATE-----\n{crtMarker}\n-----END CERTIFICATE-----",
+                    ["key"] = $"-----BEGIN PRIVATE KEY-----\n{keyMarker}\n-----END PRIVATE KEY-----"
+                }
+            };
+        }));
+
+        // Positive control: the portal holds all of it, so an anonymous answer without it means "withheld", not "never stored"
+        var full = (await Sso.GetSsoSettingsV2Async(TestContext.Current.CancellationToken)).Response;
+        JsonSerializer.Serialize(full).Should().Contain(keyMarker);
+        full.SpLoginLabel.Should().Be(label);
+        full.IdpSettings.EntityId.Should().Be(entityId);
+        full.UsersType.Should().Be(3);
+
+        await _webApiClient.Authenticate(null);
+
+        foreach (var query in new[] { string.Empty, "?config=saml" })
+        {
+            // Act
+            using var response = await _webApiClient.GetAsync($"api/2.0/settings/ssov2{query}", TestContext.Current.CancellationToken);
+            var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+            using var body = JsonDocument.Parse(text);
+            var answer = body.RootElement.GetProperty("response");
+
+            // Assert
+            response.StatusCode.Should().Be(HttpStatusCode.OK, query);
+            answer.TryGetProperty("hideAuthPage", out _).Should().BeTrue($"the sign-in flag is there ({query})");
+            foreach (var secret in new[] { keyMarker, crtMarker, label, entityId, ssoUrl, "-----BEGIN", "PRIVATE KEY" })
+            {
+                text.Should().NotContain(secret, $"anonymous GET ssov2{query} must not carry it");
+            }
+
+            (answer.TryGetProperty("usersType", out var usersType) && usersType.ValueKind == JsonValueKind.Number ? usersType.GetInt32() : 0)
+                .Should().NotBe(3, "the user type is not exposed");
+            (answer.TryGetProperty("disableEmailVerification", out var verification) && verification.ValueKind == JsonValueKind.True)
+                .Should().BeFalse("the email-verification switch is not exposed");
+        }
+    }
 }

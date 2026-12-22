@@ -144,6 +144,34 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     }
 
     /// <summary>
+    /// The audit events of the portal carrying <paramref name="action"/> (and, when given, naming <paramref name="targetId"/>
+    /// among their targets), read as the owner and polled until one shows up or 30 s pass: the trail is written after the
+    /// request has returned. The last list read is returned, so an assertion shows what the trail held. The <c>action</c>
+    /// filter is loose, so the list is filtered again here.
+    /// </summary>
+    protected async Task<List<AuditEventDto>> PollAuditAsync(MessageAction action, Guid? targetId = null)
+    {
+        await _webApiClient.Authenticate(Owner);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var events = ((await _auditTrailDataApi.GetAuditEventsByFilterAsync(action: action, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [])
+                .Where(e => e.ActionId == action
+                    && (targetId == null || (e.Target ?? []).Any(t => t.Contains(targetId.Value.ToString(), StringComparison.OrdinalIgnoreCase))))
+                .ToList();
+
+            if (events.Count > 0 || DateTime.UtcNow >= deadline)
+            {
+                return events;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
     /// Adds a member of <paramref name="employeeType"/> to the portal, as its owner, and returns it signed out. A guest
     /// cannot be invited as a member, so it is created active with a known password instead.
     /// </summary>

@@ -119,10 +119,10 @@ public abstract class PrivateRoomContentTestBase(AspireAppFixture fixture) : Pri
     }
 
     /// <summary>Uploads as whoever the shared client is: a one-shot encrypted session under a generated name.</summary>
-    protected async Task<Uploaded> UploadBytes(int folderId, byte[]? bytes = null, string ext = "docx")
+    protected async Task<Uploaded> UploadBytes(int folderId, byte[]? bytes = null, string ext = "docx", string? title = null)
     {
         bytes ??= RandomNumberGenerator.GetBytes(512);
-        var name = $"{Guid.NewGuid()}.{ext}";
+        var name = title ?? $"{Guid.NewGuid()}.{ext}";
 
         var session = (await _filesOperationsApi.CreateUploadSessionInFolderAsync(
             folderId, new SessionRequest(name, bytes.Length, encrypted: true), TestContext.Current.CancellationToken)).Response;

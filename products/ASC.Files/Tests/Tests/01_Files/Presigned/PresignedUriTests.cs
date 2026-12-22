@@ -58,6 +58,34 @@ public class PresignedUriTests(
         uri.Should().Contain($"fileid={fileId}");
     }
 
+    /// <summary>
+    /// The address carries its own key (<c>stream_auth</c>), so it is meant to download without a portal session. Known
+    /// violation: the stand-alone key address is answered 403. Needs confirmation that the key is meant to work stand-alone.
+    /// </summary>
+    [Fact]
+    [Trait("Category", "Bug")]
+    public async Task GetPresignedUri_AddressDownloadsWithoutAPortalSession()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var file = (await _filesApi.CreateHtmlFileInMyDocumentsAsync(
+            new CreateTextOrHtmlFileRequest(title: "Autotest Presigned Anonymous", content: "<p>presigned</p>"), TestContext.Current.CancellationToken)).Response;
+        var url = (await _filesApi.GetPresignedUriAsync(file.Id, TestContext.Current.CancellationToken)).Response;
+
+        // Setup control: the same address works with a session.
+        var withSession = await Fetch(url);
+        withSession.Status.Should().Be(200, "setup: the address with a session");
+        Encoding.UTF8.GetString(withSession.Bytes).Should().Be("<p>presigned</p>");
+
+        // Act
+        await _filesClient.Authenticate(null);
+        var anonymous = await Fetch(url);
+
+        // Assert
+        anonymous.Status.Should().Be(200);
+        Encoding.UTF8.GetString(anonymous.Bytes).Should().Be("<p>presigned</p>");
+    }
+
     [Fact]
     public async Task GetPresignedUri_NonExistentFileId_Returns404()
     {
