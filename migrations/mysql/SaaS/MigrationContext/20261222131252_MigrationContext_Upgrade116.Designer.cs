@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace ASC.Migrations.MySql.SaaS.Migrations;
 
 [DbContext(typeof(MigrationContext))]
-[Migration("20261221074230_MigrationContext_Upgrade116")]
-partial class _20261221074230_MigrationContext_Upgrade116
+[Migration("20261222131252_MigrationContext_Upgrade116")]
+partial class _20261222131252_MigrationContext_Upgrade116
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -21,7 +21,7 @@ partial class _20261221074230_MigrationContext_Upgrade116
 #pragma warning disable 612, 618
         modelBuilder
             .HasAnnotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn)
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
         modelBuilder.Entity("ASC.AI.Core.Database.Legacy.DbMcpServer", b =>
@@ -4795,9 +4795,23 @@ partial class _20261221074230_MigrationContext_Upgrade116
                     .HasColumnType("int")
                     .HasColumnName("room_id");
 
+                b.Property<string>("SortTitle")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("varchar(400)")
+                    .HasColumnName("sort_title")
+                    .HasComputedColumnSql("LEFT(COALESCE(`title`, SUBSTRING(`url`, LOCATE('://', `url`) + 3)), 400)", true)
+                    .UseCollation("utf8mb4_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8mb4");
+
                 b.Property<int>("TenantId")
                     .HasColumnType("int")
                     .HasColumnName("tenant_id");
+
+                b.Property<string>("Title")
+                    .HasColumnType("varchar(400)")
+                    .HasColumnName("title")
+                    .UseCollation("utf8mb4_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8mb4");
 
                 b.Property<string>("Url")
                     .IsRequired()
@@ -4828,6 +4842,9 @@ partial class _20261221074230_MigrationContext_Upgrade116
 
                 b.HasIndex("TenantId", "RoomId", "CreateOn")
                     .HasDatabaseName("idx_knowledge_website_created");
+
+                b.HasIndex("TenantId", "RoomId", "DeletedOn", "SortTitle")
+                    .HasDatabaseName("idx_knowledge_website_sort_title");
 
                 b.ToTable("files_knowledge_website");
 

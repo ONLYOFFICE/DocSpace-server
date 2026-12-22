@@ -16,14 +16,14 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261221074230_MigrationContext_Upgrade116";
+    public override string LastMigrationId => "20261222131252_MigrationContext_Upgrade116";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
             .HasAnnotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn)
-            .HasAnnotation("ProductVersion", "11.0.0")
+            .HasAnnotation("ProductVersion", "11.0.1")
             .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
         modelBuilder.Entity("ASC.AI.Core.Database.Legacy.DbMcpServer", b =>
@@ -4797,9 +4797,23 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
                     .HasColumnType("int")
                     .HasColumnName("room_id");
 
+                b.Property<string>("SortTitle")
+                    .ValueGeneratedOnAddOrUpdate()
+                    .HasColumnType("varchar(400)")
+                    .HasColumnName("sort_title")
+                    .HasComputedColumnSql("LEFT(COALESCE(`title`, SUBSTRING(`url`, LOCATE('://', `url`) + 3)), 400)", true)
+                    .UseCollation("utf8mb4_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8mb4");
+
                 b.Property<int>("TenantId")
                     .HasColumnType("int")
                     .HasColumnName("tenant_id");
+
+                b.Property<string>("Title")
+                    .HasColumnType("varchar(400)")
+                    .HasColumnName("title")
+                    .UseCollation("utf8mb4_general_ci")
+                    .HasAnnotation("MySql:CharSet", "utf8mb4");
 
                 b.Property<string>("Url")
                     .IsRequired()
@@ -4830,6 +4844,9 @@ partial class MigrationContextModelSnapshot : ModelSnapshot
 
                 b.HasIndex("TenantId", "RoomId", "CreateOn")
                     .HasDatabaseName("idx_knowledge_website_created");
+
+                b.HasIndex("TenantId", "RoomId", "DeletedOn", "SortTitle")
+                    .HasDatabaseName("idx_knowledge_website_sort_title");
 
                 b.ToTable("files_knowledge_website");
 

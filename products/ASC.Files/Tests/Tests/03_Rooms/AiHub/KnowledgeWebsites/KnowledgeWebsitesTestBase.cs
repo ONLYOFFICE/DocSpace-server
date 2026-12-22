@@ -177,23 +177,25 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
     /// <summary>
     /// Writes a website of the room into the table, for a portal without vectorization, where adding one through the API
     /// is refused. The hash is the one the server stores: SHA-256 of the address, lower-case hex. The state of the indexing
-    /// is <c>InProgress</c> (0), the one an add stores, unless <paramref name="vectorizationStatus"/> says otherwise.
+    /// is <c>InProgress</c> (0), the one an add stores, unless <paramref name="vectorizationStatus"/> says otherwise;
+    /// <paramref name="title"/> is the page title a completed indexing stores.
     /// </summary>
-    protected async Task<int> InsertWebsiteAsync(int roomId, string url, Guid createBy, int vectorizationStatus = 0)
+    protected async Task<int> InsertWebsiteAsync(int roomId, string url, Guid createBy, int vectorizationStatus = 0, string? title = null)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
 
         command.CommandText =
             """
-            INSERT INTO files_knowledge_website (tenant_id, room_id, url, url_hash, create_by, create_on, vectorization_status)
-            VALUES (@tenantId, @roomId, @url, @urlHash, @createBy, UTC_TIMESTAMP(), @vectorizationStatus);
+            INSERT INTO files_knowledge_website (tenant_id, room_id, url, url_hash, title, create_by, create_on, vectorization_status)
+            VALUES (@tenantId, @roomId, @url, @urlHash, @title, @createBy, UTC_TIMESTAMP(), @vectorizationStatus);
             SELECT LAST_INSERT_ID();
             """;
         command.Parameters.AddWithValue("@tenantId", TenantId);
         command.Parameters.AddWithValue("@roomId", roomId);
         command.Parameters.AddWithValue("@url", url);
         command.Parameters.AddWithValue("@urlHash", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url))));
+        command.Parameters.AddWithValue("@title", (object?)title ?? DBNull.Value);
         command.Parameters.AddWithValue("@createBy", createBy.ToString());
         command.Parameters.AddWithValue("@vectorizationStatus", vectorizationStatus);
 
@@ -353,7 +355,7 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         public List<string>? WebsiteUrls => Websites?.Select(w => w.Url).ToList();
     }
 
-    protected record Website(int Id, string Url, Creator CreatedBy, DateTimeOffset Created, int? VectorizationStatus, Dictionary<string, bool>? Security);
+    protected record Website(int Id, string Url, string? Title, Creator CreatedBy, DateTimeOffset Created, int? VectorizationStatus, Dictionary<string, bool>? Security);
 
     protected record Creator(Guid Id);
 }

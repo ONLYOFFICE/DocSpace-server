@@ -378,6 +378,10 @@ Depends on: 14, 15, 16. Added on 2026-12-22.
   migration created, `ASC.Core.Common.Tests` 3590 passed and 17 skipped, `ASC.Data.Backup.Core.Tests` 109 of 109. Not
   proven red. The write of a title by a completed indexing is CODE-ONLY
   (`KnowledgeWebsiteVectorizationTask.cs::EndAsync`): the portal of a test cannot index a page
+- [x] 21.5 `AZ` sorts by the title, else by the address without its scheme: the generated column `sort_title` with its
+  index in both provider sections, `Upgrade116` generated again (design.md §11); test
+  `KnowledgeWebsiteListTests.cs::List_SortedByName_TitleElseAddressWithoutScheme` (passed 2026-12-22 on MySQL, not proven
+  red; the PostgreSQL index was tried by hand only)
 
 ## Workflow follow-up
 

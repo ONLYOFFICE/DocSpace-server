@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
 /// What the end of a website's indexing pushes to clients: <c>s:modify-knowledge-website</c> with <c>cmd</c> update, the
-/// ids of the website and the room and its <c>vectorizationStatus</c>, to every account that may read the room, and
+/// ids of the website and the room, its <c>vectorizationStatus</c> and its <c>title</c>, to every account that may read the room, and
 /// <c>update-folder</c> of the room to the AI rooms section. The portal of a test cannot index a page (see
 /// <see cref="KnowledgeWebsiteVectorizationTests"/>), so the indexing ends <c>Failed</c>; the AI worker runs it after the
 /// add returns, so the waits are long.
@@ -51,7 +51,7 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
     private static readonly TimeSpan _indexingTimeout = TimeSpan.FromMinutes(2);
 
     [Fact]
-    public async Task Indexing_Failed_ReachesAViewerWithTheIdsAndTheStateOnly()
+    public async Task Indexing_Failed_ReachesAViewerWithTheIdsTheStateAndTheTitleOnly()
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
@@ -66,7 +66,8 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
         var updated = await socket.WaitForAsync(ModifyKnowledgeWebsite, Updated(website.Id), _indexingTimeout, TestContext.Current.CancellationToken);
         updated.Payload.GetProperty("roomId").GetInt32().Should().Be(roomId);
         updated.Payload.GetProperty("vectorizationStatus").GetInt32().Should().Be(Failed);
-        updated.Payload.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("cmd", "id", "roomId", "vectorizationStatus");
+        updated.Payload.GetProperty("title").GetString().Should().Be("https://203.0.113.1/pricing");
+        updated.Payload.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("cmd", "id", "roomId", "vectorizationStatus", "title");
     }
 
     [Fact]
@@ -89,7 +90,7 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
     {
         await SetUpVectorizationAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
+        var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed, "Pricing");
         var otherId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/docs", Owner.Id, Failed);
         var viewer = await InviteContact(EmployeeType.User);
         await InviteToRoom(roomId, viewer, FileShare.Read);
@@ -100,11 +101,12 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
         using var response = await RetryWebsitesResponseAsync(roomId, websiteId, otherId);
         response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
-        foreach (var id in new[] { websiteId, otherId })
+        foreach (var (id, title) in new[] { (websiteId, "Pricing"), (otherId, "https://203.0.113.1/docs") })
         {
             var updated = await socket.WaitForAsync(ModifyKnowledgeWebsite, Updated(id), _indexingTimeout, TestContext.Current.CancellationToken);
             updated.Payload.GetProperty("roomId").GetInt32().Should().Be(roomId);
             updated.Payload.GetProperty("vectorizationStatus").GetInt32().Should().Be(InProgress);
+            updated.Payload.GetProperty("title").GetString().Should().Be(title);
         }
     }
 

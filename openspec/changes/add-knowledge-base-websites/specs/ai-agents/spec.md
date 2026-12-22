@@ -163,8 +163,9 @@ else 400.
 
 ### Requirement: Order of the websites of a Knowledge room
 
-The websites SHALL be ordered by `sortBy` and `sortOrder`: `AZ` by address, `Author` by the creator's account id, any
-other file sort field or none by creation time; with neither sent the newest come first; ties SHALL be ordered by id.
+The websites SHALL be ordered by `sortBy` and `sortOrder`: `AZ` by the title of the page, or by the address
+without its scheme while there is none, `Author` by the creator's account id, any other file sort field or none by
+creation time; with neither sent the newest come first; ties SHALL be ordered by id.
 A `sortBy` that is not a file sort field SHALL answer 400.
 
 #### Scenario: Newest first
@@ -172,10 +173,15 @@ A `sortBy` that is not a file sort field SHALL answer 400.
 - **WHEN** the owner adds `https://203.0.113.1/a`, `https://203.0.113.1/b` and `https://203.0.113.1/c` in that order and lists the websites with no sort
 - **THEN** the page holds c, b and a in that order and the total is 3
 
-#### Scenario: Sorted by address
+#### Scenario: Sorted by name, no website indexed
 
 - **WHEN** the owner lists the same websites with `sortBy` `AZ` and `sortOrder` ascending
 - **THEN** the page holds a, b and c in that order
+
+#### Scenario: Sorted by name, titles and addresses
+
+- **WHEN** a Knowledge room holds websites with the titles `Help` and `Cats` and, without a title, `https://docs.example.com/` and `http://faq.example.com/`, and the owner lists them with `sortBy` `AZ` and `sortOrder` ascending
+- **THEN** the page holds `Cats`, `https://docs.example.com/`, `http://faq.example.com/` and `Help` in that order
 
 #### Scenario: Sort that does not apply
 
@@ -234,7 +240,7 @@ hold, and a room id that is no Knowledge room, SHALL answer 404.
 `getFolderByFolderId` and `searchFolder` of a Knowledge room SHALL answer `websites` beside `files` and
 `folders`, websites first: `startIndex` and `count` run over the websites, then the files, and `total` and
 `count` SHALL include the websites. The websites SHALL take the sort the listing resolves for its files (`AZ`
-by address, `Author` by creator, any other by creation time), the files theirs. Other folders and rooms SHALL
+by title, else by address, `Author` by creator, any other by creation time), the files theirs. Other folders and rooms SHALL
 answer no `websites`.
 
 #### Scenario: Websites before the files

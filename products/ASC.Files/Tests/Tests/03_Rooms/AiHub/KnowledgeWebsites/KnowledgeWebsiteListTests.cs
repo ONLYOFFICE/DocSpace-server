@@ -102,6 +102,24 @@ public class KnowledgeWebsiteListTests(AspireAppFixture fixture) : KnowledgeWebs
         UrlsOf(page).Should().Equal("https://203.0.113.1/c", "https://203.0.113.1/b", "https://203.0.113.1/a");
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task List_SortedByName_TitleElseAddressWithoutScheme(int sortOrder)
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        await InsertWebsiteAsync(roomId, "https://a.example.com/", Owner.Id, title: "Help");
+        await InsertWebsiteAsync(roomId, "http://faq.example.com/", Owner.Id);
+        await InsertWebsiteAsync(roomId, "https://z.example.com/", Owner.Id, title: "Cats");
+        await InsertWebsiteAsync(roomId, "https://docs.example.com/", Owner.Id);
+        string[] ascending = ["Cats", "https://docs.example.com/", "http://faq.example.com/", "Help"];
+
+        var page = await GetWebsitesAsync(roomId, $"?sortBy=AZ&sortOrder={sortOrder}");
+
+        page.Response!.Select(w => w.Title).Should().Equal(sortOrder == 0 ? ascending : ascending.Reverse());
+    }
+
     [Fact]
     public async Task List_SortByWithoutSortOrder_Ascending()
     {

@@ -346,6 +346,7 @@ public class FilesModuleSpecificsTests
         row.SetValue("room_id", OldFolderId);
         row.SetValue("url", url);
         row.SetValue("url_hash", urlHash);
+        row.SetValue("title", "Pricing");
         row.SetValue("create_by", _oldOwner);
         row.SetValue("create_on", new DateTime(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc));
 
@@ -360,6 +361,7 @@ public class FilesModuleSpecificsTests
         preparedRow["create_by"].Should().Be(_newOwner);
         preparedRow["url"].Should().Be(url);
         preparedRow["url_hash"].Should().Be(urlHash);
+        preparedRow["title"].Should().Be("Pricing");
     }
 
     [Theory]

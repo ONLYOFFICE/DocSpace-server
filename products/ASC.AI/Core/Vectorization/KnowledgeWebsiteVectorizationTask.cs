@@ -36,8 +36,8 @@ namespace ASC.AI.Core.Vectorization;
 /// <summary>
 /// Indexes the page of one Knowledge room website: reads it through the portal's web-search provider, splits its text
 /// into chunks, embeds them and stores them in <see cref="KnowledgeWebsiteVectors.IndexName"/>, then writes
-/// <see cref="VectorizationStatus.Completed"/> on the website, or <see cref="VectorizationStatus.Failed"/> with no chunk
-/// left. A website deleted while it is indexed loses the chunks written so far and gets no status.
+/// <see cref="VectorizationStatus.Completed"/> and the page's title on the website, or
+/// <see cref="VectorizationStatus.Failed"/> with no chunk left. A website deleted while it is indexed loses the chunks written so far and gets no status.
 /// </summary>
 [Transient]
 public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
@@ -50,6 +50,7 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
     private Guid _userId;
     private int _roomId;
     private int _websiteId;
+    private string? _pageTitle;
 
     private static TimeSpan Timeout => TimeSpan.FromMinutes(3);
     private static TimeSpan PulseInterval => Timeout / 3;
@@ -187,7 +188,8 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
             return Outcome.Failed;
         }
 
-        var title = ok.Pages.Select(p => p.Title).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? website.Url;
+        _pageTitle = ok.Pages.Select(p => p.Title).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+        var title = _pageTitle ?? website.Url;
 
         var chunkerSettings = new ChunkerSettings
         {
@@ -275,7 +277,11 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
 
         try
         {
-            if (!await websiteDao.SetKnowledgeWebsiteVectorizationStatusAsync(_tenantId, _roomId, _websiteId, status))
+            var written = status is VectorizationStatus.Completed
+                ? await websiteDao.CompleteKnowledgeWebsiteVectorizationAsync(_tenantId, _roomId, _websiteId, _pageTitle)
+                : await websiteDao.SetKnowledgeWebsiteVectorizationStatusAsync(_tenantId, _roomId, _websiteId, status);
+
+            if (!written)
             {
                 return;
             }
@@ -286,10 +292,10 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
             return;
         }
 
-        await NotifyAsync(status, services, logger);
+        await NotifyAsync(status, services, websiteDao, logger);
     }
 
-    private async Task NotifyAsync(VectorizationStatus status, IServiceProvider services, ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    private async Task NotifyAsync(VectorizationStatus status, IServiceProvider services, AiProjectRoomDao websiteDao, ILogger<KnowledgeWebsiteVectorizationTask> logger)
     {
         var socketManager = services.GetRequiredService<SocketManager>();
         Folder<int>? room = null;
@@ -302,7 +308,11 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
                 return;
             }
 
-            await socketManager.UpdateKnowledgeWebsiteAsync(room, _websiteId, status);
+            var website = await websiteDao.GetKnowledgeWebsiteAsync(_tenantId, _roomId, _websiteId);
+            if (website != null)
+            {
+                await socketManager.UpdateKnowledgeWebsiteAsync(room, website with { VectorizationStatus = status });
+            }
         }
         catch (Exception e)
         {

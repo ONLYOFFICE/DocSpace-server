@@ -527,7 +527,7 @@ public class AiHubService(
 
             website = website with { VectorizationStatus = VectorizationStatus.Failed };
 
-            await FailKnowledgeWebsiteVectorizationAsync(tenantId, room, website.Id);
+            await FailKnowledgeWebsiteVectorizationAsync(tenantId, room, website);
         }
 
         return website;
@@ -544,7 +544,7 @@ public class AiHubService(
         {
             try
             {
-                await socketManager.UpdateKnowledgeWebsiteAsync(room, website.Id, VectorizationStatus.InProgress);
+                await socketManager.UpdateKnowledgeWebsiteAsync(room, website);
             }
             catch (Exception e)
             {
@@ -562,28 +562,28 @@ public class AiHubService(
         }
     }
 
-    private async Task FailKnowledgeWebsiteVectorizationAsync(int tenantId, Folder<int> room, int websiteId)
+    private async Task FailKnowledgeWebsiteVectorizationAsync(int tenantId, Folder<int> room, KnowledgeWebsite website)
     {
         try
         {
-            if (!await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, websiteId, VectorizationStatus.Failed))
+            if (!await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, website.Id, website.VectorizationStatus))
             {
                 return;
             }
         }
         catch (Exception e)
         {
-            logger.WarningKnowledgeWebsiteFailedStatusNotWritten(e, room.Id, websiteId);
+            logger.WarningKnowledgeWebsiteFailedStatusNotWritten(e, room.Id, website.Id);
             return;
         }
 
         try
         {
-            await socketManager.UpdateKnowledgeWebsiteAsync(room, websiteId, VectorizationStatus.Failed);
+            await socketManager.UpdateKnowledgeWebsiteAsync(room, website);
         }
         catch (Exception e)
         {
-            logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, websiteId);
+            logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
         }
 
         await NotifyRoomsUpdatedAsync([room]);

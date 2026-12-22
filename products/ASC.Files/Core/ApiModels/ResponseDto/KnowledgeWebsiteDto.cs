@@ -51,6 +51,13 @@ public class KnowledgeWebsiteDto
     public required string Url { get; set; }
 
     /// <summary>
+    /// The name to show for the website: the title of the page, up to 400 characters of it, as the last completed
+    /// indexing read it. It is the same as `url` until the page is indexed, and for a page without a title.
+    /// </summary>
+    /// <example>Help center - Partner portal</example>
+    public required string Title { get; set; }
+
+    /// <summary>
     /// The account that added the website; for an account that no longer exists, the placeholder profile of a removed
     /// user.
     /// </summary>

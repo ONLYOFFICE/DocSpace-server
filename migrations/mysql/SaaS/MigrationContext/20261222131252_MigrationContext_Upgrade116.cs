@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace ASC.Migrations.MySql.SaaS.Migrations;
 
 /// <inheritdoc />
-public partial class _20261221074230_MigrationContext_Upgrade116 : Migration
+public partial class _20261222131252_MigrationContext_Upgrade116 : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -24,6 +24,10 @@ public partial class _20261221074230_MigrationContext_Upgrade116 : Migration
                     .Annotation("MySql:CharSet", "utf8mb4"),
                 url_hash = table.Column<string>(type: "char(64)", nullable: false, collation: "utf8_general_ci")
                     .Annotation("MySql:CharSet", "utf8"),
+                title = table.Column<string>(type: "varchar(400)", nullable: true, collation: "utf8mb4_general_ci")
+                    .Annotation("MySql:CharSet", "utf8mb4"),
+                sort_title = table.Column<string>(type: "varchar(400)", nullable: true, computedColumnSql: "LEFT(COALESCE(`title`, SUBSTRING(`url`, LOCATE('://', `url`) + 3)), 400)", stored: true, collation: "utf8mb4_general_ci")
+                    .Annotation("MySql:CharSet", "utf8mb4"),
                 create_by = table.Column<string>(type: "char(38)", nullable: false, collation: "utf8_general_ci")
                     .Annotation("MySql:CharSet", "utf8"),
                 create_on = table.Column<DateTime>(type: "datetime", nullable: false),
@@ -53,6 +57,11 @@ public partial class _20261221074230_MigrationContext_Upgrade116 : Migration
             name: "idx_knowledge_website_deleted",
             table: "files_knowledge_website",
             column: "deleted_on");
+
+        migrationBuilder.CreateIndex(
+            name: "idx_knowledge_website_sort_title",
+            table: "files_knowledge_website",
+            columns: new[] { "tenant_id", "room_id", "deleted_on", "sort_title" });
 
         migrationBuilder.CreateIndex(
             name: "uq_knowledge_website_url",

@@ -33,9 +33,14 @@
 
 namespace ASC.Files.Core.Core.AI;
 
-public record KnowledgeWebsite(int Id, int RoomId, string Url, Guid CreateBy, DateTime CreateOn, VectorizationStatus VectorizationStatus)
+/// <summary>
+/// A website of a Knowledge room. <see cref="Title"/> is the title of the page the last completed indexing read, and the
+/// address while there is none.
+/// </summary>
+public record KnowledgeWebsite(int Id, int RoomId, string Url, string Title, Guid CreateBy, DateTime CreateOn, VectorizationStatus VectorizationStatus)
 {
     public const int MaxUrlLength = DbFilesKnowledgeWebsiteExtension.UrlMaxLength;
+    public const int MaxTitleLength = DbFilesKnowledgeWebsiteExtension.TitleMaxLength;
 
     /// <summary>
     /// The address as it is stored: the value without its surrounding spaces, when that is an absolute <c>http</c> or
@@ -61,5 +66,28 @@ public record KnowledgeWebsite(int Id, int RoomId, string Url, Guid CreateBy, Da
         }
 
         return trimmed;
+    }
+
+    /// <summary>
+    /// The page title as it is stored: without its surrounding spaces, cut to <see cref="MaxTitleLength"/> characters
+    /// and never inside a surrogate pair; null for a blank one.
+    /// </summary>
+    public static string NormalizeTitle(string title)
+    {
+        var trimmed = title?.Trim();
+
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return null;
+        }
+
+        if (trimmed.Length <= MaxTitleLength)
+        {
+            return trimmed;
+        }
+
+        var length = char.IsHighSurrogate(trimmed[MaxTitleLength - 1]) ? MaxTitleLength - 1 : MaxTitleLength;
+
+        return trimmed[..length];
     }
 }

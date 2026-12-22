@@ -44,7 +44,7 @@ See proposal.md for the motivation. The parts of today's server the design build
 
 - A description or a preview of a website, and a title somebody types in (a product decision). The page's own
   title was a non-goal too until 2026-12-22 (§11).
-- Filtering or sorting the websites by title: both stay by address (§2).
+- Filtering the websites by title: the filter stays by address (§2).
 - Ranking files and pages in the server: OpenSearch orders the one list (§5).
 - Hits split by source, or a filter by source: no caller needs one (decided 2026-12-21).
 - Soft deletion of websites and a sweep of orphaned chunks: a later change (§8, "Deleting the chunks").
@@ -59,10 +59,10 @@ See proposal.md for the motivation. The parts of today's server the design build
 
 `files_knowledge_website`: `id` (auto), `tenant_id` (FK to the tenant, `ON DELETE CASCADE`), `room_id` (no foreign
 key, revised 2026-12-20), `url` (up to 2 048 characters), `url_hash`, `title` (up to 400 characters, null until a
-page with a title is indexed, §11), `create_by`, `create_on`,
+page with a title is indexed, §11), `sort_title` (stored generated column, the name `AZ` sorts by, §11), `create_by`, `create_on`,
 `vectorization_status` (`VectorizationStatus`, not null, §8), `deleted_on` (null until the website is deleted, §9),
 `active_url_hash` (stored generated column, `url_hash` while `deleted_on` is null, else null; revised 2026-12-21);
-unique `(tenant_id, room_id, active_url_hash)`, index `(tenant_id, room_id, create_on)`, index `deleted_on` (`idx_knowledge_website_deleted`: PostgreSQL names indexes per schema).
+unique `(tenant_id, room_id, active_url_hash)`, index `(tenant_id, room_id, create_on)`, index `idx_knowledge_website_sort_title` (§11), index `deleted_on` (`idx_knowledge_website_deleted`: PostgreSQL names indexes per schema).
 
 - **Why a table, not a kind of file.** A file row brings storage, versions, vectorization status, quota and
   every file code path; a website has none of that.
@@ -87,8 +87,8 @@ unique `(tenant_id, room_id, active_url_hash)`, index `(tenant_id, room_id, crea
 - **Why a hash in the key.** `url` cannot be in a unique index: 2 048 characters exceed the key limit of
   MySQL (3 072 bytes) and of a PostgreSQL btree entry (about 2 704 bytes), and the MySQL collation would
   compare without case. `url_hash` is the SHA-256 of the stored address (its UTF-8 bytes) in lowercase hex,
-  `char(64)`, computed by the server on insert; it serves only the unique key. The filter by address and
-  the sort by address read `url` within the rows of one room (decided 2026-12-14).
+  `char(64)`, computed by the server on insert; it serves only the unique key. The filter by address
+  reads `url` within the rows of one room, without an index of its own.
 
 ### 2. Listing: a third part in front of the paged list, Knowledge rooms only
 
@@ -120,7 +120,7 @@ total = websitesTotal + foldersTotal + filesTotal
   does not change the websites part either.
 - **Sort.** The websites part is sorted by its own column for the sort the listing resolves for its files (the
   `sortBy` sent, else the account's stored order; `CustomOrder` without a stored order read as `AZ`): `AZ` by
-  address, `Author` by creator, `DateAndTime` and `DateAndTimeCreation` by creation time; every other value by
+  title (§11), `Author` by creator, `DateAndTime` and `DateAndTimeCreation` by creation time; every other value by
   creation time. Ties by id. The order of the files does not change. So without `sortBy` the websites of the
   listing can come in another order than those of `getKnowledgeWebsites`, which puts the newest first.
 - **DTO.** `FolderContentDto.Websites` (list of `KnowledgeWebsiteDto`: `id`, `url`, `createdBy` as an employee,
@@ -254,8 +254,8 @@ restored folder ids and `create_by` to the users. A deleted website (§9) is not
 (`FilesModuleSpecifics.TryPrepareRow` skips a row whose `deleted_on` is set): its room may be gone, and its chunks
 are not in the backup either. Not a condition of the backup's select: `GetDeleteCommandConditionText` reuses that
 condition, so the delete of a portal's rows would then leave the marked ones. The backup and the restore skip
-generated columns (`BackupPortalTask`, `RestoreDbModuleTask`: `SHOW COLUMNS`, `GENERATED`), so `active_url_hash` is
-computed again on restore.
+generated columns (`BackupPortalTask`, `RestoreDbModuleTask`: `SHOW COLUMNS`, `GENERATED`), so `active_url_hash` and
+`sort_title` are computed again on restore.
 
 ### 7. Reading a page: an internal route of the AI chat service and a client in ASC.AI.Core
 
@@ -446,7 +446,15 @@ The list showed bare addresses. The indexing already reads the page's title for 
 - **The address stands in on the server.** `AiProjectRoomDao.ToKnowledgeWebsite` gives the address when the column is
   null, so the API and the socket event always carry a title and no client has a rule of its own. The column stays
   null, so a stored address is never taken for a page's title.
-- **Filter and sort stay by address.** `filterValue` and `AZ` read `url`, as before.
+- **`AZ` sorts by the name the list shows** (it sorted by address until 2026-12-22): the title, else the address
+  without its scheme, as the web client shows it. With the scheme, every website without a title would stand under "h".
+  The name is the stored generated column `sort_title`, cut to 400 characters, so two addresses equal up to there are
+  ordered by id. The database computes it again when the title is written, and `title` stays null without a page title.
+  Its index lets a page of the list be read in order instead of sorting the room: on MySQL `(tenant_id, room_id,
+  deleted_on, sort_title)`; on PostgreSQL `(tenant_id, room_id, sort_title, id)` with the filter `deleted_on IS NULL`,
+  as PostgreSQL 18.4 sorted the whole room with `deleted_on` in the key (both tried on 2026-12-22 on a room of 10 000
+  websites). A page far down the list and the total still read the rows before it.
+- **The filter stays by address.** `filterValue` reads `url`, as before.
 - **History, its report and the audit trail keep the address** (§3): they name what was added, and the title is not
   known at that moment.
 - **Websites indexed before the column** have no title until they are indexed again, which
@@ -511,7 +519,7 @@ The list showed bare addresses. The indexing already reads the page's title for 
 
 - One EF migration in `migrations/mysql/SaaS`, creating the table, the unique key, the indexes and the foreign
   key to the tenant (regenerated on 2026-12-20 for the status column and without the room key, on 2026-12-21
-  for `deleted_on` and `active_url_hash`, and on 2026-12-22 for `title`: it was never on `release/v4.1.0`; a local database that applied an earlier
+  for `deleted_on` and `active_url_hash`, and on 2026-12-22 for `title` and `sort_title`: it was never on `release/v4.1.0`; a local database that applied an earlier
   version drops the table and its row of `__EFMigrationsHistory` by hand): `ASC.Migration.Creator` writes only the `*.SaaS` projects, and `ASC.Migration.Runner` applies the SaaS
   migrations to a Standalone database before the Standalone ones, which hold data only. The PostgreSQL
   projects have not been generated since 2025-02 (`20250212114605_MigrationContextMigrate`); the model gets

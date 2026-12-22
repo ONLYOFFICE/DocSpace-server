@@ -46,6 +46,8 @@ public class KnowledgeWebsiteVectorizationTests(AspireAppFixture fixture) : Know
 {
     private const int InProgress = 0;
 
+    private const int Completed = 1;
+
     private const int Failed = 2;
 
     [Fact]
@@ -57,6 +59,21 @@ public class KnowledgeWebsiteVectorizationTests(AspireAppFixture fixture) : Know
         var website = await AddWebsiteAsync(roomId, "https://203.0.113.1/help");
 
         website.VectorizationStatus.Should().Be(InProgress);
+        website.Title.Should().Be("https://203.0.113.1/help", "the page is not read yet");
+    }
+
+    [Fact]
+    public async Task Title_StoredPageTitle_IsListed_AndTheAddressWithoutOne()
+    {
+        await SetUpVectorizationAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        var titled = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Completed, "Pricing 💶 - Example");
+        var untitled = await InsertWebsiteAsync(roomId, "https://203.0.113.1/docs", Owner.Id, Completed);
+
+        var expected = new[] { (titled, "Pricing 💶 - Example"), (untitled, "https://203.0.113.1/docs") };
+
+        (await GetWebsitesAsync(roomId)).Response!.Select(w => (w.Id, w.Title)).Should().BeEquivalentTo(expected);
+        (await GetListingAsync(roomId)).Websites!.Select(w => (w.Id, w.Title)).Should().BeEquivalentTo(expected);
     }
 
     [Fact]
@@ -73,6 +90,7 @@ public class KnowledgeWebsiteVectorizationTests(AspireAppFixture fixture) : Know
         var listing = await GetListingAsync(roomId);
 
         listing.Websites!.Select(w => (w.Id, w.VectorizationStatus)).Should().Equal((added.Id, Failed));
+        listing.Websites!.Single().Title.Should().Be("https://203.0.113.1/pricing", "a failed indexing stores no title");
     }
 
     [Fact]

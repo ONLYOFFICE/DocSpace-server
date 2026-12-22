@@ -69,7 +69,7 @@ public class SocketEventsTableTests
         { "create-thread-file", """{"room":"1-T","id":11}""", "", null },
         { "create-knowledge-website", """{"room":"1-DIR-7","id":11,"roomId":7,"vectorizationStatus":null,"userIds":["u1","u2"]}""", "1-DIR-7-u1 1-DIR-7-u2", """["s:modify-knowledge-website",{"cmd":"create","id":11,"roomId":7}]""" },
         { "create-knowledge-website", """{"room":"1-DIR-7","id":11,"roomId":7}""", "", null },
-        { "update-knowledge-website", """{"room":"1-DIR-7","id":11,"roomId":7,"vectorizationStatus":2,"userIds":["u1","u2"]}""", "1-DIR-7-u1 1-DIR-7-u2", """["s:modify-knowledge-website",{"cmd":"update","id":11,"roomId":7,"vectorizationStatus":2}]""" },
+        { "update-knowledge-website", """{"room":"1-DIR-7","id":11,"roomId":7,"vectorizationStatus":2,"title":"T","userIds":["u1","u2"]}""", "1-DIR-7-u1 1-DIR-7-u2", """["s:modify-knowledge-website",{"cmd":"update","id":11,"roomId":7,"vectorizationStatus":2,"title":"T"}]""" },
         { "update-knowledge-website", """{"room":"1-DIR-7","id":11,"roomId":7,"vectorizationStatus":2}""", "", null },
         { "delete-knowledge-website", """{"room":"1-DIR-7","id":11,"roomId":7,"vectorizationStatus":null,"userIds":["u1","u2"]}""", "1-DIR-7-u1 1-DIR-7-u2", """["s:modify-knowledge-website",{"cmd":"delete","id":11,"roomId":7}]""" },
         { "delete-knowledge-website", """{"room":"1-DIR-7","id":11,"roomId":7}""", "", null },

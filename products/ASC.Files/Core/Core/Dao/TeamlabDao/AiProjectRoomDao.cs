@@ -243,6 +243,17 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     }
 
     /// <summary>
+    /// Writes <see cref="VectorizationStatus.Completed"/> on the website together with the title of the page that was
+    /// indexed, and answers whether the room still holds it. A blank title clears the stored one.
+    /// </summary>
+    public async Task<bool> CompleteKnowledgeWebsiteVectorizationAsync(int tenantId, int roomId, int id, string title)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.CompleteKnowledgeWebsiteVectorizationAsync(tenantId, roomId, id, KnowledgeWebsite.NormalizeTitle(title)) > 0;
+    }
+
+    /// <summary>
     /// Moves the website of the Knowledge room from <paramref name="expected"/> to
     /// <see cref="VectorizationStatus.InProgress"/> and answers whether it found it there, so of two requests that index
     /// one failed website again at the same time only one answers true. A website in another state, or deleted, is
@@ -267,6 +278,6 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
 
     private static KnowledgeWebsite ToKnowledgeWebsite(DbFilesKnowledgeWebsite row)
     {
-        return new KnowledgeWebsite(row.Id, row.RoomId, row.Url, row.CreateBy, DateTime.SpecifyKind(row.CreateOn, DateTimeKind.Utc), row.VectorizationStatus);
+        return new KnowledgeWebsite(row.Id, row.RoomId, row.Url, row.Title ?? row.Url, row.CreateBy, DateTime.SpecifyKind(row.CreateOn, DateTimeKind.Utc), row.VectorizationStatus);
     }
 }

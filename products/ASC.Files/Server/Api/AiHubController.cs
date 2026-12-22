@@ -231,7 +231,8 @@ public class AiHubController(
     /// The call is read-only.
     /// The call keeps only the websites whose address contains `filterValue`, case-insensitive.
     /// The total in the answer counts the matching websites of all pages.
-    /// A `sortBy` of `AZ` sorts by address, and `Author` by the ID of the account that added the website.
+    /// A `sortBy` of `AZ` sorts by page title. A website without a page title takes its address without `http://` or `https://`.
+    /// `Author` sorts by the ID of the account that added the website.
     /// Any other file sort field, such as `Size`, sorts by the time the website was added.
     /// Websites with equal values are then ordered by their IDs, in the same direction.
     /// With `sortBy` and without `sortOrder`, the call sorts in ascending order.

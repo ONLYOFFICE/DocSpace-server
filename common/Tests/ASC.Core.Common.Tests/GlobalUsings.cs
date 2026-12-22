@@ -286,6 +286,7 @@ global using IWebItem = ASC.Web.Core.IWebItem;
 global using JsonNodeExtension = Microsoft.OpenApi.JsonNodeExtension;
 global using JsonSchemaType = Microsoft.OpenApi.JsonSchemaType;
 global using JsonWebToken = ASC.Web.Core.Files.JsonWebToken;
+global using KnowledgeWebsite = ASC.Files.Core.Core.AI.KnowledgeWebsite;
 global using LegacyAiProvidersMigrationEntry = ASC.AI.Migration.LegacyAiProvidersMigrationEntry;
 global using LegacyAiProvidersMigrationGate = ASC.AI.Migration.LegacyAiProvidersMigrationGate;
 global using LoginProfile = ASC.FederatedLogin.Profile.LoginProfile;

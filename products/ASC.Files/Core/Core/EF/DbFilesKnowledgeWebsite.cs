@@ -40,6 +40,8 @@ public class DbFilesKnowledgeWebsite : BaseEntity
     public int RoomId { get; set; }
     public required string Url { get; set; }
     public required string UrlHash { get; set; }
+    public string Title { get; set; }
+    public string SortTitle { get; private set; }
     public Guid CreateBy { get; set; }
     public DateTime CreateOn { get; set; }
     public VectorizationStatus VectorizationStatus { get; set; }
@@ -57,6 +59,7 @@ public static class DbFilesKnowledgeWebsiteExtension
 {
     public const int UrlMaxLength = 2048;
     public const int UrlHashLength = 64;
+    public const int TitleMaxLength = 400;
     private const string ActiveUrlHash = "ActiveUrlHash";
 
     public static ModelBuilderWrapper AddDbFilesKnowledgeWebsite(this ModelBuilderWrapper modelBuilder)
@@ -99,6 +102,19 @@ public static class DbFilesKnowledgeWebsiteExtension
                     .UseCollation("utf8_general_ci")
                     .IsRequired();
 
+                entity.Property(e => e.Title)
+                    .HasColumnName("title")
+                    .HasColumnType($"varchar({TitleMaxLength})")
+                    .HasCharSet("utf8mb4")
+                    .UseCollation("utf8mb4_general_ci");
+
+                entity.Property(e => e.SortTitle)
+                    .HasColumnName("sort_title")
+                    .HasColumnType($"varchar({TitleMaxLength})")
+                    .HasCharSet("utf8mb4")
+                    .UseCollation("utf8mb4_general_ci")
+                    .HasComputedColumnSql($"LEFT(COALESCE(`title`, SUBSTRING(`url`, LOCATE('://', `url`) + 3)), {TitleMaxLength})", stored: true);
+
                 entity.Property(e => e.CreateBy)
                     .IsRequired()
                     .HasColumnName("create_by")
@@ -133,6 +149,9 @@ public static class DbFilesKnowledgeWebsiteExtension
 
                 entity.HasIndex(e => new { e.TenantId, e.RoomId, e.CreateOn })
                     .HasDatabaseName("idx_knowledge_website_created");
+
+                entity.HasIndex(e => new { e.TenantId, e.RoomId, e.DeletedOn, e.SortTitle })
+                    .HasDatabaseName("idx_knowledge_website_sort_title");
             });
         }
 
@@ -164,6 +183,15 @@ public static class DbFilesKnowledgeWebsiteExtension
                     .HasColumnType($"char({UrlHashLength})")
                     .IsRequired();
 
+                entity.Property(e => e.Title)
+                    .HasColumnName("title")
+                    .HasColumnType($"varchar({TitleMaxLength})");
+
+                entity.Property(e => e.SortTitle)
+                    .HasColumnName("sort_title")
+                    .HasColumnType($"varchar({TitleMaxLength})")
+                    .HasComputedColumnSql($"LEFT(COALESCE(title, SUBSTRING(url, STRPOS(url, '://') + 3)), {TitleMaxLength})", stored: true);
+
                 entity.Property(e => e.CreateBy)
                     .IsRequired()
                     .HasColumnName("create_by")
@@ -191,6 +219,10 @@ public static class DbFilesKnowledgeWebsiteExtension
 
                 entity.HasIndex(e => new { e.TenantId, e.RoomId, e.CreateOn })
                     .HasDatabaseName("idx_knowledge_website_created");
+
+                entity.HasIndex(e => new { e.TenantId, e.RoomId, e.SortTitle, e.Id })
+                    .HasFilter("deleted_on IS NULL")
+                    .HasDatabaseName("idx_knowledge_website_sort_title");
             });
         }
     }

@@ -355,10 +355,10 @@ public sealed partial class DocSpaceEvents
 
     /// <summary>
     /// A website of a Knowledge room was created or deleted, or its indexing ended: to <c>{room}-{userId}</c> of each user,
-    /// nothing without userIds. The payload holds the ids of the website and the room, and the state of the indexing only
-    /// for an update.
+    /// nothing without userIds. The payload holds the ids of the website and the room, and the state of the indexing and
+    /// the title only for an update.
     /// </summary>
-    private void ModifyKnowledgeWebsite(JsonElement body, string cmd, bool withVectorizationStatus)
+    private void ModifyKnowledgeWebsite(JsonElement body, string cmd, bool withState)
     {
         var room = Str(body, "room");
         ForEach(Get(body, "userIds"), userId => Emit($"{room}-{JsValue.ToJsString(userId)}", "s:modify-knowledge-website", w =>
@@ -367,9 +367,10 @@ public sealed partial class DocSpaceEvents
             w.WriteString("cmd", cmd);
             JsValue.WriteProperty(w, "id", Get(body, "id"));
             JsValue.WriteProperty(w, "roomId", Get(body, "roomId"));
-            if (withVectorizationStatus)
+            if (withState)
             {
                 JsValue.WriteProperty(w, "vectorizationStatus", Get(body, "vectorizationStatus"));
+                JsValue.WriteProperty(w, "title", Get(body, "title"));
             }
             w.WriteEndObject();
         }));
