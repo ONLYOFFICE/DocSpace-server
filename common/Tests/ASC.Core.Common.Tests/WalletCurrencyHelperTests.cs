@@ -164,9 +164,36 @@ public class WalletCurrencyHelperTests
     [Fact]
     public async Task GetShownPrices_BalanceCannotBeRead_ShowsTheBasePrices()
     {
-        var prices = await CreateHelper(BalanceFails()).GetShownPricesAsync(TenantId, [Backup()]);
+        var prices = await CreateHelper(BalanceFails(), Answer("ReadProductPriceInfoAsync", _ => Task.FromResult(BackupPrices()))).GetShownPricesAsync(TenantId, [Backup()]);
 
         prices.Should().ContainSingle().Which.Value.Should().Be(new WalletPrice(10m, "USD", "$"));
+    }
+
+    // The account is not cached, so a page asks for it only when it can change a price.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task GetShownPrices_AccountIsReadOnlyForAPriceInAnotherCurrency(bool pricedInEuro, int expected)
+    {
+        var reads = 0;
+        var prices = BackupPrices();
+
+        if (!pricedInEuro)
+        {
+            prices.Item1["backup"].Remove("EUR");
+        }
+
+        var helper = CreateHelper(Answer("ReadProductPriceInfoAsync", _ => Task.FromResult(prices)), Answer("ReadCustomerBalanceAsync", _ =>
+        {
+            reads++;
+
+            return Task.FromResult(new Balance { AccountCurrency = "USD" });
+        }));
+
+        var shown = await helper.GetShownPricesAsync(TenantId, [Backup()]);
+
+        shown.Should().ContainSingle().Which.Value.Should().Be(new WalletPrice(10m, "USD", "$"));
+        reads.Should().Be(expected);
     }
 
     // The stub never answers the named read, so without the limit on it this test would end with a timeout.
@@ -244,7 +271,7 @@ public class WalletCurrencyHelperTests
             reads++;
 
             return Task.FromException<Balance>(Failure());
-        }));
+        }), Answer("ReadProductPriceInfoAsync", _ => Task.FromResult(BackupPrices())));
 
         await helper.GetShownPricesAsync(TenantId, [Backup()]);
         await helper.GetShownPricesAsync(TenantId, [Backup()]);

@@ -134,14 +134,25 @@ public class WalletCurrencyHelper(
     /// <summary>
     /// The prices of one unit of the wallet services among <paramref name="quotas"/>, by the ID of the quota: the price
     /// in the currency of the wallet when the service has one, otherwise the base price, which the accounting service
-    /// converts when it charges. All the prices are the base ones when the currency of the wallet cannot be read.
+    /// converts when it charges. All the prices are the base ones when the currency of the wallet cannot be read; it is
+    /// asked for only when one of the services has a price in another currency than its base one.
     /// </summary>
     public async Task<Dictionary<int, WalletPrice>> GetShownPricesAsync(int tenantId, IEnumerable<TenantQuota> quotas)
     {
         var services = quotas.Where(q => q.Wallet).DistinctBy(q => q.TenantId).ToList();
         var result = services.ToDictionary(q => q.TenantId, WalletPrice.BaseOf);
 
-        if (services.Count == 0)
+        var toPrice = services.Where(q => !string.IsNullOrEmpty(q.GetPriceId())).ToList();
+
+        if (toPrice.Count == 0)
+        {
+            return result;
+        }
+
+        // The prices are cached for every portal and the account is not cached, so the prices come first.
+        var prices = await GetShownServicePricesAsync(toPrice.Select(q => q.GetPriceId()).Distinct().ToList());
+
+        if (!toPrice.Exists(q => prices.TryGetValue(q.GetPriceId(), out var known) && known.Keys.Any(currency => !IsInCurrency(q, currency))))
         {
             return result;
         }
@@ -155,18 +166,9 @@ public class WalletCurrencyHelper(
             return result;
         }
 
-        var toPrice = services.Where(q => !IsInCurrency(q, walletCurrency) && !string.IsNullOrEmpty(q.GetPriceId())).ToList();
-
-        if (toPrice.Count == 0)
-        {
-            return result;
-        }
-
-        var prices = await GetShownServicePricesAsync(toPrice.Select(q => q.GetPriceId()).Distinct().ToList());
-
         string symbol = null;
 
-        foreach (var service in toPrice)
+        foreach (var service in toPrice.Where(q => !IsInCurrency(q, walletCurrency)))
         {
             if (prices.TryGetValue(service.GetPriceId(), out var byCurrency) && byCurrency.TryGetValue(walletCurrency, out var price))
             {

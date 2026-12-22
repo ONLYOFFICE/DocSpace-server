@@ -58,6 +58,7 @@ is given), "Automatic top-up and low-balance watch" (settings without a currency
 
 - `moveSubscriptionToWallet` of a portal without an account learns the final currency only after the move: it reads the
   account again, and the amount when the currency is another one; a failure there comes after the subscription has ended, and the money stays in the wallet.
-- A price list asks for the balance on every call; the wait for each read of `WalletCurrencyHelper` is limited
-  (`WalletCurrencyHelper._shownReadTimeout`), so a page waits longer when several of them are slow.
+- A price list asks for the balance whenever a listed service has a price in another currency than its base one;
+  the wait for each read of `WalletCurrencyHelper` is limited (`WalletCurrencyHelper._shownReadTimeout`), so a page waits
+  longer when several of them are slow.
 - For up to a minute after a failure a page goes on showing base prices although the accounting service answers again.

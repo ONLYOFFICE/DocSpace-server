@@ -24,6 +24,7 @@ Branch `feature/multi-currency-v4.1`.
   `BT/Wallet/WalletAccountCurrencyTests.cs::GetQuotaPaymentInformation_PlanPaidFromAEuroWallet_ShowsTheTotalInEuro`,
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_OneReadIsNeverAnswered_ShowsWhatIsKnownAfterTheLimit`,
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_RepeatedDuringAFailure_AsksAndLogsOnce`,
+  `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_AccountIsReadOnlyForAPriceInAnotherCurrency`,
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_SlowAccount_LeavesThePricesTheirOwnLimit`,
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_PricesNeverAnswered_AreAskedAndLoggedOnce`,
   `Unit/TariffServiceStrictReadTests.cs::ReadProductPriceInfo_AccountingIsSilent_KeepsThePricesItAlreadyHas`,
