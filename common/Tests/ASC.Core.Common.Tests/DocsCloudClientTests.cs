@@ -183,8 +183,9 @@ public class DocsCloudClientTests
     [Trait("Bug", "71310")]
     public async Task UpdateTenantConfig_RefusedByDocsCloud_IsReportedAsBadRequest()
     {
-        const string reason = "converter.maxDownloadBytes must not exceed 524288000";
-        var (client, handler) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.BadRequest, $"\"{reason}\""));
+        // The answer of DocsCloud to a limit above its maximum, as it is: plain text, not JSON.
+        const string reason = "converter.maxDownloadBytes must be between 1 and 524288000 bytes";
+        var (client, handler) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.BadRequest, reason));
 
         var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig
         {
@@ -192,7 +193,7 @@ public class DocsCloudClientTests
         }));
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        response.Error!.Message.Should().Contain(reason);
+        response.Error!.Message.Should().Be($"Docs Connect refused the configuration: {reason}");
         response.Error.Stack.Should().BeNull();
         handler.CallCount.Should().Be(1);
     }
@@ -212,6 +213,47 @@ public class DocsCloudClientTests
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         response.Error!.Message.Should().Be(prefix + new string('a', 512));
+    }
+
+    /// <summary>
+    /// The configuration as DocsCloud answers it once the converter limits are set: numbers of bytes, a limit that
+    /// is not set as null, and the IP filter under the lower-case key "ipfilter".
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task GetTenantConfig_ReadsTheConverterLimits()
+    {
+        const string answer = """
+            {"tenantName":"","server":{"isAnonymousSupport":true,"fileSizeLimit":104857600},
+             "security":{"secret":"s","header":"AuthorizationJWT"},"wopi":{"enable":false},
+             "ipfilter":{"rules":[{"address":"*","allowed":true}]},
+             "converter":{"maxDownloadBytes":209715200,
+                          "inputLimits":{"document":104857600,"spreadsheet":314572800,"presentation":null,"diagram":null}}}
+            """;
+        var (client, _) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.OK, answer));
+
+        var config = await client.GetTenantConfigAsync(PortalId, refresh: true);
+
+        config.Converter.MaxDownloadBytes.Should().Be(209715200);
+        config.Converter.InputLimits.Document.Should().Be(104857600);
+        config.Converter.InputLimits.Spreadsheet.Should().Be(314572800);
+        config.Converter.InputLimits.Presentation.Should().BeNull();
+        config.Converter.InputLimits.Diagram.Should().BeNull();
+        config.IpFilter.Rules.Should().ContainSingle().Which.Address.Should().Be("*");
+    }
+
+    /// <summary>
+    /// A tenant whose converter limits were never set has no section at all: DocsCloud answers "converter": null.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task GetTenantConfig_ConverterNeverSet_IsNull()
+    {
+        var (client, _) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.OK, """{"tenantName":"","converter":null}"""));
+
+        var config = await client.GetTenantConfigAsync(PortalId, refresh: true);
+
+        config.Converter.Should().BeNull();
     }
 
     /// <summary>
