@@ -170,6 +170,10 @@ of group 6 is in `.nuget/packages`.
   - Not proven red: `prove-red.sh` not run by the author's decision.
   - Run 2026-12-21: `ASC.Core.Common.Tests` classes `IdleTimeoutStreamTests`, `BuiltinTextExtractorTests`, `DocumentTextExtractorTests`, `TextExtractorRegistrationTests`, `TextProcessorNoTextTests`, `CustomExceptionHandlerTextExtractionTests` 120 passed. `ASC.Files.Tests` `*DocumentProcessingStrategyTests` 18 passed.
 
+- [x] 8.9 Review: how many plain-text files are read at once was bounded by nothing but the requests and the vectorization queue. `DocumentTextExtractor` reads as many at once per priority as `files:textExtraction:threads`, with a semaphore of its own (D10); the text is decoded from the buffer straight into its string, without a `StringBuilder`
+  - `DocumentTextExtractorTests.cs::ExtractAsync_MorePlainTextFilesThanReads_OpensTheNextOneWhenAReadEnds, ExtractAsync_PlainTextReadsThatFail_GiveTheirPlacesBack, ExtractAsync_AllPlainTextReadsTaken_AWaitingFileIsCancelledUnopenedAndAnotherFormatDoesNotWait, ExtractAsync_InvalidUtf8_IsReplacedAsAStreamReaderReplacesIt`; `TextExtractorRegistrationTests.cs::AddTextExtractor_DocumentTextExtractor_ReadsAsManyPlainTextFilesPerPriorityAsThreads`.
+  - Left: the strings already read are not bounded (design.md Risks).
+
 ## 9. Spec, verification and integration tests
 
 - [x] 9.1 Integration tests for "Text of chat attachments" in `products/ASC.AI/ASC.AI.Tests/Tests/AttachmentTests/` following `.claude/rules/tests.md`: UTF-8 text unchanged; Windows-1251 CSV → 200 with U+FFFD; ZIP signature under `.txt` and a renamed `.docx` under `.txt` → 400 with no draft stored; control character as the 8192nd character → 400 and as the 8193rd → 200; allowed control characters → 200; verify each is red before 8.2/8.3 where the behaviour changes (`prove-red.sh`) and green after

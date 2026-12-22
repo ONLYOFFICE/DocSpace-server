@@ -348,6 +348,14 @@ passes the token to its request.
   `ExtractAsync_PlainTextStorageIgnoringTheTokenNeverOpensTheFile_ThrowsTimeoutAfterTheReadTimeout`. The CSV and JSON
   strategies of vectorization read the stream themselves and are not held to it; what a Knowledge room admits
   is bounded by `ai:vectorization:maxContentLengthBytes`.
+- Reads at once: a plain-text file is read and decoded with one of `files:textExtraction:threads` places of its
+  priority, whichever extractor the process has; a further one waits under its token, its stream not opened and
+  its read deadline not started
+  (`DocumentTextExtractorTests.cs::ExtractAsync_MorePlainTextFilesThanReads_OpensTheNextOneWhenAReadEnds`,
+  `TextExtractorRegistrationTests.cs::AddTextExtractor_DocumentTextExtractor_ReadsAsManyPlainTextFilesPerPriorityAsThreads`).
+  The places are a semaphore of `DocumentTextExtractor`, not turns of the pool (D7): a text file needs no parsing
+  thread and would wait behind parses of up to `timeout` each. As with the turns, storages that send slowly keep
+  their places until the read deadline, and the other text files of that priority wait meanwhile.
 - Why the check exists: "Creating chat attachments" refuses archive bytes under a text name
   (`SaveFile_ZipMagicBytesUnderATxtName_AreRefused`); OpenSearch did that by failing to parse them, the plain-text
   path would otherwise store them as text.
@@ -427,8 +435,12 @@ by the new path only when it is attached or vectorized again.
   `TextChunkingHelper.Split` cuts it into chunks, after the parse has given its thread back; the threads setting
   does not bound how many such texts are held at once.
 - [Memory: plain-text files are read outside the pool] → each holds at most `maxInputBytes` + 1 bytes and the
-  text decoded from them while it is read, and while its buffer grows also the smaller one it outgrows; how
-  many are read at once is bounded by the requests and the vectorization queue, not by the threads setting.
+  text decoded from them, and while its buffer grows also the smaller one it outgrows. As many are read at once per
+  priority as the threads setting says (D10): with the defaults 3 × (64 + 128) MiB = 576 MiB per priority, for ASCII
+  text, whose string takes twice its bytes (CODE-ONLY, arithmetic, not measured). The places do not bound the
+  strings already read: an attachment request keeps the texts of all its files until they are stored and answered,
+  a vectorization job its text until it is cut into chunks. The CSV and JSON strategies of vectorization read the
+  stream themselves, bounded by the vectorization queue only.
 - [False positives of the binary check] → prefix of 8192 characters and an allow-list of the control characters
   real text files carry.
 - [Windows-1251 CSV attachments now come back garbled, SaaS included] → accepted (Non-Goals); a charset

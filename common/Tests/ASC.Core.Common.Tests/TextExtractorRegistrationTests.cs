@@ -145,6 +145,42 @@ public sealed class TextExtractorRegistrationTests
         (await ExtractAsync(extractor, limit + 1)).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AddTextExtractor_DocumentTextExtractor_ReadsAsManyPlainTextFilesPerPriorityAsThreads(bool openSearch)
+    {
+        const int threads = 2;
+        var values = new Dictionary<string, string?> { [TextExtractionSettings.ThreadsKey] = threads.ToString(CultureInfo.InvariantCulture) };
+        if (openSearch)
+        {
+            values["elastic:Scheme"] = "http";
+            values["elastic:Host"] = "localhost";
+            values["elastic:Port"] = "9200";
+        }
+
+        var provider = BuildProvider(values);
+        var files = new List<PendingFile>();
+        var reads = new List<Task<string?>>();
+
+        foreach (var priority in new[] { ExtractionPriority.Interactive, ExtractionPriority.Background })
+        {
+            var extractor = provider.GetRequiredKeyedService<DocumentTextExtractor>(priority);
+
+            for (var i = 0; i <= threads; i++)
+            {
+                var file = new PendingFile();
+                files.Add(file);
+                reads.Add(extractor.ExtractAsync(file.Content, TestContext.Current.CancellationToken));
+            }
+        }
+
+        files.Select(file => file.Opened).Should().Equal(true, true, false, true, true, false);
+
+        files.ForEach(file => file.Send("text"));
+        await Task.WhenAll(reads).WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+    }
+
     [Fact]
     public void AddTextExtractor_VectorizationStrategies_ResolveWithTheBackgroundExtractor()
     {

@@ -105,7 +105,7 @@ public class MarkdownDocumentProcessingStrategyTests
     public async Task TextProcessor_ShouldRouteMarkdownToMarkdownStrategy()
     {
         var services = new ServiceCollection()
-            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, TimeSpan.FromMinutes(5), NullLogger<DocumentTextExtractor>.Instance))
+            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, TimeSpan.FromMinutes(5), 3, NullLogger<DocumentTextExtractor>.Instance))
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<CsvDocumentProcessingStrategy>()
             .AddSingleton<MarkdownDocumentProcessingStrategy>()
@@ -127,7 +127,7 @@ public class MarkdownDocumentProcessingStrategyTests
 
     private static MarkdownDocumentProcessingStrategy CreateStrategy()
     {
-        return new MarkdownDocumentProcessingStrategy(new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, TimeSpan.FromMinutes(5), NullLogger<DocumentTextExtractor>.Instance));
+        return new MarkdownDocumentProcessingStrategy(new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, TimeSpan.FromMinutes(5), 3, NullLogger<DocumentTextExtractor>.Instance));
     }
 
     private static ChunkerSettings CreateSettings(int maxTokensPerChunk = 32, float chunkOverlap = 0.1f)

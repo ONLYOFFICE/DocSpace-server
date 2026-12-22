@@ -61,7 +61,9 @@ public sealed class TextExtractionSettings
 
     /// <summary>
     /// How many documents are parsed at once in the process: a count of dedicated threads, 1 up to 16, by default 3,
-    /// whatever the number of processors. Example: <c>4</c>.
+    /// whatever the number of processors. Whether or not OpenSearch is configured, also how many plain-text files
+    /// <see cref="ASC.Files.Core.Text.DocumentTextExtractor"/> reads at once per <see cref="ExtractionPriority"/>, not on
+    /// these threads and not counted with the documents. Example: <c>4</c>.
     /// </summary>
     public int Threads { get; init; }
 

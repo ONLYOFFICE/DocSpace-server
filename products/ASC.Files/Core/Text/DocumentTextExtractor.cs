@@ -34,7 +34,7 @@
 #nullable enable
 namespace ASC.Files.Core.Text;
 
-public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes, TimeSpan readTimeout, ILogger<DocumentTextExtractor> logger)
+public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes, TimeSpan readTimeout, int maxPlainTextReads, ILogger<DocumentTextExtractor> logger) : IDisposable
 {
     private const int BinaryCheckLength = 8192;
 
@@ -45,6 +45,8 @@ public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes,
         "\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019" +
         "\u001C\u001D\u001E\u001F");
 
+    private readonly SemaphoreSlim _plainTextReads = new(maxPlainTextReads);
+
     /// <summary>
     /// The text of a document, with the contract of <see cref="ITextExtractor.ExtractAsync"/>. A <c>.txt</c>, <c>.csv</c>,
     /// <c>.md</c> or <c>.json</c> file is read as UTF-8, a UTF-8, UTF-16 or UTF-32 byte order mark honoured, and never
@@ -54,7 +56,9 @@ public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes,
     /// (U+0000 to U+001F) other than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape,
     /// decided before the rest is decoded. It is read through <see cref="DocumentContent.ReadAsync{T}"/>: a storage that
     /// sends no byte of it for 30 seconds, or does not send all of it within the read deadline of the constructor, its
-    /// opening included, ends the call with a <see cref="TimeoutException"/>.
+    /// opening included, ends the call with a <see cref="TimeoutException"/>. As many such files as the constructor allows
+    /// are read and decoded at once; a further one waits under <paramref name="cancellationToken"/>, not opened yet and
+    /// its read deadline not started.
     /// </summary>
     public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
     {
@@ -70,6 +74,36 @@ public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes,
             return null;
         }
 
+        await _plainTextReads.WaitAsync(cancellationToken);
+
+        try
+        {
+            return await ReadPlainTextAsync(document, cancellationToken);
+        }
+        finally
+        {
+            _plainTextReads.Release();
+        }
+    }
+
+    /// <summary>
+    /// The text of a document as <see cref="ExtractAsync"/> gives it, for a caller that cannot go on without it. Throws
+    /// <see cref="InvalidDataException"/> for a document whose text could not be extracted, a damaged or a binary one; an
+    /// empty text is a document parsed with nothing in it, such as a blank one, and is returned.
+    /// </summary>
+    public async Task<string> ExtractOrThrowAsync(DocumentContent document, CancellationToken cancellationToken)
+    {
+        return await ExtractAsync(document, cancellationToken)
+               ?? throw new InvalidDataException("The text of the file could not be extracted");
+    }
+
+    public void Dispose()
+    {
+        _plainTextReads.Dispose();
+    }
+
+    private async Task<string?> ReadPlainTextAsync(DocumentContent document, CancellationToken cancellationToken)
+    {
         await using var content = await document.ReadAsync(readTimeout, (stream, token) => stream.ReadAtMostAsync(maxInputBytes, token), logger, cancellationToken);
 
         if (content.Length > maxInputBytes)
@@ -93,16 +127,5 @@ public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes,
         var preamble = reader.CurrentEncoding.Preamble;
 
         return reader.CurrentEncoding.GetString(bytes.StartsWith(preamble) ? bytes[preamble.Length..] : bytes);
-    }
-
-    /// <summary>
-    /// The text of a document as <see cref="ExtractAsync"/> gives it, for a caller that cannot go on without it. Throws
-    /// <see cref="InvalidDataException"/> for a document whose text could not be extracted, a damaged or a binary one; an
-    /// empty text is a document parsed with nothing in it, such as a blank one, and is returned.
-    /// </summary>
-    public async Task<string> ExtractOrThrowAsync(DocumentContent document, CancellationToken cancellationToken)
-    {
-        return await ExtractAsync(document, cancellationToken)
-               ?? throw new InvalidDataException("The text of the file could not be extracted");
     }
 }

@@ -42,9 +42,11 @@ public static class TextExtractorServiceExtensions
     /// is configured (<see cref="Settings.IsConfigured"/>), otherwise a <see cref="BuiltinTextExtractor"/> per key, both
     /// on the one <see cref="TextExtractionPool"/>. The <see cref="DocumentTextExtractor"/> takes the size limit of
     /// <see cref="TextExtractionSettings.MaxInputBytes"/> and the read deadline of <see cref="TextExtractionSettings.ReadTimeout"/>
-    /// for its plain-text files with either. The choice is made when an extractor is first resolved and kept for the
-    /// life of the process: an OpenSearch that is configured but down is not replaced by the built-in extractor. A second
-    /// call does nothing, so the Monolith, which runs the AI server and the AI worker in one process, gets one thread pool.
+    /// for its plain-text files with either, and reads as many of them at once as
+    /// <see cref="TextExtractionSettings.Threads"/>, counted per key and apart from the documents of the pool. The choice
+    /// is made when an extractor is first resolved and kept for the life of the process: an OpenSearch that is configured
+    /// but down is not replaced by the built-in extractor. A second call does nothing, so the Monolith, which runs the AI
+    /// server and the AI worker in one process, gets one thread pool.
     /// </summary>
     public static IServiceCollection AddTextExtractor(this IServiceCollection services)
     {
@@ -68,6 +70,7 @@ public static class TextExtractorServiceExtensions
                 provider.GetRequiredKeyedService<ITextExtractor>(priority),
                 settings.MaxInputBytes,
                 settings.ReadTimeout,
+                settings.Threads,
                 provider.GetRequiredService<ILogger<DocumentTextExtractor>>());
         });
     }

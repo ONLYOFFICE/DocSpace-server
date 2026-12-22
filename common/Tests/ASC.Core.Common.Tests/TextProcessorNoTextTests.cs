@@ -150,7 +150,7 @@ public class TextProcessorNoTextTests
     private static TextProcessor CreateProcessor(string? extracted, long maxInputBytes = 1024 * 1024)
     {
         var services = new ServiceCollection()
-            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FixedTextExtractor(extracted), maxInputBytes, TimeSpan.FromMinutes(5), NullLogger<DocumentTextExtractor>.Instance))
+            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FixedTextExtractor(extracted), maxInputBytes, TimeSpan.FromMinutes(5), 3, NullLogger<DocumentTextExtractor>.Instance))
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<CsvDocumentProcessingStrategy>()
             .AddSingleton<JsonDocumentProcessingStrategy>()

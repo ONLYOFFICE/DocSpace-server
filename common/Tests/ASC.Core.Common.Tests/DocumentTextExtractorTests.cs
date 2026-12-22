@@ -38,13 +38,15 @@ namespace ASC.Core.Common.Tests;
 /// are read as UTF-8 and never reach the extractor, and a file whose first 8192 characters hold a C0 control character
 /// that real text files do not carry is refused as binary. A plain-text file larger than the size limit is refused,
 /// whatever size the storage reports for it, and a storage that does not send it within the read deadline, its opening
-/// included, ends the call with a <see cref="TimeoutException"/>.
+/// included, ends the call with a <see cref="TimeoutException"/>. No more plain-text files than the limit are read at once.
 /// </summary>
 public class DocumentTextExtractorTests
 {
     private const string ExtractedByBackend = "extracted by the backend";
 
     private const int SizeLimit = 16384;
+
+    private const int PlainTextReads = 2;
 
     private static readonly TimeSpan _readTimeout = TimeSpan.FromMinutes(5);
 
@@ -219,7 +221,7 @@ public class DocumentTextExtractorTests
     {
         var logger = new RecordingLogger<DocumentTextExtractor>();
         var opened = 0;
-        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, logger);
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, PlainTextReads, logger);
 
         var extracted = await extractor.ExtractAsync(new DocumentContent(_ =>
         {
@@ -240,7 +242,7 @@ public class DocumentTextExtractorTests
     {
         var logger = new RecordingLogger<DocumentTextExtractor>();
         var stream = new CountingStream(Encoding.UTF8.GetBytes(new string('a', SizeLimit * 4)));
-        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, logger);
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, PlainTextReads, logger);
 
         var extracted = await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), reportedLength, ".csv"), TestContext.Current.CancellationToken);
 
@@ -253,7 +255,7 @@ public class DocumentTextExtractorTests
     public async Task ExtractAsync_PlainTextStorageSendsNothing_ThrowsTimeoutAfterTheReadTimeoutAndClosesTheStream()
     {
         var stalled = new StalledStream();
-        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, TimeSpan.FromMilliseconds(200), NullLogger<DocumentTextExtractor>.Instance);
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, TimeSpan.FromMilliseconds(200), PlainTextReads, NullLogger<DocumentTextExtractor>.Instance);
 
         var extract = () => extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stalled), 1024, ".txt"), TestContext.Current.CancellationToken)
             .WaitAsync(_wait, TestContext.Current.CancellationToken);
@@ -265,12 +267,76 @@ public class DocumentTextExtractorTests
     [Fact]
     public async Task ExtractAsync_PlainTextStorageIgnoringTheTokenNeverOpensTheFile_ThrowsTimeoutAfterTheReadTimeout()
     {
-        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, TimeSpan.FromMilliseconds(200), NullLogger<DocumentTextExtractor>.Instance);
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, TimeSpan.FromMilliseconds(200), PlainTextReads, NullLogger<DocumentTextExtractor>.Instance);
 
         var extract = () => extractor.ExtractAsync(new DocumentContent(_ => new TaskCompletionSource<Stream>().Task, 1024, ".md"), TestContext.Current.CancellationToken)
             .WaitAsync(_wait, TestContext.Current.CancellationToken);
 
         (await extract.Should().ThrowAsync<TimeoutException>()).WithMessage("The storage did not send the document within*");
+    }
+
+    [Fact]
+    public async Task ExtractAsync_MorePlainTextFilesThanReads_OpensTheNextOneWhenAReadEnds()
+    {
+        var extractor = CreateExtractor();
+        var files = Enumerable.Range(0, PlainTextReads + 1).Select(_ => new PendingFile()).ToArray();
+
+        var reads = files.Select(file => extractor.ExtractAsync(file.Content, TestContext.Current.CancellationToken)).ToArray();
+
+        files.Select(file => file.Opened).Should().Equal(true, true, false);
+
+        files[0].Send("first");
+        (await reads[0].WaitAsync(_wait, TestContext.Current.CancellationToken)).Should().Be("first");
+        await files[2].WhenOpened.WaitAsync(_wait, TestContext.Current.CancellationToken);
+
+        files[1].Send("second");
+        files[2].Send("third");
+        (await Task.WhenAll(reads).WaitAsync(_wait, TestContext.Current.CancellationToken)).Should().Equal("first", "second", "third");
+    }
+
+    [Fact]
+    public async Task ExtractAsync_PlainTextReadsThatFail_GiveTheirPlacesBack()
+    {
+        var extractor = CreateExtractor();
+
+        for (var i = 0; i < PlainTextReads; i++)
+        {
+            var extract = () => extractor.ExtractAsync(new DocumentContent(_ => Task.FromException<Stream>(new IOException("storage")), 1, ".txt"), TestContext.Current.CancellationToken);
+
+            await extract.Should().ThrowAsync<IOException>();
+        }
+
+        var file = new PendingFile();
+        file.Send("text");
+
+        (await extractor.ExtractAsync(file.Content, TestContext.Current.CancellationToken).WaitAsync(_wait, TestContext.Current.CancellationToken)).Should().Be("text");
+    }
+
+    [Fact]
+    public async Task ExtractAsync_AllPlainTextReadsTaken_AWaitingFileIsCancelledUnopenedAndAnotherFormatDoesNotWait()
+    {
+        var extractor = CreateExtractor();
+        var files = Enumerable.Range(0, PlainTextReads).Select(_ => new PendingFile()).ToArray();
+        var reads = files.Select(file => extractor.ExtractAsync(file.Content, TestContext.Current.CancellationToken)).ToArray();
+        var waiting = new PendingFile();
+        using var cancellation = new CancellationTokenSource();
+
+        var extract = extractor.ExtractAsync(waiting.Content, cancellation.Token);
+        var document = await extractor.ExtractAsync(waiting.Content with { Extension = ".docx" }, TestContext.Current.CancellationToken)
+            .WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await cancellation.CancelAsync();
+
+        document.Should().Be(ExtractedByBackend);
+        var cancelled = () => extract.WaitAsync(_wait, TestContext.Current.CancellationToken);
+        await cancelled.Should().ThrowAsync<OperationCanceledException>();
+        waiting.Opened.Should().BeFalse();
+
+        foreach (var file in files)
+        {
+            file.Send("text");
+        }
+
+        await Task.WhenAll(reads).WaitAsync(_wait, TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -283,10 +349,15 @@ public class DocumentTextExtractorTests
 
     private static async Task<string?> ExtractAsync(byte[] content, string extension, long? reportedLength = null, ILogger<DocumentTextExtractor>? logger = null)
     {
-        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, logger ?? NullLogger<DocumentTextExtractor>.Instance);
+        var extractor = new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, PlainTextReads, logger ?? NullLogger<DocumentTextExtractor>.Instance);
         await using var stream = new MemoryStream(content);
 
         return await extractor.ExtractAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), reportedLength ?? stream.Length, extension), TestContext.Current.CancellationToken);
+    }
+
+    private static DocumentTextExtractor CreateExtractor()
+    {
+        return new DocumentTextExtractor(new FixedTextExtractor(), SizeLimit, _readTimeout, PlainTextReads, NullLogger<DocumentTextExtractor>.Instance);
     }
 
     private sealed class CountingStream(byte[] data) : MemoryStream(data)
