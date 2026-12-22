@@ -123,6 +123,13 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     protected virtual IEnumerable<string> LateResources => [];
 
+    /// <summary>
+    /// Whether any test may need the router: the services themselves call through it, a deletion of a member the identity
+    /// service and the AI chat its backends. The run then waits for it like for <see cref="LateResources"/>. The container
+    /// is "healthy" as soon as it runs, before nginx listens, and until then it drops every connection.
+    /// </summary>
+    protected virtual bool NeedsRouter => false;
+
     private readonly Lock _routerLock = new();
     private Task? _routerUp;
 
@@ -167,7 +174,15 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     private string HostOf(string resource)
     {
-        return OnMonolithStack && _monolithServices.Contains(resource) ? ResourceNames.Monolith : resource;
+        if (!OnMonolithStack)
+        {
+            return resource;
+        }
+
+        // The Monolith hosts the .NET identity service; the Java one (IDENTITY_JAVA=true) keeps its own containers.
+        var hosted = _monolithServices.Contains(resource) || (resource == ResourceNames.IdentityRegistration && !HasResource(resource));
+
+        return hosted ? ResourceNames.Monolith : resource;
     }
 
     /// <summary>
@@ -336,7 +351,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         }
 
         // The late ones are waited for while the set-up and the warm-up below go on, and before the first test.
-        var lateHealthy = WaitHealthyAsync(late);
+        var lateHealthy = Task.WhenAll(WaitHealthyAsync(late), NeedsRouter && Standalone ? WaitForRouterAsync() : Task.CompletedTask);
 
         try
         {
@@ -760,6 +775,16 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         _app.Services.GetRequiredService<DistributedApplicationModel>().Resources.Any(resource => resource.Name == resourceName);
 
     /// <summary>
+    /// The identity (OAuth2) resources of the run, for a suite's <see cref="Resources"/> or <see cref="LazyResources"/>:
+    /// the .NET service under the registration name, plus the authorization container when the AppHost starts the Java
+    /// service (IDENTITY_JAVA=true).
+    /// </summary>
+    protected IEnumerable<string> IdentityResources =>
+        HasResource(ResourceNames.IdentityAuthorization)
+            ? [ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization]
+            : [ResourceNames.IdentityRegistration];
+
+    /// <summary>
     /// A value of the AppHost configuration. The services read the same <c>buildtools/config</c>
     /// files, so a setting such as <c>core:machinekey</c> read here is the one they work with.
     /// </summary>
@@ -957,8 +982,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
-    /// Waits, once per run, until the router passes requests on to the services. The run itself does not need the
-    /// router and starts without it: a test that sends a request through it waits. The probe is answered by People.
+    /// Waits, once per run, until the router passes requests on to the services. A run starts without it unless
+    /// the suite says it needs it (<see cref="NeedsRouter"/>): a test that sends a request through it waits. The probe is answered by People.
     /// </summary>
     public Task WaitForRouterAsync()
     {

@@ -18,6 +18,7 @@
     <ProjectReference Include="..\..\ASC.AI.Integration\ASC.AI.Integration.csproj" />
     <ProjectReference Include="..\..\ASC.Core.Common\ASC.Core.Common.csproj" />
     <ProjectReference Include="..\..\ASC.Data.Backup.Core\ASC.Data.Backup.Core.csproj" />
+    <ProjectReference Include="..\..\ASC.Identity.Core\ASC.Identity.Core.csproj" />
   </ItemGroup>
 
 </Project>

@@ -45,7 +45,7 @@ public class ModuleProvider(ILogger<ModuleProvider> logger, Helpers helpers, Cor
         new FilesModuleSpecifics2(helpers),
         new WebStudioModuleSpecifics(logger, helpers),
         new CoreModuleSpecifics(helpers),
-        new IdentityModuleSpecifics(helpers),
+        new IdentityModuleSpecifics(logger, helpers),
         new AiModuleSpecifics(helpers),
         new AiIntegrationModuleSpecifics(logger, helpers)
     };

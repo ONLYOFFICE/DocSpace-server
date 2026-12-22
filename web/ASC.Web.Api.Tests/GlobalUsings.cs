@@ -35,6 +35,7 @@ extern alias ASCPeople;
 extern alias ASCWebApi;
 
 global using System.Collections.Concurrent;
+global using System.Collections.Specialized;
 global using System.Diagnostics;
 global using System.Formats.Tar;
 global using System.Globalization;

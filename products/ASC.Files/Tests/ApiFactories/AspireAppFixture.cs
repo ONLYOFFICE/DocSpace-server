@@ -40,18 +40,22 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
 {
     // Web.Studio hosts the only subscriber that persists audit events, which the file and folder
     // history suites read back, and serves the stored files under /storage, which the storage access
-    // suite requests directly. The identity services answer the deletion of a member: a test that deletes one before
-    // they are up gets 502 "The OAuth service failed".
+    // suite requests directly. The identity service answers the deletion of a member: a test that deletes one before
+    // it is up gets 502 "The OAuth service failed".
     protected override IEnumerable<string> Resources =>
-        [ResourceNames.Files, ResourceNames.People, ResourceNames.WebStudio, ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization];
+        [ResourceNames.Files, ResourceNames.People, ResourceNames.WebStudio, .. IdentityResources];
 
     // The storage the third-party tests connect to rooms. It installs itself on every start, longer than the rest of the
     // stack takes to come up, and only those tests need it, so they wait for it themselves (NeedsLazyResources).
     protected override IEnumerable<string> LazyResources => [ResourceNames.Nextcloud];
 
-    // The identity services go healthy some 13 seconds after Files (measured 2026-12-18), and neither the registration
-    // of a portal nor the warm-up asks them anything, so the warm-up runs inside that wait.
-    protected override IEnumerable<string> LateResources => [ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization];
+    // Neither the registration of a portal nor the warm-up asks the identity service anything, so the warm-up does not wait
+    // for it. The .NET service goes healthy together with Files, the Java one (IDENTITY_JAVA=true) some 12 seconds later
+    // (measured 2026-12-22).
+    protected override IEnumerable<string> LateResources => IdentityResources;
+
+    // A member is deleted at the identity service through the router.
+    protected override bool NeedsRouter => true;
 
     protected override PortalClients CreateClients(PortalContext context)
     {
@@ -68,12 +72,9 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
 
         await WarmUpWebhookAsync(clients);
 
-        // Waited for no longer than the late services usually take; past that it goes on while the run starts.
-        var conversion = WarmUpConversionAsync();
-        await Task.WhenAny(conversion, Task.Delay(_conversionWarmUpWait, TestContext.Current.CancellationToken));
+        // Not waited for: it takes longer than the rest of the start, and most tests convert nothing.
+        _ = WarmUpConversionAsync();
     }
-
-    private static readonly TimeSpan _conversionWarmUpWait = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Subscribes the warm-up portal to a webhook, so the first subscription of the run is not a test's: the portal

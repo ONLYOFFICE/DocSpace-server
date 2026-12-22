@@ -136,6 +136,28 @@ public sealed class RouterStartCommandTests : IDisposable
         ShouldStop(run, "router start: onlyoffice-client.conf does not listen on 5001");
     }
 
+    [Fact]
+    public async Task Substitute_ReplacesTheNamesGiven_AndLeavesTheVariablesOfNginx()
+    {
+        // Arrange: a name that begins another one, both forms, an nginx variable and a name that was not given
+        await WriteConfigAsync(RedisHostLine, RedisPortLine, "5001");
+        await File.WriteAllTextAsync(Path.Combine(_config.FullName, "probe.template"),
+            "a $CSP_REDIS_HOST; b ${CSP_REDIS_PORT}; c \"$CSP_REDIS_HOST\" $host; d $CSP_REDIS_HOST_API ${CSP_REDIS_HOST_API};\ne $CSP_REDIS_HOST",
+            TestContext.Current.CancellationToken);
+        var substitute = ASC.AppHost.Configuration.NginxConfiguration.SubstituteCommand(
+            [ASC.AppHost.Configuration.NginxConfiguration.CspRedisHostVariable, ASC.AppHost.Configuration.NginxConfiguration.CspRedisPortVariable],
+            "/etc/nginx/conf.d/probe.template", "/tmp/probe.conf");
+
+        // Act
+        var run = await RunAsync("http://host.docker.internal:5007", "6390", substitute + "cat /tmp/probe.conf");
+
+        // Assert
+        run.ExitCode.Should().Be(0, run.Error);
+        run.Output.Should().EndWith(
+            "a http://host.docker.internal:5007; b 6390; c \"http://host.docker.internal:5007\" $host; d $CSP_REDIS_HOST_API ${CSP_REDIS_HOST_API};\n"
+            + "e http://host.docker.internal:5007");
+    }
+
     private static void ShouldStop((int ExitCode, string Output, string Error) run, string reason)
     {
         run.ExitCode.Should().NotBe(0);
