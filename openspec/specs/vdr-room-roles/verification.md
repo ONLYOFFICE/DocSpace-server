@@ -96,7 +96,7 @@ spec text is unchanged.
 | Matrix (sheet "VDR") | Server | Reference |
 |---|---|---|
 | A Form Filler sees a configured form only when their turn has come | Visible as soon as assigned; the turn governs filling | `deviations.md`, matrix table |
-| A Content creator stops filling of own forms and forms they organized | FIXED (uncommitted, bug 85819): also the forms whose filling they started | `deviations.md`, Closed |
+| A Content creator stops filling of own forms and forms they organized | FIXED `a2a8a7fb39` (bug 85819): also the forms whose filling they started | `deviations.md`, Closed |
 | A Form Filler views only forms they take part in | Non-form files are refused | same |
 | Rename: Owner and Room manager only | A Content creator renames own entries | same |
 | Copy of other members' files: Owner and Room manager; copy out: Owner, Room manager, Content creator | Copy does not depend on authorship; every role copies out | same |

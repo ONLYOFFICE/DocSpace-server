@@ -26,13 +26,24 @@ account, the prices and the rate in separate requests, each of which can fail.
 5. **A renewal waits instead of failing** when it cannot learn its currency or amount. Nothing has been paid at that
    point, so the entry goes back as it was read, bounded by `WalletRenewalRules.CanWaitForBilling`.
 
-6. **A definite refusal does not wait.** When the accounting service has no rate between the currencies, the renewal
-   ends with the failure letter at once. A stop of the service during the reads leaves the entry as it was. Both are
-   decided in `WalletRenewalRules.OutcomeOfUnreadPrice`.
+6. **A definite refusal does not wait.** When the accounting service does not know one of the currencies
+   (`bad_request`), the renewal ends with the failure letter at once. A rate it does not have now
+   (`exchange_rate_unavailable`) and a service older than the request (404, or 400 `validation_error` when it takes
+   the route for a currency ID) are failures, and the renewal waits. A stop of the service during the reads leaves the
+   entry as it was. Both are decided in `WalletRenewalRules.OutcomeOfUnreadPrice`.
 7. **A failed read for display is remembered for a minute** in the memory of the process, under keys of its own, so an
    outage costs a page one wait and one log line. The reads that decide about money do not look at it.
+   A failure of the prices is remembered per service, as each payment service fails for its own. A read the limit cut short
+   because an earlier one had used it up is not remembered.
 8. **Stored top-up settings are not migrated.** The read shows the currency of the account and the job tops up in it;
    the stored value stays until the next save. Settings stored without a currency keep none and top up nothing.
+
+9. **What is charged is priced from the services, not from the quota.** The quota may hold the stored price or one
+   read earlier; the price of the services is at most as old as their cache (an hour). The quota stands in only for a
+   service without a price in force, which the accounting service answers as 0 with no prices.
+10. **One silence of the accounting service per run.** After a request without an answer the other renewals that may
+   still wait do not ask it (`WalletRenewalAccountingSilence`), so an outage costs a run one client timeout,
+   and one more for each renewal past its thirty minutes.
 
 Existing behaviour the design relies on, all in `billing`: "Buying wallet services" (the purchase is in the currency it
 is given), "Automatic top-up and low-balance watch" (settings without a currency top up nothing).

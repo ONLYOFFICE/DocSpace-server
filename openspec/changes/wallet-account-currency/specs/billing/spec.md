@@ -7,8 +7,8 @@
 The wallet SHALL be charged, topped up and renewed in the currency of its account. A portal without an account
 SHALL get the currency of the request region when the accounting service opens accounts in it, else the default
 currency. `getCheckoutSetupUrl`, `applyPromoCode`, `topUpDeposit` and `moveSubscriptionToWallet` SHALL answer
-502 when the accounting service fails to name it, instead of guessing: an account keeps the currency it is
-opened in.
+502 when the accounting service gives no answer or a server error, instead of guessing: an account keeps the
+currency it is opened in.
 
 #### Scenario: Portal with an account
 
@@ -189,7 +189,7 @@ move the balance, pay price times count from the wallet (402 if short) and buy t
 #### Scenario: Price of the administrators product
 
 - **WHEN** the price of the product is 0, or the payer is not a DocSpace admin
-- **THEN** the price is still read from the quota itself, so a zero price is valid and no top-up is asked for
+- **THEN** the price the services give (cached for up to an hour) is still taken, or the one of the quota when they give none, so a zero price is valid and no top-up is asked for
 
 #### Scenario: Portal without a subscription
 
@@ -214,8 +214,9 @@ move the balance, pay price times count from the wallet (402 if short) and buy t
 
 #### Scenario: Account, price or rate cannot be read
 
-- **WHEN** the accounting service answers one of these reads with a server error before the move
-- **THEN** the system answers 502 and moves nothing; without a rate between the two currencies it answers 402
+- **WHEN** before the move the accounting service answers one of these reads with a server error, has no rate now (`exchange_rate_unavailable`) or is older than the rate request (404 or `validation_error`)
+- **THEN** the system answers 502 and moves nothing
+- **AND** when the service does not know one of the currencies (`bad_request`), the system answers 402 and moves nothing
 
 ### Requirement: Automatic renewal of a wallet subscription
 
@@ -332,9 +333,9 @@ owner, unless it is no longer wanted or its due date moved.
 - **THEN** nothing is topped up or paid, and the renewal is tried again on the following runs; the failure letter is sent only once it has waited for thirty minutes
 - **AND** a renewal the service stops during such a read is left for the next start, without the letter
 
-#### Scenario: Currencies of the renewal not converted
+#### Scenario: Currency of the renewal unknown to the accounting service
 
-- **WHEN** the plan has no price in the currency of the account and the accounting service has no rate for it
+- **WHEN** the plan has no price in the currency of the account and the accounting service does not know one of the two currencies (400 `bad_request`)
 - **THEN** nothing is paid and the failure letter is sent at once
 
 ### Requirement: Automatic top-up settings

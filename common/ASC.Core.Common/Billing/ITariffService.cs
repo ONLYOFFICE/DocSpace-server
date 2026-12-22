@@ -43,6 +43,12 @@ public interface ITariffService
     /// worked out as if the service had no price in the currency.
     /// </summary>
     Task<Dictionary<string, decimal>> ReadWalletServicePricesAsync(string priceId);
+
+    /// <summary>
+    /// The unit prices of <see cref="GetProductPriceInfoAsync"/>, with the failures of the payment services returned, not
+    /// logged: the products of a service that failed are left out of the prices.
+    /// </summary>
+    Task<(Dictionary<string, Dictionary<string, decimal>> Prices, IReadOnlyList<Exception> Failures)> ReadProductPriceInfoAsync(bool wallet, List<string> productIds);
     Task<IEnumerable<PaymentInfo>> GetPaymentsAsync(int tenantId);
     Task<Tariff> GetTariffAsync(int tenantId, bool withRequestToPaymentSystem = true, bool refresh = false);
     Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false, string siteName = null, string accountCurrency = null);
@@ -141,8 +147,8 @@ public interface ITariffService
 
     /// <summary>
     /// The rate a charge from the account is converted at now, above zero; 1 for the same currency, null when the
-    /// accounting service answers 404: it has no rate between the two, or no such route. Throws when the service fails or its answer
-    /// cannot be used.
+    /// accounting service does not know one of the two. Throws when the service fails, has no rate now or is older than
+    /// the request, and when its answer cannot be used.
     /// </summary>
     Task<AccountingExchangeRate> GetAccountingExchangeRateAsync(string fromCurrency, string toCurrency);
     Task<List<ServicePriceInfo>> GetAccountingServicePricesAsync(string serviceName, bool active = false);

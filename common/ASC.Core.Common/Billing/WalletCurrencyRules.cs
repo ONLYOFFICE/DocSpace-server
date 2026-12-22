@@ -59,7 +59,7 @@ public static class WalletCurrencyRules
         return string.IsNullOrEmpty(accountCurrency) ? openCurrencies.Contains(currency) : currency == accountCurrency;
     }
 
-    /// <summary>An amount converted at the rate, rounded up to cents, so that it is never short of the charge.</summary>
+    /// <summary>An amount converted at the rate, rounded up to cents.</summary>
     public static decimal Convert(decimal amount, decimal rate)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rate);

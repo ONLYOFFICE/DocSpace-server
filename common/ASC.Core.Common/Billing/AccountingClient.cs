@@ -189,7 +189,9 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
 
     /// <summary>
     /// The rate a charge from a customer account is converted at now from one currency to another. Throws
-    /// <see cref="AccountingNotFoundException"/> when the accounting service has no rate between them or no such route.
+    /// <see cref="AccountingCurrencyUnknownException"/> when the accounting service does not know one of them. A rate it
+    /// cannot give now, and a service older than this route, are failures of the service
+    /// (<see cref="AccountingException.ServiceFailed"/>).
     /// </summary>
     public async Task<AccountingExchangeRate> GetExchangeRateAsync(string fromCurrency, string toCurrency)
     {
@@ -334,7 +336,8 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     /// <summary>
     /// Returns the unit prices of each named service, as service name to currency code to price: the base price in
     /// the currency of the service first, then its prices in force in other currencies, which an accounting service
-    /// that keeps one price per service does not send; a service that is not among the approved ones is left out. All the names go in one request (one per
+    /// that keeps one price per service does not send; a service that is not among the approved ones,
+    /// or has no price in force, is left out. All the names go in one request (one per
     /// page of the answer). Not cached here: the caller caches the price of every service on its own.
     /// </summary>
     public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(List<string> serviceNames)
@@ -355,6 +358,12 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
             // An accounting service that does not filter by names yet answers with every approved service.
             foreach (var service in (page.Collection ?? []).Where(s => requested.Contains(s.Name)))
             {
+                // Without a price in force the service answers 0 and an empty list; a free service lists its price of 0.
+                if (service is { PriceValue: 0, Prices.Count: 0 })
+                {
+                    continue;
+                }
+
                 var prices = new Dictionary<string, decimal>
                 {
                     { service.Currency?.Code ?? DefaultCurrencyCode, service.PriceValue }
@@ -2142,7 +2151,7 @@ public static class AccountingHttpClientExtension
 
         // The route template, not the address: the address names the internal host and the portal key, and the message
         // reaches the logs and the client of the API. What went wrong stays in the inner exception.
-        return new AccountingException($"Accounting request {PaymentServiceOperation.Of(request)} failed", exception) { ServiceFailed = true };
+        return new AccountingTransportException($"Accounting request {PaymentServiceOperation.Of(request)} failed", exception);
     }
     // Maps non-success responses to the domain exceptions the callers expect (payment required / customer not found /
     // resource not found), and wraps any other failure into AccountingException with the status code and response body.
@@ -2178,6 +2187,11 @@ public static class AccountingHttpClientExtension
             return problem.Detail == null
                 ? new AccountingServiceNotFoundException()
                 : new AccountingServiceNotFoundException($"The service is not available: {problem.Detail}");
+        }
+
+        if (IsExchangeRateRequest(response.RequestMessage))
+        {
+            return CreateExchangeRateException(response.StatusCode, problem);
         }
 
         // A 404 that names a service group the accounting service does not have is a gap in its setup, not a missing
@@ -2228,6 +2242,27 @@ public static class AccountingHttpClientExtension
         {
             ServiceFailed = (int)response.StatusCode >= 500,
             RequestRefused = response.StatusCode == HttpStatusCode.BadRequest
+        };
+    }
+
+    // The failures of the exchange rate route. The texts do not carry the body of the answer: they reach the client of the
+    // API.
+    private static AccountingException CreateExchangeRateException(HttpStatusCode status, AccountingProblem problem)
+    {
+        return (status, problem.Code) switch
+        {
+            (HttpStatusCode.BadRequest, ExchangeRateUnavailableCode) =>
+                new AccountingException("The accounting service has no exchange rate now, repeat the request later") { ServiceFailed = true },
+            (HttpStatusCode.BadRequest, BadRequestCode) => new AccountingCurrencyUnknownException(),
+            // The route is missing, not the rate: the service is older than the route. It then takes the name of the route
+            // for the ID of a currency and answers with a validation error; the request itself always names both currencies.
+            (HttpStatusCode.NotFound, _) or (HttpStatusCode.BadRequest, ValidationErrorCode) =>
+                new AccountingException("The accounting service does not give exchange rates") { ServiceFailed = true },
+            _ => new AccountingException($"The exchange rate request failed with status code {status}")
+            {
+                ServiceFailed = (int)status >= 500,
+                RequestRefused = status == HttpStatusCode.BadRequest
+            }
         };
     }
 
@@ -2303,6 +2338,11 @@ public static class AccountingHttpClientExtension
                 path.Contains("/serviceLimit/", StringComparison.OrdinalIgnoreCase));
     }
 
+    private static bool IsExchangeRateRequest(HttpRequestMessage request)
+    {
+        return request?.RequestUri?.AbsolutePath.EndsWith("/currency/exchange-rate", StringComparison.OrdinalIgnoreCase) == true;
+    }
+
     private static bool IsServiceLimitNotFound(string detail)
     {
         return detail.StartsWith("Service limit", StringComparison.OrdinalIgnoreCase) &&
@@ -2317,6 +2357,9 @@ public static class AccountingHttpClientExtension
 
     private const string CustomerNotFoundCode = "customer_not_found";
     private const string ServiceNotFoundCode = "service_not_found";
+    private const string ExchangeRateUnavailableCode = "exchange_rate_unavailable";
+    private const string BadRequestCode = "bad_request";
+    private const string ValidationErrorCode = "validation_error";
 
     // The accounting service marks a missing customer with the code "customer_not_found" on the payment and session
     // routes; its other routes and older versions only name the customer in the detail ("Customer '...' not found").
@@ -2359,8 +2402,9 @@ public class AccountingException : Exception
     }
 
     /// <summary>
-    /// The service gave no answer (no connection, TLS, timeout) or answered with a server error: the failure is on the
-    /// side of the accounting service, not of the request, and the API reports it as 502. False for every other failure.
+    /// The service gave no answer (no connection, TLS, timeout), answered with a server error, or could not give an
+    /// exchange rate: the failure is on the side of the accounting service, not of the request, and the API reports it as
+    /// 502. False for every other failure.
     /// </summary>
     public bool ServiceFailed { get; init; }
 
@@ -2381,6 +2425,22 @@ public class AccountingException : Exception
         return !ServiceFailed || serviceFailures.ShouldLog();
     }
 }
+
+/// <summary>
+/// The accounting service gave no answer (DNS, connect, TLS, timeout).
+/// </summary>
+public class AccountingTransportException : AccountingException
+{
+    public AccountingTransportException(string message, Exception inner) : base(message, inner)
+    {
+        ServiceFailed = true;
+    }
+}
+
+/// <summary>
+/// The accounting service does not know one of the currencies an exchange rate was asked between.
+/// </summary>
+public class AccountingCurrencyUnknownException(string message = "The accounting service does not know the currency") : AccountingException(message);
 
 public class AccountingNotConfiguredException(string message = "Accounting service is not configured") : AccountingException(message);
 

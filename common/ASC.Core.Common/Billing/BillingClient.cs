@@ -818,11 +818,11 @@ public class BillingTransportException : BillingException
 }
 
 /// <summary>
-/// The accounting service gives no rate between the currency of a price and the currency of the wallet, so what the
-/// wallet would be charged is not known. It is an answer, not a failure: asking again does not change it.
+/// The accounting service does not know the currency of a price or the currency of the wallet, so what the wallet would
+/// be charged is not known. It is an answer, not a failure: there is nothing to wait for.
 /// </summary>
 public class WalletCurrencyNotConvertedException(string fromCurrency, string toCurrency)
-    : BillingException($"The accounting service does not convert {fromCurrency} to {toCurrency}");
+    : BillingException($"The accounting service does not know {fromCurrency} or {toCurrency}");
 
 public class BillingLicenseTypeException(string message) : BillingException(message);
 

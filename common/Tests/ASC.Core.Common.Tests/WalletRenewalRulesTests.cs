@@ -210,7 +210,7 @@ public class WalletRenewalRulesTests
     }
 
     [Fact]
-    public void OutcomeOfUnreadPrice_CurrencyNotConverted_FailsAtOnce()
+    public void OutcomeOfUnreadPrice_CurrencyUnknownToTheService_FailsAtOnce()
     {
         WalletRenewalRules.OutcomeOfUnreadPrice(new WalletCurrencyNotConvertedException("USD", "EUR"), Entry(since: _now), _now, stopping: false)
             .Should().BeNull("the accounting service has answered, so there is nothing to wait for");
@@ -226,6 +226,50 @@ public class WalletRenewalRulesTests
             .Should().BeFalse("a renewal that may still wait takes the answer billing failed to give another one");
         WalletRenewalRules.AsksBilling(true, waitingSince, _now + WalletRenewalRules.VerifyPeriod)
             .Should().BeTrue("an answer that decides on the failure letter is the renewal's own");
+    }
+
+    [Fact]
+    public async Task AccountingSilence_InTheRun_HoldsOnlyTheRenewalsThatMayWait()
+    {
+        var silence = new WalletRenewalAccountingSilence();
+        var asked = 0;
+
+        await FluentActions.Awaiting(() => silence.AskAsync(_now, _now, Silent)).Should().ThrowAsync<AccountingTransportException>();
+        await FluentActions.Awaiting(() => silence.AskAsync(_now, _now, Silent)).Should().ThrowAsync<AccountingTransportException>();
+
+        asked.Should().Be(1, "the second renewal takes the silence for its answer");
+
+        await FluentActions.Awaiting(() => silence.AskAsync(_now, _now + WalletRenewalRules.VerifyPeriod, Silent)).Should().ThrowAsync<AccountingTransportException>();
+
+        asked.Should().Be(2, "a renewal past its wait is asked about itself");
+
+        silence.Clear();
+
+        (await silence.AskAsync(_now, _now, () => Task.FromResult(1))).Should().Be(1, "a new run asks again");
+
+        Task<int> Silent()
+        {
+            asked++;
+
+            return Task.FromException<int>(new AccountingTransportException("no answer", null));
+        }
+    }
+
+    [Fact]
+    public async Task AccountingSilence_AnAnswerWithAnError_DoesNotHoldTheOthers()
+    {
+        var silence = new WalletRenewalAccountingSilence();
+
+        await FluentActions.Awaiting(() => silence.AskAsync(_now, _now, () => Task.FromException<int>(new AccountingException("failed") { ServiceFailed = true })))
+            .Should().ThrowAsync<AccountingException>();
+
+        (await silence.AskAsync(_now, _now, () => Task.FromResult(1))).Should().Be(1);
+    }
+
+    [Fact]
+    public void VerifyPeriod_IsThirtyMinutes()
+    {
+        WalletRenewalRules.VerifyPeriod.Should().Be(TimeSpan.FromMinutes(30), "the time a customer waits for the failure letter is in the spec");
     }
 
     // --- which entries a run takes up

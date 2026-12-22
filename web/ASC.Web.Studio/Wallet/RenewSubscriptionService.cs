@@ -132,6 +132,13 @@ public class RenewSubscriptionService(
     // take it without asking (WalletRenewalRules.AsksBilling). Cleared at the start of every run and by an answer.
     private Exception _billingSilence;
 
+    // The same for the accounting service, which is asked for the currency and the amount of every renewal.
+    private readonly WalletRenewalAccountingSilence _accountingSilence = new();
+
+    // The entries put on record as waiting for their currency or amount: they go back into the journal unchanged and are
+    // logged the first time only.
+    private readonly HashSet<WalletRenewalJournalEntry> _priceUnknown = [];
+
     // The renewals taken on and not finished yet, see WalletRenewalJournalEntry.
     private static string GetJournalCacheKey()
     {
@@ -141,6 +148,7 @@ public class RenewSubscriptionService(
     protected override async Task ExecuteTaskAsync(CancellationToken stoppingToken)
     {
         _billingSilence = null;
+        _accountingSilence.Clear();
 
         try
         {
@@ -212,6 +220,7 @@ public class RenewSubscriptionService(
 
                 // what is no longer taken up is no longer waiting
                 _waiting.IntersectWith(interrupted);
+                _priceUnknown.IntersectWith(journal);
 
                 queued = walletQuotasToRenew
                     .Select(row => new WalletRenewalJournalEntry(row.TenantId, row.Quota, row.Quantity, row.NextQuota, row.NextQuantity, row.DueDate.Value, WalletRenewalStage.Queued, now, 0))
@@ -305,6 +314,9 @@ public class RenewSubscriptionService(
     private async Task<WalletRenewalOutcome> TryRenewSubscriptionAsync(WalletRenewalJournalEntry data, bool interrupted, Claim claim, CancellationToken stoppingToken)
     {
         var claimedAt = claim.Entry.StageSince;
+
+        // the entry as the journal holds it, which is not the row read anew below
+        var asRead = data;
 
         UserInfo payer = null;
         UserInfo owner = null;
@@ -555,22 +567,35 @@ public class RenewSubscriptionService(
             // are read before any money moves, and a failure is not taken for the default currency: OutcomeOfUnreadPrice
             // says whether the entry waits for the next run or the customer is told the renewal failed.
             string currency;
-            var requiredAmount = 0m;
+            decimal requiredAmount;
 
             try
             {
-                currency = tariffService.GetAccountingWalletCurrency(await tariffService.ReadCustomerBalanceAsync(data.TenantId, stoppingToken));
-
-                if (!targetQuota.Additional)
+                (currency, requiredAmount) = await _accountingSilence.AskAsync(data.PaymentRequestedAt ?? data.StageSince, DateTime.UtcNow, async () =>
                 {
+                    var walletCurrency = tariffService.GetAccountingWalletCurrency(await tariffService.ReadCustomerBalanceAsync(data.TenantId, stoppingToken));
+
+                    if (targetQuota.Additional)
+                    {
+                        return (walletCurrency, 0m);
+                    }
+
                     // priced off the target quota
                     var walletCurrencyHelper = scope.ServiceProvider.GetRequiredService<WalletCurrencyHelper>();
-                    requiredAmount = await walletCurrencyHelper.GetWalletAmountAsync(targetQuota, nextQuantity, currency);
-                }
+
+                    return (walletCurrency, await walletCurrencyHelper.GetWalletAmountAsync(targetQuota, nextQuantity, walletCurrency, stoppingToken));
+                });
             }
             catch (Exception ex) when (WalletRenewalRules.OutcomeOfUnreadPrice(ex, data, DateTime.UtcNow, stoppingToken.IsCancellationRequested) is { } outcome)
             {
-                logger.WarningRenewSubscriptionServicePriceUnknown(data.TenantId, description, ex);
+                if (outcome == WalletRenewalOutcome.Untouched)
+                {
+                    logger.WarningRenewSubscriptionServiceStopping(data.TenantId, description);
+                }
+                else if (_priceUnknown.Add(asRead))
+                {
+                    logger.WarningRenewSubscriptionServicePriceUnknown(data.TenantId, description, ex);
+                }
 
                 return outcome;
             }

@@ -811,76 +811,87 @@ public class TariffService(
     {
         ArgumentNullException.ThrowIfNull(productIds);
 
-        if (productIds.Count == 0)
+        Dictionary<string, Dictionary<string, decimal>> result = [];
+
+        try
         {
-            return [];
+            (result, var failures) = await ReadProductPriceInfoAsync(wallet, productIds);
+
+            foreach (var failure in failures)
+            {
+                LogError(failure);
+            }
         }
+        catch (Exception error)
+        {
+            LogError(error);
+        }
+
+        // The payment service of a missing product failed: it goes without a price this time and is not cached, so the
+        // next request asks for it again.
+        foreach (var productId in productIds)
+        {
+            result.TryAdd(productId, []);
+        }
+
+        return result;
+    }
+
+    public async Task<(Dictionary<string, Dictionary<string, decimal>> Prices, IReadOnlyList<Exception> Failures)> ReadProductPriceInfoAsync(bool wallet, List<string> productIds)
+    {
+        ArgumentNullException.ThrowIfNull(productIds);
 
         var ids = productIds.Distinct().ToList();
 
-        if (billingClient.Configured)
+        if (!billingClient.Configured)
         {
-            try
+            return (ids.ToDictionary(p => p, _ => new Dictionary<string, decimal>()), []);
+        }
+
+        var result = new Dictionary<string, Dictionary<string, decimal>>(ids.Count);
+        var missing = new List<string>();
+
+        // Every product is a key of its own, and a key missing from process memory is a Redis round trip,
+        // so the keys are read, and later written, all at once rather than one after another.
+        var cached = await Task.WhenAll(ids.Select(async productId =>
+        {
+            var key = GetProductPriceCacheKey(wallet, productId);
+            var price = await hybridCache.TryGetAsync<Dictionary<string, decimal>>(key,
+                SetProductPriceCacheOptions);
+
+            return (ProductId: productId, Price: price);
+        }));
+
+        foreach (var (productId, price) in cached)
+        {
+            if (price.HasValue)
             {
-                var result = new Dictionary<string, Dictionary<string, decimal>>(ids.Count);
-                var missing = new List<string>();
-
-                // Every product is a key of its own, and a key missing from process memory is a Redis round trip,
-                // so the keys are read, and later written, all at once rather than one after another.
-                var cached = await Task.WhenAll(ids.Select(async productId =>
-                {
-                    var key = GetProductPriceCacheKey(wallet, productId);
-                    var price = await hybridCache.TryGetAsync<Dictionary<string, decimal>>(key,
-                        SetProductPriceCacheOptions);
-
-                    return (ProductId: productId, Price: price);
-                }));
-
-                foreach (var (productId, price) in cached)
-                {
-                    if (price.HasValue)
-                    {
-                        result.Add(productId, price.Value);
-                    }
-                    else
-                    {
-                        missing.Add(productId);
-                    }
-                }
-
-                if (missing.Count > 0)
-                {
-                    var prices = await RequestProductPricesAsync(wallet, missing);
-                    var writes = new List<Task>(missing.Count);
-
-                    foreach (var productId in missing)
-                    {
-                        if (prices.TryGetValue(productId, out var price))
-                        {
-                            result.Add(productId, price);
-                            var key = GetProductPriceCacheKey(wallet, productId);
-                            writes.Add(hybridCache.SetAsync(key, price, SetProductPriceCacheOptions).AsTask());
-                        }
-                        else
-                        {
-                            // The payment service of this product failed: it goes without a price this time and is
-                            // not cached, so the next request asks for it again.
-                            result.Add(productId, []);
-                        }
-                    }
-
-                    await Task.WhenAll(writes);
-                }
-
-                return result;
+                result.Add(productId, price.Value);
             }
-            catch (Exception error)
+            else
             {
-                LogError(error);
+                missing.Add(productId);
             }
         }
 
-        return ids.ToDictionary(p => p, _ => new Dictionary<string, decimal>());
+        if (missing.Count == 0)
+        {
+            return (result, []);
+        }
+
+        var (prices, failures) = await RequestProductPricesAsync(wallet, missing);
+        var writes = new List<Task>(prices.Count);
+
+        foreach (var (productId, price) in prices)
+        {
+            result.Add(productId, price);
+            var key = GetProductPriceCacheKey(wallet, productId);
+            writes.Add(hybridCache.SetAsync(key, price, SetProductPriceCacheOptions).AsTask());
+        }
+
+        await Task.WhenAll(writes);
+
+        return (result, failures);
     }
 
     public async Task<Dictionary<string, decimal>> ReadWalletServicePricesAsync(string priceId)
@@ -915,13 +926,15 @@ public class TariffService(
     // The payment services price a whole list in one request, so the products missing from the cache are asked
     // for together: numeric ids are billing products, the other wallet ids are accounting services.
     // The answer holds every product of a service that answered; the products of a failed service are left out.
-    private async Task<Dictionary<string, Dictionary<string, decimal>>> RequestProductPricesAsync(bool wallet,
+    private async Task<(Dictionary<string, Dictionary<string, decimal>> Prices, List<Exception> Failures)> RequestProductPricesAsync(bool wallet,
         List<string> productIds)
     {
         if (!wallet)
         {
-            return await RequestServicePricesAsync(productIds,
+            var (planPrices, planFailure) = await RequestServicePricesAsync(productIds,
                 ids => billingClient.GetProductPriceInfoAsync(false, ids));
+
+            return (planPrices, planFailure == null ? [] : [planFailure]);
         }
 
         var accountingServices = new List<string>();
@@ -946,25 +959,25 @@ public class TariffService(
 
         await Task.WhenAll(accountingTask, billingTask);
 
-        var result = await accountingTask;
-        var billingPrices = await billingTask;
+        var (result, accountingFailure) = await accountingTask;
+        var (billingPrices, billingFailure) = await billingTask;
 
         foreach (var (productId, prices) in billingPrices)
         {
             result[productId] = prices;
         }
 
-        return result;
+        return (result, [.. new[] { accountingFailure, billingFailure }.Where(failure => failure != null)]);
     }
 
     // One payment service failing must not cost the products of the other one, or those already cached, their
-    // prices: the failure is logged and its products are left out of the answer.
-    private async Task<Dictionary<string, Dictionary<string, decimal>>> RequestServicePricesAsync(
+    // prices: the failure is returned and its products are left out of the answer.
+    private static async Task<(Dictionary<string, Dictionary<string, decimal>> Prices, Exception Failure)> RequestServicePricesAsync(
         List<string> productIds, Func<List<string>, Task<Dictionary<string, Dictionary<string, decimal>>>> request)
     {
         if (productIds.Count == 0)
         {
-            return [];
+            return ([], null);
         }
 
         try
@@ -972,13 +985,11 @@ public class TariffService(
             var prices = await request(productIds);
 
             // A product the service has no price for is answered as empty, so it is cached too and not asked for again.
-            return productIds.ToDictionary(productId => productId, productId => prices.GetValueOrDefault(productId) ?? []);
+            return (productIds.ToDictionary(productId => productId, productId => prices.GetValueOrDefault(productId) ?? []), null);
         }
         catch (Exception error)
         {
-            LogError(error);
-
-            return [];
+            return ([], error);
         }
     }
 
@@ -2393,7 +2404,7 @@ public class TariffService(
         {
             rate = await accountingClient.GetExchangeRateAsync(fromCurrency, toCurrency);
         }
-        catch (AccountingNotFoundException error)
+        catch (AccountingCurrencyUnknownException error)
         {
             LogError(error);
 

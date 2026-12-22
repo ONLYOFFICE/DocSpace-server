@@ -41,7 +41,8 @@ namespace ASC.Core.Billing;
 /// <remarks>
 /// The members that decide what is paid or in which currency an account is opened throw when the accounting service
 /// gives no usable answer. The <c>GetShown*</c> and <c>FindShown*</c> members only show something: they never throw for
-/// such an answer, and wait for the accounting service for <see cref="_shownReadTimeout"/> at most.
+/// such an answer, and one call waits for the wallet currency, its prices and symbols for <see cref="_shownReadTimeout"/>
+/// in all.
 /// </remarks>
 [Scope]
 public class WalletCurrencyHelper(
@@ -75,7 +76,7 @@ public class WalletCurrencyHelper(
     public async Task<string> GetNewAccountCurrencyAsync(CancellationToken cancellationToken = default)
     {
         var defaultCurrency = tariffService.GetSupportedAccountingCurrencies().First();
-        var accountCurrencies = await tariffService.GetAccountingAccountCurrenciesAsync().WaitAsync(cancellationToken);
+        var accountCurrencies = await WaitForAsync(tariffService.GetAccountingAccountCurrenciesAsync(), cancellationToken);
 
         if (accountCurrencies is not { Count: > 1 })
         {
@@ -90,26 +91,35 @@ public class WalletCurrencyHelper(
     /// <summary>
     /// What <paramref name="quantity"/> units of a wallet service take from a wallet in <paramref name="walletCurrency"/>:
     /// the price in that currency, or the base price at the rate the accounting service charges at now, rounded up to
-    /// cents. Throws when the prices or the rate cannot be read, and <see cref="WalletCurrencyNotConvertedException"/> when
-    /// the accounting service gives no rate between the two currencies: the amount is not known then.
+    /// cents. The prices are those of the payment services, cached for up to an hour, not the one of the quota, which
+    /// may be the stored one; the price of the quota
+    /// stands for a service the payment service does not price. Throws when the prices or the rate cannot be read, and
+    /// <see cref="WalletCurrencyNotConvertedException"/> when the accounting service does not know one of the currencies.
     /// </summary>
-    public async Task<decimal> GetWalletAmountAsync(TenantQuota quota, int quantity, string walletCurrency)
+    public async Task<decimal> GetWalletAmountAsync(TenantQuota quota, int quantity, string walletCurrency, CancellationToken cancellationToken = default)
     {
-        var amount = quota.Price * quantity;
-
-        if (IsInCurrency(quota, walletCurrency))
+        // a quota without a price carries no currency
+        if (string.IsNullOrEmpty(quota.PriceISOCurrencySymbol))
         {
-            return amount;
+            return quota.Price * quantity;
         }
 
-        var prices = await tariffService.ReadWalletServicePricesAsync(quota.GetPriceId());
+        var priceId = quota.GetPriceId();
+        var prices = string.IsNullOrEmpty(priceId) ? [] : await WaitForAsync(tariffService.ReadWalletServicePricesAsync(priceId), cancellationToken);
 
         if (prices.TryGetValue(walletCurrency, out var price))
         {
             return price * quantity;
         }
 
-        var rate = await tariffService.GetAccountingExchangeRateAsync(quota.PriceISOCurrencySymbol, walletCurrency)
+        var amount = prices.GetValueOrDefault(quota.PriceISOCurrencySymbol, quota.Price) * quantity;
+
+        if (IsInCurrency(quota, walletCurrency))
+        {
+            return amount;
+        }
+
+        var rate = await WaitForAsync(tariffService.GetAccountingExchangeRateAsync(quota.PriceISOCurrencySymbol, walletCurrency), cancellationToken)
             ?? throw new WalletCurrencyNotConvertedException(quota.PriceISOCurrencySymbol, walletCurrency);
 
         return WalletCurrencyRules.Convert(amount, rate.Rate);
@@ -148,9 +158,7 @@ public class WalletCurrencyHelper(
             return result;
         }
 
-        var prices = await ReadShownAsync(GetPricesFailureCacheKey(),
-            () => tariffService.GetProductPriceInfoAsync(true, toPrice.Select(q => q.GetPriceId()).Distinct().ToList()).WaitAsync(timeout.Token),
-            logger.WarningWalletPricesNotRead) ?? [];
+        var prices = await GetShownServicePricesAsync(toPrice.Select(q => q.GetPriceId()).Distinct().ToList(), timeout.Token);
 
         string symbol = null;
 
@@ -216,6 +224,57 @@ public class WalletCurrencyHelper(
         return string.IsNullOrEmpty(quota.PriceISOCurrencySymbol) || string.Equals(quota.PriceISOCurrencySymbol, currency, StringComparison.OrdinalIgnoreCase);
     }
 
+    // The prices of the services that can be read. A payment service that fails costs only its own services their prices,
+    // so the failure is remembered for each of them.
+    private async Task<Dictionary<string, Dictionary<string, decimal>>> GetShownServicePricesAsync(List<string> priceIds, CancellationToken cancellationToken)
+    {
+        var toRead = new List<string>(priceIds.Count);
+
+        foreach (var priceId in priceIds)
+        {
+            if (!(await _cache.TryGetAsync<bool>(GetPriceFailureCacheKey(priceId), token: CancellationToken.None)).HasValue)
+            {
+                toRead.Add(priceId);
+            }
+        }
+
+        if (toRead.Count == 0)
+        {
+            return [];
+        }
+
+        var startedAt = Stopwatch.GetTimestamp();
+
+        Dictionary<string, Dictionary<string, decimal>> prices = [];
+        IReadOnlyList<Exception> failures;
+
+        try
+        {
+            (prices, failures) = await WaitForAsync(tariffService.ReadProductPriceInfoAsync(true, toRead), cancellationToken);
+        }
+        catch (Exception e)
+        {
+            failures = [e];
+        }
+
+        if (failures.Count == 0 || failures.All(e => IsCutShort(e, startedAt)))
+        {
+            return prices;
+        }
+
+        foreach (var priceId in toRead.Where(id => !prices.ContainsKey(id)))
+        {
+            await _cache.SetAsync(GetPriceFailureCacheKey(priceId), true, _shownFailureDuration);
+        }
+
+        foreach (var failure in failures)
+        {
+            logger.WarningWalletPricesNotRead(failure);
+        }
+
+        return prices;
+    }
+
     // the symbol only decorates the price: the code stands in for it
     private async Task<string> GetShownSymbolAsync(string code, CancellationToken cancellationToken)
     {
@@ -227,14 +286,15 @@ public class WalletCurrencyHelper(
     private async Task<List<Currency>> GetShownCurrenciesAsync(CancellationToken cancellationToken)
     {
         return await ReadShownAsync(GetCurrenciesFailureCacheKey(),
-            () => tariffService.GetAllAccountingCurrenciesAsync().WaitAsync(cancellationToken),
+            () => WaitForAsync(tariffService.GetAllAccountingCurrenciesAsync(), cancellationToken),
             logger.WarningCurrenciesNotRead) ?? [];
     }
 
     /// <summary>
     /// A read that only shows something: null when it fails. The failure is remembered for
     /// <see cref="_shownFailureDuration"/> and logged when it is, so that pages opened meanwhile neither wait for the
-    /// silent service again nor log it. The reads that decide about money do not look at that memory.
+    /// silent service again nor log it, unless the read was cut short (<see cref="IsCutShort"/>). The reads that decide
+    /// about money do not look at that memory.
     /// </summary>
     private async Task<T> ReadShownAsync<T>(string failureKey, Func<Task<T>> read, Action<Exception> log) where T : class
     {
@@ -243,9 +303,15 @@ public class WalletCurrencyHelper(
             return null;
         }
 
+        var startedAt = Stopwatch.GetTimestamp();
+
         try
         {
             return await read();
+        }
+        catch (Exception e) when (IsCutShort(e, startedAt))
+        {
+            return null;
         }
         catch (Exception e)
         {
@@ -256,15 +322,37 @@ public class WalletCurrencyHelper(
         }
     }
 
+    // Whether the limit of the call ended a read that had less than half of it, the reads before having used up the rest:
+    // that says nothing about the service, and the prices and the currencies are remembered for every portal.
+    private static bool IsCutShort(Exception e, long startedAt)
+    {
+        return e is OperationCanceledException && Stopwatch.GetElapsedTime(startedAt) < _shownReadTimeout / 2;
+    }
+
+    // Ends the wait, not the request: a failure that comes after it has no other observer.
+    private static async Task<T> WaitForAsync<T>(Task<T> task, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await task.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            _ = task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+
+            throw;
+        }
+    }
+
     private static string GetAccountFailureCacheKey(int tenantId)
     {
         return $"{tenantId}wallet-account-not-read";
     }
 
     // The prices and the currencies are those of the accounting service, the same for every portal: no tenant id.
-    private static string GetPricesFailureCacheKey()
+    private static string GetPriceFailureCacheKey(string priceId)
     {
-        return "wallet-prices-not-read";
+        return $"wallet-price-not-read-{priceId}";
     }
 
     private static string GetCurrenciesFailureCacheKey()

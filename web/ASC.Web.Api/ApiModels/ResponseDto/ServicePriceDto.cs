@@ -65,7 +65,7 @@ public class ServicePriceDto
 
     /// <summary>
     /// The three-letter ISO 4217 code of the currency of the price. It is null when `currencyId` is `0` or names a currency
-    /// that the accounting service does not list.
+    /// that the accounting service does not list, and when the list of currencies cannot be read.
     /// </summary>
     /// <example>USD</example>
     public string Currency { get; init; }

@@ -145,7 +145,7 @@ public class WalletAccountCurrencyTests(AspireAppFixture fixture) : BaseTest(fix
 
     // A failed read for a price list must not be remembered as a missing balance.
     [Fact]
-    public async Task GetWalletServices_BalanceCannotBeRead_ShowsBasePricesAndRemembersNothing()
+    public async Task GetWalletServices_BalanceCannotBeRead_ShowsBasePricesAndLeavesTheBalanceReadAlone()
     {
         // Arrange
         Payments.Customer(Owner.Email).Balance(5m, "EUR").BalanceUnavailable();

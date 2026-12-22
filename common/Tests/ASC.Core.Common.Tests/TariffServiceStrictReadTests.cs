@@ -81,6 +81,17 @@ public class TariffServiceStrictReadTests
         (await service.ReadWalletServicePricesAsync("backup")).Should().Equal(new Dictionary<string, decimal> { ["USD"] = 10m, ["EUR"] = 9m });
     }
 
+    [Theory]
+    [InlineData("[]", false)]
+    [InlineData("""[{"currencyId":1,"currencyCode":"USD","priceValue":0,"servicePeriod":"None"}]""", true)]
+    public async Task ReadWalletServicePrices_ServiceWithoutAPrice_IsNotAFreeOne(string prices, bool priced)
+    {
+        var (service, _) = CreateService(_ => Reply(HttpStatusCode.OK,
+            $$"""{"collection":[{"name":"backup","priceValue":0,"currency":{"code":"USD"},"prices":{{prices}}}],"totalQuantity":1}"""));
+
+        (await service.ReadWalletServicePricesAsync("backup")).ContainsKey("USD").Should().Be(priced);
+    }
+
     [Fact]
     public async Task ReadWalletServicePrices_PricesReadForAList_AreTakenFromTheCache()
     {
@@ -102,12 +113,70 @@ public class TariffServiceStrictReadTests
     }
 
     [Fact]
-    public async Task GetAccountingExchangeRate_NotFound_IsNoRate()
+    public async Task GetAccountingExchangeRate_AsksFromTheFirstCurrencyToTheSecond()
     {
-        var (service, stub) = CreateService(_ => Reply(HttpStatusCode.NotFound, """{"title":"Resource not found","status":404}"""));
+        StubRequest? asked = null;
+        var (service, _) = CreateService(request =>
+        {
+            asked = request;
+
+            return Reply(HttpStatusCode.OK, """{"fromCurrency":"USD","toCurrency":"EUR","rate":0.9}""");
+        });
+
+        await service.GetAccountingExchangeRateAsync("USD", "EUR");
+
+        asked!.Uri.Query.Should().Contain("fromCurrency=USD").And.Contain("toCurrency=EUR");
+    }
+
+    [Fact]
+    public async Task GetAccountingExchangeRate_CurrencyUnknown_IsNoRate()
+    {
+        var (service, stub) = CreateService(_ => Reply(HttpStatusCode.BadRequest,
+            """{"title":"Bad request","status":400,"detail":"secret detail","code":"bad_request"}"""));
 
         (await service.GetAccountingExchangeRateAsync("USD", "XXX")).Should().BeNull();
         stub.CallCount.Should().BePositive();
+    }
+
+    // No rate now, a service older than the route, and a failed service: each is a failure to wait out, not an answer.
+    // The body of the answer does not get into the text, which reaches the client of the API.
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "exchange_rate_unavailable", true)]
+    [InlineData(HttpStatusCode.NotFound, "not_found", true)]
+    [InlineData(HttpStatusCode.InternalServerError, "error", true)]
+    [InlineData(HttpStatusCode.BadRequest, "validation_error", true)]
+    [InlineData(HttpStatusCode.Unauthorized, "unauthorized", false)]
+    [InlineData(HttpStatusCode.Forbidden, "forbidden", false)]
+    public async Task GetAccountingExchangeRate_RateNotGiven_ThrowsWithoutTheBody(HttpStatusCode status, string code, bool serviceFailed)
+    {
+        var (service, _) = CreateService(_ => Reply(status, $$"""{"title":"Failed","status":{{(int)status}},"detail":"secret detail","code":"{{code}}"}"""));
+
+        var exception = await Assert.ThrowsAnyAsync<AccountingException>(() => service.GetAccountingExchangeRateAsync("USD", "EUR"));
+
+        exception.ServiceFailed.Should().Be(serviceFailed);
+        exception.Message.Should().NotContain("secret detail");
+    }
+
+    // The real price read, whose list form hides its failures: the wallet pages must still see and remember one.
+    [Fact]
+    public async Task ShownPrices_PriceReadFails_AsksOnceForTwoPages()
+    {
+        var (service, stub) = CreateService(request => request.Path.Contains("/balance") ? Reply(HttpStatusCode.OK, BalanceJson) : ServerError());
+        var helper = WalletCurrencyHelperTests.CreateHelper(service);
+
+        var first = await helper.GetShownPricesAsync(TenantId, [WalletCurrencyHelperTests.Backup()]);
+        var asked = PriceReads();
+        var second = await helper.GetShownPricesAsync(TenantId, [WalletCurrencyHelperTests.Backup()]);
+
+        asked.Should().BePositive();
+        PriceReads().Should().Be(asked, "the failure is remembered");
+        first.Should().ContainSingle().Which.Value.Currency.Should().Be("USD");
+        second.Should().Equal(first);
+
+        int PriceReads()
+        {
+            return stub.Requests.Count(request => !request.Path.Contains("/balance"));
+        }
     }
 
     [Theory]

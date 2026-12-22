@@ -109,6 +109,15 @@ public sealed class PaymentServiceStub : IDisposable
     /// </summary>
     public const decimal EuroRate = 0.8m;
 
+    /// <summary>Currencies the stub gives no rate to, each for a reason of its own; it does not know any other one.</summary>
+    public const string CurrencyWithoutARateNow = "GBP";
+    public const string CurrencyWithoutTheRoute = "SEK";
+    public const string CurrencyForbidden = "CHF";
+    public const string UnknownCurrency = "ZZZ";
+
+    /// <summary>The reason such an answer gives.</summary>
+    public const string RateRefusalDetail = "secret detail";
+
     public static PaymentServiceStub Start()
     {
         return new PaymentServiceStub();
@@ -270,8 +279,7 @@ public sealed class PaymentServiceStub : IDisposable
                 ]}
                 """),
 
-            (PaymentService.Accounting, "GET", "/currency/exchange-rate") => PaymentServiceAnswer.Json(
-                $$"""{"fromCurrency":"USD","toCurrency":"EUR","rate":{{EuroRate.ToString(CultureInfo.InvariantCulture)}}}"""),
+            (PaymentService.Accounting, "GET", "/currency/exchange-rate") => ExchangeRate(call),
 
             // The price list of the one wallet service the catalogue holds. Its routes name no portal, and the stack
             // caches the answers for every portal, so every test sees the same catalogue.
@@ -294,6 +302,58 @@ public sealed class PaymentServiceStub : IDisposable
 
             _ => PaymentServiceAnswer.Json(HttpStatusCode.NotFound, """{"title":"Resource not found","status":404}""")
         };
+    }
+
+    // The rate of the pair the query asks for. The two directions differ, so a swapped pair gives another amount.
+    private static PaymentServiceAnswer ExchangeRate(PaymentServiceCall call)
+    {
+        var query = HttpUtility.ParseQueryString(new Uri(new Uri("http://stub"), call.Query).Query);
+        var from = query["fromCurrency"]?.ToUpperInvariant();
+        var to = query["toCurrency"]?.ToUpperInvariant();
+
+        if (from is null || to is null)
+        {
+            return PaymentServiceAnswer.Json(HttpStatusCode.BadRequest, Refusal(400, "validation_error"));
+        }
+
+        // The route names no portal, so what a test needs refused is told by the currency of its account.
+        switch (to)
+        {
+            case CurrencyWithoutARateNow:
+                return PaymentServiceAnswer.Json(HttpStatusCode.BadRequest, Refusal(400, "exchange_rate_unavailable"));
+            case CurrencyWithoutTheRoute:
+                return PaymentServiceAnswer.Json(HttpStatusCode.BadRequest, Refusal(400, "validation_error"));
+            case CurrencyForbidden:
+                return PaymentServiceAnswer.Json(HttpStatusCode.Forbidden, Refusal(403, "forbidden"));
+        }
+
+        decimal? rate = (from, to) switch
+        {
+            ("USD", "EUR") => EuroRate,
+            ("EUR", "USD") => 1 / EuroRate,
+            ("USD", "USD") or ("EUR", "EUR") => 1,
+            _ => null
+        };
+
+        if (rate is null)
+        {
+            return PaymentServiceAnswer.Json(HttpStatusCode.BadRequest, Refusal(400, "bad_request"));
+        }
+
+        // the margin is in the rate, and equal currencies have neither a margin nor an end
+        return PaymentServiceAnswer.Json(new JsonObject
+        {
+            ["fromCurrency"] = from,
+            ["toCurrency"] = to,
+            ["rate"] = rate,
+            ["rateWithoutMargin"] = from == to ? 1 : rate * 0.98m,
+            ["validUntil"] = from == to ? null : DateTime.UtcNow.AddHours(1).ToString("O", CultureInfo.InvariantCulture)
+        }.ToJsonString());
+
+        static string Refusal(int status, string code)
+        {
+            return $$"""{"title":"Failed","status":{{status}},"detail":"{{RateRefusalDetail}}","code":"{{code}}"}""";
+        }
     }
 
     private static IEnumerable<string> MultimapValues(string? body, string key)

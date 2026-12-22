@@ -279,7 +279,7 @@ public class AccountingClientTests
     }
 
     [Fact]
-    public async Task TransportFailure_IsMappedToAccountingException()
+    public async Task TransportFailure_IsMappedToAccountingTransportException()
     {
         // A transport failure never reaches ExceptionFactory, which only sees HTTP responses; the
         // TransportExceptionFactory keeps it inside the AccountingException hierarchy instead of leaking
@@ -288,7 +288,7 @@ public class AccountingClientTests
 
         var act = async () => await client.GetAllCurrenciesAsync();
 
-        (await act.Should().ThrowExactlyAsync<AccountingException>())
+        (await act.Should().ThrowExactlyAsync<AccountingTransportException>())
             .WithInnerException<HttpRequestException>();
     }
 
@@ -473,7 +473,7 @@ public class AccountingClientTests
 
         var act = async () => await client.GetAllCurrenciesAsync();
 
-        (await act.Should().ThrowExactlyAsync<AccountingException>())
+        (await act.Should().ThrowExactlyAsync<AccountingTransportException>())
             .Which.ServiceFailed.Should().BeTrue();
     }
 
@@ -555,7 +555,7 @@ public class AccountingClientTests
 
         var act = async () => await client.GetCustomerBalanceAsync("portal-1", TestContext.Current.CancellationToken);
 
-        (await act.Should().ThrowExactlyAsync<AccountingException>())
+        (await act.Should().ThrowExactlyAsync<AccountingTransportException>())
             .WithInnerException<HttpRequestException>();
         handler.CallCount.Should().Be(1);
     }

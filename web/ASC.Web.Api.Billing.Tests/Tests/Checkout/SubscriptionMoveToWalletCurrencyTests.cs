@@ -80,6 +80,28 @@ public class SubscriptionMoveToWalletCurrencyTests(AspireAppFixture fixture) : B
         PaymentCalls.Should().NotContain(c => c.Route == MoveRoute || c.Route == DepositRoute || c.Route == ChangeRoute);
     }
 
+    // A rate the service cannot give now, or a service without the route, is a failure to repeat; a currency it does not
+    // know is a refusal. The body of the accounting service stays out of the answer.
+    [Theory]
+    [InlineData(PaymentServiceStub.CurrencyWithoutARateNow, 502)]
+    [InlineData(PaymentServiceStub.CurrencyWithoutTheRoute, 502)]
+    [InlineData(PaymentServiceStub.UnknownCurrency, 402)]
+    [InlineData(PaymentServiceStub.CurrencyForbidden, 500)]
+    public async Task MoveSubscriptionToWallet_NoRate_ThrowsAndMovesNothing(string accountCurrency, int expected)
+    {
+        // Arrange: the yearly plan has no price in EUR, so a rate is needed
+        await ArrangeSubscriptionAsync(Plans.AdminYearProductId);
+        Payments.Balance(0m, accountCurrency);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await MoveAsync(Plans.AdminWalletYearPlanName));
+
+        // Assert
+        exception.ErrorCode.Should().Be(expected);
+        exception.Message.Should().NotContain(PaymentServiceStub.RateRefusalDetail);
+        PaymentCalls.Should().NotContain(c => c.Route == MoveRoute || c.Route == DepositRoute || c.Route == ChangeRoute);
+    }
+
     // The portal has no account, so the amount is first worked out in USD; the move opens the account in EUR.
     [Fact]
     public async Task MoveSubscriptionToWallet_MoveOpensAEuroAccount_PaysInEuro()

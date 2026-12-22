@@ -23,8 +23,10 @@ Branch `feature/multi-currency-v4.1`.
   `BT/Wallet/WalletAccountCurrencyTests.cs::GetPaymentQuotas_AccountInEuro_ShowsTheEuroPrice`,
   `BT/Wallet/WalletAccountCurrencyTests.cs::GetQuotaPaymentInformation_PlanPaidFromAEuroWallet_ShowsTheTotalInEuro`,
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_OneReadIsNeverAnswered_ShowsWhatIsKnownAfterTheLimit`,
-  `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_RepeatedDuringAFailure_AsksAndLogsOnce`; the minute is CODE-ONLY
-  (`WalletCurrencyHelper._shownFailureDuration`)
+  `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_RepeatedDuringAFailure_AsksAndLogsOnce`,
+  `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_SlowAccountUsesUpTheLimit_IsNotRememberedAsAFailureOfThePrices`,
+  `Unit/TariffServiceStrictReadTests.cs::ShownPrices_PriceReadFails_AsksOnceForTwoPages`; the minute and the limit of 5 s
+  are CODE-ONLY (`WalletCurrencyHelper._shownFailureDuration`, `_shownReadTimeout`)
 - [x] 2.3 "Upcoming payments": `BT/Wallet/WalletAccountCurrencyTests.cs::GetUpcomingPayments_AccountInEuro_ChargesTheEuroPrice`
 - [x] 2.4 "Usage in several currencies": `Unit/WalletCurrencyRulesTests.cs`, `Unit/MonthlyUsageReportRowsTests.cs`
 - [x] 2.5 "Prices are resolved per region and cached": `Unit/TenantQuotaPriceResolveTests.cs::WalletService_SkipsThePriceInRequestRegionCurrency`,
@@ -32,10 +34,14 @@ Branch `feature/multi-currency-v4.1`.
 - [x] 2.6 "Wallet top-up": `BT/Wallet/WalletAccountCurrencyTests.cs::TopUpDeposit_AccountInEuro_AcceptsEuroOnly`,
   `BT/Wallet/WalletAccountCurrencyTests.cs::TopUpDeposit_AccountCannotBeRead_ThrowsAndChargesNothing`
 - [x] 2.7 "Moving the subscription balance to the wallet": `BT/Checkout/SubscriptionMoveToWalletCurrencyTests.cs`, with an
-  account in EUR, one the move opens, and one that cannot be read before or after the move; the 402 without a rate
-  is `Unit/WalletCurrencyHelperTests.cs::GetWalletAmount_NoRateBetweenTheCurrencies_IsABillingRefusal`, its status is CODE-ONLY
+  account in EUR, one the move opens, and one that cannot be read before or after the move; each refusal
+  of the rate is `::MoveSubscriptionToWallet_NoRate_ThrowsAndMovesNothing` there and
+  `Unit/TariffServiceStrictReadTests.cs::GetAccountingExchangeRate_RateNotGiven_ThrowsWithoutTheBody`; the price read now is
+  `Unit/WalletCurrencyHelperTests.cs::GetWalletAmount_BasePriceHasChanged_CountsTheOneReadNow`
 - [x] 2.8 "Automatic renewal of a wallet subscription": `BT/Renewal/RenewalWithBonusTests.cs::Renewal_AccountCannotBeReadAtFirst_WaitsAndPaysInTheAccountCurrency`,
-  and the thirty minutes, the stop and the missing rate in `Unit/WalletRenewalRulesTests.cs` (`OutcomeOfUnreadPrice_*`)
+  and the thirty minutes, the stop, the unknown currency and the silence of the accounting service in
+  `Unit/WalletRenewalRulesTests.cs` (`VerifyPeriod_IsThirtyMinutes`, `OutcomeOfUnreadPrice_*`, `AccountingSilence_*`); one log line
+  per waiting renewal is CODE-ONLY
 - [x] 2.9 "Automatic top-up settings": `BT/Wallet/WalletAccountCurrencyTests.cs::TenantWalletSettings_StoredInAnotherCurrencyThanTheAccount_AreShownInTheAccountCurrency`,
   `BT/Wallet/WalletAccountCurrencyTests.cs::TenantWalletSettings_SavedWithoutACurrency_KeepNoCurrency`,
   `BT/Wallet/TopUpSettingsCurrencyTests.cs`

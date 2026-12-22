@@ -145,7 +145,7 @@ public class PaymentServiceContractTests
         exception.Should().BeOfType(service switch
         {
             "Billing" => typeof(BillingTransportException),
-            "Accounting" => typeof(AccountingException),
+            "Accounting" => typeof(AccountingTransportException),
             _ => typeof(DocsCloudException)
         });
         exception.InnerException.Should().BeAssignableTo<HttpRequestException>();

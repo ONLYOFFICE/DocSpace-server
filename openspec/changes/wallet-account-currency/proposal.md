@@ -16,7 +16,8 @@ in another one would be shown, topped up and renewed in a currency its money is 
   `currency`; `getCustomerServiceUsage` carries `priceCurrency`.
 - **BREAKING** `topUpDeposit` accepts only the currency of the account once there is one.
 - **BREAKING** `getCheckoutSetupUrl`, `applyPromoCode`, `topUpDeposit` and `moveSubscriptionToWallet` answer 502 when the
-  accounting service fails to answer for the account, its currencies, a price or a rate.
+  accounting service gives no answer or a server error for the account, its currencies, a price or a rate, or has no
+  rate now.
 - **BREAKING** `setTenantWalletSettings` refuses a currency that is not the account's.
 
 ## Capabilities
@@ -57,7 +58,8 @@ None.
 - **502 instead of an answer** in the four operations named under What Changes while the accounting service is
   down. Before, they went on without asking it for the currency.
 - **Automatic renewal of a wallet subscription**: a renewal whose currency or amount cannot be read waits for up to
-  thirty minutes before the failure letter; one whose currencies are not converted gets the letter at once.
+  thirty minutes before the failure letter; one in a currency the accounting service does not know gets the letter at
+  once.
 - SDKs and the OpenAPI document: new fields and 502 responses; both have to be regenerated. Webhooks, socket events,
   backup and restore, portal migration: none. Stored data: nothing is migrated; stored top-up settings keep their
   currency, see "Automatic top-up settings".

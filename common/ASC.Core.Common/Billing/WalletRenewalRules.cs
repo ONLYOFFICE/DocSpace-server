@@ -167,6 +167,49 @@ public sealed record WalletPendingRenewal(
 }
 
 /// <summary>
+/// Whether the accounting service was silent in a run of the wallet renewal. After a request it did not answer, a renewal
+/// that may still wait takes that answer without asking (<see cref="WalletRenewalRules.AsksBilling"/>), so that one
+/// outage does not hold every renewal for the client timeout.
+/// </summary>
+public class WalletRenewalAccountingSilence
+{
+    private AccountingTransportException _silence;
+
+    /// <summary>A new run asks the service again.</summary>
+    public void Clear()
+    {
+        _silence = null;
+    }
+
+    /// <summary>
+    /// What <paramref name="ask"/> reads from the accounting service for a renewal waiting since
+    /// <paramref name="waitingSince"/>. Throws <see cref="AccountingTransportException"/> without asking after a silence.
+    /// </summary>
+    public async Task<T> AskAsync<T>(DateTime waitingSince, DateTime now, Func<Task<T>> ask)
+    {
+        if (!WalletRenewalRules.AsksBilling(_silence != null, waitingSince, now))
+        {
+            throw new AccountingTransportException("The accounting service gave no answer earlier in this run", _silence);
+        }
+
+        try
+        {
+            var answer = await ask();
+
+            _silence = null;
+
+            return answer;
+        }
+        catch (AccountingTransportException e)
+        {
+            _silence = e;
+
+            throw;
+        }
+    }
+}
+
+/// <summary>
 /// The decisions of the wallet renewal (<c>RenewSubscriptionService</c> of Web.Studio), as functions of what they decide
 /// on and of the time given to them, so that each one is checked by a unit test: most of the cases they decide - a
 /// process stopped half-way, a second instance, a journal out of reach - cannot be brought about on a test stand.
@@ -265,8 +308,8 @@ public static class WalletRenewalRules
     /// <summary>
     /// The outcome of a renewal whose currency or amount could not be read before any money moved; null when it ends with
     /// the failure letter. A stopping process leaves the entry as it was read, however long it has waited: the read was
-    /// cut short, not refused. A currency the accounting service does not convert is an answer, so there is nothing to
-    /// wait for.
+    /// cut short, not refused. A currency the accounting service does not know is an answer, so there is nothing to wait
+    /// for.
     /// </summary>
     public static WalletRenewalOutcome? OutcomeOfUnreadPrice(Exception error, WalletRenewalJournalEntry entry, DateTime now, bool stopping)
     {
