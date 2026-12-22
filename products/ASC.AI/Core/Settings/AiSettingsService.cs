@@ -45,6 +45,7 @@ public class AiSettingsService(
     EmbeddingProviderProbe embeddingProviderProbe,
     MessageService messageService,
     SettingsManager settingsManager,
+    AiConfigNotifier aiConfigNotifier,
     AiGateway gateway)
 {
     public async Task<VectorizationSettings> SetVectorizationSettingsAsync(EmbeddingProviderType type, string? key)
@@ -108,6 +109,8 @@ public class AiSettingsService(
         {
             messageService.Send(MessageAction.ResetVectorizationSettings);
         }
+
+        await aiConfigNotifier.NotifyChangedAsync();
 
         return settings;
     }

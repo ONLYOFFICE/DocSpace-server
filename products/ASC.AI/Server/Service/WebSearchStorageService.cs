@@ -44,8 +44,7 @@ public class WebSearchStorageService(
     FileSecurity fileSecurity,
     AiGateway gateway,
     MessageService messageService,
-    QuotaSocketManager quotaSocketManager,
-    ILogger<WebSearchStorageService> logger) : IntegrationServiceBase(userManager, authContext, daoFactory, fileSecurity, gateway)
+    AiConfigNotifier aiConfigNotifier) : IntegrationServiceBase(userManager, authContext, daoFactory, fileSecurity, gateway)
 {
     private static readonly EmployeeType[] _writeTypes = [EmployeeType.DocSpaceAdmin];
     private static readonly EmployeeType[] _readTypes = [EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.User];
@@ -71,7 +70,7 @@ public class WebSearchStorageService(
 
         messageService.Send(MessageAction.SetWebSearchSettings, config.Provider);
 
-        await NotifyChangedAsync();
+        await aiConfigNotifier.NotifyChangedAsync();
     }
 
     public async Task DeleteAsync()
@@ -83,18 +82,6 @@ public class WebSearchStorageService(
 
         messageService.Send(MessageAction.ResetWebSearchSettings);
 
-        await NotifyChangedAsync();
-    }
-
-    private async Task NotifyChangedAsync()
-    {
-        try
-        {
-            await quotaSocketManager.ChangeAiConfigAsync();
-        }
-        catch (Exception e)
-        {
-            logger.WarningWebSearchChangeEventNotSent(e);
-        }
+        await aiConfigNotifier.NotifyChangedAsync();
     }
 }

@@ -101,11 +101,12 @@ enabled on a portal with the AI gateway, and while a web-search configuration is
 - **WHEN** the owner of a portal with web search reads an Instructions room and a Custom room
 - **THEN** `security.CreateWebsite` is false for each
 
-### Requirement: Clients are told when web search is switched
+### Requirement: Clients are told when web search or vectorization is switched
 
-When `changeTenantWalletServiceState` switches `AISearch`, and when a web-search configuration is stored or cleared,
-the clients of the portal SHALL receive the AI configuration event, after which they read `security` again. A failure
-to send it after a configuration is stored or cleared SHALL be logged and SHALL NOT fail the call.
+When `changeTenantWalletServiceState` switches `AISearch`, when a web-search configuration is stored or cleared, and
+when `aiSettingsSetVectorization` stores or removes the embedding provider, the clients of the portal SHALL receive the
+AI configuration event, after which they read `security` again. A failure to send it after a web-search configuration
+or the vectorization settings are changed SHALL be logged and SHALL NOT fail the call.
 
 #### Scenario: Configuration stored and cleared
 
@@ -116,6 +117,11 @@ to send it after a configuration is stored or cleared SHALL be logged and SHALL 
 
 - **WHEN** the owner switches `AISearch` on, then off
 - **THEN** a client of the portal receives the AI configuration event after each call
+
+#### Scenario: Vectorization reset
+
+- **WHEN** the owner of a self-hosted portal sets the vectorization `type` to `None`
+- **THEN** a client of the portal receives the AI configuration event
 
 ### Requirement: The host of an added website is checked through DNS
 

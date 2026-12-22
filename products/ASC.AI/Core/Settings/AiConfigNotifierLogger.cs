@@ -31,10 +31,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.AI.Service;
+namespace ASC.AI.Core.Settings;
 
-internal static partial class WebSearchStorageServiceLogger
+internal static partial class AiConfigNotifierLogger
 {
-    [LoggerMessage(LogLevel.Warning, "The clients were not told that the web search configuration changed")]
-    public static partial void WarningWebSearchChangeEventNotSent(this ILogger<WebSearchStorageService> logger, Exception exception);
+    [LoggerMessage(LogLevel.Warning, "The clients were not told that the AI configuration changed")]
+    public static partial void WarningAiConfigChangeEventNotSent(this ILogger<AiConfigNotifier> logger, Exception exception);
 }

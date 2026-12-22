@@ -398,13 +398,17 @@ Depends on: 17, 18, 19. Added on 2026-12-22 (design.md §12).
 - [x] 22.4 The remarks and response texts of `addKnowledgeWebsite` and `retryKnowledgeWebsitesVectorization`, the summary
   of `KnowledgeWebsiteDto.Security`
 - [x] 22.5 Integration tests: web search stored for the existing website tests, the scenarios of "A room tells whether a
-  website may be added", "Clients are told when web search is switched" and the new scenarios of the add, the delete, the
-  retry and the flag
+  website may be added", "Clients are told when web search or vectorization is switched" (web search) and the new
+  scenarios of the add, the delete, the retry and the flag
+- [x] 22.6 `change-ai-config` when the vectorization settings are changed, through `AiConfigNotifier`, which
+  `WebSearchStorageService` uses too; test
+  `SettingsVectorizationEventsTests.cs::ResetVectorization_TellsTheClientsOfThePortal`
 
 ## Workflow follow-up
 
 - Tell the web client team `security.CreateWebsite` of a Knowledge room (`Create` true with it false: web search is off)
-  and that `s:change-ai-config` is also sent when web search is switched, after which it reads `security` again.
+  and that `s:change-ai-config` is also sent when web search or vectorization is switched, after which it reads
+  `security` again.
 
 - Tell the web client team `title` of a website, always filled, in the API and in the `update` command of
   `s:modify-knowledge-website`: the client shows it instead of a name it makes from `url`.

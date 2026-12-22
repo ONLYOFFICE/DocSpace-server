@@ -24,7 +24,8 @@ Knowledge room, a public website, listed above the files and opened by the model
   indexing failed or stopped and skips the others. Rights follow the files of the room: who may add a file may add a
   website and index it again while web search is on for the portal, who may read the room reads its websites.
 - The `security` of a room gains `CreateWebsite`: the room's `Create` and web search on, for a Knowledge room. Adding
-  and indexing again answer 403 without it. Switching web search sends the AI configuration event to the clients.
+  and indexing again answer 403 without it. Switching web search or vectorization sends the AI configuration
+  event to the clients.
 - `getFolderByFolderId` of a Knowledge room lists the websites before the files in one paged list: a new
   `websites` field next to `files` and `folders`, with `total` and `count` counting websites too. Each part
   keeps its own sort. A type filter (`filterType` other than ByUser) leaves the websites out; `filterValue` matches their
@@ -69,7 +70,8 @@ None for existing data and callers; the effects below appear only once a room ho
 - `security` of every folder and room gains the key `CreateWebsite`, false for all but Knowledge rooms.
 - Socket events: one new event, with the commands `create`, `delete` and `update` (the end of a website's
   indexing); no existing event changes its name, room or payload. `s:change-ai-config` is also sent when the
-  `AISearch` service is switched and when a web-search configuration is stored or cleared. `s:modify-folder` is not
+  `AISearch` service is switched, when a web-search configuration is stored or cleared and when the vectorization
+  settings are changed. `s:modify-folder` is not
   reused, because the web client treats every entry of a type other than file as a folder and website ids
   would collide with folder ids.
 - Backup and restore: a new table is backed up and restored with the room. A backup made before the change

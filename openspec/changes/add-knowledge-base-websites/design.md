@@ -489,8 +489,11 @@ always ended `Failed`, and nothing told the client why.
   folders of a listing are answered before them.
 - **Switched off later.** Indexed websites stay and are found; one still waiting for its indexing ends `Failed`.
 - **The event.** `change-ai-config` was sent for `AITools` only. It is now sent for `AISearch` too and after a
-  web-search configuration is stored or cleared, so that a client can read `security` again. The web client of the
-  Files module does not subscribe to it yet.
+  web-search configuration is stored or cleared, so that a client can read `security` again. The vectorization
+  settings send it too: `Create` and `CreateWebsite` of a Knowledge room depend on them. With the AI gateway they
+  cannot be changed, and vectorization follows `AITools`. `AiConfigNotifier` (`ASC.AI.Core`) sends it for both
+  settings of the AI service, and a failure to send does not fail the change. The web client of the Files module does
+  not subscribe to it yet.
 
 ## Risks / Trade-offs
 
