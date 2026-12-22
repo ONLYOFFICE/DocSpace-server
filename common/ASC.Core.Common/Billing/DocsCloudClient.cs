@@ -455,15 +455,13 @@ public class DocsCloudIpFilterRule
 public class DocsCloudConverterConfig
 {
     /// <summary>
-    /// The size, in bytes, of the largest file the editor downloads to open or convert. Leave it out to use the editor's own limit.
+    /// The size, in bytes, of the largest file the editor downloads to open or convert.
     /// </summary>
     /// <example>209715200</example>
-    // Only the lower bound: the upper one is a setting of DocsCloud, which answers 400 with the bound in the text.
-    [Range(typeof(long), "1", "9223372036854775807")]
     public long? MaxDownloadBytes { get; init; }
 
     /// <summary>
-    /// The limits on the unpacked size of an Office Open XML file, by kind of file. Leave them out to use the editor's own limits.
+    /// The limits on the unpacked size of an Office Open XML file, by kind of file.
     /// </summary>
     public DocsCloudInputLimitsConfig InputLimits { get; init; }
 }
@@ -474,31 +472,27 @@ public class DocsCloudConverterConfig
 public class DocsCloudInputLimitsConfig
 {
     /// <summary>
-    /// The largest unpacked size, in bytes, of a text document (docx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Leave it out to use the editor's own limit.
+    /// The largest unpacked size, in bytes, of a text document (docx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself.
     /// </summary>
     /// <example>104857600</example>
-    [Range(typeof(long), "1", "9223372036854775807")]
     public long? Document { get; init; }
 
     /// <summary>
-    /// The largest unpacked size, in bytes, of a spreadsheet (xlsx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Leave it out to use the editor's own limit.
+    /// The largest unpacked size, in bytes, of a spreadsheet (xlsx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself.
     /// </summary>
     /// <example>524288000</example>
-    [Range(typeof(long), "1", "9223372036854775807")]
     public long? Spreadsheet { get; init; }
 
     /// <summary>
-    /// The largest unpacked size, in bytes, of a presentation (pptx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Leave it out to use the editor's own limit.
+    /// The largest unpacked size, in bytes, of a presentation (pptx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself.
     /// </summary>
     /// <example>104857600</example>
-    [Range(typeof(long), "1", "9223372036854775807")]
     public long? Presentation { get; init; }
 
     /// <summary>
-    /// The largest unpacked size, in bytes, of a diagram (vsdx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself. Leave it out to use the editor's own limit.
+    /// The largest unpacked size, in bytes, of a diagram (vsdx and its variants). An Office file is a compressed archive, so this is more than the size of the file itself.
     /// </summary>
     /// <example>104857600</example>
-    [Range(typeof(long), "1", "9223372036854775807")]
     public long? Diagram { get; init; }
 }
 
@@ -713,6 +707,9 @@ public static class DocsCloudHttpClientExtension
 
     private const string ResiliencePipelineName = "docsCloudResiliencePipeline";
 
+    /// <summary>How <see cref="PaymentServiceOperation"/> names <see cref="IDocsCloudApi.UpdateTenantConfigAsync"/>.</summary>
+    private const string UpdateTenantConfigOperation = "PUT /tenant/config";
+
     public static void AddDocsCloudHttpClient(this IServiceCollection services, IConfiguration configuration)
     {
         var docsCloudSettingsSection = configuration.GetSection("core:docscloud");
@@ -815,6 +812,14 @@ public static class DocsCloudHttpClientExtension
 
         var content = await response.Content.ReadAsStringAsync();
 
+        // The configuration carries values the portal admin chose, and some of their bounds are settings of DocsCloud
+        // (the maximum of a converter limit), so its 400 to the update explains a mistake of the caller. Elsewhere a
+        // 400 answers a request of ours and stays a plain failure.
+        if (response.StatusCode == HttpStatusCode.BadRequest && PaymentServiceOperation.Of(response.RequestMessage) == UpdateTenantConfigOperation)
+        {
+            return new DocsCloudBadRequestException(DocsCloudBadRequestException.MessageOf(content));
+        }
+
         // A server error is a failure of DocsCloud itself; any other status answers a request of ours.
         return new DocsCloudException($"DocsCloud request failed with status code {response.StatusCode} {content}")
         {
@@ -845,3 +850,26 @@ public class DocsCloudNotConfiguredException(string message = "DocsCloud service
 public class DocsCloudNotFoundException(string message = "DocsCloud resource not found") : DocsCloudException(message);
 
 public class DocsCloudForbiddenException(string message = "DocsCloud authorization failed") : DocsCloudException(message);
+
+/// <summary>
+/// DocsCloud refused the tenant configuration as invalid; the message carries its answer and the API reports it as 400.
+/// </summary>
+public class DocsCloudBadRequestException(string message) : DocsCloudException(message)
+{
+    /// <summary>The answer of DocsCloud is shown to the caller, so no more of it than this many characters.</summary>
+    internal const int MaxAnswerLength = 512;
+
+    internal static string MessageOf(string answer)
+    {
+        answer = answer?.Trim() ?? "";
+
+        if (answer.Length > MaxAnswerLength)
+        {
+            answer = answer[..MaxAnswerLength];
+        }
+
+        return answer.Length == 0
+            ? "Docs Connect refused the configuration"
+            : $"Docs Connect refused the configuration: {answer}";
+    }
+}

@@ -89,37 +89,6 @@ public class DocsCloudConfigValidationTests
     }
 
     /// <summary>
-    /// The upper bound of a converter limit is a setting of DocsCloud, so only a value that is no size at all is
-    /// rejected here.
-    /// </summary>
-    [Theory]
-    [Trait("Bug", "71310")]
-    [InlineData(null)]
-    [InlineData(1L)]
-    [InlineData(long.MaxValue)]
-    public void ConverterLimit_UnsetOrPositive_IsAccepted(long? limit)
-    {
-        Validate(new DocsCloudConverterConfig { MaxDownloadBytes = limit }).Should().BeEmpty();
-        Validate(InputLimits(limit)).Should().BeEmpty();
-    }
-
-    [Theory]
-    [Trait("Bug", "71310")]
-    [InlineData(0L)]
-    [InlineData(-1L)]
-    public void ConverterLimit_BelowOne_IsRejected(long limit)
-    {
-        Validate(new DocsCloudConverterConfig { MaxDownloadBytes = limit }).Should().ContainSingle()
-            .Which.MemberNames.Should().Contain(nameof(DocsCloudConverterConfig.MaxDownloadBytes));
-
-        Validate(InputLimits(limit)).SelectMany(r => r.MemberNames).Should().BeEquivalentTo(
-            nameof(DocsCloudInputLimitsConfig.Document),
-            nameof(DocsCloudInputLimitsConfig.Spreadsheet),
-            nameof(DocsCloudInputLimitsConfig.Presentation),
-            nameof(DocsCloudInputLimitsConfig.Diagram));
-    }
-
-    /// <summary>
     /// None of the strings the configuration carries had a length rule, so an arbitrarily long tenant name, secret,
     /// header name or IP filter address was accepted and forwarded to DocsCloud. They are now capped.
     /// </summary>
@@ -137,11 +106,6 @@ public class DocsCloudConfigValidationTests
     public void StringField_AtTheLimit_IsAccepted(string field)
     {
         Validate(field, MaxStringLength).Should().BeEmpty();
-    }
-
-    private static DocsCloudInputLimitsConfig InputLimits(long? limit)
-    {
-        return new DocsCloudInputLimitsConfig { Document = limit, Spreadsheet = limit, Presentation = limit, Diagram = limit };
     }
 
     private static List<ValidationResult> Validate(long fileSizeLimit)

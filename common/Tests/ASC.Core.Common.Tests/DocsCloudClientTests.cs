@@ -175,6 +175,67 @@ public class DocsCloudClientTests
     }
 
     /// <summary>
+    /// The configuration carries values the portal admin chose, and DocsCloud is the one that knows some of their
+    /// bounds (the maximum of a converter limit). Its 400 to the update is therefore a mistake of the caller: 400
+    /// with the answer of DocsCloud as the reason, no stack trace, no retry.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_RefusedByDocsCloud_IsReportedAsBadRequest()
+    {
+        const string reason = "converter.maxDownloadBytes must not exceed 524288000";
+        var (client, handler) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.BadRequest, $"\"{reason}\""));
+
+        var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig
+        {
+            Converter = new DocsCloudConverterConfig { MaxDownloadBytes = 629145600 }
+        }));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Error!.Message.Should().Contain(reason);
+        response.Error.Stack.Should().BeNull();
+        handler.CallCount.Should().Be(1);
+    }
+
+    /// <summary>
+    /// The answer of DocsCloud is shown to the caller of the API, so only its first 512 characters are.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_RefusedWithLongAnswer_ShowsItsFirst512Characters()
+    {
+        const string prefix = "Docs Connect refused the configuration: ";
+        var answer = new string('a', 512) + new string('b', 100);
+        var (client, _) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.BadRequest, answer));
+
+        var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig()));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Error!.Message.Should().Be(prefix + new string('a', 512));
+    }
+
+    /// <summary>
+    /// A limit that is not set is left out of the body, it is not sent as null, and so is a section that is not
+    /// set: what DocsCloud does with a limit depends on the key being there.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_SendsOnlyTheConverterLimitsThatAreSet()
+    {
+        var (client, handler) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.OK, "{}"));
+
+        await client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig
+        {
+            Converter = new DocsCloudConverterConfig
+            {
+                InputLimits = new DocsCloudInputLimitsConfig { Document = 104857600 }
+            }
+        });
+
+        handler.LastRequestBody.Should().Be("""{"converter":{"inputLimits":{"document":104857600}}}""");
+    }
+
+    /// <summary>
     /// Runs the call the way the API pipeline does: the exception it throws is handed to
     /// <see cref="CustomExceptionHandler"/>, and the response it writes is read back.
     /// </summary>

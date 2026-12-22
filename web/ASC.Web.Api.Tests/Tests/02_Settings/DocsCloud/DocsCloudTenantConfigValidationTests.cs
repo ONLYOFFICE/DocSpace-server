@@ -137,4 +137,31 @@ public class DocsCloudTenantConfigValidationTests(
         // Assert
         exception.ErrorCode.Should().Be(400);
     }
+
+    // Raw JSON: the SDK of this branch is not regenerated, so its request DTO has no `converter` section yet. Once it
+    // has, these cases go through the SDK like the ones above.
+    [Theory]
+    [Trait("Bug", "71310")]
+    [InlineData("""{"converter":{"maxDownloadBytes":0}}""", "MaxDownloadBytes")]
+    [InlineData("""{"converter":{"maxDownloadBytes":-1}}""", "MaxDownloadBytes")]
+    [InlineData("""{"converter":{"inputLimits":{"document":0}}}""", "Document")]
+    [InlineData("""{"converter":{"inputLimits":{"spreadsheet":0}}}""", "Spreadsheet")]
+    [InlineData("""{"converter":{"inputLimits":{"presentation":0}}}""", "Presentation")]
+    [InlineData("""{"converter":{"inputLimits":{"diagram":0}}}""", "Diagram")]
+    public async Task UpdateTenantConfig_ConverterLimitBelowOne_ReturnsBadRequest(string body, string field)
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+
+        // Act
+        using var response = await _webApi.PutRawAsync(
+            "api/2.0/settings/docscloud/tenant/config",
+            body,
+            TestContext.Current.CancellationToken);
+        var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        content.Should().Contain(field);
+    }
 }

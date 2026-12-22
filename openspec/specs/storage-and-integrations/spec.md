@@ -637,10 +637,15 @@ the configuration, the user lists and the active-user count, and answer 400 with
 - **WHEN** the owner sends `server.fileSizeLimit` 9999999999
 - **THEN** the answer is 400
 
-#### Scenario: Converter limit above the maximum of Docs Connect
+#### Scenario: Converter limit below 1
 
-- **WHEN** the owner sends a `converter` limit that Docs Connect refuses with 400
-- **THEN** the answer is 400
+- **WHEN** the owner sends `converter.maxDownloadBytes` 0 or a `converter.inputLimits` limit 0
+- **THEN** the answer is 400 naming the field
+
+#### Scenario: Update refused by Docs Connect
+
+- **WHEN** Docs Connect answers 400 to the update, as for a `converter` limit above its maximum
+- **THEN** the answer is 400 with the answer of Docs Connect as the reason
 
 ### Requirement: Docs Connect quota report
 
