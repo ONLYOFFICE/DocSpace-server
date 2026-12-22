@@ -27,7 +27,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 1. First: the base and the rules of stages 3a and 3b
 
-- [ ] 1.1 By the developer, before the first session: merge a fresh `release/v4.1.0` into the branch and archive
+- [x] 1.1 By the developer, before the first session: merge a fresh `release/v4.1.0` into the branch and archive
   `private-rooms-recovery-key-succession`. By the session: run `codegraph sync`, read the statements of "Context" of
   design.md again and correct them, write the tests of `08_Private` and `07_Settings` that fail on the base into "Tests failing on the
   base". Verify: `VALIDATE`, then `openspec validate --all --strict` of the same version; the build of `ASC.Files`

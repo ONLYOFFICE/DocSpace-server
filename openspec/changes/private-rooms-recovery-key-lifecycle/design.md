@@ -159,7 +159,19 @@ file, the snapshot of the persisted enums, `RecoveryAuditOrderTests` and `Recove
 
 ## Tests failing on the base
 
-Filled by task 1.1.
+Taken by task 1.1 on 2026-12-22 on the merged base `093fbb49b5`, in four runs of `ASC.Files.Tests` (`_08_Privacy` split
+into the external links, the recovery key and the rest, and `_07_Settings`): 1616 tests, 26 failed.
+
+| Run | Tests | Failed |
+|---|---|---|
+| `_08_Privacy.RecoveryKey` | 390 | 0 |
+| `_08_Privacy.ExternalLinks` | 171 | 1 |
+| `_08_Privacy`, the rest | 615 | 21 |
+| `_07_Settings` | 440 | 4 |
+
+Two of them are the machine of the run: the listener of the webhooks could not open its address. The names and the first
+message of each are kept with the developer, outside the repository. Task 8.1 compares by name: a failure that is not in
+that list belongs to this change until shown otherwise.
 
 ## Migration Plan
 
