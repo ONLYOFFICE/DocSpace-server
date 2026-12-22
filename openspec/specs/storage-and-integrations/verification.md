@@ -28,7 +28,7 @@ read, it is a claim). No test was run for this document: a test-confirmed row sa
 passes today. Nextcloud-gated tests (`RequireNextcloud`) run only where the Nextcloud settings are published; the
 `integration-test` profile does that. The Docs Connect behind `settings/docscloud` and the billing service are absent
 from the test host, so only guards and validation are tested there; the billing suite (`BT/`) answers them from a
-WireMock and tests the behaviour. `DocsCloudClient` itself was not read.
+WireMock and tests the behaviour. `DocsCloudClient` itself was not read, except `CreateExceptionAsync` for the refused configuration update.
 
 ## Requirement rows
 
@@ -153,7 +153,7 @@ WireMock and tests the behaviour. `DocsCloudClient` itself was not read.
 | 256 characters 400 naming the field (bug 83327) | `DC/DocsCloudTenantConfigValidationTests.cs::UpdateTenantConfig_TenantNameTooLong_ReturnsBadRequest, UpdateTenantConfig_SecuritySecretTooLong_ReturnsBadRequest, UpdateTenantConfig_SecurityHeaderTooLong_ReturnsBadRequest, UpdateTenantConfig_IpFilterAddressTooLong_ReturnsBadRequest` | TEST-CONFIRMED [run: PASS] |
 | 9999999999 gives 400 (bug 83326) | `DC/DocsCloudTenantConfigValidationTests.cs::UpdateTenantConfig_FileSizeLimitAboveInt32Range_ReturnsBadRequest` | TEST-CONFIRMED [run: PASS] |
 | Converter limit below 1 gives 400 naming the field (bug 71310) | `DC/DocsCloudTenantConfigValidationTests.cs::UpdateTenantConfig_ConverterLimitBelowOne_ReturnsBadRequest` | TEST-CONFIRMED |
-| Update Docs Connect refuses with 400 gives 400 with its answer (bug 71310) | `DocsCloudClientTests.cs::UpdateTenantConfig_RefusedByDocsCloud_IsReportedAsBadRequest` | TEST-CONFIRMED |
+| Update Docs Connect refuses with 400 gives 400 with its plain-text reason (bug 71310) | `common/Tests/ASC.Core.Common.Tests/DocsCloudClientTests.cs::UpdateTenantConfig_RefusedByDocsCloud_IsReportedAsBadRequest` (unit test: the client against an HTTP stub, its exception through the real `CustomExceptionHandler`) | TEST-CONFIRMED |
 | Valid update answered with the stored configuration; the next read sees it | `BT/DocsCloudTenantTests.cs::UpdateTenantConfig_ChangesTheConfigTheNextReadReturns` | TEST-CONFIRMED [run: PASS] |
 | Audit entry | `PH::UpdateTenantConfigAsync`; not done: the billing suite has no audit reader | CODE-ONLY |
 | **Quota report** | | |

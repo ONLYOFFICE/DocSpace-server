@@ -120,7 +120,7 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
                 withStackTrace = false;
                 break;
             // A tenant configuration DocsCloud refuses because of a value the caller chose (a converter limit above the
-            // maximum DocsCloud is set up with): the caller is told its answer, without a stack trace.
+            // maximum DocsCloud is set up with): the caller is told the reason DocsCloud gave, without a stack trace.
             case DocsCloudBadRequestException e:
                 status = HttpStatusCode.BadRequest;
                 message = e.Message;

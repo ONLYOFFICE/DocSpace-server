@@ -216,6 +216,27 @@ public class DocsCloudClientTests
     }
 
     /// <summary>
+    /// Only the plain text DocsCloud writes for a refused value is shown to the caller. A 400 with another body (the
+    /// problem details of a request it could not bind, a page of a proxy, nothing) is still a 400, but its body names
+    /// types and hosts the caller has no use for, so the reason is left out.
+    /// </summary>
+    [Theory]
+    [Trait("Bug", "71310")]
+    [InlineData("""{"type":"https://tools.ietf.org/html/rfc7231#section-6.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"$.converter.maxDownloadBytes":["The JSON value could not be converted to System.Nullable`1[System.Int64]."]}}""")]
+    [InlineData("<html><head><title>400 Bad Request</title></head><body>internal-host</body></html>")]
+    [InlineData("")]
+    public async Task UpdateTenantConfig_RefusedWithoutPlainTextReason_IsReportedWithoutTheAnswer(string answer)
+    {
+        var (client, _) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.BadRequest, answer));
+
+        var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig()));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.Error!.Message.Should().Be("Docs Connect refused the configuration");
+        response.Error.Stack.Should().BeNull();
+    }
+
+    /// <summary>
     /// The configuration as DocsCloud answers it once the converter limits are set: numbers of bytes, a limit that
     /// is not set as null, and the IP filter under the lower-case key "ipfilter".
     /// </summary>
@@ -258,7 +279,7 @@ public class DocsCloudClientTests
 
     /// <summary>
     /// A limit that is not set is left out of the body, it is not sent as null, and so is a section that is not
-    /// set: what DocsCloud does with a limit depends on the key being there.
+    /// set.
     /// </summary>
     [Fact]
     [Trait("Bug", "71310")]

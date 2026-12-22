@@ -645,7 +645,7 @@ the configuration, the user lists and the active-user count, and answer 400 with
 #### Scenario: Update refused by Docs Connect
 
 - **WHEN** Docs Connect answers 400 to the update, as for a `converter` limit above its maximum
-- **THEN** the answer is 400 with the answer of Docs Connect as the reason
+- **THEN** the answer is 400 with the plain-text reason Docs Connect gave
 
 ### Requirement: Docs Connect quota report
 

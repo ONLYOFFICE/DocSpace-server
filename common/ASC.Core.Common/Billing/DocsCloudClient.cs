@@ -852,7 +852,8 @@ public class DocsCloudNotFoundException(string message = "DocsCloud resource not
 public class DocsCloudForbiddenException(string message = "DocsCloud authorization failed") : DocsCloudException(message);
 
 /// <summary>
-/// DocsCloud refused the tenant configuration as invalid; the message carries its answer and the API reports it as 400.
+/// DocsCloud refused the tenant configuration as invalid; the API reports it as 400, with the answer of DocsCloud in
+/// the message when that answer is plain text.
 /// </summary>
 public class DocsCloudBadRequestException(string message) : DocsCloudException(message)
 {
@@ -863,13 +864,18 @@ public class DocsCloudBadRequestException(string message) : DocsCloudException(m
     {
         answer = answer?.Trim() ?? "";
 
+        // DocsCloud names a refused value in plain text. A JSON or markup body is the problem details of a request it
+        // could not bind or the page of a proxy: it names types and hosts, so it is not passed on.
+        if (answer.Length == 0 || answer[0] is '{' or '[' or '<')
+        {
+            return "Docs Connect refused the configuration";
+        }
+
         if (answer.Length > MaxAnswerLength)
         {
             answer = answer[..MaxAnswerLength];
         }
 
-        return answer.Length == 0
-            ? "Docs Connect refused the configuration"
-            : $"Docs Connect refused the configuration: {answer}";
+        return $"Docs Connect refused the configuration: {answer}";
     }
 }
