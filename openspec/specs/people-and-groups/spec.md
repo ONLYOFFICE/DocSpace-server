@@ -113,6 +113,12 @@ this file. Every operation here answers 401 to an anonymous caller unless the re
 - **WHEN** `firstName` is `12345`
 - **THEN** the answer is 400 and the name is not stored
 
+#### Scenario: Apostrophes accepted, full stop refused
+
+- **WHEN** a member sets their own `lastName` to `O’Brien` (typographic apostrophe) or `O'Brien`
+- **THEN** the name is stored as sent
+- **AND** a name with a full stop (`J. R.`, `example.com`) answers 400 "Incorrect firstname or lastname", so that a name cannot carry a domain into the letters the portal sends
+
 ### Requirement: Nobody else edits the Owner
 
 `updateMember` MUST refuse any caller other than the Owner who targets the Owner's profile with 403.

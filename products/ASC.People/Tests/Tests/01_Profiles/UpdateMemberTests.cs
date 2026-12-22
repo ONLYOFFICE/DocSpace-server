@@ -135,6 +135,42 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
         exception.ErrorContent?.ToString().Should().Contain("Incorrect firstname or lastname");
     }
 
+    /// <summary>
+    /// The typographic apostrophe (U+2019) is accepted in a name like the straight one ("O’Brien"). It forms no
+    /// link, address or phone number, which is what the name rule keeps out of the letters the portal sends
+    /// (<c>core:username:regex</c> in buildtools/config).
+    /// </summary>
+    [Fact]
+    public async Task UpdateMember_NameWithTypographicApostrophe_ShouldPersistName()
+    {
+        var updated = await _profilesApi.UpdateMemberAsync(
+            Owner.Id.ToString(),
+            new UpdateMemberRequestDto { FirstName = "Seán", LastName = "O’Brien" },
+            TestContext.Current.CancellationToken);
+
+        updated.Response.FirstName.Should().Be("Seán");
+        updated.Response.LastName.Should().Be("O’Brien");
+    }
+
+    /// <summary>
+    /// A full stop stays refused in a name, initials included: with it a name could carry a domain
+    /// ("example.com") into the letters the portal sends.
+    /// </summary>
+    [Theory]
+    [InlineData("J. R.")]
+    [InlineData("example.com")]
+    public async Task UpdateMember_NameWithFullStop_ShouldReturnValidationError(string firstName)
+    {
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.UpdateMemberAsync(
+                Owner.Id.ToString(),
+                new UpdateMemberRequestDto { FirstName = firstName, LastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz") },
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("Incorrect firstname or lastname");
+    }
+
     [Fact]
     public async Task UpdateMember_UserWithLongNames_ShouldReturnValidationError()
     {
