@@ -624,6 +624,11 @@ public class UserManager(
 
         ResetGroupCache(userId);
 
+        if (groupId == Constants.GroupAdmin.ID)
+        {
+            await PublishAdminDemotedAsync(Tenant.Id, userId);
+        }
+
         if (!notifyWebSocket)
         {
             return;
@@ -635,6 +640,19 @@ public class UserManager(
         {
             var (name, value) = await tenantQuotaFeatureStatHelper.GetStatAsync<CountPaidUserFeature, int>();
             _ = quotaSocketManager.ChangeQuotaUsedValueAsync(name, value);
+        }
+    }
+
+    // Every demotion passes here. Best effort: the change is already saved, and a failed publish must not fail the call.
+    private async Task PublishAdminDemotedAsync(int tenantId, Guid userId)
+    {
+        try
+        {
+            await eventBus.PublishAsync(new AdminDemotedIntegrationEvent(Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId });
+        }
+        catch (Exception exception)
+        {
+            log.WarningPublishAdminDemoted(tenantId, userId, exception);
         }
     }
 

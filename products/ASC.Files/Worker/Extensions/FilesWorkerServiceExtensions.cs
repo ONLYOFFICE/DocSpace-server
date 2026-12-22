@@ -162,6 +162,8 @@ public static class FilesWorkerServiceExtensions
                 BulkDownloadIntegrationEventHandler>(),
             eventBus.SubscribeAsync<UserDisabledIntegrationEvent,
                 UserDisabledIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<AdminDemotedIntegrationEvent,
+                AdminDemotedIntegrationEventHandler>(),
             eventBus.SubscribeAsync<MarkAsReadIntegrationEvent,
                 MarkAsReadIntegrationEventHandler>(),
             eventBus.SubscribeAsync<FileBuilderIntegrationEvent,

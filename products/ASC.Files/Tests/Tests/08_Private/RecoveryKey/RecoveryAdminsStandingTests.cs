@@ -70,6 +70,45 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
     }
 
     [Fact]
+    public async Task ADemotion_ReachesTheStoredList_WithoutARead_AndAPromotionDoesNotUndoIt()
+    {
+        var (demoted, kept) = await TwoListedAdmins();
+
+        await ChangeType(demoted, EmployeeType.RoomAdmin);
+        (await StoredAdminsUntil(ids => !ids.Contains(demoted.Id))).Should().Equal(kept.Id);
+
+        await ChangeType(demoted, EmployeeType.DocSpaceAdmin);
+        (await ReadAdmins()).UserIds.Should().Equal(kept.Id);
+        await _filesClient.Authenticate(demoted);
+        (await RecoveryRoute("rooms")).Status.Should().Be(403);
+    }
+
+    [Fact]
+    public async Task TheRemovalOfTheProductAdministrator_ReachesTheStoredList_WithoutARead()
+    {
+        var (demoted, kept) = await TwoListedAdmins();
+
+        await _webApiClient.Authenticate(Owner);
+        using var response = await new RawApiClient(_webApiClient).PutRawAsync("api/2.0/settings/security/administrator",
+            JsonSerializer.Serialize(new { productId = DocSpaceAdminGroupId, userId = demoted.Id, administrator = false }), TestContext.Current.CancellationToken);
+        response.IsSuccessStatusCode.Should().BeTrue();
+
+        (await StoredAdminsUntil(ids => !ids.Contains(demoted.Id))).Should().Equal(kept.Id);
+    }
+
+    /// <summary>The event of <c>kept</c> goes first, so the removal of the other one shows that it was handled.</summary>
+    [Fact]
+    public async Task AnAdministratorPromotedBeforeTheEventIsHandled_StaysListed()
+    {
+        var (demoted, kept) = await TwoListedAdmins();
+
+        await Fixture.PublishToEventBusAsync(new AdminDemotedIntegrationEvent(Owner.Id, TenantId) { UserId = kept.Id }, TestContext.Current.CancellationToken);
+        await ChangeType(demoted, EmployeeType.RoomAdmin);
+
+        (await StoredAdminsUntil(ids => !ids.Contains(demoted.Id))).Should().Equal(kept.Id);
+    }
+
+    [Fact]
     public async Task ADisabledAdministrator_LeavesTheStoredList_AndStaysOutWhenEnabledAgain()
     {
         var (disabled, kept) = await TwoListedAdmins();
@@ -87,6 +126,7 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
     {
         var (promoted, kept) = await TwoListedAdmins();
         await ChangeType(promoted, EmployeeType.RoomAdmin);
+        (await StoredAdminsUntil(ids => !ids.Contains(promoted.Id))).Should().Equal(kept.Id);
 
         // The file settings of the listed user read the memberships, so the Files service caches the demotion.
         await _filesClient.Authenticate(promoted);
@@ -99,6 +139,8 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
             INSERT INTO core_usergroup (tenant, userid, groupid, ref_type, removed, last_modified)
             VALUES ({TenantId}, '{promoted.Id}', '{DocSpaceAdminGroupId}', 0, 0, UTC_TIMESTAMP())
             ON DUPLICATE KEY UPDATE removed = 0, last_modified = UTC_TIMESTAMP();
+            UPDATE webstudio_settings SET Data = JSON_SET(Data, '$.UserIds', JSON_ARRAY('{promoted.Id}', '{kept.Id}'))
+            WHERE TenantID = {TenantId} AND ID = 'f2374c64-6b8c-48d8-b8ca-13936f959d13';
             """);
 
         (await ReadAdmins()).UserIds.Should().Equal(kept.Id);

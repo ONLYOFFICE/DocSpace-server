@@ -127,4 +127,5 @@ global using SkillFrontmatter = ASC.Files.Core.Core.AI.SkillFrontmatter;
 global using SkillFrontmatterError = ASC.Files.Core.Core.AI.SkillFrontmatterError;
 global using Task = System.Threading.Tasks.Task;
 global using User = ASC.Tests.Common.Data.User;
+global using AdminDemotedIntegrationEvent = ASC.Core.Users.AdminDemotedIntegrationEvent;
 global using UserDisabledIntegrationEvent = ASC.Core.Users.UserDisabledIntegrationEvent;

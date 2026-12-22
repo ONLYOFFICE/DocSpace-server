@@ -37,4 +37,7 @@ internal static partial class UserManagerLogger
 {
     [LoggerMessage(LogLevel.Warning, "Failed to publish that user {userId} of tenant {tenantId} was disabled")]
     public static partial void WarningPublishUserDisabled(this ILogger<UserManager> logger, int tenantId, Guid userId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Failed to publish that user {userId} of tenant {tenantId} left the group of DocSpace admins")]
+    public static partial void WarningPublishAdminDemoted(this ILogger<UserManager> logger, int tenantId, Guid userId, Exception exception);
 }

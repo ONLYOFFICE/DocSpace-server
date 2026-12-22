@@ -92,7 +92,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 6. Letters and the list
 
-- [ ] 6.1 A demoted administrator leaves the list (decision 13): the event, its handler, the subscription. Verify:
+- [x] 6.1 A demoted administrator leaves the list (decision 13): the event, its handler, the subscription. Verify:
   `IT RecoveryAdminsStandingTests`, by the change of the type and by the removal of the product administrator
 - [ ] 6.2 The letters to the portal owner about the key, the list and the wraps. Verify: new `RecoveryKeyLettersTests` in
   `NT`; the answer of the route when the queue refuses

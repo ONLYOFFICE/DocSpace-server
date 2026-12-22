@@ -82,6 +82,7 @@ global using ASC.Files.Worker.Log;
 global using ASC.Files.Worker.Services.Thumbnail;
 global using ASC.Web.Core;
 global using ASC.Web.Files.Classes;
+global using ASC.Web.Files.Configuration;
 global using ASC.Web.Files.Core.Search;
 global using ASC.Web.Files.Services.DocumentService;
 global using ASC.Web.Files.Services.FFmpegService;
