@@ -172,10 +172,7 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey/enable")]
     public async Task<RecoveryKeyDto> EnableRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
     {
-        var key = (await recoveryKeyManager.EnableAsync(inDto?.Id, inDto?.PasswordHash)).Map();
-        key.IsRecoveryAdmin = true;
-
-        return key;
+        return verificationMapper.MapKey(await recoveryKeyManager.EnableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
     }
 
     /// <remarks>

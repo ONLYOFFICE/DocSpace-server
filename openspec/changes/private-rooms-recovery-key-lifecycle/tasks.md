@@ -62,7 +62,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   `RecoveryKeyDisableTests`. Red: the role; the batch in progress
 - [x] 3.3 A disabled key takes and gives nothing: the requirement of this name over every route. Verify: new
   `RecoveryKeyDisabledRoutesTests`, `IT RecoveryKeyReplaceRaceTests`
-- [ ] 3.4 `enable` with event 5189: the owner alone, 409 from `deletesOn` on. Verify: new `RecoveryKeyEnableTests`. Red: the listed
+- [x] 3.4 `enable` with event 5189: the owner alone, 409 from `deletesOn` on. Verify: new `RecoveryKeyEnableTests`. Red: the listed
   administrator; the date reached
 - [ ] 3.5 The settings answer: `state`, the fields for recovery administrators alone. Verify: `IT RecoveryKeySettingsTests`. Red:
   a member reads `disabledBy`

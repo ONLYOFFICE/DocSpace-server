@@ -611,12 +611,33 @@ public class RecoveryKeyManager(
         });
     }
 
-    /// <summary>Makes the disabled key <paramref name="keyId"/> active again: for the portal owner with their own password.</summary>
-    public Task<RecoveryKeySettings> EnableAsync(Guid? keyId, string passwordHash)
+    /// <summary>
+    /// Makes the disabled key <paramref name="keyId"/> active again with the wraps it has: for the portal owner with their
+    /// own password. From the date of its deletion on nobody can, so a key whose wraps are partly deleted stays disabled.
+    /// </summary>
+    public async Task<RecoveryKeySettings> EnableAsync(Guid? keyId, string passwordHash)
     {
         DemandOwner();
 
-        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+        return await ChangeKeyAsync(keyId, passwordHash, () =>
+        {
+            DemandOwner();
+
+            return Task.CompletedTask;
+        }, current =>
+        {
+            if (current.State != RecoveryKeyState.Disabled)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The recovery key is active");
+            }
+
+            if (current.DeletesOn <= DateTime.UtcNow)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The recovery key is being deleted");
+            }
+
+            return current with { State = RecoveryKeyState.Active, DisabledBy = null, DisabledOn = null, DeletesOn = null };
+        }, MessageAction.RecoveryKeyEnabled);
     }
 
     /// <summary>Deletes the disabled key <paramref name="keyId"/> with its wraps: for the portal owner with their own password.</summary>

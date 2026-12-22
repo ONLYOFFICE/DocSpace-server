@@ -2572,6 +2572,15 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Recovery key {0} enabled.
+        /// </summary>
+        public static string RecoveryKeyEnabled {
+            get {
+                return ResourceManager.GetString("RecoveryKeyEnabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to File keys for the recovery key {0} stored, files: {1}.
         /// </summary>
         public static string RecoveryKeyWrapsStored {

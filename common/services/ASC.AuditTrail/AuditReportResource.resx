@@ -357,6 +357,9 @@
   <data name="RecoveryKeyDisabled" xml:space="preserve">
     <value>Recovery key {0} disabled</value>
   </data>
+  <data name="RecoveryKeyEnabled" xml:space="preserve">
+    <value>Recovery key {0} enabled</value>
+  </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>External link {1} of {0} opened</value>
   </data>
