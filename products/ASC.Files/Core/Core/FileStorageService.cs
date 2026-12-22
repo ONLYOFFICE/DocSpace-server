@@ -5859,7 +5859,7 @@ public class FileStorageService //: IFileStorageService
 
             await encryptionLoginProvider.ThrowIfKeysAreNotSetAsync(userId);
 
-            if (await recoveryKeyManager.HasRecoverableFilesAsync(room.Id, userId, key.Id))
+            if (await recoveryKeyManager.HasRecoverableFilesAsync(room.Id, userId, key))
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The user holds no key of a file of the room that has a wrap");
             }

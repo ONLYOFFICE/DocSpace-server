@@ -100,8 +100,11 @@ trusts which key.
 
     Three callers pass an empty list. The assignment of a room owner reads `RecoveryFilesAsync` to ask whether the new owner
     holds a key for a current pair of every file with a wrap, as its requirement says: an issued key is one, whoever issued
-    it. The members' own write (`StoreAcceptedFileKeysAsync`) keeps its rule of replacement. The
+    it. It asks for the wraps of the current and of the former key, so a file that is not carried over yet counts. The members' own write (`StoreAcceptedFileKeysAsync`) keeps its rule of replacement. The
     write of wraps for the current key asks about wraps, which users make.
+
+    The recovery write refuses an item whose key names a former key as its sender, with 409: stored, it would leave the file
+    to recover. The former keys are those the call read at its start.
 14. **Audit.** 5192 `RecoveryKeyRoomWrapsStored` (room, number, ids) and 5193 `RecoveryKeyFormerWrapsDeleted` (former id, number
     of wraps). `RecoveryKeyReplaced` gets the mark, the two read events the id of the key that was read, the current or the
     former one, as their third value.
@@ -136,6 +139,7 @@ trusts which key.
 | Deletion: the process stops before its event | no former wrap, no event | 204; no event names the deletion |
 | Deletion during an administrator's write | the lock lets one finish first | after the deletion: 404 in the items |
 | Recovery write: the user replaces the issued key first | the user's own key | 409 in the item |
+| Recovery write: the key is replaced during the call | keys issued with the key that is now former | the files need recovery again once they have a wrap for the current key; keys issued with that one are then stored |
 
 ## Shapes for the client
 
@@ -174,7 +178,11 @@ Settled on 2026-12-22 in the journal of the contract page:
 ## Tests failing on the base
 
 The list of the previous change holds ("Tests failing on the base" in the design of
-`2026-12-22-private-rooms-recovery-key-lifecycle`): no merge came since.
+`2026-12-22-private-rooms-recovery-key-lifecycle`). The runs of tasks 6.1 and 6.2 are older than the merge of
+`release/v4.1.0` at `dc4436ad18`. After the merge one more test fails, in the full run and in two of three runs of its class:
+`PrivateRoomEditorTests::SaveCallback_OfAMemberWithTheFlag_GoesOnToDownloadTheFile`. It expects no answer for five seconds;
+the save now answers in less. The test, `DocumentService` and `EntryManager` are those of the release; the release itself was
+not run.
 
 ## Closing runs
 
@@ -260,6 +268,27 @@ every route that answers something else. The folder `_08_Privacy.RecoveryKey` is
 | `RecoveryKeyDisabledRoutesTests::EveryRouteThatNeedsAnActiveKey_Is404` | the state of the key in the store and in the list of the users |
 | `RecoveryFormerUsersTests::AUserOfADeletedKey_IsListedUnderTheKeyMadeAfterIt` | the deleted keys among the former ones |
 | `RecoveryFormerWrapsReadTests::TheEventOfARead_HoldsTheIdOfTheKeyThatWasRead` | the order of the values in the audit event |
+
+### Tests of the two refusals
+
+On 2026-12-23, after the merge of the base, the same way in one batch: two new tests, both red. With the code:
+
+| Run | Tests | Failed | Against the base |
+|---|---|---|---|
+| `_08_Privacy`, whole | 1338 | 24 | 21 of the base, the callback test above, and two named below |
+| `ASC.Core.Common.Tests`, whole | 3745 | 1 | the same one |
+| `_08_Privacy.RecoveryKey` after the fix of the two tests | 512 | 0 | none |
+
+The two are `RecoveryOwnerAssignTests::AFormerOwnerDisabledOrRemoved_GetsNoRecord_AndTheEventNamesTheirId`, which read the
+room history once although its entry goes over the event bus, and
+`FileKeysReplaceRuleTests::TwoFirstWritesAtOnce_StoreOneKey_AndTheOtherAnswerNamesTheMember`, which held the first write for
+four seconds. Both passed three runs of their classes alone. The first now polls, the second holds the write until the other
+one has answered. `ASC.Web.slnx` and `ASC.Tests.slnx` build.
+
+| Test | What was taken away |
+|---|---|
+| `RecoveryIssuedKeysTests::AKeyIssuedWithTheFormerKey_IsNotStoredAfterTheChange_AndItsItemIs409` | the sender check of the recovery write |
+| `RecoveryOwnerAssignTests::DuringAChange_AFileThatRestsOnTheFormerKeyAlone_NeedsAKeyOfTheNewOwnerToo` | the wraps of the former key in the check of the new owner |
 
 ### OpenAPI (task 6.3)
 

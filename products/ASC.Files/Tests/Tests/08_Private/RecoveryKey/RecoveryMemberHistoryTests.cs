@@ -54,6 +54,10 @@ public class RecoveryMemberHistoryTests(AspireAppFixture fixture) : RecoveryKeyT
         await _filesClient.Authenticate(Owner);
         (await SetAdmins(admin.Id)).Status.Should().Be(200);
 
+        // the invitation goes over the event bus: it is in the history before the call under test
+        await _filesClient.Authenticate(scene.RoomOwner);
+        await PollUntil(() => RoomHistory(scene.RoomId), h => h.Any(e => e.Action == CreateUser && e.UserId == scene.Member.Id));
+
         return (scene, newcomer, admin);
     }
 

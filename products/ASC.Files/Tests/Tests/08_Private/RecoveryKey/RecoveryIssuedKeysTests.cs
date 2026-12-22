@@ -76,6 +76,19 @@ public class RecoveryIssuedKeysTests(AspireAppFixture fixture) : RecoveryKeyTest
     }
 
     [Fact]
+    public async Task AKeyIssuedWithTheFormerKey_IsNotStoredAfterTheChange_AndItsItemIs409()
+    {
+        var (scene, files, currentId) = await RoomIssuedWithTheFormerKey(files: 2);
+        var issued = await StoredKeys(files[0], scene.Member.Id);
+
+        (await RecoveryWrite(scene.Member.Id, scene.RoomId, (files[0], scene.MemberKeyId, Wrap(scene.RecoveryKeyId)), (files[1], scene.MemberKeyId, Wrap(currentId)))).Items
+            .Should().Equal((files[0], 409), (files[1], null));
+
+        (await StoredKeys(files[0], scene.Member.Id)).Should().Equal(issued);
+        (await RecoveryFiles(scene.Member.Id, scene.RoomId)).FileIds.Should().Equal(files[0]);
+    }
+
+    [Fact]
     public async Task AKeyIssuedWithAnyFormerKey_NeedsRecovery()
     {
         var (scene, _, _) = await RoomIssuedWithTheFormerKey(files: 1);

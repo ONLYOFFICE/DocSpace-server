@@ -24,6 +24,8 @@ The client half of the change has the same name in `../client` and is pushed (`8
 - The coverage summary, its rooms and the room list gain `formerKeyFiles`.
 - A file whose only key of the user was issued with a former recovery key needs recovery, and the recovery write replaces
   that key in one step.
+- The recovery write refuses a key issued with a former recovery key, and a room gets no new owner who holds no key of a file
+  that rests on the former key alone.
 - Two audit events, for the wraps a recovery administrator stores and for the deletion of the former ones.
 
 Out of this stage: recovery with the former key itself, a change that runs without a person, a list of the files or the
@@ -62,6 +64,9 @@ No route named here is in a released version, except `getFilesSettings`.
 - "A replacement deletes the wraps left under the former key" (removed).
 - "Replacing the recovery key is announced and recorded": the event also holds the mark.
 - "Files that need recovery for a user": a file whose key was issued with a former recovery key counts too.
+- "A recovery administrator writes file keys for the user": 409 in the item for a key issued with a former recovery key.
+- "A recovery administrator assigns an owner to a private room": during a change a file with a wrap for the former key alone
+  counts too, so its missing key is 409.
 - "A recovery administrator disables the recovery key": one more 409.
 - "The id of a former recovery key is not reused": the file settings and the answers that describe the key return the former
   ids.

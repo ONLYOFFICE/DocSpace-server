@@ -470,8 +470,9 @@ public class PrivacyRoomControllerCommon(
     /// one item per file, in the order sent. An item that was not stored has `error`, and its `statusCode` is the HTTP
     /// status that says why. It is Not Found when the file is no encrypted file of the room. It is also Not Found when
     /// the file has no wrap for the recovery key. It is Conflict when the file needs no recovery for the user. This
-    /// includes a key the user stored during the call. It is Forbidden when the user lost the room during the call. It
-    /// is Bad Request when `publicKeyId` is no current key pair of the user. It is also Bad Request when
+    /// includes a key the user stored during the call. It is also Conflict when `privateKeyEnc` was issued with a former
+    /// recovery key. Issue it again with the current one. It is Forbidden when the user lost the room during the call.
+    /// It is Bad Request when `publicKeyId` is no current key pair of the user. It is also Bad Request when
     /// `privateKeyEnc` is empty or too long. It is Internal Server Error when the store failed. The call still handles
     /// the other items. The list holds 0 to 200 items, each with a numeric `fileId` named once. Otherwise the call
     /// returns 400 and stores nothing. Only a recovery administrator can call it, the portal owner included. Other
@@ -571,13 +572,15 @@ public class PrivacyRoomControllerCommon(
     /// An active former owner stays in the room as a room manager and gets a letter. If `userId` has no role in the room
     /// or no active account, the call returns 400. The new owner must be a room admin or a DocSpace admin with a
     /// personal key. Anybody else returns 403. The new owner must also hold the key of every file of the room that has
-    /// a wrap. Such a key counts only under a key pair the new owner holds now. If one is missing, the call returns
-    /// 409. It also returns 409 when the key set of the new owner cannot be read. Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with
-    /// an API key, an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted,
-    /// every caller gets 403. The call changes data. If `userId` already owns the room, the call returns 200 and
-    /// changes nothing. An archived room is taken too. The call returns 400 for a room that is not private. It returns 404 while
-    /// the private rooms app is off. It also returns 404 for an unknown room or a portal without an active recovery
-    /// key.
+    /// a wrap. A wrap for the former recovery key counts too. The key of a file counts only under a key pair the new
+    /// owner holds now. If one is missing, the call returns 409. For a file with a wrap for the former key only, first
+    /// store one for the current key with `PUT api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`. Then restore the access
+    /// of the new owner. The call also returns 409 when the key set of the new owner cannot be read. Only a recovery
+    /// administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key, an OAuth
+    /// token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403.
+    /// The call changes data. If `userId` already owns the room, the call returns 200 and changes nothing. An archived
+    /// room is taken too. The call returns 400 for a room that is not private. It returns 404 while the private rooms
+    /// app is off. It also returns 404 for an unknown room or a portal without an active recovery key.
     /// </remarks>
     /// <summary>
     /// Assign a room owner for the organization

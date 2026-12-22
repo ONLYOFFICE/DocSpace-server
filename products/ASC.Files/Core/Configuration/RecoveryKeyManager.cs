@@ -488,14 +488,19 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Whether the room has a file to recover for <paramref name="userId"/> that holds a wrap for the key
-    /// <paramref name="keyId"/>: the query of <see cref="GetRecoveryFilesAsync"/>, read for one row, with no check of
+    /// Whether the room has a file to recover for <paramref name="userId"/> that holds a wrap for <paramref name="key"/>
+    /// or for its former key: the query of <see cref="GetRecoveryFilesAsync"/>, read for one row, with no check of
     /// the caller. A key issued with a former recovery key counts here: the user holds it for a current pair. A user without
     /// a key set has every such file to recover; a key set that cannot be read is 409.
     /// </summary>
-    public async Task<bool> HasRecoverableFilesAsync(int roomId, Guid userId, Guid keyId)
+    public async Task<bool> HasRecoverableFilesAsync(int roomId, Guid userId, RecoveryKeySettings key)
     {
-        return (await daoFactory.GetFileDao<int>().GetRecoveryFilesAsync(roomId, userId, await CurrentKeyIdsAsync(userId), [], keyId, 0, 1)).Count != 0;
+        var keyIds = await CurrentKeyIdsAsync(userId);
+
+        return await HasWrappedAsync(key.Id) || await HasWrappedAsync(FormerIdOf(key));
+
+        async Task<bool> HasWrappedAsync(Guid id) =>
+            (await daoFactory.GetFileDao<int>().GetRecoveryFilesAsync(roomId, userId, keyIds, [], id, 0, 1)).Count != 0;
     }
 
     /// <summary>
@@ -1239,7 +1244,8 @@ public class RecoveryKeyManager(
     /// <see cref="DemandRecoveryAsync"/>; one result per item in the order sent. A list <see cref="RecoveryWriteRule"/>
     /// does not take is refused whole before any file is looked up; then a user without a readable key pair is refused
     /// with 409. An item is refused with 404 when the file is no encrypted file of the room with a wrap for the key, 409
-    /// when it needs no recovery, 400 for a key pair the user does not hold now or a key of the wrong size; a failure of the store is 500 for its
+    /// when it needs no recovery, 400 for a key pair the user does not hold now or a key of the wrong size, 409 for a key
+    /// issued with a former recovery key, as the call read them at its start; a failure of the store is 500 for its
     /// item alone. The replacement rule of other writes is not asked: this route has its own caller. A call that stores a
     /// key saves its audit event in the call, also when it stops after some files; an event that could not be saved is
     /// logged, and the stored keys stay. Before the event the room is checked again: for a user who does not read it any
@@ -1350,6 +1356,8 @@ public class RecoveryKeyManager(
                 : !keyIds.Contains(publicKeyId) ? new() { StatusCode = (int)HttpStatusCode.BadRequest, Message = "publicKeyId is not a key pair the user holds now" }
                 : string.IsNullOrEmpty(privateKeyEnc) || privateKeyEnc.Length > FileStorageService.MaxFileKeyLength
                     ? new() { StatusCode = (int)HttpStatusCode.BadRequest, Message = $"privateKeyEnc must hold 1 to {FileStorageService.MaxFileKeyLength} characters" }
+                // Such a key would leave the file to recover.
+                : IsIssuedByOneOf(formerSenders, privateKeyEnc) ? new() { StatusCode = (int)HttpStatusCode.Conflict, Message = "The file key was issued with a former recovery key" }
                 : null;
 
             if (error == null)
@@ -1769,6 +1777,9 @@ public class RecoveryKeyManager(
     /// bytes 1 to 15 of the id, which start on a whole group of base64. A query finds the keys of a sender by them.
     /// </summary>
     public static string SenderTextOf(Guid senderId) => Convert.ToBase64String(senderId.ToByteArray(bigEndian: true).AsSpan(1));
+
+    private static bool IsIssuedByOneOf(List<string> senders, string fileKey) =>
+        fileKey.Length >= SenderTextStart + SenderTextLength && senders.Contains(fileKey.Substring(SenderTextStart, SenderTextLength));
 
     /// <summary>The texts of every former key of the portal, by which a file key issued with one is told.</summary>
     private static List<string> FormerSendersOf(RecoveryKeySettings key) => [.. (key.FormerKeys ?? []).Select(f => SenderTextOf(f.Id))];

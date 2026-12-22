@@ -163,7 +163,9 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         (await RecordsOf(s.Room.RoomId, s.Successor.Id)).Should().Be("0", "the owner holds the room without a record");
 
         await _filesClient.Authenticate(s.Successor);
-        (await RoomHistory(s.Room.RoomId)).Should().Contain(e => e.Action == ChangeOwner && e.InitiatorId == Owner.Id);
+        // this entry goes over the event bus and can reach the history after the answer
+        (await PollUntil(() => RoomHistory(s.Room.RoomId), h => h.Any(e => e.Action == ChangeOwner)))
+            .Should().Contain(e => e.Action == ChangeOwner && e.InitiatorId == Owner.Id);
 
         var events = await AuditRows(OwnerAssigned);
         events.Should().ContainSingle();
@@ -188,6 +190,21 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         await _filesClient.Authenticate(s.Successor);
         (await _roomsApi.GetRoomInfoAsync(s.Room.RoomId, TestContext.Current.CancellationToken)).Response.RootFolderType
             .Should().Be(FolderType.Archive, "the room stays in the archive");
+    }
+
+    [Fact]
+    public async Task DuringAChange_AFileThatRestsOnTheFormerKeyAlone_NeedsAKeyOfTheNewOwnerToo()
+    {
+        var s = await SceneWithoutOwner();
+        var currentId = (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Response.GetProperty("id").GetGuid();
+
+        (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(409);
+
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
+        (await AuditRecordsOf(OwnerAssigned)).Should().Be(0);
+        (await StoreRoomWraps(s.Room.RoomId, currentId, (s.FileId, Wrap(Owner.Id)))).Items.Should().Equal((s.FileId, null));
+        (await RecoveryWrite(s.Successor.Id, s.Room.RoomId, (s.FileId, s.SuccessorKeyId, Wrap(currentId)))).Items.Should().Equal((s.FileId, null));
+        (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
     }
 
     [Fact]

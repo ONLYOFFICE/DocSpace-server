@@ -375,6 +375,116 @@ other id MUST be left out: a file without a wrap, a file of another room, a file
   without encryption
 - **THEN** the answer is 200 with an empty list
 
+### Requirement: A recovery administrator writes file keys for the user
+
+`PUT privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access` SHALL take a list of `{ fileId, publicKeyId,
+privateKeyEnc }` and store each as the user's key of the file, answering 200 with one item per file in the order sent.
+An item MUST carry `error` and store nothing: 404 for no encrypted file of the room with a wrap, 409 when it needs no
+recovery or its key names a former recovery key as sender, 400 for no current key id of the user or a key not of 1 to
+4096 characters.
+
+#### Scenario: Keys written
+
+- **WHEN** a recovery administrator sends keys with the user's current `publicKeyId` for two files that need recovery
+- **THEN** both items have no `error`, the user reads both keys with `getEncryptionInfo`, and neither file needs
+  recovery any more
+
+#### Scenario: Former key pair
+
+- **WHEN** an item names a `publicKeyId` the user no longer holds
+- **THEN** it carries `error` with `statusCode` 400 and the other items are stored
+
+#### Scenario: File of another room, and a file that needs no recovery
+
+- **WHEN** one item names a file of another room and another a file the user holds a current key for
+- **THEN** the items carry `error` with `statusCode` 404 and 409, and the user's stored key is unchanged
+
+#### Scenario: Size of the key
+
+- **WHEN** `privateKeyEnc` of an item holds 4096 characters, and of another 4097
+- **THEN** the first is stored and the second carries `error` with `statusCode` 400
+
+#### Scenario: Repeated call
+
+- **WHEN** the same list is sent again after it was stored
+- **THEN** every item carries `error` with `statusCode` 409 and the stored keys are unchanged
+
+#### Scenario: File without a wrap
+
+- **WHEN** one item names a file that needs recovery and holds a wrap, and another a file that needs recovery and
+  holds none
+- **THEN** the first is stored, the second carries `error` with `statusCode` 404, and the `RecoveryKeyAccessRestored`
+  event names the first file alone
+
+#### Scenario: Key issued with a former recovery key
+
+- **WHEN** after a replacement one item holds a key issued with the former recovery key and another a key issued with the
+  current one, both for files that need recovery
+- **THEN** the first carries `error` with `statusCode` 409, the user's key of that file is unchanged and the file still needs
+  recovery, and the second is stored
+
+### Requirement: A recovery administrator assigns an owner to a private room
+
+`PUT privacyroom/recoveryKey/rooms/{roomId}/owner` SHALL make `userId` the owner and answer 200 with `roomId` and
+`ownerId`, also when the current owner is disabled or removed; an active one stays as a room manager. `userId` MUST name
+an active member of the room, else 400; a room admin or DocSpace admin with a personal key, else 403; who holds a key for
+a current key pair of every file of the room with a wrap for the current or the former recovery key, else 409.
+
+#### Scenario: Owner removed
+
+- **WHEN** the account of the owner no longer exists, and a recovery administrator names a member who holds the
+  keys of every file that has a wrap
+- **THEN** the answer is 200, the room names the member as its owner, and `getFolderHistory` holds a
+  `RoomChangeOwner` entry
+
+#### Scenario: Acting owner
+
+- **WHEN** the owner of the room is an active account and a recovery administrator names a member who holds the keys of every file that has a wrap
+- **THEN** the answer is 200, the room names the member as its owner, and the former owner is a room manager who still reads the files
+
+#### Scenario: Archived room
+
+- **WHEN** the room is archived and its owner is disabled, and a recovery administrator names a member who holds
+  the keys of every file that has a wrap
+- **THEN** the answer is 200 and the room, still archived, names the member as its owner
+
+#### Scenario: New owner without the keys
+
+- **WHEN** the new owner was added to the room and holds no key of a file that has a wrap
+- **THEN** the answer is 409, and after the keys are written with the recovery routes the same call answers 200
+
+#### Scenario: File without a wrap
+
+- **WHEN** the only file the new owner holds no key of has no wrap for the current recovery key or the former one
+- **THEN** the answer is 200
+
+#### Scenario: Not a member, or nobody
+
+- **WHEN** `userId` names a DocSpace admin with a key pair who has no role in the room, a member whose account is
+  disabled, and then nobody
+- **THEN** each answer is 400 and the room keeps its owner
+
+#### Scenario: Member who cannot own a room
+
+- **WHEN** `userId` names a member who is a user, and then a member who is a room admin and deleted their key pair
+- **THEN** the answers are 403, and 403 with the `error.type` of a missing encryption key
+
+#### Scenario: The present owner is named
+
+- **WHEN** `userId` names the present owner of the room
+- **THEN** the answer is 200 and nothing is changed, recorded or sent
+
+#### Scenario: Former owner disabled afterwards
+
+- **WHEN** an administrator disables the former owner after the call, and the former owner owns no other private room
+- **THEN** the account is disabled
+
+#### Scenario: File that rests on the former key alone
+
+- **WHEN** during a change of the key the new owner holds no key of a file that has a wrap for the former key alone
+- **THEN** the answer is 409 and the room keeps its owner, and after a wrap for the current key and then the key of the new
+  owner are written with the recovery routes the same call answers 200
+
 ## REMOVED Requirements
 
 ### Requirement: A replacement deletes the wraps left under the former key

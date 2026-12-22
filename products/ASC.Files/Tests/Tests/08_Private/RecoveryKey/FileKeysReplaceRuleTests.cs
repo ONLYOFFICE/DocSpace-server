@@ -181,23 +181,33 @@ public class FileKeysReplaceRuleTests(AspireAppFixture fixture) : RecoveryKeyTes
         await InviteToRoom(room.RoomId, second, FileShare.ContentCreator);
         var trigger = $"test_hold_first_key_{TenantId}";
         var marker = $"test_first_key_started_{TenantId}";
+        var gate = $"test_first_key_gate_{TenantId}";
         await ExecuteSql($"""
             CREATE TRIGGER {trigger} BEFORE INSERT ON files_file_keys FOR EACH ROW
             BEGIN
                 IF NEW.tenant_id = {TenantId} AND NEW.user_id = '{room.Member.Id}' AND IS_USED_LOCK('{marker}') IS NULL THEN
                     DO GET_LOCK('{marker}', 0);
-                    DO SLEEP(4);
+                    DO GET_LOCK('{gate}', 20);
+                    DO RELEASE_LOCK('{gate}');
                     DO RELEASE_LOCK('{marker}');
                 END IF;
             END
             """);
         try
         {
+            // the first write waits at the gate until the other one has answered, for 20 seconds at most
+            await using var gateKeeper = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+            await using var command = gateKeeper.CreateCommand();
+            command.CommandText = $"SELECT GET_LOCK('{gate}', 0);";
+            await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
+
             await _filesClient.Authenticate(room.Creator);
             var first = WriteFileKeys(room.FileId, (room.Member.Id, Guid.Empty, "first"));
             await HeldUntilStarted(marker);
 
             var other = await WriteAs(second, room.FileId, (room.Member.Id, Guid.Empty, "other"));
+            command.CommandText = $"SELECT RELEASE_LOCK('{gate}');";
+            await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
             var held = await first;
 
             held.Status.Should().Be(200);
