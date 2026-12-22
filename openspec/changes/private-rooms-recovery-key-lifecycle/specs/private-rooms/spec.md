@@ -948,7 +948,7 @@ On a self-hosted installation `PUT privacyroom/recoveryKey` SHALL replace the po
 
 #### Scenario: The same public key
 
-- **WHEN** the portal owner sends the `publicKey` the current key has
+- **WHEN** the portal owner sends the `publicKey` the current key has, while that key is active
 - **THEN** the answer is 200 with the current `id`, `publicKey` and `state`, whether or not the key has wraps
 - **AND** no announcement is sent and no audit record is written
 

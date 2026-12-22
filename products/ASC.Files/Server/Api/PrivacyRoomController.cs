@@ -89,8 +89,8 @@ public class PrivacyRoomControllerCommon(
     /// a recovery administrator can call it. Other callers get 403. A sign-in with an API key, an OAuth token, or
     /// basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey`
     /// equals the current one, the call changes nothing and returns the current key. So you can repeat it with the same
-    /// body. If a file of a private room has a wrap for the current key, the call returns 409. A portal without a
-    /// recovery key returns 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64.
+    /// body. If a file of a private room has a wrap for the current key, the call returns 409. It also returns 409 while
+    /// the key is disabled. A portal without a recovery key returns 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64.
     /// A point of small order also returns 400. The field `passwordHash` holds the caller's own password, hashed as
     /// for the sign-in. A missing or empty one returns 400. A wrong one returns 403, including the owner's password
     /// sent by an administrator. Wrong attempts are limited per caller, whatever address they come from. While they are
@@ -105,7 +105,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty")]
     [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, the installation is not self-hosted, the password is not the caller's own, or wrong attempts are blocked, which `error.type` tells apart; or the request is signed in with an API key, an OAuth token, or basic authentication")]
     [SwaggerResponse(404, "The portal has no recovery key")]
-    [SwaggerResponse(409, "A file of a private room has a wrap for the current recovery key")]
+    [SwaggerResponse(409, "A file of a private room has a wrap for the current recovery key, or the key is disabled")]
     [SwaggerResponse(500, "The new key could not be saved; repeat the call")]
     [SessionOnly]
     [HttpPut("recoveryKey")]

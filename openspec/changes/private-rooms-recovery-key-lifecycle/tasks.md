@@ -60,7 +60,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   `IT RecoveryKeyStoreReadTests` with a stored record of the former form. Red: a link under a former id
 - [x] 3.2 `disable` with its event 5188, the announcement and the refusals in the order of decision 3. Verify: new
   `RecoveryKeyDisableTests`. Red: the role; the batch in progress
-- [ ] 3.3 A disabled key takes and gives nothing: the requirement of this name over every route. Verify: new
+- [x] 3.3 A disabled key takes and gives nothing: the requirement of this name over every route. Verify: new
   `RecoveryKeyDisabledRoutesTests`, `IT RecoveryKeyReplaceRaceTests`
 - [ ] 3.4 `enable` with event 5189: the owner alone, 409 from `deletesOn` on. Verify: new `RecoveryKeyEnableTests`. Red: the listed
   administrator; the date reached

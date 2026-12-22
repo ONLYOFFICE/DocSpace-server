@@ -23,10 +23,10 @@ Read in the code at `01ce4c03e0` on 2026-12-22 and again at `093fbb49b5`, after 
   | `DemandRecoveryKeyAsync`, before every recovery and room route | the active key | 404 |
   | `DeleteRoomWrapsAsync` under the lock | the active key | 404 |
   | `SetVerifiedAsync` under the lock | the active key | 404, or 409 when it was disabled meanwhile |
-  | `GetCoverageAsync` | the active key, from task 3.3 on | 404 |
+  | `GetCoverageAsync` | the active key | 404 |
   | `GetRecoveryKeyMissingFilesAsync` | the active key | an empty page |
   | `CreateAsync` | the record | 409 |
-  | `ReplaceAsync` | the key in any state | 409, from task 3.3 on |
+  | `ReplaceAsync` | the key in any state | 409 |
   | `FilesSettingsDtoConverter` through `GetAsync` | the key in any state | reported with `state` `disabled` |
   | `ValidatePrivateLinksAsync`, `IsRecoveryKeyAsync`, `ShareLinkKeyDao.DeleteAsync` | the reserved ids | as for an active key |
 - `IFileDao.DeleteFileKeysAsync(Guid)` deletes every file key stored under one id, in one statement.

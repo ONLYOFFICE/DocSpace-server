@@ -136,7 +136,7 @@ public class RecoveryKeyManager(
     /// <summary>
     /// Replaces the key with one made from <paramref name="publicKey"/> under a new id, while no file the coverage summary
     /// counts has a wrap for the current key; the wraps left under the current id are deleted first. The same public key
-    /// returns the current key and changes nothing. The check, the deletion and the save hold the lock under which
+    /// returns the current key and changes nothing. A disabled key is never replaced. The check, the deletion and the save hold the lock under which
     /// <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so no wrap stays under the former id.
     /// </summary>
     public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey, string passwordHash)
@@ -150,6 +150,11 @@ public class RecoveryKeyManager(
             await DemandManagerAsync();
 
             var current = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
+
+            if (current.State != RecoveryKeyState.Active)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The recovery key is disabled");
+            }
 
             // A caller whose first answer was lost repeats the call: it gets the key it made, not a refusal.
             if (current.PublicKey == publicKey)
@@ -203,7 +208,10 @@ public class RecoveryKeyManager(
             throw new ItemNotFoundException("The end-to-end encrypted rooms app is turned off");
         }
 
-        var key = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
+        if (await ReadAsync() is not { State: RecoveryKeyState.Active } key)
+        {
+            throw new ItemNotFoundException("The portal has no active recovery key");
+        }
 
         // shortcut: every private room is read with its counts and paged here, kept after the load measurement of the
         // stage (task 7.4); move the paging into the query when a portal has far more private rooms than the stand had.
