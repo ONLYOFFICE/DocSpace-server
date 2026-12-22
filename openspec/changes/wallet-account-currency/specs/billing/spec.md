@@ -7,8 +7,8 @@
 The wallet SHALL be charged, topped up and renewed in the currency of its account. A portal without an account
 SHALL get the currency of the request region when the accounting service opens accounts in it, else the default
 currency. `getCheckoutSetupUrl`, `applyPromoCode`, `topUpDeposit` and `moveSubscriptionToWallet` SHALL answer
-502 when the accounting service gives no answer or a server error, instead of guessing: an account keeps the
-currency it is opened in.
+502 when the accounting service gives no answer or a server error to the question of that currency, instead of
+guessing.
 
 #### Scenario: Portal with an account
 
@@ -30,8 +30,8 @@ currency it is opened in.
 `getPaymentQuotas`, `getWalletServices`, `getWalletService`, `getQuotaPaymentInformation` and
 `getUpcomingPayments` SHALL show a wallet service at its price in the currency of the wallet when it has one,
 else at its base price in its own currency; the first four do so for a DocSpace admin. The current quota SHALL
-show the total for the bought quantity. An account that cannot be read in time SHALL leave the base prices,
-also for a minute after.
+show the total for the bought quantity. An account or prices that cannot be read in time SHALL leave the base
+prices, also for a minute after.
 
 #### Scenario: Service priced in the currency of the account
 
@@ -47,6 +47,11 @@ also for a minute after.
 
 - **WHEN** the accounting service fails the balance read
 - **THEN** the prices are the base ones, for up to a minute without asking again, and a purchase made meanwhile still reads the balance itself
+
+#### Scenario: Prices cannot be read
+
+- **WHEN** the account is in EUR and the accounting service fails the read of the prices
+- **THEN** the services whose prices are not in the cache are shown at their base prices, for up to a minute without asking again
 
 ### Requirement: Usage in several currencies
 
@@ -77,7 +82,7 @@ not price is remembered as unpriced too.
 #### Scenario: One payment service down
 
 - **WHEN** the accounting service fails while the billing service answers
-- **THEN** the billing-priced products keep their prices, the accounting-priced ones come back unpriced, and the next request asks the accounting service again
+- **THEN** the billing-priced products keep their prices, the accounting-priced ones come back unpriced, and the next request for the base prices asks the accounting service again
 
 #### Scenario: Wallet service priced in the currency of the region only
 
@@ -189,7 +194,7 @@ move the balance, pay price times count from the wallet (402 if short) and buy t
 #### Scenario: Price of the administrators product
 
 - **WHEN** the price of the product is 0, or the payer is not a DocSpace admin
-- **THEN** the price the services give (cached for up to an hour) is still taken, or the one of the quota when they give none, so a zero price is valid and no top-up is asked for
+- **THEN** the price the services give (cached for up to an hour) is still taken, so a zero price is valid and no top-up is asked for
 
 #### Scenario: Portal without a subscription
 
@@ -216,6 +221,7 @@ move the balance, pay price times count from the wallet (402 if short) and buy t
 
 - **WHEN** before the move the accounting service answers one of these reads with a server error, has no rate now (`exchange_rate_unavailable`) or is older than the rate request (404 or `validation_error`)
 - **THEN** the system answers 502 and moves nothing
+- **AND** when the plan has no price in the currency of the account nor a base price now, the system answers 502 and moves nothing
 - **AND** when the service does not know one of the currencies (`bad_request`), the system answers 402 and moves nothing
 
 ### Requirement: Automatic renewal of a wallet subscription
@@ -329,7 +335,7 @@ owner, unless it is no longer wanted or its due date moved.
 
 #### Scenario: Currency or amount of the renewal unknown
 
-- **WHEN** the balance, the price or the exchange rate cannot be read before a renewal pays
+- **WHEN** the balance, the price or the exchange rate cannot be read, or the plan has no price now, before a renewal pays
 - **THEN** nothing is topped up or paid, and the renewal is tried again on the following runs; the failure letter is sent only once it has waited for thirty minutes
 - **AND** a renewal the service stops during such a read is left for the next start, without the letter
 

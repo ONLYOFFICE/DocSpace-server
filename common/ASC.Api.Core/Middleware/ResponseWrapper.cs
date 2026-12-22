@@ -144,7 +144,8 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
             // DocsCloud, the accounting service or the AI gateway gave no answer or answered with a server error: the
             // failure is on their side, so 502, as for a Document Server that does not answer; they came back as 500.
             // Only the status changes: they are still logged as critical, as before. Their other failures (not
-            // configured, an authorization they reject, a 4xx no case above maps) are ours to fix and stay 500.
+            // configured, an authorization they reject, a 4xx no case above maps) are ours to fix and stay 500. A price or
+            // an exchange rate the accounting service does not have now is a failure on its side too, whatever its status.
             case DocsCloudException { ServiceFailed: true }:
             case AccountingException { ServiceFailed: true }:
             case ASC.Core.Common.AI.AiGatewayUnavailableException:

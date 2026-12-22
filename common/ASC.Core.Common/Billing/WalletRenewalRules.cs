@@ -167,42 +167,55 @@ public sealed record WalletPendingRenewal(
 }
 
 /// <summary>
-/// Whether the accounting service was silent in a run of the wallet renewal. After a request it did not answer, a renewal
-/// that may still wait takes that answer without asking (<see cref="WalletRenewalRules.AsksBilling"/>), so that one
-/// outage does not hold every renewal for the client timeout.
+/// The questions the accounting service gave no answer to in a run of the wallet renewal. A renewal that may still wait
+/// takes that silence for the answer to the same question without asking (<see cref="WalletRenewalRules.AsksBilling"/>),
+/// so that one outage does not hold every renewal for the client timeout. Another question is still asked: a rate that
+/// is never answered must not hold the renewals that need no rate.
 /// </summary>
 public class WalletRenewalAccountingSilence
 {
-    private AccountingTransportException _silence;
+    /// <summary>The question every renewal asks: the account of its portal.</summary>
+    public const string AccountQuestion = "account";
+
+    private readonly Dictionary<string, AccountingTransportException> _silences = [];
+
+    /// <summary>The question of what a wallet in <paramref name="currency"/> pays for the plan.</summary>
+    public static string AmountQuestion(int quotaId, string currency)
+    {
+        return $"amount {quotaId} {currency}";
+    }
 
     /// <summary>A new run asks the service again.</summary>
     public void Clear()
     {
-        _silence = null;
+        _silences.Clear();
     }
 
     /// <summary>
     /// What <paramref name="ask"/> reads from the accounting service for a renewal waiting since
-    /// <paramref name="waitingSince"/>. Throws <see cref="AccountingTransportException"/> without asking after a silence.
+    /// <paramref name="waitingSince"/>. Throws <see cref="AccountingTransportException"/> without asking after a silence
+    /// to the same <paramref name="question"/>.
     /// </summary>
-    public async Task<T> AskAsync<T>(DateTime waitingSince, DateTime now, Func<Task<T>> ask)
+    public async Task<T> AskAsync<T>(string question, DateTime waitingSince, DateTime now, Func<Task<T>> ask)
     {
-        if (!WalletRenewalRules.AsksBilling(_silence != null, waitingSince, now))
+        var silence = _silences.GetValueOrDefault(question);
+
+        if (!WalletRenewalRules.AsksBilling(silence != null, waitingSince, now))
         {
-            throw new AccountingTransportException("The accounting service gave no answer earlier in this run", _silence);
+            throw new AccountingTransportException("The accounting service gave no answer earlier in this run", silence);
         }
 
         try
         {
             var answer = await ask();
 
-            _silence = null;
+            _silences.Remove(question);
 
             return answer;
         }
         catch (AccountingTransportException e)
         {
-            _silence = e;
+            _silences[question] = e;
 
             throw;
         }

@@ -132,11 +132,11 @@ public class RenewSubscriptionService(
     // take it without asking (WalletRenewalRules.AsksBilling). Cleared at the start of every run and by an answer.
     private Exception _billingSilence;
 
-    // The same for the accounting service, which is asked for the currency and the amount of every renewal.
+    // The same for the accounting service, by question: the account of the portal, then the amount of the plan.
     private readonly WalletRenewalAccountingSilence _accountingSilence = new();
 
-    // The entries put on record as waiting for their currency or amount: they go back into the journal unchanged and are
-    // logged the first time only.
+    // The entries this process put on record as waiting for their currency or amount: they go back into the journal
+    // unchanged, and the process logs neither the wait again nor that they were left queued.
     private readonly HashSet<WalletRenewalJournalEntry> _priceUnknown = [];
 
     // The renewals taken on and not finished yet, see WalletRenewalJournalEntry.
@@ -351,7 +351,7 @@ public class RenewSubscriptionService(
             // on record before anything below can end the renewal
             logger.ErrorRenewSubscriptionServiceInterrupted(data.TenantId, Describe(renewedQuota, renewedQuantity), data.Stage.ToString(), data.Attempt);
         }
-        else if (interrupted && !waiting)
+        else if (interrupted && !waiting && !_priceUnknown.Contains(asRead))
         {
             logger.WarningRenewSubscriptionServiceLeftQueued(data.TenantId, Describe(renewedQuota, renewedQuantity));
         }
@@ -571,20 +571,16 @@ public class RenewSubscriptionService(
 
             try
             {
-                (currency, requiredAmount) = await _accountingSilence.AskAsync(data.PaymentRequestedAt ?? data.StageSince, DateTime.UtcNow, async () =>
-                {
-                    var walletCurrency = tariffService.GetAccountingWalletCurrency(await tariffService.ReadCustomerBalanceAsync(data.TenantId, stoppingToken));
+                var waitingSince = data.PaymentRequestedAt ?? data.StageSince;
 
-                    if (targetQuota.Additional)
-                    {
-                        return (walletCurrency, 0m);
-                    }
+                currency = await _accountingSilence.AskAsync(WalletRenewalAccountingSilence.AccountQuestion, waitingSince, DateTime.UtcNow,
+                    async () => tariffService.GetAccountingWalletCurrency(await tariffService.ReadCustomerBalanceAsync(data.TenantId, stoppingToken)));
 
-                    // priced off the target quota
-                    var walletCurrencyHelper = scope.ServiceProvider.GetRequiredService<WalletCurrencyHelper>();
-
-                    return (walletCurrency, await walletCurrencyHelper.GetWalletAmountAsync(targetQuota, nextQuantity, walletCurrency, stoppingToken));
-                });
+                // priced off the target quota
+                requiredAmount = targetQuota.Additional
+                    ? 0m
+                    : await _accountingSilence.AskAsync(WalletRenewalAccountingSilence.AmountQuestion(targetQuota.TenantId, currency), waitingSince, DateTime.UtcNow,
+                        () => scope.ServiceProvider.GetRequiredService<WalletCurrencyHelper>().GetWalletAmountAsync(targetQuota, nextQuantity, currency, stoppingToken));
             }
             catch (Exception ex) when (WalletRenewalRules.OutcomeOfUnreadPrice(ex, data, DateTime.UtcNow, stoppingToken.IsCancellationRequested) is { } outcome)
             {

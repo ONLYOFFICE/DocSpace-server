@@ -57,8 +57,8 @@ internal static class Plans
     public const int AdminWalletProductId = 1013;
     public const decimal AdminWalletPrice = 20m;
 
-    // The yearly plan paid from the wallet, "adminwalletyear" (quota -19), at 220 USD per administrator. The stubbed
-    // payment services do not price it, so the price is the one the catalogue stores.
+    // The yearly plan paid from the wallet, "adminwalletyear" (quota -19), at 220 USD per administrator, the
+    // price the catalogue stores too; the stubbed accounting service has none in EUR.
     public const int AdminWalletYearQuotaId = -19;
     public const int AdminWalletYearProductId = 1021;
     public const decimal AdminWalletYearPrice = 220m;

@@ -519,12 +519,14 @@ public class PaymentController(
     /// `GET api/2.0/portal/tariff` shows. The call pays in the currency of the wallet account. If the plan has no price
     /// in it, the call converts the base price. Before it moves anything, the call reads the account, the price, and
     /// the exchange rate from the accounting service. If the accounting service does not know one of the currencies,
-    /// the call returns 402. If it gives no answer, a server error, or no exchange rate now, the call returns 502. If
-    /// it refuses the request or its answer cannot be read, the call returns 500. Nothing is moved then. Some errors
-    /// come after the subscription has ended. The moved money is then in the wallet. If the wallet and the bonus still
-    /// fall short after the top-up, the call returns 402. If the wallet balance cannot be read for the top-up, the call
-    /// returns 404. If the portal had no account, the call repeats the accounting reads after the move. Their errors
-    /// can come then too.
+    /// the call returns 402. If it gives no answer, a server error, or has no price or exchange rate now, the call
+    /// returns 502. If it refuses the request or its answer cannot be read, the call returns 500. Nothing is moved then.
+    /// If the billing service gives no answer to the move, the call returns 402. If that answer cannot be read, it
+    /// returns 500. The subscription may have ended all the same. Some errors come after the subscription has ended.
+    /// The moved money is then in the wallet. If the wallet and the bonus still fall short after the top-up, the call
+    /// returns 402. If the wallet balance cannot be read for the top-up, the call returns 404. If the portal had no
+    /// account, the call reads the new account after the move. If its currency is not the expected one, the call reads
+    /// the price and the rate again. These reads can fail after the move.
     /// </remarks>
     /// <summary>
     /// Move the subscription to the wallet
@@ -533,11 +535,11 @@ public class PaymentController(
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "`true` when the balance was moved to the wallet and the administrators were bought; `false` when the subscription has ended and the balance was moved, but the purchase of the administrators failed", typeof(bool))]
     [SwaggerResponse(400, "The request body cannot be read or has no `quantity`, `quantity` does not hold exactly one product or names neither administrators wallet plan (`adminwallet`, `adminwalletyear`) or names the plan of the other period than the subscription has, the number asked for is not greater than zero or is below the administrators the portal already has, or the plan currently paid is a wallet product or has no product identifier")]
-    [SwaggerResponse(402, "The plan of the portal is a trial, its tariff is restricted, the balance could not be moved, the accounting service does not know the currency of the price or of the wallet account, or the wallet and the bonus are still short of the price after the top-up")]
+    [SwaggerResponse(402, "The plan of the portal is a trial, its tariff is restricted, the balance could not be moved, the billing service gave no answer to the move, the accounting service does not know the currency of the price or of the wallet account, or the wallet and the bonus are still short of the price after the top-up")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set")]
     [SwaggerResponse(404, "This portal has no billing customer, its paid plan has no subscription, or after the move the wallet balance cannot be read")]
-    [SwaggerResponse(500, "The accounting service refused the request for the wallet account, the price or the exchange rate, or its answer could not be read; nothing was moved, unless the portal had no wallet account before the call")]
-    [SwaggerResponse(502, "The accounting service did not answer, answered with a server error or had no exchange rate now when it was asked for the wallet account, the price or the exchange rate; nothing was moved, unless the portal had no wallet account before the call")]
+    [SwaggerResponse(500, "The accounting service refused the request for the wallet account, the price or the exchange rate, or its answer could not be read: nothing was moved, unless the portal had no wallet account before the call; or the answer of the billing service to the move could not be read: the subscription may have ended")]
+    [SwaggerResponse(502, "The accounting service did not answer, answered with a server error or had no price or exchange rate now when it was asked for the wallet account, the price or the exchange rate; nothing was moved, unless the portal had no wallet account before the call")]
     [HttpPost("subscription/movetowallet")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
     public async Task<bool> MoveSubscriptionToWallet(QuantityRequestDto inDto)
@@ -2048,7 +2050,8 @@ public class PaymentController(
     /// The installation caches the list for all portals for up to an hour. So a change in the accounting service can
     /// take an hour to appear. To read the current prices that the customer sees, use `GET
     /// api/2.0/portal/payment/quotas`. If `serviceName` is too long, the call returns 400. If the accounting service
-    /// knows no service with this name, the call returns 404. If it does not answer or fails, the call returns 502.
+    /// knows no service with this name, the call returns 404. If it does not answer or fails, the call returns 502. If it
+    /// refuses the request or its answer cannot be read, the call returns 500.
     /// </remarks>
     /// <summary>
     /// Get the service prices from the accounting service
@@ -2059,6 +2062,7 @@ public class PaymentController(
     [SwaggerResponse(400, "The `serviceName` is longer than 255 characters")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the billing and accounting services are not configured on the server")]
     [SwaggerResponse(404, "The accounting service does not know a service named `serviceName`")]
+    [SwaggerResponse(500, "The accounting service refused the request, or its answer could not be read")]
     [SwaggerResponse(502, "The accounting service did not answer or answered with a server error")]
     [HttpGet("accounting/prices/{serviceName}")]
     public async Task<List<ServicePriceDto>> GetAccountingServicePrices(ServicePricesRequestDto inDto)

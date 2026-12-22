@@ -40,15 +40,17 @@ public interface ITariffService
     /// <summary>
     /// The unit prices of one wallet service by currency code, from the cache of <see cref="GetProductPriceInfoAsync"/>
     /// or the payment service. Unlike that method it throws when the prices cannot be read, so an amount to pay is never
-    /// worked out as if the service had no price in the currency.
+    /// worked out as if the service had no price in the currency. Empty when the service has no price; that answer is not
+    /// taken from the cache, so a price set meanwhile is seen.
     /// </summary>
     Task<Dictionary<string, decimal>> ReadWalletServicePricesAsync(string priceId);
 
     /// <summary>
     /// The unit prices of <see cref="GetProductPriceInfoAsync"/>, with the failures of the payment services returned, not
-    /// logged: the products of a service that failed are left out of the prices.
+    /// logged: the products of a service that failed are left out of the prices. The token ends the wait for the payment
+    /// services: one that has not answered by then has failed, and the prices from the cache and of the other are returned.
     /// </summary>
-    Task<(Dictionary<string, Dictionary<string, decimal>> Prices, IReadOnlyList<Exception> Failures)> ReadProductPriceInfoAsync(bool wallet, List<string> productIds);
+    Task<(Dictionary<string, Dictionary<string, decimal>> Prices, IReadOnlyList<Exception> Failures)> ReadProductPriceInfoAsync(bool wallet, List<string> productIds, CancellationToken cancellationToken = default);
     Task<IEnumerable<PaymentInfo>> GetPaymentsAsync(int tenantId);
     Task<Tariff> GetTariffAsync(int tenantId, bool withRequestToPaymentSystem = true, bool refresh = false);
     Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false, string siteName = null, string accountCurrency = null);

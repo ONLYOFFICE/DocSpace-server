@@ -92,6 +92,40 @@ public class TariffServiceStrictReadTests
         (await service.ReadWalletServicePricesAsync("backup")).ContainsKey("USD").Should().Be(priced);
     }
 
+    // The list read keeps "no price" for its hour; a purchase must see the price as soon as it is set.
+    [Fact]
+    public async Task ReadWalletServicePrices_NoPriceYet_IsAskedAgain()
+    {
+        var priced = false;
+        var (service, _) = CreateService(_ => Reply(HttpStatusCode.OK, priced
+            ? """{"collection":[{"name":"backup","priceValue":10,"currency":{"code":"USD"}}],"totalQuantity":1}"""
+            : """{"collection":[],"totalQuantity":0}"""));
+
+        await service.GetProductPriceInfoAsync(true, ["backup"]);
+        (await service.ReadWalletServicePricesAsync("backup")).Should().BeEmpty();
+
+        priced = true;
+
+        (await service.ReadWalletServicePricesAsync("backup")).Should().ContainKey("USD");
+    }
+
+    [Fact]
+    public async Task ReadProductPriceInfo_AccountingIsSilent_KeepsThePricesItAlreadyHas()
+    {
+        var silent = false;
+        var (service, _) = CreateService(_ => silent
+            ? ServerError() with { Delay = TimeSpan.FromSeconds(10) }
+            : Reply(HttpStatusCode.OK, """{"collection":[{"name":"backup","priceValue":10,"currency":{"code":"USD"}}],"totalQuantity":1}"""));
+        await service.GetProductPriceInfoAsync(true, ["backup"]);
+        silent = true;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+
+        var (prices, failures) = await service.ReadProductPriceInfoAsync(true, ["backup", "admin"], limit.Token);
+
+        prices.Should().ContainSingle().Which.Key.Should().Be("backup");
+        failures.Should().ContainSingle().Which.Should().BeAssignableTo<OperationCanceledException>();
+    }
+
     [Fact]
     public async Task ReadWalletServicePrices_PricesReadForAList_AreTakenFromTheCache()
     {

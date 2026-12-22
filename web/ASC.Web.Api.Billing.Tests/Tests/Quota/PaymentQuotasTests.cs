@@ -39,7 +39,7 @@ namespace ASC.Web.Api.Billing.Tests.Tests.Quota;
 public class PaymentQuotasTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     [Fact]
-    public async Task GetPaymentQuotas_Wallet_ListsTheYearlyPlanWithItsStoredPrice()
+    public async Task GetPaymentQuotas_Wallet_ListsTheYearlyPlanWithItsPrice()
     {
         // Act
         var quotas = (await _paymentApi.GetPaymentQuotasAsync(wallet: true, cancellationToken: TestContext.Current.CancellationToken)).Response;

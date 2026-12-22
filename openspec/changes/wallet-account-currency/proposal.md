@@ -17,7 +17,7 @@ in another one would be shown, topped up and renewed in a currency its money is 
 - **BREAKING** `topUpDeposit` accepts only the currency of the account once there is one.
 - **BREAKING** `getCheckoutSetupUrl`, `applyPromoCode`, `topUpDeposit` and `moveSubscriptionToWallet` answer 502 when the
   accounting service gives no answer or a server error for the account, its currencies, a price or a rate, or has no
-  rate now.
+  price or rate now.
 - **BREAKING** `setTenantWalletSettings` refuses a currency that is not the account's.
 
 ## Capabilities
@@ -55,12 +55,15 @@ None.
   USD; with an account in another currency the services priced in it are shown in it.
 - **Upcoming payments**: the entries of one answer can carry different currencies.
 - **Buying wallet services**: its text stands; "the accounting currency" is now the currency of the account.
+- **Moving the subscription balance to the wallet**: the scenario "Price of the administrators product" said the price is
+  read from the quota itself. The amount is now the price of the accounting service, so it can differ from the stored
+  one, and a plan without a price there answers 502 before anything is moved. A wallet in USD needs that read too.
 - **502 instead of an answer** in the four operations named under What Changes while the accounting service is
   down. Before, they went on without asking it for the currency.
 - **Automatic renewal of a wallet subscription**: a renewal whose currency or amount cannot be read waits for up to
   thirty minutes before the failure letter; one in a currency the accounting service does not know gets the letter at
   once.
-- SDKs and the OpenAPI document: new fields and 502 responses; both have to be regenerated. Webhooks, socket events,
+- SDKs and the OpenAPI document: new fields, 500 and 502 responses; both have to be regenerated. Webhooks, socket events,
   backup and restore, portal migration: none. Stored data: nothing is migrated; stored top-up settings keep their
   currency, see "Automatic top-up settings".
 

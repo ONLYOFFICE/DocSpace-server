@@ -234,18 +234,18 @@ public class WalletRenewalRulesTests
         var silence = new WalletRenewalAccountingSilence();
         var asked = 0;
 
-        await FluentActions.Awaiting(() => silence.AskAsync(_now, _now, Silent)).Should().ThrowAsync<AccountingTransportException>();
-        await FluentActions.Awaiting(() => silence.AskAsync(_now, _now, Silent)).Should().ThrowAsync<AccountingTransportException>();
+        await FluentActions.Awaiting(() => silence.AskAsync("a", _now, _now, Silent)).Should().ThrowAsync<AccountingTransportException>();
+        await FluentActions.Awaiting(() => silence.AskAsync("a", _now, _now, Silent)).Should().ThrowAsync<AccountingTransportException>();
 
         asked.Should().Be(1, "the second renewal takes the silence for its answer");
 
-        await FluentActions.Awaiting(() => silence.AskAsync(_now, _now + WalletRenewalRules.VerifyPeriod, Silent)).Should().ThrowAsync<AccountingTransportException>();
+        await FluentActions.Awaiting(() => silence.AskAsync("a", _now, _now + WalletRenewalRules.VerifyPeriod, Silent)).Should().ThrowAsync<AccountingTransportException>();
 
         asked.Should().Be(2, "a renewal past its wait is asked about itself");
 
         silence.Clear();
 
-        (await silence.AskAsync(_now, _now, () => Task.FromResult(1))).Should().Be(1, "a new run asks again");
+        (await silence.AskAsync("a", _now, _now, () => Task.FromResult(1))).Should().Be(1, "a new run asks again");
 
         Task<int> Silent()
         {
@@ -260,10 +260,25 @@ public class WalletRenewalRulesTests
     {
         var silence = new WalletRenewalAccountingSilence();
 
-        await FluentActions.Awaiting(() => silence.AskAsync(_now, _now, () => Task.FromException<int>(new AccountingException("failed") { ServiceFailed = true })))
+        await FluentActions.Awaiting(() => silence.AskAsync("a", _now, _now, () => Task.FromException<int>(new AccountingException("failed") { ServiceFailed = true })))
             .Should().ThrowAsync<AccountingException>();
 
-        (await silence.AskAsync(_now, _now, () => Task.FromResult(1))).Should().Be(1);
+        (await silence.AskAsync("a", _now, _now, () => Task.FromResult(1))).Should().Be(1);
+    }
+
+    // A rate that is never answered for one currency costs neither the accounts nor the amounts in another their answer.
+    [Fact]
+    public async Task AccountingSilence_OfOneQuestion_DoesNotHoldAnother()
+    {
+        var silence = new WalletRenewalAccountingSilence();
+        var pounds = WalletRenewalAccountingSilence.AmountQuestion(-14, "GBP");
+
+        await FluentActions.Awaiting(() => silence.AskAsync(pounds, _now, _now, () => Task.FromException<int>(new AccountingTransportException("no answer", null))))
+            .Should().ThrowAsync<AccountingTransportException>();
+
+        (await silence.AskAsync(WalletRenewalAccountingSilence.AccountQuestion, _now, _now, () => Task.FromResult(1))).Should().Be(1);
+        (await silence.AskAsync(WalletRenewalAccountingSilence.AmountQuestion(-14, "USD"), _now, _now, () => Task.FromResult(2))).Should().Be(2);
+        await FluentActions.Awaiting(() => silence.AskAsync(pounds, _now, _now, () => Task.FromResult(3))).Should().ThrowAsync<AccountingTransportException>();
     }
 
     [Fact]

@@ -2101,7 +2101,8 @@ public static class AccountingHttpClientExtension
                         }
 
                         // A 400 is the accounting service's answer about the request or the state it found, so asking
-                        // again cannot change it.
+                        // again at once is not worth it. An exchange rate it does not have now comes as a 400 too: that
+                        // one is repeated by the caller, later.
                         if (response.StatusCode == HttpStatusCode.BadRequest)
                         {
                             return false;

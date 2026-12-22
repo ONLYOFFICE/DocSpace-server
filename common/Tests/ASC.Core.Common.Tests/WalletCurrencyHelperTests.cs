@@ -85,10 +85,24 @@ public class WalletCurrencyHelperTests
         (await helper.GetWalletAmountAsync(Backup(), 3, currency, TestContext.Current.CancellationToken)).Should().Be(expected);
     }
 
-    [Fact]
-    public async Task GetWalletAmount_ServiceNotPriced_CountsThePriceOfTheQuota()
+    // The quota still holds its stored price of 10 USD: the wallet must not be topped up by it.
+    [Theory]
+    [InlineData("USD", null)]
+    [InlineData("EUR", null)]
+    [InlineData("USD", "EUR")]
+    public async Task GetWalletAmount_ServiceNotPriced_ThrowsInsteadOfTheStoredPrice(string walletCurrency, string? pricedIn)
     {
-        (await CreateHelper(Prices()).GetWalletAmountAsync(Backup(), 3, "USD", TestContext.Current.CancellationToken)).Should().Be(30m);
+        var helper = CreateHelper(pricedIn == null ? Prices() : Prices((pricedIn, 9m)), Rate(0.5m));
+
+        var exception = await Assert.ThrowsAsync<WalletServiceNotPricedException>(() => helper.GetWalletAmountAsync(Backup(), 3, walletCurrency, TestContext.Current.CancellationToken));
+
+        exception.ServiceFailed.Should().BeTrue("the API answers 502 and a renewal waits");
+    }
+
+    [Fact]
+    public async Task GetWalletAmount_FreeService_IsZero()
+    {
+        (await CreateHelper(Prices(("USD", 0m))).GetWalletAmountAsync(Backup(), 3, "USD", TestContext.Current.CancellationToken)).Should().Be(0m);
     }
 
     // The stubs never answer, so without the token on the read this test would end with a timeout.
@@ -172,7 +186,7 @@ public class WalletCurrencyHelperTests
         answers[silent] = args => silent switch
         {
             "ReadCustomerBalanceAsync" => NeverAnswersAsync((CancellationToken)args![1]!),
-            "ReadProductPriceInfoAsync" => new TaskCompletionSource<(Dictionary<string, Dictionary<string, decimal>>, IReadOnlyList<Exception>)>().Task,
+            "ReadProductPriceInfoAsync" => PricesNeverAnsweredAsync((CancellationToken)args![2]!),
             _ => new TaskCompletionSource<List<Currency>>().Task
         };
 
@@ -185,23 +199,38 @@ public class WalletCurrencyHelperTests
         price.CurrencySymbol.Should().Be(symbol);
     }
 
-    // The account of one portal is slow to answer and leaves the shared prices no time: the next portal still asks for them.
+    // Together the two reads take longer than the limit of 5 s, each of them less: a slow account costs the prices nothing.
     [Fact]
-    public async Task GetShownPrices_SlowAccountUsesUpTheLimit_IsNotRememberedAsAFailureOfThePrices()
+    public async Task GetShownPrices_SlowAccount_LeavesThePricesTheirOwnLimit()
     {
-        var priceReads = 0;
         var helper = CreateHelper(
-            Answer("ReadCustomerBalanceAsync", args => EuroAccountAfterAsync((int)args![0]! == TenantId ? TimeSpan.FromSeconds(4) : TimeSpan.Zero, (CancellationToken)args[1]!)),
-            Answer("ReadProductPriceInfoAsync", _ => ++priceReads == 1
-                ? new TaskCompletionSource<(Dictionary<string, Dictionary<string, decimal>>, IReadOnlyList<Exception>)>().Task
-                : Task.FromResult(BackupPrices())),
+            Answer("ReadCustomerBalanceAsync", args => EuroAccountAfterAsync(TimeSpan.FromSeconds(3), (CancellationToken)args![1]!)),
+            Answer("ReadProductPriceInfoAsync", args => BackupPricesAfterAsync(TimeSpan.FromSeconds(3), (CancellationToken)args![2]!)),
             Answer("GetAllAccountingCurrenciesAsync", _ => Task.FromResult(new List<Currency>())));
 
-        var slow = await helper.GetShownPricesAsync(TenantId, [Backup()]);
-        var next = await helper.GetShownPricesAsync(TenantId + 1, [Backup()]);
+        var prices = await helper.GetShownPricesAsync(TenantId, [Backup()]);
 
-        slow.Should().ContainSingle().Which.Value.Currency.Should().Be("USD");
-        next.Should().ContainSingle().Which.Value.Currency.Should().Be("EUR");
+        prices.Should().ContainSingle().Which.Value.Currency.Should().Be("EUR");
+    }
+
+    // The prices are the same for every portal, so the page of another one does not wait for the silent service again.
+    [Fact]
+    public async Task GetShownPrices_PricesNeverAnswered_AreAskedAndLoggedOnce()
+    {
+        var reads = 0;
+        var logger = new CountingLogger();
+        var helper = CreateHelper("US", logger, Balance("EUR"), Answer("ReadProductPriceInfoAsync", args =>
+        {
+            reads++;
+
+            return PricesNeverAnsweredAsync((CancellationToken)args![2]!);
+        }));
+
+        await helper.GetShownPricesAsync(TenantId, [Backup()]);
+        await helper.GetShownPricesAsync(TenantId + 1, [Backup()]);
+
+        reads.Should().Be(1);
+        logger.Warnings.Should().Be(1);
     }
 
     // Two pages opened during a failure: the service is asked and the failure is logged once for both.
@@ -310,6 +339,28 @@ public class WalletCurrencyHelperTests
         await Task.Delay(Timeout.Infinite, cancellationToken);
 
         return new Balance();
+    }
+
+    // As the real read: the end of the wait is the failure of the service that has not answered.
+    private static async Task<(Dictionary<string, Dictionary<string, decimal>>, IReadOnlyList<Exception>)> PricesNeverAnsweredAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+        catch (OperationCanceledException e)
+        {
+            return ([], [e]);
+        }
+
+        return ([], []);
+    }
+
+    private static async Task<(Dictionary<string, Dictionary<string, decimal>>, IReadOnlyList<Exception>)> BackupPricesAfterAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        await Task.Delay(delay, cancellationToken);
+
+        return BackupPrices();
     }
 
     private static async Task<Balance> EuroAccountAfterAsync(TimeSpan delay, CancellationToken cancellationToken)

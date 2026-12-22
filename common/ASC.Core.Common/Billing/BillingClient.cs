@@ -824,6 +824,18 @@ public class BillingTransportException : BillingException
 public class WalletCurrencyNotConvertedException(string fromCurrency, string toCurrency)
     : BillingException($"The accounting service does not know {fromCurrency} or {toCurrency}");
 
+/// <summary>
+/// A wallet service has no price in force now, so what the wallet would be charged is not known. The price is set in the
+/// accounting service, so it counts as a failure of that service, worth repeating once the price is there.
+/// </summary>
+public class WalletServiceNotPricedException : AccountingException
+{
+    public WalletServiceNotPricedException(string priceId) : base($"The wallet service {priceId} has no price now")
+    {
+        ServiceFailed = true;
+    }
+}
+
 public class BillingLicenseTypeException(string message) : BillingException(message);
 
 public class BillingNotConfiguredException : BillingException

@@ -269,13 +269,14 @@ public sealed class PaymentServiceStub : IDisposable
             (PaymentService.Billing, _, _) => PaymentServiceAnswer.Json($$"""{"Message":"error: cannot find {{call.PortalId}}"}"""),
 
             // Two services have a price in EUR next to the one the catalogue stores: the backup and the administrators paid
-            // from the wallet, whom accounting knows as "admin". The others are not priced here. The stack caches the
-            // prices for every portal.
+            // from the wallet, whom accounting knows as "admin". Those paid for by the year ("adminyear") have the base price
+            // only, and the others are not priced here. The stack caches the prices for every portal.
             (PaymentService.Accounting, "GET", "/service") => PaymentServiceAnswer.Json(
                 $$$"""
-                {"totalQuantity":2,"collection":[
+                {"totalQuantity":3,"collection":[
                     {"name":"backup","priceValue":10,"currency":{"code":"USD"},"prices":[{"currencyCode":"EUR","priceValue":9}]},
-                    {"name":"admin","priceValue":20,"currency":{"code":"USD"},"prices":[{"currencyCode":"EUR","priceValue":{{{AdminWalletEuroPrice}}}}]}
+                    {"name":"admin","priceValue":20,"currency":{"code":"USD"},"prices":[{"currencyCode":"EUR","priceValue":{{{AdminWalletEuroPrice}}}}]},
+                    {"name":"adminyear","priceValue":220,"currency":{"code":"USD"},"prices":[{"currencyCode":"USD","priceValue":220}]}
                 ]}
                 """),
 

@@ -33,24 +33,29 @@ account, the prices and the rate in separate requests, each of which can fail.
    entry as it was. Both are decided in `WalletRenewalRules.OutcomeOfUnreadPrice`.
 7. **A failed read for display is remembered for a minute** in the memory of the process, under keys of its own, so an
    outage costs a page one wait and one log line. The reads that decide about money do not look at it.
-   A failure of the prices is remembered per service, as each payment service fails for its own. A read the limit cut short
-   because an earlier one had used it up is not remembered.
+   A failure of the prices is remembered per service, as each payment service fails for its own. The account, the prices
+   and the currencies each have the whole limit: with one limit for all, a slow account of one portal would have counted
+   as a failure of the prices, which every portal shares.
 8. **Stored top-up settings are not migrated.** The read shows the currency of the account and the job tops up in it;
    the stored value stays until the next save. Settings stored without a currency keep none and top up nothing.
 
 9. **What is charged is priced from the services, not from the quota.** The quota may hold the stored price or one
-   read earlier; the price of the services is at most as old as their cache (an hour). The quota stands in only for a
-   service without a price in force, which the accounting service answers as 0 with no prices.
-10. **One silence of the accounting service per run.** After a request without an answer the other renewals that may
-   still wait do not ask it (`WalletRenewalAccountingSilence`), so an outage costs a run one client timeout,
-   and one more for each renewal past its thirty minutes.
+   read earlier; the price of the services is at most as old as their cache (an hour). A service without a price in
+   force, which the accounting service answers as 0 with no prices, is a failure before any money moves
+   (`WalletServiceNotPricedException`): the stored price would have the wallet topped up for what is not sold now. "No
+   price" is asked again by every purchase, also while the lists have it in their cache.
+10. **One silence of the accounting service per question and run.** After a read of the account without an answer the
+   other renewals that may still wait do not read theirs (`WalletRenewalAccountingSilence`); the same goes for the amount
+   of a plan in a currency. One silence for all questions was rejected: a rate that is never answered would have held the
+   renewals that need no rate. A service that answers with an error is asked by every renewal.
 
 Existing behaviour the design relies on, all in `billing`: "Buying wallet services" (the purchase is in the currency it
 is given), "Automatic top-up and low-balance watch" (settings without a currency top up nothing).
 
 ## Risks / Trade-offs
 
-- `moveSubscriptionToWallet` of a portal without an account learns the final currency only after the move, and reads the
-  account and the amount again; a failure there comes after the subscription has ended, and the money stays in the wallet.
-- A price list asks for the balance on every call; the wait is limited (`WalletCurrencyHelper._shownReadTimeout`).
+- `moveSubscriptionToWallet` of a portal without an account learns the final currency only after the move: it reads the
+  account again, and the amount when the currency is another one; a failure there comes after the subscription has ended, and the money stays in the wallet.
+- A price list asks for the balance on every call; the wait for each read is limited
+  (`WalletCurrencyHelper._shownReadTimeout`), so a page waits longer when several of them are slow.
 - For up to a minute after a failure a page goes on showing base prices although the accounting service answers again.
