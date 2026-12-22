@@ -71,8 +71,12 @@ public class RecoveryFormerUsersTests(AspireAppFixture fixture) : RecoveryKeyTes
         await _filesClient.Authenticate(scene.RoomOwner);
         await ArchiveRoomAndWait(scene.RoomId);
         var outside = (await CreateFile("outside.docx", FolderType.USER, Owner)).Id;
-        await ExecuteSql($"UPDATE files_file SET encrypted = 1 WHERE id = {outside};");
+        // In an ordinary room: the condition on private rooms alone leaves this file out.
+        var ordinaryRoomId = (await CreateCustomRoom("Autotest ordinary")).Id;
+        var inOrdinaryRoom = (await CreateFile("ordinary.docx", ordinaryRoomId)).Id;
+        await ExecuteSql($"UPDATE files_file SET encrypted = 1 WHERE id IN ({outside}, {inOrdinaryRoom});");
         await IssueInTheStore(outside, scene.Member.Id, scene.RecoveryKeyId);
+        await IssueInTheStore(inOrdinaryRoom, scene.Member.Id, scene.RecoveryKeyId);
 
         (await FormerUsers()).Users.Should().Equal((scene.Member.Id, 1));
     }

@@ -177,4 +177,98 @@ The list of the previous change holds ("Tests failing on the base" in the design
 
 ## Closing runs
 
-Filled by group 6.
+### Wide runs (tasks 6.1 and 6.2)
+
+On 2026-12-22 at `8bad1c75fb`, on portals the tests create without a key unless a test makes one. The parts are those of
+"Tests failing on the base", the external links and the settings in one run, compared by name.
+
+| Run | Tests | Failed | Against the base |
+|---|---|---|---|
+| `_08_Privacy.RecoveryKey` | 506 | 0 | none on the base either |
+| `_08_Privacy.ExternalLinks` and `_07_Settings` | 611 | 6 | the same five, and one named below |
+| `_08_Privacy`, the rest | 615 | 21 | the same 21 |
+| `ASC.Web.Api.Billing.Tests`, whole | 588 | 7 | the same seven |
+| `ASC.Core.Common.Tests`, whole | 3633 | 1 | the same one |
+| `ASC.Notify.Tests`: `RecoveryKeyLettersTests` | 10 | 0 | none |
+
+- The unit suite first ran beside the external links and the settings. In that run two more unit tests failed,
+  `MemoryCacheClearBehaviourTests::ClearAndNotifyAsync_ProcessesOverOneRedis_ClearsTheirMemoryCachesAndLeavesTheDefaultOnes` and
+  `SocketMultiNodeTests::Process_ThatStops_ClosesItsSocketsAtOnceAndDoesNotWaitForTheShutdownTimeout`, and so did
+  `PrivateLinkLogTests::TheProof_TheHash_AndTheSealedKeys_NeverReachTheLogs_RefusedRequestsIncluded`, which could not open a
+  packed log. Run apart, the suite and that test pass but for the failure of the base; the row of the unit suite is that run.
+- `ASC.Web.slnx` and `ASC.Tests.slnx` build.
+
+### Tests proven red (task 6.1)
+
+`prove-red.sh --before` on 2026-12-22 at `8bad1c75fb` with the code named here taken away, in nine batches. A test in several
+batches is red in each. The first series left one of 43 green: without the condition on private rooms
+`TheFilesOfAnArchivedRoom_AreCounted_AndAFileOutsideThePrivateRoomsIsNot` passed, as its file outside the rooms is left out by
+the condition on the section too. The test got a file in an ordinary room and is red without that condition. The tests are
+green with the code: the runs above, and `RecoveryFormerUsersTests` again after its change, 11 of 11.
+
+| Test | What was taken away |
+|---|---|
+| `RecoveryFormerWrapsDeleteTests::ARecoveryAdministrator_AndAMember_AreRefusedBeforeTheBody_AndTheWrapsStay` | the owner's check of the deletion, before the password and under the lock |
+| `RecoveryKeyPasswordTests::TheDeletionOfFormerWraps_NeedsTheOwnersPassword` | the password of the deletion |
+| `RecoveryFormerWrapsDeleteTests::AnotherId_AndNoId_AreRefused_AndTheWrapsStay` | the comparison of the id in the deletion |
+| `RecoveryFormerWrapsDeleteTests::ARepeatedCall_AndAKeyReplacedWithoutWraps_Are204_AndRecordNothing` | the condition that wraps were deleted, for the event |
+| `RecoveryKeySocketTests::TheDeletionOfFormerWraps_ReachesAMembersClientOnce_WithTheCurrentId` | the socket event of the deletion |
+| `RecoveryKeyReplaceTests::WhileAWrapOfTheFormerKeyIsStored_AnotherKeyIs409_AndTheSamePublicKeyIs200` | the open change in the replacement |
+| `RecoveryKeyDisableTests::WhileAWrapOfTheFormerKeyIsStored_Is409_AndTheKeyStaysActive` | the open change in `disable` |
+| `RecoveryKeyReplaceTests::AWrapOfAFileOutsideTheRooms_StaysAfterTheReplacement_AndStopsTheNextOne` | the files outside the private rooms in the open change |
+| `RecoveryKeySettingsTests::KeysReplacedWithoutWraps_AreNamedOldestFirst_AndNoChangeIsOpen` | the mark that the phrase may be known |
+| `RecoveryWrapsStoreTests::AValueThatIsNoWrapOfTheFixedFormat_Is400` | the format of a stored wrap |
+| `RecoveryWrapsStoreTests::AnotherKey_Is409ForTheCall_AndNothingIsStored` | the comparison of the key id in the store |
+| `RecoveryWrapsStoreTests::TheCallersOfNoRight_AreRefusedBeforeTheBody_AndNothingIsStored` | the role check of the store, before the body and under the lock |
+| `RecoveryWrapsStoreTests::AfterTheFormerWrapsWereDeleted_TheItemIs404` | the 404 of a file without a wrap of the former key |
+| `RecoveryWrapsStoreLimitsTests::AFailureOfTheStore_IsThe500OfItsItem_AndTheOthersAreStoredAndRecorded` | the error of one item |
+| `RecoveryFileKeysEventTests::WrapsAnAdministratorStores_TellThePortalOwner_AndTheRoom` | the socket event of the stored wraps |
+| `RecoveryIssuedKeysTests::AKeyIssuedWithAnyFormerKey_NeedsRecovery` | the former keys before the last one |
+| `RecoveryIssuedKeysTests::KeysIssuedWithTheFormerKey_PutTheirFilesToRecover_UntilTheUserStoresAnOwnOne` | the sender in the condition, in the queries of the files, the rooms and the wraps, one at a time |
+| `RecoveryIssuedKeysTests::AKeyIssuedWithTheCurrentKey_TakesThePlaceOfTheIssuedOne_AndNeedsNoRecovery` | the sender in the condition, in the query of the targets and in the deletion of the issued key, one at a time |
+| `RecoveryIssuedKeysTests::AnOwnKeyStoredDuringTheCall_IsKept_AndItsItemIs409` | the condition of the replacement of an issued key |
+| `RecoveryIssuedKeysTests::AFailedStore_KeepsTheIssuedKey` | the transaction of that replacement |
+| `RecoveryFormerWrapsReadTests::AKeyReplacedBeforeTheLastOne_Is404` | the open change in the choice of the served key |
+| `RecoveryFormerWrapsReadTests::AnUnknownId_AndTheFormerIdAfterItsWrapsWereDeleted_Are404` | the same |
+| `RecoveryFormerWrapsReadTests::ThePagesOfTheFormerKey_LeaveOutTheCoveredFiles` | the files with a current wrap, in the pages of the wraps |
+| `RecoveryFormerWrapsReadTests::TheFormerId_ServesTheFilesThatRestOnItAlone_UntilNoneIsLeft` | the files with a current wrap, in the headers |
+| `RecoveryFormerWrapsReadTests::TheEventOfARead_HoldsTheIdOfTheKeyThatWasRead` | the id of the served key in the audit event |
+| `RecoveryRoomsListTests::FilesThatRestOnTheFormerKeyAlone_AreCountedInEachRoom` | the files with a current wrap, in the counters of the rooms |
+| `RecoveryKeyCoverageTests::FilesThatRestOnTheFormerKeyAlone_AreCounted_UntilItsWrapsAreDeleted` | the files with a current wrap, in the totals |
+| `RecoveryKeySettingsTests::DuringAChange_MembersReadTheFormerId_AndRecoveryAdministratorsTheFormerKey` | the short form of the key for members |
+| `RecoveryFormerUsersTests::ADisabledUser_IsNotListed` | the condition on active users |
+| `RecoveryFormerUsersTests::TheFilesOfAnArchivedRoom_AreCounted_AndAFileOutsideThePrivateRoomsIsNot` | the archive, and the condition on private rooms, one at a time |
+| `RecoveryFormerUsersTests::TwoUsers_AreServedInPages_AscendingById` | the start of a page after the last user |
+| `RecoveryFormerUsersTests::APage_IsFromOneToAHundred_AndEmptyOnAPortalThatNeverReplacedItsKey` | the limit of a page: 99 and 101 in place of 100 |
+| `RecoveryFormerUsersTests::AListedAdministrator_ReadsTheList_AndAnybodyElseIsRefused` | the role check of the list |
+| `RecoveryKeySaasTests::TheRoutesOfTheRotationStage_Are403ForThePortalOwner` | the check that the installation is self-hosted |
+| `RecoverySenderTextTests::TheText_IsTheOneAKeyOfTheSenderHolds` | the start of the text of the sender: 51 and 53 in place of 52; its length: 19 and 21 in place of 20 |
+
+### OpenAPI (task 6.3)
+
+`files_2.0.json` was emitted from the code at `8bad1c75fb` and compared with the committed one: no schema, property, parameter,
+enum value or response code is removed. Two operations are gone from it, `files/@private` and `files/settings/external/private`,
+which were renamed before this stage. The answers 400 and 500 of `setEncryptionInfo` stay and name no schema of the body any
+more. The document is not committed.
+
+The new operations are not in the committed document yet, so their tests call them over raw HTTP:
+
+| Operation | Tests |
+|---|---|
+| `setRecoveryKeyRoomWraps` | `RecoveryWrapsStoreTests`, `RecoveryWrapsStoreLimitsTests`, `RecoveryFileKeysEventTests`, `RecoveryIssuedKeysTests` |
+| `deleteFormerRecoveryKeyWraps` | `RecoveryFormerWrapsDeleteTests`, `RecoveryKeyPasswordTests`, `RecoveryKeySocketTests` |
+| `getFormerRecoveryKeyUsers` | `RecoveryFormerUsersTests` |
+
+All three are refused on a SaaS portal: `RecoveryKeySaasTests::TheRoutesOfTheRotationStage_Are403ForThePortalOwner`.
+
+### Joint runs (task 6.4)
+
+Filled when the client team has finished its half.
+
+### Checks of the change (task 6.5)
+
+On 2026-12-22, over the commit that writes this section: `openspec validate --all --strict` of version 2.3.0 passes, 39 of 39,
+and `--specs`, 30 of 30. `api_test_coverage.py --spec private-rooms`: 66 operations, two not called, `getPrivateRoomsFolder` and
+`privateRoomLinks`, which are not operations of this change; it reads the committed document, so the three new ones are in the
+table above. `scan.py --worktree --gate` has no gate line, over this commit and over the whole branch. The task stays open until
+the joint runs are done.

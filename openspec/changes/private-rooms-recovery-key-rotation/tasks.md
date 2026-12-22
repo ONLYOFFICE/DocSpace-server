@@ -67,12 +67,12 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 6. Closing
 
-- [ ] 6.1 Once: the recovery key folder and `prove-red.sh` over the new tests, with a mutation per decision: the role of the
+- [x] 6.1 Once: the recovery key folder and `prove-red.sh` over the new tests, with a mutation per decision: the role of the
   deletion, the open change in the replacement and in `disable`, the format of a stored wrap, the sender in the condition,
   the pages. Verify: the list with its result in "Closing runs"
-- [ ] 6.2 Once: each suite whose product code the change touched, compared with "Tests failing on the base", and a portal that
+- [x] 6.2 Once: each suite whose product code the change touched, compared with "Tests failing on the base", and a portal that
   never creates a key. Verify: totals and date in "Closing runs"
-- [ ] 6.3 The difference of the OpenAPI documents: nothing removed. The new operations and the tests that call them:
+- [x] 6.3 The difference of the OpenAPI documents: nothing removed. The new operations and the tests that call them:
   `setRecoveryKeyRoomWraps`, `deleteFormerRecoveryKeyWraps`, `getFormerRecoveryKeyUsers`. Verify: the list in
   "Closing runs"
 - [ ] 6.4 With the client team: the released client on a portal without a key and on one with an open change; the acceptance by
