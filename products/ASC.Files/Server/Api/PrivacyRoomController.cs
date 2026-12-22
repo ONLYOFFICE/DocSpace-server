@@ -257,8 +257,8 @@ public class PrivacyRoomControllerCommon(
     /// <remarks>
     /// Returns how many encrypted files of the private rooms of the portal have a wrap for the recovery key. It also
     /// lists the rooms that still have files without one, in ascending order of `roomId`. The totals cover all private
-    /// rooms, archived ones included, whatever the page. `uncheckedFiles` counts the files whose wrap is newer than the
-    /// last verification. Use `startIndex` and `count` to read the list in pages. The list shows room titles. It shows
+    /// rooms, archived ones included, whatever the page. The files whose wrap is newer than the last verification are
+    /// counted in `uncheckedFiles`. Use `startIndex` and `count` to read the list in pages. The list shows room titles. It shows
     /// them also when the caller is not a member. Only a recovery administrator can call it, the portal owner included.
     /// Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an
     /// installation that is not self-hosted, every caller gets 403. The call is read-only. A portal without an active
@@ -458,9 +458,10 @@ public class PrivacyRoomControllerCommon(
     /// Writes the file keys of files of a private room for a user whose access is restored. The call stores one key per
     /// file as the key of the user for that file. The answer has one item per file, in the order sent. An item that was
     /// not stored has `error`, and its `statusCode` is the HTTP status that says why. It is Not Found when the file is
-    /// no encrypted file of the room or has no wrap for the recovery key. It is Conflict when the file needs no recovery
-    /// for the user. It is Bad Request when `publicKeyId` is no current key pair of the user. It is also Bad Request when `privateKeyEnc` is empty or
-    /// too long. It is Internal Server Error when the store failed. The call still handles the other items. The list
+    /// no encrypted file of the room. It is also Not Found when the file has no wrap for the recovery key. It is
+    /// Conflict when the file needs no recovery for the user. It is Forbidden when the user lost the room during the
+    /// call. It is Bad Request when `publicKeyId` is no current key pair of the user. It is also Bad Request when
+    /// `privateKeyEnc` is empty or too long. It is Internal Server Error when the store failed. The call still handles the other items. The list
     /// holds 0 to 200 items, each with a numeric `fileId` named once. Otherwise the call returns 400 and stores
     /// nothing. Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in
     /// with an API key, an OAuth token, or basic authentication also gets 403. On an installation that is not
@@ -493,8 +494,8 @@ public class PrivacyRoomControllerCommon(
     /// <remarks>
     /// Returns one page of the private rooms of the portal for a recovery administrator. Each room has its owner, the
     /// state of the owner's account and three counts. It counts the encrypted files of the room in `totalFiles`, and
-    /// those without a wrap in `uncoveredFiles`. `uncheckedFiles` counts the files whose wrap is newer than the last
-    /// verification. Archived rooms and rooms without files are listed too. The rooms come in ascending order of
+    /// those without a wrap in `uncoveredFiles`. The files whose wrap is newer than the last verification are counted in
+    /// `uncheckedFiles`. Archived rooms and rooms without files are listed too. The rooms come in ascending order of
     /// `roomId`. While `hasMore` is true, send the last `roomId` as `afterRoomId` for the next
     /// page. The caller need not be a member of a room. Only a recovery administrator can call it, the portal owner
     /// included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets

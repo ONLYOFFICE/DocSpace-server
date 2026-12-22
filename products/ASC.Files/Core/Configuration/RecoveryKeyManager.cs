@@ -678,7 +678,7 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Makes the disabled key <paramref name="keyId"/> active again with the wraps it has: for the portal owner with their
-    /// own password. From the date of its deletion on nobody can, so a key whose wraps are partly deleted stays disabled.
+    /// own password. From the date of its deletion on nobody can, so a key whose deletion broke off stays disabled.
     /// </summary>
     public async Task<RecoveryKeySettings> EnableAsync(Guid? keyId, string passwordHash)
     {

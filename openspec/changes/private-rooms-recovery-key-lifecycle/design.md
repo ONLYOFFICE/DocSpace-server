@@ -229,4 +229,48 @@ Filled by group 8.
 
 ## Hand-over
 
-Filled by task 8.3.
+Written by task 8.3 from the code at `b7228531ca`. It gives what differs from "Hand-over" of the archived change
+`2026-12-22-private-rooms-recovery-key-succession`; whatever is not named here is as described there, "key checks",
+"room checks" and "password" included.
+
+### Limits
+
+| Limit | Value |
+|---|---|
+| Life of a disabled key | `files:recoveryKey:deletionDelay`, 7 days by default, 1 minute to 365 days |
+| Period of the background pass | `files:recoveryKey:deletionPeriod`, 1 minute by default, 5 seconds to 1 hour |
+| Letter about the near deletion | `RecoveryKeySettings.DeletionNotice` = 24 hours |
+| Rooms per page of `getRecoveryKeyCoverage` | `GetRecoveryKeyCoverageRequestDto.MaxCount` = 100 |
+
+### Refusals, in their order
+
+- `disableRecoveryKey`: not self-hosted 403, not owner nor recovery administrator 403, no `id` 400, password, then under
+  the lock the role again 403, no key 404, another `id` 409, a key already disabled 409.
+- `enableRecoveryKey`: the same order for the portal owner alone; an active key 409, a key whose `deletesOn` has come 409.
+- `deleteRecoveryKey`: the same order for the portal owner alone; an active key 409.
+- `setRecoveryKeyWordsChecked`: not self-hosted 403, not owner nor recovery administrator 403, no active key 404, no `id`
+  400, then under the lock the role again 403, another `id` or a key disabled in the meantime 409. No password.
+- `replaceRecoveryKey`: under the lock a disabled key 409, also for the public key it has.
+- `getRecoveryKeyCoverage`: paging 400, key checks; a recovery administrator reads it as the owner does.
+- `setRecoveryRoomOwner`: key checks, room checks with an archived room taken, then under the lock of the room: the present
+  owner, active, answers 200 and changes nothing; no role or no active account 400, a guest or a user 403, no personal key
+  403, a file with a wrap whose key the user holds for no current pair 409. The 422 for an active owner is gone.
+- An archived room is taken by every room route of the recovery key but `addRecoveryRoomMember`, which answers 403.
+- `setRecoveryAccess`: an item whose file has no wrap for the key gets `error` 404; every stored item gets `error` 403 when
+  the user no longer reads the room after the write.
+- `getRecoveryKeyRoomWraps`: 500 when the audit event cannot be stored; no page is handed out.
+
+### What a mock has to mirror
+
+- The state is read from `recoveryKey` of the settings: `state`, and for recovery administrators alone `disabledBy`,
+  `disabledOn`, `deletesOn`, `wordsCheckedOn`. After a deletion there is no `recoveryKey`.
+- A disabled key takes no wrap and gives none: the routes with key checks answer 404. It can be disabled, enabled and
+  deleted while the private rooms app is off.
+- `DELETE privacyroom/recoveryKey` answers 204 without a body when no wrap is left. After a 500 the key stays `disabled` with
+  `deletesOn` in the past: enabling answers 409, a repeated deletion finishes it, and so does the pass.
+- Disabling, enabling, deleting and the word check send `s:change-recovery-key` with the `id`; there is no new event. A
+  deletion sends it with the state `disabled`, so the settings have to be read again.
+- Wrong passwords are counted per caller, whatever address they come from; the types of the two refusals are unchanged.
+- `uncheckedFiles` is always present, in the summary, its rooms and the list. Before the first verification it equals the
+  number of files with a wrap.
+- An item of `POST files/access/own` has `viewUrl` when it has `fileKeys`.

@@ -1535,11 +1535,12 @@ public class FilesControllerCommon(
     /// Returns the file keys issued to the caller for several files. Each item reads one file as
     /// `GET api/2.0/files/{fileId}/access` does, with the same check. The call never returns the keys of other users,
     /// and it does not repeat `userKeys`. The answer has one item per file, and a file named twice gets one item. A file
-    /// the caller cannot read, or that is not there, gets `error` with its status code instead of `fileKeys`. The other files are not
-    /// affected. `viewUrl` is the address of the stored, encrypted content, as in `GET api/2.0/files/file/{fileId}`. Any signed-in user can call it. The call exists on a self-hosted installation only. On other
-    /// installations, every caller gets 403. The call is read-only, although it uses POST. The call returns 400 if
-    /// `fileIds` is missing or has more than 200 ids. An id that is not a number also returns 400. An empty list
-    /// returns an empty list. To read your key pairs, use `GET api/2.0/privacyroom/keys`.
+    /// the caller cannot read, or that is not there, gets `error` with its status code instead of `fileKeys`. The other
+    /// files are not affected. The field `viewUrl` is the address of the stored, encrypted content, as in
+    /// `GET api/2.0/files/file/{fileId}`. Any signed-in user can call it. The call exists on a self-hosted installation
+    /// only. On other installations, every caller gets 403. The call is read-only, although it uses POST. The call
+    /// returns 400 if `fileIds` is missing or has more than 200 ids. An id that is not a number also returns 400. An
+    /// empty list returns an empty list. To read your key pairs, use `GET api/2.0/privacyroom/keys`.
     /// </remarks>
     /// <summary>
     /// Get own encryption information of several files
