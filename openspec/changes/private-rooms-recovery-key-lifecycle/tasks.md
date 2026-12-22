@@ -31,7 +31,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   `private-rooms-recovery-key-succession`. By the session: run `codegraph sync`, read the statements of "Context" of
   design.md again and correct them, write the tests of `08_Private` and `07_Settings` that fail on the base into "Tests failing on the
   base". Verify: `VALIDATE`, then `openspec validate --all --strict` of the same version; the build of `ASC.Files`
-- [ ] 1.2 Settle the three open questions of design.md with the client team in the journal of the contract page; write the
+- [x] 1.2 Settle the three open questions of design.md with the client team in the journal of the contract page; write the
   answers into design.md and the delta. Verify: `VALIDATE`
 - [ ] 1.3 Record the read of the wraps of a room and hand the page out after its event (action 5186, every place design.md
   names). Correct the description of the route and add its 500. Verify: `IT RecoveryRoomWrapsTests`,

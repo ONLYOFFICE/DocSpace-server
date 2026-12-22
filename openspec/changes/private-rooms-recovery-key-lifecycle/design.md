@@ -153,13 +153,13 @@ disabled makes an older server of this branch read an unknown state; such a serv
 
 ## Open Questions
 
-To settle with the client team in task 1.2, each with the answer this design assumes:
+None is left. Task 1.2 settled three with the client team on 2026-12-22, in the journal of the contract page, each as
+this design assumed:
 
-1. Is the state `disabled` with `deletesOn` in the past enough for a key whose date has come and whose wraps the pass has not
-   deleted yet? Assumed: yes.
-2. Does a user with an unopenable own key in an archived room need `DELETE files/{fileId}/access/own` there? Assumed: no, 403
-   stays.
-3. Do the names `words-checked`, `uncheckedFiles` and `wordsCheckedOn` suit the client? Assumed: yes.
+1. A key whose date has come and whose wraps are not deleted yet stays `disabled` with `deletesOn` in the past; there is no
+   third state. The client tells it apart by the time.
+2. `DELETE files/{fileId}/access/own` keeps answering 403 in an archived room, and the client offers no request there.
+3. The names `words-checked`, `wordsCheckedOn` and `uncheckedFiles` stay.
 
 ## Closing runs
 
