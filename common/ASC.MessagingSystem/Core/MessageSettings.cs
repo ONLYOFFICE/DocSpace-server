@@ -43,6 +43,15 @@ public class MessageSettings
     private const string ZoomAppsUAHeader = "ZoomApps";
     private const string ZoomBrowserUAHeader = "ZoomWebKit";
 
+    /// <summary>The query parameter of a document server callback URL that carries the editor's address.</summary>
+    public const string CallbackClientIpParameter = "request-x-real-ip";
+
+    /// <summary>The query parameter of a document server callback URL that carries the editor's user agent.</summary>
+    public const string CallbackClientUserAgentParameter = "request-user-agent";
+
+    private static readonly object _callbackClientIpKey = new();
+    private static readonly object _callbackClientUserAgentKey = new();
+
     static MessageSettings()
     {
         Parser = Parser.GetDefault();
@@ -62,26 +71,53 @@ public class MessageSettings
             return null;
         }
 
-        var headers = request.Headers.ToDictionary(k => k.Key, v => v.Value);
+        // the address header is ours: a copy the caller sent, in any letter case, is dropped
+        var headers = request.Headers
+            .Where(h => !string.Equals(h.Key, XRemoteIpAddress, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(k => k.Key, v => v.Value);
 
-        if (!headers.TryGetValue(XRemoteIpAddress, out _))
+        var remoteIpAddress = GetIP(request);
+
+        if (!string.IsNullOrEmpty(remoteIpAddress))
         {
-            var remoteIpAddress = GetIP(request);
-
-            if (!string.IsNullOrEmpty(remoteIpAddress))
-            {
-                headers.Add(XRemoteIpAddress, remoteIpAddress);
-            }
+            headers.Add(XRemoteIpAddress, remoteIpAddress);
         }
 
         return headers;
     }
 
+    /// <summary>
+    /// Takes the editor's address and user agent from the query of a document server callback
+    /// (<see cref="CallbackClientIpParameter"/>, <see cref="CallbackClientUserAgentParameter"/>), so that what the
+    /// callback does is recorded with the editor's, not with the document server's. Call it only once the callback's
+    /// key and token are verified: any other request can name these parameters itself, and its address and user agent
+    /// stay those of the connection.
+    /// </summary>
+    public static void UseCallbackClient(HttpContext context)
+    {
+        var query = context.Request.Query;
+
+        string ip = query[CallbackClientIpParameter];
+        if (!string.IsNullOrEmpty(ip))
+        {
+            context.Items[_callbackClientIpKey] = ip;
+        }
+
+        string userAgent = query[CallbackClientUserAgentParameter];
+        if (!string.IsNullOrEmpty(userAgent))
+        {
+            context.Items[_callbackClientUserAgentKey] = userAgent;
+        }
+    }
+
     public static string GetUAHeader(HttpRequest request)
     {
-        string result = request?.Query["request-user-agent"];
+        if (request?.HttpContext.Items.TryGetValue(_callbackClientUserAgentKey, out var callbackUserAgent) == true && callbackUserAgent is string userAgent)
+        {
+            return userAgent;
+        }
 
-        return !string.IsNullOrEmpty(result) ? result : request?.Headers.UserAgent.FirstOrDefault();
+        return request?.Headers.UserAgent.FirstOrDefault();
     }
 
     public static string GetUAHeader(IDictionary<string, StringValues> headers)
@@ -104,11 +140,18 @@ public class MessageSettings
         return headers.TryGetValue(RefererHeader, out var header) ? (string)header : null;
     }
 
+    /// <summary>
+    /// The address of the caller: the connection's, which the forwarded headers of the known proxies have already
+    /// set, or the editor's on a verified document server callback (<see cref="UseCallbackClient"/>).
+    /// </summary>
     public static string GetIP(HttpRequest request)
     {
-        string result = request?.Query["request-x-real-ip"];
+        if (request?.HttpContext.Items.TryGetValue(_callbackClientIpKey, out var callbackIp) == true && callbackIp is string ip)
+        {
+            return ip;
+        }
 
-        return !string.IsNullOrEmpty(result) ? result : request?.HttpContext.Connection.RemoteIpAddress?.ToString();
+        return request?.HttpContext.Connection.RemoteIpAddress?.ToString();
     }
 
     public static string GetIP(IDictionary<string, StringValues> headers)

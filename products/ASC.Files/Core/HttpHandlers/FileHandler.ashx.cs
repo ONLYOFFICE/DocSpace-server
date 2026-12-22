@@ -1626,6 +1626,9 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
             }
         }
 
+        // the callback is verified: what it does is recorded with the editor's address and user agent from its URL
+        MessageSettings.UseCallbackClient(context);
+
         TrackResponse result;
         try
         {
