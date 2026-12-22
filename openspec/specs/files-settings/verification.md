@@ -190,7 +190,7 @@ None of those specs was edited.
 | Fields, paging, folder operation, empty list | `T/04_Security/Sharing/GroupMembersFolderSecurityTests.cs::GetGroupsMembersWithFolderSecurity_SharedFolder_ReportsGroupAndPersonalAccess, GetGroupsMembersWithFolderSecurity_CountAndStartIndex_ReturnOnePageWithTheFullTotal, GetGroupsMembersWithFolderSecurity_GroupNotSharedWithFolder_ReturnsEmptyList` | TEST-CONFIRMED [run: PASS] |
 | **Unlocking a password-protected link** | | |
 | `InvalidPassword`, `Ok` | `T/04_Security/RoomShareTests.cs::ExternalLinkWithPassword_CheckInvalidPassword_ReturnsOk` | TEST-CONFIRMED [run: PASS] |
-| Attempt limit 403 | `T/04_Security/ExternalSharePasswordLimitTests.cs::ApplyExternalSharePassword_MoreWrongAttemptsThanAllowed_BlocksTheLinkWith403` (sixth wrong attempt and then the right password 403), 97 (right passwords not counted) | TEST-CONFIRMED [run: PASS] |
+| Attempt limit 403 | `T/04_Security/ExternalSharePasswordLimitTests.cs::ApplyExternalSharePassword_MoreWrongAttemptsThanAllowed_BlocksTheLinkWith403` (sixth wrong attempt and then the right password 403), `ApplyExternalSharePassword_RightPassword_IsNotCountedAsAnAttempt` (right passwords not counted) | TEST-CONFIRMED [run: PASS] |
 
 ## Differences between the yaml and the server
 
