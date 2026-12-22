@@ -817,7 +817,10 @@ public static class DocsCloudHttpClientExtension
         // 400 answers a request of ours and stays a plain failure.
         if (response.StatusCode == HttpStatusCode.BadRequest && PaymentServiceOperation.Of(response.RequestMessage) == UpdateTenantConfigOperation)
         {
-            return new DocsCloudBadRequestException(DocsCloudBadRequestException.MessageOf(content));
+            // The whole answer goes into the inner exception: the API logs its message and does not show it.
+            return new DocsCloudBadRequestException(
+                DocsCloudBadRequestException.MessageOf(content),
+                new DocsCloudException($"DocsCloud request failed with status code {response.StatusCode} {content}"));
         }
 
         // A server error is a failure of DocsCloud itself; any other status answers a request of ours.
@@ -855,7 +858,7 @@ public class DocsCloudForbiddenException(string message = "DocsCloud authorizati
 /// DocsCloud refused the tenant configuration as invalid; the API reports it as 400, with the answer of DocsCloud in
 /// the message when that answer is plain text.
 /// </summary>
-public class DocsCloudBadRequestException(string message) : DocsCloudException(message)
+public class DocsCloudBadRequestException(string message, Exception inner = null) : DocsCloudException(message, inner)
 {
     /// <summary>The answer of DocsCloud is shown to the caller, so no more of it than this many characters.</summary>
     internal const int MaxAnswerLength = 512;

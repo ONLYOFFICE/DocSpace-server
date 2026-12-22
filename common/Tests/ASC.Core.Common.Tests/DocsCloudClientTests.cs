@@ -237,6 +237,24 @@ public class DocsCloudClientTests
     }
 
     /// <summary>
+    /// The answer the caller is not shown is still what tells an operator which field DocsCloud refused, so it is
+    /// written to the log with the request, and only there.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "71310")]
+    public async Task UpdateTenantConfig_RefusedWithoutPlainTextReason_LogsTheAnswer()
+    {
+        const string answer = """{"title":"One or more validation errors occurred.","status":400,"errors":{"$.converter.maxDownloadBytes":["could not be converted"]}}""";
+        var (client, _) = CreateDocsCloudClient(_ => Reply(HttpStatusCode.BadRequest, answer));
+        var logger = new RecordingLogger<CustomExceptionHandler>();
+
+        var response = await CallAndHandleAsync(() => client.UpdateTenantConfigAsync(PortalId, new DocsCloudConfig()), logger);
+
+        response.Error!.Message.Should().Be("Docs Connect refused the configuration");
+        logger.Information.Should().ContainSingle().Which.Should().Contain("$.converter.maxDownloadBytes");
+    }
+
+    /// <summary>
     /// The configuration as DocsCloud answers it once the converter limits are set: numbers of bytes, a limit that
     /// is not set as null, and the IP filter under the lower-case key "ipfilter".
     /// </summary>
@@ -302,7 +320,7 @@ public class DocsCloudClientTests
     /// Runs the call the way the API pipeline does: the exception it throws is handed to
     /// <see cref="CustomExceptionHandler"/>, and the response it writes is read back.
     /// </summary>
-    private static async Task<ErrorApiResponse> CallAndHandleAsync<T>(Func<Task<T>> call)
+    private static async Task<ErrorApiResponse> CallAndHandleAsync<T>(Func<Task<T>> call, ILogger<CustomExceptionHandler>? logger = null)
     {
         var exception = await Record.ExceptionAsync(call);
 
@@ -311,7 +329,7 @@ public class DocsCloudClientTests
         var context = new DefaultHttpContext();
         context.Response.Body = new MemoryStream();
 
-        var handled = await new CustomExceptionHandler(NullLogger<CustomExceptionHandler>.Instance)
+        var handled = await new CustomExceptionHandler(logger ?? NullLogger<CustomExceptionHandler>.Instance)
             .TryHandleAsync(context, exception, TestContext.Current.CancellationToken);
 
         handled.Should().BeTrue();
