@@ -561,8 +561,8 @@ kind of sign-in carries either type.
 
 #### Scenario: Refusals told apart on the deletion of wraps
 
-- **WHEN** a recovery administrator sends a wrong password for a private room in Rooms, the right one for an
-  archived private room, and then as many wrong ones as the sign-in tolerates and one more
+- **WHEN** a recovery administrator sends a wrong password for a private room, a DocSpace admin who is not listed the
+  right one of their own, and then the administrator as many wrong ones as the sign-in tolerates and one more
 - **THEN** each answer is 403; the first carries `error.type` `ASC.Files.Core.Helpers.RecoveryKeyPasswordRefusedException`, the second
   neither type, and the last `ASC.Files.Core.Helpers.RecoveryKeyPasswordBlockedException`
 

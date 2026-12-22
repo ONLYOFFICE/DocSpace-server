@@ -614,7 +614,7 @@ public interface IFileDao<T>
     Task<(RecoveryKeyCoverageTotals Totals, List<RecoveryKeyRoomCoverage> Rooms)> GetUncoveredRoomsPageAsync(Guid recipientId, DateTime? verifiedOn, int startIndex, int count);
 
     /// <summary>
-    /// Every private room in Rooms, not archived, with its encrypted current files at any depth for which
+    /// Every private room, active or archived, with its encrypted current files at any depth for which
     /// <paramref name="userId"/> holds no key under one of <paramref name="keyIds"/>, and those of them with a key of
     /// <paramref name="recoveryKeyId"/>; rooms without such files are included with zero.
     /// </summary>

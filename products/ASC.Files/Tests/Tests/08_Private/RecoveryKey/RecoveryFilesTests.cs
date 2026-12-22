@@ -96,18 +96,18 @@ public class RecoveryFilesTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
     }
 
     [Fact]
-    public async Task AnArchivedRoom_IsNotListed()
+    public async Task AnArchivedRoom_IsListed_AndMarked()
     {
         var scene = await RecoveryRoomOfAnother();
         await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
 
         await _filesClient.Authenticate(scene.RoomOwner);
-        await ArchiveRoom(scene.RoomId);
+        await ArchiveRoomAndWait(scene.RoomId);
 
         await _filesClient.Authenticate(Owner);
         var (status, rooms) = await RecoveryRooms(scene.Member.Id);
         status.Should().Be(200);
-        rooms.Should().BeEmpty();
+        rooms.Should().Equal(new RecoveryRoomRow(scene.RoomId, scene.Title, 1, 1, Archived: true));
     }
 
     [Fact]

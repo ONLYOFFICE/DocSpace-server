@@ -155,7 +155,7 @@ public class RecoveryRoomRoutesAccessTests(AspireAppFixture fixture) : RecoveryK
         await _filesClient.Authenticate(scene.RoomOwner);
         var ordinaryRoomId = (await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest ordinary", roomType: RoomType.CustomRoom), TestContext.Current.CancellationToken)).Response.Id;
         var archivedRoomId = (await CreatePrivateRoom("Autotest Recovery archived", RoomType.CustomRoom)).Id;
-        await ArchiveRoom(archivedRoomId);
+        await ArchiveRoomAndWait(archivedRoomId);
 
         await _filesClient.Authenticate(Owner);
         (await AddRecoveryMember(int.MaxValue, newcomer.Id, FileShare.Editing)).Status.Should().Be(404);

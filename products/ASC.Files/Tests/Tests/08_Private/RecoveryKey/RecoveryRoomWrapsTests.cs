@@ -181,17 +181,14 @@ public class RecoveryRoomWrapsTests(AspireAppFixture fixture) : RecoveryKeyTestB
     }
 
     [Fact]
-    public async Task TheRoute_RefusesAnOrdinary_AndAnArchivedRoom_AndAnAdminOutsideTheList()
+    public async Task TheRoute_RefusesAnOrdinaryRoom_AndAnAdminOutsideTheList()
     {
         var scene = await RecoveryRoomOfAnother();
         await WrappedFile(scene);
         await _filesClient.Authenticate(scene.RoomOwner);
         var ordinaryRoomId = (await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest ordinary", roomType: RoomType.CustomRoom), TestContext.Current.CancellationToken)).Response.Id;
-        var archivedRoomId = (await CreatePrivateRoom("Autotest Recovery archived", RoomType.CustomRoom)).Id;
-        await ArchiveRoom(archivedRoomId);
 
         (await RoomWraps(ordinaryRoomId)).Status.Should().Be(400);
-        (await RoomWraps(archivedRoomId)).Status.Should().Be(403);
 
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(admin);

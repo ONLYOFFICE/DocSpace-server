@@ -377,6 +377,19 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return fileId;
     }
 
+    /// <summary>
+    /// Archives the room as the current caller and waits until it is in the archive: a background operation that can
+    /// outlast the wait of <c>ArchiveRoom</c> on a busy stand.
+    /// </summary>
+    protected async Task ArchiveRoomAndWait(int roomId)
+    {
+        await ArchiveRoom(roomId);
+        (await PollUntil(
+            async () => (await _roomsApi.GetRoomInfoAsync(roomId, TestContext.Current.CancellationToken)).Response.RootFolderType,
+            type => type == FolderType.Archive,
+            TimeSpan.FromSeconds(90))).Should().Be(FolderType.Archive);
+    }
+
     /// <summary>A recovery route as the current caller: the status and, on success, the answer.</summary>
     protected Task<(int Status, JsonElement Answer)> RecoveryRoute(string path) => RecoveryRouteOf($"api/2.0/privacyroom/recoveryKey/{path}");
 
@@ -391,7 +404,7 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
             : ((int)response.StatusCode, default);
     }
 
-    protected sealed record RecoveryRoomRow(int RoomId, string? Title, int FilesToRecover, int RecoverableFiles);
+    protected sealed record RecoveryRoomRow(int RoomId, string? Title, int FilesToRecover, int RecoverableFiles, bool Archived = false);
 
     /// <summary><c>getRecoveryRooms</c> as the current caller: the status and the rooms, empty when it refused.</summary>
     protected async Task<(int Status, List<RecoveryRoomRow> Rooms)> RecoveryRooms(Guid userId, string query = "")
@@ -402,7 +415,8 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
             ? (status, [])
             : (status, [.. answer.GetProperty("rooms").EnumerateArray().Select(r => new RecoveryRoomRow(
                 r.GetProperty("roomId").GetInt32(), r.GetProperty("title").GetString(),
-                r.GetProperty("filesToRecover").GetInt32(), r.GetProperty("recoverableFiles").GetInt32()))]);
+                r.GetProperty("filesToRecover").GetInt32(), r.GetProperty("recoverableFiles").GetInt32(),
+                r.GetProperty("archived").GetBoolean()))]);
     }
 
     /// <summary><c>getRecoveryWraps</c> as the current caller with a raw body: the status and the wraps by file id.</summary>

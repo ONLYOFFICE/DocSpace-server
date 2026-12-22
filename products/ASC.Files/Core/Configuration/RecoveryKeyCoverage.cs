@@ -94,8 +94,7 @@ public class RecoveryRoom
 
     public int RecoverableFiles { get; init; }
 
-    /// <summary>Whether the room is archived; null until the query reads archived rooms.</summary>
-    public bool? Archived { get; init; }
+    public bool Archived { get; init; }
 }
 
 /// <summary>One page of the private rooms of a user with files that need recovery.</summary>

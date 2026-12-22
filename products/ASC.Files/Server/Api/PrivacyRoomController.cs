@@ -340,8 +340,8 @@ public class PrivacyRoomControllerCommon(
     /// Returns one page of the private rooms of a user that have files to recover. Such a file is encrypted, and the
     /// user holds no file key for it under a current key pair. This happens, for example, after the user creates a new
     /// key pair. Each room has its title and the number of such files with a wrap for the recovery key. Only those
-    /// files can be restored. Archived rooms and rooms the user cannot read are not listed. The caller need not be a
-    /// member of the room. Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an installation
+    /// files can be restored. Archived rooms are listed too, with `archived` true. Rooms the user cannot read are not
+    /// listed. The caller need not be a member of the room. Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an installation
     /// that is not self-hosted, every caller gets 403. The call returns 404 while the private rooms app is off. It also
     /// returns 404 if the portal has no active recovery key or `userId` is not an active user. A `count` or
     /// `startIndex` out of range returns 400. A key set of the user that cannot be read returns 409. The call is
@@ -373,7 +373,7 @@ public class PrivacyRoomControllerCommon(
     /// installation that is not self-hosted, every caller gets 403. The call returns 404 while the private rooms app is
     /// off. It also returns 404 if the portal has no active recovery key or `userId` is not an active user. An unknown
     /// room also returns 404. It returns 400 if the room is not a private room or a query value is out of range. It
-    /// returns 403 if the room is archived or the user cannot read it. A key set of the user that cannot be read
+    /// returns 403 if the user cannot read the room. An archived room is served too. A key set of the user that cannot be read
     /// returns 409. The call is read-only. Then, to get the wraps,
     /// use `POST api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/wraps`.
     /// </remarks>
@@ -383,7 +383,7 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files</path>
     [SwaggerResponse(200, "One page of the file ids to recover", typeof(RecoveryFilesDto))]
     [SwaggerResponse(400, "The room is not a private room, or `count` or `afterFileId` is out of range or not a number")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted; or the request is signed in with an API key, an OAuth token, or basic authentication")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, the user cannot read the room, or the installation is not self-hosted; or the request is signed in with an API key, an OAuth token, or basic authentication")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
     [SwaggerResponse(409, "The key set of the user cannot be read")]
     [SessionOnly]
@@ -414,7 +414,7 @@ public class PrivacyRoomControllerCommon(
     /// <collection>list</collection>
     [SwaggerResponse(200, "One item per file that needs recovery and has a wrap", typeof(IEnumerable<RecoveryWrapDto>))]
     [SwaggerResponse(400, "`fileIds` is missing, has more than 200 different ids or an id that is not a number, or the room is not a private room")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted; or the request is signed in with an API key, an OAuth token, or basic authentication")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, the user cannot read the room, or the installation is not self-hosted; or the request is signed in with an API key, an OAuth token, or basic authentication")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
     [SwaggerResponse(409, "The user holds no key pair, or their key set cannot be read")]
     [SwaggerResponse(500, "The audit record of the call could not be saved; no wrap is returned")]
@@ -476,7 +476,7 @@ public class PrivacyRoomControllerCommon(
     /// <collection>list</collection>
     [SwaggerResponse(200, "One item per file in the order sent, with `error` for a file whose key was not stored", typeof(IEnumerable<RecoveryAccessWrittenDto>))]
     [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice or has a file id that is not a number, or the room is not a private room")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator, the room is archived, the user cannot read it, or the installation is not self-hosted; or the request is signed in with an API key, an OAuth token, or basic authentication")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator, the user cannot read the room, or the installation is not self-hosted; or the request is signed in with an API key, an OAuth token, or basic authentication")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, the user is not an active user, or the room is not found")]
     [SwaggerResponse(409, "The user holds no key pair, or their key set cannot be read")]
     [SessionOnly]
@@ -596,7 +596,7 @@ public class PrivacyRoomControllerCommon(
     /// is true, send the last `fileId` as `afterFileId` for the next page. The caller need not be a member. Only a
     /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key,
     /// an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
-    /// gets 403. The call is read-only. It returns 403 for an archived room and 400 for a room that is not private. A
+    /// gets 403. The call is read-only. An archived room is served too. A room that is not private returns 400. A
     /// `count` or `afterFileId` out of range also returns 400. It returns 404 while the private rooms app is off. It
     /// also returns 404 for an unknown room or a portal without an active recovery key. If the portal cannot record the
     /// read, the call returns 500 and no wrap. Then repeat the call. To read the first bytes of the files, use
@@ -608,7 +608,7 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps</path>
     [SwaggerResponse(200, "One page of the wraps of the room, with their makers", typeof(RecoveryKeyRoomWrapsDto))]
     [SwaggerResponse(400, "The room is not private, or `count` or `afterFileId` is out of range or not a number")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the room is archived, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SwaggerResponse(500, "The read could not be recorded, so no wrap is returned; repeat the call")]
     [SessionOnly]
@@ -627,8 +627,8 @@ public class PrivacyRoomControllerCommon(
     /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key,
     /// an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
     /// gets 403. The call is read-only, and you can repeat it. It returns 400 for a missing or too long `fileIds`, or
-    /// for a room that is not private. It returns 403 for an archived room. It returns 404 while the private rooms app
-    /// is off. It also returns 404 for an unknown room or a portal without an active recovery key. The audit trail
+    /// for a room that is not private. An archived room is served too. The call returns 404 while the private rooms
+    /// app is off. It also returns 404 for an unknown room or a portal without an active recovery key. The audit trail
     /// records the call before the answer. If that record cannot be saved, or the storage does not answer, the call
     /// returns 500.
     /// </remarks>
@@ -639,7 +639,7 @@ public class PrivacyRoomControllerCommon(
     /// <collection>list</collection>
     [SwaggerResponse(200, "One item per file of the room that has a wrap", typeof(IEnumerable<RecoveryKeyFileHeaderDto>))]
     [SwaggerResponse(400, "`fileIds` is missing, has more than 50 different ids or an id that is not a number, or the room is not private")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the room is archived, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SwaggerResponse(500, "The storage did not answer, or the audit record of the call could not be saved; nothing is served")]
     [SessionOnly]
@@ -659,8 +659,8 @@ public class PrivacyRoomControllerCommon(
     /// cannot be undone. A repeated call deletes nothing more and returns an empty `fileIds`. The call returns 400 for
     /// a missing or too long `fileIds`. It also returns 400 for a missing `passwordHash` or a room that is not private.
     /// A wrong password returns 403. Wrong attempts are limited per caller, whatever address they come from. While
-    /// they are blocked, the call returns 403. These two 403 answers carry their own `error.type`, and no other refusal does. It also returns 403
-    /// for an archived room. It returns 404 while the private rooms app is off. It also returns 404 for an unknown room
+    /// they are blocked, the call returns 403. These two 403 answers carry their own `error.type`, and no other refusal does. The wraps of
+    /// an archived room are deleted too. The call returns 404 while the private rooms app is off. It also returns 404 for an unknown room
     /// or a portal without an active recovery key.
     /// </remarks>
     /// <summary>
@@ -669,7 +669,7 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps</path>
     [SwaggerResponse(200, "The files that lost their wrap", typeof(RecoveryKeyWrapsDeletedDto))]
     [SwaggerResponse(400, "`fileIds` is missing, has more than 200 different ids or an id that is not a number, `passwordHash` is missing or empty, or the room is not private")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the password is wrong or wrong attempts are blocked, which `error.type` tells apart, the room is archived, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the password is wrong or wrong attempts are blocked, which `error.type` tells apart, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SessionOnly]
     [HttpDelete("recoveryKey/rooms/{roomId:int}/wraps")]

@@ -104,7 +104,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 7. Rooms
 
-- [ ] 7.1 Archived rooms by the table of decision 14, `archived` in the rooms of a user, descriptions of the routes. Verify:
+- [x] 7.1 Archived rooms by the table of decision 14, `archived` in the rooms of a user, descriptions of the routes. Verify:
   `IT RecoveryAccessTests`, `IT RecoveryRoomRoutesAccessTests`, `IT RecoveryVerifiedTests`; the tests that refused an archived
   room are split into an ordinary room, refused, and an archived one, served; an administrator recovers their own access. Red:
   the addition of a member to an archived room

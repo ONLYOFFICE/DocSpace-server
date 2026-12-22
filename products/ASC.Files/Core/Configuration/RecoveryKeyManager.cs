@@ -306,7 +306,7 @@ public class RecoveryKeyManager(
     /// <summary>
     /// The checks of every recovery route, in this order: self-hosted (403), the caller a recovery administrator as
     /// stored (403), the private rooms app on (404), an active recovery key (404), <paramref name="userId"/> an active
-    /// account (404). With <paramref name="roomId"/>: a room (404), a private one (400), not archived (403), and one
+    /// account (404). With <paramref name="roomId"/>: a room (404), a private one (400), archived or not, and one
     /// the user reads (403). The caller's own rights in the room are not asked.
     /// </summary>
     public async Task<(UserInfo User, RecoveryKeySettings Key, Folder<int> Room)> DemandRecoveryAsync(Guid userId, int? roomId = null)
@@ -366,10 +366,10 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// The room of a route of the recovery key: a room (404), a private one (400), not archived (403) unless
-    /// <paramref name="allowArchived"/>.
+    /// The room of a route of the recovery key: a room (404), a private one (400), and in the archive only
+    /// with <paramref name="allowArchived"/> (403).
     /// </summary>
-    public async Task<Folder<int>> DemandRecoveryRoomAsync(int roomId, bool allowArchived = false)
+    public async Task<Folder<int>> DemandRecoveryRoomAsync(int roomId, bool allowArchived = true)
     {
         var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
         if (room is not { IsRoom: true })

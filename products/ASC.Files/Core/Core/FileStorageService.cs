@@ -5746,7 +5746,7 @@ public class FileStorageService //: IFileStorageService
     public async Task AddRecoveryRoomMemberAsync(int roomId, Guid userId, FileShare access)
     {
         await recoveryKeyManager.DemandRecoveryKeyAsync();
-        var room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
+        var room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId, allowArchived: false);
 
         var user = await userManager.GetUsersAsync(userId);
         if (user.Id != userId || userId == Guid.Empty || user.Removed || user.Status != EmployeeStatus.Active)
@@ -5770,7 +5770,7 @@ public class FileStorageService //: IFileStorageService
         await recoveryKeyManager.RunRoomLockedAsync(room.Id, async () =>
         {
             // read again under the lock: a call that held it may have added the user or assigned them the owner
-            room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
+            room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId, allowArchived: false);
             if (room.CreateBy == userId || await fileSecurity.GetPureSharesAsync(room, [userId]).AnyAsync())
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
@@ -5817,14 +5817,14 @@ public class FileStorageService //: IFileStorageService
     public async Task AssignRecoveryRoomOwnerAsync(int roomId, Guid userId)
     {
         var key = await recoveryKeyManager.DemandRecoveryKeyAsync();
-        await recoveryKeyManager.DemandRecoveryRoomAsync(roomId, allowArchived: true);
+        await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
 
         Folder<int> room = null;
         var formerOwnerId = Guid.Empty;
         await recoveryKeyManager.RunRoomLockedAsync(roomId, async () =>
         {
             // read again under the lock: a call that held it may have assigned an owner
-            room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId, allowArchived: true);
+            room = await recoveryKeyManager.DemandRecoveryRoomAsync(roomId);
             formerOwnerId = room.CreateBy;
 
             var formerOwner = await userManager.GetUsersAsync(formerOwnerId);

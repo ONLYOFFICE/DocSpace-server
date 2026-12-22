@@ -109,7 +109,7 @@ public class RecoveryRoomDto
     /// True when the room is archived.
     /// </summary>
     /// <example>false</example>
-    public bool? Archived { get; set; }
+    public required bool Archived { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]

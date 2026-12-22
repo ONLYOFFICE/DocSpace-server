@@ -39,7 +39,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// The routes under <c>privacyroom/recoveryKey/users/{userId}</c> serve a recovery administrator, a member of the room
 /// or not, and answer 403 to anybody else. They answer 404 while the app is off, without an active recovery key and for
 /// a user who is no active account; with a room, 404 for an unknown room, 400 for one that is not private, and 403 for
-/// an archived room or one the user cannot read. Nothing else of the room opens to a recovery administrator.
+/// one the user cannot read. Nothing else of the room opens to a recovery administrator.
 /// </summary>
 [Trait("Category", "Security")]
 [Trait("Feature", "PrivacyRoom")]
@@ -118,9 +118,9 @@ public class RecoveryAccessTests(AspireAppFixture fixture) : RecoveryKeyTestBase
     }
 
     [Fact]
-    public async Task AnUnknownRoom_APlainRoom_AnArchivedRoom_AndARoomTheUserDoesNotRead_Are404_400_403_403()
+    public async Task AnUnknownRoom_APlainRoom_AndARoomTheUserDoesNotRead_Are404_400_403()
     {
-        var (roomId, roomOwner, member, _) = await RoomOfAnother();
+        var (roomId, _, member, _) = await RoomOfAnother();
         var outsider = await InviteWithKeys(EmployeeType.User);
         await _filesClient.Authenticate(Owner);
         var plainRoomId = (await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest plain room", roomType: RoomType.CustomRoom), TestContext.Current.CancellationToken)).Response.Id;
@@ -128,12 +128,31 @@ public class RecoveryAccessTests(AspireAppFixture fixture) : RecoveryKeyTestBase
         (await Files(member.Id, int.MaxValue)).Should().Be(404);
         (await Files(member.Id, plainRoomId)).Should().Be(400);
         (await Files(outsider.Id, roomId)).Should().Be(403);
+    }
 
-        await _filesClient.Authenticate(roomOwner);
-        await ArchiveRoom(roomId);
+    [Fact]
+    public async Task AnAdministrator_RecoversTheirOwnAccess_AndIsNamedTwiceInTheRecord()
+    {
+        const int accessRestored = 5180;
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await _filesClient.Authenticate(admin);
+        var adminKeyId = (await SetFakeKeys(Guid.NewGuid(), "admin")).Id;
+        await _filesClient.Authenticate(scene.RoomOwner);
+        await InviteToRoom(scene.RoomId, admin, FileShare.RoomManager);
         await _filesClient.Authenticate(Owner);
-        // The archive is a background operation that can outlast the wait of ArchiveRoom on a busy stand.
-        (await PollUntil(() => Files(member.Id, roomId), status => status == 403, TimeSpan.FromSeconds(90))).Should().Be(403);
+        (await SetAdmins(admin.Id)).Status.Should().Be(200);
+
+        await _filesClient.Authenticate(admin);
+        (await RecoveryRooms(admin.Id)).Rooms.Should().Equal(new RecoveryRoomRow(scene.RoomId, scene.Title, 1, 1));
+        (await RecoveryWraps(admin.Id, scene.RoomId, fileId)).Wraps.Should().ContainSingle();
+        (await RecoveryWrite(admin.Id, scene.RoomId, (fileId, adminKeyId, "restored"))).Items.Should().Equal((fileId, null));
+
+        (await OwnFileKeyPairs(fileId)).Should().Equal((adminKeyId, "restored"));
+        var row = (await AuditRows(accessRestored)).Should().ContainSingle().Subject;
+        row.UserId.Should().Be(admin.Id);
+        row.Target.Should().Contain(admin.Id.ToString());
     }
 
     [Fact]

@@ -79,12 +79,7 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
 
         if (archived)
         {
-            await ArchiveRoom(scene.RoomId);
-            // The archive is a background operation; the assignment is sent once the room is in it.
-            (await PollUntil(
-                async () => (await _roomsApi.GetRoomInfoAsync(scene.RoomId, TestContext.Current.CancellationToken)).Response.RootFolderType,
-                type => type == FolderType.Archive,
-                TimeSpan.FromSeconds(90))).Should().Be(FolderType.Archive);
+            await ArchiveRoomAndWait(scene.RoomId);
         }
 
         var former = scene.RoomOwner;

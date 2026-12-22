@@ -236,7 +236,7 @@ public partial class FilesDbContext
     }
 
     /// <summary>
-    /// Every private room in Rooms, not archived, with its encrypted current files at any depth that need recovery for the
+    /// Every private room, active or archived, with its encrypted current files at any depth that need recovery for the
     /// user (no key of the user under one of <paramref name="keyIds"/>), and those of them with a wrap for the recovery key.
     /// </summary>
     [PreCompileQuery]
@@ -429,12 +429,14 @@ static file class AbstractQueries
                 ctx.Folders
                     .Where(r => r.TenantId == tenantId)
                     .Where(r => ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == r.Id && s.Private))
-                    .Where(r => ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId && p.FolderType == FolderType.VirtualRooms))
+                    .Where(r => ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId &&
+                                                     (p.FolderType == FolderType.VirtualRooms || p.FolderType == FolderType.Archive)))
                     .OrderBy(r => r.Id)
                     .Select(r => new RecoveryRoom
                     {
                         RoomId = r.Id,
                         Title = r.Title,
+                        Archived = ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId && p.FolderType == FolderType.Archive),
                         FilesToRecover = ctx.Files.Count(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted &&
                                                               ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id) &&
                                                               !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId))),

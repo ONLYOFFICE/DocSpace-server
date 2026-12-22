@@ -79,22 +79,20 @@ public class RecoveryPasswordRefusalTypesTests(AspireAppFixture fixture) : Recov
     }
 
     [Fact]
-    public async Task OnTheDeletion_APasswordRefusal_AndARoomRefusal_AreToldApart()
+    public async Task OnTheDeletion_APasswordRefusal_AndARoleRefusal_AreToldApart()
     {
         var scene = await RecoveryRoomOfAnother();
         var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
-        await _filesClient.Authenticate(scene.RoomOwner);
-        var archivedRoomId = (await CreatePrivateRoom("Autotest Recovery archived", RoomType.CustomRoom)).Id;
-        await ArchiveRoom(archivedRoomId);
-        await _filesClient.Authenticate(Owner);
+        var unlisted = await InviteContact(EmployeeType.DocSpaceAdmin);
+        await _filesClient.Authenticate(unlisted);
+        var (unlistedStatus, refused) = await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(unlisted.Password), fileId);
+        unlistedStatus.Should().Be(403);
+        ErrorType(refused).Should().NotBe(RefusedType).And.NotBe(BlockedType);
 
+        await _filesClient.Authenticate(Owner);
         var (status, answer) = await DeleteRoomWraps(scene.RoomId, WrongPassword, fileId);
         status.Should().Be(403);
         ErrorType(answer).Should().Be(RefusedType);
-
-        var (archivedStatus, archived) = await DeleteRoomWraps(archivedRoomId, Initializer.GetClientPassword(Owner.Password), fileId);
-        archivedStatus.Should().Be(403);
-        ErrorType(archived).Should().NotBe(RefusedType).And.NotBe(BlockedType);
 
         var attempts = await AttemptCount();
         for (var i = 1; i < attempts; i++)
