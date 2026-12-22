@@ -307,7 +307,7 @@ When `updateTfaSettings` or `updateTfaSettingsLink` switches a method on, the se
 
 ### Requirement: Who must pass the second factor
 
-With a method on, `authenticateMe` SHALL ask for the second factor instead of issuing a token, answering `tfa` true and `tfaKey`. A request from an address in `trustedIps` SHALL be exempt unless the account is in `mandatoryUsers` or belongs to a group in `mandatoryGroups`; those lists SHALL take precedence over `trustedIps`.
+With a method on, `authenticateMe` SHALL ask for the second factor instead of issuing a token, answering `tfa` true and `tfaKey`. A request from an address in `trustedIps` SHALL be exempt unless the account is in `mandatoryUsers`, belongs to a group in `mandatoryGroups` or is of a user type in `mandatoryRoles`; those lists SHALL take precedence over `trustedIps`.
 
 #### Scenario: Listed user from a trusted address
 
@@ -316,7 +316,7 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 
 #### Scenario: Unlisted user from a trusted address
 
-- **WHEN** `trustedIps` covers the request and the account is in neither list
+- **WHEN** `trustedIps` covers the request and none of the three lists takes the account in
 - **THEN** sign-in answers `tfa` false with a token
 
 #### Scenario: Member of a mandatory group
@@ -326,7 +326,7 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 
 ### Requirement: Mandatory roles of the two-factor policy
 
-`updateTfaSettings` SHALL take `mandatoryRoles`, a list of user types (`DocSpaceAdmin`, `RoomAdmin`, `User`, `Guest`) that replaces the stored one. An account whose type is listed SHALL pass the second factor from an address in `trustedIps` too. The type is the account's own: the owner counts as `DocSpaceAdmin`, and a DocSpace administrator is not a `RoomAdmin`. `All`, a number outside the types or an unknown name SHALL answer 400 and store nothing.
+`updateTfaSettings` SHALL take `mandatoryRoles`, a list of user types (`DocSpaceAdmin`, `RoomAdmin`, `User`, `Guest`) that replaces the stored one. An account whose type is listed SHALL pass the second factor from an address in `trustedIps` too. The type is the account's own: the owner counts as `DocSpaceAdmin`, and a DocSpace administrator is not a `RoomAdmin`. An element that names no single type (`All`, an unknown name or number, joined names) SHALL answer 400 and store nothing.
 
 #### Scenario: Account of a listed role
 
@@ -346,8 +346,14 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 
 #### Scenario: Not a user type
 
-- **WHEN** `mandatoryRoles` holds `All`, 0, 99 or `Owner`, with `type` App
+- **WHEN** `mandatoryRoles` holds `All`, 99, `Owner` or the one string `RoomAdmin, Guest`, with `type` App
 - **THEN** the answer is 400 and the method is not switched on
+
+#### Scenario: Role listed by an administrator who is not the owner
+
+- **WHEN** a DocSpace administrator other than the owner saves `mandatoryRoles` with `DocSpaceAdmin`
+- **THEN** the answer is 200
+- **AND** the owner's sign-in from an address in `trustedIps` answers `tfa` true and no token
 
 ### Requirement: Policy change with a confirmation link
 

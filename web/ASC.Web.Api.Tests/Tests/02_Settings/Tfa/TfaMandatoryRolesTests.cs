@@ -121,20 +121,91 @@ public class TfaMandatoryRolesTests(
         cleared.MandatoryRoles.Should().BeEmpty("the list is replaced whole, like the other lists");
     }
 
+    [Fact]
+    public async Task MandatoryRoles_DocSpaceAdminListedByAnAdminWhoIsNotTheOwner_IsSavedAndTakesInTheOwner()
+    {
+        // Arrange - mandatoryUsers refuses an admin who names the owner; a role that takes the owner in is accepted
+        var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
+        await _webApiClient.Authenticate(admin);
+
+        // Act
+        using var saved = await _webApi.PutAsync(
+            TfaPath,
+            new { type = "App", trustedIps = _anyIpTrustedRanges, mandatoryRoles = new[] { "DocSpaceAdmin" } },
+            TestContext.Current.CancellationToken);
+
+        await _webApiClient.Authenticate(null);
+        var ownerLogin = await _authenticationApi.AuthenticateMeAsync(
+            new AuthRequestDto(userName: Owner.Email, password: Owner.Password), TestContext.Current.CancellationToken);
+
+        // Assert
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        ownerLogin.Response.Token.Should().BeNullOrEmpty();
+        ownerLogin.Response.Tfa.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("""["user"]""")]
+    [InlineData("""[4]""")]
+    public async Task MandatoryRoles_ATypeNameInAnotherCaseOrItsNumber_IsStoredAsThatType(string roles)
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+
+        // Act - the owner is no User, so the trusted address signs the owner in again with a password
+        using var saved = await _webApi.PutRawAsync(
+            TfaPath,
+            $$"""{"type":"App","trustedIps":["0.0.0.0-255.255.255.255","::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"],"mandatoryRoles":{{roles}}}""",
+            TestContext.Current.CancellationToken);
+        await _webApiClient.Authenticate(Owner, forceRefresh: true);
+        var listed = await GetAppMethodAsync();
+
+        // Assert
+        saved.StatusCode.Should().Be(HttpStatusCode.OK);
+        listed.MandatoryRoles.Should().BeEquivalentTo("User");
+    }
+
     [Theory]
     [InlineData("""["All"]""")]
     [InlineData("""[0]""")]
+    [InlineData("""[5]""")]
     [InlineData("""[99]""")]
     [InlineData("""["Owner"]""")]
+    [InlineData("""["RoomAdmin, Guest"]""")]
+    [InlineData("""["DocSpaceAdmin,RoomAdmin"]""")]
+    [InlineData("""["All, User"]""")]
     public async Task MandatoryRoles_NotAUserType_Returns400AndStoresNothing(string roles)
     {
-        // Act
+        // Act - a string that joins several names is no type either, also when the joined values add up to one
         using var refused = await _webApi.PutRawAsync(
             TfaPath, $$"""{"type":"App","mandatoryRoles":{{roles}}}""", TestContext.Current.CancellationToken);
 
         // Assert
         refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await GetAppMethodAsync()).Enabled.Should().BeFalse("a refused request does not switch the method on");
+    }
+
+    [Fact]
+    public async Task MandatoryRoles_NotAUserType_OnTheRouteWithALink_Returns400AndStoresNothing()
+    {
+        // Act
+        using var refused = await _webApi.PutRawAsync(
+            "api/2.0/settings/tfaappwithlink", """{"type":"App","mandatoryRoles":["All"]}""", TestContext.Current.CancellationToken);
+
+        // Assert
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await GetAppMethodAsync()).Enabled.Should().BeFalse("a refused request does not switch the method on");
+    }
+
+    [Fact]
+    public async Task MandatoryRoles_StringThatIsNoTypeName_OnTheRouteThatReadsOnlyId_Returns400()
+    {
+        // Act - PUT settings/tfaappnewapp binds the same body, so its reader refuses the element there too
+        using var refused = await _webApi.PutRawAsync(
+            "api/2.0/settings/tfaappnewapp", """{"mandatoryRoles":["Owner"]}""", TestContext.Current.CancellationToken);
+
+        // Assert
+        refused.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     private async Task<HttpResponseMessage> PutPolicyAsync(object body)

@@ -89,22 +89,22 @@ public class TfaSettingsDto
     public List<string> TrustedIps { get; set; }
 
     /// <summary>
-    /// The accounts that are challenged even from a trusted address, by user ID. Empty means the exemption in
-    /// `trustedIps` holds for everyone.
+    /// The accounts that are challenged even from a trusted address, by user ID. An empty list names no account;
+    /// `mandatoryGroups` and `mandatoryRoles` can still take one in.
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryUsers { get; set; }
 
     /// <summary>
-    /// The groups whose members are challenged even from a trusted address, by group ID, with the same reading of
-    /// an empty list as `mandatoryUsers`.
+    /// The groups whose members are challenged even from a trusted address, by group ID. An empty list names no
+    /// group.
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryGroups { get; set; }
 
     /// <summary>
-    /// The user types whose accounts are challenged even from a trusted address, with the same reading of an empty
-    /// list as `mandatoryUsers`. The portal owner counts as a DocSpace admin.
+    /// The user types whose accounts are challenged even from a trusted address. An empty list names no type. The
+    /// portal owner counts as a DocSpace admin.
     /// </summary>
     /// <example>["DocSpaceAdmin", "RoomAdmin"]</example>
     public List<EmployeeType> MandatoryRoles { get; set; }

@@ -92,7 +92,11 @@ and from the method body where a row needed the request; test line numbers point
 | An account of a listed type is challenged at a trusted address, another type is not (DocSpaceAdmin, RoomAdmin, User, Guest; a DocSpace admin is not a RoomAdmin) | `S/Tfa/TfaMandatoryRolesTests.cs::MandatoryRoles_OverrideTrustedIps_ForAccountsOfTheListedRoleOnly`; `web/ASC.Web.Core/Sms/TfaSettingsBase.cs::TfaEnabledForUserAsync` | TEST-CONFIRMED |
 | The owner counts as `DocSpaceAdmin` | `S/Tfa/TfaMandatoryRolesTests.cs::MandatoryRoles_DocSpaceAdmin_TakesInTheOwner` | TEST-CONFIRMED |
 | The list is returned and replaced whole | `S/Tfa/TfaMandatoryRolesTests.cs::MandatoryRoles_Saved_AreListedAndALaterRequestWithoutThemClearsThem` | TEST-CONFIRMED |
-| `All`, 0, 99 and an unknown name: 400, nothing stored | `S/Tfa/TfaMandatoryRolesTests.cs::MandatoryRoles_NotAUserType_Returns400AndStoresNothing` | TEST-CONFIRMED |
+| `All`, 0, 5, 99, an unknown name and names joined in one string (`RoomAdmin, Guest`, `DocSpaceAdmin,RoomAdmin`, `All, User`): 400, nothing stored | `S/Tfa/TfaMandatoryRolesTests.cs::MandatoryRoles_NotAUserType_Returns400AndStoresNothing`; `web/ASC.Web.Api/ApiModels/RequestsDto/TfaRequestsDto.cs::UserTypeListJsonConverter` | TEST-CONFIRMED |
+| The same on `updateTfaSettingsLink` (`All`) | `S/Tfa/TfaMandatoryRolesTests.cs::MandatoryRoles_NotAUserType_OnTheRouteWithALink_Returns400AndStoresNothing` | TEST-CONFIRMED |
+| A type name in another letter case (`user`) and its number (4) are stored as that type | `S/Tfa/TfaMandatoryRolesTests.cs::MandatoryRoles_ATypeNameInAnotherCaseOrItsNumber_IsStoredAsThatType` | TEST-CONFIRMED |
+| A DocSpace admin who is not the owner may list `DocSpaceAdmin`, which takes in the owner: the owner guard of `mandatoryUsers` is not applied to a role | `S/Tfa/TfaMandatoryRolesTests.cs::MandatoryRoles_DocSpaceAdminListedByAnAdminWhoIsNotTheOwner_IsSavedAndTakesInTheOwner` | TEST-CONFIRMED |
+| A policy stored before the field existed is listed with an empty `mandatoryRoles` | `TfaappController.cs::GetTfaSettings` | CODE-ONLY |
 | The same list is kept for the SMS method | `TfaappController.cs::UpdateTfaSettings` (`SetSettingsProperty`). Unreachable: SMS cannot be switched on without a provider | CODE-ONLY |
 | **Policy change with a confirmation link** | | |
 | Link returned; 405; refused callers | `S/Tfa/TfaSettingsLinkTests.cs::UpdateTfaSettingsLink_Owner_EnablesApp_ReturnsConfirmationUrl, UpdateTfaSettingsLink_NoSmsProviderConfigured_ShouldReturn405`; `S/Tfa/TfaSettingsPermissionsTests.cs::UpdateTfaSettingsLink_Anonymous_ThrowsUnauthorized, UpdateTfaSettingsLink_NonAdmin_ThrowsForbidden` | TEST-CONFIRMED [run: PASS] |
@@ -158,6 +162,7 @@ and from the method body where a row needed the request; test line numbers point
 
 | Operation | yaml | Server |
 |---|---|---|
+| `getTfaSettings`, `updateTfaSettings`, `updateTfaSettingsLink` | no `mandatoryRoles` (the documents and the SDKs are not regenerated yet) | `TfaappController.cs::GetTfaSettings, UpdateTfaSettings` take and return it |
 | `getTfaAppCodes`, `updateTfaAppCodes` | no 403 | `TfaappController.cs::GetTfaAppCodes, UpdateTfaAppCodes` can answer 403 for an outsider account |
 | `authenticateMeFromBodyWithCode`, `sendSmsCode` | 404 for no matching user | With a password, an unknown account gets 401 (`SendSmsCodeTests.cs::SendSmsCode_UnknownUser_ReturnsUnauthorized`, `BruteForceLoginManager.cs::AttemptAsync`); 404 was not traced to a reachable path |
 | Routes | `settings/security/loginsettings` | Code declares `loginSettings`; tests reach it through the SDK with the yaml spelling |
