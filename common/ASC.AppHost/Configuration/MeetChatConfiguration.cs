@@ -40,7 +40,7 @@ namespace ASC.AppHost.Configuration;
 /// <summary>
 /// Meetings (MEET=true) and the team chat (CHAT=true) next to the portals of a development stack, each from its
 /// sibling repository: ONLYOFFICE Meet (`onlyoffice-meet`, its one image and its portal gate) and ONLYOFFICE Chat
-/// (`onlyoffice-chat-rust-web/rust`). One service of each serves every portal of the stack, a portal's meetings and
+/// (`onlyoffice-chat/rust`). One service of each serves every portal of the stack, a portal's meetings and
 /// chat are its own, and a portal registers itself in both on its first use. The router sends the services' routes
 /// on every portal host to them, and the sidebar pages are the system plugins `meet` and `chat` of the
 /// `docspace-plugins` repository, unpacked from their built archives. For a computer of one's own only: the
@@ -336,7 +336,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// </summary>
     public MeetChatConfiguration AddChat()
     {
-        var path = Path.Combine(RepositoryPath("CHAT_PATH", "onlyoffice-chat-rust-web"), "rust");
+        var path = Path.Combine(RepositoryPath("CHAT_PATH", "onlyoffice-chat"), "rust");
         var image = builder.Configuration["CHAT_IMAGE"];
 
         if (image is null && !File.Exists(Path.Combine(path, "Dockerfile")))
