@@ -136,7 +136,7 @@ public static class NginxConfiguration
             openResty.WaitFor(startPackages);
         }
 
-        var serviceUrls = GetServiceUrls(isDocker, isPreview);
+        var serviceUrls = GetServiceUrls(isDocker, Constants.IsDotNetIdentity(builder.Configuration), isPreview);
 
         // A stand that starts no client process sends the pages to the router's own client server instead of a host port
         // nothing listens on. Otherwise every page is an error the router answers with its error page (error_page), an
@@ -296,7 +296,23 @@ public static class NginxConfiguration
         return $"http://{Constants.HostDockerInternal}:{(isDocker ? port : HostPorts.Of(port))}";
     }
 
-    private static Dictionary<string, string> GetServiceUrls(bool isDocker, bool isPreview = false)
+    /// <summary>
+    /// The .NET identity service: a container under the registration container's name in docker mode; the monolith,
+    /// which hosts it, in preview.
+    /// </summary>
+    private static string IdentityUrl(bool isDocker, bool isPreview)
+    {
+        if (isPreview)
+        {
+            return BackendUrl<ASC_Monolith>(Constants.MonolithPort, isDocker, isPreview);
+        }
+
+        return isDocker
+            ? $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityPort}"
+            : HostUrl(Constants.IdentityPort, isDocker: false);
+    }
+
+    private static Dictionary<string, string> GetServiceUrls(bool isDocker, bool isDotNetIdentity, bool isPreview = false)
     {
         return new Dictionary<string, string>
         {
@@ -316,8 +332,16 @@ public static class NginxConfiguration
             { "SERVICE_HELTHCHECKS", BackendUrl<ASC_Web_Api>(5033, isDocker, isPreview) },
             { "SERVICE_MIGRATION", BackendUrl<ASC_Web_Studio>(5034, isDocker, isPreview) },
             { "SERVICE_PLUGINS", HostUrl(5014, isDocker) },
-            { "SERVICE_IDENTITY_API", $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}" },
-            { "SERVICE_IDENTITY", $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}" },
+            {
+                "SERVICE_IDENTITY_API", isDotNetIdentity
+                    ? IdentityUrl(isDocker, isPreview)
+                    : $"http://{Constants.IdentityRegistrationContainer}:{Constants.IdentityRegistrationPort}"
+            },
+            {
+                "SERVICE_IDENTITY", isDotNetIdentity
+                    ? IdentityUrl(isDocker, isPreview)
+                    : $"http://{Constants.IdentityAuthorizationContainer}:{Constants.IdentityAuthorizationPort}"
+            },
             { "SERVICE_SSOAUTH", HostUrl(Constants.SsoAuthPort, isDocker) },
             { "SERVICE_AI_CHAT", HostUrl(Constants.AiChatPort, isDocker) },
             // Web.Studio (the monolith in preview) serves /socket.io. Only a buildtools checkout from before the Node

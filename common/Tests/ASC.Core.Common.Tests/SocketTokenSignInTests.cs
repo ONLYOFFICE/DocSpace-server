@@ -153,6 +153,8 @@ public sealed class SocketTokenSignInTests : IDisposable
             .AddSingleton<IConfiguration>(configuration)
             .AddSingleton(securityContext)
             .AddSingleton(_ => new BaseCommonLinkUtility(accessor, new CoreBaseSettings(configuration), null!, tenantManager, NullLoggerFactory.Instance));
+        builder.AddMemoryCache((IConnectionMultiplexer)null!);
+        builder.AddSingleton<OidcConfigurationCache>();
         builder.AddHttpClient(Options.DefaultName, client => client.Timeout = timeout ?? TimeSpan.FromSeconds(30));
         builder.AddAuthentication().AddScheme<AuthenticationSchemeOptions, JwtBearerAuthHandler>("Bearer", _ => { });
         await using var services = builder.BuildServiceProvider();
