@@ -133,6 +133,13 @@ of group 6 is in `.nuget/packages`.
   - `BuiltinTextExtractorTests.cs::ExtractAsync_MarkdownOfExactlyTheOutputLimit_ReturnsItsText, ExtractAsync_MarkdownOneByteOverTheOutputLimit_ReturnsNoTextAndOneWarningWithItsLength`; `TextExtractionSettingsTests.cs::EmptySection_GivesTheDefaultsWithoutAWarning` (the 64 MiB default), `MaxMemoryBytes_IsReadWithin64MiBAndOneGiB`, `MaxInputBytes_IsAtMostHalfOfMaxMemoryBytes`; run 2026-12-21 after 6.4, on `win-x64`: these five, 18 cases, passed; `ASC.Core.Common.Tests` classes `BuiltinTextExtractorTests`, `TextExtractionSettingsTests`, `TextExtractionPoolTests`, `DocumentTextExtractorTests`, `IdleTimeoutStreamTests`, `StreamExtensionsTests`, `TextExtractorRegistrationTests`, `TextProcessorNoTextTests`, `CustomExceptionHandlerTextExtractionTests`, `AttachmentStorageTimeoutTests` 183 passed; `ASC.AnyDoc.Tests` 71 passed on `win-x64`, `linux-x64` and `osx-arm64` (6.4).
   - The memory estimate of design.md Risks recomputed for the defaults and the upper bounds (CODE-ONLY, arithmetic over the bounds of `TextExtractionSettings`).
   - Not proven red: `prove-red.sh` not run by the author's decision.
+- [x] 7.16 Review round 3 R15: two unit tests asserted after a pause of 200 ms that nothing had happened, and the binary rows of `AttachmentPlainTextTests` could not tell their 400 from another 400 of `BuildParamAsync`
+  - `BuiltinTextExtractorTests.cs::ExtractAsync_DocumentWaitingForItsTurn_IsOpenedOnlyWhenTheOneBeforeItIsDone`: the first document is a damaged one, and the opening of the second records that the warning of its parse is already logged; no pause.
+  - `TextExtractionPoolTests.cs::RunAsync_CancelledWhileRunning_EndsOnlyWhenTheWorkReturns`: no pause; the cancellation callback of a job runs inside `CancelAsync`, and the result `done` at the end fails for a task that was cancelled at any time before.
+  - `AttachmentPlainTextTests.cs::SaveFile_BinaryBytesUnderATxtName_AreRefused`: a control for both rows, the same bytes with a space for each control character attach under a `.txt` name. The chat service answers "Bad Request" for every such 400, so the text does not tell them apart.
+  - Left as they are: the pauses of `RunAsync_MoreJobsThanThreads_RunsAtMostTheThreadCountAtOnce` and `EnterAsync_MoreDocumentsThanThreads_RunsAsManyPerPriorityAsThreads` (the window in which one too many would show), `hooks.rs` and `LimitTests` (decision of the branch's author).
+  - Not proven red: `prove-red.sh` not run by the author's decision.
+  - Run 2026-12-22: `ASC.Core.Common.Tests` classes `BuiltinTextExtractorTests` and `TextExtractionPoolTests` 64 passed, three runs; `ASC.AI.Tests` class `AttachmentPlainTextTests` 8 passed.
 
 ## 8. Server: one entry point and the plain-text path
 

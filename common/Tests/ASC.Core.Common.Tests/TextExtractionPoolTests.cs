@@ -229,7 +229,6 @@ public sealed class TextExtractionPoolTests
         started.Wait(_wait, TestContext.Current.CancellationToken).Should().BeTrue();
 
         await cancellation.CancelAsync();
-        await Task.Delay(200, TestContext.Current.CancellationToken);
         job.IsCompleted.Should().BeFalse();
 
         release.Set();

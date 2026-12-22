@@ -360,26 +360,26 @@ public sealed class BuiltinTextExtractorTests : IDisposable
     {
         using var pool = new TextExtractionPool(1);
         var extractor = Extractor(Settings(), pool);
+        var damaged = Sample("damaged.docx");
         var document = Sample("sample.docx");
         var firstContent = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var secondOpened = 0;
+        var warningsWhenSecondOpened = new ConcurrentQueue<int>();
 
-        var first = extractor.ExtractAsync(new DocumentContent(_ => firstContent.Task, document.Length, ".docx"), TestContext.Current.CancellationToken);
+        var first = extractor.ExtractAsync(new DocumentContent(_ => firstContent.Task, damaged.Length, ".docx"), TestContext.Current.CancellationToken);
         var second = extractor.ExtractAsync(new DocumentContent(_ =>
         {
-            Interlocked.Increment(ref secondOpened);
+            warningsWhenSecondOpened.Enqueue(_logger.Warnings.Count);
 
             return Task.FromResult<Stream>(new MemoryStream(document));
         }, document.Length, ".docx"), TestContext.Current.CancellationToken);
 
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-        Volatile.Read(ref secondOpened).Should().Be(0);
-
-        firstContent.SetResult(new MemoryStream(document));
+        firstContent.SetResult(new MemoryStream(damaged));
         var texts = await Task.WhenAll(first, second).WaitAsync(_wait, TestContext.Current.CancellationToken);
 
-        texts.Should().AllSatisfy(text => text.Should().Contain(Docx));
-        Volatile.Read(ref secondOpened).Should().Be(1);
+        texts[0].Should().BeNull();
+        texts[1].Should().Contain(Docx);
+        _logger.Warnings.Should().ContainSingle().Which.Should().Contain(nameof(AnyDocErrorCode.Malformed));
+        warningsWhenSecondOpened.Should().Equal([1], "the parse of the first document logs its warning before its turn ends, and the second is opened once, after that");
     }
 
     [Fact]

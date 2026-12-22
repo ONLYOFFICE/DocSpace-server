@@ -97,6 +97,12 @@ public class AttachmentPlainTextTests(AspireAppFixture fixture) : AttachmentTest
             read.Data!.Content.Should().Contain(marker);
         }
 
+        byte[] withoutControls = [.. bytes.Select(value => value < 0x20 ? (byte)' ' : value)];
+        var printable = await UploadStoredAsync(Owner, "@my", $"autotest-{label}-{Suffix()}.txt", withoutControls, "text/plain");
+        var accepted = await AttachByIdAsync(printable.Id, printable.Title);
+        accepted.Status.Should().Be(200, $"the same bytes with a space for each control character: {accepted.Error}");
+        accepted.Data!.Content.Should().StartWith("PK");
+
         var disguised = await UploadStoredAsync(Owner, "@my", $"autotest-{label}-{Suffix()}.txt", bytes, "text/plain");
 
         var refused = await AttachByIdAsync(disguised.Id, disguised.Title);
