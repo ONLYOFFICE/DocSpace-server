@@ -5862,21 +5862,28 @@ public class FileStorageService //: IFileStorageService
     /// The file keys issued to the caller for each file of <paramref name="fileIds"/>, in the order given. The files, the
     /// read check and the rows are loaded once for the whole list. A file that does not exist or that the caller cannot
     /// read gets, instead of keys, the refusal <see cref="GetOwnFileKeysAsync{T}(T)"/> answers for it: 403 with its text.
+    /// A read file comes with the address of its content that the information about the file names.
     /// </summary>
     public async Task<List<OwnFileKeysOfFile>> GetOwnFileKeysOfFilesAsync(IReadOnlyCollection<int> fileIds)
     {
         var fileDao = daoFactory.GetFileDao<int>();
         var files = await fileDao.GetFilesAsync(fileIds).Cast<FileEntry<int>>().ToListAsync();
-        var readable = await fileSecurity.FilterReadAsync(files.ToAsyncEnumerable()).Select(f => f.Id).ToHashSetAsync();
+        var readable = await fileSecurity.FilterReadAsync(files.ToAsyncEnumerable()).ToDictionaryAsync(f => f.Id);
         var found = files.Select(f => f.Id).ToHashSet();
-        var keys = readable.Count == 0 ? [] : await fileDao.GetFileKeysAsync(readable, authContext.CurrentAccount.ID);
+        var keys = readable.Count == 0 ? [] : await fileDao.GetFileKeysAsync(readable.Keys, authContext.CurrentAccount.ID);
         var keysByFile = keys.ToLookup(k => k.FileId);
+        var viewUrls = new Dictionary<int, string>();
+        foreach (var (id, file) in readable)
+        {
+            var shareKey = file.ShareRecord is { IsShareKeyLink: true } record ? await externalShare.CreateShareKeyAsync(record.Subject) : null;
+            viewUrls[id] = externalShare.GetUrlWithShare(commonLinkUtility.GetFullAbsolutePath(filesLinkUtility.GetFileDownloadUrl(id)), shareKey);
+        }
 
         return
         [
             .. fileIds.Select(id => !found.Contains(id) ? new OwnFileKeysOfFile(id, null, (int)HttpStatusCode.Forbidden, FilesCommonResource.ErrorMessage_FileNotFound)
-                : !readable.Contains(id) ? new OwnFileKeysOfFile(id, null, (int)HttpStatusCode.Forbidden, FilesCommonResource.ErrorMessage_SecurityException)
-                : new OwnFileKeysOfFile(id, keysByFile[id].ToList(), null, null))
+                : !readable.ContainsKey(id) ? new OwnFileKeysOfFile(id, null, (int)HttpStatusCode.Forbidden, FilesCommonResource.ErrorMessage_SecurityException)
+                : new OwnFileKeysOfFile(id, keysByFile[id].ToList(), null, null, viewUrls[id]))
         ];
     }
 

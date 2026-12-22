@@ -93,6 +93,26 @@ public class FileKeysBatchReadTests(AspireAppFixture fixture) : RecoveryKeyTestB
     }
 
     [Fact]
+    public async Task AReadFile_NamesTheAddressOfItsContent_AndARefusedOneDoesNot()
+    {
+        var scene = await SceneWithRecoveryKey();
+        var foreignFile = await UploadEncryptedFile(await OwnerRoom(), "foreign.docx");
+        await _filesClient.Authenticate(scene.Creator);
+        var second = await UploadEncryptedFile(scene.RoomId, "second.docx");
+
+        var (_, items) = await ReadBatch(scene.FileId, second, foreignFile);
+
+        foreach (var (item, fileId) in new[] { (items[0], scene.FileId), (items[1], second) })
+        {
+            var file = (await _filesApi.GetFileInfoAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+            item.GetProperty("viewUrl").GetString().Should().NotBeNullOrEmpty().And.Be(file.ViewUrl);
+        }
+
+        ErrorStatus(items[2]).Should().Be(403);
+        items[2].TryGetProperty("viewUrl", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task AFileThatIsNotThere_GetsTheStatusOfTheSingleCall_AndTheOtherIsRead()
     {
         var scene = await SceneWithRecoveryKey();
