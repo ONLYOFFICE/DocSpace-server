@@ -469,8 +469,8 @@ public class RecoveryKeyManager(
     /// <summary>
     /// One page of the wraps under the current id of the key of the encrypted current files of the room, at any depth,
     /// after <paramref name="afterFileId"/>, ascending, each with its maker, and whether more follow; after the checks of
-    /// <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>. Nothing is recorded: a wrap opens
-    /// nothing without the key.
+    /// <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>. A page that holds a wrap is recorded
+    /// in the audit trail before the answer.
     /// </summary>
     public async Task<RecoveryKeyRoomWrapsPage> GetRoomWrapsAsync(int roomId, int afterFileId, int count)
     {
@@ -482,7 +482,9 @@ public class RecoveryKeyManager(
             : [];
         var page = wraps.Count > count ? wraps[..count] : wraps;
 
-        return new RecoveryKeyRoomWrapsPage([.. page.Select(w => new RecoveryKeyRoomWrap(w.FileId, w.PrivateKeyEnc, MakerOf(w.PrivateKeyEnc)))], wraps.Count > count);
+        var answer = new RecoveryKeyRoomWrapsPage([.. page.Select(w => new RecoveryKeyRoomWrap(w.FileId, w.PrivateKeyEnc, MakerOf(w.PrivateKeyEnc)))], wraps.Count > count);
+
+        return await RecoveryAudit.AfterStoredAsync(() => RecordRoomFilesAsync(MessageAction.RecoveryKeyRoomWrapsRead, room.Id, page.Select(w => w.FileId)), answer);
     }
 
     /// <summary>

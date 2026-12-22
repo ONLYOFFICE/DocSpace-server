@@ -33,7 +33,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   base". Verify: `VALIDATE`, then `openspec validate --all --strict` of the same version; the build of `ASC.Files`
 - [x] 1.2 Settle the three open questions of design.md with the client team in the journal of the contract page; write the
   answers into design.md and the delta. Verify: `VALIDATE`
-- [ ] 1.3 Record the read of the wraps of a room and hand the page out after its event (action 5186, every place design.md
+- [x] 1.3 Record the read of the wraps of a room and hand the page out after its event (action 5186, every place design.md
   names). Correct the description of the route and add its 500. Verify: `IT RecoveryRoomWrapsTests`,
   `IT RecoveryVerificationAuditTests`, `UT RecoveryAuditOrderTests`. Red: the event that cannot be saved
 - [ ] 1.4 The recovery write takes a file with a wrap only: the query of the targets gets the id of the key, and

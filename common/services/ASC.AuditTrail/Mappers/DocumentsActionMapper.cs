@@ -356,7 +356,8 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
             {
                 ActionType.Download, [
                     MessageAction.RecoveryKeyWrapsIssued,
-                    MessageAction.RecoveryKeyHeadersRead
+                    MessageAction.RecoveryKeyHeadersRead,
+                    MessageAction.RecoveryKeyRoomWrapsRead
                 ]
             }
         };

@@ -606,8 +606,9 @@ public class PrivacyRoomControllerCommon(
     /// an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
     /// gets 403. The call is read-only. It returns 403 for an archived room and 400 for a room that is not private. A
     /// `count` or `afterFileId` out of range also returns 400. It returns 404 while the private rooms app is off. It
-    /// also returns 404 for an unknown room or a portal without an active recovery key. Then, to read the first bytes
-    /// of the files, use `POST api/2.0/privacyroom/recoveryKey/rooms/{roomId}/headers`.
+    /// also returns 404 for an unknown room or a portal without an active recovery key. If the portal cannot record the
+    /// read, the call returns 500 and no wrap. Then repeat the call. To read the first bytes of the files, use
+    /// `POST api/2.0/privacyroom/recoveryKey/rooms/{roomId}/headers`.
     /// </remarks>
     /// <summary>
     /// Get room wraps of the recovery key
@@ -617,6 +618,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "The room is not private, or `count` or `afterFileId` is out of range or not a number")]
     [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the room is archived, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
+    [SwaggerResponse(500, "The read could not be recorded, so no wrap is returned; repeat the call")]
     [SessionOnly]
     [HttpGet("recoveryKey/rooms/{roomId:int}/wraps")]
     public async Task<RecoveryKeyRoomWrapsDto> GetRecoveryKeyRoomWraps(GetRecoveryKeyRoomWrapsRequestDto inDto)

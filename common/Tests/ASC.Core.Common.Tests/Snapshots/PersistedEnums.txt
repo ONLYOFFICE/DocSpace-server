@@ -428,6 +428,7 @@ ASC.MessagingSystem.Core.MessageAction.RecoveryKeyRoomOwnerAssigned=5182
 ASC.MessagingSystem.Core.MessageAction.RecoveryKeyHeadersRead=5183
 ASC.MessagingSystem.Core.MessageAction.RecoveryKeyWrapsDeleted=5184
 ASC.MessagingSystem.Core.MessageAction.RecoveryKeyVerified=5185
+ASC.MessagingSystem.Core.MessageAction.RecoveryKeyRoomWrapsRead=5186
 ASC.MessagingSystem.Core.MessageAction.FileSavedButUserQuotaExceeded=5201
 ASC.MessagingSystem.Core.MessageAction.FileNotSavedDueToUserQuota=5202
 ASC.MessagingSystem.Core.MessageAction.FileSavedButRoomQuotaExceeded=5203

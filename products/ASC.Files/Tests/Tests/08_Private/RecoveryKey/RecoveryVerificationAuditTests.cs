@@ -33,8 +33,8 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// The three calls of a verification are on record: a header read that served files, a deletion that deleted wraps and a
-/// stored time each record one event in the audit trail and none in the history of a file. A call that served, deleted
+/// The calls of a verification are on record: a read of wraps and a header read that served files, a deletion that deleted
+/// wraps and a stored time each record one event in the audit trail and none in the history of a file. A call that served, deleted
 /// or stored nothing records nothing.
 /// </summary>
 [Trait("Category", "CRUD")]
@@ -44,6 +44,25 @@ public class RecoveryVerificationAuditTests(AspireAppFixture fixture) : Recovery
     private const int HeadersRead = 5183;
     private const int WrapsDeleted = 5184;
     private const int KeyVerified = 5185;
+    private const int RoomWrapsRead = 5186;
+
+    [Fact]
+    public async Task APageOfWraps_IsOneEvent_WithTheRoomAndItsFiles_AndAPageWithoutAny_IsNone()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var first = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
+        var second = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
+        await _filesClient.Authenticate(Owner);
+
+        (await RecoveryRoute($"rooms/{scene.RoomId}/wraps")).Status.Should().Be(200);
+        (await RecoveryRoute($"rooms/{scene.RoomId}/wraps?afterFileId={second}")).Answer.GetProperty("wraps").GetArrayLength().Should().Be(0);
+
+        var row = (await AuditRows(RoomWrapsRead)).Should().ContainSingle().Subject;
+        row.UserId.Should().Be(Owner.Id);
+        row.Description.Should().Contain(scene.RoomId.ToString(CultureInfo.InvariantCulture)).And.Contain($"2 ({first}, {second})");
+        await _filesClient.Authenticate(scene.RoomOwner);
+        (await RoomHistory(scene.RoomId)).Should().NotContain(e => e.Action == RoomWrapsRead);
+    }
 
     [Fact]
     public async Task HeaderBytesServed_AreOneEvent_WithTheRoomAndBothFiles_AndNoFileHistoryEntry()
@@ -101,16 +120,19 @@ public class RecoveryVerificationAuditTests(AspireAppFixture fixture) : Recovery
         (await RoomHeaders(scene.RoomId, unwrapped)).Headers.Should().BeEmpty();
         (await RoomHeaders(scene.RoomId, "{\"fileIds\":[]}")).Headers.Should().BeEmpty();
         await _filesClient.Authenticate(Owner);
+        (await RecoveryRoute($"rooms/{scene.RoomId}/wraps?afterFileId={wrapped}")).Status.Should().Be(200);
         DeletedFiles((await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(Owner.Password), unwrapped)).Answer).Should().BeEmpty();
         (await Verified(Guid.NewGuid())).Status.Should().Be(409);
 
         var outsider = await InviteContact(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(outsider);
+        (await RecoveryRoute($"rooms/{scene.RoomId}/wraps")).Status.Should().Be(403);
         (await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(outsider.Password), wrapped)).Status.Should().Be(403);
         (await Verified(scene.RecoveryKeyId)).Status.Should().Be(403);
 
         (await AuditRows(HeadersRead)).Should().BeEmpty();
         (await AuditRows(WrapsDeleted)).Should().BeEmpty();
         (await AuditRows(KeyVerified)).Should().BeEmpty();
+        (await AuditRows(RoomWrapsRead)).Should().BeEmpty();
     }
 }

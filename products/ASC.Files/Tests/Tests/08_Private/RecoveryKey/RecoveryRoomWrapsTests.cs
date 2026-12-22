@@ -89,6 +89,41 @@ public class RecoveryRoomWrapsTests(AspireAppFixture fixture) : RecoveryKeyTestB
         hasMore.Should().BeFalse();
     }
 
+    /// <summary>
+    /// The save of the event fails: a trigger of the test refuses the event of this action for this portal, so parallel
+    /// tests are not touched. A page without a wrap has no event and is still served.
+    /// </summary>
+    [Fact]
+    public async Task AnEventThatCannotBeSaved_Is500_AndHandsNoWrapOut()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var (fileId, _) = await WrappedFile(scene);
+        var trigger = $"test_fail_wraps_read_{scene.RoomId}";
+
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE INSERT ON audit_events FOR EACH ROW
+            BEGIN
+                IF NEW.tenant_id = {TenantId} AND NEW.action = 5186 THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            var (status, wraps, _) = await RoomWraps(scene.RoomId);
+
+            status.Should().Be(500);
+            wraps.Should().BeEmpty();
+            (await RoomWraps(scene.RoomId, $"?afterFileId={fileId}")).Status.Should().Be(200);
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+
+        (await RoomWraps(scene.RoomId)).Wraps.Should().ContainSingle();
+    }
+
     [Fact]
     public async Task AFileOfAnotherRoom_IsNotListed()
     {

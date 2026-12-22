@@ -2545,6 +2545,15 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to File keys of the recovery key read in the room {0}, files: {1}.
+        /// </summary>
+        public static string RecoveryKeyRoomWrapsRead {
+            get {
+                return ResourceManager.GetString("RecoveryKeyRoomWrapsRead", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to File keys for the recovery key {0} stored, files: {1}.
         /// </summary>
         public static string RecoveryKeyWrapsStored {
