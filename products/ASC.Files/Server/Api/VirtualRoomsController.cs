@@ -1389,7 +1389,9 @@ public class VirtualRoomsCommonController(
     /// no private room. So an empty list means that the caller sees no matching room. The call is read-only, except
     /// that it stores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved.
     /// Without `sortBy`, the call uses the stored order. The rooms come in `folders`, and `files` stays empty. The
-    /// `current` field describes the section, and `total` counts all matching rooms before paging. To read one room,
+    /// `current` field describes the section, and `total` counts all matching rooms before paging. A room matches
+    /// `tags` when it carries any of the names. With `matchAllTags` set to true, it must carry each name. A repeated
+    /// name counts once. With `withoutTags` set to true, the call ignores `tags` and `matchAllTags`. To read one room,
     /// use `GET api/2.0/files/rooms/{id}`. The call returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or
     /// the metadata filter is invalid.
     /// </remarks>
@@ -1427,7 +1429,7 @@ public class VirtualRoomsCommonController(
         return await GetRoomsAsync(parentId, inDto.Type, inDto.SearchArea, inDto.SortBy, inDto.SortOrder, inDto.StartIndex, inDto.Count, inDto.Text, metadataFilter,
             inDto.SubjectId, inDto.SubjectOwnerId, inDto.WithoutTags ?? false, tagNames, inDto.ExcludeSubject ?? false, inDto.Provider ?? ProviderFilter.None,
             inDto.QuotaFilter ?? QuotaFilter.All, inDto.StorageFilter ?? StorageFilter.None, inDto.PrivacyFilter ?? RoomPrivacyFilter.None, inDto.GroupId,
-            inDto.WithAiFolder ?? false);
+            inDto.WithAiFolder ?? false, inDto.MatchAllTags ?? false);
     }
 
     /// <remarks>
@@ -1500,7 +1502,8 @@ public class VirtualRoomsCommonController(
         StorageFilter storageFilter = StorageFilter.None,
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         int? groupId = null,
-        bool withAiFolder = false)
+        bool withAiFolder = false,
+        bool matchAllTags = false)
     {
         var filter = RoomTypeExtensions.MapToFilterType(types);
 
@@ -1543,7 +1546,8 @@ public class VirtualRoomsCommonController(
             groupId: groupId,
             privacyFilter: privacyFilter,
             withAiFolder: withAiFolder,
-            metadataFilter: metadataFilter);
+            metadataFilter: metadataFilter,
+            matchAllTags: matchAllTags);
 
         var dto = await folderContentDtoHelper.GetAsync(parentId, content, startIndex, filterValue, metadataFilter?.IncludeHiddenTemplates ?? false);
 

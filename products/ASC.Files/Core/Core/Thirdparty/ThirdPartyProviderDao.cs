@@ -313,25 +313,26 @@ internal abstract class ThirdPartyProviderDao
 
     public IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> parentsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
         bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool shareFlagsLater = false, FolderType? roomTypeOnly = null)
+        MetadataFilter metadataFilter = null, bool shareFlagsLater = false, FolderType? roomTypeOnly = null, bool matchAllTags = false)
     {
         // the parameters of IFolderDao<T>: a provider has no rooms to list here, with the share records or without,
-        // of one type or of any
+        // of one type or of any, by any or all tags
         _ = shareFlagsLater;
         _ = roomTypeOnly;
+        _ = matchAllTags;
 
         return AsyncEnumerable.Empty<Folder<string>>();
     }
 
     public virtual IAsyncEnumerable<Folder<string>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
-        bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null)
+        bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null, bool matchAllTags = false)
     {
         return AsyncEnumerable.Empty<Folder<string>>();
     }
 
     public virtual IAsyncEnumerable<Folder<string>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags,
         Guid subjectId, string searchText, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId,
-        IEnumerable<string> subjectEntriesIds, int? groupId = null)
+        IEnumerable<string> subjectEntriesIds, int? groupId = null, bool matchAllTags = false)
     {
         return AsyncEnumerable.Empty<Folder<string>>();
     }
@@ -363,7 +364,8 @@ internal abstract class ThirdPartyProviderDao
         return rooms;
     }
 
-    protected static IAsyncEnumerable<Folder<string>> FilterByTags(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext filesDbContext)
+    protected static IAsyncEnumerable<Folder<string>> FilterByTags(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext filesDbContext,
+        bool matchAllTags = false)
     {
         if (withoutTags)
         {
@@ -377,13 +379,22 @@ internal abstract class ThirdPartyProviderDao
             return rooms;
         }
 
-        var filtered = rooms.Join(Queries.AllThirdPartyIdMappingsAsync(filesDbContext), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
+        var pairs = rooms.Join(Queries.AllThirdPartyIdMappingsAsync(filesDbContext), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
             .Join(Queries.AllTagLinksAsync(filesDbContext), r => r.HashId, t => t.EntryId, (result, tag) => new { result.folder, tag.TagId })
             .Join(Queries.AllTagsAsync(filesDbContext), r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, tagInfo.Name })
-            .Where(r => tags.Contains(r.Name))
-            .Select(r => r.folder);
+            .Where(r => tags.Contains(r.Name));
 
-        return filtered;
+        if (!matchAllTags)
+        {
+            return pairs.Select(r => r.folder);
+        }
+
+        // Every named tag on the room: the pairs of one room are counted by their distinct names.
+        var count = tags.Distinct(StringComparer.Ordinal).Count();
+
+        return pairs.GroupBy(r => r.folder.Id)
+            .Where(g => g.Select(r => r.Name).Distinct(StringComparer.Ordinal).Count() == count)
+            .Select(g => g.First().folder);
     }
 
     private static IAsyncEnumerable<Folder<string>> FilterByProvidersAsync(IAsyncEnumerable<Folder<string>> rooms, ProviderFilter providerFilter)

@@ -340,7 +340,7 @@ public class EmployeeFullDtoHelper(
         {
             FirstName = userInfo.FirstName,
             LastName = userInfo.LastName,
-            DisplayName = _displayUserSettingsHelper.GetFullUserName(userInfo)
+            DisplayName = _displayUserSettingsHelper.GetFullUserName(userInfo, withHtmlEncode: false)
         };
 
         if (withGroups)

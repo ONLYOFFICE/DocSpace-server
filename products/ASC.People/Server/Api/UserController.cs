@@ -2217,8 +2217,9 @@ public class UserController(
     /// <remarks>
     /// Updates an account. The fields it applies depend on whose account it is. On their own account, a caller can
     /// change the names, location, comment, `spam`, contacts, groups, and avatar. The call then ignores `disable` and
-    /// `isUser`. On another account, the call applies only `disable` and `isUser` and ignores all other fields. Any
-    /// signed-in user can call it for their own account. For another account, it requires a DocSpace admin, and other
+    /// `isUser`. On another account, the call applies `disable` and `isUser`. If the `activationStatus` of that account
+    /// is `Pending`, the call also applies new `firstName` and `lastName`. An account stays `Pending` until it confirms
+    /// its email, also when it already signs in. The call ignores all other fields of another account. Any signed-in user can call it for their own account. For another account, it requires a DocSpace admin, and other
     /// callers get 403. Only the portal owner can edit another DocSpace admin, and nobody else can edit the portal
     /// owner. The call changes groups only if the caller can edit groups. For an LDAP or SSO account, it keeps the
     /// names and location. If the names are not valid, the call returns 400. With `disable` set to true, the account
@@ -2240,7 +2241,7 @@ public class UserController(
     /// </summary>
     /// <path>api/2.0/people/{userId}</path>
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "on every call for the caller's own account, even one that changes nothing")]
-    [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account when `disable` is sent or `isUser` changes the type")]
+    [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account when `disable` is sent, `isUser` changes the type, or an account with the `Pending` activation status gets other names")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The profile as it is after the update", typeof(EmployeeFullDto))]
     [SwaggerResponse(400, "The first and last name pair is not a valid user name, or the image at `files` is empty, too large or not an image")]
@@ -2278,6 +2279,27 @@ public class UserController(
             if (inDto.UpdateMember.Disable == true && user.Status != EmployeeStatus.Terminated)
             {
                 await privateRoomAccountHelper.DemandNoPrivateRoomOwnedAsync([user.Id]);
+            }
+        }
+
+        // Another account keeps its names once activated. While it is Pending (an invitation, or a profile an admin created that has not confirmed its email yet) an admin may still correct them. A name equal to the stored one is no change, so a client that sends the whole profile with `disable` or `isUser` is not refused for the empty names of an invitation.
+        string pendingFirstName = null;
+        string pendingLastName = null;
+
+        if (!self && user.ActivationStatus == EmployeeActivationStatus.Pending && !user.IsLDAP() && !user.IsSSO())
+        {
+            var firstName = inDto.UpdateMember.FirstName ?? user.FirstName ?? "";
+            var lastName = inDto.UpdateMember.LastName ?? user.LastName ?? "";
+
+            if (!string.Equals(firstName, user.FirstName ?? "", StringComparison.Ordinal) || !string.Equals(lastName, user.LastName ?? "", StringComparison.Ordinal))
+            {
+                if (!userFormatter.IsValidUserName(firstName, lastName))
+                {
+                    throw new ArgumentException(Resource.ErrorIncorrectUserName);
+                }
+
+                pendingFirstName = firstName;
+                pendingLastName = lastName;
             }
         }
 
@@ -2359,6 +2381,13 @@ public class UserController(
             user.TerminatedDate = inDto.UpdateMember.Disable.Value ? DateTime.UtcNow : null;
             changed = true;
             statusChanged = true;
+        }
+
+        if (pendingFirstName != null)
+        {
+            user.FirstName = pendingFirstName;
+            user.LastName = pendingLastName;
+            changed = true;
         }
 
         if (!self && inDto.UpdateMember.IsUser.HasValue)

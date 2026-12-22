@@ -508,7 +508,8 @@ public class EntryManager(IDaoFactory daoFactory,
         List<FolderType> folderType = null,
         bool withAiFolder = false,
         MetadataFilter metadataFilter = null,
-        bool aiHubRootProjects = false)
+        bool aiHubRootProjects = false,
+        bool matchAllTags = false)
     {
         int total;
         var withShared = true;
@@ -737,7 +738,7 @@ public class EntryManager(IDaoFactory daoFactory,
         else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
         {
             entries = await fileSecurity.GetVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject,
-                provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter, parent as Folder<int>, roomMarksOfThePageLater);
+                provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter, parent as Folder<int>, roomMarksOfThePageLater, matchAllTags);
             roomMarksOfThePagePending = roomMarksOfThePageLater;
 
             CalculateTotal();
@@ -2455,7 +2456,9 @@ public class EntryManager(IDaoFactory daoFactory,
         linkId ??= await externalShare.GetShareKeyLinkIdAsync();
 
         var userId = authContext.CurrentAccount.ID;
-        if (linkId != Guid.Empty && file.CreateBy != userId)
+
+        // A file of an archived room is only read through the link: it does not join the caller's Shared list
+        if (linkId != Guid.Empty && file.CreateBy != userId && file.RootFolderType is not FolderType.Archive)
         {
             await fileMarker.MarkAsRecentByLink(file, linkId.Value);
             await socketManager.AddToSharedAsync(file, [userId]);

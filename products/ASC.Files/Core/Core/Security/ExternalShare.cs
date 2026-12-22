@@ -144,7 +144,8 @@ public class ExternalShare(
             }
         }
 
-        if (entry is { RootFolderType: FolderType.Archive or FolderType.TRASH })
+        // An archived room stays readable through its links, read-only by the Archive rules of the file security. A link of an archived private room is closed by the gate of private links below.
+        if (entry is { RootFolderType: FolderType.TRASH })
         {
             return Status.Invalid;
         }

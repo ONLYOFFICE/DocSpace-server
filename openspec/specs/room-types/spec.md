@@ -161,6 +161,14 @@ also attached and detached with `addRoomTags` and `deleteRoomTags`, and rooms ar
 - **THEN** the system rejects the request (400)
 - **AND** a JSON array of names returns the rooms carrying any of them, and `withoutTags` returns the rooms carrying none
 
+#### Scenario: Rooms carrying every named tag
+
+- **WHEN** `getRoomsFolder` is called with `tags` naming A and B and `matchAllTags=true`
+- **THEN** only the rooms carrying both A and B are listed; a room carrying only one of them is not
+- **AND** a name given twice counts once, so `["A","A"]` lists every room carrying A
+- **AND** with `matchAllTags` false or omitted the rooms carrying any of the names are listed
+- **AND** with `withoutTags` true, `tags` and `matchAllTags` are ignored
+
 #### Scenario: Single-use tag disappears with its room
 
 - **WHEN** the only room carrying a tag is deleted
