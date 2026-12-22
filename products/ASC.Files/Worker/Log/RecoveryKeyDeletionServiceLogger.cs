@@ -31,7 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Files.Worker.Services;
 
 namespace ASC.Files.Worker.Log;
 

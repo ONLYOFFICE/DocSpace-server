@@ -524,7 +524,7 @@ public class FilesSettingsDtoConverter(
     DocumentServiceEncryptionChecker documentServiceEncryptionChecker,
     AuthContext authContext,
     RecoveryKeyManager recoveryKeyManager,
-    RecoveryKeyVerificationMapper verificationMapper)
+    RecoveryKeyMapper recoveryKeyMapper)
 {
     /// <summary>
     /// The recovery key for a signed-in caller, with the fields a recovery administrator alone gets; without a key,
@@ -543,7 +543,7 @@ public class FilesSettingsDtoConverter(
             return (null, await recoveryKeyManager.IsListedAdminAsync() ? true : null);
         }
 
-        return (verificationMapper.MapKey(key, await recoveryKeyManager.IsRecoveryAdminAsync()), null);
+        return (recoveryKeyMapper.MapKey(key, await recoveryKeyManager.IsRecoveryAdminAsync()), null);
     }
 
     public async Task<FilesSettingsDto> Get()

@@ -76,6 +76,7 @@ public class BaseTest(
     protected DocSpace.API.SDK.Api.Rooms.AIApi _roomsAiApi = null!;
     protected DocSpace.API.SDK.Api.Security.AuditTrailDataApi _auditTrailDataApi = null!;
     protected DocSpace.API.SDK.Api.Security.CSPApi _cspApi = null!;
+    protected DocSpace.API.SDK.Api.Settings.SecurityApi _securityApi = null!;
     protected DocSpace.API.SDK.Api.Settings.WebhooksApi _webhooksApi = null!;
     protected DocSpace.API.SDK.Api.Settings.LoginSettingsApi _loginSettingsApi = null!;
     protected GroupsApi _roomGroupsApi = null!;
@@ -144,6 +145,7 @@ public class BaseTest(
         _roomsAiApi = _clients.RoomsAiApi;
         _auditTrailDataApi = _clients.AuditTrailDataApi;
         _cspApi = _clients.CspApi;
+        _securityApi = _clients.SecurityApi;
         _webhooksApi = _clients.WebhooksApi;
         _loginSettingsApi = _clients.LoginSettingsApi;
         _roomGroupsApi = _clients.RoomGroupsApi;

@@ -52,8 +52,7 @@ None.
 
 Read and left as they are:
 
-- `private-rooms`: "Another instance learns of a new recovery key within its cache time": holds for a change of the state
-  as written. "Creating the recovery key is announced", "Replacing the recovery key is announced and recorded": the
+- `private-rooms`: "Creating the recovery key is announced", "Replacing the recovery key is announced and recorded": the
   same event announces the state. "The owner of a private room cannot be disabled": after an owner is replaced the
   requirement lets the former owner be disabled. "A user keeps a pin record for the recovery key": the pin routes need
   no key and stay open after a deletion. "Links of an archived private room are not served", "An archived private room
@@ -86,7 +85,10 @@ No route named here is in a released version, except `getFilesSettings` and the 
   are saved before the answer": the read of a page with wraps is recorded and answers 500 without its event.
 - "Changing the recovery key or the list needs the caller's password", "A refused password has refusals of its own": the
   rules hold for the new routes, attempts are counted per caller, and a wrong password leaves an event.
-- "A recovery administrator is an active DocSpace admin": the stored list drops a demoted user without being read.
+- "A recovery administrator is an active DocSpace admin", "A list shortened without a call is announced": the stored list
+  drops a demoted user without being read, and the event is sent.
+- "Another instance learns of a new recovery key within its cache time", "A stored change of the recovery key is recorded
+  whatever follows": both name the new calls.
 - "Coverage of the portal by the recovery key", "The private rooms of the portal are listed to a recovery administrator",
   "Membership decides who sees a private room": the summary answers a listed administrator, who got 403, and both answers
   gain `uncheckedFiles`. The titles it names are those the room list names already.

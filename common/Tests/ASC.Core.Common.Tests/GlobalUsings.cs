@@ -200,6 +200,7 @@ global using AuthorizationPolicyProvider = ASC.Api.Core.Auth.AuthorizationPolicy
 global using ApiSystemHelper = ASC.Web.Core.Helpers.ApiSystemHelper;
 global using BoxAPIException = Box.V2.Exceptions.BoxAPIException;
 global using BoxError = Box.V2.BoxError;
+global using BruteForceLoginManager = ASC.Web.Core.BruteForceLoginManager;
 global using ClaimsIdentity = System.Security.Claims.ClaimsIdentity;
 global using ClaimsPrincipal = System.Security.Claims.ClaimsPrincipal;
 global using CommonChunkedUploadSession = ASC.Core.ChunkedUploader.CommonChunkedUploadSession;

@@ -49,15 +49,21 @@ public class RecoveryKeyEnableTests(AspireAppFixture fixture) : RecoveryKeyTestB
         var scene = await RecoveryRoomOfAnother();
         var wrapped = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
         await _filesClient.Authenticate(Owner);
-        var verifiedOn = VerifiedOn((await Verified(scene.RecoveryKeyId)).Answer);
+        var (verifiedStatus, verified) = await Verified(scene.RecoveryKeyId);
+        verifiedStatus.Should().Be(200);
+        var verifiedOn = VerifiedOn(verified);
+        verifiedOn.Should().NotBeNull();
         var before = (await RecoveryKeyInSettings())!.Value.ToString();
         (await SetKeyState("disable", scene.RecoveryKeyId)).Status.Should().Be(200);
         var meanwhile = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        await using var socket = await ConnectSocket(Owner);
+        await socket.SubscribeAsync(false, TestContext.Current.CancellationToken, "quota");
         await _filesClient.Authenticate(Owner);
 
         var (status, key) = await SetKeyState("enable", scene.RecoveryKeyId);
 
         status.Should().Be(200, key.ToString());
+        await socket.WaitForAsync("s:change-recovery-key", payload => payload.GetProperty("state").GetString() == "active", cancellationToken: TestContext.Current.CancellationToken);
         key.GetProperty("state").GetString().Should().Be("active");
         (await RecoveryKeyInSettings())!.Value.ToString().Should().Be(before, "the key is as it was before");
         (await StoredKeys(wrapped, scene.RecoveryKeyId)).Should().ContainSingle();

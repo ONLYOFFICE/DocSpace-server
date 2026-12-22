@@ -148,7 +148,7 @@ public class OwnFileKeysBatchDto
     /// The address the caller reads the stored, encrypted content of the file at: `viewUrl` of
     /// `GET api/2.0/files/file/{fileId}`. Absent when the file was refused.
     /// </summary>
-    /// <example>https://example.onlyoffice.com/filehandler.ashx?action=view&amp;fileid=12345</example>
+    /// <example>https://example.onlyoffice.com/filehandler.ashx?action=download&amp;fileid=12345</example>
     public string ViewUrl { get; set; }
 
     /// <summary>

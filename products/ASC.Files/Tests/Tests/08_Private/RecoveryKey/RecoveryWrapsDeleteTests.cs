@@ -74,6 +74,28 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         (await Missing(scene.RoomId)).FileIds.Should().Contain(fileId);
     }
 
+    /// <summary>The deletion passes its checks while the key is still active, and waits for the disabling.</summary>
+    [Fact]
+    public async Task AKeyDisabledMeanwhile_Is404_AndTheWrapStays()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        await _filesClient.Authenticate(Owner);
+
+        await WhileTheKeySaveIsHeld(async saveStarted =>
+        {
+            var disable = SetKeyState("disable", scene.RecoveryKeyId);
+            await saveStarted();
+
+            (await DeleteRoomWraps(scene.RoomId, OwnerPassword, fileId)).Status.Should().Be(404);
+
+            (await disable).Status.Should().Be(200);
+        });
+
+        (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle();
+        (await AuditRecordsOf(WrapsDeleted)).Should().Be(0);
+    }
+
     [Fact]
     public async Task TheKeysOfTheMembers_AreKept()
     {

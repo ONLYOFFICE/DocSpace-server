@@ -60,16 +60,19 @@ public class RecoveryKeyDeletionPassTests(AspireAppFixture fixture) : RecoveryKe
         await ExecuteSql($"INSERT INTO files_file_keys (tenant_id, file_id, user_id, public_key_id, private_key_enc, create_on) VALUES ({elsewhere}, {keyed}, '{scene.RecoveryKeyId}', '{scene.RecoveryKeyId}', 'another-portal', UTC_TIMESTAMP());");
         await _filesClient.Authenticate(Owner);
         (await SetKeyState("disable", scene.RecoveryKeyId)).Status.Should().Be(200);
+        await using var socket = await ConnectSocket(Owner);
+        await socket.SubscribeAsync(false, TestContext.Current.CancellationToken, "quota");
         await SetApp(false);
         (await RowsUnder(scene.RecoveryKeyId)).Should().Be(2);
 
         await SetDeletesOn(DateTime.UtcNow.AddSeconds(-1));
 
         await KeyIsGone();
+        await socket.WaitForAsync("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() == scene.RecoveryKeyId, cancellationToken: TestContext.Current.CancellationToken);
         (await RowsUnder(scene.RecoveryKeyId)).Should().Be(0);
         (await StoredKeys(keyed, scene.Member.Id)).Should().Equal("member-key");
         (await RowsElsewhere(elsewhere, scene.RecoveryKeyId)).Should().Be(1);
-        (await AuditRows(Deleted)).Should().ContainSingle().Which.Description.Should().Contain(scene.RecoveryKeyId.ToString()).And.Contain("2");
+        JsonSerializer.Deserialize<string[]>((await AuditRows(Deleted)).Should().ContainSingle().Which.Description).Should().Equal(scene.RecoveryKeyId.ToString(), "2");
         (await Scalar($"SELECT initiator FROM audit_events WHERE tenant_id = {TenantId} AND action = {Deleted};")).Should().Be("AutoCleanUp");
         (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid().Should().NotBe(scene.RecoveryKeyId);
     }
@@ -102,13 +105,39 @@ public class RecoveryKeyDeletionPassTests(AspireAppFixture fixture) : RecoveryKe
         await WhileWrapsCannotBeDeleted(scene.KeyId, async () =>
         {
             await SetDeletesOn(DateTime.UtcNow.AddSeconds(-1));
+
+            // Two periods of the pass and a margin: nothing outside the worker shows that a pass has failed.
+            await Task.Delay(TimeSpan.FromSeconds(12), TestContext.Current.CancellationToken);
+
             (await CreateRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
+            (await RecoveryKeyInSettings())!.Value.GetProperty("state").GetString().Should().Be("disabled");
+            (await AuditRows(Deleted)).Should().BeEmpty();
             (await RowsUnder(scene.KeyId)).Should().Be(1);
         });
 
         await KeyIsGone();
         (await RowsUnder(scene.KeyId)).Should().Be(0);
         (await AuditRows(Deleted)).Should().ContainSingle();
+    }
+
+    /// <summary>The record stands under the portal the installation is seeded with; no test signs in to that one.</summary>
+    [Fact]
+    public async Task ARecordThatCannotBeRead_DoesNotStopTheOtherPortals()
+    {
+        var scene = await SceneWithRecoveryKey();
+        await _filesClient.Authenticate(Owner);
+        (await SetKeyState("disable", scene.KeyId)).Status.Should().Be(200);
+        await ExecuteSql($$"""INSERT INTO webstudio_settings (TenantID, ID, UserID, Data) VALUES (1, '{{RecoveryKeySettingsId}}', '{{Guid.Empty}}', '{"State":"a state of another version"}');""");
+        try
+        {
+            await SetDeletesOn(DateTime.UtcNow.AddSeconds(-1));
+
+            await KeyIsGone();
+        }
+        finally
+        {
+            await ExecuteSql($"DELETE FROM webstudio_settings WHERE TenantID = 1 AND ID = '{RecoveryKeySettingsId}';");
+        }
     }
 
     /// <summary>The event is stored after the record is emptied, so it is what the wait ends on.</summary>

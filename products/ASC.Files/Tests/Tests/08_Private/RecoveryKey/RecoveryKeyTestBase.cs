@@ -691,6 +691,34 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         }
     }
 
+    /// <summary>
+    /// Runs <paramref name="act"/> while each save of the portal's recovery key takes 4 seconds. The function it gets ends
+    /// once such a save has started. The trigger names one portal, so parallel tests are not touched.
+    /// </summary>
+    protected async Task WhileTheKeySaveIsHeld(Func<Func<Task>, Task> act)
+    {
+        var trigger = $"test_hold_key_save_{TenantId}";
+        var marker = $"test_key_save_started_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE UPDATE ON webstudio_settings FOR EACH ROW
+            BEGIN
+                IF NEW.TenantID = {TenantId} AND NEW.ID = '{RecoveryKeySettingsId}' AND NEW.UserID = '{Guid.Empty}' THEN
+                    DO GET_LOCK('{marker}', 0);
+                    DO SLEEP(4);
+                    DO RELEASE_LOCK('{marker}');
+                END IF;
+            END
+            """);
+        try
+        {
+            await act(() => SaveStarted(marker));
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+    }
+
     /// <summary>The stored record of the recovery key as JSON text.</summary>
     protected async Task<string?> StoredRecord()
     {

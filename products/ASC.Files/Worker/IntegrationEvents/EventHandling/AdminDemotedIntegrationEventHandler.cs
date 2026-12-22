@@ -44,8 +44,7 @@ public class AdminDemotedIntegrationEventHandler(
     RecoveryKeyManager recoveryKeyManager,
     CoreBaseSettings coreBaseSettings,
     TenantManager tenantManager,
-    SecurityContext securityContext,
-    EFUserService userService)
+    SecurityContext securityContext)
     : IIntegrationEventHandler<AdminDemotedIntegrationEvent>
 {
     public async Task Handle(AdminDemotedIntegrationEvent @event)
@@ -63,14 +62,7 @@ public class AdminDemotedIntegrationEventHandler(
             await tenantManager.SetCurrentTenantAsync(@event.TenantId);
             await securityContext.AuthenticateMeWithoutCookieAsync(ASC.Core.Configuration.Constants.CoreSystem);
 
-            var refs = await userService.GetUserGroupRefsAsync(@event.TenantId);
-            if (refs.Values.Any(r => r.UserId == @event.UserId && !r.Removed && r.RefType == UserGroupRefType.Contains &&
-                                     (r.GroupId == Constants.GroupAdmin.ID || r.GroupId == ProductEntryPoint.ID)))
-            {
-                return;
-            }
-
-            await recoveryKeyManager.DropAdminAsync(@event.UserId);
+            await recoveryKeyManager.DropAdminAsync(@event.UserId, unlessAdmin: true);
         }
     }
 }

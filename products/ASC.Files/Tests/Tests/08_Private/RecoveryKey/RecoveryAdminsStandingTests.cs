@@ -45,6 +45,9 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
     /// <summary>The group of DocSpace admins, <c>AuthConstants.DocSpaceAdmin</c>.</summary>
     private const string DocSpaceAdminGroupId = "cd84e66b-b803-40fc-99f9-b2969a54a1de";
 
+    /// <summary>The administrators of the files product, <c>WebItemManager.DocumentsProductID</c>.</summary>
+    private const string FilesProductId = "e67be73d-f9ae-4ce1-8fec-1880cb518cb4";
+
     [Fact]
     public async Task ADemotedAdministrator_IsNotListedAnyMore()
     {
@@ -88,12 +91,30 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
     {
         var (demoted, kept) = await TwoListedAdmins();
 
-        await _webApiClient.Authenticate(Owner);
-        using var response = await new RawApiClient(_webApiClient).PutRawAsync("api/2.0/settings/security/administrator",
-            JsonSerializer.Serialize(new { productId = DocSpaceAdminGroupId, userId = demoted.Id, administrator = false }), TestContext.Current.CancellationToken);
-        response.IsSuccessStatusCode.Should().BeTrue();
+        await SetProductAdministrator(DocSpaceAdminGroupId, demoted, administrator: false);
 
         (await StoredAdminsUntil(ids => !ids.Contains(demoted.Id))).Should().Equal(kept.Id);
+    }
+
+    [Fact]
+    public async Task AnAdministratorOfTheFilesProductAlone_LeavesTheStoredList_WithThatRole()
+    {
+        var (admin, kept) = (await InviteMember(EmployeeType.RoomAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        await CreateRecoveryKeyAsOwner();
+        await SetProductAdministrator(FilesProductId, admin, administrator: true);
+        (await SetAdmins(admin.Id, kept.Id)).Status.Should().Be(200);
+
+        await SetProductAdministrator(FilesProductId, admin, administrator: false);
+        (await StoredAdminsUntil(ids => !ids.Contains(admin.Id))).Should().Equal(kept.Id);
+
+        await SetProductAdministrator(FilesProductId, admin, administrator: true);
+        (await ReadAdmins()).UserIds.Should().Equal(kept.Id);
+    }
+
+    private async Task SetProductAdministrator(string productId, User user, bool administrator)
+    {
+        await _webApiClient.Authenticate(Owner);
+        await _securityApi.SetProductAdministratorAsync(new SecurityRequestDto(Guid.Parse(productId), user.Id, administrator), TestContext.Current.CancellationToken);
     }
 
     /// <summary>The event of <c>kept</c> goes first, so the removal of the other one shows that it was handled.</summary>

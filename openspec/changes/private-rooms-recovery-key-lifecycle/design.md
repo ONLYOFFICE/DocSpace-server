@@ -68,9 +68,10 @@ Non-goals: replacing a key that has wraps, reading wraps of a former key, a list
 6. **From `deletesOn` on nobody enables the key.** So a key whose deletion broke off never becomes active again.
 7. **The pass.** Each period (default one minute, from the configuration, so that a stand need not wait 7 days: the delay
    of 7 days is configurable too) the service reads the setting of every portal and takes those that are `disabled`. For a
-   portal with 24 hours or less left and no `DeletionNoticeOn` it stores the time and queues the letter. For a portal whose
-   date has come it calls the method of decision 5, with the system as the author of the event. An error of one portal is
-   logged and does not stop the others. On an installation that is not self-hosted the service does nothing, and a portal
+   portal with 24 hours or less left and no `DeletionNoticeOn` it queues the letter and then stores the time, both under the
+   lock: a letter that cannot be queued is tried again by the next pass, and one whose time cannot be stored is queued again. For a portal whose
+   date has come it calls the method of decision 5, with the system as the author of the event. An error of one portal, a record
+   that cannot be read included, is logged and does not stop the others. On an installation that is not self-hosted the service does nothing, and a portal
    that is not active waits until it is. The two values are `files:recoveryKey:deletionPeriod` (5 seconds to 1 hour) and
    `files:recoveryKey:deletionDelay` (1 minute to 365 days); a new delay counts for keys disabled after it.
 8. **One statement** (decision of the developer, 2026-12-22, on the measurement of task 4.1). `DeleteFileKeysAsync(Guid)`
@@ -91,7 +92,9 @@ Non-goals: replacing a key that has wraps, reading wraps of a former key, a list
    request are unchanged.
 10. **Coverage.** The page and the three totals come from the database: one query for the totals, one for the page. The
     date of a stored file key is kept in the time of the portal and `VerifiedOn` in UTC: the bound is converted once,
-    before the query. `GetRecoveryKeyRoomsAsync` uses the same query for `uncheckedFiles`. MySQL keeps that date to the
+    before the query, with the zone the portal has then. The stored date does not say in which zone it was written, so after
+    a change of the zone, and in the hour a clock change repeats, the earlier wraps are shifted against the bound; no
+    column may be added for it. `GetRecoveryKeyRoomsAsync` uses the same query for `uncheckedFiles`. MySQL keeps that date to the
     second, so a wrap stored in the second of the verification counts as unchecked.
 
     Measured in task 5.2 on 2026-12-22 on the test stand, 10 rooms of 10 000 files, nine of ten with a wrap, five calls
@@ -106,8 +109,10 @@ Non-goals: replacing a key that has wraps, reading wraps of a former key, a list
     only `DemandPasswordAsync` passes it. The event of a wrong password is best effort; blocked calls record nothing, so
     that the trail cannot be filled.
 13. **A demoted administrator.** An event modelled on `UserDisabledIntegrationEvent` is published where every demotion passes,
-    the removal of a user from the group of DocSpace admins, after the save and whether or not a socket message is asked
-    for. The handler reads the role from the store again and calls `DropAdminAsync`. A user promoted again before the
+    the removal of a user from the group of DocSpace admins or of the administrators of the documents, after the save and
+    whether or not a socket message is asked for. Under the lock of the list the handler reads the roles from the store
+    again and drops the user who has neither. The event is best effort: when it was not
+    published, the next read of the list drops the user. A user promoted again before the
     handler ran stays in the list: they are a DocSpace admin.
 14. **Archived rooms: each reader decides.**
 
@@ -141,9 +146,9 @@ Non-goals: replacing a key that has wraps, reading wraps of a former key, a list
     |---|---|---|
     | key created or replaced, list changed, wraps deleted | portal owner | somebody else did it |
     | key disabled | portal owner and recovery administrators, not the caller | at once |
-    | a day left | portal owner | once per disabling |
+    | a day left | portal owner | the first pass with 24 hours or less left |
     | new room owner | former owner, when active and not the caller | at once |
-    | the portal has a recovery key | new portal owner | at the change of the owner |
+    | the portal has a recovery key, not due yet | new portal owner, when still the owner | at the change of the owner |
 
     The last one is sent by the Files worker on an event of `ASC.Web.Api` (task 6.5 confirms there is no existing one).
     Enabling a key sends no letter: the settings show it.
@@ -189,6 +194,8 @@ file, the snapshot of the persisted enums, `RecoveryAuditOrderTests` and `Recove
   deleted] → their own entry replaces the issued one at the first opening; the client says it before the key is disabled.
 - [The pass reads the setting of every portal each period] → one query over one setting id; an installation of this kind
   has few portals.
+- [A backup taken while the key was disabled is restored after `deletesOn`] → the restored key is due, and the first pass
+  ends it. A backup holds no wraps, so none is lost by that.
 - [`FormerKeys` grows] → one entry per replacement or deletion, each behind a password.
 - [The letters are only as good as the mail of the portal] → the state is in the settings answer and in the audit trail.
 

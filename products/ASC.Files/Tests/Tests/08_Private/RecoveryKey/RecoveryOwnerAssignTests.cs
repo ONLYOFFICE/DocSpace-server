@@ -224,6 +224,22 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     [Fact]
+    public async Task AnAdministratorOutsideTheList_TheRoomOwner_AndAMember_Are403()
+    {
+        var s = await SceneWithoutOwner(actingOwner: true, successorHoldsTheKey: true);
+        var unlisted = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        foreach (var caller in new[] { unlisted, s.Former, s.Successor, s.Room.Member })
+        {
+            await _filesClient.Authenticate(caller);
+            (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(403);
+        }
+
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
+        (await AuditRecordsOf(OwnerAssigned)).Should().Be(0);
+    }
+
+    [Fact]
     public async Task SomebodyOutsideTheRoom_Is400()
     {
         var s = await SceneWithoutOwner(successorHoldsTheKey: true);

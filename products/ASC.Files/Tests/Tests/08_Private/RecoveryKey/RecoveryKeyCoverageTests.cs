@@ -68,7 +68,7 @@ public class RecoveryKeyCoverageTests(AspireAppFixture fixture) : RecoveryKeyTes
     {
         var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
         var (roomId, _, _) = await OwnerRoomWithFiles(keyId, files: 2, covered: 1);
-        await ArchiveRoom(roomId);
+        await ArchiveRoomAndWait(roomId);
 
         var (_, coverage) = await Coverage();
 

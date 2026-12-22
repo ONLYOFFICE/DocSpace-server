@@ -413,18 +413,14 @@ public class NotifyClient(
     }
 
     /// <summary>
-    /// Queues the letter to each of <paramref name="recipientIds"/> that <paramref name="administratorId"/> disabled the
-    /// recovery key and that it is deleted on <paramref name="deletesOn"/>, in UTC
-    /// (<see cref="SendByOrganizationAsync{TAction}"/>).
+    /// Queues the letter to <paramref name="recipientId"/> that <paramref name="administratorId"/> disabled the recovery key
+    /// and that it is deleted on <paramref name="deletesOn"/>, in UTC (<see cref="SendByOrganizationAsync{TAction}"/>).
     /// </summary>
-    public async Task SendRecoveryKeyDisabledAsync(IEnumerable<Guid> recipientIds, DateTime deletesOn, Guid administratorId)
+    public async Task SendRecoveryKeyDisabledAsync(Guid recipientId, DateTime deletesOn, Guid administratorId)
     {
-        foreach (var recipientId in recipientIds)
-        {
-            var user = await userManager.GetUsersAsync(recipientId);
-            await SendByOrganizationAsync<RecoveryKeyDisabledNotifyAction>(recipientId, administratorId, RecoveryKeyObject,
-                (action, administratorName) => action.Init(user, administratorName, deletesOn));
-        }
+        var user = await userManager.GetUsersAsync(recipientId);
+        await SendByOrganizationAsync<RecoveryKeyDisabledNotifyAction>(recipientId, administratorId, RecoveryKeyObject,
+            (action, administratorName) => action.Init(user, administratorName, deletesOn));
     }
 
     /// <summary>Queues the letter to the portal owner that the disabled recovery key is deleted on <paramref name="deletesOn"/>, in UTC.</summary>

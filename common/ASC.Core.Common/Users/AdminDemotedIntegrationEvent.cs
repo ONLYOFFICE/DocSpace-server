@@ -34,9 +34,10 @@
 namespace ASC.Core.Users;
 
 /// <summary>
-/// An account left the group of DocSpace admins, by whatever path: a change of its type, the removal of a product
-/// administrator, an LDAP synchronization. <see cref="UserManager.RemoveUserFromGroupAsync"/> publishes it after the change
-/// is saved, so that the Files worker takes the account out of the recovery administrators.
+/// An account left the group of DocSpace admins or of the administrators of the documents, by whatever path: a change of
+/// its type, the removal of a product administrator, an LDAP synchronization. It may still be in the other group.
+/// <see cref="UserManager.RemoveUserFromGroupAsync"/> publishes it after the change is saved, so that the Files worker
+/// takes the account out of the recovery administrators.
 /// </summary>
 [ProtoContract]
 public record AdminDemotedIntegrationEvent : IntegrationEvent

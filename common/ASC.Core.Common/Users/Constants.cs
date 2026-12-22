@@ -38,6 +38,9 @@ namespace ASC.Core.Users;
 [Singleton]
 public sealed class Constants(IConfiguration configuration)
 {
+    /// <summary>The documents product; its administrators are the members of the group with this id.</summary>
+    public static readonly Guid DocumentsProductId = new("{E67BE73D-F9AE-4ce1-8FEC-1880CB518CB4}");
+
     #region system group and category groups
 
     public static readonly Guid SysGroupCategoryId = new("{7717039D-FBE9-45ad-81C1-68A1AA10CE1F}");

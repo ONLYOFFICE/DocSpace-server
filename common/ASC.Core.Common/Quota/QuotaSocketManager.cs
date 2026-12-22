@@ -196,7 +196,7 @@ public class QuotaSocketManager(
     /// <summary>
     /// The stored list of recovery administrators changed: by <c>PUT api/2.0/privacyroom/recoveryKey/admins</c>, by a
     /// read of the list that takes out ids that are no recovery administrators now, and when a listed account is
-    /// disabled or deleted. The event goes to all connections of each named user in their private room
+    /// demoted, disabled or deleted. The event goes to all connections of each named user in their private room
     /// <c>{tenantId}-private-{userId}</c>. It carries no value: a client re-reads the list or the file settings.
     /// </summary>
     public async Task ChangeRecoveryKeyAdminsAsync(IEnumerable<Guid> userIds)

@@ -93,32 +93,6 @@ public partial class RecoveryKeyVerificationMapper(ApiDateTimeHelper apiDateTime
 
     public partial RecoveryKeyWordsCheckedDto MapWordsChecked(RecoveryKeySettings source);
 
-    /// <summary>
-    /// The key as the file settings report it: who disabled it and the times go to a recovery administrator alone.
-    /// </summary>
-    public RecoveryKeyDto MapKey(RecoveryKeySettings source, bool isRecoveryAdmin)
-    {
-        if (!isRecoveryAdmin)
-        {
-            return MapPublicKey(source);
-        }
-
-        var key = MapWholeKey(source);
-        key.IsRecoveryAdmin = true;
-
-        return key;
-    }
-
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledBy))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledOn))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletesOn))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.WordsCheckedOn))]
-    private partial RecoveryKeyDto MapPublicKey(RecoveryKeySettings source);
-
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
-    private partial RecoveryKeyDto MapWholeKey(RecoveryKeySettings source);
-
     private ApiDateTime MapDate(DateTime? value)
     {
         return value is { } date ? apiDateTimeHelper.Get(date) : null;

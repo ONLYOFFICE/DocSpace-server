@@ -56,7 +56,7 @@ public class WebItemManager
 
     public static Guid CRMProductID => new("{6743007C-6F95-4d20-8C88-A8601CE5E76D}");
 
-    public static Guid DocumentsProductID => new("{E67BE73D-F9AE-4ce1-8FEC-1880CB518CB4}");
+    public static Guid DocumentsProductID => ASC.Core.Users.Constants.DocumentsProductId;
 
     public static Guid PeopleProductID => new("{F4D98AFD-D336-4332-8778-3C6945C81EA0}");
 

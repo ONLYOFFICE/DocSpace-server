@@ -38,8 +38,8 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 /// <summary>
 /// A <c>PUT privacyroom/recoveryKey/admins</c> that changes the list records <c>RecoveryKeyAdminsChanged</c> and sends
 /// <c>s:change-recovery-key-admins</c>, without a value, to the portal owner and to each user of the former or the new
-/// list. A call that changes nothing and a refused call record and send nothing. A disabled administrator leaves the
-/// list with the same event.
+/// list. A call that changes nothing and a refused call record and send nothing. A disabled or demoted administrator
+/// leaves the list with the same event.
 /// </summary>
 [Trait("Category", "Socket")]
 [Trait("Feature", "PrivacyRoom")]
@@ -100,6 +100,22 @@ public class RecoveryAdminsEventTests(AspireAppFixture fixture) : RecoveryKeyTes
 
         await _filesClient.Authenticate(Owner);
         await _userStatusApi.UpdateUserStatusAsync(EmployeeStatus.Terminated, new UpdateMembersRequestDto([disabled.Id], resendAll: false), TestContext.Current.CancellationToken);
+
+        await ownerSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+        await keptSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task ADemotedAdministrator_LeavesTheList_AndTheOthersGetTheEvent_WithoutARead()
+    {
+        var (demoted, kept) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        await CreateRecoveryKeyAsOwner();
+        (await SetAdmins(demoted.Id, kept.Id)).Status.Should().Be(200);
+        await using var ownerSocket = await ConnectSocket(Owner);
+        await using var keptSocket = await ConnectSocket(kept);
+
+        await _peopleClient.Authenticate(Owner);
+        await _userTypeApi.UpdateUserTypeAsync(EmployeeType.RoomAdmin, new UpdateMembersRequestDto([demoted.Id], resendAll: false), TestContext.Current.CancellationToken);
 
         await ownerSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
         await keptSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);

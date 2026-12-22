@@ -94,3 +94,42 @@ public class RecoveryKeyDto
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
     public ApiDateTime WordsCheckedOn { get; set; }
 }
+
+/// <summary>
+/// The recovery key as the answers hold it; its times need the time zone of the portal.
+/// </summary>
+[Scope]
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public partial class RecoveryKeyMapper(ApiDateTimeHelper apiDateTimeHelper)
+{
+    /// <summary>
+    /// The key as the file settings report it: who disabled it and the times go to a recovery administrator alone.
+    /// </summary>
+    public RecoveryKeyDto MapKey(RecoveryKeySettings source, bool isRecoveryAdmin)
+    {
+        if (!isRecoveryAdmin)
+        {
+            return MapPublicKey(source);
+        }
+
+        var key = MapWholeKey(source);
+        key.IsRecoveryAdmin = true;
+
+        return key;
+    }
+
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledBy))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledOn))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletesOn))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.WordsCheckedOn))]
+    private partial RecoveryKeyDto MapPublicKey(RecoveryKeySettings source);
+
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
+    private partial RecoveryKeyDto MapWholeKey(RecoveryKeySettings source);
+
+    private ApiDateTime MapDate(DateTime? value)
+    {
+        return value is { } date ? apiDateTimeHelper.Get(date) : null;
+    }
+}

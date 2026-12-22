@@ -127,7 +127,10 @@ public class RecoveryKeyLettersTests
         await scope.Services.GetRequiredService<UserManager>().UpdateUserInfoAsync(listed, notifyWebSocket: false);
         var deletesOn = new DateTime(2030, 3, 5, 14, 7, 0, DateTimeKind.Utc);
 
-        await RoomLetterRecipientsTests.Client(scope).SendRecoveryKeyDisabledAsync([scope.Tenant.OwnerId, listed.Id, administrator.Id], deletesOn, administrator.Id);
+        foreach (var recipientId in new[] { scope.Tenant.OwnerId, listed.Id, administrator.Id })
+        {
+            await RoomLetterRecipientsTests.Client(scope).SendRecoveryKeyDisabledAsync(recipientId, deletesOn, administrator.Id);
+        }
 
         var letters = await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject);
         letters.Should().HaveCount(2).And.AllSatisfy(l => l.NotifyAction.Should().BeOfType<RecoveryKeyDisabledNotifyAction>());
@@ -159,23 +162,101 @@ public class RecoveryKeyLettersTests
     }
 
     [Fact]
+    public async Task ANoticeThatCannotBeQueued_IsQueuedByTheNextPass()
+    {
+        using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
+        var settings = scope.Services.GetRequiredService<SettingsManager>();
+        await settings.SaveAsync(new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = "public-key-of-the-portal", State = RecoveryKeyState.Disabled, DeletesOn = DateTime.UtcNow.AddHours(23) });
+        try
+        {
+            try
+            {
+                await ManagerWithoutTheFirstLetter(scope).RunDeletionPassAsync();
+            }
+            catch (InvalidOperationException)
+            {
+                // the background service logs the failure of a portal and goes on
+            }
+
+            (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().BeEmpty();
+
+            await scope.Services.GetRequiredService<RecoveryKeyManager>().RunDeletionPassAsync();
+        }
+        finally
+        {
+            await settings.SaveAsync(new RecoveryKeySettings());
+        }
+
+        (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().ContainSingle()
+            .Which.NotifyAction.Should().BeOfType<RecoveryKeyDeletionNearNotifyAction>();
+    }
+
+    [Fact]
+    public async Task EachChangeOfAnAdministrator_TellsThePortalOwner_AndADisabledKeyTheOtherAdministratorsToo()
+    {
+        using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
+        var manager = scope.Services.GetRequiredService<RecoveryKeyManager>();
+        await WithListedAdministratorsAsync(scope, async (caller, other) =>
+        {
+            await manager.CreateAsync(PublicKey(), Password);
+            var key = await manager.ReplaceAsync(PublicKey(), Password);
+            await manager.SetAdminsAsync([caller.Id], Password);
+            await manager.SetAdminsAsync([caller.Id, other.Id], Password);
+            await manager.DisableAsync(key.Id, Password);
+
+            var letters = await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject);
+            letters.Select(l => (l.NotifyAction.GetType(), l.Recipient.ID)).Should().Equal(
+                (typeof(RecoveryKeyCreatedNotifyAction), $"{scope.Tenant.OwnerId}"),
+                (typeof(RecoveryKeyReplacedNotifyAction), $"{scope.Tenant.OwnerId}"),
+                (typeof(RecoveryKeyAdminsChangedNotifyAction), $"{scope.Tenant.OwnerId}"),
+                (typeof(RecoveryKeyAdminsChangedNotifyAction), $"{scope.Tenant.OwnerId}"),
+                (typeof(RecoveryKeyDisabledNotifyAction), $"{scope.Tenant.OwnerId}"),
+                (typeof(RecoveryKeyDisabledNotifyAction), $"{other.Id}"));
+        });
+    }
+
+    [Fact]
+    public async Task ALetterThatCannotBeQueued_DoesNotStopTheOtherLetters_NorTheChange()
+    {
+        using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
+        await WithListedAdministratorsAsync(scope, async (_, other) =>
+        {
+            var key = await scope.Services.GetRequiredService<RecoveryKeyManager>().CreateAsync(PublicKey(), Password);
+            await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject);
+
+            (await ManagerWithoutTheFirstLetter(scope).DisableAsync(key.Id, Password)).State.Should().Be(RecoveryKeyState.Disabled);
+
+            (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().ContainSingle()
+                .Which.Recipient.ID.Should().Be($"{other.Id}", "the owner's letter is the first one");
+        });
+    }
+
+    [Fact]
     public async Task ANewPortalOwner_IsToldAboutTheKey_OnlyWhenThePortalHasOne()
     {
         using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
-        var owner = await RoomLetterRecipientsTests.CreateMemberAsync(scope);
+        var ownerId = scope.Tenant.OwnerId;
+        var member = await RoomLetterRecipientsTests.CreateMemberAsync(scope);
         var manager = scope.Services.GetRequiredService<RecoveryKeyManager>();
         var settings = scope.Services.GetRequiredService<SettingsManager>();
 
-        await manager.TellNewOwnerAsync(owner.Id);
+        await manager.TellNewOwnerAsync(ownerId);
         (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().BeEmpty();
 
         var key = new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = "public-key-of-the-portal" };
         await settings.SaveAsync(key);
         try
         {
-            await manager.TellNewOwnerAsync(owner.Id);
+            await manager.TellNewOwnerAsync(ownerId);
             await settings.SaveAsync(key with { State = RecoveryKeyState.Disabled, DeletesOn = new DateTime(2030, 3, 5, 14, 7, 0, DateTimeKind.Utc) });
-            await manager.TellNewOwnerAsync(owner.Id);
+            await manager.TellNewOwnerAsync(ownerId);
+
+            // The portal was handed over again before the change was handled: this user does not own it any more.
+            await manager.TellNewOwnerAsync(member.Id);
+
+            // From its date on the key is about to be gone, and nobody can enable it.
+            await settings.SaveAsync(key with { State = RecoveryKeyState.Disabled, DeletesOn = DateTime.UtcNow.AddSeconds(-1) });
+            await manager.TellNewOwnerAsync(ownerId);
         }
         finally
         {
@@ -186,11 +267,63 @@ public class RecoveryKeyLettersTests
         letters.Should().HaveCount(2).And.AllSatisfy(letter =>
         {
             letter.NotifyAction.Should().BeOfType<RecoveryKeyExistsNotifyAction>();
-            AssertEmail(letter, owner.Id);
+            AssertEmail(letter, ownerId);
             letter.Arguments.Select(a => a.Value as string).Should().NotContain(v => v != null && v.Contains(key.PublicKey));
         });
         letters[0].Arguments.Should().Contain(a => a.Tag == NotifyConstants.TagDeletesOn && (a.Value as string) == "");
         letters[1].Arguments.Should().Contain(a => a.Tag == NotifyConstants.TagDeletesOn && ((string)a.Value).Contains("2030"));
+    }
+
+    private const string Password = "password-hash-of-the-caller";
+
+    private static string PublicKey() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+    /// <summary>
+    /// Runs <paramref name="act"/> signed in as the first of two DocSpace admins the portal lists as recovery
+    /// administrators; the portal has no key before it and none after it.
+    /// </summary>
+    private static async Task WithListedAdministratorsAsync(LetterScope scope, Func<UserInfo, UserInfo, Task> act)
+    {
+        var users = scope.Services.GetRequiredService<UserManager>();
+        var security = scope.Services.GetRequiredService<SecurityContext>();
+        var settings = scope.Services.GetRequiredService<SettingsManager>();
+        var (caller, other) = (await RoomLetterRecipientsTests.CreateMemberAsync(scope), await RoomLetterRecipientsTests.CreateMemberAsync(scope));
+        await users.AddUserIntoGroupAsync(caller.Id, Constants.GroupAdmin.ID, notifyWebSocket: false);
+        await users.AddUserIntoGroupAsync(other.Id, Constants.GroupAdmin.ID, notifyWebSocket: false);
+        await security.SetUserPasswordHashAsync(caller.Id, Password);
+        await settings.SaveAsync(new RecoveryKeyAdminsSettings { UserIds = [caller.Id, other.Id] });
+        try
+        {
+            await security.AuthenticateMeWithoutCookieAsync(scope.Tenant.Id, caller.Id);
+            await act(caller, other);
+        }
+        finally
+        {
+            await settings.SaveAsync(new RecoveryKeyAdminsSettings());
+            await settings.SaveAsync(new RecoveryKeySettings());
+        }
+    }
+
+    /// <summary>The manager of the scope with a notify client that fails to make its first letter.</summary>
+    private static RecoveryKeyManager ManagerWithoutTheFirstLetter(LetterScope scope) =>
+        ActivatorUtilities.CreateInstance<RecoveryKeyManager>(scope.Services,
+            ActivatorUtilities.CreateInstance<FilesNotifyClient>(scope.Services, new FirstLetterFails(scope.Services)));
+
+    private sealed class FirstLetterFails(IServiceProvider services) : IServiceProvider
+    {
+        private bool _failed;
+
+        public object? GetService(Type serviceType)
+        {
+            if (_failed || !serviceType.IsAssignableTo(typeof(NotifyAction)))
+            {
+                return services.GetService(serviceType);
+            }
+
+            _failed = true;
+
+            throw new InvalidOperationException("the letter cannot be made");
+        }
     }
 
     private static async Task<(UserInfo Former, UserInfo Owner, UserInfo Administrator, Folder<int> Room)> CastAsync(LetterScope scope)

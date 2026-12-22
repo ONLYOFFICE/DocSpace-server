@@ -51,7 +51,7 @@ public class CanonicalBase64Tests
     [InlineData("", 0, false)]
     [InlineData(null, 2, false)]
     [InlineData("not base64", 7, false)]
-    public void Is_AcceptsOnlyTheCanonicalSpellingOfThatLength(string value, int length, bool expected)
+    public void Is_AcceptsOnlyTheCanonicalSpellingOfThatLength(string? value, int length, bool expected)
     {
         CanonicalBase64.Is(value, length).Should().Be(expected);
     }

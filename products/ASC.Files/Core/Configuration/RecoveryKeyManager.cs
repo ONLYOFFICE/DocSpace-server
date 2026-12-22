@@ -45,6 +45,7 @@ public class RecoveryKeyManager(
     CoreBaseSettings coreBaseSettings,
     UserManager userManager,
     EFUserService storedUserService,
+    DbTenantService storedTenantService,
     IDaoFactory daoFactory,
     IDistributedLockProvider distributedLockProvider,
     QuotaSocketManager quotaSocketManager,
@@ -600,17 +601,23 @@ public class RecoveryKeyManager(
             var ownerId = tenantManager.GetCurrentTenant().OwnerId;
             var admins = RecoveryAdmins.Current(await ReadAdminsAsync(), ownerId, (await ActiveAdminsAsync()).Contains);
 
-            await notifyClient.SendRecoveryKeyDisabledAsync([ownerId, .. admins], key.DeletesOn.Value, callerId);
+            foreach (var recipientId in (Guid[])[ownerId, .. admins])
+            {
+                // Each in its own catch: one that cannot be queued does not take the letters of the others.
+                await QueueLetterAsync(_ => notifyClient.SendRecoveryKeyDisabledAsync(recipientId, key.DeletesOn.Value, callerId));
+            }
         });
     }
 
     /// <summary>
-    /// Queues the letter to <paramref name="userId"/>, who became the owner of the portal, that it has a recovery key; without
-    /// a key, or on an installation that is not self-hosted, none.
+    /// Queues the letter to <paramref name="userId"/>, who became the owner of the portal, that it has a recovery key; none
+    /// without a key, for a key whose date of deletion has come, on an installation that is not self-hosted, or to a user
+    /// who is no longer the owner. The owner is read past the cache, which may hold the one from before the change.
     /// </summary>
     public async Task TellNewOwnerAsync(Guid userId)
     {
-        if (await ReadAsync() is { } key)
+        if (await ReadAsync() is { } key && !key.IsDeletionDue(DateTime.UtcNow)
+            && (await storedTenantService.GetTenantAsync(tenantManager.GetCurrentTenantId()))?.OwnerId == userId)
         {
             await notifyClient.SendRecoveryKeyExistsAsync(userId, key.DeletesOn);
         }
@@ -724,11 +731,13 @@ public class RecoveryKeyManager(
     /// <summary>
     /// What the background pass owes the disabled key of the current portal, decided under the lock of the key on the record
     /// read again: from its date on it deletes the key with its wraps, whatever the state of the <c>e2e-rooms</c> app, and
-    /// within <see cref="RecoveryKeySettings.DeletionNotice"/> before the date it tells the portal owner, once per disabling.
+    /// within <see cref="RecoveryKeySettings.DeletionNotice"/> before the date it tells the portal owner. A letter that
+    /// cannot be queued fails the call and leaves the notice due, so the next pass tries again; so does a time of the
+    /// notice that cannot be saved, and then the letter is queued once more.
     /// </summary>
     public Task RunDeletionPassAsync()
     {
-        return RunLockedAsync<(RecoveryKeySettings Key, int? Wraps)>(async () =>
+        return RunLockedAsync<(RecoveryKeySettings Key, int Wraps)>(async () =>
         {
             var now = DateTime.UtcNow;
             var key = await ReadAsync();
@@ -740,23 +749,19 @@ public class RecoveryKeyManager(
 
             if (key?.IsDeletionNoticeDue(now) == true)
             {
-                key = key with { DeletionNoticeOn = now };
-                await SaveStateAsync(key);
-
-                return ((key, null), true);
+                await notifyClient.SendRecoveryKeyDeletionNearAsync(key.DeletesOn.Value);
+                await SaveStateAsync(key with { DeletionNoticeOn = now });
             }
 
             return (default, false);
-        }, done => done.Wraps == null
-            ? QueueLetterAsync(_ => notifyClient.SendRecoveryKeyDeletionNearAsync(done.Key.DeletesOn.Value))
-            : RecordDeletedAsync(done, MessageInitiator.AutoCleanUp));
+        }, deleted => RecordDeletedAsync(deleted, MessageInitiator.AutoCleanUp));
     }
 
     /// <summary>
     /// Under the lock of the key. The date is stored first: a deletion that breaks off leaves a key nobody can enable, and
     /// the next call or pass finishes it. The number is that of the wraps this run deleted.
     /// </summary>
-    private async Task<(RecoveryKeySettings Key, int? Wraps)> DeleteWithWrapsAsync(RecoveryKeySettings key)
+    private async Task<(RecoveryKeySettings Key, int Wraps)> DeleteWithWrapsAsync(RecoveryKeySettings key)
     {
         var now = DateTime.UtcNow;
         if (!key.IsDeletionDue(now))
@@ -772,7 +777,7 @@ public class RecoveryKeyManager(
         return (key, wraps);
     }
 
-    private async Task RecordDeletedAsync((RecoveryKeySettings Key, int? Wraps) deleted, MessageInitiator? initiator = null)
+    private async Task RecordDeletedAsync((RecoveryKeySettings Key, int Wraps) deleted, MessageInitiator? initiator = null)
     {
         var id = deleted.Key.Id;
         await RecordAsync(MessageAction.RecoveryKeyDeleted, MessageTarget.Create(id), [id.ToString(), $"{deleted.Wraps}"], initiator);
@@ -837,7 +842,7 @@ public class RecoveryKeyManager(
     /// or more than <see cref="MaxWraps"/> different ids, is 400), then the caller's password (see
     /// <see cref="DemandPasswordAsync"/>). The files are looked up and deleted under the lock under which
     /// <see cref="ReplaceAsync"/> deletes and <see cref="StoreWrapIfCurrentAsync"/> stores, by the id the key has then.
-    /// A deletion is recorded once, with the room and the files.
+    /// A key that was disabled or deleted meanwhile is 404. A deletion is recorded once, with the room and the files.
     /// </summary>
     public async Task<List<int>> DeleteRoomWrapsAsync(int roomId, List<int> fileIds, string passwordHash)
     {
@@ -864,7 +869,7 @@ public class RecoveryKeyManager(
 
             if (await ReadAsync() is not { State: RecoveryKeyState.Active } key)
             {
-                return ([], false);
+                throw new ItemNotFoundException("The portal has no active recovery key");
             }
 
             var wrapped = await fileDao.GetRoomWrappedFilesAsync(room.Id, key.Id, ids);
@@ -1190,11 +1195,12 @@ public class RecoveryKeyManager(
     private const string UnreadableKeySet = "The key set of the user cannot be read";
 
     /// <summary>
-    /// Takes a user whose account was disabled or deleted out of the stored list, under the lock of the key, and announces
-    /// the change to the owner and to the users of the former list. Does nothing on an installation that is not
-    /// self-hosted or when the list does not name the user.
+    /// Takes a user whose account was disabled, deleted or demoted out of the stored list, under the lock of the key, and
+    /// announces the change to the owner and to the users of the former list. Does nothing on an installation that is not
+    /// self-hosted or when the list does not name the user, and with <paramref name="unlessAdmin"/> when the store has the
+    /// user as a DocSpace admin by then.
     /// </summary>
-    public async Task DropAdminAsync(Guid userId)
+    public async Task DropAdminAsync(Guid userId, bool unlessAdmin = false)
     {
         if (!coreBaseSettings.Standalone || !(await ReadAdminsAsync()).Contains(userId))
         {
@@ -1204,6 +1210,10 @@ public class RecoveryKeyManager(
         await RunLockedAsync(async () =>
         {
             var latest = await ReadAdminsAsync();
+            if (unlessAdmin && (await StoredAdminsAsync()).Contains(userId))
+            {
+                return (latest, false);
+            }
 
             return (latest, latest.Contains(userId) && await SaveAdminsAsync([.. latest.Where(id => id != userId)]));
         }, latest => AnnounceAdminsAsync([tenantManager.GetCurrentTenant().OwnerId, .. latest]));
@@ -1457,13 +1467,20 @@ public class RecoveryKeyManager(
     /// </summary>
     private async Task<HashSet<Guid>> StoredActiveAdminsAsync()
     {
+        var members = await StoredAdminsAsync();
+
+        return (await userManager.GetUsersAsync(EmployeeStatus.Active)).Select(u => u.Id).Where(members.Contains).ToHashSet();
+    }
+
+    /// <summary>The accounts in the admin group or administrators of the files product, active or not, read from the store.</summary>
+    private async Task<HashSet<Guid>> StoredAdminsAsync()
+    {
         var refs = await storedUserService.GetUserGroupRefsAsync(tenantManager.GetCurrentTenantId());
-        var members = refs.Values
+
+        return refs.Values
             .Where(r => !r.Removed && r.RefType == UserGroupRefType.Contains && (r.GroupId == Constants.GroupAdmin.ID || r.GroupId == ProductEntryPoint.ID))
             .Select(r => r.UserId)
             .ToHashSet();
-
-        return (await userManager.GetUsersAsync(EmployeeStatus.Active)).Select(u => u.Id).Where(members.Contains).ToHashSet();
     }
 
     private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey, IReadOnlyList<FormerRecoveryKey> formerKeys)

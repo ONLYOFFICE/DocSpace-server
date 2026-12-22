@@ -72,22 +72,10 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
         var roomId = await OwnerRoom();
         var fileId = await UploadEncryptedFile(roomId, "raced.docx");
         var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
-        var trigger = $"test_hold_key_save_{TenantId}";
-        var marker = $"test_key_save_started_{TenantId}";
-        await ExecuteSql($"""
-            CREATE TRIGGER {trigger} BEFORE UPDATE ON webstudio_settings FOR EACH ROW
-            BEGIN
-                IF NEW.TenantID = {TenantId} AND NEW.ID = '{RecoveryKeySettingsId}' AND NEW.UserID = '{Guid.Empty}' THEN
-                    DO GET_LOCK('{marker}', 0);
-                    DO SLEEP(4);
-                    DO RELEASE_LOCK('{marker}');
-                END IF;
-            END
-            """);
-        try
+        await WhileTheKeySaveIsHeld(async saveStarted =>
         {
             var replace = ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
-            await SaveStarted(marker);
+            await saveStarted();
 
             List<Guid> skipped;
             if (batch)
@@ -104,11 +92,7 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
             (await replace).Status.Should().Be(200);
             skipped.Should().Equal(former);
             (await RowsUnder(former)).Should().Be(0);
-        }
-        finally
-        {
-            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
-        }
+        });
     }
 
     /// <summary>

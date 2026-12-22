@@ -1353,7 +1353,8 @@ public abstract class FilesController<T>(
     /// and links of other items or revoked links. It returns them in `skippedUserIds`. On a self-hosted installation, a
     /// recipient may also be the recovery key, by the `id` in `recoveryKey` of `GET api/2.0/files/settings`. Its key is
     /// stored once per file. If the file already has one, the call keeps it and returns the `id` in
-    /// `alreadyWrittenUserIds`. If the key is replaced during the call, its former `id` is in `skippedUserIds`. A body
+    /// `alreadyWrittenUserIds`. A disabled key takes nothing, and its `id` is in `skippedUserIds`. If
+    /// the key is replaced during the call, its former `id` is there too. A body
     /// that names one recipient twice, the recovery key included, returns 400. An empty `privateKeyEnc` or one longer than 4096 characters also returns 400. A key of the recovery key
     /// of the wrong size, version, maker, or `publicKeyId` also returns 400. Then nothing is stored for any recipient. If the
     /// data store fails, the call returns 500. Some keys may then be stored. To read the keys, use

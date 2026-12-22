@@ -121,9 +121,10 @@ public class SettingsManager(
 
     /// <summary>
     /// The portal-wide settings of every portal that keeps its own, by portal. A portal on the defaults keeps no
-    /// row and is not in the result. One query past the cache, for a job that walks the whole installation.
+    /// row and is not in the result. One query past the cache, for a job that walks the whole installation. A record
+    /// that cannot be read goes to <paramref name="onUnreadable"/> and is left out; without it, it fails the call.
     /// </summary>
-    public async Task<Dictionary<int, T>> LoadOfAllTenantsAsync<T>() where T : class, ISettings<T>
+    public async Task<Dictionary<int, T>> LoadOfAllTenantsAsync<T>(Action<int, Exception> onUnreadable = null) where T : class, ISettings<T>
     {
         await using var context = await dbContextFactory.CreateDbContextAsync();
 
@@ -131,7 +132,14 @@ public class SettingsManager(
 
         await foreach (var row in context.WebStudioSettingsOfAllTenantsAsync(T.ID))
         {
-            result[row.TenantId] = Deserialize<T>(row.Data);
+            try
+            {
+                result[row.TenantId] = Deserialize<T>(row.Data);
+            }
+            catch (Exception exception) when (onUnreadable != null)
+            {
+                onUnreadable(row.TenantId, exception);
+            }
         }
 
         return result;

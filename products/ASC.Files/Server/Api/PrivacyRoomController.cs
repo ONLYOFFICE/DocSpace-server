@@ -47,6 +47,7 @@ public class PrivacyRoomControllerCommon(
     MessageService messageService,
     RecoveryKeyManager recoveryKeyManager,
     TenantManager tenantManager,
+    RecoveryKeyMapper recoveryKeyMapper,
     RecoveryKeyVerificationMapper verificationMapper,
     FileStorageService fileStorageService)
     : ControllerBase
@@ -79,7 +80,7 @@ public class PrivacyRoomControllerCommon(
     {
         var key = await recoveryKeyManager.CreateAsync(inDto?.PublicKey, inDto?.PasswordHash);
 
-        return Created(Request.Path.Value, verificationMapper.MapKey(key, isRecoveryAdmin: true));
+        return Created(Request.Path.Value, recoveryKeyMapper.MapKey(key, isRecoveryAdmin: true));
     }
 
     /// <remarks>
@@ -110,7 +111,7 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey")]
     public async Task<RecoveryKeyDto> ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
     {
-        return verificationMapper.MapKey(await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey, inDto?.PasswordHash), isRecoveryAdmin: true);
+        return recoveryKeyMapper.MapKey(await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey, inDto?.PasswordHash), isRecoveryAdmin: true);
     }
 
     /// <remarks>
@@ -139,7 +140,7 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey/disable")]
     public async Task<RecoveryKeyDto> DisableRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
     {
-        return verificationMapper.MapKey(await recoveryKeyManager.DisableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
+        return recoveryKeyMapper.MapKey(await recoveryKeyManager.DisableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
     }
 
     /// <remarks>
@@ -168,7 +169,7 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey/enable")]
     public async Task<RecoveryKeyDto> EnableRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
     {
-        return verificationMapper.MapKey(await recoveryKeyManager.EnableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
+        return recoveryKeyMapper.MapKey(await recoveryKeyManager.EnableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
     }
 
     /// <remarks>
@@ -180,7 +181,7 @@ public class PrivacyRoomControllerCommon(
     /// 409. It also returns 409 if `id` is not the current recovery key. A portal without a recovery key returns 404.
     /// The call returns 400 if `id` or `passwordHash` is missing. The field `passwordHash` holds the caller's own
     /// password, hashed as for the sign-in. A wrong one returns 403. While wrong attempts are blocked, the call also
-    /// returns 403. If the deletion does not finish, the call returns 500, and nobody can enable the key. Then repeat
+    /// returns 403. If the deletion starts and does not finish, the call returns 500, and nobody can enable the key. Then repeat
     /// the call. To disable the key first, use `PUT api/2.0/privacyroom/recoveryKey/disable`.
     /// </remarks>
     /// <summary>
@@ -235,7 +236,7 @@ public class PrivacyRoomControllerCommon(
     /// skipped. The ids come in ascending order. While `hasMore` is true, send the last id as `afterFileId` for the
     /// next page. Requires the right to create content in the room. Other callers get 403. A DocSpace admin who is not
     /// a member also gets 403. It also returns 403 for an archived room. On an installation that is not self-hosted,
-    /// every caller gets 403. The call is read-only. Without a recovery key the answer is an empty list. The call
+    /// every caller gets 403. The call is read-only. Without an active recovery key the answer is an empty list. The call
     /// returns 400 if the room is not private or `roomId` is a folder inside a room. It also returns 400 if `count` or
     /// `afterFileId` is out of range or not a number. If the room is unknown, the call returns 404. To write the
     /// wraps, use `PUT api/2.0/files/access`.
@@ -577,7 +578,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the user is no room admin or DocSpace admin with a personal key, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
     [SwaggerResponse(409, "The user holds no key of a file of the room that has a wrap, or their key set cannot be read")]
-    [RaisesWebhook(WebhookTrigger.RoomUpdated)]
+    [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "only when the owner changes")]
     [SessionOnly]
     [HttpPut("recoveryKey/rooms/{roomId:int}/owner")]
     public async Task<RecoveryRoomOwnerDto> SetRecoveryRoomOwner(SetRecoveryRoomOwnerRequestDto inDto)
@@ -685,8 +686,8 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Records that a verification of the wraps of the recovery key finished. Send it after every private room that is
-    /// not archived was checked. Send the id of the key the verification checked in `id`. The server stores its own
+    /// Records that a verification of the wraps of the recovery key finished. Send it after every private room was
+    /// checked, archived rooms included. Send the id of the key the verification checked in `id`. The server stores its own
     /// time, and the answer returns it. After this call, `verifiedOn` of `GET api/2.0/privacyroom/recoveryKey/rooms`
     /// shows that time. The coverage summary shows it too. A replaced key starts without a time. Only a recovery
     /// administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key, an OAuth

@@ -126,6 +126,7 @@ global using FilesMessageService = ASC.Web.Files.Helpers.FilesMessageService;
 global using FilesNotifyClient = ASC.Files.Core.Services.NotifyService.NotifyClient;
 global using FilesProductEntryPoint = ASC.Web.Files.Configuration.ProductEntryPoint;
 global using GlobalFolderHelper = ASC.Web.Files.Classes.GlobalFolderHelper;
+global using RecoveryKeyAdminsSettings = ASC.Web.Files.Classes.RecoveryKeyAdminsSettings;
 global using RecoveryKeyManager = ASC.Web.Files.Classes.RecoveryKeyManager;
 global using RecoveryKeySettings = ASC.Web.Files.Classes.RecoveryKeySettings;
 global using RecoveryKeyState = ASC.Web.Files.Classes.RecoveryKeyState;

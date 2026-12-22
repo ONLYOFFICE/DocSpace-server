@@ -35,9 +35,9 @@ namespace ASC.Files.Worker.Services;
 
 /// <summary>
 /// Deletes the disabled recovery keys whose date has come and tells the portal owner a day before
-/// (<see cref="RecoveryKeyManager.RunDeletionPassAsync"/>). An error of one portal is logged and does not stop the others; the
-/// next pass tries again. Does nothing on an installation that is not self-hosted, and leaves a portal that is not active
-/// until it is.
+/// (<see cref="RecoveryKeyManager.RunDeletionPassAsync"/>). An error of one portal, a record that
+/// cannot be read included, is logged and does not stop the others; the next pass tries again. Does nothing on an
+/// installation that is not self-hosted, and leaves a portal that is not active until it is.
 /// </summary>
 [Singleton]
 public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogger<RecoveryKeyDeletionService> logger, IConfiguration configuration)
@@ -58,7 +58,7 @@ public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogg
         }
 
         var now = DateTime.UtcNow;
-        var keys = await scope.ServiceProvider.GetRequiredService<SettingsManager>().LoadOfAllTenantsAsync<RecoveryKeySettings>();
+        var keys = await scope.ServiceProvider.GetRequiredService<SettingsManager>().LoadOfAllTenantsAsync<RecoveryKeySettings>(logger.ErrorRecoveryKeyDeletion);
 
         foreach (var tenantId in keys.Where(k => k.Value.IsDeletionDue(now) || k.Value.IsDeletionNoticeDue(now)).Select(k => k.Key))
         {
@@ -77,6 +77,7 @@ public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogg
 
     private async Task RunAsync(int tenantId)
     {
+        CustomSynchronizationContext.CreateContext();
         await using var scope = _scopeFactory.CreateAsyncScope();
 
         var tenant = await scope.ServiceProvider.GetRequiredService<TenantManager>().SetCurrentTenantAsync(tenantId);

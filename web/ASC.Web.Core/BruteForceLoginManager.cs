@@ -123,30 +123,26 @@ public class BruteForceLoginManager(
 
         var recaptchaPassed = secretEmail || await CheckRecaptchaAsync(recaptchaType, recaptchaResponse, requestIp);
 
-        var countedAddress = anyAddress ? "any" : requestIp;
-        var blockCacheKey = GetBlockCacheKey(login, countedAddress);
+        var (blockCacheKey, historyCacheKey, lockKey) = GetCounterKeys(login, requestIp, anyAddress);
 
         if (!recaptchaPassed && await GetFromCache<string>(blockCacheKey) != null)
         {
             throw new BruteForceCredentialException();
         }
 
-        await using (await distributedLockProvider.TryAcquireFairLockAsync(GetLockKey(countedAddress, login)))
+        await using (await distributedLockProvider.TryAcquireFairLockAsync(lockKey))
         {
             if (!recaptchaPassed && await GetFromCache<string>(blockCacheKey) != null)
             {
                 throw new BruteForceCredentialException();
             }
 
-            string historyCacheKey = null;
             var now = DateTime.UtcNow;
             LoginSettingsWrapper settings = null;
             List<DateTime> history = null;
 
             if (!recaptchaPassed)
             {
-                historyCacheKey = GetHistoryCacheKey(login, countedAddress);
-
                 settings = new LoginSettingsWrapper(await settingsManager.LoadAsync<LoginSettings>());
                 var checkTime = now.Subtract(settings.CheckPeriod);
 
@@ -214,6 +210,14 @@ public class BruteForceLoginManager(
     {
         await hybridCache.SetAsync(key, value, expirationPeriod);
     }
+
+    /// <summary>
+    /// The cache keys of the counter of an attempt and its lock. The counter of a login alone has prefixes of its own, so it
+    /// shares no key with the counter of a login and an address, whatever the address is.
+    /// </summary>
+    internal static (string Block, string History, string Lock) GetCounterKeys(string login, string requestIp, bool anyAddress) => anyAddress
+        ? ($"accountblock/{login.ToLowerInvariant()}", $"accountsec/{login.ToLowerInvariant()}", $"account_attempts_{login}")
+        : (GetBlockCacheKey(login, requestIp), GetHistoryCacheKey(login, requestIp), GetLockKey(requestIp, login));
 
     private static string GetBlockCacheKey(string login, string requestIp) => $"loginblock/{login.ToLowerInvariant()}/{requestIp}";
 

@@ -63,6 +63,8 @@ public class RecoveryWordsCheckedTests(AspireAppFixture fixture) : RecoveryKeyTe
         var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
         var admin = await ListedAdmin();
         (await InSettings()).Should().BeNull();
+        await using var socket = await ConnectSocket(admin);
+        await socket.SubscribeAsync(false, TestContext.Current.CancellationToken, "quota");
         var before = DateTimeOffset.UtcNow.AddSeconds(-1);
 
         var (status, answer) = await Check(new { id = keyId });
@@ -72,6 +74,7 @@ public class RecoveryWordsCheckedTests(AspireAppFixture fixture) : RecoveryKeyTe
         var stored = answer.GetProperty("wordsCheckedOn").GetDateTimeOffset();
         stored.Should().BeOnOrAfter(before).And.BeOnOrBefore(DateTimeOffset.UtcNow.AddSeconds(1));
         (await InSettings()).Should().Be(stored);
+        await socket.WaitForAsync("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() == keyId, cancellationToken: TestContext.Current.CancellationToken);
         var row = (await AuditRows(WordsChecked)).Should().ContainSingle().Which;
         row.UserId.Should().Be(admin.Id);
         row.Description.Should().Contain(keyId.ToString());

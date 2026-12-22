@@ -83,15 +83,15 @@ fails is logged, and its files stay in the event.
 ### Requirement: A disabled key is described to recovery administrators
 
 While the recovery key is disabled, `recoveryKey` of `getFilesSettings` SHALL hold `disabledBy`, `disabledOn` and
-`deletesOn`, the times in UTC, for the portal owner and the listed recovery administrators, and MUST NOT hold them for
+`deletesOn`, for the portal owner and the listed recovery administrators, and MUST NOT hold them for
 anybody else or while the key is active. `wordsCheckedOn`, the time the words were last checked, is reported to the
 same callers in either state, and is absent until then.
 
 #### Scenario: Recovery administrator and member
 
 - **WHEN** the key is disabled, and a listed recovery administrator and a user read the settings
-- **THEN** the first answer names who disabled it, when, and a `deletesOn` 7 days later, and the second holds `state`
-  `disabled` and none of the three fields
+- **THEN** the first answer names who disabled it, when, and a `deletesOn` 7 days later by default, and the second holds
+  `state` `disabled` and none of the three fields
 
 #### Scenario: Active key
 
@@ -101,14 +101,14 @@ same callers in either state, and is absent until then.
 ### Requirement: A recovery administrator disables the recovery key
 
 `PUT privacyroom/recoveryKey/disable` SHALL take `id` of the key and `passwordHash`, set the key to `disabled` with a
-deletion date 7 days later, and answer 200 with the key as the settings report it. The portal owner and a listed
+deletion date, by default 7 days later, and answer 200 with the key as the settings report it. The portal owner and a listed
 recovery administrator may call it; anybody else gets 403, anonymous 401. No key answers 404, a missing `id` 400, an
 `id` of another key and a key already disabled 409. No stored wrap is deleted by the call.
 
 #### Scenario: Disabled
 
 - **WHEN** a listed recovery administrator sends the `id` of the active key with the hash of their own password
-- **THEN** the answer is 200 with `state` `disabled` and `deletesOn` 7 days after `disabledOn`, and
+- **THEN** the answer is 200 with `state` `disabled` and `deletesOn` by default 7 days after `disabledOn`, and
   `s:change-recovery-key` is sent as for a replacement
 
 #### Scenario: Somebody else
@@ -167,9 +167,9 @@ active key, and a key whose `deletesOn` has come 409.
 
 #### Scenario: Enabled
 
-- **WHEN** the portal owner enables the key within the 7 days
-- **THEN** the answer is 200 with `state` `active`, the wraps stored before are served, and the files uploaded
-  meanwhile are counted as without a wrap
+- **WHEN** the portal owner enables the key before `deletesOn`
+- **THEN** the answer is 200 with `state` `active`, the wraps stored before are served, the files uploaded meanwhile are
+  counted as without a wrap, and `s:change-recovery-key` is sent
 
 #### Scenario: Listed recovery administrator
 
@@ -218,7 +218,7 @@ call it: anybody else gets 403, anonymous 401. No key answers 404; an `id` of an
 
 Once `deletesOn` has come, a background pass SHALL delete every wrap of the key, those of files in the trash, in the
 archive and outside private rooms included, and then report no recovery key for the portal. It runs whether or not the
-`e2e-rooms` app is on. A pass that was interrupted is finished by the next one. No other file key is deleted. A new
+`e2e-rooms` app is on, and waits while the portal is not active. A pass that was interrupted is finished by the next one. No other file key is deleted. A new
 key can be created once the pass has ended; until then `POST privacyroom/recoveryKey` answers 409.
 
 #### Scenario: Date reached
@@ -251,7 +251,8 @@ key can be created once the pass has ended; until then `POST privacyroom/recover
 
 The calls that disable and enable the recovery key SHALL record `RecoveryKeyDisabled` and `RecoveryKeyEnabled` with the
 caller and the `id` of the key. A deletion records one `RecoveryKeyDeleted` event with the `id` and the number of
-deleted wraps: with the portal owner as its author when the owner deleted the key, and the system when its date came.
+wraps deleted by the run that ended the key: with the portal owner as its author when the owner's call ended it, and the
+system when a pass did.
 A refused call MUST record nothing but a wrong password.
 
 #### Scenario: Whole life
@@ -273,9 +274,9 @@ A refused call MUST record nothing but a wrong password.
 ### Requirement: Letters about the end of a recovery key
 
 After the key was disabled, the server SHALL queue an e-mail with who did it and the deletion date to the portal owner
-and to every recovery administrator but the caller. One more letter goes to the portal owner once 24 hours or less are
-left before `deletesOn`, one per disabling; none is sent when the owner deletes the key at once or enables it before.
-The letters hold no public key and no word. The answer does not depend on them.
+and to every recovery administrator but the caller. The first background pass that finds 24 hours
+or less left before `deletesOn` queues one more to the portal owner; none is sent when the owner deletes the key or
+enables it before. The letters hold no public key and no word. The answer does not depend on them.
 
 #### Scenario: Disabled by a recovery administrator
 
@@ -311,8 +312,9 @@ words were checked, a new key and a change of the state keep the reserved ids. N
 ### Requirement: Files not checked since the last verification are counted
 
 The coverage summary and each room of `GET privacyroom/recoveryKey/rooms` SHALL report `uncheckedFiles`: the files that
-hold a wrap stored after `verifiedOn`, or every file with a wrap while the current key was never verified. The times
-are compared as moments, whatever time zone the portal is set to. The summary counts the whole portal at its top.
+hold a wrap stored after `verifiedOn`, or every file with a wrap while the current key was never verified. The time
+of a wrap is read in the time zone the portal is set to at the call: a change of the zone after the wrap was stored
+shifts it. The summary counts the whole portal at its top.
 
 #### Scenario: Wraps before and after a verification
 
@@ -339,7 +341,8 @@ as a statement of the caller. The call records `RecoveryKeyWordsChecked` with th
 #### Scenario: Stored
 
 - **WHEN** a recovery administrator sends the `id` of the active key
-- **THEN** the answer holds `wordsCheckedOn` in UTC, and `getFilesSettings` reports it to recovery administrators
+- **THEN** the answer holds `wordsCheckedOn`, `getFilesSettings` reports it to recovery administrators, and
+  `s:change-recovery-key` is sent
 
 #### Scenario: Another key, and no id
 
@@ -360,7 +363,8 @@ as a statement of the caller. The call records `RecoveryKeyWordsChecked` with th
 
 When the owner of a portal that has a recovery key changes, the server SHALL queue one e-mail to the new owner that says
 that the key exists, whether it is disabled and until when, and that the 24 words have to be handed over by the people
-who keep them. A portal without a recovery key MUST queue none. The change of the owner does not depend on the letter.
+who keep them. It MUST queue none without a recovery key, once `deletesOn` has come, and to a user who is no longer the
+owner when the change is handled. The change of the owner does not depend on the letter.
 
 #### Scenario: Portal with a key
 
@@ -371,6 +375,11 @@ who keep them. A portal without a recovery key MUST queue none. The change of th
 
 - **WHEN** the portal has no recovery key
 - **THEN** no letter of the recovery key is queued
+
+#### Scenario: Date reached, or handed over again
+
+- **WHEN** `deletesOn` of the key has come, or the new owner handed the portal over before the change was handled
+- **THEN** no letter is queued for that user
 
 ### Requirement: The batch read of own file keys names the content of the file
 
@@ -623,7 +632,8 @@ is not of 1 to 4096 characters.
 
 A recovery administrator SHALL be the portal owner, or a listed user who is an active account and a DocSpace admin at
 the moment of the call. A listed user who is demoted, disabled or deleted MUST be refused by every recovery route and
-left out of `GET privacyroom/recoveryKey/admins` from the next call on. The stored list drops such an id in the background, whether or not anybody reads it. A promotion after that does not bring the user back: a new list adds them again.
+left out of `GET privacyroom/recoveryKey/admins` from the next call on. The stored list drops such an id in the
+background, or at the next read of the list. A promotion after that does not bring the user back.
 
 #### Scenario: Demoted
 
@@ -759,7 +769,7 @@ answer, until then absent.
 #### Scenario: Verified
 
 - **WHEN** a recovery administrator sends the `id` of the current key
-- **THEN** the answer holds a `verifiedOn` in UTC, and the coverage summary and the room list report the same value
+- **THEN** the answer holds a `verifiedOn`, and the coverage summary and the room list report the same value
 
 #### Scenario: Never verified
 
@@ -1085,6 +1095,62 @@ invited, they see it in the section and not in Rooms. Three routes name such a r
   `GET privacyroom/recoveryKey/rooms`
 - **THEN** the answer names every private room with its `title`
 - **AND** the PrivateRooms area still lists none of them to the administrator
+
+### Requirement: Another instance learns of a new recovery key within its cache time
+
+An instance of the files service other than the one that created, replaced, disabled, enabled or deleted the recovery
+key MAY, while it answers from a settings record it cached before, report the former state of `recoveryKey` in
+`getFilesSettings`. The instance that made the change SHALL report it at once. `setEncryptionInfo`, `PUT files/access` and the `linkId` check of a new
+link MUST apply the stored key on every instance at once.
+
+#### Scenario: The creating instance
+
+- **WHEN** the portal owner creates the recovery key and then reads `getFilesSettings`
+- **THEN** the answer holds `recoveryKey` with the `id` of the creation answer
+
+#### Scenario: Key stored behind a cached answer
+
+- **WHEN** a recovery key record is put into the store while the instance still answers `getFilesSettings` without
+  `recoveryKey`
+- **THEN** a valid wrap sent under the `id` of that record, through `setEncryptionInfo` or `PUT files/access`, is
+  stored and not returned in `skippedUserIds`
+- **AND** a new link whose `linkId` is that `id` is refused with 400
+
+### Requirement: A list shortened without a call is announced
+
+When an id leaves the stored list of recovery administrators because its account was disabled or is no longer a
+DocSpace admin, or because a read of the list found it no recovery administrator now, the server SHALL send `s:change-recovery-key-admins` without a payload
+to the portal owner and to each user of the former list, and record no audit event. A failed save of such a read is
+logged, and the read still answers 200.
+
+#### Scenario: Administrator disabled
+
+- **WHEN** the portal owner disables a listed recovery administrator while the owner's client and another listed
+  administrator's client listen
+- **THEN** both clients get `s:change-recovery-key-admins`
+
+#### Scenario: Administrator demoted
+
+- **WHEN** a listed DocSpace admin is made a room admin and nobody reads the list
+- **THEN** the id leaves the stored list in the background, and the portal owner's client gets
+  `s:change-recovery-key-admins`
+
+### Requirement: A stored change of the recovery key is recorded whatever follows
+
+Once a call that creates, replaces, disables, enables or deletes the recovery key or stores the time of a check with
+it, `setEncryptionInfo` or `PUT files/access` has stored its change, the call SHALL answer as stored, record its audit event and send its socket event, also
+when the lock of the key cannot be released afterwards. A failure before the change is stored records and sends
+nothing.
+
+#### Scenario: Lock not released after the save
+
+- **WHEN** the new key of a replacement is saved and the release of the lock fails
+- **THEN** the call answers 200 with the new `id`, and `RecoveryKeyReplaced` is recorded once
+
+#### Scenario: Failure before the save
+
+- **WHEN** the save of the new key fails
+- **THEN** no audit event is recorded and no socket event is sent
 
 ## RENAMED Requirements
 

@@ -80,6 +80,7 @@ global using ASC.Files.Worker;
 global using ASC.Files.Worker.Extension;
 global using ASC.Files.Worker.IntegrationEvents.EventHandling;
 global using ASC.Files.Worker.Log;
+global using ASC.Files.Worker.Services;
 global using ASC.Files.Worker.Services.Thumbnail;
 global using ASC.Web.Core;
 global using ASC.Web.Files.Classes;
