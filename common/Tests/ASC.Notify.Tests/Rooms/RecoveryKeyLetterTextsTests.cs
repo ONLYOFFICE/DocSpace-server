@@ -24,6 +24,12 @@
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
 //
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Notify.Tests.Rooms;
 
@@ -31,6 +37,8 @@ namespace ASC.Notify.Tests.Rooms;
 internal static class RecoveryKeyLetter
 {
     public const string AdministratorName = "Recovery <Admin>";
+
+    public static readonly DateTime DeletesOn = new(2030, 3, 5, 14, 7, 0, DateTimeKind.Utc);
 }
 
 /// <summary>The text of <c>RoomOwnerReplacedByOrganization</c>.</summary>
@@ -142,5 +150,62 @@ public class RecoveryKeyWrapsDeletedLetterTests : LetterTestBase<RecoveryKeyWrap
     {
         letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. Recovery data of a room was deleted");
         letter.Body.Should().Contain("Recovery data of a room was deleted").And.Contain("a recovery administrator of your organization");
+    }
+}
+
+/// <summary>The text of <c>RecoveryKeyDisabled</c>.</summary>
+public class RecoveryKeyDisabledLetterTests : LetterTestBase<RecoveryKeyDisabledNotifyAction>
+{
+    protected override Task InitAsync(RecoveryKeyDisabledNotifyAction action, LetterScope scope)
+    {
+        action.Init(scope.Recipient, RecoveryKeyLetter.AdministratorName, RecoveryKeyLetter.DeletesOn);
+
+        return Task.CompletedTask;
+    }
+
+    protected override void AssertContent(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Body.Should().Contain("Recovery &lt;Admin&gt;").And.NotContain(RecoveryKeyLetter.AdministratorName);
+    }
+
+    protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. The recovery key was disabled");
+        letter.Body.Should().Contain("The recovery key was disabled").And.Contain("2030").And.Contain("the portal owner can enable the key again");
+    }
+}
+
+/// <summary>The text of <c>RecoveryKeyExists</c> for a key in use.</summary>
+public class RecoveryKeyExistsLetterTests : LetterTestBase<RecoveryKeyExistsNotifyAction>
+{
+    protected override Task InitAsync(RecoveryKeyExistsNotifyAction action, LetterScope scope)
+    {
+        action.Init(scope.Recipient, null);
+
+        return Task.CompletedTask;
+    }
+
+    protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Subject.Should().Be($"{LetterEnvironment.LogoText} notification. Your portal has a recovery key");
+        letter.Body.Should().Contain("24 words").And.NotContain("The key is disabled");
+    }
+}
+
+/// <summary>The text of <c>RecoveryKeyExists</c> for a disabled key.</summary>
+public class RecoveryKeyExistsDisabledLetterTests : LetterTestBase<RecoveryKeyExistsNotifyAction>
+{
+    protected override string PreviewName(RecoveryKeyExistsNotifyAction action) => $"{action.ID}_Disabled";
+
+    protected override Task InitAsync(RecoveryKeyExistsNotifyAction action, LetterScope scope)
+    {
+        action.Init(scope.Recipient, RecoveryKeyLetter.DeletesOn);
+
+        return Task.CompletedTask;
+    }
+
+    protected override void AssertDefaultCultureText(RenderedLetter letter, LetterScope scope)
+    {
+        letter.Body.Should().Contain("24 words").And.Contain("The key is disabled").And.Contain("2030");
     }
 }

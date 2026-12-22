@@ -50,7 +50,9 @@ public class OwnerController(
     IUrlShortener urlShortener,
     UserManagerWrapper userManagerWrapper,
     EmailValidationKeyModelHelper emailValidationKeyModelHelper,
-    SecurityContext securityContext)
+    SecurityContext securityContext,
+    IEventBus eventBus,
+    ILogger<OwnerController> logger)
     : BaseSettingsController(fusionCache, webItemManager)
 {
     /// <remarks>
@@ -205,5 +207,23 @@ public class OwnerController(
         await tenantManager.SaveTenantAsync(curTenant);
 
         messageService.Send(MessageAction.OwnerUpdated, newOwner.DisplayUserName(false, displayUserSettingsHelper));
+
+        if (newOwner.Id != currentOwner.Id)
+        {
+            await PublishOwnerChangedAsync(curTenant.Id, newOwner.Id);
+        }
+    }
+
+    // Best effort: the change is already saved, and a failed publish must not fail the call.
+    private async Task PublishOwnerChangedAsync(int tenantId, Guid userId)
+    {
+        try
+        {
+            await eventBus.PublishAsync(new PortalOwnerChangedIntegrationEvent(ASC.Core.Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId });
+        }
+        catch (Exception exception)
+        {
+            logger.WarningPublishPortalOwnerChanged(tenantId, userId, exception);
+        }
     }
 }

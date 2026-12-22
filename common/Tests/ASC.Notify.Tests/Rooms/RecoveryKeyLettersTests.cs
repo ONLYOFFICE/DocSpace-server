@@ -24,13 +24,19 @@
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
 //
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Notify.Tests.Rooms;
 
 /// <summary>
 /// Who the Files notify client queues a letter about the recovery key for, on the letter host's real services
-/// (<see cref="RoomLetterRecipientsTests"/>): the former owner of a room that got another owner, and the portal owner
-/// about a change somebody else made. One e-mail with no subscription check; none to a disabled account or to the one
+/// (<see cref="RoomLetterRecipientsTests"/>): the former owner of a room that got another owner, the portal owner
+/// about a change somebody else made, the recovery administrators about a disabled key and a new portal owner about the key. One e-mail with no subscription check; none to a disabled account or to the one
 /// who made the call. A room is named by its link and never by its title.
 /// </summary>
 [Collection(nameof(NotifyQueueCollection))]
@@ -110,6 +116,59 @@ public class RecoveryKeyLettersTests
 
         (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().BeEmpty();
         (await NotifyQueue.TakeAsync(scope.Services, room.UniqID)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ADisabledKey_IsToldToEveryRecipientButTheCaller_WithTheDateInTheirLanguage()
+    {
+        using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
+        var (listed, _, administrator, _) = await CastAsync(scope);
+        listed.CultureName = "de";
+        await scope.Services.GetRequiredService<UserManager>().UpdateUserInfoAsync(listed, notifyWebSocket: false);
+        var deletesOn = new DateTime(2030, 3, 5, 14, 7, 0, DateTimeKind.Utc);
+
+        await RoomLetterRecipientsTests.Client(scope).SendRecoveryKeyDisabledAsync([scope.Tenant.OwnerId, listed.Id, administrator.Id], deletesOn, administrator.Id);
+
+        var letters = await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject);
+        letters.Should().HaveCount(2).And.AllSatisfy(l => l.NotifyAction.Should().BeOfType<RecoveryKeyDisabledNotifyAction>());
+        AssertEmail(letters[0], scope.Tenant.OwnerId);
+        AssertEmail(letters[1], listed.Id);
+        letters[1].Arguments.Should().Contain(a => a.Tag == NotifyConstants.TagDeletesOn && (a.Value as string) == "Dienstag, 5. März 2030 14:07 UTC");
+    }
+
+    [Fact]
+    public async Task ANewPortalOwner_IsToldAboutTheKey_OnlyWhenThePortalHasOne()
+    {
+        using var scope = await RoomLetterRecipientsTests.OpenScopeAsync();
+        var owner = await RoomLetterRecipientsTests.CreateMemberAsync(scope);
+        var manager = scope.Services.GetRequiredService<RecoveryKeyManager>();
+        var settings = scope.Services.GetRequiredService<SettingsManager>();
+
+        await manager.TellNewOwnerAsync(owner.Id);
+        (await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject)).Should().BeEmpty();
+
+        var key = new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = "public-key-of-the-portal" };
+        await settings.SaveAsync(key);
+        try
+        {
+            await manager.TellNewOwnerAsync(owner.Id);
+            await settings.SaveAsync(key with { State = RecoveryKeyState.Disabled, DeletesOn = new DateTime(2030, 3, 5, 14, 7, 0, DateTimeKind.Utc) });
+            await manager.TellNewOwnerAsync(owner.Id);
+        }
+        finally
+        {
+            await settings.SaveAsync(new RecoveryKeySettings());
+        }
+
+        var letters = await NotifyQueue.TakeAsync(scope.Services, FilesNotifyClient.RecoveryKeyObject);
+        letters.Should().HaveCount(2).And.AllSatisfy(letter =>
+        {
+            letter.NotifyAction.Should().BeOfType<RecoveryKeyExistsNotifyAction>();
+            AssertEmail(letter, owner.Id);
+            letter.Arguments.Select(a => a.Value as string).Should().NotContain(v => v != null && v.Contains(key.PublicKey));
+        });
+        letters[0].Arguments.Should().Contain(a => a.Tag == NotifyConstants.TagDeletesOn && (a.Value as string) == "");
+        letters[1].Arguments.Should().Contain(a => a.Tag == NotifyConstants.TagDeletesOn && ((string)a.Value).Contains("2030"));
     }
 
     private static async Task<(UserInfo Former, UserInfo Owner, UserInfo Administrator, Folder<int> Room)> CastAsync(LetterScope scope)

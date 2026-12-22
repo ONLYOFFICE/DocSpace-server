@@ -413,6 +413,32 @@ public class NotifyClient(
     }
 
     /// <summary>
+    /// Queues the letter to each of <paramref name="recipientIds"/> that <paramref name="administratorId"/> disabled the
+    /// recovery key and that it is deleted on <paramref name="deletesOn"/>, in UTC
+    /// (<see cref="SendByOrganizationAsync{TAction}"/>).
+    /// </summary>
+    public async Task SendRecoveryKeyDisabledAsync(IEnumerable<Guid> recipientIds, DateTime deletesOn, Guid administratorId)
+    {
+        foreach (var recipientId in recipientIds)
+        {
+            var user = await userManager.GetUsersAsync(recipientId);
+            await SendByOrganizationAsync<RecoveryKeyDisabledNotifyAction>(recipientId, administratorId, RecoveryKeyObject,
+                (action, administratorName) => action.Init(user, administratorName, deletesOn));
+        }
+    }
+
+    /// <summary>
+    /// Queues the letter to <paramref name="ownerId"/>, the new owner of the portal, that it has a recovery key, with the UTC
+    /// date <paramref name="deletesOn"/> of its deletion when the key is disabled.
+    /// </summary>
+    public async Task SendRecoveryKeyExistsAsync(Guid ownerId, DateTime? deletesOn)
+    {
+        var user = await userManager.GetUsersAsync(ownerId);
+        await SendByOrganizationAsync<RecoveryKeyExistsNotifyAction>(ownerId, ASC.Core.Configuration.Constants.CoreSystem.ID, RecoveryKeyObject,
+            (action, _) => action.Init(user, deletesOn));
+    }
+
+    /// <summary>
     /// Queues a letter to <paramref name="recipientId"/> about something <paramref name="administratorId"/> did for the
     /// organization: by e-mail only, whatever the recipient's notification settings say. None goes to an account that is
     /// disabled or removed, or to the administrator.

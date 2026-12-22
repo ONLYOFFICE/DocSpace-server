@@ -635,6 +635,44 @@ public sealed class RecoveryKeyAdminsChangedNotifyAction(TenantManager tenantMan
     ];
 }
 
+/// <summary>The letter about a recovery key somebody else disabled, by e-mail only. It names who did it and the date the key is deleted on.</summary>
+[Scope]
+public sealed class RecoveryKeyDisabledNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)
+{
+    public override string ID => "RecoveryKeyDisabled";
+
+    public override List<Pattern> Patterns =>
+    [
+        new EmailPattern(() => FilesPatternResource.subject_RecoveryKeyDisabled, () => FilesPatternResource.pattern_RecoveryKeyDisabled)
+    ];
+
+    public void Init(UserInfo recipient, string administratorName, DateTime deletesOn)
+    {
+        Tags =
+        [
+            new TagValue(NotifyConstants.TagAdministratorName, administratorName.HtmlEncode()),
+            new TagValue(NotifyConstants.TagDeletesOn, NotifyConstants.UtcText(deletesOn, GetCulture(recipient)))
+        ];
+    }
+}
+
+/// <summary>The letter to a new portal owner that the portal has a recovery key, by e-mail only; a disabled key comes with the date it is deleted on.</summary>
+[Scope]
+public sealed class RecoveryKeyExistsNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)
+{
+    public override string ID => "RecoveryKeyExists";
+
+    public override List<Pattern> Patterns =>
+    [
+        new EmailPattern(() => FilesPatternResource.subject_RecoveryKeyExists, () => FilesPatternResource.pattern_RecoveryKeyExists)
+    ];
+
+    public void Init(UserInfo recipient, DateTime? deletesOn)
+    {
+        Tags = [new TagValue(NotifyConstants.TagDeletesOn, deletesOn is { } date ? NotifyConstants.UtcText(date, GetCulture(recipient)) : "")];
+    }
+}
+
 /// <summary>The letter to the portal owner about wraps of a room somebody else deleted, by e-mail only; the room is named by its link.</summary>
 [Scope]
 public sealed class RecoveryKeyWrapsDeletedNotifyAction(TenantManager tenantManager) : NotifyAction(tenantManager)
@@ -664,6 +702,12 @@ public static class NotifyConstants
         return room is Folder<T> { SettingsPrivate: true } ? FilesPatternResource.PrivateRoomTitle : room.Title;
     }
 
+    /// <summary>A UTC date and time as a letter prints it in <paramref name="culture"/>.</summary>
+    public static string UtcText(DateTime utc, CultureInfo culture)
+    {
+        return $"{utc.ToString("f", culture)} UTC";
+    }
+
     public static readonly string TagFolderID = "FolderID";
     public static readonly string TagFolderParentId = "FolderParentId";
     public static readonly string TagFolderRootFolderType = "FolderRootFolderType";
@@ -679,4 +723,5 @@ public static class NotifyConstants
     public static readonly string TagAddedUserName = "AddedUserName";
     public static readonly string TagAdministratorName = "AdministratorName";
     public static readonly string TagNewOwnerName = "NewOwnerName";
+    public static readonly string TagDeletesOn = "DeletesOn";
 }

@@ -99,7 +99,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 - [ ] 6.3 The letter about a disabled key and the one a day before. Verify: `NT RecoveryKeyLettersTests`,
   `IT RecoveryKeyDeletionPassTests`
 - [ ] 6.4 Tell the client team that groups 3 to 5 are complete, with the commit; from here its handlers mirror the logic
-- [ ] 6.5 Confirm first that no event of a changed portal owner exists; then the letter to the new owner. Verify:
+- [x] 6.5 Confirm first that no event of a changed portal owner exists; then the letter to the new owner. Verify:
   `NT RecoveryKeyLettersTests`; the change of the owner on a portal without a key queues nothing
 
 ## 7. Rooms

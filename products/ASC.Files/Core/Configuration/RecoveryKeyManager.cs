@@ -594,7 +594,25 @@ public class RecoveryKeyManager(
             var now = DateTime.UtcNow;
 
             return current with { State = RecoveryKeyState.Disabled, DisabledBy = authContext.CurrentAccount.ID, DisabledOn = now, DeletesOn = now + DeletionDelay };
-        }, MessageAction.RecoveryKeyDisabled);
+        }, MessageAction.RecoveryKeyDisabled, async (key, callerId) =>
+        {
+            var ownerId = tenantManager.GetCurrentTenant().OwnerId;
+            var admins = RecoveryAdmins.Current(await ReadAdminsAsync(), ownerId, (await ActiveAdminsAsync()).Contains);
+
+            await notifyClient.SendRecoveryKeyDisabledAsync([ownerId, .. admins], key.DeletesOn.Value, callerId);
+        });
+    }
+
+    /// <summary>
+    /// Queues the letter to <paramref name="userId"/>, who became the owner of the portal, that it has a recovery key; without
+    /// a key, or on an installation that is not self-hosted, none.
+    /// </summary>
+    public async Task TellNewOwnerAsync(Guid userId)
+    {
+        if (await ReadAsync() is { } key)
+        {
+            await notifyClient.SendRecoveryKeyExistsAsync(userId, key.DeletesOn);
+        }
     }
 
     /// <summary>How long a disabled key keeps its wraps.</summary>
@@ -603,9 +621,10 @@ public class RecoveryKeyManager(
     /// <summary>
     /// A change of the state of the key <paramref name="keyId"/> after the check of the caller's role: a missing id (400),
     /// the password (see <see cref="DemandPasswordAsync"/>), then under the lock of the key the role again, no key (404),
-    /// another key (409) and the refusals of <paramref name="change"/>. A stored change is recorded and announced.
+    /// another key (409) and the refusals of <paramref name="change"/>. A stored change is recorded and announced, and
+    /// <paramref name="letter"/> gets it with the id of the caller.
     /// </summary>
-    private async Task<RecoveryKeySettings> ChangeKeyAsync(Guid? keyId, string passwordHash, Func<Task> demandRole, Func<RecoveryKeySettings, RecoveryKeySettings> change, MessageAction action)
+    private async Task<RecoveryKeySettings> ChangeKeyAsync(Guid? keyId, string passwordHash, Func<Task> demandRole, Func<RecoveryKeySettings, RecoveryKeySettings> change, MessageAction action, Func<RecoveryKeySettings, Guid, Task> letter = null)
     {
         if (keyId is not { } id || id == Guid.Empty)
         {
@@ -634,6 +653,11 @@ public class RecoveryKeyManager(
         }, async key =>
         {
             await RecordAsync(action, MessageTarget.Create(key.Id), [key.Id.ToString()]);
+            if (letter != null)
+            {
+                await QueueLetterAsync(callerId => letter(key, callerId));
+            }
+
             await AnnounceAsync(key);
         });
     }

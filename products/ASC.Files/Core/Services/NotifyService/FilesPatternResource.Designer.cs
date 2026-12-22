@@ -288,6 +288,32 @@ namespace ASC.Files.Core.Services.NotifyService {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to h1. The recovery key was disabled
+        ///
+        ///$AdministratorName disabled the recovery key of your portal. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. Until then the portal owner can enable the key again in the settings of the portal..
+        /// </summary>
+        public static string pattern_RecoveryKeyDisabled {
+            get {
+                return ResourceManager.GetString("pattern_RecoveryKeyDisabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to h1. Your portal has a recovery key
+        ///
+        ///You are now the owner of a portal that has a recovery key. With this key, recovery administrators can give users back their access to files of private rooms. The key works only with 24 words that the portal does not store: ask the people who keep them to hand them over to you.
+        ///
+        ///#if($DeletesOn != &quot;&quot;)
+        ///The key is disabled. It is deleted on $DeletesOn, unless you enable it before that in the settings of the portal.
+        ///#end.
+        /// </summary>
+        public static string pattern_RecoveryKeyExists {
+            get {
+                return ResourceManager.GetString("pattern_RecoveryKeyExists", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to h1. The recovery key was replaced
         ///
         ///$AdministratorName, a recovery administrator of your organization, replaced the recovery key of your portal. The former key can no longer be used..
@@ -558,6 +584,24 @@ namespace ASC.Files.Core.Services.NotifyService {
         public static string subject_RecoveryKeyCreated {
             get {
                 return ResourceManager.GetString("subject_RecoveryKeyCreated", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. The recovery key was disabled.
+        /// </summary>
+        public static string subject_RecoveryKeyDisabled {
+            get {
+                return ResourceManager.GetString("subject_RecoveryKeyDisabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. Your portal has a recovery key.
+        /// </summary>
+        public static string subject_RecoveryKeyExists {
+            get {
+                return ResourceManager.GetString("subject_RecoveryKeyExists", resourceCulture);
             }
         }
         

@@ -218,6 +218,20 @@ $AdministratorName, a recovery administrator of your organization, changed the l
 
 $AdministratorName, a recovery administrator of your organization, created a recovery key for the private rooms of your portal. With this key, recovery administrators can give users back their access to encrypted files.</value>
   </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. The recovery key was disabled
+
+$AdministratorName disabled the recovery key of your portal. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. Until then the portal owner can enable the key again in the settings of the portal.</value>
+  </data>
+  <data name="pattern_RecoveryKeyExists" xml:space="preserve">
+    <value>h1. Your portal has a recovery key
+
+You are now the owner of a portal that has a recovery key. With this key, recovery administrators can give users back their access to files of private rooms. The key works only with 24 words that the portal does not store: ask the people who keep them to hand them over to you.
+
+#if($DeletesOn != "")
+The key is disabled. It is deleted on $DeletesOn, unless you enable it before that in the settings of the portal.
+#end</value>
+  </data>
   <data name="pattern_RecoveryKeyReplaced" xml:space="preserve">
     <value>h1. The recovery key was replaced
 
@@ -323,6 +337,12 @@ $Message</value>
   </data>
   <data name="subject_RecoveryKeyCreated" xml:space="preserve">
     <value>${LetterLogoText} notification. A recovery key was created</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText} notification. The recovery key was disabled</value>
+  </data>
+  <data name="subject_RecoveryKeyExists" xml:space="preserve">
+    <value>${LetterLogoText} notification. Your portal has a recovery key</value>
   </data>
   <data name="subject_RecoveryKeyReplaced" xml:space="preserve">
     <value>${LetterLogoText} notification. The recovery key was replaced</value>

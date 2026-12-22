@@ -164,6 +164,8 @@ public static class FilesWorkerServiceExtensions
                 UserDisabledIntegrationEventHandler>(),
             eventBus.SubscribeAsync<AdminDemotedIntegrationEvent,
                 AdminDemotedIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<PortalOwnerChangedIntegrationEvent,
+                PortalOwnerChangedIntegrationEventHandler>(),
             eventBus.SubscribeAsync<MarkAsReadIntegrationEvent,
                 MarkAsReadIntegrationEventHandler>(),
             eventBus.SubscribeAsync<FileBuilderIntegrationEvent,
