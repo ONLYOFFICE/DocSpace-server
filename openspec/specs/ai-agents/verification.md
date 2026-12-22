@@ -732,7 +732,7 @@ Contract re-check against yaml `5ea4dc6`:
 - **Rate-limit headers and 429 rows** of the yaml: generic policy.
 - **Streaming frame shapes, `actionArgs.prompt.replace`, the context prompt**: the chat library's protocol.
 - **`ai-reasoning`** (`T/ReasoningTests/`, `TS/ai-reasoning/`): model quality, except that the attachment reaches the model.
-- **Image generation into rooms** (`T/ChatTests/ChatImageSaveTests.cs`, `ChatImageTests.cs::SendWithStream_ModelCallsGenerateImage_TheCallResolvesWithAReference, Unassign_ImageGeneration_TheDrawingToolIsNoLongerOffered`): chat tool behaviour not written up as a requirement.
+- **Image generation into rooms and image editing in a chat** (`T/ChatTests/ChatImageSaveTests.cs`, `ChatImageTests.cs::SendWithStream_ModelCallsGenerateImage_TheCallResolvesWithAReference, SendWithStream_ModelCallsEditImage_TheEarlierPictureGoesToTheImageModel, Unassign_ImageGeneration_TheDrawingToolIsNoLongerOffered`): chat tool behaviour not written up as a requirement.
 - **Failure language, formula rendering, name normalisation of an export**: see A21–A23.
 - **Client behaviour**: model picker, tours, activation screen.
 

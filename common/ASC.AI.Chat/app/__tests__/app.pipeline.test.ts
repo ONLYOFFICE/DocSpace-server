@@ -265,9 +265,16 @@ describe("an unknown path", () => {
   });
 
   // The engine's save-image routes are deliberately not served (Bug 83289).
-  it.each(["save-image", "save-images-many"])("answers 404 to attachments/%s", async (route) => {
+  // Nor are the account of another portal and a search outside a round (`apiCatalog.ts`).
+  it.each([
+    "attachments/save-image",
+    "attachments/save-images-many",
+    "profiles/portal-account",
+    "web-search/search",
+    "web-search/crawl",
+  ])("answers 404 to %s", async (route) => {
     const reply = await request(app)
-      .post(`${API_PREFIX}/attachments/${route}`)
+      .post(`${API_PREFIX}/${route}`)
       .set(AUTH)
       .set(JSON_TYPE)
       .send("{}");
