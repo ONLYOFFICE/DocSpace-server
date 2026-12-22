@@ -16,8 +16,8 @@ in another one would be shown, topped up and renewed in a currency its money is 
   `currency`; `getCustomerServiceUsage` carries `priceCurrency`.
 - **BREAKING** `topUpDeposit` accepts only the currency of the account once there is one.
 - **BREAKING** `getCheckoutSetupUrl`, `applyPromoCode`, `topUpDeposit` and `moveSubscriptionToWallet` answer 502 when the
-  accounting service gives no answer or a server error for the account, its currencies, a price or a rate, or has no
-  price or rate now.
+  accounting service gives no answer or a server error for the account or its currencies; the last one also when it does
+  so for a price or a rate, or has none now.
 - **BREAKING** `setTenantWalletSettings` refuses a currency that is not the account's.
 
 ## Capabilities
@@ -32,7 +32,7 @@ None.
   `api/2.0/portal/tariff/upcoming`. Requirements modified: "Prices are resolved per region and cached", "Upcoming
   payments", "Wallet top-up", "Accounting price list of a wallet service", "Moving the subscription balance to the
   wallet", "Automatic renewal of a wallet subscription", "Automatic top-up settings", "Automatic top-up and low-balance
-  watch". Requirements added: "Currency of the wallet", "Showing the prices of wallet services", "Usage in several currencies".
+  watch", "Moving a subscription keeps its period". Requirements added: "Currency of the wallet", "Showing the prices of wallet services", "Usage in several currencies".
 
 ## Breaks current behaviour
 
@@ -62,7 +62,11 @@ None.
   down. Before, they went on without asking it for the currency.
 - **Automatic renewal of a wallet subscription**: a renewal whose currency or amount cannot be read waits for up to
   thirty minutes before the failure letter; one in a currency the accounting service does not know gets the letter at
-  once.
+  once. A main plan the accounting service has no price for waits the same way and is not renewed; before, the stored
+  price was taken.
+- **Moving a subscription keeps its period**: the yearly plan is moved to only while the accounting service prices it.
+  "Yearly plan in the catalogue" and "Yearly administrators plan as a wallet service" stand, so without that price the
+  plan is shown at 220 and the move to it answers 502.
 - SDKs and the OpenAPI document: new fields, 500 and 502 responses; both have to be regenerated. Webhooks, socket events,
   backup and restore, portal migration: none. Stored data: nothing is migrated; stored top-up settings keep their
   currency, see "Automatic top-up settings".

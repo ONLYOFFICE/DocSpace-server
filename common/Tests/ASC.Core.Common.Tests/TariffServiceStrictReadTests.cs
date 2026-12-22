@@ -84,6 +84,9 @@ public class TariffServiceStrictReadTests
     [Theory]
     [InlineData("[]", false)]
     [InlineData("""[{"currencyId":1,"currencyCode":"USD","priceValue":0,"servicePeriod":"None"}]""", true)]
+    [InlineData("""[{"currencyId":2,"currencyCode":"EUR","priceValue":9,"servicePeriod":"None"}]""", false)]
+    // an older service keeps one price per service and sends no list: its 0 is that price
+    [InlineData("null", true)]
     public async Task ReadWalletServicePrices_ServiceWithoutAPrice_IsNotAFreeOne(string prices, bool priced)
     {
         var (service, _) = CreateService(_ => Reply(HttpStatusCode.OK,
@@ -124,6 +127,36 @@ public class TariffServiceStrictReadTests
 
         prices.Should().ContainSingle().Which.Key.Should().Be("backup");
         failures.Should().ContainSingle().Which.Should().BeAssignableTo<OperationCanceledException>();
+    }
+
+    // Only the first request is answered, so a price seen later can come from nothing but that late answer.
+    [Fact]
+    public async Task ReadProductPriceInfo_AnswerAfterTheLimit_IsKeptForTheNextRead()
+    {
+        var requests = 0;
+        var (service, _) = CreateService(_ => Interlocked.Increment(ref requests) == 1
+            ? Reply(HttpStatusCode.OK, """{"collection":[{"name":"backup","priceValue":10,"currency":{"code":"USD"}}],"totalQuantity":1}""") with { Delay = TimeSpan.FromSeconds(1) }
+            : ServerError());
+
+        (await ReadAsync()).Should().BeEmpty("control: the answer is later than the limit");
+
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        Dictionary<string, Dictionary<string, decimal>> prices;
+
+        do
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestContext.Current.CancellationToken);
+            prices = await ReadAsync();
+        } while (prices.Count == 0 && DateTime.UtcNow < deadline);
+
+        prices.Should().ContainKey("backup").WhoseValue.Should().ContainKey("USD");
+
+        async Task<Dictionary<string, Dictionary<string, decimal>>> ReadAsync()
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+            return (await service.ReadProductPriceInfoAsync(true, ["backup"], limit.Token)).Prices;
+        }
     }
 
     [Fact]

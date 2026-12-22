@@ -58,6 +58,22 @@ public class AccountingClientTests
         prices.Should().ContainSingle().Which.TimeUnit.Should().Be(PriceTimeUnit.Minute);
     }
 
+    // The cache of the services ends the wait after 5 s with an exception of its own, sooner than the client does.
+    [Fact]
+    public async Task GetServicePrices_ServiceIsSilent_IsAFailureOfTheService()
+    {
+        using var stub = new HttpStub(_ => Reply(HttpStatusCode.OK, """{"id":7,"name":"ai-tools"}""") with { Delay = TimeSpan.FromSeconds(8) });
+        var provider = BuildProvider(accounting: stub);
+        using var cache = ServiceHybridCache.Create();
+        var client = new AccountingClient(provider.GetRequiredService<IOptions<AccountingConfiguration>>(),
+            provider.GetRequiredService<IFusionCacheProvider>(), cache, provider.GetRequiredService<IAccountingApi>());
+
+        var exception = await Assert.ThrowsAsync<AccountingException>(() => client.GetServicePricesAsync("ai-tools", active: true));
+
+        exception.ServiceFailed.Should().BeTrue("the API answers 502");
+        exception.InnerException.Should().BeOfType<SyntheticTimeoutException>();
+    }
+
     [Fact]
     public async Task GetServicePrices_MembersTheModelDoesNotHaveAreIgnoredAndMissingOnesStayNull()
     {

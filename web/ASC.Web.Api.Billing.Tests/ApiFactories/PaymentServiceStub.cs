@@ -66,6 +66,10 @@ public sealed class PaymentServiceStub : IDisposable
 
     /// <summary>The wallet service the accounting catalogue knows: <c>/service/by-name/ai-tools</c> and its price.</summary>
     public const string CatalogueServiceName = "ai-tools";
+
+    /// <summary>The services whose prices accounting answers with a server error, and refuses.</summary>
+    public const string FailingServiceName = "failing-service";
+    public const string RefusedServiceName = "refused-service";
     public const int CatalogueServiceId = 7;
     public const decimal CataloguePrice = 0.5m;
 
@@ -288,6 +292,10 @@ public sealed class PaymentServiceStub : IDisposable
                 PaymentServiceAnswer.Json($$"""{"id":{{CatalogueServiceId}},"name":"{{CatalogueServiceName}}"}"""),
             (PaymentService.Accounting, "GET", "/servicePrice/by-service/" + CatalogueServiceIdText) =>
                 PaymentServiceAnswer.Json($$"""[{"id":12,"serviceId":{{CatalogueServiceId}},"timeUnit":"Minute","servicePrice":{{CataloguePrice.ToString(CultureInfo.InvariantCulture)}},"status":"Approved"}]"""),
+            (PaymentService.Accounting, "GET", "/service/by-name/" + FailingServiceName) =>
+                PaymentServiceAnswer.Json(HttpStatusCode.InternalServerError, """{"title":"Failed","status":500}"""),
+            (PaymentService.Accounting, "GET", "/service/by-name/" + RefusedServiceName) =>
+                PaymentServiceAnswer.Json(HttpStatusCode.BadRequest, """{"title":"Failed","status":400,"code":"bad_request"}"""),
             (PaymentService.Accounting, "GET", _) when call.Route.StartsWith("/service/by-name/", StringComparison.Ordinal) =>
                 PaymentServiceAnswer.Json(HttpStatusCode.NotFound, """{"title":"Resource not found","status":404}"""),
 

@@ -69,4 +69,17 @@ public class AccountingServicePricesTests(AspireAppFixture fixture) : BaseTest(f
         exception.ErrorCode.Should().Be(404);
         exception.ErrorContent!.ToString().Should().Contain("Service could not be found");
     }
+
+    [Theory]
+    [InlineData(PaymentServiceStub.FailingServiceName, 502)]
+    [InlineData(PaymentServiceStub.RefusedServiceName, 500)]
+    public async Task GetAccountingServicePrices_AccountingGivesNoPrices_Throws(string serviceName, int expected)
+    {
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.GetAccountingServicePricesAsync(serviceName, true, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(expected);
+    }
 }

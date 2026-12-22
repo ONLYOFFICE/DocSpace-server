@@ -102,6 +102,23 @@ public class SubscriptionMoveToWalletCurrencyTests(AspireAppFixture fixture) : B
         PaymentCalls.Should().NotContain(c => c.Route == MoveRoute || c.Route == DepositRoute || c.Route == ChangeRoute);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.BadGateway, 402)]
+    [InlineData(HttpStatusCode.OK, 500)]
+    public async Task MoveSubscriptionToWallet_BillingAnswerIsNotTheMove_ThrowsAndBuysNothing(HttpStatusCode status, int expected)
+    {
+        // Arrange
+        await ArrangeSubscriptionAsync(Plans.AdminProductId);
+        Payments.On(PaymentService.Billing, "POST", MoveRoute, "<html><body>Bad gateway</body></html>", status);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await MoveAsync(Plans.AdminWalletPlanName));
+
+        // Assert
+        exception.ErrorCode.Should().Be(expected);
+        PaymentCalls.Should().NotContain(c => c.Route == DepositRoute || c.Route == ChangeRoute);
+    }
+
     // The portal has no account, so the amount is first worked out in USD; the move opens the account in EUR.
     [Fact]
     public async Task MoveSubscriptionToWallet_MoveOpensAEuroAccount_PaysInEuro()

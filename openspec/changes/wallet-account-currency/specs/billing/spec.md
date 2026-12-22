@@ -82,7 +82,7 @@ not price is remembered as unpriced too.
 #### Scenario: One payment service down
 
 - **WHEN** the accounting service fails while the billing service answers
-- **THEN** the billing-priced products keep their prices, the accounting-priced ones come back unpriced, and the next request for the base prices asks the accounting service again
+- **THEN** the billing-priced products keep their prices, the accounting-priced ones come back unpriced, and the accounting service is asked for the base prices again once the quota list is built again, within ten minutes
 
 #### Scenario: Wallet service priced in the currency of the region only
 
@@ -221,8 +221,24 @@ move the balance, pay price times count from the wallet (402 if short) and buy t
 
 - **WHEN** before the move the accounting service answers one of these reads with a server error, has no rate now (`exchange_rate_unavailable`) or is older than the rate request (404 or `validation_error`)
 - **THEN** the system answers 502 and moves nothing
-- **AND** when the plan has no price in the currency of the account nor a base price now, the system answers 502 and moves nothing
+- **AND** when neither the service nor the cache of its prices (an hour) has a price of the plan in the currency of the account or a base price, the system answers 502 and moves nothing
 - **AND** when the service does not know one of the currencies (`bad_request`), the system answers 402 and moves nothing
+
+### Requirement: Moving a subscription keeps its period
+
+`moveSubscriptionToWallet` SHALL move a subscription to the administrators plan of its own period only:
+`adminwalletyear` for a subscription that carries the `year` feature, `adminwallet` for one that does not.
+The plan of the other period answers 400 "Invalid product" before the balance is moved.
+
+#### Scenario: Plan of the other period
+
+- **WHEN** the payer of a portal on a paid yearly subscription calls `moveSubscriptionToWallet` with `adminwallet`, or the payer of one on a paid monthly subscription calls it with `adminwalletyear`
+- **THEN** the system answers 400 "Invalid product", the balance is not moved and nothing is bought
+
+#### Scenario: Yearly subscription to the yearly plan
+
+- **WHEN** the payer of a portal on a paid yearly subscription calls `moveSubscriptionToWallet` with `adminwalletyear` for 2 administrators, with an empty wallet, no bonus and nothing left of the period to move, and the accounting service prices the plan at 220 USD
+- **THEN** the wallet is topped up by 440 USD and the billing service is asked for 2 of the yearly product
 
 ### Requirement: Automatic renewal of a wallet subscription
 

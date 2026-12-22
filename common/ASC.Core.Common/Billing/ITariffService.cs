@@ -49,6 +49,7 @@ public interface ITariffService
     /// The unit prices of <see cref="GetProductPriceInfoAsync"/>, with the failures of the payment services returned, not
     /// logged: the products of a service that failed are left out of the prices. The token ends the wait for the payment
     /// services: one that has not answered by then has failed, and the prices from the cache and of the other are returned.
+    /// It throws when the token ends before the cache is read.
     /// </summary>
     Task<(Dictionary<string, Dictionary<string, decimal>> Prices, IReadOnlyList<Exception> Failures)> ReadProductPriceInfoAsync(bool wallet, List<string> productIds, CancellationToken cancellationToken = default);
     Task<IEnumerable<PaymentInfo>> GetPaymentsAsync(int tenantId);

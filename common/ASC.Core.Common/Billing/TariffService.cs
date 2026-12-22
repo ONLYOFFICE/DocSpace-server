@@ -880,16 +880,11 @@ public class TariffService(
         }
 
         var (prices, failures) = await RequestProductPricesAsync(wallet, missing, cancellationToken);
-        var writes = new List<Task>(prices.Count);
 
         foreach (var (productId, price) in prices)
         {
             result.Add(productId, price);
-            var key = GetProductPriceCacheKey(wallet, productId);
-            writes.Add(hybridCache.SetAsync(key, price, SetProductPriceCacheOptions).AsTask());
         }
-
-        await Task.WhenAll(writes);
 
         return (result, failures);
     }
@@ -899,7 +894,7 @@ public class TariffService(
         var key = GetProductPriceCacheKey(true, priceId);
         var cached = await hybridCache.TryGetAsync<Dictionary<string, decimal>>(key, SetProductPriceCacheOptions);
 
-        // the lists keep "no price" for an hour, but a purchase waits for the price, so it asks again
+        // the lists keep "no price" for an hour, but an amount to pay waits for the price, so it is asked for again
         if (cached.HasValue && cached.Value.Count > 0)
         {
             return cached.Value;
@@ -932,7 +927,7 @@ public class TariffService(
     {
         if (!wallet)
         {
-            var (planPrices, planFailure) = await RequestServicePricesAsync(productIds,
+            var (planPrices, planFailure) = await RequestServicePricesAsync(false, productIds,
                 ids => billingClient.GetProductPriceInfoAsync(false, ids), cancellationToken);
 
             return (planPrices, planFailure == null ? [] : [planFailure]);
@@ -954,8 +949,8 @@ public class TariffService(
         }
 
         // The two services do not depend on each other, so they are asked at the same time.
-        var accountingTask = RequestServicePricesAsync(accountingServices, accountingClient.GetProductPriceInfoAsync, cancellationToken);
-        var billingTask = RequestServicePricesAsync(billingProducts,
+        var accountingTask = RequestServicePricesAsync(true, accountingServices, accountingClient.GetProductPriceInfoAsync, cancellationToken);
+        var billingTask = RequestServicePricesAsync(true, billingProducts,
             ids => billingClient.GetProductPriceInfoAsync(true, ids), cancellationToken);
 
         await Task.WhenAll(accountingTask, billingTask);
@@ -972,8 +967,9 @@ public class TariffService(
     }
 
     // One payment service failing must not cost the products of the other one, or those already cached, their
-    // prices: the failure is returned and its products are left out of the answer.
-    private static async Task<(Dictionary<string, Dictionary<string, decimal>> Prices, Exception Failure)> RequestServicePricesAsync(
+    // prices: the failure is returned and its products are left out of the answer. The token ends the wait only: an
+    // answer that comes later is still cached for the next read.
+    private async Task<(Dictionary<string, Dictionary<string, decimal>> Prices, Exception Failure)> RequestServicePricesAsync(bool wallet,
         List<string> productIds, Func<List<string>, Task<Dictionary<string, Dictionary<string, decimal>>>> request, CancellationToken cancellationToken)
     {
         if (productIds.Count == 0)
@@ -983,14 +979,24 @@ public class TariffService(
 
         try
         {
-            var prices = await WalletCurrencyHelper.WaitForAsync(request(productIds), cancellationToken);
-
-            // A product the service has no price for is answered as empty, so it is cached too and not asked for again.
-            return (productIds.ToDictionary(productId => productId, productId => prices.GetValueOrDefault(productId) ?? []), null);
+            return (await WalletCurrencyHelper.WaitForAsync(RequestAndCacheAsync(), cancellationToken), null);
         }
         catch (Exception error)
         {
             return ([], error);
+        }
+
+        async Task<Dictionary<string, Dictionary<string, decimal>>> RequestAndCacheAsync()
+        {
+            var answer = await request(productIds);
+
+            // A product the service has no price for is answered as empty, so it is cached too and not asked for again.
+            var prices = productIds.ToDictionary(productId => productId, productId => answer.GetValueOrDefault(productId) ?? []);
+
+            await Task.WhenAll(prices.Select(price =>
+                hybridCache.SetAsync(GetProductPriceCacheKey(wallet, price.Key), price.Value, SetProductPriceCacheOptions).AsTask()));
+
+            return prices;
         }
     }
 

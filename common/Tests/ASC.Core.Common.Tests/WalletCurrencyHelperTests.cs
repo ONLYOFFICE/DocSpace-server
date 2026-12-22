@@ -96,7 +96,7 @@ public class WalletCurrencyHelperTests
 
         var exception = await Assert.ThrowsAsync<WalletServiceNotPricedException>(() => helper.GetWalletAmountAsync(Backup(), 3, walletCurrency, TestContext.Current.CancellationToken));
 
-        exception.ServiceFailed.Should().BeTrue("the API answers 502 and a renewal waits");
+        exception.ServiceFailed.Should().BeTrue("the API answers 502");
     }
 
     [Fact]

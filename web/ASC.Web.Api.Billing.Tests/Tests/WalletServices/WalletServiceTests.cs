@@ -60,7 +60,7 @@ public class WalletServiceTests(AspireAppFixture fixture) : BaseTest(fixture)
 
     // The yearly administrators plan is a member of the service enum, so it is read like a service.
     [Fact]
-    public async Task GetWalletService_YearlyAdministratorsPlan_ReturnsThePlanWithItsStoredPrice()
+    public async Task GetWalletService_YearlyAdministratorsPlan_ReturnsThePlanWithItsPrice()
     {
         // Act
         var service = await _paymentApi.GetWalletServiceAsync(TenantWalletService.AdminYear, TestContext.Current.CancellationToken);

@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -213,16 +213,24 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
     {
         EnsureConfigured();
 
-        return await hybridCache.GetOrSetAsync<List<ServicePriceInfo>>(GetServicePricesCacheKey(serviceName, active), async (_, _) =>
+        try
         {
-            var serviceInfo = await accountingApi.GetServiceInfoAsync(serviceName);
-            if (serviceInfo == null)
+            return await hybridCache.GetOrSetAsync<List<ServicePriceInfo>>(GetServicePricesCacheKey(serviceName, active), async (_, _) =>
             {
-                return [];
-            }
+                var serviceInfo = await accountingApi.GetServiceInfoAsync(serviceName);
+                if (serviceInfo == null)
+                {
+                    return [];
+                }
 
-            return await accountingApi.GetServicePricesAsync(serviceInfo.Id, active);
-        }, opt => PriceCacheOptions.Apply(opt, hybridCache.HasDistributedCache, _servicePricesCacheDuration, _priceMemoryCacheDuration));
+                return await accountingApi.GetServicePricesAsync(serviceInfo.Id, active);
+            }, opt => PriceCacheOptions.Apply(opt, hybridCache.HasDistributedCache, _servicePricesCacheDuration, _priceMemoryCacheDuration));
+        }
+        catch (SyntheticTimeoutException e)
+        {
+            // the cache stops waiting before the client does; for the caller the service gave no answer either way
+            throw new AccountingException("The accounting service did not return the prices in time", e) { ServiceFailed = true };
+        }
     }
 
     public async Task<ServiceLimit> GetServiceLimitAsync(int id)
@@ -358,23 +366,25 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
             // An accounting service that does not filter by names yet answers with every approved service.
             foreach (var service in (page.Collection ?? []).Where(s => requested.Contains(s.Name)))
             {
-                // Without a price in force the service answers 0 and an empty list; a free service lists its price of 0.
-                if (service is { PriceValue: 0, Prices.Count: 0 })
-                {
-                    continue;
-                }
+                var baseCurrency = service.Currency?.Code ?? DefaultCurrencyCode;
+                var prices = new Dictionary<string, decimal>();
 
-                var prices = new Dictionary<string, decimal>
+                // Without a base price in force the service answers 0 and does not list one; a free service lists its
+                // price of 0. A service that sends no list keeps one price, so its 0 is that price.
+                if (service.PriceValue != 0 || service.Prices == null || service.Prices.Exists(p => p.CurrencyCode == baseCurrency))
                 {
-                    { service.Currency?.Code ?? DefaultCurrencyCode, service.PriceValue }
-                };
+                    prices.Add(baseCurrency, service.PriceValue);
+                }
 
                 foreach (var price in (service.Prices ?? []).Where(p => !string.IsNullOrEmpty(p.CurrencyCode)))
                 {
                     prices.TryAdd(price.CurrencyCode, price.PriceValue);
                 }
 
-                result[service.Name] = prices;
+                if (prices.Count > 0)
+                {
+                    result[service.Name] = prices;
+                }
             }
         }
 
@@ -2102,7 +2112,7 @@ public static class AccountingHttpClientExtension
 
                         // A 400 is the accounting service's answer about the request or the state it found, so asking
                         // again at once is not worth it. An exchange rate it does not have now comes as a 400 too: that
-                        // one is repeated by the caller, later.
+                        // one is a failure for the caller, and the renewal asks for it again on a later run.
                         if (response.StatusCode == HttpStatusCode.BadRequest)
                         {
                             return false;
@@ -2403,9 +2413,9 @@ public class AccountingException : Exception
     }
 
     /// <summary>
-    /// The service gave no answer (no connection, TLS, timeout), answered with a server error, or could not give an
-    /// exchange rate: the failure is on the side of the accounting service, not of the request, and the API reports it as
-    /// 502. False for every other failure.
+    /// The service gave no answer (no connection, TLS, timeout), answered with a server error, or has no price or
+    /// exchange rate now: the failure is on the side of the accounting service, not of the request, and the API reports it
+    /// as 502. False for every other failure.
     /// </summary>
     public bool ServiceFailed { get; init; }
 

@@ -27,12 +27,14 @@ Branch `feature/multi-currency-v4.1`.
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_SlowAccount_LeavesThePricesTheirOwnLimit`,
   `Unit/WalletCurrencyHelperTests.cs::GetShownPrices_PricesNeverAnswered_AreAskedAndLoggedOnce`,
   `Unit/TariffServiceStrictReadTests.cs::ReadProductPriceInfo_AccountingIsSilent_KeepsThePricesItAlreadyHas`,
+  `Unit/TariffServiceStrictReadTests.cs::ReadProductPriceInfo_AnswerAfterTheLimit_IsKeptForTheNextRead`,
   `Unit/TariffServiceStrictReadTests.cs::ShownPrices_PriceReadFails_AsksOnceForTwoPages`; the minute and the limit of 5 s
   are CODE-ONLY (`WalletCurrencyHelper._shownFailureDuration`, `_shownReadTimeout`)
 - [x] 2.3 "Upcoming payments": `BT/Wallet/WalletAccountCurrencyTests.cs::GetUpcomingPayments_AccountInEuro_ChargesTheEuroPrice`
 - [x] 2.4 "Usage in several currencies": `Unit/WalletCurrencyRulesTests.cs`, `Unit/MonthlyUsageReportRowsTests.cs`
 - [x] 2.5 "Prices are resolved per region and cached": `Unit/TenantQuotaPriceResolveTests.cs::WalletService_SkipsThePriceInRequestRegionCurrency`,
-  `Unit/TenantQuotaPriceResolveTests.cs::PricesOfRegion_ArePlanPricesOnly`
+  `Unit/TenantQuotaPriceResolveTests.cs::PricesOfRegion_ArePlanPricesOnly`; the ten minutes of the quota list are CODE-ONLY
+  (`CachedQuotaService._cacheExpiration`)
 - [x] 2.6 "Wallet top-up": `BT/Wallet/WalletAccountCurrencyTests.cs::TopUpDeposit_AccountInEuro_AcceptsEuroOnly`,
   `BT/Wallet/WalletAccountCurrencyTests.cs::TopUpDeposit_AccountCannotBeRead_ThrowsAndChargesNothing`
 - [x] 2.7 "Moving the subscription balance to the wallet": `BT/Checkout/SubscriptionMoveToWalletCurrencyTests.cs`, with an
@@ -40,8 +42,11 @@ Branch `feature/multi-currency-v4.1`.
   of the rate is `::MoveSubscriptionToWallet_NoRate_ThrowsAndMovesNothing` there and
   `Unit/TariffServiceStrictReadTests.cs::GetAccountingExchangeRate_RateNotGiven_ThrowsWithoutTheBody`; the price read now is
   `Unit/WalletCurrencyHelperTests.cs::GetWalletAmount_BasePriceHasChanged_CountsTheOneReadNow`, and a plan without a price is
-  `Unit/WalletCurrencyHelperTests.cs::GetWalletAmount_ServiceNotPriced_ThrowsInsteadOfTheStoredPrice` and
-  `Unit/TariffServiceStrictReadTests.cs::ReadWalletServicePrices_NoPriceYet_IsAskedAgain`
+  `Unit/WalletCurrencyHelperTests.cs::GetWalletAmount_ServiceNotPriced_ThrowsInsteadOfTheStoredPrice`,
+  `Unit/TariffServiceStrictReadTests.cs::ReadWalletServicePrices_ServiceWithoutAPrice_IsNotAFreeOne` and
+  `::ReadWalletServicePrices_NoPriceYet_IsAskedAgain`; that such a plan moves nothing is CODE-ONLY (the amount is read
+  before the move, as in `::MoveSubscriptionToWallet_NoRate_ThrowsAndMovesNothing`), since the stand answers the prices for
+  all portals at once. A failed or unreadable answer of billing is `::MoveSubscriptionToWallet_BillingAnswerIsNotTheMove_ThrowsAndBuysNothing`
 - [x] 2.8 "Automatic renewal of a wallet subscription": `BT/Renewal/RenewalWithBonusTests.cs::Renewal_AccountCannotBeReadAtFirst_WaitsAndPaysInTheAccountCurrency`,
   and the thirty minutes, the stop, the unknown currency and the silence of the accounting service in
   `Unit/WalletRenewalRulesTests.cs` (`VerifyPeriod_IsThirtyMinutes`, `OutcomeOfUnreadPrice_*`, `AccountingSilence_*`); one log line
@@ -52,8 +57,9 @@ Branch `feature/multi-currency-v4.1`.
 - [x] 2.10 "Automatic top-up and low-balance watch": `BT/Wallet/WalletAccountCurrencyTests.cs::AutomaticTopUp_StoredInAnotherCurrencyThanTheAccount_ChargesTheAccountCurrency`,
   `BT/Wallet/WalletAccountCurrencyTests.cs::AutomaticTopUp_StoredWithoutACurrency_ChargesNothing`
 - [x] 2.11 "Accounting price list of a wallet service": `Unit/WalletCurrencyHelperTests.cs::GetShownCurrencyCodes_AreByTheIdOfTheCurrency`
-  and `BT/AccountingPrices/AccountingServicePricesTests.cs::GetAccountingServicePrices_KnownService_ReturnsItsPrices`; the
-  new fields in the answer are CODE-ONLY until the SDK has them
+  and `BT/AccountingPrices/AccountingServicePricesTests.cs::GetAccountingServicePrices_KnownService_ReturnsItsPrices`; its
+  502 and 500 are `::GetAccountingServicePrices_AccountingGivesNoPrices_Throws` there and
+  `Unit/AccountingClientTests.cs::GetServicePrices_ServiceIsSilent_IsAFailureOfTheService`; the new fields in the answer are CODE-ONLY until the SDK has them
 - [x] 2.12 `openspec validate --all --strict`; `api_test_coverage.py --spec billing`: 58
   operations, none uncalled; the change adds no operation
 

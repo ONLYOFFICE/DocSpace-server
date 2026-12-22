@@ -186,10 +186,12 @@ public class WalletRenewalRulesTests
         WalletRenewalRules.CanWaitForBilling(entry, requestedAt + WalletRenewalRules.VerifyPeriod).Should().BeFalse();
     }
 
-    [Fact]
-    public void OutcomeOfUnreadPrice_FailedRead_WaitsUpToTheVerifyPeriodThenFails()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OutcomeOfUnreadPrice_FailedRead_WaitsUpToTheVerifyPeriodThenFails(bool notPriced)
     {
-        var error = new AccountingException("the accounting service failed");
+        var error = notPriced ? new WalletServiceNotPricedException("admin") : new AccountingException("the accounting service failed");
         var waitsUntil = _now + WalletRenewalRules.VerifyPeriod;
 
         WalletRenewalRules.OutcomeOfUnreadPrice(error, Entry(since: _now), waitsUntil - TimeSpan.FromSeconds(1), stopping: false)
