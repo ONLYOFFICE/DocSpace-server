@@ -458,7 +458,7 @@ For more issues, check our [Issue Tracker](https://github.com/ONLYOFFICE/DocSpac
 2. **Clone** your fork: `git clone https://github.com/YOUR_USERNAME/DocSpace.git`
 3. **Create** a feature branch: `git checkout -b feature/amazing-feature`
 4. **Make** your changes
-5. **Run** tests: `dotnet test`
+5. **Run** the tests of the area you changed, e.g. `dotnet test --project products/ASC.Files/Tests/ASC.Files.Tests.csproj`
 6. **Commit** your changes: `git commit -m 'Add amazing feature'`
 7. **Push** to your fork: `git push origin feature/amazing-feature`
 8. **Open** a Pull Request
