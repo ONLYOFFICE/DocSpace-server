@@ -1464,6 +1464,8 @@ public class FilesControllerCommon(
 
         try
         {
+            await using var wraps = recoveryKeyManager.OpenWraps();
+
             // The reads of all files are in the plan; each file is decided and written on its own, with the refusals of
             // the single-file write.
             foreach (var item in items)
@@ -1481,7 +1483,7 @@ public class FilesControllerCommon(
                         throw new ArgumentException(null, "keys");
                     }
 
-                    var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, item.Keys, recoveryKey, plan, changedRooms);
+                    var written = await fileStorageService.SetEncryptionInfoAsync(item.FileId, item.Keys, recoveryKey, plan, changedRooms, wraps);
                     if (written.StoredRecoveryKeyId is { } keyId)
                     {
                         recoveryKeyId = keyId;

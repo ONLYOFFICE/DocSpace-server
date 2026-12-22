@@ -5920,7 +5920,7 @@ public class FileStorageService //: IFileStorageService
         var entries = keys.ToList();
         var plan = await PlanFileKeysWriteAsync([(fileId, PlannedRecipients(entries))], recoveryKey);
 
-        return await SetEncryptionInfoAsync(fileId, entries, recoveryKey, plan, null);
+        return await SetEncryptionInfoAsync(fileId, entries, recoveryKey, plan, null, null);
     }
 
     /// <summary>
@@ -5939,10 +5939,11 @@ public class FileStorageService //: IFileStorageService
     /// One file of a write of several files, with what <see cref="PlanFileKeysWriteAsync"/> read for all of them, so
     /// that the call reads the store and asks the access checks once for its files instead of once for each. The room of
     /// a file whose keys changed is added to <paramref name="changedRooms"/> instead of being announced, so that the
-    /// caller announces each room once after all its files.
+    /// caller announces each room once after all its files. The wrap for the recovery key goes through
+    /// <paramref name="wraps"/>, whose lock the caller holds for all its files; without it, under a lock of its own.
     /// </summary>
     public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, List<FileKeyData> entries, RecoveryKeySettings recoveryKey,
-        FileKeysWritePlan<T> plan, ISet<T> changedRooms)
+        FileKeysWritePlan<T> plan, ISet<T> changedRooms, RecoveryKeyWraps wraps)
     {
         if (!plan.Files.TryGetValue(fileId, out var file))
         {
@@ -6037,7 +6038,10 @@ public class FileStorageService //: IFileStorageService
 
             // Written once: a stored wrap stays as it is, and the other recipients keep what was stored for them. Under the
             // lock of the replacement: a key replaced since the read gets no wrap, and its id is skipped.
-            var wrapStored = await FileKeysStoreException.RunAsync(() => recoveryKeyManager.StoreWrapIfCurrentAsync(recoveryKey.Id, () => fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry)));
+            Task<bool> StoreWrap() => fileDao.AddFileKeyIfAbsentAsync(fileId, recoveryEntry);
+            var wrapStored = await FileKeysStoreException.RunAsync(() => wraps == null
+                ? recoveryKeyManager.StoreWrapIfCurrentAsync(recoveryKey.Id, StoreWrap)
+                : wraps.StoreAsync(recoveryKey.Id, StoreWrap));
             wrapStoredAny = wrapStored == true;
 
             return wrapStored switch
@@ -6076,7 +6080,7 @@ public class FileStorageService //: IFileStorageService
     /// batched check per recipient), the working links of each room, the stored keys of the recipients, whether the
     /// caller manages each room where another recipient's key is stored, and the key sets of the recipients whose key is
     /// stored. A failure of the store is a <see cref="FileKeysStoreException"/>. The plan holds no refusal: each file is
-    /// refused or written by <see cref="SetEncryptionInfoAsync{T}(T, List{FileKeyData}, RecoveryKeySettings, FileKeysWritePlan{T}, ISet{T})"/>.
+    /// refused or written by <see cref="SetEncryptionInfoAsync{T}(T, List{FileKeyData}, RecoveryKeySettings, FileKeysWritePlan{T}, ISet{T}, RecoveryKeyWraps)"/>.
     /// </summary>
     public Task<FileKeysWritePlan<T>> PlanFileKeysWriteAsync<T>(IReadOnlyCollection<(T FileId, List<Guid> RecipientIds)> items, RecoveryKeySettings recoveryKey)
     {

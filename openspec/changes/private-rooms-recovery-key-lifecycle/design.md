@@ -140,6 +140,21 @@ Non-goals: replacing a key that has wraps, reading wraps of a former key, a list
 18. **One lock for a batch, if it pays** (task 7.3). `PUT files/access` takes the lock of the key once per file. The pass of the
     client over a room is timed on the stand; only if one lock per call makes it at least a quarter faster is it built. The
     replacement asks the database whether a wrap exists instead of counting every room; that is done in any case.
+
+    Timed in task 7.3 on 2026-12-22 on the test stand, over one room of 1 000 files in pages of 100: the list of files
+    without a wrap, the own keys, the write. Five rounds, ms:
+
+    | Round | List | Own keys | Write | Of the write, lock and read of the key | Share of the pass |
+    |---|---|---|---|---|---|
+    | 1 | 257 | 395 | 10 202 | 6 509 | 59% |
+    | 2 | 168 | 181 | 6 925 | 4 485 | 61% |
+    | 3 | 155 | 191 | 7 883 | 5 401 | 65% |
+    | 4 | 88 | 101 | 2 473 | 1 604 | 60% |
+    | 5 | 49 | 59 | 1 304 | 799 | 56% |
+
+    The share is over a quarter in every round, so one lock per call is built (`RecoveryKeyWraps`): taken with the first wrap
+    of the call and held to its last item, at most 200. Only the calls to the server are timed; the work of the browser is
+    not. A change of the key waits for the call that holds the lock.
 19. **`viewUrl` in the batch read of own keys** is what lets the client compare a key somebody else issued with the file
     before it wraps that key for the organization. It is made as in `getFileInfo`, without a request per file.
 

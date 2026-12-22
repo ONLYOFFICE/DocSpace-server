@@ -110,7 +110,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   the addition of a member to an archived room
 - [ ] 7.2 The owner assignment for an acting owner, with the letter to the former one. Verify: `IT RecoveryOwnerAssignTests`,
   `NT RecoveryKeyLettersTests`
-- [ ] 7.3 `ReplaceAsync` asks whether a wrap exists. Then time the pass of the client over one room of 1 000 files, and build the one
+- [x] 7.3 `ReplaceAsync` asks whether a wrap exists. Then time the pass of the client over one room of 1 000 files, and build the one
   lock per batch only by the rule of decision 18; the times go into design.md. Verify: `IT RecoveryKeyReplaceTests`,
   `IT RecoveryKeyReplaceRaceTests`, `IT FileKeysBatchWriteTests`
 - [ ] 7.4 The second check of the recovery write by the table of decision 15. Verify: `IT RecoveryWriteTests`, `IT RecoveryAuditTests`.

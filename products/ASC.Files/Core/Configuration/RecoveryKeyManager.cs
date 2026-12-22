@@ -188,9 +188,15 @@ public class RecoveryKeyManager(
     /// </summary>
     public async Task<bool?> StoreWrapIfCurrentAsync(Guid keyId, Func<Task<bool>> store)
     {
-        // The callers record the stored wraps once the call returns, so a release that fails must not throw past them.
-        return await RunLockedAsync<bool?>(async () =>
-            (await ReadAsync() is { State: RecoveryKeyState.Active } key && key.Id == keyId ? await store() : null, false), null);
+        await using var wraps = OpenWraps();
+
+        return await wraps.StoreAsync(keyId, store);
+    }
+
+    /// <summary>The same for several wraps of one call, under one lock, held until the result is disposed.</summary>
+    public RecoveryKeyWraps OpenWraps()
+    {
+        return new RecoveryKeyWraps(() => distributedLockProvider.TryAcquireFairLockAsync(LockKey()), ReadAsync, logger.WarningRecoveryKeyLockReleaseFailed);
     }
 
     /// <summary>
