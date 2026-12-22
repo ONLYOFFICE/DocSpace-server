@@ -1,0 +1,158 @@
+# Design
+
+## Context
+
+The base is the branch after the archive of `private-rooms-recovery-key-lifecycle` and the merge of `release/v4.1.0` at
+`607debd156`. The client half of the change is in `../client` under the same name (`8249a3d44c4`); its "Server as asked" is
+what this half answers.
+
+Read in the code on 2026-12-22, after the archive:
+
+- `RecoveryKeyManager.ReplaceAsync` refuses while `HasFileKeyInPrivateRoomsAsync` finds a wrap, deletes the wraps left
+  under the current id, and saves a new record whose `FormerKeys` holds the key before it. `SaveNewAsync` stores no time of
+  creation. All of it runs under the lock of the key, the one under which `RecoveryKeyWraps.StoreAsync` stores a wrap.
+- `FormerRecoveryKey` holds `Id`, `PublicKey`, `RetiredOn` and `Reason`. The ids are reserved: no link takes one, and the
+  revocation of a link deletes nothing under one. The member's write skips an id that is not the active key's.
+- A wrap is a row of `files_file_keys` under the id of the key. The table has two indexes: the primary key (portal, file,
+  recipient) and (portal, recipient).
+- "Needs recovery" is decided in five queries by the same condition, no row of the user under a key id of the current set:
+  `RecoveryRoomsAsync` (twice), `RecoveryFilesAsync`, `RecoveryWrapsAsync`, `RecoveryTargetsAsync`, and by the write in
+  `DeleteFileKeyUnlessUnderAsync`.
+- `FilesWithoutCurrentKeyAsync` serves the members' own list of missing keys. It does not change: a member's app decides
+  what it issues.
+- A file key is 102 bytes in base64, 136 characters. The sender of an issued key and the maker of a wrap are 16 bytes from
+  offset 38. The bytes 39 to 53 are the characters 52 to 71 of the text (counted from 0), whole.
+
+## Goals / Non-Goals
+
+Goals: a file prepared before a change of the key has a wrap at every moment until the portal owner deletes the former
+ones; any call can be repeated; an open change is seen in the settings by those who can end it. No change of the database
+schema.
+
+Non-goals: more than two keys with wraps, recovery with the former key, a bulk replacement of issued keys, a record of who
+trusts which key.
+
+## Decisions
+
+1. **A change is open while a wrap of the former key is stored.** Nothing else records it: the former key is the last item of
+   `FormerKeys`, and one `EXISTS` over (portal, recipient) says whether it has wraps. A key replaced without wraps never
+   opens a change. A replacement and `disable` ask it under the lock of the key and answer 409, so no third key gets wraps.
+   Rejected: a state in the settings record, which can disagree with the table after a deletion that broke off.
+2. **Any wrap keeps the change open, also one of a file outside the private rooms.** `ReplaceAsync` deletes nothing. The
+   check and the deletion ask for the recipient alone, not for the room, so the answer to "is it finished" is the one the
+   deletion gives. `formerKeyFiles` counts private rooms, as the summary does: it can be 0 while the change is open.
+3. **`phraseMayBeKnown`** is the name of the mark, after `phraseConfirmed`: the 24 words are the recovery phrase in every
+   name of the API. It is a member of `FormerRecoveryKey`, false in a record stored without it. A repeated call with the
+   current `publicKey` returns before the mark is read.
+4. **`createdOn`** is a new field of the settings record, set where a new record is made. A key stored before it has none, and
+   the answer leaves it out: such keys exist on stands alone.
+5. **`deletionDelay`** is a whole number of seconds: the configured delay is from 1 minute to 365 days.
+6. **`formerKeys` lists every former key**, deleted ones included. It is a part of `recoveryKey`, so a portal without a key
+   reports none of it; a client keeps a mark it has seen.
+7. **The id of the key in the reads is optional**: a query field `keyId` of the wraps, a body field of the headers. Without
+   it, or with the current id, nothing changes. The page stays at 200 wraps, a call for headers at 50 files. Any other id,
+   or no open change, is 404: it is a key that serves nothing.
+8. **`PUT …/rooms/{roomId}/wraps`** runs whole under the lock of the key: the id is compared once, the files are looked up in
+   one query, each wrap is inserted by `AddFileKeyIfAbsentAsync`, so a wrap a member stored first stays and its item is 409.
+   The format check is `IsWrapOf` with the caller as the maker. The former wrap is not touched.
+9. **Order of refusals.** `DELETE …/former`: the sign-in and the installation (403), the role (403), the body (400), the
+   password (400, 403), no key (404), another `id` (409). `PUT …/rooms/{roomId}/wraps`: the refusals every route of a room has,
+   in their order (sign-in, installation and role 403, app and key 404, the room 404 or 400), then the body (400) and another
+   `id` (409). No password: it adds wraps and takes none.
+10. **`DELETE …/former` is one statement**, as the deletion of a key: decision 8 of the lifecycle change measured 0.5 to
+    1.2 s for 100 000 rows. In the measurement of decision 11 the statement took 0.1 s for 10 000 rows out of 100 000, and
+    3.8 s for 50 000 out of 1 000 000, a table larger than the buffer pool. All rows go or none, so a call that breaks off
+    leaves the change open and is repeated. The `id` of the last former key without a wrap answers 204 and records nothing:
+    that is the call whose answer was lost.
+11. **Issued keys are found by the text of the row.** The condition compares 20 characters of the stored base64, which hold 15
+    of the 16 bytes of the sender, with the same characters of the former ids: `SUBSTRING`, which both databases have, with
+    no decoding and no new column. Ids are random, so 15 bytes tell them apart; the column compares without case, which
+    leaves more than enough. A row of another length matches nothing.
+
+    Measured on 2026-12-22 in a MySQL 9.7 of its own with the options of the stand (buffer pool 128 MB): the schema of the
+    branch, 50 private rooms, 4 567 and 47 541 rows issued with the former key. Milliseconds, the first run, then the range of
+    five more; the first run of the list of the users and of the rooms of a user follows a restart of the database.
+
+    | Query | 10 000 files, 100 000 rows | 50 000 files, 1 000 000 rows |
+    |---|---|---|
+    | List of the users, by the text | 104, then 62 to 67 | 777, then 803 to 858 |
+    | The same, decoding each row | 121, then 64 to 67 | 1 000, then 850 to 1 051 |
+    | Rooms of a user to recover, without the condition | 63, then 27 to 31 | 472, then 394 to 459 |
+    | The same, with it | 65, then 27 to 28 | 389, then 350 to 395 |
+    | Files of a room to recover, without the condition | 1, then 1 | 14, then 3 to 4 |
+    | The same, with it | 1, then 1 | 9, then 3 to 4 |
+    | Is a wrap of the former key stored (decision 1) | 1, then 0 | 1, then 0 |
+
+    Both ways of the search found the same rows on 100 000 and on 1 000 000.
+
+    So the condition is added to the queries that already read the row of one user and one file, where it costs nothing
+    that can be measured, and the list of the users reads the rows of the portal once per call. That call is made by a
+    recovery administrator, and only when the settings name a former key.
+12. **The page of users is cut in memory.** The database groups by user; the active accounts are known from the user
+    manager; the page is taken after both. The number of groups is at most the number of users.
+13. **One condition for "needs recovery".** The former ids go into the five queries as a list of texts, empty on a portal that
+    never replaced its key, and into the write: `DeleteFileKeyUnlessUnderAsync` also deletes a row whose sender is in the
+    list, in the transaction that inserts the new one. A row the user wrote meanwhile names another sender, is not deleted,
+    and the insert meets it: 409.
+14. **Audit.** 5192 `RecoveryKeyRoomWrapsStored` (room, number, ids) and 5193 `RecoveryKeyFormerWrapsDeleted` (former id, number
+    of wraps). `RecoveryKeyReplaced` gets the mark, the two read events the id of the former key when it was read.
+15. **No letter about the end of a change**: only the portal owner ends it, and the letters go to the owner about what others
+    did. The replacement keeps its letter.
+
+## Steps and failures
+
+| Moment | What is stored | Next call |
+|---|---|---|
+| Replacement: the answer is lost | the new key, every former wrap | the same `publicKey` answers 200 with the new key |
+| Replacement: the save fails | the key as before | 500, repeated |
+| Member's write during the replacement | under the former id if it came first, else skipped | the pass of the client stores one for the new key |
+| Administrator's write breaks off | the wraps inserted so far, all former ones | the read by the former id lists the rest |
+| Member and administrator at once | one wrap for the current key | the other is told that there is one |
+| Deletion breaks off | every former wrap: one statement | repeated |
+| Deletion: the answer is lost | no former wrap | 204, nothing recorded twice |
+| Deletion during an administrator's write | the lock lets one finish first | after the deletion: 404 in the items |
+| Recovery write: the user replaces the issued key first | the user's own key | 409 in the item |
+
+## Shapes for the client
+
+Routes start with `/api/2.0/privacyroom/`. Until its logic lands, a new route answers 501 after the checks of the sign-in,
+the installation and the role, and the new fields of answers are left out.
+
+| Route | Request | Answer |
+|---|---|---|
+| `PUT recoveryKey` | `{ publicKey, passwordHash, phraseMayBeKnown? }` | as before |
+| `recoveryKey` of `GET files/settings` | | `createdOn?`, `formerKeys?: [{ id, phraseMayBeKnown }]`; for a recovery administrator `deletionDelay`, `formerKey?: { id, publicKey, changedOn }` |
+| `GET recoveryKey/rooms/{roomId}/wraps` | `?keyId=` | as before |
+| `POST recoveryKey/rooms/{roomId}/headers` | `{ fileIds, keyId? }` | as before |
+| `PUT recoveryKey/rooms/{roomId}/wraps` | `{ id, wraps: [{ fileId, privateKeyEnc }] }` | `[{ fileId, error?: { statusCode, message } }]` |
+| `DELETE recoveryKey/former` | `{ id, passwordHash }` | 204 |
+| `GET recoveryKey/former/users` | `?afterUserId=&count=` | `{ users: [{ userId, files }], hasMore }` |
+| `GET recoveryKey/coverage`, `GET recoveryKey/rooms` | | `formerKeyFiles` at the top of the summary and in each room |
+
+## Risks / Trade-offs
+
+- [The owner never ends a change] → the key can be neither disabled nor replaced until then. The settings name the change to
+  every recovery administrator, and the deletion needs no finished run.
+- [A file key of another make holds the text of a former id at that place] → the file is listed for recovery once more, and the
+  recovery replaces it. Nothing is lost.
+- [Both reads of a room by the former id ask twice per file] → both are lookups by the primary key.
+- [A user who was removed from a room and still holds a key there] → counted among the users, while the recovery of the user
+  names only rooms they read. A removal deletes the keys, so the case is a deletion that failed.
+
+## Open Questions
+
+Settled on 2026-12-22 in the journal of the contract page:
+
+1. Names: as above. They differ from the proposal in `phraseMayBeKnown`.
+2. How issued keys are found: decision 11.
+3. The id of the key in the reads and the page: decision 7.
+4. Wraps outside the private rooms: decision 2.
+
+## Tests failing on the base
+
+The list of the previous change holds ("Tests failing on the base" in the design of
+`2026-12-22-private-rooms-recovery-key-lifecycle`): no merge came since.
+
+## Closing runs
+
+Filled by group 6.
