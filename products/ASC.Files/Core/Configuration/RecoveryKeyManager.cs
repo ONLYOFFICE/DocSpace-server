@@ -506,14 +506,38 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Stores the server's UTC time as the time of the last finished verification of the key <paramref name="keyId"/> and
-    /// returns the key with it; after the checks of <see cref="DemandRecoveryKeyAsync"/>. No id is 400. Under the lock of
-    /// the key, an id that is not the id of the active key as stored is 409 and stores nothing. A stored time is recorded
-    /// once, with the id of the key, and announced as a change of the key, so open summaries read it again.
+    /// returns the key with it; after the checks of <see cref="DemandRecoveryKeyAsync"/>.
     /// </summary>
     public async Task<RecoveryKeySettings> SetVerifiedAsync(Guid? keyId)
     {
         await DemandRecoveryKeyAsync();
 
+        return await SetTimeAsync(keyId, key => key with { VerifiedOn = DateTime.UtcNow }, MessageAction.RecoveryKeyVerified);
+    }
+
+    /// <summary>
+    /// Stores the server's UTC time as the time the words of the active key <paramref name="keyId"/> were checked: for the
+    /// portal owner or a recovery administrator. It is their word: nothing is decided by it.
+    /// </summary>
+    public async Task<RecoveryKeySettings> SetWordsCheckedAsync(Guid? keyId)
+    {
+        await DemandManagerAsync();
+
+        if (await ReadAsync() is not { State: RecoveryKeyState.Active })
+        {
+            throw new ItemNotFoundException("The portal has no active recovery key");
+        }
+
+        return await SetTimeAsync(keyId, key => key with { WordsCheckedOn = DateTime.UtcNow }, MessageAction.RecoveryKeyWordsChecked);
+    }
+
+    /// <summary>
+    /// A time <paramref name="change"/> puts into the record of the key <paramref name="keyId"/>. No id is 400. Under the
+    /// lock of the key, an id that is not the id of the active key as stored is 409 and stores nothing. A stored time is
+    /// recorded once, with the id of the key, and announced as a change of the key, so open summaries read it again.
+    /// </summary>
+    private async Task<RecoveryKeySettings> SetTimeAsync(Guid? keyId, Func<RecoveryKeySettings, RecoveryKeySettings> change, MessageAction action)
+    {
         if (keyId is not { } id || id == Guid.Empty)
         {
             throw new ArgumentException(null, nameof(keyId));
@@ -528,16 +552,16 @@ public class RecoveryKeyManager(
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the current recovery key");
             }
 
-            var verified = current with { VerifiedOn = DateTime.UtcNow };
-            if (!await settingsManager.SaveAsync(verified))
+            var changed = change(current);
+            if (!await settingsManager.SaveAsync(changed))
             {
-                throw new Exception("The time of the verification could not be saved.");
+                throw new Exception("The time could not be saved in the recovery key.");
             }
 
-            return (verified, true);
+            return (changed, true);
         }, async key =>
         {
-            await RecordAsync(MessageAction.RecoveryKeyVerified, MessageTarget.Create(key.Id), [key.Id.ToString()]);
+            await RecordAsync(action, MessageTarget.Create(key.Id), [key.Id.ToString()]);
             await AnnounceAsync(key);
         });
     }
@@ -638,17 +662,6 @@ public class RecoveryKeyManager(
     public Task DeleteAsync(Guid? keyId, string passwordHash)
     {
         DemandOwner();
-
-        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
-    }
-
-    /// <summary>
-    /// Stores the server's UTC time as the time the words of the active key <paramref name="keyId"/> were checked: for the
-    /// portal owner or a recovery administrator.
-    /// </summary>
-    public async Task<RecoveryKeySettings> SetWordsCheckedAsync(Guid? keyId)
-    {
-        await DemandManagerAsync();
 
         throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
     }

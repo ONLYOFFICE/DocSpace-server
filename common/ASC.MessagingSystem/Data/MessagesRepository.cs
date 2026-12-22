@@ -70,7 +70,8 @@ public class MessagesRepository(
         MessageAction.RecoveryKeyRoomWrapsRead,
         MessageAction.RecoveryKeyPasswordRefused,
         MessageAction.RecoveryKeyDisabled,
-        MessageAction.RecoveryKeyEnabled
+        MessageAction.RecoveryKeyEnabled,
+        MessageAction.RecoveryKeyWordsChecked
     ];
 
     public async Task<int> AddAsync(EventMessage message)

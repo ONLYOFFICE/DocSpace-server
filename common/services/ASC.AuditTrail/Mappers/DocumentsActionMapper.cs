@@ -333,7 +333,8 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
                     MessageAction.RecoveryKeyReplaced,
                     MessageAction.RecoveryKeyVerified,
                     MessageAction.RecoveryKeyDisabled,
-                    MessageAction.RecoveryKeyEnabled
+                    MessageAction.RecoveryKeyEnabled,
+                    MessageAction.RecoveryKeyWordsChecked
                 ]
             },
             {

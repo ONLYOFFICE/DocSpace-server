@@ -86,7 +86,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   `IT RecoveryKeyCoveragePagingTests`. Red: a DocSpace admin outside the list
 - [x] 5.2 `uncheckedFiles` in the summary and in the room list (decision 10). Verify: `IT RecoveryRoomsListTests`, new
   `RecoveryUncheckedFilesTests` with the portal 9 hours ahead of UTC. Measure both routes on 100 000 files, times into design.md
-- [ ] 5.3 `words-checked` with event 5191. Verify: new `RecoveryWordsCheckedTests`
+- [x] 5.3 `words-checked` with event 5191. Verify: new `RecoveryWordsCheckedTests`
 - [ ] 5.4 `viewUrl` in the batch read of own keys. Verify: `IT FileKeysBatchReadTests`; the number of queries for 200 files does not
   grow with their number
 

@@ -155,7 +155,7 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
 
         var mappers = (await _auditTrailDataApi.GetAuditTrailMappersAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
 
-        mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).Should().Contain(["RecoveryKeyRoomWrapsRead", "RecoveryKeyPasswordRefused", "RecoveryKeyDisabled", "RecoveryKeyEnabled"]);
+        mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).Should().Contain(["RecoveryKeyRoomWrapsRead", "RecoveryKeyPasswordRefused", "RecoveryKeyDisabled", "RecoveryKeyEnabled", "RecoveryKeyWordsChecked"]);
     }
 
     private async Task<List<string>> WrapsStoredDescriptions()

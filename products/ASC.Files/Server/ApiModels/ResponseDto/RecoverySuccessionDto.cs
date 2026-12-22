@@ -91,7 +91,6 @@ public partial class RecoveryKeyVerificationMapper(ApiDateTimeHelper apiDateTime
 
     public partial RecoveryKeyVerifiedDto Map(RecoveryKeySettings source);
 
-    [MapperIgnoreTarget(nameof(RecoveryKeyWordsCheckedDto.WordsCheckedOn))]
     public partial RecoveryKeyWordsCheckedDto MapWordsChecked(RecoveryKeySettings source);
 
     /// <summary>
@@ -118,7 +117,6 @@ public partial class RecoveryKeyVerificationMapper(ApiDateTimeHelper apiDateTime
     private partial RecoveryKeyDto MapPublicKey(RecoveryKeySettings source);
 
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.WordsCheckedOn))]
     private partial RecoveryKeyDto MapWholeKey(RecoveryKeySettings source);
 
     private ApiDateTime MapDate(DateTime? value)
@@ -356,5 +354,5 @@ public class RecoveryKeyWordsCheckedDto
     /// When the check was recorded.
     /// </summary>
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
-    public ApiDateTime WordsCheckedOn { get; set; }
+    public required ApiDateTime WordsCheckedOn { get; set; }
 }
