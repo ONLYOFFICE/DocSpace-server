@@ -50,7 +50,12 @@ import {
 } from "./_helpers.js";
 import { hasCacheBreakpoints, markCacheBreakpoints } from "./cacheBreakpoints.js";
 import { isObject } from "../narrow.js";
-import { cancelReader, errorBodyText, refusalForLog } from "../storage/errorBody.js";
+import {
+  cancelReader,
+  errorBodyText,
+  readTextCapped,
+  refusalForLog,
+} from "../storage/errorBody.js";
 import { assertModelCallAccess } from "../storage/modelCallAccess.js";
 import { providerFetch } from "../storage/httpClient.js";
 
@@ -149,31 +154,85 @@ function spliceMetadata(
   return Buffer.from(`${text.slice(0, open + 1)}${field}${rest}`, "utf8");
 }
 
+// The headers of a part are a line or two. A longer block is not read, so a
+// body made of header text costs no more than one made of files.
+const MAX_PART_HEADER_BYTES = 8 * 1024;
+
+function multipartDelimiter(contentType: string | undefined): string | undefined {
+  const boundary = /boundary[ \t]*=[ \t]*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType ?? "");
+  return boundary?.[1] ?? boundary?.[2];
+}
+
+// The `name` of a part, read parameter by parameter: a quoted `filename` may
+// hold any text, `name="metadata"` included.
+function partName(headers: string): string | undefined {
+  const disposition = /^content-disposition:(.*)$/im.exec(headers)?.[1] ?? "";
+  for (const match of disposition.matchAll(
+    /;[ \t]*([^=;\s"]+)[ \t]*=[ \t]*(?:"((?:[^"\\]|\\.)*)"|([^;\s]*))/g,
+  )) {
+    if (match[1]?.toLowerCase() === "name") {
+      return match[2] ?? match[3];
+    }
+  }
+  return undefined;
+}
+
+// The value of the first field called `name` in a multipart form, as bytes of
+// `body`; undefined when the form has none. Only the headers of the parts are
+// looked at: a prompt or a file may hold the same text.
+function formField(body: Buffer, delimiter: string, name: string): Buffer | undefined {
+  const opening = `--${delimiter}`;
+  const separator = `\r\n${opening}`;
+  let start = opening.length;
+  if (body.subarray(0, start).toString("utf8") !== opening) {
+    const first = body.indexOf(separator);
+    if (first === -1) {
+      return undefined;
+    }
+    start = first + separator.length;
+  }
+  for (;;) {
+    const end = body.indexOf(separator, start);
+    if (end === -1) {
+      return undefined;
+    }
+    const part = body.subarray(start, end);
+    const headerEnd = part.subarray(0, MAX_PART_HEADER_BYTES).indexOf("\r\n\r\n");
+    if (headerEnd !== -1 && partName(part.toString("utf8", 0, headerEnd)) === name) {
+      return part.subarray(headerEnd + 4);
+    }
+    start = end + separator.length;
+  }
+}
+
+// Whether the form asks the provider for a stream, by its own `stream` field.
+function formAsksForStream(body: Buffer, contentType: string | undefined): boolean {
+  const delimiter = multipartDelimiter(contentType);
+  const value = delimiter ? formField(body, delimiter, "stream") : undefined;
+  return value !== undefined && value.length <= 16 && value.toString("utf8").trim() === "true";
+}
+
 // A multipart request has no JSON object to put `metadata` into: it goes in
 // as one more text field of the form, a JSON string, placed ahead of the
 // closing delimiter so the bytes of the files stay as they came. Returned
 // unchanged when there is no source, no boundary to find, or the form
-// already names a `metadata` field of its own.
+// already has a `metadata` field of its own.
 function spliceMultipartMetadata(
   body: Buffer,
   contentType: string | undefined,
   source: SourceMeta | undefined,
 ): Buffer {
   const metadata = sourceMetadataFields(source);
-  if (!metadata) {
-    return body;
-  }
-  const boundary = /boundary[ \t]*=[ \t]*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType ?? "");
-  const delimiter = boundary?.[1] ?? boundary?.[2];
-  if (!delimiter) {
+  const delimiter = multipartDelimiter(contentType);
+  if (!metadata || !delimiter) {
     return body;
   }
   const closing = body.lastIndexOf(`--${delimiter}--`);
-  if (closing < 2 || body.indexOf('name="metadata"') !== -1) {
+  // The delimiter starts a line: what precedes it ends in CRLF.
+  if (closing < 2 || body[closing - 2] !== 0x0d || body[closing - 1] !== 0x0a) {
     return body;
   }
-  // The delimiter starts a line: what precedes it ends in CRLF.
-  if (body[closing - 2] !== 0x0d || body[closing - 1] !== 0x0a) {
+  if (formField(body, delimiter, "metadata")) {
     return body;
   }
   const field = Buffer.from(
@@ -256,10 +315,10 @@ function withOnlyofficeExtras(
 // provider error arriving after the window reaches the SDK as its envelope in
 // a 200 body instead of an `APIError`.
 //
-// Image generation always uses JSON padding. An image edit uses it when the
-// bridge specifies a non-streaming request; a raw multipart edit is kept alive
-// only as a stream, when its `Accept` header asks for one. The chat route leaves a one-shot
-// response uncommitted until the provider answers.
+// Image generation always uses JSON padding. An image edit uses it unless it
+// is streamed: the bridge envelope says so in `stream`, a raw multipart edit
+// in its `Accept` header or in the `stream` field of the form. The chat route
+// leaves a one-shot response uncommitted until the provider answers.
 
 // How long the provider may stay silent before the response is committed and
 // the keep-alive takes over. Counted from the moment the request reached this
@@ -346,6 +405,42 @@ function writeSseError(res: Response, detail: string, status: number): void {
     },
   };
   res.write(`data: ${JSON.stringify(envelope)}\n\n`);
+}
+
+// A provider may answer a streamed edit with plain JSON. Once the keep-alive
+// has committed an event stream, the finished and paid pictures go out as the
+// events the client waits for. Undefined when the answer holds no picture.
+function completedEditEvents(answer: string): string | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(answer);
+  } catch {
+    return undefined;
+  }
+  const images: unknown = isObject(parsed) ? parsed["data"] : undefined;
+  if (!isObject(parsed) || !Array.isArray(images)) {
+    return undefined;
+  }
+  const { created, background, output_format, quality, size, usage } = parsed;
+  const type = "image_edit.completed";
+  const events: string[] = [];
+  for (const image of images) {
+    const picture = isObject(image) ? image["b64_json"] : undefined;
+    if (typeof picture === "string" && picture.length > 0) {
+      const event = {
+        type,
+        b64_json: picture,
+        created_at: created,
+        background,
+        output_format,
+        quality,
+        size,
+        usage,
+      };
+      events.push(`event: ${type}\ndata: ${JSON.stringify(event)}\n\n`);
+    }
+  }
+  return events.length > 0 ? events.join("") : undefined;
 }
 
 const errorEnvelope = (message: string, type: string) => ({
@@ -535,9 +630,18 @@ async function logUpstreamFailure(route: string, upstream: globalThis.Response):
 const MULTIPART_CONTENT_TYPE =
   /^multipart\/form-data;[ \t]*boundary[ \t]*=[ \t]*(?:[a-zA-Z0-9'+_.-]{1,70}|"[a-zA-Z0-9'()+_,.\/:=? -]{0,69}[a-zA-Z0-9'()+_,.\/:=?-]")$/i;
 
-type ImageEditEnvelope = { multipartBase64: string; contentType: string; stream: boolean };
+type ImageEditEnvelope = { form: Buffer; contentType: string; stream: boolean };
 
-function parseImageEditEnvelope(body: Buffer): ImageEditEnvelope | undefined {
+// How many bytes the base64 text stands for, by its length and its padding.
+function decodedLength(encoded: string): number {
+  const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
+  return (encoded.length / 4) * 3 - padding;
+}
+
+function parseImageEditEnvelope(
+  body: Buffer,
+  formLimit: number,
+): ImageEditEnvelope | "tooLarge" | undefined {
   let envelope: unknown;
   try {
     envelope = JSON.parse(body.toString("utf8"));
@@ -554,17 +658,27 @@ function parseImageEditEnvelope(body: Buffer): ImageEditEnvelope | undefined {
     typeof multipartBase64 !== "string" ||
     multipartBase64.length === 0 ||
     multipartBase64.length % 4 !== 0 ||
-    !/^[A-Za-z0-9+/]*={0,2}$/.test(multipartBase64) ||
     (stream !== undefined && typeof stream !== "boolean")
   ) {
     return;
   }
-  return { multipartBase64, contentType, stream: stream === true };
+  const length = decodedLength(multipartBase64);
+  if (length > formLimit) {
+    return "tooLarge";
+  }
+  // The decoder skips a character that is not base64 (it reads the URL-safe
+  // alphabet too) and stops at a `=` in the middle, so a text that holds either
+  // decodes to fewer bytes. A pattern over the whole text costs several times
+  // the decoding, and every other request waits meanwhile.
+  const form = Buffer.from(multipartBase64, "base64");
+  return form.length === length ? { form, contentType, stream: stream === true } : undefined;
 }
 
 function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = false) {
   return asyncHandler(async (req, res) => {
     const startedAt = Date.now();
+    // Before the first wait: a client that leaves during any of them is seen.
+    const clientGone = upstreamAbortSignal(res);
 
     // Forwarded auth headers must be marked before the profile resolve so
     // `onlyoffice`-provider profiles get the caller's credentials merged
@@ -638,18 +752,16 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
 
     let editStreaming = (req.headers["accept"] ?? "").toLowerCase().includes("text/event-stream");
     if (bridgeEdit) {
-      const envelope = parseImageEditEnvelope(body);
+      const envelope = parseImageEditEnvelope(body, upstreamBodyLimit);
       if (!envelope) {
         openAiError(res, 400, "Invalid image edit request", "invalid_request_error");
         return;
       }
-      const encoded = envelope.multipartBase64;
-      const padding = encoded.endsWith("==") ? 2 : encoded.endsWith("=") ? 1 : 0;
-      if ((encoded.length / 4) * 3 - padding > upstreamBodyLimit) {
+      if (envelope === "tooLarge") {
         openAiError(res, 413, "Request body too large", "invalid_request_error");
         return;
       }
-      body = Buffer.from(encoded, "base64");
+      body = envelope.form;
       requestContentType = envelope.contentType;
       editStreaming = envelope.stream;
     } else if (imageEdit && mediaType !== "multipart/form-data") {
@@ -660,6 +772,8 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
         "invalid_request_error",
       );
       return;
+    } else if (imageEdit && !editStreaming) {
+      editStreaming = formAsksForStream(body, requestContentType);
     }
 
     const shaped = imageEdit
@@ -719,7 +833,7 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
         method: "POST",
         headers: providerHeaders(requestContentType, profile, sessionIdParam),
         body,
-        signal: upstreamAbortSignal(res),
+        signal: clientGone,
       },
       "none",
     ).then(
@@ -735,12 +849,12 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     let earlyKind: "sse" | "json" | null = null;
 
     // What this round could be kept alive with, if anything: whitespace on a
-    // route whose answer is always a JSON body and on a bridge edit that is not
+    // route whose answer is always a JSON body and on an edit that is not
     // streamed, an SSE comment on a streaming round, nothing otherwise.
     // `alwaysJson` wins over the request's own flag: on such a route a stream
     // cannot come back, so a `stream` flag that only looks set must not commit
     // an SSE content type over a JSON reply.
-    const keepAlive = alwaysJson || (bridgeEdit && !streaming) ? "json" : streaming ? "sse" : null;
+    const keepAlive = alwaysJson || (imageEdit && !streaming) ? "json" : streaming ? "sse" : null;
 
     if (keepAlive) {
       let graceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -806,9 +920,18 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       // The padding has to stop before the body starts: a pad byte spliced
       // into the JSON would break the parse.
       earlyHeartbeat?.stop();
-      if (bridgeEdit && upstream.status < 500 && !isJsonContentType(contentType ?? undefined)) {
+      if (upstream.status >= 500) {
+        // The 200 is on the wire, so the failure is reported inside the body
+        // — with the generic envelope, never the upstream's own, whatever its
+        // content type.
+        await logUpstreamFailure(`openai passthrough ${subPath}`, upstream);
+        res.end(JSON.stringify(errorEnvelope("Upstream request failed", "server_error")));
+        return;
+      }
+      // An answer without a content type is taken for the JSON it should be.
+      if (imageEdit && !isJsonContentType(contentType ?? "application/json")) {
         logger.warn(
-          `openai passthrough ${subPath}: expected JSON after the keep-alive, received ${upstream.status} ${contentType ?? "no content-type"}`,
+          `openai passthrough ${subPath}: expected JSON after the keep-alive, received ${upstream.status} ${contentType}`,
         );
         if (upstream.body) {
           void cancelReader(upstream.body);
@@ -822,17 +945,7 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
         logger.error(
           `openai passthrough ${subPath}: padded reply met a text/event-stream body — the round cannot be relayed`,
         );
-      } else if (upstream.status >= 500) {
-        // The 200 is on the wire, so the failure is reported inside the body
-        // — with the generic envelope, never the upstream's own.
-        await logUpstreamFailure(`openai passthrough ${subPath}`, upstream);
-        res.write(JSON.stringify(errorEnvelope("Upstream request failed", "server_error")));
-        res.end();
-        return;
-      } else if (
-        !upstream.ok ||
-        !(contentType ?? "application/json").toLowerCase().includes("json")
-      ) {
+      } else if (!upstream.ok || !isJsonContentType(contentType ?? "application/json")) {
         // The 200 and the JSON content type are on the wire already, so the
         // reply is relayed as-is and the SDK reads the provider's own error
         // envelope out of the body.
@@ -847,7 +960,33 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     if (earlyKind === "sse" && !(upstream.ok && upstreamIsSse)) {
       // The 200 is already on the wire, so neither a provider error nor a
       // non-stream answer can be relayed as-is: both are re-framed as a
-      // single SSE event the plugin's SDK can raise.
+      // single SSE event the plugin's SDK can raise. The finished picture of an
+      // edit is no failure: it goes out as the event that carries one.
+      if (imageEdit && upstream.ok) {
+        let answer = "";
+        try {
+          // The comments go on until the picture, which may be megabytes, is here.
+          answer = await readTextCapped(upstream, MAX_BODY_BYTES);
+        } catch (err) {
+          logger.warn(`openai passthrough ${subPath}: reading the answer failed: ${String(err)}`);
+        }
+        earlyHeartbeat?.stop();
+        const events = completedEditEvents(answer);
+        logger.warn(
+          `openai passthrough ${subPath}: provider answered ${upstream.status} ${
+            contentType ?? "no content-type"
+          }, ${answer.length} characters, to a streamed edit after the keep-alive was committed — ${
+            events ? "sent as events" : "no picture in it"
+          }`,
+        );
+        if (events) {
+          res.end(events);
+          return;
+        }
+        writeSseError(res, "", 502);
+        res.end();
+        return;
+      }
       earlyHeartbeat?.stop();
       const detail = await errorBodyText(upstream);
       logger.warn(
@@ -922,8 +1061,7 @@ export const openaiPassthroughController = {
   // Prompt-cache breakpoints are chat-only: image generation carries no
   // message list, and the library marks them in `getStream` alone.
   chatCompletions: passthrough("chat/completions", true),
-  // Image edits choose their keep-alive from the bridge's stream hint, or from
-  // the `Accept` header of a raw multipart request.
+  // Image edits choose their keep-alive by whether they are streamed.
   // Image generation always answers with JSON.
   imagesGenerations: passthrough("images/generations", false, true),
   imagesEdits: passthrough("images/edits"),

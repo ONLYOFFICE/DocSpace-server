@@ -442,7 +442,7 @@ describe("the served document", () => {
       requestBody: {
         content: {
           "application/json": {
-            schema: { required: ["multipartBase64", "contentType"] },
+            schema: { $ref: "#/components/schemas/AiOpenaiImagesEditsRequest" },
           },
           "multipart/form-data": { schema: { type: "object" } },
         },
@@ -452,6 +452,11 @@ describe("the served document", () => {
         "400": {},
         "413": { description: expect.stringContaining("28 MiB") },
         "502": {},
+      },
+    });
+    expect(openApiDocument).toMatchObject({
+      components: {
+        schemas: { AiOpenaiImagesEditsRequest: { required: ["multipartBase64", "contentType"] } },
       },
     });
   });

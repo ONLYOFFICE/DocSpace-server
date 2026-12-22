@@ -420,19 +420,101 @@ describe("image edit streaming", () => {
     expect((await exchange.done).body).toBe(`${SSE_PING}data: 1\n\n`);
   });
 
-  it("sends nothing before the provider answers a raw multipart edit without that header", async () => {
+  const part = (name: string, value: string) =>
+    `--test\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`;
+
+  it("keeps a raw multipart edit alive as a stream when its form asks for one", async () => {
     useProfile(upstream);
     const held = heldAnswer();
     const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
-    const exchange = start(EDITS, 'form "stream":true', RAW);
+    const exchange = start(
+      EDITS,
+      `${part("model", "m")}${part("stream", "true")}--test--\r\n`,
+      RAW,
+    );
     await until(() => calls.length === 1);
 
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await until(() => bodyOf(exchange) === SSE_PING);
+
+    held.release(sse(new Blob(["data: 1\n\n"]).stream()));
+    expect((await exchange.done).body).toBe(`${SSE_PING}data: 1\n\n`);
+  });
+
+  it.each([
+    ["has no stream field", part("prompt", 'x\r\nname="stream"\r\n\r\ntrue')],
+    ["says false", part("stream", "false")],
+    ["is no form", 'form "stream":true'],
+  ])("pads a raw multipart edit after 20 s when its form %s", async (_what, form) => {
+    useProfile(upstream);
+    const held = heldAnswer();
+    const calls = useProvider(upstream, `${PROVIDER}/images/edits`, held.answer);
+    const exchange = start(EDITS, `${form}--test--\r\n`, RAW);
+    await until(() => calls.length === 1);
+
+    await vi.advanceTimersByTimeAsync(19_999);
     await settle();
     expect(exchange.current()).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    await until(() => bodyOf(exchange) === " ");
 
     held.release(HttpResponse.json(imageResult));
-    expect(JSON.parse((await exchange.done).body)).toEqual(imageResult);
+    expect((await exchange.done).body).toBe(` ${JSON.stringify(imageResult)}`);
+  });
+
+  it("relays a picture without a content type after the padding", async () => {
+    const { exchange, held } = await editCommitted(false);
+
+    held.release(new HttpResponse(encoder.encode(JSON.stringify(imageResult)), { status: 200 }));
+
+    expect((await exchange.done).body).toBe(` ${JSON.stringify(imageResult)}`);
+  });
+
+  it("sends the pictures of a JSON answer to a streamed edit as events", async () => {
+    const { exchange, held } = await editCommitted(true);
+
+    held.release(
+      HttpResponse.json({
+        created: 7,
+        size: "1024x1024",
+        data: [{ b64_json: "ONE" }, { url: "https://x.example/2.png" }, { b64_json: "TWO" }],
+      }),
+    );
+    const reply = await exchange.done;
+
+    const event = (picture: string) =>
+      `event: image_edit.completed\ndata: ${JSON.stringify({
+        type: "image_edit.completed",
+        b64_json: picture,
+        created_at: 7,
+        size: "1024x1024",
+      })}\n\n`;
+    expect(reply.body).toBe(SSE_PING + event("ONE") + event("TWO"));
+  });
+
+  it.each([
+    ["is not JSON", () => new HttpResponse("plain", { status: 200 })],
+    ["is no object", () => HttpResponse.json([])],
+    ["has no data", () => HttpResponse.json({ created: 1 })],
+    ["has no picture", () => HttpResponse.json({ data: [null, { b64_json: "" }] })],
+    [
+      "breaks off",
+      () =>
+        new HttpResponse(
+          new ReadableStream({
+            start: (controller) => controller.error(new Error("reset")),
+          }),
+          { status: 200 },
+        ),
+    ],
+  ])("reports a 200 to a streamed edit that %s as an error event", async (_what, answer) => {
+    const { exchange, held } = await editCommitted(true);
+
+    held.release(answer() as Response);
+
+    expect((await exchange.done).body).toBe(
+      `${SSE_PING}data: ${JSON.stringify(failure("Upstream request failed with status 502"))}\n\n`,
+    );
   });
 });
 
@@ -761,6 +843,21 @@ describe("the padded JSON of images/generations", () => {
 
     expect(reply.body).toBe(` ${JSON.stringify(imageResult)}`);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it("never relays the body of a 5xx event stream after the padding", async () => {
+    const { exchange, held } = await padCommitted();
+
+    held.release(
+      new HttpResponse("data: at Gateway.Stack()\n\n", {
+        status: 500,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+    const reply = await exchange.done;
+
+    expect(JSON.parse(reply.body)).toMatchObject({ error: { type: "server_error" } });
+    expect(reply.body).not.toContain("Gateway.Stack");
   });
 
   it("logs an event stream that meets the padded reply and relays it as it is", async () => {

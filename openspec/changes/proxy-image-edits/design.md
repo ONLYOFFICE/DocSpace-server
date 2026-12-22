@@ -23,9 +23,7 @@ Existing behaviour the design relies on:
 
 **Non-Goals:**
 
-- Checking the fields of the form: it is the provider's to judge.
-- Keeping a raw form alive when it is not streamed. Whether it asks for a stream is a field inside the form, which is not
-  read; the `Accept` header says it instead.
+- Checking the fields of the form: it is the provider's to judge. Only `stream` and the presence of `metadata` are read.
 
 ## Decisions
 
@@ -42,10 +40,14 @@ Existing behaviour the design relies on:
 5. **A comment only after a blank line.** An image stream names its event on a line of its own ahead of `data:`; a
    comment between the two ends the event without data, and the OpenAI SDK fails on it.
 
+6. **A finished picture is not an error.** A provider that ignores `stream` answers with plain JSON. After the keep-alive
+   the answer is an event stream already, so the pictures are sent as `image_edit.completed` events, the ones the
+   client of the editor reads. Alternative - the error event of chat completions: rejected, a paid picture is lost.
+
 ## Risks / Trade-offs
 
 - [The gateway does not read `metadata` from a form, or refuses it] -> not shown by this repository; open in the tasks.
-- [An envelope of 100 MiB is parsed and decoded synchronously, and blocks the process meanwhile] -> accepted for now; the
-  28 MiB of the ONLYOFFICE provider bound the usual case.
-- [The search for a `metadata` field looks at all bytes of the form, so a file named `metadata` hides the entry] -> the
-  edit is made without it; stated in the requirement.
+- [An envelope is parsed and decoded synchronously, and blocks the process meanwhile] -> the decoded length is checked
+  instead of a pattern over the text, which took most of that time; what is left grows with the envelope.
+- [A form that is not streamed answers 200 after 20 seconds, so a later refusal of the provider loses its status] -> the
+  same trade as for image generations: without it a proxy in front of the portal drops the request.

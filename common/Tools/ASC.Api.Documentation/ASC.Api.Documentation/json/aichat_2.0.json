@@ -15848,7 +15848,7 @@
         ],
         "operationId": "aiOpenaiImagesEdits",
         "summary": "OpenAI image editing passthrough",
-        "description": "Edits images using the provider and credentials of the selected profile. Send multipart form data or wrap the same bytes in a JSON bridge envelope. For a profile of the ONLYOFFICE provider, the service may add a `metadata` form field. It names the entry the edit is billed to. In the envelope, set `stream` to match the provider's multipart `stream` field. For raw multipart requests, send `Accept: text/event-stream` to enable the streaming keep-alive before the provider answers. Both waits below start when the request arrives, so they include its upload. A streaming request without provider headers after 10 seconds receives SSE comments. A non-streaming bridge request without them after 20 seconds receives JSON whitespace. A raw request without that `Accept` header gets no keep-alive. After either keep-alive starts, the HTTP status is 200 and failures are reported in the response body. A client disconnect cancels the provider call.",
+        "description": "Edits images using the provider and credentials of the selected profile. Send multipart form data or wrap the same bytes in a JSON bridge envelope. For a profile of the ONLYOFFICE provider, the service may add a `metadata` form field. It names the entry the edit is billed to. In the envelope, set `stream` to match the provider's multipart `stream` field. A raw multipart request is streamed when its `Accept` header names `text/event-stream` or its form has a `stream` field with the value `true`. Both waits below start when the request arrives, so they include its upload. A streaming request without provider headers after 10 seconds receives SSE comments. A request that is not streamed receives JSON whitespace after 20 seconds without them. If the provider then answers a streaming request with JSON, its images arrive as `image_edit.completed` events. After either keep-alive starts, the HTTP status is 200 and failures are reported in the response body. A client disconnect cancels the provider call.",
         "responses": {
           "200": {
             "description": "The provider's image response or server-sent events. A failure after a keep-alive starts is delivered in the response body.",
@@ -16303,37 +16303,10 @@
         "requestBody": {
           "required": true,
           "description": "The multipart fields follow the provider's image edit API. The bridge envelope carries the same multipart bytes and their original Content-Type header. For a profile of the ONLYOFFICE provider the service may add a `metadata` field to the form.",
-          "x-codegen-request-body-name": "AiOpenaiImagesEditsRequest",
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "multipartBase64",
-                  "contentType"
-                ],
-                "properties": {
-                  "multipartBase64": {
-                    "type": "string",
-                    "contentEncoding": "base64",
-                    "minLength": 4
-                  },
-                  "contentType": {
-                    "type": "string",
-                    "examples": [
-                      "multipart/form-data; boundary=editor-upload"
-                    ]
-                  },
-                  "model": {
-                    "type": "string",
-                    "description": "Not read by this service: the profile comes from the path."
-                  },
-                  "stream": {
-                    "type": "boolean",
-                    "default": false,
-                    "description": "Whether the multipart body requests a stream."
-                  }
-                }
+                "$ref": "#/components/schemas/AiOpenaiImagesEditsRequest"
               }
             },
             "multipart/form-data": {
@@ -21230,6 +21203,35 @@
           "files"
         ],
         "additionalProperties": false
+      },
+      "AiOpenaiImagesEditsRequest": {
+        "type": "object",
+        "required": [
+          "multipartBase64",
+          "contentType"
+        ],
+        "properties": {
+          "multipartBase64": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "minLength": 4
+          },
+          "contentType": {
+            "type": "string",
+            "examples": [
+              "multipart/form-data; boundary=editor-upload"
+            ]
+          },
+          "model": {
+            "type": "string",
+            "description": "Not read by this service: the profile comes from the path."
+          },
+          "stream": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether the multipart body requests a stream."
+          }
+        }
       },
       "AiEditorToolsCallRequest": {
         "type": "object",

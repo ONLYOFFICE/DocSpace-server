@@ -78,11 +78,11 @@ as the base64 of the limit plus 4096 bytes.
 ### Requirement: Keep-alive of an image edit
 
 While the provider has sent no headers, `aiOpenaiImagesEdits` SHALL answer 200 and keep the answer alive: 10 seconds
-after a streamed request arrived with SSE comments, 20 seconds after an envelope without `stream` true with JSON
-whitespace. A form is streamed when its `Accept` names `text/event-stream`; without it nothing is sent. A failure after
-that 200 is reported in the body. In a relayed stream a comment stands only between two events.
+after a streamed request arrived with SSE comments, 20 seconds after another one with JSON whitespace. An envelope is
+streamed by its `stream`; a form when its `Accept` names `text/event-stream` or its field `stream` is `true`. A failure
+after that 200 is reported in the body. In a relayed stream a comment stands only between two events.
 
-#### Scenario: Envelope that is not streamed
+#### Scenario: Edit that is not streamed
 
 - **WHEN** the provider sends no headers for 20 seconds and then answers 200, a 4xx or a 5xx with JSON
 - **THEN** the answer is a 200 whose body, after the whitespace, is the provider's JSON for a 200 or a 4xx and an error
@@ -93,6 +93,12 @@ that 200 is reported in the body. In a relayed stream a comment stands only betw
 - **WHEN** the provider sends no headers for 10 seconds after a request with `stream` true and then fails
 - **THEN** the answer is a 200 event stream with one error event
 
+#### Scenario: JSON answer to a streamed edit
+
+- **WHEN** the provider sends no headers for 10 seconds after a request with `stream` true and then answers 200 with JSON
+- **THEN** each image of its `data` that has `b64_json` arrives as an `image_edit.completed` event, and an answer without
+  one as an error event
+
 #### Scenario: Silence inside an event
 
 - **WHEN** a provider sends the `event:` line of an event and is silent for 30 seconds before its `data:`
@@ -102,13 +108,18 @@ that 200 is reported in the body. In a relayed stream a comment stands only betw
 
 For a profile of the ONLYOFFICE provider `aiOpenaiImagesEdits` SHALL add a `metadata` field to the form, a JSON string
 with the id, type and title of the entry named by `entityId` and `entityKind`. Nothing is added when no entry is named or
-the caller cannot read it, when the bytes of the form already hold `name="metadata"`, when its closing delimiter is
-missing or does not start a line, or for another provider.
+the caller cannot read it, when the form has a field `metadata` of its own, when its closing delimiter is missing or does
+not start a line, or for another provider.
 
 #### Scenario: Edit in a document
 
 - **WHEN** a member edits an image on a profile of the ONLYOFFICE provider with `entityId` of a file and `entityKind` `file`
 - **THEN** the gateway gets the form with one more field `metadata` ahead of its end and every other byte unchanged
+
+#### Scenario: File called metadata
+
+- **WHEN** the same edit carries a file whose `filename` is `metadata`, and no field of that name
+- **THEN** the gateway gets the form with the field `metadata` added
 
 #### Scenario: Entry the caller cannot read
 

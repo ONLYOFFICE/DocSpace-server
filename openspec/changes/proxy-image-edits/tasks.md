@@ -13,7 +13,7 @@
 - [x] 2.2 vitest, `openaiPassthrough.stream.test.ts` "image edit streaming": both keep-alives, a failure after each, no comment inside an event
 - [x] 2.3 `AiGatewayProxyBodyTests.cs::Proxy_SendsTheBodyAsItCame, Mvc_ActionWithARouteParameter_ReadsTheFormBeforeTheAction, Proxy_ContentTypeThatDoesNotParse_IsRefused`
 - [x] 2.4 `OpenAiImagesEditsTests.cs::ImagesEdits_ByAUser_ReachesTheProviderAsTheFormItWasSentAs, ImagesEdits_NeitherMultipartNorAnEnvelope_Answers400AndTheProviderIsNotAsked, ImagesEdits_ByAGuest_Answers403AndTheProviderIsNotAsked` on the test stack
-- [ ] 2.5 An edit through a real AI gateway: that it serves `images/edits` and reads `metadata` from the form. Not done: the test stack has no gateway
+- [ ] 2.5 An edit through a real AI gateway: that it serves `images/edits` and reads `metadata` from the form. Not done: the test stack has no gateway. The team of the gateway can answer it
 
 ## 3. Specs
 

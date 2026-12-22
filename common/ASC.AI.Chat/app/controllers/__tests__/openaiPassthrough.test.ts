@@ -1145,6 +1145,9 @@ describe("images/edits", () => {
     { multipartBase64: "AA==", contentType, stream: null },
     { multipartBase64: "", contentType },
     { multipartBase64: "%%%%", contentType },
+    { multipartBase64: "AAA%", contentType },
+    { multipartBase64: "AA=A", contentType },
+    { multipartBase64: "A===", contentType },
     { multipartBase64: "AA==", contentType: "application/json" },
     { multipartBase64: "AA==", contentType, stream: "true" },
   ])("rejects the malformed bridge envelope %j before contacting the provider", async (body) => {
@@ -1239,6 +1242,84 @@ describe("images/edits", () => {
       await post(`${route}${query}`, bridge(`${body}--test-boundary--\r\n`));
 
       expect(calls[0]?.body).toBe(`${body}--test-boundary--\r\n`);
+    });
+
+    it.each([
+      ["a file called metadata", '; filename="metadata"', "x"],
+      ["a file name that quotes the field", '; filename="a\\"; name=\\"metadata\\""', "x"],
+      ["a value that quotes the field", "", 'Content-Disposition: form-data; name="metadata"'],
+    ])("adds it to a form with %s", async (_what, parameters, value) => {
+      useProfile(profileDto({ providerType: "onlyoffice" }));
+      useFile(upstream, "17", "Offer.docx");
+      const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+      const body = `--test-boundary\r\nContent-Disposition: form-data; name="image"${parameters}\r\n\r\n${value}\r\n`;
+
+      await post(`${route}?entityId=17&entityKind=file`, bridge(`${body}--test-boundary--\r\n`));
+
+      expect(calls[0]?.body).toBe(`${body}${field("metadata", source)}--test-boundary--\r\n`);
+    });
+
+    it.each([
+      ["without quotes", "form-data; name=metadata"],
+      ["after the file name", 'form-data; filename="a.json"; NAME="metadata"'],
+    ])("leaves alone a form that names the field %s, after a preamble", async (_what, value) => {
+      useProfile(profileDto({ providerType: "onlyoffice" }));
+      useFile(upstream, "17", "Offer.docx");
+      const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+      const body = `preamble\r\n--test-boundary\r\ncontent-disposition: ${value}\r\n\r\n{}\r\n--test-boundary--\r\n`;
+
+      await post(`${route}?entityId=17&entityKind=file`, bridge(body));
+
+      expect(calls[0]?.body).toBe(body);
+    });
+
+    it.each([
+      [8192, false],
+      [8193, true],
+    ])(
+      "with a metadata part whose headers take %i bytes, adds one more: %s",
+      async (size, added) => {
+        useProfile(profileDto({ providerType: "onlyoffice" }));
+        useFile(upstream, "17", "Offer.docx");
+        const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+        const headers = '\r\nContent-Disposition: form-data; name="metadata"; x=';
+        const body = `--test-boundary${headers.padEnd(size - 4, "a")}\r\n\r\n{}\r\n`;
+
+        await post(`${route}?entityId=17&entityKind=file`, bridge(`${body}--test-boundary--\r\n`));
+
+        expect(calls[0]?.body).toBe(
+          `${body}${added ? field("metadata", source) : ""}--test-boundary--\r\n`,
+        );
+      },
+    );
+
+    it("does not call the provider for a client that left while the entry was read", async () => {
+      useProfile(profileDto({ providerType: "onlyoffice" }));
+      let release = () => {};
+      const read = new Promise<void>((resolve) => (release = resolve));
+      let asked = false;
+      upstream.use(
+        http.get(`*/api/2.0/files/file/17`, async () => {
+          asked = true;
+          await read;
+          return docspaceError(403);
+        }),
+      );
+      const calls = useProvider(`${GATEWAY}/images/edits`, () => HttpResponse.json(imageResult));
+      const exchange = send(server.port, {
+        path: `${route}?entityId=17&entityKind=file`,
+        headers: CALLER,
+        body: bridge(`${form}--test-boundary--\r\n`),
+      });
+      await until(() => asked);
+
+      exchange.abort();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      release();
+      await until(() => vi.mocked(logger.warn).mock.calls.length > 0);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect(calls).toEqual([]);
     });
 
     it("sends nothing of it to a third-party provider", async () => {
