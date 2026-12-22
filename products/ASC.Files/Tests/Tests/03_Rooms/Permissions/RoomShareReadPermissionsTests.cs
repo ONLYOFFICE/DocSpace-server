@@ -97,8 +97,9 @@ public class RoomShareReadPermissionsTests(
             room.Id,
             cancellationToken: TestContext.Current.CancellationToken)).Response;
 
-        // Assert
+        // Assert - the member sees itself on the list, next to the owner
         info.Should().Contain(s => s.SharedToUser.Id == user.Id);
+        info.Count.Should().BeGreaterThanOrEqualTo(2);
     }
 
     /// <summary>

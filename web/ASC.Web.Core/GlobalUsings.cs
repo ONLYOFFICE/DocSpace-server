@@ -35,6 +35,7 @@ global using System.Collections.Concurrent;
 global using System.ComponentModel;
 global using System.ComponentModel.DataAnnotations;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Net;
 global using System.Net.Http.Headers;
 global using System.Net.Mail;
@@ -119,8 +120,6 @@ global using ASC.Web.Studio.UserControls.Management;
 global using ASC.Web.Studio.Utility;
 
 global using Google.Authenticator;
-
-global using ICSharpCode.SharpZipLib.Zip;
 
 global using ImageMagick;
 

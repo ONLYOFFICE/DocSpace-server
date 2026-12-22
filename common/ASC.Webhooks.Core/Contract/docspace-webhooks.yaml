@@ -718,6 +718,7 @@ webhooks:
         - `PUT api/2.0/files/fileops/delete` (Delete files and folders), instead for a listed file deleted for good, not moved to the trash
         - `PUT api/2.0/files/fileops/deleteversion` (Delete file versions), instead when `versions` is empty, which deletes the whole file for good
         - `PUT api/2.0/files/fileops/emptytrash` (Empty the "Trash" folder), for each file directly in the trash, not for the files inside trashed folders
+        - `POST api/2.0/files/rooms/{id}/knowledgebase` (Create knowledge base from a room), for each copy a failed job deletes from a knowledge base it keeps
 
         Also raised by the automatic clean-up of the trash, and the clean-up of a room with a file lifetime set to delete permanently, for every file they delete.
       tags:
@@ -823,6 +824,7 @@ webhooks:
 
         - `PUT api/2.0/files/fileops/copy` (Copy files and folders), for every copied file, and for files inside copied folders only within one storage
         - `PUT api/2.0/files/fileops/duplicate` (Duplicate files and folders), for every duplicated file, including the files inside duplicated folders and rooms
+        - `POST api/2.0/files/rooms/{id}/knowledgebase` (Create knowledge base from a room), for each file the queued job copies
       tags:
         - file
       parameters:
@@ -2279,6 +2281,7 @@ webhooks:
         Raised by these REST API operations:
 
         - `POST api/2.0/files/rooms` (Create a room), instead when `roomType` is `KnowledgeRoom`
+        - `POST api/2.0/files/rooms/{id}/knowledgebase` (Create knowledge base from a room), once the queued job creates the knowledge base
       tags:
         - knowledgeBase
       parameters:
@@ -2393,6 +2396,7 @@ webhooks:
         - `PUT api/2.0/files/fileops/delete` (Delete files and folders), instead for a listed knowledge base
         - `DELETE api/2.0/files/folder/{folderId}` (Delete a folder), instead when it is a knowledge base
         - `DELETE api/2.0/files/rooms/{id}` (Remove a room), instead when the room is a knowledge base
+        - `POST api/2.0/files/rooms/{id}/knowledgebase` (Create knowledge base from a room), when a failed job deletes the knowledge base it created
       tags:
         - knowledgeBase
       parameters:

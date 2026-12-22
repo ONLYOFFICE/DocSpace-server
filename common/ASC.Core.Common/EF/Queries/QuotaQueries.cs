@@ -63,6 +63,7 @@ static file class QuotaQueries
     public static readonly Func<CoreDbContext, IAsyncEnumerable<DbQuota>> AllQuotasAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((CoreDbContext ctx) => ctx.Quotas);
 
+    // Not precompiled on purpose: an ExecuteUpdate (.claude/rules/ef-compiled-queries.md, "Exceptions")
     public static readonly Func<CoreDbContext, int, Guid, string, long, Task<int>> UpdateCounterAsync =
         (CoreDbContext ctx, int tenantId, Guid userId, string path, long counter) =>
             ctx.QuotaRows

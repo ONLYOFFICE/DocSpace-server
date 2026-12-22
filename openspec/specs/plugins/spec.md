@@ -145,9 +145,9 @@ Images outside `.jpg`, `.jpeg`, `.png`, `.svg` SHALL be skipped and at most 10 k
 
 The manifest `name` SHALL consist of lower-case letters, digits, `_`, `.` and `-` and not start with a
 dot (it is also the storage folder); `pluginName` SHALL be a JavaScript identifier. Either failing SHALL
-answer 400 "Wrong plugin archive. Wrong plugin name". A portal package SHALL be refused with 400 "Wrong
-plugin archive. Plugin already exist" when an installation-wide plugin has its `name` (any case) or its
-`pluginName`, or another portal plugin with a different `name` has its `pluginName`.
+answer 400 "Wrong plugin archive. Wrong plugin name". A portal package SHALL be refused with 400 "Plugin
+already exist" when an installation-wide plugin has its `name` (any case) or its `pluginName`, or another
+portal plugin with a different `name` has its `pluginName`.
 
 #### Scenario: Upper-case name
 
@@ -157,12 +157,12 @@ plugin archive. Plugin already exist" when an installation-wide plugin has its `
 #### Scenario: Same JavaScript object as another plugin
 
 - **WHEN** a package named `b` declares the `pluginName` an installed plugin `a` already registers
-- **THEN** the system answers 400 "Wrong plugin archive. Plugin already exist"
+- **THEN** the system answers 400 "Plugin already exist"
 
 #### Scenario: Name taken by an installation-wide plugin
 
 - **WHEN** a portal package carries the `name` of a plugin that ships with the installation
-- **THEN** the system answers 400 "Wrong plugin archive. Plugin already exist"
+- **THEN** the system answers 400 "Plugin already exist"
 
 ### Requirement: Re-uploading a plugin under the same name
 
@@ -194,11 +194,16 @@ while a re-upload of an installed name is accepted. The list SHALL never return 
 
 ### Requirement: Installation-wide plugins
 
-A plugin in the installation-wide storage SHALL be available to every portal with `system` true, an
-empty `createBy` and a zero `createOn`, and SHALL win its `name` over a portal plugin; its `enabled`
-state and `settings` SHALL be stored per portal. `addWebPluginFromFile` with `system=true` SHALL store
-the package installation-wide on a self-hosted installation only, else 403 "Changes to system plugins
-are prohibited", and SHALL refuse a `name` or `pluginName` the uploading portal has (400).
+An installation-wide plugin SHALL reach every portal with `system` true, win its `name` over a portal
+plugin and keep its state and `settings` per portal. `addWebPluginFromFile` with `system=true` SHALL
+install one on a self-hosted installation only, else 403, and SHALL refuse (400) the `name` or
+`pluginName` of any portal plugin, unless it keeps both of an installation-wide plugin, the portal plugin
+is uploaded concurrently or its portal's plugins cannot be read.
+
+#### Scenario: Shipped installation-wide plugin
+
+- **WHEN** a portal reads an installation-wide plugin shipped with the installation whose manifest carries no `createBy` and no `createOn`
+- **THEN** the plugin has `system` true, an empty `createBy` and a zero `createOn`
 
 #### Scenario: Installation-wide plugin on two portals
 
@@ -214,6 +219,11 @@ are prohibited", and SHALL refuse a `name` or `pluginName` the uploading portal 
 
 - **WHEN** the owner of a self-hosted portal uploads with `system=true`
 - **THEN** the system answers 200 with `system` true and the plugin appears on every portal of the installation
+
+#### Scenario: Name held by another portal
+
+- **WHEN** portal B of a self-hosted installation has a portal plugin, and the owner of portal A uploads with `system=true` a package with its `name` or its `pluginName`
+- **THEN** the system answers 400 "Plugin already exist", stores nothing, and portal B still lists its own plugin with `system` false
 
 ### Requirement: Switching a plugin on or off and storing its settings
 
@@ -245,15 +255,21 @@ The call SHALL answer 200 with no body and record the change in the audit trail.
 
 ### Requirement: Stored state of a plugin
 
-The portal SHALL keep one state row per plugin name only while the plugin is on or has settings; a plugin
-switched off with no settings SHALL have its row removed. A plugin with no stored row SHALL be reported
-with the `enabled` and `settings` values of its manifest (normally off and empty). A stored `settings`
-value that cannot be decrypted SHALL make the read report the plugin as off with empty settings.
+A state row SHALL be kept per plugin name, by the portal or for a personal plugin by its member, while
+the plugin is on or has settings, and for an installation-wide one also once switched off; any other
+plugin switched off without settings SHALL lose it. A delete SHALL remove the deleting portal's or
+member's row. With no row, an installation-wide plugin SHALL read as its manifest declares, any other as
+off and empty. A plugin whose settings cannot be decrypted SHALL read off and empty.
 
 #### Scenario: Installation-wide plugin never touched
 
 - **WHEN** a portal reads an installation-wide plugin it never switched
 - **THEN** `enabled` and `settings` are whatever the plugin's manifest declares, off and empty for a manifest that declares nothing
+
+#### Scenario: Installation-wide plugin switched off
+
+- **WHEN** a portal switches off, with empty `settings`, an installation-wide plugin whose manifest declares `"enabled": true`
+- **THEN** `getWebPlugin` reports the plugin off on that portal
 
 #### Scenario: Undecryptable settings
 
@@ -265,8 +281,8 @@ value that cannot be decrypted SHALL make the read report the plugin as off with
 
 A plugin manifest MAY declare `cspDomains`, a comma-separated list of origins. Uploading or switching the
 plugin on SHALL add them to the portal's Content Security Policy domains; switching it off or deleting it
-SHALL remove them. When adding them would push the policy header over 15 KB the call SHALL answer 403
-"CSP header size exceeds maximum allowed size of 15360 bytes." after the plugin state was already saved.
+SHALL remove them. When the policy header with them would pass 15 KB, the call SHALL answer 403 and change
+nothing, unless a concurrent policy change overtakes the check: it then answers 403 with its change kept.
 
 #### Scenario: Plugin with external domains enabled
 
@@ -276,7 +292,14 @@ SHALL remove them. When adding them would push the policy header over 15 KB the 
 #### Scenario: Header limit exceeded
 
 - **WHEN** switching a plugin on would make the CSP header longer than 15 KB
-- **THEN** the system answers 403 with the size message and the plugin is nevertheless stored as on
+- **THEN** the system answers 403 "CSP header size exceeds maximum allowed size of 15360 bytes." and the plugin
+  stays off
+
+#### Scenario: Upload over the header limit
+
+- **WHEN** a plugin is uploaded whose domains would make the CSP header longer than 15 KB
+- **THEN** the system answers 403 with the same message and stores nothing: the plugin is not installed, or
+  keeps the version installed before
 
 ### Requirement: Deleting a plugin
 

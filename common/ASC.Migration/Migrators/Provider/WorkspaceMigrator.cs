@@ -67,7 +67,7 @@ public class WorkspaceMigrator : Migrator
         MigrationInfo.Operation = operation;
         TmpFolder = path;
 
-        var files = Directory.GetFiles(path);
+        var files = GetUploadedFiles(path);
         if (files.Length == 0 || !files.Any(f => f.EndsWith(".gz") || f.EndsWith(".tar")))
         {
             MigrationInfo.FailedArchives = files.ToList();

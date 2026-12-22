@@ -165,9 +165,9 @@ public class GetFolderRequestDto<T>
     /// <summary>
     /// The name of the field the entries are ordered by, matched case-insensitively against the file sort fields:
     /// `DateAndTime`, `AZ`, `Size`, `Author`, `Type`, `New`, `DateAndTimeCreation`, `RoomType`, `Tags`, `Room`,
-    /// `CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value is also saved as the default order of the
-    /// account and reused by later listings that omit the parameter, while a value matching none of the fields leaves
-    /// that saved order in place.
+    /// `CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value other than `CustomOrder` is also saved as
+    /// the default order of the account and reused by later listings that omit the parameter. `CustomOrder` and a
+    /// value matching none of the fields leave that saved order in place.
     /// </summary>
     /// <example>DateAndTime</example>
     [FromQuery(Name = "sortBy")]
@@ -175,7 +175,7 @@ public class GetFolderRequestDto<T>
 
     /// <summary>
     /// The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order
-    /// of the account.
+    /// of the account, unless `sortBy` is `CustomOrder`.
     /// </summary>
     /// <example>1</example>
     [FromQuery(Name = "sortOrder")]

@@ -112,6 +112,24 @@ public partial class MessagesContext
     {
         return Queries.GetFilteredAuditEventsByReferencesTotalCount(this, tenantId, entryId, entryType, filterFolderIds, filterFilesIds, filterFolderActions, filterFileActions, fromDate, toDate);
     }
+
+    [PreCompileQuery]
+    public Task<DbLoginEvent> LoginEventOfUserAsync(int tenantId, Guid userId, int id)
+    {
+        return Queries.LoginEventOfUserAsync(this, tenantId, userId, id);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbLoginEvent> SuccessfulLoginEventsBeforeAsync(int tenantId, Guid userId, int beforeId, int count)
+    {
+        return Queries.SuccessfulLoginEventsBeforeAsync(this, tenantId, userId, beforeId, count);
+    }
+
+    [PreCompileQuery]
+    public Task<int> FailedLoginEventsCountAsync(int tenantId, Guid userId, string login, int afterId, int beforeId, DateTime since)
+    {
+        return Queries.FailedLoginEventsCountAsync(this, tenantId, userId, login, afterId, beforeId, since);
+    }
 }
 
 static file class Queries
@@ -281,4 +299,36 @@ static file class Queries
                         UniqueEntryCount = g.Select(x => x.reference.EntryId).Distinct().Count()
                     })
                     .Count(g => g.UniqueEntryCount > 1));
+
+    // The three reads of the suspicious-login check (SuspiciousLoginNotifier.CheckAsync), in the order it makes them.
+    // The action lists are the fields of LoginActions, evaluated when the query is compiled: they reach the database
+    // as an IN list of constants.
+    public static readonly Func<MessagesContext, int, Guid, int, Task<DbLoginEvent>> LoginEventOfUserAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (MessagesContext ctx, int tenantId, Guid userId, int id) =>
+                ctx.LoginEvents.FirstOrDefault(e => e.Id == id && e.TenantId == tenantId && e.UserId == userId));
+
+    public static readonly Func<MessagesContext, int, Guid, int, int, IAsyncEnumerable<DbLoginEvent>> SuccessfulLoginEventsBeforeAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (MessagesContext ctx, int tenantId, Guid userId, int beforeId, int count) =>
+                ctx.LoginEvents
+                    .Where(e => e.TenantId == tenantId
+                                && e.UserId == userId
+                                && e.Id < beforeId
+                                && e.Action.HasValue
+                                && LoginActions.Success.Contains(e.Action.Value))
+                    .OrderByDescending(e => e.Id)
+                    .Take(count));
+
+    public static readonly Func<MessagesContext, int, Guid, string, int, int, DateTime, Task<int>> FailedLoginEventsCountAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (MessagesContext ctx, int tenantId, Guid userId, string login, int afterId, int beforeId, DateTime since) =>
+                ctx.LoginEvents
+                    .Count(e => e.TenantId == tenantId
+                                && e.Date >= since
+                                && e.Id > afterId
+                                && e.Id < beforeId
+                                && (e.UserId == userId || e.Login == login)
+                                && e.Action.HasValue
+                                && LoginActions.Fail.Contains(e.Action.Value)));
 }

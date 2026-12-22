@@ -434,15 +434,8 @@ every binding of one profile.
 
 Instructions rooms, Knowledge rooms and AI projects SHALL be rooms created through `createRoom` with their
 `roomType`, by the owner, a DocSpace admin or a Room admin (User, Guest 403), landing in the AI rooms section
-and never in Rooms; a Knowledge room needs vectorization enabled (403), an AI project needs the AI gateway or an
-AI model profile of the portal (403). Settings that do not apply to the
-type SHALL be refused on create and update (400). They are never archived (403), make no template (403),
-take no folder in the section root (403) and are deleted outright.
-
-#### Scenario: Settings that do not apply
-
-- **WHEN** the owner sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
-- **THEN** the system answers 400 and nothing is created or changed
+and never in Rooms. They are never archived (403), make no template (403), take no folder in the section root
+(403) and are deleted outright.
 
 #### Scenario: Section listing
 
@@ -453,6 +446,23 @@ take no folder in the section root (403) and are deleted outright.
 
 - **WHEN** the owner archives an Instructions room or makes a template from a project
 - **THEN** the system answers 403
+
+### Requirement: Prerequisites and settings of the AI rooms
+
+A Knowledge room SHALL need vectorization enabled (403), and an AI project the AI gateway or an AI model
+profile of the portal (403). Settings that do not apply to the type of an Instructions room, a Knowledge room
+or an AI project SHALL be refused on create and update (400).
+
+#### Scenario: Settings that do not apply
+
+- **WHEN** the owner sets `denyDownload` on an Instructions room or `indexing`, `lifetime`, `watermark`, `chatSettings` or a form setting on any of the three
+- **THEN** the system answers 400 and nothing is created or changed
+
+#### Scenario: AI project without an AI provider
+
+- **WHEN** the owner creates an AI project on a portal with neither the AI gateway nor an AI model profile
+- **THEN** the system answers 403 and the AI rooms section stays empty
+- **AND** an Instructions room is still created
 
 ### Requirement: Members of the AI rooms
 
@@ -646,6 +656,17 @@ move leaves the file where it was. The room takes no folder (403).
 - **WHEN** the owner uploads a new version of a skill, moves it to another Instructions room, then to the trash, and restores it
 - **THEN** the catalogue shows the new version, then the other room, loses the skill in the trash and gets it back
 
+### Requirement: Skill names are unique in a room
+
+A skill SHALL NOT enter an Instructions room under a `name` another skill of that room carries: an upload, a
+new version, a copy and a move are refused as an invalid skill is. A new version that keeps the name its file
+already had SHALL NOT be checked. Two rooms MAY hold skills of one name.
+
+#### Scenario: Name taken in the room
+
+- **WHEN** the owner uploads a skill named `pdf-review` into a room that already holds a skill of that name, under another file title
+- **THEN** the system answers 400 and the room keeps the first file alone, while the same upload into another room is stored
+
 ### Requirement: Generating a skill for review
 
 `aiSkillsGenerate` SHALL write a skill from a title and a description and return it for the author to review, saving
@@ -669,6 +690,11 @@ there 403, all before anything is written.
 
 - **WHEN** a member creates a skill whose title a file of the room already has
 - **THEN** the file is saved under a numbered title and the answer carries the id and the title of the new file
+
+#### Scenario: Name already taken
+
+- **WHEN** a member creates a skill whose title gives the name a skill of the room already carries
+- **THEN** the new skill's name gets the first free number after a hyphen (`sales-report-2`) and the file is saved
 
 ### Requirement: Listing the skills
 
@@ -1173,7 +1199,8 @@ SHALL finish the reply.
 
 #### Scenario: Two-hop chain
 
-- **WHEN** the model calls tool A, the owner approves, the model calls tool B and the owner approves again
+- **WHEN** the model calls tool A, the owner approves, the model calls tool B and the owner approves again,
+  with no message queued meanwhile
 - **THEN** both calls, both results and the final answer are stored in order in one message
 
 #### Scenario: Deny
@@ -1213,6 +1240,116 @@ anonymous, 403 to a non-member of the thread and 403 while AI is off.
 
 - **WHEN** the owner denies a call that was already denied
 - **THEN** the follow-up text is not generated again
+
+### Requirement: Messages queued while a reply runs
+
+`aiSendWithStream`, `aiSendWithStreamOpenAI`, `aiApproveToolCall` and `aiDenyToolCall` SHALL refuse a malformed
+`queuedMessages` or `queueId` with 400, storing nothing. Once the service's checks of a round have passed, `aiQueueMessages`
+SHALL hand it the messages of its `queueId` and caller, each `id` once, while it runs, whichever instance of the
+service serves the call, else answer 409. The round SHALL store them where it next reads its queue; one taken after its
+last read is not stored.
+
+#### Scenario: Message queued during a tool call
+
+- **WHEN** the owner sends with a `queueId`, the model calls a tool the round does not offer, which the round answers
+  itself without an approval pause, and `aiQueueMessages` hands that `queueId` a message before the tool result
+- **THEN** the answer is 200 with `accepted` true, the stream yields `user-message-stored` with the
+  message's `id` as `clientMessageId`, and the reply goes on in a new assistant message after that turn
+
+#### Scenario: Queue sent with the round
+
+- **WHEN** the owner sends `aiSendWithStream` with `queuedMessages`
+- **THEN** each is stored right after the round's user message and goes to the model with it
+
+#### Scenario: Message taken before the round's first read
+
+- **WHEN** `aiQueueMessages` hands a send's round a message before the round has stored its user message
+- **THEN** the message is stored right after the user message, as one of `queuedMessages` would be
+
+#### Scenario: Message the round does not reach
+
+- **WHEN** `aiQueueMessages` hands the round a message and the round's answer then ends without a tool call,
+  pauses for approval or is stopped
+- **THEN** the answer is 200 with `accepted` true, but no `user-message-stored` carries that `id` and the
+  message is not stored
+
+#### Scenario: Round not open yet
+
+- **WHEN** `aiQueueMessages` names the `queueId` of a round whose request the service is still checking or has
+  refused
+- **THEN** the system answers 409 and takes nothing
+
+#### Scenario: Call served by another instance
+
+- **WHEN** one instance of the service runs the round and another serves `aiQueueMessages` for its `queueId`
+- **THEN** the answer is 200 and the round stores the message where it next reads its queue
+
+#### Scenario: Queue left open
+
+- **WHEN** an hour has passed since the queue of a round was opened or last took a message
+- **THEN** `aiQueueMessages` for that `queueId` answers 409
+
+#### Scenario: Queue storage unavailable
+
+- **WHEN** the queue of a round cannot be opened or read
+- **THEN** the round runs on with the `queuedMessages` of its request, and no reply fails for it
+
+#### Scenario: Attachments of a resumed round
+
+- **WHEN** the owner approves or denies a tool call with `queuedMessages` that carry attachments
+- **THEN** the document agent gets the attachments of the stored user turns of that round, and those of
+  `queuedMessages` only once the round reads its queue: an approved call runs without them
+
+#### Scenario: Same queueId for a second round
+
+- **WHEN** the owner starts a round with a `queueId` that a running round of theirs holds
+- **THEN** that round answers 409 and stores nothing, and the running round keeps its queue
+
+#### Scenario: Another caller's round
+
+- **WHEN** another user calls `aiQueueMessages` with the owner's `queueId`
+- **THEN** the system answers 409 and the owner's round takes nothing
+
+#### Scenario: Reply ended
+
+- **WHEN** `aiQueueMessages` names the `queueId` of a reply that has ended
+- **THEN** the system answers 409 and nothing is stored
+
+#### Scenario: Same message twice
+
+- **WHEN** a message carries an `id` the round already holds, from the `queuedMessages` of its request, from an
+  earlier `aiQueueMessages` call or from an earlier message of the same call
+- **THEN** the round takes it once and stores it once
+
+#### Scenario: Who may queue
+
+- **WHEN** a guest, an anonymous caller, or any caller while AI is off calls `aiQueueMessages`
+- **THEN** the system answers 403, 401 and 403 respectively, before the body is read
+
+#### Scenario: Malformed queue field on a decision
+
+- **WHEN** `aiApproveToolCall` or `aiDenyToolCall` carries a malformed `queueId` or `queuedMessages` for a message
+  that holds no tool call
+- **THEN** the system answers 400, not 409
+
+#### Scenario: Limits of a call
+
+- **WHEN** an `aiQueueMessages` call carries no message, it or the `queuedMessages` of one of the four rounds
+  carries more than 20, or a `queueId` or message `id` is not 1 to 64 letters, digits, `-` or `_`
+- **THEN** the system answers 400, the round's request stores nothing and a round takes none of the call's
+  messages; 20 messages and 64 characters are taken
+
+#### Scenario: Limit of a round
+
+- **WHEN** an `aiQueueMessages` call would give the round more than 50 messages, or more than 512 KiB of their JSON,
+  taken through `aiQueueMessages` (the `queuedMessages` of the round's own request are not counted)
+- **THEN** the system answers 409 and none of that call's messages is taken; 50 messages and 512 KiB are taken
+
+#### Scenario: Rounds that open no queue
+
+- **WHEN** the owner sends `aiSendWithStreamOpenAI` with a `queueId`, sends a bare round or one with a
+  `seedCall`, or resumes `aiApproveToolCall` with `bare` set
+- **THEN** `aiQueueMessages` for that `queueId` answers 409
 
 ### Requirement: Deep mode and reasoning level
 
@@ -1811,12 +1948,17 @@ exports with different titles each land in their folder.
 otherwise) and answer 200 with no job handle: a missing file fails the whole request (404), a file outside an
 agent's Knowledge folder or a Knowledge room is refused even for its owner (403), a Guest 403, anonymous 401,
 AI off 403. Repeats and duplicates are accepted; an indexed file is skipped. `vectorizationStatus` and a
-socket update report progress; a file that yields no text ends `Failed`.
+socket update report progress; an unreadable file ends `Failed`.
+
+#### Scenario: Damaged file
+
+- **WHEN** a damaged DOCX or PDF is vectorized
+- **THEN** its `vectorizationStatus` becomes `Failed`
 
 #### Scenario: File without text
 
-- **WHEN** a damaged DOCX or PDF, or an empty document, is vectorized
-- **THEN** its `vectorizationStatus` becomes `Failed`
+- **WHEN** a blank DOCX or PDF, or an empty text file, is vectorized
+- **THEN** its `vectorizationStatus` becomes `Completed` and no chunk of it is stored
 
 #### Scenario: File in My documents
 
@@ -2332,9 +2474,7 @@ numbered one (`name (1).ext`) when a file there already has it.
 
 A file or folder inside an AI project (an artifact, an attachment, a file not sent yet) SHALL be readable by
 its creator only: `getFileInfo`, `getPresignedFileUri`, `getFileVersionInfo`, `copyBatchItems`, `bulkDownload`
-and `getFolderInfo` SHALL answer 403 to another member, to the project's owner and to a DocSpace admin. The
-creator SHALL read, download and copy it, and read the version list of a file, and nothing else: `updateFile`,
-`deleteFile`, `moveBatchItems`, an external link and `insertFile` SHALL answer 403.
+and `getFolderInfo` SHALL answer 403 to another member, to the project's owner and to a DocSpace admin.
 
 #### Scenario: Artifact of another member
 
@@ -2351,6 +2491,17 @@ creator SHALL read, download and copy it, and read the version list of a file, a
 - **WHEN** a member uploads a file into the project, and another member, the project's owner and a DocSpace admin each read it
 - **THEN** the system answers 403
 
+#### Scenario: Version list of an artifact
+
+- **WHEN** the creator, another member, the project's owner and a DocSpace admin each call `getFileVersionInfo` for the creator's artifact
+- **THEN** the creator gets its one version and every other call answers 403
+
+### Requirement: What the creator may do with the contents of a project
+
+The creator of a file or folder inside an AI project SHALL read, download and copy it, and read the version
+list of a file, and nothing else: `updateFile`, `deleteFile`, `moveBatchItems`, an external link and
+`insertFile` SHALL answer 403.
+
 #### Scenario: Creator reads, downloads and copies
 
 - **WHEN** the creator reads an own artifact, asks for its download link and copies it into their My documents
@@ -2365,11 +2516,6 @@ creator SHALL read, download and copy it, and read the version list of a file, a
 
 - **WHEN** the creator calls `openEditFile` for an own artifact, without a version and with `version=1`
 - **THEN** the document opens with the edit permission false each time
-
-#### Scenario: Version list of an artifact
-
-- **WHEN** the creator, another member, the project's owner and a DocSpace admin each call `getFileVersionInfo` for the creator's artifact
-- **THEN** the creator gets its one version and every other call answers 403
 
 ### Requirement: Used space of a project
 

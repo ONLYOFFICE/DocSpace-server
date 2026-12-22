@@ -35,9 +35,120 @@ namespace ASC.Common.Caching;
 
 public static class CacheExtention
 {
+    private static readonly TimeSpan _notNullLockTimeout = TimeSpan.FromSeconds(1);
+
     public static IFusionCache GetMemoryCache(this IFusionCacheProvider cacheProvider)
     {
         return cacheProvider.GetCache("memory");
+    }
+
+    /// <summary>
+    /// Reads the entry of <paramref name="key"/> or fills it with what <paramref name="factory"/> returns, and keeps
+    /// nothing when that is null: the next read asks the factory again. For a value whose absence is not an answer
+    /// worth keeping (a service that did not answer, a row that is not written yet). A call waits a second at most for
+    /// another call that is filling the same key and then asks the factory by itself: calls for a value nobody gets
+    /// do not wait one behind another, each for the factory of the one before it.
+    /// </summary>
+    public static ValueTask<T> GetOrSetNotNullAsync<T>(this IFusionCache cache, string key, Func<CancellationToken, Task<T>> factory, TimeSpan duration, CancellationToken token = default) where T : class
+    {
+        return cache.GetOrSetAsync<T>(key, async (ctx, ct) =>
+        {
+            var value = await factory(ct);
+            if (value == null)
+            {
+                ctx.Options.SetSkipMemoryCacheWrite().SetSkipDistributedCacheWrite(true, true);
+            }
+
+            return value;
+        }, options =>
+        {
+            options.Duration = duration;
+            options.LockTimeout = _notNullLockTimeout;
+        }, token: token);
+    }
+
+    /// <summary>
+    /// Reads a value that several processes write to the default cache (an attempt counter, a one-time mark). With a
+    /// distributed level the value is read there and not from a copy in the memory of this process, which a write of
+    /// another process would leave stale; without one (<c>Redis:Enabled=false</c>) it is read from memory, where only
+    /// the process that wrote it sees it. When the level fails, the value is read from the memory of this process too,
+    /// where <see cref="SetSharedAsync"/> keeps it meanwhile: a counter goes on counting per process, and is not read
+    /// as absent.
+    /// </summary>
+    public static async ValueTask<MaybeValue<T>> TryGetSharedAsync<T>(this IFusionCache cache, string key, CancellationToken token = default)
+    {
+        if (!cache.HasDistributedCache)
+        {
+            return await cache.TryGetAsync<T>(key, token: token);
+        }
+
+        try
+        {
+            return await cache.TryGetAsync<T>(key, SetSharedLevelOnly, token);
+        }
+        catch (FusionCacheDistributedCacheException)
+        {
+            return await cache.TryGetAsync<T>(key, SetMemoryOnly, token);
+        }
+    }
+
+    /// <summary>
+    /// Writes a value for <see cref="TryGetSharedAsync"/>, kept for <paramref name="duration"/>. When the distributed
+    /// level fails, the value is kept in the memory of this process for the same time.
+    /// </summary>
+    public static async ValueTask SetSharedAsync<T>(this IFusionCache cache, string key, T value, TimeSpan duration, CancellationToken token = default)
+    {
+        if (!cache.HasDistributedCache)
+        {
+            await cache.SetAsync(key, value, options => options.SetDuration(duration).SetSkipBackplaneNotifications(true), token);
+
+            return;
+        }
+
+        try
+        {
+            await cache.SetAsync(key, value, options => SetSharedLevelOnly(options.SetDuration(duration)), token);
+        }
+        catch (FusionCacheDistributedCacheException)
+        {
+            await cache.SetAsync(key, value, options => SetMemoryOnly(options.SetDuration(duration)), token);
+        }
+    }
+
+    /// <summary>
+    /// Removes a value written by <see cref="SetSharedAsync"/>. When the distributed level fails, the copy in the
+    /// memory of this process is removed, and the value of the level stays until its duration ends.
+    /// </summary>
+    public static async ValueTask RemoveSharedAsync(this IFusionCache cache, string key, CancellationToken token = default)
+    {
+        if (!cache.HasDistributedCache)
+        {
+            await cache.RemoveAsync(key, options => options.SetSkipBackplaneNotifications(true), token);
+
+            return;
+        }
+
+        try
+        {
+            await cache.RemoveAsync(key, SetSharedLevelOnly, token);
+        }
+        catch (FusionCacheDistributedCacheException)
+        {
+            await cache.RemoveAsync(key, SetMemoryOnly, token);
+        }
+    }
+
+    // The distributed level alone, and its failure thrown instead of read as "no value".
+    private static void SetSharedLevelOnly(FusionCacheEntryOptions options)
+    {
+        options.SetSkipMemoryCache().SetSkipBackplaneNotifications(true);
+        options.ReThrowDistributedCacheExceptions = true;
+        options.AllowBackgroundDistributedCacheOperations = false;
+    }
+
+    private static void SetMemoryOnly(FusionCacheEntryOptions options)
+    {
+        options.SetSkipDistributedCache(true, true).SetSkipBackplaneNotifications(true);
     }
 
     /// <summary>
@@ -134,6 +245,13 @@ public static class CacheExtention
         return $"provider-folder-items-{selector}-{id}-{folderId}";
     }
 
+    // The tag of the marks a listing of a connected storage sets while it waits for the storage: every reset of an
+    // entry of that storage removes it, so the listing can tell that a reset came in the meantime.
+    public static string GetProviderListingTag(string selector, int id)
+    {
+        return $"provider-listing-{selector}-{id}";
+    }
+
     public static string GetProviderTag(string selector, int id)
     {
         return $"provider-{selector}-{id}";
@@ -142,6 +260,37 @@ public static class CacheExtention
     public static string GetWebItemSecurityTag(int tenant)
     {
         return $"webItem-{tenant}";
+    }
+
+    /// <summary>
+    /// Drops every entry of the "memory" cache in this process and, over the backplane, in the other processes: for
+    /// the one case where all that the processes keep is stale at once, a restore on a standalone installation
+    /// (<c>RestorePortalTask</c>). The mark of the clear is kept out of the distributed level: the default cache keeps its own
+    /// mark there under the same key, so a mark written there would drop the entries of the default cache as well.
+    /// Without a backplane (<c>Redis:Enabled=false</c>) only this process is cleared.
+    /// </summary>
+    public static ValueTask ClearAndNotifyAsync(this IFusionCache cache, CancellationToken token = default)
+    {
+        return cache.ClearAsync(false, new FusionCacheEntryOptions
+        {
+            SkipDistributedCacheRead = true,
+            SkipDistributedCacheWrite = true,
+            SkipBackplaneNotifications = false
+        }, token);
+    }
+
+    public static string GetTenantTag(int tenant)
+    {
+        return "tenant-" + tenant.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The tag of every cached tenant of a standalone installation, where a change of one portal drops them all: an
+    /// address without a portal name (an IP address) is answered with a portal chosen among all of them.
+    /// </summary>
+    public static string GetTenantsTag()
+    {
+        return "tenants";
     }
 
     public static string GetTenantSettingsTag(int tenant, string key)

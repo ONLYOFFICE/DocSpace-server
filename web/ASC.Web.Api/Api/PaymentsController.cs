@@ -80,12 +80,21 @@ public class PaymentController(
     PaymentHelper paymentHelper,
     QuotaSocketManager quotaSocketManager,
     DepositDtoMapper depositDtoMapper,
+    OpenDepositDtoMapper openDepositDtoMapper,
     BalanceDtoMapper balanceDtoMapper,
     GoodwillBalanceDtoMapper goodwillBalanceDtoMapper,
     PromoCodeDtoMapper promoCodeDtoMapper,
-    IDistributedLockProvider distributedLockProvider)
+    IDistributedLockProvider distributedLockProvider,
+    ILogger<PaymentController> logger)
     : ControllerBase
 {
+    // A failure of the accounting or the billing service itself fails these reads for every portal, so each of them logs it
+    // once a minute per process; a refusal of one request is logged every time (AccountingException.ShouldLog,
+    // BillingException.ShouldLog).
+    private static readonly WarningThrottle _topUpsReadFailures = new();
+    private static readonly WarningThrottle _topUpReadFailures = new();
+    private static readonly WarningThrottle _invoiceLinkFailures = new();
+
     /// <remarks>
     /// Starts the purchase of a monthly paid plan for the portal and returns the URL of the hosted checkout page.
     /// Nothing is bought until the buyer completes that page. The plan becomes active after the payment provider
@@ -906,7 +915,8 @@ public class PaymentController(
             [],
             inDto.BackUrl,
             inDto.SuccessUrl,
-            true);
+            true,
+            tenant.GetTenantDomain(coreSettings));
     }
 
     /// <remarks>
@@ -958,14 +968,18 @@ public class PaymentController(
 
     /// <remarks>
     /// Charges the payment method of the portal and adds the amount to the portal wallet. The wallet services are
-    /// paid from this balance. If the portal has no billing customer, the call returns 404. If the customer has no
+    /// paid from this balance. If the portal has no billing customer, the call returns 404. It also returns 404 if the
+    /// billing service did not answer when the customer was read. Nothing is charged then. If the customer has no
     /// payment method, the call returns 403. To attach one, use `GET api/2.0/portal/payment/checkoutsetupurl`. The
     /// payer is the portal user whose email is the email of the billing customer. Only the payer can call it. Other
     /// callers get 403. The call also returns 403 if the installation has no billing service. The call spends money.
-    /// Do not repeat it. Each call charges the payment method again. If the call returns `false` or times out, check
-    /// the balance before you repeat it. With a delayed payment method, the balance shows the money only after the
-    /// transfer settles. The call returns 400 if `currency` is not a supported accounting currency or `amount` is out
-    /// of range. The call returns `true` if the payment provider accepted the charge. To read the new balance, use
+    /// Do not repeat it. Each call charges the payment method again. The call returns `true` if the payment provider
+    /// accepted the charge, and `false` if it declined it. If the billing service rejects the request, fails, or does not
+    /// answer, the call returns 402. If the answer cannot be read, the call returns 500. Then the charge may still have
+    /// gone through. After a 402, a 500, or a timeout, check the balance before you repeat the call. With a delayed
+    /// payment method, the balance shows the money only after the transfer settles. To find a top-up that is still
+    /// open, use `GET api/2.0/portal/payment/deposit/open`. The call returns 400 if `currency`
+    /// is not a supported accounting currency or `amount` is out of range. To read the new balance, use
     /// `GET api/2.0/portal/payment/customer/balance`. By default, the limit is 10 calls a minute per user. More calls
     /// return 429.
     /// </remarks>
@@ -974,10 +988,12 @@ public class PaymentController(
     /// </summary>
     /// <path>api/2.0/portal/payment/deposit</path>
     [Tags("Portal / Payment")]
-    [SwaggerResponse(200, "`true` when the payment provider accepted the charge; with a delayed payment method the wallet is credited only after the transfer settles", typeof(bool))]
+    [SwaggerResponse(200, "`true` when the payment provider accepted the charge, `false` when it declined it; with a delayed payment method the wallet is credited only after the transfer settles", typeof(bool))]
     [SwaggerResponse(400, "`currency` is not one of the supported accounting currencies, or `amount` is outside 1 to 999999")]
+    [SwaggerResponse(402, "The billing service rejected the request, failed or did not answer; the charge may still have gone through")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set")]
-    [SwaggerResponse(404, "This portal has no billing customer yet")]
+    [SwaggerResponse(404, "This portal has no billing customer yet, or the billing service did not answer when the customer was read")]
+    [SwaggerResponse(500, "The answer of the billing service could not be read; the charge may still have gone through")]
     [HttpPost("deposit")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
     public async Task<bool> TopUpDeposit(TopUpDepositRequestDto inDto)
@@ -1003,6 +1019,49 @@ public class PaymentController(
         var waitForChanges = !customerInfo.IsDelayedPaymentMethod;
 
         return await paymentHelper.TopUpDepositAsync(tenant.Id, inDto.Amount, inDto.Currency, securityContext.CurrentAccount.ID.ToString(), siteName, waitForChanges);
+    }
+
+    /// <remarks>
+    /// Returns whether the portal wallet has a top-up that is not finished yet. Call it before the payer tops up the
+    /// wallet, to warn about an earlier top-up. It returns those top-ups in `deposits`, oldest first, each with its
+    /// amount before tax. The list is empty when no top-up is open. Only the payer can call it. Other callers get 403.
+    /// The payer is the portal user whose email is the email of the billing customer. The call also returns 403 if the
+    /// installation has no billing service. The call is read-only. It asks the billing service on every call, so the
+    /// answer is current. The call blocks nothing. A top-up with `POST api/2.0/portal/payment/deposit` works whatever this call returns. The call
+    /// returns 404 if the portal has no billing customer. It also returns 404 if the billing service did not answer
+    /// when the customer was read. If the billing service cannot check the top-ups, the call returns 402. It also
+    /// returns 402 for a top-up status this version does not know. A later retry may succeed. By default, the limit is
+    /// 10 calls a minute per user. More calls return 429.
+    /// </remarks>
+    /// <summary>
+    /// Get the open top-up status
+    /// </summary>
+    /// <path>api/2.0/portal/payment/deposit/open</path>
+    [Tags("Portal / Payment")]
+    [SwaggerResponse(200, "Whether a top-up is not finished yet, and the open top-ups themselves, oldest first", typeof(OpenDepositDto))]
+    [SwaggerResponse(402, "The billing service could not check the top-ups, did not answer, or answered a status this version does not know")]
+    [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
+    [SwaggerResponse(404, "This portal has no billing customer, or the billing service did not answer when the customer was read")]
+    [HttpGet("deposit/open")]
+    [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
+    public async Task<OpenDepositDto> GetOpenDeposit()
+    {
+        var tenant = tenantManager.GetCurrentTenant();
+
+        await paymentHelper.DemandCustomerPayerAsync(tenant.Id);
+
+        OpenDepositInfo openDeposit;
+
+        try
+        {
+            openDeposit = await tariffService.GetOpenDepositAsync(tenant.Id);
+        }
+        catch (BillingNotFoundException)
+        {
+            throw new ItemNotFoundException("Customer could not be found");
+        }
+
+        return openDepositDtoMapper.Map(openDeposit);
     }
 
     /// <remarks>
@@ -1050,7 +1109,8 @@ public class PaymentController(
 
         // The user id, as a top-up sends its participant: the operations report shows the user of an id as the Contact
         // of an operation.
-        var result = await paymentHelper.ApplyPromoCodeAsync(tenant.Id, inDto.PromoCode, securityContext.CurrentAccount.ID.ToString());
+        var result = await paymentHelper.ApplyPromoCodeAsync(tenant.Id, inDto.PromoCode, securityContext.CurrentAccount.ID.ToString(),
+            tenant.GetTenantDomain(coreSettings));
 
         return promoCodeDtoMapper.Map(result);
     }
@@ -1153,7 +1213,7 @@ public class PaymentController(
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
     [SwaggerResponse(404, "One of the names in `serviceName` is not a wallet service of this installation")]
     [HttpGet("customer/operations")]
-    public async Task<ReportDto> GetCustomerOperations([FromQuery]CustomerOperationsRequestDto inDto)
+    public async Task<ReportDto> GetCustomerOperations([FromQuery] CustomerOperationsRequestDto inDto)
     {
         paymentHelper.DemandConfigured();
 
@@ -1202,23 +1262,27 @@ public class PaymentController(
     /// <remarks>
     /// Returns a page of the top-ups of the portal wallet. Requires a DocSpace admin. Other callers get 403. The call
     /// also returns 403 if the installation has no billing service. The caller does not have to be the payer. The
-    /// call is read-only. The call returns an empty result if the portal has no billing customer or no wallet yet. It
-    /// also returns an empty result if the accounting service cannot be read. The filters `status`, `initiator`, and
-    /// `metadata` are optional. A top-up must match all of them and the period. The call skips a `metadata` pair
-    /// whose value is empty or blank. If nothing matches, `collection` is empty. By default, `offset` is 0 and
-    /// `limit` is 25. The answer repeats them next to `totalQuantity`, `totalPage`, and `currentPage`. The call
-    /// returns 400 if `offset` or `limit` is out of range. A top-up with `hasInvoice` true has an invoice. To open
-    /// it, use `GET api/2.0/portal/payment/customer/deposits/{id}/invoice`. To get the full history with charges and refunds,
-    /// use `GET api/2.0/portal/payment/customer/operations`.
+    /// call is read-only. The call returns an empty result if the portal has no billing customer or no wallet yet. The
+    /// result is also empty if the billing service did not answer when the customer was read. The
+    /// filters `status`, `initiator`, and `metadata` are optional. A top-up must match all of them and the period.
+    /// The call skips a `metadata` pair whose value is empty or blank. If nothing matches, `collection` is empty. By
+    /// default, `offset` is 0 and `limit` is 25. The answer repeats them next to `totalQuantity`, `totalPage`, and
+    /// `currentPage`. The call returns 400 if `offset` or `limit` is out of range. If the accounting service rejects
+    /// the request or does not answer, the call returns 402. If its answer cannot be read, the call returns 500. A later
+    /// retry may succeed. A top-up with `hasInvoice`
+    /// true has an invoice. To open it, use `GET api/2.0/portal/payment/customer/deposits/{id}/invoice`. To get the
+    /// full history with charges and refunds, use `GET api/2.0/portal/payment/customer/operations`.
     /// </remarks>
     /// <summary>
     /// Get the wallet top-ups
     /// </summary>
     /// <path>api/2.0/portal/payment/customer/deposits</path>
     [Tags("Portal / Payment")]
-    [SwaggerResponse(200, "A page of wallet top-ups with its paging information, or an empty result when the portal is not a billing customer, has no wallet at the accounting service yet, or that service could not be read", typeof(DepositReportDto))]
+    [SwaggerResponse(200, "A page of wallet top-ups with its paging information, or an empty result when the portal is not a billing customer, has no wallet at the accounting service yet, or the billing service did not answer when the customer was read", typeof(DepositReportDto))]
     [SwaggerResponse(400, "`offset` is negative, `limit` is outside 1 to 100, or a parameter cannot be read, such as a `status` or an `initiator` that is not one of its values or a date that is not ISO 8601")]
+    [SwaggerResponse(402, "The accounting service rejected the request for the top-ups or did not answer")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
+    [SwaggerResponse(500, "The answer of the accounting service could not be read")]
     [HttpGet("customer/deposits")]
     public async Task<DepositReportDto> GetCustomerDeposits(GetCustomerDepositsRequestDto inDto)
     {
@@ -1248,7 +1312,25 @@ public class PaymentController(
             Limit = limit
         };
 
-        var report = await tariffService.GetCustomerDepositsAsync(tenant.Id, filter);
+        DepositReport report;
+
+        try
+        {
+            report = await tariffService.GetCustomerDepositsAsync(tenant.Id, filter);
+        }
+        catch (AccountingException exception)
+        {
+            // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
+            if (exception.ShouldLog(_topUpsReadFailures))
+            {
+                logger.ErrorTopUpsNotRead(tenant.Id, exception);
+            }
+
+            // Answered as the invoice of a top-up answers it, with the retryable 402, rather than taken for a portal
+            // without top-ups.
+            throw new BillingException("The top-ups could not be read from the accounting service", exception);
+        }
+
         if (report == null)
         {
             return null;
@@ -1306,6 +1388,12 @@ public class PaymentController(
         }
         catch (AccountingException exception)
         {
+            // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
+            if (exception.ShouldLog(_topUpReadFailures))
+            {
+                logger.ErrorTopUpNotRead(tenant.Id, inDto.Id, exception);
+            }
+
             // A failed accounting read is answered like a failed billing request, with the retryable 402, rather
             // than taken for a missing top-up.
             throw new BillingException("The top-up could not be read from the accounting service", exception);
@@ -1323,6 +1411,18 @@ public class PaymentController(
         catch (BillingNotFoundException)
         {
             throw new ItemNotFoundException("Invoice could not be found");
+        }
+        catch (BillingException exception)
+        {
+            // The exception handler logs a 402 as information, without the tenant and the cause behind the failure.
+            if (exception.ShouldLog(_invoiceLinkFailures))
+            {
+                logger.ErrorInvoiceLinkNotRead(tenant.Id, inDto.Id, exception);
+            }
+
+            // The message of a billing failure holds the status and the body billing answered with, which are not for the
+            // caller: it gets a fixed text, and the failure stays inside for the log.
+            throw new BillingException("The invoice link could not be read from the billing service", exception);
         }
     }
 
@@ -2372,7 +2472,8 @@ public class PaymentController(
     /// get 403. The call also returns 403 if the installation has no billing service. The body replaces all stored
     /// settings, and an omitted body resets them to the defaults. The call returns 400 if `minBalance` or
     /// `upToBalance` is missing or out of range. It also returns 400 if `upToBalance` is not greater than
-    /// `minBalance`. The call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores
+    /// `minBalance`. If the wallet has no sub-account in `currency`, the call returns 400 and keeps the stored
+    /// settings. The call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores
     /// them. The call changes data but charges nothing. You can repeat it with the same body. Turning the top-up on
     /// also resets the low-balance warning. The call returns the settings as the portal saved them.
     /// </remarks>
@@ -2382,7 +2483,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/topupsettings</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "The automatic top-up settings as they were stored", typeof(TenantWalletSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`")]
+    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` the wallet has no sub-account in")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
     [SwaggerResponse(404, "This portal has no billing customer, or its wallet has no balance yet")]
     [HttpPost("topupsettings")]
@@ -2398,6 +2499,15 @@ public class PaymentController(
             throw new ItemNotFoundException("Balance could not be found");
         }
 
+        // The top-up job charges the sub-account whose currency equals the stored one exactly, and the low-balance
+        // check reads the same sub-account, so a currency the wallet has no sub-account in would switch both off
+        // without a word. An omitted currency keeps its old meaning: the low-balance check uses the default one.
+        var currency = inDto?.Settings?.Currency;
+        if (!string.IsNullOrEmpty(currency) && balance.SubAccounts?.Any(x => x.Currency == currency) != true)
+        {
+            throw new ArgumentException("Unsupported currency");
+        }
+
         // The request carries only what a payer chooses; the low-balance warning state is always carried over from
         // what was stored, so a stale GET->POST round-trip cannot resurrect an old value.
         var existing = await settingsManager.LoadAsync<TenantWalletSettings>();
@@ -2406,7 +2516,7 @@ public class PaymentController(
             Enabled = inDto?.Settings?.Enabled ?? false,
             MinBalance = inDto?.Settings?.MinBalance ?? 0,
             UpToBalance = inDto?.Settings?.UpToBalance ?? 0,
-            Currency = inDto?.Settings?.Currency,
+            Currency = currency,
             LowBalanceThreshold = existing.LowBalanceThreshold,
             LowBalanceNotified = existing.LowBalanceNotified
         };

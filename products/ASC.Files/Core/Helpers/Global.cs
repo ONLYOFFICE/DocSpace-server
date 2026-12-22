@@ -261,32 +261,56 @@ public partial class Global(
         return userInfo.DisplayUserName(false, displayUserSettingsHelper);
     }
 
+    /// <summary>
+    /// The first free title for an entry of a folder: the requested one, or the requested one with " (N)". The title
+    /// is free when it is chosen and is not kept for the caller: another request may write an entry with it before
+    /// the caller writes its own. A caller that must not share the title writes its entry under
+    /// <see cref="AcquireAvailableTitleLockAsync"/> and chooses the title there with <see cref="FindAvailableTitleAsync"/>.
+    /// </summary>
     public async Task<string> GetAvailableTitleAsync<T>(string requestTitle, T parentFolderId, Func<string, T, Task<bool>> isExist, FileEntryType fileEntryType)
     {
-        await using (await distributedLockProvider.TryAcquireFairLockAsync($"{nameof(GetAvailableTitleAsync)}_{parentFolderId}"))
+        await using (await AcquireAvailableTitleLockAsync(parentFolderId))
         {
-            if (!await isExist(requestTitle, parentFolderId))
-            {
-                return requestTitle;
-            }
+            return await FindAvailableTitleAsync(requestTitle, parentFolderId, isExist, fileEntryType);
+        }
+    }
 
-            var re = MyRegex();
+    /// <summary>
+    /// The lock <see cref="GetAvailableTitleAsync"/> makes its choice under. Held until the entry is written, it makes
+    /// the choice and the write one step for the other holders.
+    /// </summary>
+    public Task<IDistributedLockHandle> AcquireAvailableTitleLockAsync<T>(T parentFolderId)
+    {
+        return distributedLockProvider.TryAcquireFairLockAsync($"{nameof(GetAvailableTitleAsync)}_{parentFolderId}");
+    }
 
-            var insertIndex = requestTitle.Length;
-            if (fileEntryType == FileEntryType.File && requestTitle.LastIndexOf('.') != -1)
-            {
-                insertIndex = requestTitle.LastIndexOf('.');
-            }
-
-            requestTitle = requestTitle.Insert(insertIndex, " (1)");
-
-            while (await isExist(requestTitle, parentFolderId))
-            {
-                requestTitle = re.Replace(requestTitle, MatchEvaluator);
-            }
-
+    /// <summary>
+    /// The choice <see cref="GetAvailableTitleAsync"/> makes, without its lock: for a caller that holds
+    /// <see cref="AcquireAvailableTitleLockAsync"/> itself.
+    /// </summary>
+    public static async Task<string> FindAvailableTitleAsync<T>(string requestTitle, T parentFolderId, Func<string, T, Task<bool>> isExist, FileEntryType fileEntryType)
+    {
+        if (!await isExist(requestTitle, parentFolderId))
+        {
             return requestTitle;
         }
+
+        var re = MyRegex();
+
+        var insertIndex = requestTitle.Length;
+        if (fileEntryType == FileEntryType.File && requestTitle.LastIndexOf('.') != -1)
+        {
+            insertIndex = requestTitle.LastIndexOf('.');
+        }
+
+        requestTitle = requestTitle.Insert(insertIndex, " (1)");
+
+        while (await isExist(requestTitle, parentFolderId))
+        {
+            requestTitle = re.Replace(requestTitle, MatchEvaluator);
+        }
+
+        return requestTitle;
     }
 
     private static string MatchEvaluator(Match match)

@@ -46,6 +46,24 @@ public class AiAgentsMigrationConfigurationTests
         register.Should().NotThrow();
     }
 
+    /// <summary>
+    /// The names of the active-passive services used to be kept for the whole process, so the second host built in it
+    /// failed with "already registered". They are unique within one service collection.
+    /// </summary>
+    [Fact]
+    public void AiWorker_RegisteredInTwoCollections_IsRefusedOnlyForARepeatInTheSameOne()
+    {
+        var first = new ServiceCollection();
+        var second = new ServiceCollection();
+
+        first.AddAiWorkerServices(BrokenConfiguration());
+        var registerInAnother = () => second.AddAiWorkerServices(BrokenConfiguration());
+        var registerAgain = () => second.AddActivePassiveHostedService<AiAgentsMigrationService>(BrokenConfiguration());
+
+        registerInAnother.Should().NotThrow();
+        registerAgain.Should().Throw<Exception>().WithMessage("*AiAgentsMigrationService*already registered*");
+    }
+
     [Fact]
     public void AiAgentsMigrationService_BrokenAgentsMigrationSection_IsStillCreated()
     {

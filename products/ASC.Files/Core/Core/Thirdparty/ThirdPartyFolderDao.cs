@@ -105,7 +105,7 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
 
     public async IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider,
         Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false)
+        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false)
     {
         if (dao.CheckInvalidFilters(filterTypes) || (provider != ProviderFilter.None && provider != _providerInfo.ProviderFilter))
         {
@@ -488,6 +488,12 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
 
         var newId = dao.MakeId(dao.GetId(renamedThirdFolder));
 
+        if (!ReferenceEquals(renamedThirdFolder, thirdFolder))
+        {
+            // The caller reads the renamed folder by its new id right after.
+            await _providerInfo.CacheFolderAsync(renamedThirdFolder, dao.GetId(renamedThirdFolder));
+        }
+
         if (_providerInfo.MutableEntityId)
         {
             await dao.UpdateIdAsync(dao.MakeId(thirdFolder), newId);
@@ -676,7 +682,7 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
 
     public IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> parentsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
         bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null)
+        MetadataFilter metadataFilter = null, bool shareFlagsLater = false, FolderType? roomTypeOnly = null)
     {
         return AsyncEnumerable.Empty<Folder<string>>();
     }
@@ -726,6 +732,11 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         throw new NotImplementedException();
     }
     public Task<bool> ContainsFormsInFolder(Folder<string> folder)
+    {
+        throw new NotImplementedException();
+    }
+
+    public Task<int> GetChildFoldersCountAsync(string parentId)
     {
         throw new NotImplementedException();
     }

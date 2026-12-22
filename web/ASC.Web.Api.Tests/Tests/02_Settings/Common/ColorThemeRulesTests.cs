@@ -132,6 +132,7 @@ public class ColorThemeRulesTests(AspireAppFixture fixture) : BaseTest(fixture)
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86075")]
     public async Task SavePortalColorTheme_BeyondLimit_IsRefusedWithClientError()
     {
         // Arrange

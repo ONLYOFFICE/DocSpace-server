@@ -71,14 +71,14 @@ public class SmsManager(UserManager userManager,
         user.MobilePhoneActivationStatus = MobilePhoneActivationStatus.NotActivated;
         if (securityContext.IsAuthenticated)
         {
-            await userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+            await userManager.UpdateUserInfoAsync(user);
         }
         else
         {
             try
             {
                 await securityContext.AuthenticateMeWithoutCookieAsync(ASC.Core.Configuration.Constants.CoreSystem);
-                await userManager.UpdateUserInfoWithSyncCardDavAsync(user);
+                await userManager.UpdateUserInfoAsync(user);
             }
             finally
             {

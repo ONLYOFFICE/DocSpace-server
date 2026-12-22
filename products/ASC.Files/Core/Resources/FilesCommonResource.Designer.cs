@@ -709,6 +709,33 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The room has no file that a knowledge base accepts.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseNoEligibleFiles {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseNoEligibleFiles", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to No file of the room could be copied into the knowledge base.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseNothingCopied {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseNothingCopied", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The room protects its content, and a knowledge base does not keep that protection. Confirm it to continue.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeBaseProtectedRoom {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeBaseProtectedRoom", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The file is currently locked by another user.
         /// </summary>
         public static string ErrorMessage_LockedFile {
@@ -772,6 +799,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The link was revoked while it was being changed.
+        /// </summary>
+        public static string ErrorMessage_PrivateLinkRevoked {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateLinkRevoked", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to An encrypted room cannot be created from a template: the files of a template are not encrypted.
         /// </summary>
         public static string ErrorMessage_PrivateRoomFromTemplate {
@@ -799,15 +835,6 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The link was revoked while it was being changed.
-        /// </summary>
-        public static string ErrorMessage_PrivateLinkRevoked {
-            get {
-                return ResourceManager.GetString("ErrorMessage_PrivateLinkRevoked", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to {0} owns an archived encrypted room. Restore it from the archive, then change the type.
         /// </summary>
         public static string ErrorMessage_PrivateRoomOwnedInArchive {
@@ -817,20 +844,20 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} owns encrypted rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a Full admin who is a member of it can change the owner.
+        /// </summary>
+        public static string ErrorMessage_PrivateRoomOwnerCannotBeDisabled {
+            get {
+                return ResourceManager.GetString("ErrorMessage_PrivateRoomOwnerCannotBeDisabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} owns encrypted rooms ({1}). To make the account a guest, change its type with a recipient who takes the rooms.
         /// </summary>
         public static string ErrorMessage_PrivateRoomOwnerCannotBeGuest {
             get {
                 return ResourceManager.GetString("ErrorMessage_PrivateRoomOwnerCannotBeGuest", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to {0} owns encrypted rooms ({1}). Before the account is disabled, each room needs another owner: its owner or a DocSpace admin who is a member of it can change the owner.
-        /// </summary>
-        public static string ErrorMessage_PrivateRoomOwnerCannotBeDisabled {
-            get {
-                return ResourceManager.GetString("ErrorMessage_PrivateRoomOwnerCannotBeDisabled", resourceCulture);
             }
         }
         
@@ -1191,6 +1218,15 @@ namespace ASC.Files.Core.Resources {
         public static string ErrorMessage_SkillNameInvalid {
             get {
                 return ResourceManager.GetString("ErrorMessage_SkillNameInvalid", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A skill named {0} already exists in this room. Use another name.
+        /// </summary>
+        public static string ErrorMessage_SkillNameTaken {
+            get {
+                return ResourceManager.GetString("ErrorMessage_SkillNameTaken", resourceCulture);
             }
         }
         

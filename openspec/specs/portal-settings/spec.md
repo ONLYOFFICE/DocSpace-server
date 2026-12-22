@@ -62,12 +62,13 @@ SHALL answer 304 with an empty body when the settings did not change since `If-M
 `saveMailDomainSettings` SHALL store the trust `type`, `domains` and `inviteUsersAsVisitors` for a caller with
 the portal-settings right (others 403), write an audit event and answer 200 with a confirmation message. With
 type `Custom` each domain SHALL be trimmed and lower-cased, and an empty list or a malformed domain SHALL answer
-400. Other types SHALL not read `domains`.
+400. After a refused request the portal settings SHALL report the trust type and domains the portal had before.
+Other types SHALL not read `domains`.
 
 #### Scenario: Custom type with a malformed domain
 
 - **WHEN** an administrator posts type `Custom` with a domain holding characters a domain cannot have
-- **THEN** the system answers 400 and the portal's stored domains stay as they were
+- **THEN** the system answers 400, and the portal's settings keep reporting the domains it had before
 
 #### Scenario: Custom type without domains
 
@@ -133,6 +134,11 @@ domain or already taken SHALL be refused and change nothing.
 
 - **WHEN** an administrator of a self-hosted portal calls with `enable` false and any `dnsName`
 - **THEN** the name is ignored, the mapping is cleared and the system answers 200
+
+#### Scenario: Name mapped by another portal
+
+- **WHEN** an administrator of a self-hosted portal maps a name another portal already maps
+- **THEN** the system refuses the request, and the stored mapping and the one the portal reports stay as they were
 
 #### Scenario: Hosted portal
 
@@ -227,6 +233,29 @@ further right.
 
 - **WHEN** the owner, a DocSpace admin, a Room admin, a User or a Guest reads the socket settings
 - **THEN** the system answers 200 with a body
+
+### Requirement: Who opens a live-update connection
+
+The connection at `/socket.io` SHALL open to a signed-in user, to a visitor with a valid `share` key and to an
+OAuth token whose scope reads files, after the checks of the API on the portal's status, payment and allowed IP
+addresses. A caller who fails SHALL get the connect error "Authentication error", one without credentials
+403, one who could not be checked 503. The checks are made when the connection opens.
+
+#### Scenario: Unpaid portal
+
+- **WHEN** the portal is unpaid, and its user and a visitor with a `share` key connect
+- **THEN** the user is connected and the visitor gets "Authentication error"
+
+#### Scenario: Connection of an OAuth token
+
+- **WHEN** a client connects with an unexpired OAuth token that holds `files:read`
+- **THEN** it is connected, can subscribe only to files, folders, its user's own room and the progress of a restore, and is disconnected when the token expires
+- **AND** a token whose scopes do not read files gets "Authentication error"
+
+#### Scenario: Token revoked while connected
+
+- **WHEN** an OAuth token is revoked while its connection is open
+- **THEN** the connection stays open until the token would have expired
 
 ### Requirement: Configuring the Content Security Policy
 
@@ -417,7 +446,7 @@ user of this portal, otherwise 404. A body larger than 64 KB SHALL answer 413.
 
 ### Requirement: Delivery of a module event
 
-An accepted `sendModuleEvent` SHALL answer 200 and hand the event to the socket service, storing nothing. A
+An accepted `sendModuleEvent` SHALL answer 200 and hand the event to the socket hub, storing nothing. A
 `user` event SHALL reach that user's open sessions without a subscription; a `room` event SHALL reach those
 subscribed to `plugin-{module}-{room}`. Browsers SHALL receive `plugin:{module}:{event}` with `{ message }`. A
 repeated call SHALL deliver again.

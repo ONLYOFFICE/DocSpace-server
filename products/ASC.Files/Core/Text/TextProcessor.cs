@@ -37,8 +37,8 @@ namespace ASC.Files.Core.Text;
 public class TextProcessor(IServiceProvider serviceProvider)
 {
     /// <summary>
-    /// Splits the text of a file into chunks. Throws <see cref="InvalidDataException"/> after the last chunk when the
-    /// file yielded no chunk with text: a damaged file, which the extractor returns no text for, or an empty one.
+    /// Splits the text of a file into chunks. A file without text, such as a blank document, yields no chunk. Throws
+    /// <see cref="InvalidDataException"/> for a document the extractor could not parse, a damaged one.
     /// </summary>
     public async IAsyncEnumerable<string> ProcessAsync(
         Stream content,
@@ -55,17 +55,9 @@ public class TextProcessor(IServiceProvider serviceProvider)
             _ => serviceProvider.GetRequiredService<GenericDocumentProcessingStrategy>()
         };
 
-        var hasText = false;
-
         await foreach (var chunk in strategy.ProcessAsync(content, contentLength, fileExtension, settings, cancellationToken))
         {
-            hasText |= !string.IsNullOrWhiteSpace(chunk);
             yield return chunk;
-        }
-
-        if (!hasText)
-        {
-            throw new InvalidDataException("No text could be extracted from the file");
         }
     }
 }

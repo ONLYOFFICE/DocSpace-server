@@ -291,7 +291,18 @@ public class ApiSystemHelper
 
     private AmazonDynamoDBClient GetDynamoDBClient()
     {
-        return new AmazonDynamoDBClient(_dynamoDbSettings.AccessKeyId, _dynamoDbSettings.SecretAccessKey, RegionEndpoint.GetBySystemName(_dynamoDbSettings.Region));
+        return new AmazonDynamoDBClient(_dynamoDbSettings.AccessKeyId, _dynamoDbSettings.SecretAccessKey, GetDynamoDBConfig(_dynamoDbSettings.Region));
+    }
+
+    // The region row is written after the portal was created or renamed, so a throttled table is worth waiting for:
+    // the default of the AWS SDK for DynamoDB, 3 retries since 4.1, gives up too early.
+    internal static AmazonDynamoDBConfig GetDynamoDBConfig(string region)
+    {
+        return new AmazonDynamoDBConfig
+        {
+            RegionEndpoint = RegionEndpoint.GetBySystemName(region),
+            MaxErrorRetry = 10
+        };
     }
 
     private async Task<string> SendToApiAsync(string absoluteApiUrl, string apiPath, string httpMethod, Guid userId, string data = null)

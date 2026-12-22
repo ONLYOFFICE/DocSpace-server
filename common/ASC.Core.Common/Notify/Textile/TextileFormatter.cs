@@ -42,8 +42,21 @@ namespace Textile;
 /// class.
 public partial class TextileFormatter
 {
+    /// <summary>
+    /// The size the formatter raises <see cref="Regex.CacheSize"/> to. The formatter and its states and block
+    /// modifiers call the static <see cref="Regex"/> methods, which keep the parsed form of the patterns used last,
+    /// <see cref="Regex.CacheSize"/> of them for the whole process; with more patterns in rotation than that, a
+    /// pattern is parsed again when its turn comes.
+    /// </summary>
+    public const int RegexCacheSize = 256;
+
     static TextileFormatter()
     {
+        if (Regex.CacheSize < RegexCacheSize)
+        {
+            Regex.CacheSize = RegexCacheSize;
+        }
+
         RegisterFormatterState(typeof(HeaderFormatterState));
         RegisterFormatterState(typeof(PaddingFormatterState));
         RegisterFormatterState(typeof(BlockQuoteFormatterState));

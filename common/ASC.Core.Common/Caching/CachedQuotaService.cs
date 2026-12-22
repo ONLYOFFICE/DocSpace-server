@@ -117,6 +117,19 @@ internal class CachedQuotaService() : IQuotaService
         await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetTenantQuotaRowsTag(row.TenantId));
     }
 
+    public async Task<List<TenantQuotaRow>> AddToTenantQuotaRowsAsync(IReadOnlyList<TenantQuotaRow> rows)
+    {
+        var notStored = await _service.AddToTenantQuotaRowsAsync(rows);
+
+        // the same tenant-wide tag as SetTenantQuotaRowAsync, once per tenant of the rows
+        foreach (var tenantId in rows.Select(r => r.TenantId).Distinct())
+        {
+            await _cache.RemoveByTagAndNotifyAsync(CacheExtention.GetTenantQuotaRowsTag(tenantId));
+        }
+
+        return notStored;
+    }
+
     public async Task<IEnumerable<TenantQuotaRow>> FindTenantQuotaRowsAsync(int tenantId)
     {
         var key = GetKey(tenantId);

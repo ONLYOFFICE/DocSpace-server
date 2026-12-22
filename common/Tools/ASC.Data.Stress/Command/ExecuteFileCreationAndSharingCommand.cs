@@ -60,7 +60,7 @@ public class ExecuteFileCreationAndSharingCommand : AsyncCommand<ExecuteFileCrea
         public required string Password { get; set; }
     }
 
-    protected override ValidationResult Validate(CommandContext context, Settings settings)
+    public override ValidationResult Validate(CommandContext context, Settings settings)
     {
         if (string.IsNullOrEmpty(settings.Email))
         {
@@ -80,7 +80,7 @@ public class ExecuteFileCreationAndSharingCommand : AsyncCommand<ExecuteFileCrea
         return ValidationResult.Success();
     }
 
-    protected override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var configuration = await ApiHelper.GetConfigurationAsync(settings.Email, settings.Password);
 

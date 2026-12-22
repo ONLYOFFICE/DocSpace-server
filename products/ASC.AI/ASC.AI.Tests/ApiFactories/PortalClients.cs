@@ -89,9 +89,22 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi { get; }
     public DocSpace.API.SDK.Api.Group.GroupApi GroupApi { get; }
 
+    /// <summary>The API keys of a member (<c>/api/2.0/keys</c>), on the People service: the scope suites sign in with one.</summary>
+    public DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi ApiKeysApi { get; }
+
+    // Identity (OAuth2): the registration service keeps the applications (/api/2.0/clients), the authorization
+    // service issues their tokens (/oauth2/token); the signature both ask for comes from Web.Api
+    public HttpClient IdentityRegistrationHttpClient { get; }
+    public HttpClient IdentityAuthorizationHttpClient { get; }
+    public DocSpace.API.SDK.Api.OAuth20.ClientManagementApi ClientManagementApi { get; }
+    public DocSpace.API.SDK.Api.Security.OAuth2Api OAuth2Api { get; }
+
     // Web.Api: the portal-wide AI switch (settings/ai-access)
     public CommonSettingsApi CommonSettingsApi { get; }
     public SettingsQuotaApi SettingsQuotaApi { get; }
+
+    /// <summary>The audit trail (<c>/api/2.0/security/audit</c>), read as the owner.</summary>
+    public DocSpace.API.SDK.Api.Security.AuditTrailDataApi AuditTrailDataApi { get; }
 
     // Web.Api: the portal quota and its features (automationapi gates the editor generator tools)
     public DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi { get; }
@@ -144,10 +157,19 @@ public sealed class PortalClients : PortalClientsBase
         UserDataApi = new UserDataApi(PeopleHttpClient, peopleConfig);
         PeopleQuotaApi = new DocSpace.API.SDK.Api.People.QuotaApi(PeopleHttpClient, peopleConfig);
         GroupApi = new DocSpace.API.SDK.Api.Group.GroupApi(PeopleHttpClient, peopleConfig);
+        ApiKeysApi = new DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi(PeopleHttpClient, peopleConfig);
+
+        IdentityRegistrationHttpClient = CreateIdentityClient(ResourceNames.IdentityRegistration, "ASC.AI.Tests/1.0");
+        IdentityAuthorizationHttpClient = CreateIdentityClient(ResourceNames.IdentityAuthorization, "ASC.AI.Tests/1.0");
+        ClientManagementApi = new DocSpace.API.SDK.Api.OAuth20.ClientManagementApi(
+            IdentityRegistrationHttpClient,
+            new Configuration { BasePath = BasePathOf(ResourceNames.IdentityRegistration) });
 
         var webApiConfig = new Configuration { BasePath = BasePathOf(ResourceNames.WebApi) };
+        OAuth2Api = new DocSpace.API.SDK.Api.Security.OAuth2Api(WebApiHttpClient, webApiConfig);
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new SettingsQuotaApi(WebApiHttpClient, webApiConfig);
+        AuditTrailDataApi = new DocSpace.API.SDK.Api.Security.AuditTrailDataApi(WebApiHttpClient, webApiConfig);
         QuotaApi = new DocSpace.API.SDK.Api.Portal.QuotaApi(WebApiHttpClient, webApiConfig);
         AccessToDevToolsApi = new DocSpace.API.SDK.Api.Security.AccessToDevToolsApi(WebApiHttpClient, webApiConfig);
     }

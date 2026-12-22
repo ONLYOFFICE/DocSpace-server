@@ -43,7 +43,7 @@ evidence, test code) and name the new ids to the user, so that the user files th
 
 | Status | Meaning |
 |---|---|
-| TEST-CONFIRMED | an integration test asserts the claim, cited by name as `File.cs::Method` (several: `File.cs::A, B`). Older rows cite `File.cs:line`; a row you touch is rewritten to the name form, since a line citation moves with every edit above it (one review found 121 of 378 stale) |
+| TEST-CONFIRMED | an integration test asserts the claim, cited by name as `File.cs::Method` (several: `File.cs::A, B`; a class the test file declares stands for all its tests; a helper or data member the file declares is no test citation for the run marks, and `apply_run_marks.py` lists one cited without a test next to it). Older rows cite `File.cs:line`; a row you touch is rewritten to the name form, since a line citation moves with every edit above it (one review found 121 of 378 stale) |
 | CODE-ONLY | read from code, configuration or the OpenAPI document; no test. Say why when it is unreachable |
 | LIVE-CONFIRMED | checked by hand against a running stand |
 | MATRIX-ONLY / NOTES-ONLY / TS-ONLY | only the role matrix, the release notes or a TS test says it |
@@ -114,8 +114,8 @@ level; the "every row is TEST-CONFIRMED" level is the CODE-ONLY count of mode B.
 
 ## New features against the specs
 
-The OpenSpec change workflow (`openspec-propose`, `openspec-apply-change`, `openspec-verify-change`,
-`openspec-archive-change`) reads `openspec/config.yaml`. Its `context` tells the agent how to find the governing
+The OpenSpec change workflow (`openspec-propose`, `openspec-apply-change`, `openspec-archive-change`)
+reads `openspec/config.yaml`. Its `context` tells the agent how to find the governing
 requirements by operationId or route, and its `rules` make every proposal list the touched capabilities and a
 "Breaks current behaviour" section, make every delta quote the requirements it modifies or removes, state
 boundaries for new numeric, length and list inputs, and make the tasks update the tests that cite a modified

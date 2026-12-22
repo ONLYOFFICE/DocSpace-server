@@ -98,8 +98,8 @@ public class SmtpSettingsController(
     /// get 403. If the SMTP settings section is turned off for the portal, the call returns 402. The call changes
     /// data. You can repeat it with the same body. The portal uses the new settings for its next email. The call does not
     /// connect to `host` or check the settings. To check them, use `GET api/2.0/smtpsettings/smtp/test` after this
-    /// call. If `port` is omitted, the portal saves `25`. The call does not save `useNtlm`, so the portal never signs
-    /// in with NTLM. It returns the saved settings with an empty password. The call returns 400 if `host` or
+    /// call. If `port` is omitted, the portal saves `25`. If `enableAuth` is false, the portal saves `useNtlm` as false.
+    /// It returns the saved settings with an empty password. The call returns 400 if `host` or
     /// `senderAddress` is empty, or `senderDisplayName` is missing. It also returns 400 if `enableAuth` is true and
     /// `credentialsUserName` or `credentialsUserPassword` is empty. It also returns 400 if a text field is too long or
     /// `port` is out of range. Nothing is saved after a 400. To return to the settings of the installation, use
@@ -150,6 +150,7 @@ public class SmtpSettingsController(
         if (inDto.EnableAuth)
         {
             settingsConfig.SetCredentials(inDto.CredentialsUserName, inDto.CredentialsUserPassword);
+            settingsConfig.UseNtlm = inDto.UseNtlm;
         }
 
         return settingsConfig;

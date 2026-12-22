@@ -183,9 +183,15 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
     protected async Task<PortalSocket> ConnectSocket(User user)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
+    }
+
+    // the wait is shared by the run, so it is not cancelled itself: this test just stops waiting
+    protected Task WaitForRouterAsync()
+    {
+        return fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
     }
 
     protected Task<MySqlConnector.MySqlConnection> OpenDatabaseAsync()
@@ -241,11 +247,46 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected UserDataApi UserDataApi => _clients.UserDataApi;
     protected DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi => _clients.PeopleQuotaApi;
     protected DocSpace.API.SDK.Api.Group.GroupApi GroupApi => _clients.GroupApi;
+    protected DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi ApiKeysApi => _clients.ApiKeysApi;
+
+    // Identity (OAuth2): the applications, the token endpoint and the signature both identity services ask for
+    protected HttpClient IdentityRegistrationHttpClient => _clients.IdentityRegistrationHttpClient;
+    protected HttpClient IdentityAuthorizationHttpClient => _clients.IdentityAuthorizationHttpClient;
+    protected DocSpace.API.SDK.Api.OAuth20.ClientManagementApi ClientManagementApi => _clients.ClientManagementApi;
+    protected DocSpace.API.SDK.Api.Security.OAuth2Api OAuth2Api => _clients.OAuth2Api;
 
     // Web.Api, for portal settings and quotas. Starts unsigned: authenticate it before the first call.
     protected HttpClient WebApiHttpClient => _clients.WebApiHttpClient;
     protected SettingsQuotaApi SettingsQuotaApi => _clients.SettingsQuotaApi;
     protected CommonSettingsApi CommonSettingsApi => _clients.CommonSettingsApi;
+
+    /// <summary>
+    /// The audit events of the portal carrying <paramref name="action"/> (and, when given, naming <paramref name="targetId"/>
+    /// among their targets), read as the owner and polled until one shows up or 30 s pass: the audit trail is written by
+    /// Web.Studio's consumer after the request has returned. The last list read is returned, so an assertion on it shows
+    /// what the trail held. The <c>action</c> filter is loose, so the list is filtered again here.
+    /// </summary>
+    protected async Task<List<AuditEventDto>> PollAuditAsync(MessageAction action, Guid? targetId = null)
+    {
+        await WebApiHttpClient.Authenticate(Owner);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var events = ((await _clients.AuditTrailDataApi.GetAuditEventsByFilterAsync(action: action, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [])
+                .Where(e => e.ActionId == action
+                    && (targetId == null || (e.Target ?? []).Any(t => t.Contains(targetId.Value.ToString(), StringComparison.OrdinalIgnoreCase))))
+                .ToList();
+
+            if (events.Count > 0 || DateTime.UtcNow >= deadline)
+            {
+                return events;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+    }
     protected DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi => _clients.QuotaApi;
     protected DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi => _clients.AccessToDevToolsApi;
 

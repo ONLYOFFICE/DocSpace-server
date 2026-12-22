@@ -207,8 +207,7 @@ public sealed partial class SkillFrontmatter
     {
         return !string.IsNullOrEmpty(name)
                && name.Length <= MaxNameLength
-               && _nameRegex.IsMatch(name)
-               && !_xmlTagRegex.IsMatch(name);
+               && _nameRegex.IsMatch(name);
     }
 
     private static bool IsValidDescription(string description)

@@ -652,10 +652,52 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Názov zručnosti musí mať 1 až 64 znakov, môže obsahovať iba malé písmená, číslice a jednotlivé pomlčky a nesmie začínať ani končiť pomlčkou</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Zručnosť s názvom {0} v tejto miestnosti už existuje. Použite iný názov</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>Server dokumentov pripojený k tomuto portálu nemôže pracovať so šifrovanými súbormi</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
     <value>Šifrovanú miestnosť nie je možné vytvoriť v úložisku tretej strany</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Skupinu nemožno pozvať do šifrovanej miestnosti: kľúče k súborom sa vydávajú každému používateľovi</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>V miestnosti nie je žiadny súbor, ktorý znalostná báza prijíma</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Žiadny súbor z miestnosti sa nepodarilo skopírovať do znalostnej bázy</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Miestnosť chráni svoj obsah, ale znalostná báza túto ochranu nezachováva. Na pokračovanie potvrďte</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Metadáta sa nepodarilo použiť na všetky položky. Skúste to neskôr znova.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Odkaz bol zrušený počas jeho zmeny</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Šifrovanú miestnosť nemožno vytvoriť zo šablóny: súbory šablóny nie sú šifrované</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} vlastní archivovanú šifrovanú miestnosť. Obnovte ju z archívu a potom zmeňte typ</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} vlastní šifrované miestnosti ({1}). Pred deaktiváciou účtu potrebuje každá miestnosť iného vlastníka: vlastníka môže zmeniť vlastník miestnosti alebo supersprávca, ktorý je jej členom</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} vlastní šifrované miestnosti ({1}). Ak chcete z účtu urobiť hosťa, zmeňte jeho typ a určte príjemcu, ktorý miestnosti prevezme</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Šifrované miestnosti sú na tomto portáli vypnuté</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} nemôže prevziať šifrované miestnosti tohto účtu. Príjemca potrebuje šifrovací kľúč a kľúče ku každému šifrovanému súboru v týchto miestnostiach</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Verejnú miestnosť, miestnosť na vypĺňanie formulárov ani AI agenta nemožno šifrovať</value>
   </data>
 </root>
