@@ -115,7 +115,7 @@ and knowledge bases; an AI project and the entries inside it have no history.
 - **AND** for the folder actions `FolderCreated`, `FolderRenamed`, `FolderMoved`, `FolderMovedWithOverwriting`, `FolderCopied`, `FolderCopiedWithOverwriting`, `FolderMovedToTrash`, `FolderDeleted`, `FolderIndexChanged` and `FolderIndexReordered`
 - **AND** for the room actions `RoomCreated`, `RoomCopied`, `RoomRenamed`, `RoomArchived`, `RoomUnarchived`, `AddedRoomTags`, `DeletedRoomTags`, `RoomLogoCreated`, `RoomLogoDeleted`, `RoomColorChanged`, `RoomCoverChanged`, `RoomIndexingEnabled`, `RoomIndexingDisabled`, `RoomLifeTimeSet`, `RoomLifeTimeDisabled`, `RoomDenyDownloadEnabled`, `RoomDenyDownloadDisabled`, `RoomWatermarkSet`, `RoomWatermarkDisabled` and `RoomIndexExportSaved`
 - **AND** for the link actions `RoomExternalLinkCreated`, `RoomExternalLinkRenamed`, `RoomExternalLinkDeleted` and `RoomExternalLinkRevoked`
-- **AND** for the member actions `RoomCreateUser`, `RoomUpdateAccessForUser`, `RoomRemoveUser`, `RoomChangeOwner`, `RoomGroupAdded`, `RoomUpdateAccessForGroup`, `RoomGroupRemove` and `RoomInviteResend`
+- **AND** for the member actions `RoomCreateUser`, `RoomUpdateAccessForUser`, `RoomRemoveUser`, `RoomChangeOwner`, `RoomUserAddedByOrganization`, `RoomGroupAdded`, `RoomUpdateAccessForGroup`, `RoomGroupRemove` and `RoomInviteResend`
 - **AND** for the form actions `FormSubmit`, `FormOpenedForFilling`, `FormStartedToFill`, `FormPartiallyFilled`, `FormCompletelyFilled` and `FormStopped`, the agent actions `AgentCreated` and `AgentRenamed` (an AI agent room; an AI project writes them to the audit trail only), the skill set actions `SkillSetCreated`, `SkillSetRenamed` and `SkillSetCopied` (an Instructions room) and the knowledge base actions `KnowledgeBaseCreated`, `KnowledgeBaseRenamed` and `KnowledgeBaseCopied` (a Knowledge room)
 
 #### Scenario: Room creation, rename, archive and restore
@@ -153,6 +153,12 @@ and knowledge bases; an AI project and the entries inside it have no history.
 
 - **WHEN** a member of the room is promoted to DocSpace admin through `people/type`
 - **THEN** the room history does not contain `UsersUpdatedType`
+
+#### Scenario: Member added by the organization
+
+- **WHEN** a recovery administrator adds a user to a private room with
+  `PUT privacyroom/recoveryKey/rooms/{roomId}/members`
+- **THEN** the room history contains `RoomUserAddedByOrganization` and no `RoomCreateUser` for that user
 
 ### Requirement: Entries of one action are grouped
 
