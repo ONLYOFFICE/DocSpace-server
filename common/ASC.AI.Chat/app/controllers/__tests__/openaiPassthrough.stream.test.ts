@@ -31,6 +31,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+import type { Response as ServerReply } from "express";
+import express from "express";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   delay,
@@ -65,7 +67,7 @@ const { default: logger } = await import("../../log.js");
 const { createApp } = await import("../../createApp.js");
 const { aiServiceBaseUrl } = await import("../../storage/httpClient.js");
 
-let server: { port: number; close: () => Promise<void> };
+let server: Awaited<ReturnType<typeof listen>>;
 beforeAll(async () => {
   server = await listen(createApp());
 });
@@ -220,6 +222,68 @@ describe("the SSE relay", () => {
       "openai passthrough: stream ended early: Error: connection reset",
     );
   });
+});
+
+describe("a client that reads slowly", () => {
+  // The answer of the server refuses more bytes until the test lets it drain, as that of a full
+  // socket does.
+  let reply: ServerReply | undefined;
+  let full = false;
+  let slow: Awaited<ReturnType<typeof listen>>;
+  beforeAll(async () => {
+    const app = express();
+    app.use((_req, res, next) => {
+      const write = res.write.bind(res) as (chunk: unknown) => boolean;
+      res.write = ((chunk: unknown) => write(chunk) && !full) as typeof res.write;
+      reply = res;
+      next();
+    });
+    app.use(createApp());
+    slow = await listen(app);
+  });
+  afterAll(() => slow.close());
+
+  it.each([
+    ["chat", "chat/completions", CHAT, streamBody, CALLER],
+    [
+      "an edit",
+      "images/edits",
+      EDITS,
+      "form",
+      {
+        ...CALLER,
+        "Content-Type": "multipart/form-data; boundary=test",
+        Accept: "text/event-stream",
+      },
+    ],
+  ])(
+    "gets no ping inside an event whose end still waits: %s",
+    async (_what, sub, path, body, headers) => {
+      useProfile(upstream);
+      const provider = controlledStream();
+      useProvider(upstream, `${PROVIDER}/${sub}`, () => sse(provider.stream));
+      const exchange = send(slow.port, { path, headers, body });
+      await until(() => upstream.seen.length === 3);
+
+      full = true;
+      provider.push('data: {"b64_json":"AAAA');
+      await until(() => bodyOf(exchange) === 'data: {"b64_json":"AAAA');
+      provider.push('BBBB"}\n\n');
+      await settle();
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settle();
+      expect(bodyOf(exchange)).toBe('data: {"b64_json":"AAAA');
+
+      full = false;
+      reply?.emit("drain");
+      const event = 'data: {"b64_json":"AAAABBBB"}\n\n';
+      await until(() => bodyOf(exchange) === event);
+      await vi.advanceTimersByTimeAsync(10_000);
+      await until(() => bodyOf(exchange) === event + SSE_PING);
+      provider.close();
+      await exchange.done;
+    },
+  );
 });
 
 describe("image edit streaming", () => {
@@ -490,6 +554,116 @@ describe("image edit streaming", () => {
         size: "1024x1024",
       })}\n\n`;
     expect(reply.body).toBe(SSE_PING + event("ONE") + event("TWO"));
+  });
+
+  const picture =
+    'event: image_edit.completed\ndata: {"type":"image_edit.completed","b64_json":"ONE"}\n\n';
+
+  it("sends the picture of a JSON answer as an event before the keep-alive too", async () => {
+    useProfile(upstream);
+    useProvider(upstream, `${PROVIDER}/images/edits`, () =>
+      HttpResponse.json({ data: [{ b64_json: "ONE" }] }),
+    );
+
+    const reply = await start(
+      EDITS,
+      JSON.stringify({ stream: true, contentType, multipartBase64: "AA==" }),
+    ).done;
+
+    expect(reply.status).toBe(200);
+    expect(reply.headers["content-type"]).toBe("text/event-stream; charset=utf-8");
+    expect(reply.body).toBe(picture);
+  });
+
+  it.each([
+    ["without a content type", {}],
+    ["of an unknown type", { "Content-Type": "application/octet-stream" }],
+  ])("relays an answer %s as it came before the keep-alive", async (_what, headers) => {
+    useProfile(upstream);
+    useProvider(
+      upstream,
+      `${PROVIDER}/images/edits`,
+      () =>
+        new HttpResponse(encoder.encode(picture), { headers: headers as Record<string, string> }),
+    );
+
+    const reply = await start(
+      EDITS,
+      JSON.stringify({ stream: true, contentType, multipartBase64: "AA==" }),
+    ).done;
+
+    expect(reply.status).toBe(200);
+    expect(reply.body).toBe(picture);
+  });
+
+  it.each([
+    ["false, whatever its Accept header", part("stream", "false"), "application/json"],
+    [
+      "true and then false",
+      part("stream", "true") + part("stream", "false"),
+      "text/event-stream; charset=utf-8",
+    ],
+  ])("goes by the first stream field of the form: %s", async (_what, form, type) => {
+    useProfile(upstream);
+    useProvider(upstream, `${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
+
+    const reply = await start(EDITS, `${form}--test--\r\n`, {
+      ...RAW,
+      Accept: "application/json, text/event-stream",
+    }).done;
+
+    expect(reply.headers["content-type"]).toBe(type);
+  });
+
+  it("keeps the edit alive while a JSON answer is still arriving", async () => {
+    useProfile(upstream);
+    const provider = controlledStream();
+    useProvider(
+      upstream,
+      `${PROVIDER}/images/edits`,
+      () => new HttpResponse(provider.stream, { headers: { "Content-Type": "application/json" } }),
+    );
+    const exchange = start(
+      EDITS,
+      JSON.stringify({ stream: true, contentType, multipartBase64: "AA==" }),
+    );
+    provider.push('{"data":[{"b64_json":');
+    await until(() => exchange.current() !== undefined);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await until(() => bodyOf(exchange) === SSE_PING);
+    provider.push('"ONE"}]}');
+    provider.close();
+
+    expect((await exchange.done).body).toBe(SSE_PING + picture);
+  });
+
+  it("passes on the error a provider reports inside a 200 to a streamed edit", async () => {
+    const { exchange, held } = await editCommitted(true);
+
+    held.release(HttpResponse.json(refusal));
+
+    expect((await exchange.done).body).toBe(`${SSE_PING}data: ${JSON.stringify(refusal)}\n\n`);
+  });
+
+  it("does not wait longer than 5 s for the body of a 5xx", async () => {
+    useProfile(upstream);
+    const provider = controlledStream();
+    const calls = useProvider(
+      upstream,
+      `${PROVIDER}/images/edits`,
+      () => new HttpResponse(provider.stream, { status: 500 }),
+    );
+    const exchange = start(EDITS, "form", RAW);
+    await until(() => calls.length === 1);
+    await settle();
+    await vi.advanceTimersByTimeAsync(4_999);
+    await settle();
+    expect(exchange.current()).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect((await exchange.done).status).toBe(502);
   });
 
   it.each([

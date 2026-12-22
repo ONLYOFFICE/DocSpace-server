@@ -204,7 +204,8 @@ public class AiGatewayProxyController(
         return true;
     }
 
-    private static bool IsPathAllowed(string path)
+    /// <summary>Whether the proxy relays the path to the gateway; the others answer 404.</summary>
+    public static bool IsPathAllowed(string path)
     {
         if (string.IsNullOrEmpty(path))
         {

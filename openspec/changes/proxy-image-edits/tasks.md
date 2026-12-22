@@ -6,12 +6,14 @@
 - [x] 1.2 The `metadata` field of the ONLYOFFICE provider
 - [x] 1.3 The gateway proxy: the path `images/edits`, the form left unread by MVC, 400 for a `Content-Type` that does not parse
 - [x] 1.4 The keep-alive comment only between two events
+- [x] 1.5 At most 100 parts in a form
+- [x] 1.6 The chat library `1.1.0-release.5.image.2`; `fromConnectedCloud` dropped from a profile write and the document
 
 ## 2. Tests
 
 - [x] 2.1 vitest, `openaiPassthrough.test.ts` "images/edits": the envelope, the refused bodies, the limits at and over their value, `metadata`, the answers of the provider
 - [x] 2.2 vitest, `openaiPassthrough.stream.test.ts` "image edit streaming": both keep-alives, a failure after each, no comment inside an event
-- [x] 2.3 `AiGatewayProxyBodyTests.cs::Proxy_SendsTheBodyAsItCame, Mvc_ActionWithARouteParameter_ReadsTheFormBeforeTheAction, Proxy_ContentTypeThatDoesNotParse_IsRefused`
+- [x] 2.3 `AiGatewayProxyBodyTests.cs::Proxy_SendsTheBodyAsItCame, Mvc_ActionWithARouteParameter_ReadsTheFormBeforeTheAction, Proxy_ContentTypeThatDoesNotParse_IsRefused, Proxy_RelaysOnlyThePathsOfTheList`
 - [x] 2.4 `OpenAiImagesEditsTests.cs::ImagesEdits_ByAUser_ReachesTheProviderAsTheFormItWasSentAs, ImagesEdits_NeitherMultipartNorAnEnvelope_Answers400AndTheProviderIsNotAsked, ImagesEdits_ByAGuest_Answers403AndTheProviderIsNotAsked` on the test stack
 - [ ] 2.5 An edit through a real AI gateway: that it serves `images/edits` and reads `metadata` from the form. Not done: the test stack has no gateway. The team of the gateway can answer it
 

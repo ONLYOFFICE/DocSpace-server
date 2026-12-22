@@ -26,17 +26,24 @@ image generation and edits, search and contents (others 404).
 
 #### Scenario: Form through the gateway proxy
 
-- **WHEN** a member posts a multipart form to `gateway/images/edits` or `gateway/byok/{profileId}/images/edits`
+- **WHEN** a member posts a multipart form with a `Content-Length` to `gateway/images/edits` or
+  `gateway/byok/{profileId}/images/edits`
 - **THEN** the gateway gets the bytes and the `Content-Type` of the form as they were sent
+
+#### Scenario: Content type that does not parse
+
+- **WHEN** a member posts a body to the gateway proxy with a `Content-Type` that is not a media type
+- **THEN** the system answers 400 and the gateway is not called
 
 ## ADDED Requirements
 
 ### Requirement: Image edits through the passthrough
 
 `aiOpenaiImagesEdits` SHALL relay a multipart form to the image edit route of the provider of the profile in the path,
-for the callers and with the refusals of "OpenAI-compatible passthrough". The body is the form itself, or a JSON
-envelope with the base64 of its bytes (`multipartBase64`), its `contentType` with a boundary and an optional boolean
-`stream`. Any other body SHALL answer 400, before the provider is called.
+for the callers and with the refusals of "OpenAI-compatible passthrough". The body is the form, or a JSON envelope
+with its base64 (`multipartBase64`), its `contentType` and an optional boolean `stream`. Another content type, a
+malformed envelope, an empty form, one of over 100 parts and one without a boundary of 1 to 70 characters SHALL
+answer 400 without calling the provider.
 
 #### Scenario: Both forms of the body
 
@@ -48,6 +55,16 @@ envelope with the base64 of its bytes (`multipartBase64`), its `contentType` wit
 - **WHEN** the owner posts a JSON body without `multipartBase64`, an empty `multipartBase64`, a `contentType` without a
   boundary, a `stream` that is not a boolean, or a body of another content type
 - **THEN** the system answers 400 and the provider is not called
+
+#### Scenario: Number of parts
+
+- **WHEN** a User posts a form of 100 parts, and one of 101, raw or in the envelope
+- **THEN** the first is relayed and the second answers 400
+
+#### Scenario: Length of the boundary
+
+- **WHEN** a User posts a form whose boundary has 70 characters, and one whose boundary has 71
+- **THEN** the first is relayed and the second answers 400
 
 #### Scenario: Guest edits an image
 
@@ -79,7 +96,7 @@ as the base64 of the limit plus 4096 bytes.
 
 While the provider has sent no headers, `aiOpenaiImagesEdits` SHALL answer 200 and keep the answer alive: 10 seconds
 after a streamed request arrived with SSE comments, 20 seconds after another one with JSON whitespace. An envelope is
-streamed by its `stream`; a form when its `Accept` names `text/event-stream` or its field `stream` is `true`. A failure
+streamed by its `stream`; a form by its field `stream` or, without one, by an `Accept` of `text/event-stream`. A failure
 after that 200 is reported in the body. In a relayed stream a comment stands only between two events.
 
 #### Scenario: Edit that is not streamed
@@ -95,14 +112,19 @@ after that 200 is reported in the body. In a relayed stream a comment stands onl
 
 #### Scenario: JSON answer to a streamed edit
 
-- **WHEN** the provider sends no headers for 10 seconds after a request with `stream` true and then answers 200 with JSON
-- **THEN** each image of its `data` that has `b64_json` arrives as an `image_edit.completed` event, and an answer without
-  one as an error event
+- **WHEN** the provider answers a request with `stream` true with 200 and JSON, before or after the 10 seconds
+- **THEN** the answer is an event stream where each image of its `data` that has `b64_json` is an `image_edit.completed`
+  event; an answer without one is an error event, with the provider's own error when it holds one
 
 #### Scenario: Silence inside an event
 
 - **WHEN** a provider sends the `event:` line of an event and is silent for 30 seconds before its `data:`
 - **THEN** no comment is written between the two lines
+
+#### Scenario: Client that reads slowly
+
+- **WHEN** the end of an event still waits for the client to read, for 30 seconds
+- **THEN** no comment is written before that end
 
 ### Requirement: Entry an image edit is made for
 

@@ -88,7 +88,7 @@ public class ChatImageTests(AspireAppFixture fixture) : ChatPart3TestBase(fixtur
         var thread = await CreateThreadAsync(profileId: chatProfile.Id);
         chat.Enqueue(StubModelProvider.ToolCall(GenerateImageTool, DrawingArguments), StubModelProvider.Text("Here is your picture."));
         await SendWithStreamAsync(thread.ThreadId, PictureRequest, chatProfile.Id);
-        var source = await PictureOfAsync(thread.ThreadId, GenerateImageTool);
+        var source = await PictureOfAsync(thread.ThreadId, GenerateImageTool, replies: 1);
 
         const string instruction = "make the circle blue";
         chat.Enqueue(
@@ -103,13 +103,13 @@ public class ChatImageTests(AspireAppFixture fixture) : ChatPart3TestBase(fixtur
         edit.Headers!["Content-Type"].Single().Should().StartWith("multipart/form-data;");
         var form = Encoding.Latin1.GetString(edit.BodyAsBytes!);
         form.Should().Contain(instruction).And.Contain("\u0089PNG", "the bytes of the earlier picture are the source");
-        (await PictureOfAsync(thread.ThreadId, EditImageTool)).Should().NotBe(source, "the edit is a picture of its own");
+        (await PictureOfAsync(thread.ThreadId, EditImageTool, replies: 2)).Should().NotBe(source, "the edit is a picture of its own");
     }
 
-    /// <summary>The reference of the one picture the tool made in the thread.</summary>
-    private async Task<string> PictureOfAsync(string threadId, string tool)
+    /// <summary>The reference of the one picture the tool made in the thread, once it holds that many replies.</summary>
+    private async Task<string> PictureOfAsync(string threadId, string tool, int replies)
     {
-        var messages = await WaitForAssistantRepliesAsync(threadId);
+        var messages = await WaitForAssistantRepliesAsync(threadId, replies);
         var call = AssistantMessages(messages).SelectMany(ToolCallsOf).Should()
             .ContainSingle(c => c.Name == tool, string.Join("\n", messages)).Subject;
         call.Result.Should().NotBeNull("the call resolved");

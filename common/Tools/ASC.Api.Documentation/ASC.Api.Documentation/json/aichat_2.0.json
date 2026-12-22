@@ -4934,10 +4934,6 @@
                       "type": "boolean",
                       "description": "Whether this profile uses a cloud-hosted provider (e.g. ONLYOFFICE DocSpace)."
                     },
-                    "fromConnectedCloud": {
-                      "type": "boolean",
-                      "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
-                    },
                     "useProxy": {
                       "type": "boolean",
                       "description": "Whether the chat client sends this profile's provider requests through the portal's proxy instead of directly. Has no effect when no proxy is configured."
@@ -15852,7 +15848,7 @@
         ],
         "operationId": "aiOpenaiImagesEdits",
         "summary": "OpenAI image editing passthrough",
-        "description": "Edits images using the provider and credentials of the selected profile. Send multipart form data or wrap the same bytes in a JSON bridge envelope. For a profile of the ONLYOFFICE provider, the service may add a `metadata` form field. It names the entry the edit is billed to. In the envelope, set `stream` to match the provider's multipart `stream` field. A raw multipart request is streamed when its `Accept` header names `text/event-stream` or its form has a `stream` field with the value `true`. Both waits below start when the request arrives, so they include its upload. A streaming request without provider headers after 10 seconds receives SSE comments. A request that is not streamed receives JSON whitespace after 20 seconds without them. If the provider then answers a streaming request with JSON, its images arrive as `image_edit.completed` events. After either keep-alive starts, the HTTP status is 200 and failures are reported in the response body. A client disconnect cancels the provider call.",
+        "description": "Edits images using the provider and credentials of the selected profile. Send multipart form data or wrap the same bytes in a JSON bridge envelope. For a profile of the ONLYOFFICE provider, the service may add a `metadata` form field. It names the entry the edit is billed to. In the envelope, set `stream` to match the provider's multipart `stream` field. A raw multipart request is streamed when the `stream` field of its form is `true` or, without that field, when its `Accept` header names `text/event-stream`. Both waits below start when the request arrives, so they include its upload. A streaming request without provider headers after 10 seconds receives SSE comments. A request that is not streamed receives JSON whitespace after 20 seconds without them. If the provider answers a streaming request with JSON, each image of it that has `b64_json` arrives as an `image_edit.completed` event, and an answer without one as an error event. After either keep-alive starts, the HTTP status is 200 and failures are reported in the response body. A client disconnect cancels the provider call.",
         "responses": {
           "200": {
             "description": "The provider's image response or server-sent events. A failure after a keep-alive starts is delivered in the response body.",
@@ -15872,7 +15868,7 @@
             }
           },
           "400": {
-            "description": "The request is neither JSON nor multipart, the bridge envelope is invalid, the provider refused the multipart request, or the AI service refused the profile identifier.",
+            "description": "The request is neither JSON nor multipart, the bridge envelope is invalid, the form is empty, has no boundary of 1 to 70 characters or has more than 100 parts, the provider refused the multipart request, or the AI service refused the profile identifier.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18262,10 +18258,6 @@
               true
             ]
           },
-          "fromConnectedCloud": {
-            "type": "boolean",
-            "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
-          },
           "useProxy": {
             "type": "boolean",
             "description": "Whether the chat client sends this profile's provider requests through the portal's proxy instead of directly. Has no effect when no proxy is configured.",
@@ -18617,10 +18609,6 @@
             "examples": [
               true
             ]
-          },
-          "fromConnectedCloud": {
-            "type": "boolean",
-            "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
           },
           "useProxy": {
             "type": "boolean",
@@ -19001,10 +18989,6 @@
             "examples": [
               true
             ]
-          },
-          "fromConnectedCloud": {
-            "type": "boolean",
-            "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
           },
           "useProxy": {
             "type": "boolean",

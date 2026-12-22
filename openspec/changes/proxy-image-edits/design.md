@@ -40,14 +40,19 @@ Existing behaviour the design relies on:
 5. **A comment only after a blank line.** An image stream names its event on a line of its own ahead of `data:`; a
    comment between the two ends the event without data, and the OpenAI SDK fails on it.
 
-6. **A finished picture is not an error.** A provider that ignores `stream` answers with plain JSON. After the keep-alive
-   the answer is an event stream already, so the pictures are sent as `image_edit.completed` events, the ones the
-   client of the editor reads. Alternative - the error event of chat completions: rejected, a paid picture is lost.
+6. **A finished picture is not an error.** A provider that ignores `stream` answers with plain JSON. The pictures are sent
+   as `image_edit.completed` events, the ones the client of the editor reads, whether or not the keep-alive has started.
+   An image that comes as a `url` has no such event, so an answer of only those is an error event.
+   Alternative - the error event of chat completions: rejected, a paid picture is lost.
+7. **A form has at most 100 parts.** The form is scanned in one go for `stream` and `metadata`, which holds the process,
+   and each part adds to it. Alternative - a parser that yields: rejected, more code for forms no client sends.
 
 ## Risks / Trade-offs
 
 - [The gateway does not read `metadata` from a form, or refuses it] -> not shown by this repository; open in the tasks.
 - [An envelope is parsed and decoded synchronously, and blocks the process meanwhile] -> the decoded length is checked
   instead of a pattern over the text, which took most of that time; what is left grows with the envelope.
+- [The scan of a form whose boundary is a few characters long is slow on a body made for it, whatever the number of
+  parts] -> it grows with the body, which has its limit; the caller has to upload that body for each scan.
 - [A form that is not streamed answers 200 after 20 seconds, so a later refusal of the provider loses its status] -> the
   same trade as for image generations: without it a proxy in front of the portal drops the request.

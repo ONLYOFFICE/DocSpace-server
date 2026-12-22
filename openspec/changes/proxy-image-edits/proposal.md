@@ -16,6 +16,10 @@ any other path, so an edit cannot be made from the editor on a DocSpace profile.
   answering 404, and relays a form body as it came.
 - The gateway proxy answers 400 to a `Content-Type` that does not parse.
 - The keep-alive comment of a relayed event stream is written only between two events, for chat completions as well.
+- The chat library is updated to `1.1.0-release.5.image.2`. The model of a chat with an image model gets the tool
+  `edit_image`, which changes a picture of the thread. The routes the library adds (`profiles/portal-account`,
+  `web-search/search`, `web-search/crawl`) are not served. Its mark of a profile from a connected portal
+  (`fromConnectedCloud`) is dropped from a profile write.
 
 ## Capabilities
 
@@ -38,7 +42,8 @@ None.
     `*:write`.
   - The web client: the document editor already relays string bodies of the plugin under this prefix, so nothing in it
     changes for the envelope.
-  - Published SDKs and the OpenAPI document: one operation is added. The SDKs hold it after they are regenerated.
+  - Published SDKs and the OpenAPI document: one operation is added, and `AiMCPItem` gets the field `imageArgs`. The SDKs hold them after
+    they are regenerated.
   - Webhooks, socket events, backup and restore, portal migration, stored data: none, nothing is stored.
 - A comment inside a relayed event stream comes later than before when a provider sends an event in parts. No
   requirement names its place.
@@ -47,7 +52,7 @@ No row of `openspec/deviations.md` is touched.
 
 ## Impact
 
-- `common/ASC.AI.Chat` - the passthrough controller, the route and its OpenAPI texts.
+- `common/ASC.AI.Chat` - the passthrough controller, the route and its OpenAPI texts, the chat library, profile writes.
 - `products/ASC.AI/Server` - the gateway proxy; `common/ASC.Api.Core` - a filter that keeps MVC from reading a form an
   action relays.
 - Tests: vitest of the chat service, `products/ASC.AI/ASC.AI.Tests`, `common/Tests/ASC.Core.Common.Tests`.

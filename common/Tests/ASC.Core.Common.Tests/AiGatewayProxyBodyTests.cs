@@ -60,6 +60,23 @@ public class AiGatewayProxyBodyTests
         (await PostAsync(path, contentType, body)).Should().Be((200, contentType, body));
     }
 
+    [Theory]
+    [InlineData("models", true)]
+    [InlineData("chat/completions", true)]
+    [InlineData("images/generations", true)]
+    [InlineData("images/edits", true)]
+    [InlineData("search", true)]
+    [InlineData("contents", true)]
+    [InlineData("images/variations", false)]
+    [InlineData("images/edits/x", false)]
+    [InlineData("images%2Fedits", false)]
+    [InlineData("../images/edits", false)]
+    [InlineData("", false)]
+    public void Proxy_RelaysOnlyThePathsOfTheList(string path, bool relayed)
+    {
+        AiGatewayProxyController.IsPathAllowed(path).Should().Be(relayed);
+    }
+
     [Fact]
     public async Task Proxy_NoContentType_SendsJson()
     {

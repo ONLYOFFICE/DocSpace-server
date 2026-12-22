@@ -113,6 +113,11 @@ const TOO_LARGE = {
 };
 
 describe("buildOpenApiDocument with no routes", () => {
+  // The library marks a profile it copied from a connected portal; this service stores no such mark.
+  it("publishes no property the service does not serve", () => {
+    expect(JSON.stringify(openApiDocument)).not.toContain("fromConnectedCloud");
+  });
+
   it("emits the document frame", () => {
     expect(build({})).toEqual({
       openapi: "3.1.1",

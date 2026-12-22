@@ -40,7 +40,7 @@ import {
   useUpstream,
 } from "../../__tests__/helpers/upstream.js";
 import { responseViolations } from "../../__tests__/helpers/schema.js";
-import { listen, send, until } from "../../__tests__/helpers/rawHttp.js";
+import { listen, send, until, ioTurn } from "../../__tests__/helpers/rawHttp.js";
 import type { RawReply, RawRequest } from "../../__tests__/helpers/rawHttp.js";
 import {
   CALLER,
@@ -74,7 +74,7 @@ const { default: logger } = await import("../../log.js");
 const { createApp } = await import("../../createApp.js");
 const { aiServiceBaseUrl } = await import("../../storage/httpClient.js");
 
-let server: { port: number; close: () => Promise<void> };
+let server: Awaited<ReturnType<typeof listen>>;
 beforeAll(async () => {
   server = await listen(createApp());
 });
@@ -1314,10 +1314,12 @@ describe("images/edits", () => {
       await until(() => asked);
 
       exchange.abort();
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await until(() => server.connections() === 0);
       release();
       await until(() => vi.mocked(logger.warn).mock.calls.length > 0);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      for (let i = 0; i < 30; i += 1) {
+        await ioTurn();
+      }
 
       expect(calls).toEqual([]);
     });
@@ -1344,6 +1346,81 @@ describe("images/edits", () => {
     expect(reply.status).toBe(413);
     expect(upstream.seen).toHaveLength(2);
   }, 20_000);
+
+  it("accepts a decoded body of exactly the ONLYOFFICE multipart limit", async () => {
+    useProfile(profileDto({ providerType: "onlyoffice" }));
+    let size = 0;
+    upstream.use(
+      http.post(`${GATEWAY}/images/edits`, async ({ request }) => {
+        size = (await request.arrayBuffer()).byteLength;
+        return HttpResponse.json(imageResult);
+      }),
+    );
+
+    const reply = await post(
+      route,
+      JSON.stringify({ contentType, multipartBase64: Buffer.alloc(28 * MB).toString("base64") }),
+    );
+
+    expect(reply.status).toBe(200);
+    expect(size).toBe(28 * MB);
+  }, 20_000);
+
+  it("reads the URL-safe alphabet of base64 as well", async () => {
+    useProfile();
+    const calls = useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
+
+    const reply = await post(route, JSON.stringify({ contentType, multipartBase64: "Pz8_Pj4-" }));
+
+    expect(reply.status).toBe(200);
+    expect(calls[0]?.body).toBe("???>>>");
+  });
+
+  // Every part costs the scan of the form, which holds the process.
+  it.each([
+    [100, 200],
+    [101, 400],
+  ])("answers a form of %i parts with %i, in both forms of the body", async (parts, status) => {
+    const form = `${'--test-boundary\r\nContent-Disposition: form-data; name="a"\r\n\r\n1\r\n'.repeat(parts)}--test-boundary--\r\n`;
+    const envelope = JSON.stringify({
+      contentType,
+      multipartBase64: Buffer.from(form).toString("base64"),
+    });
+    useProfile();
+    const calls = useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
+
+    const raw = await post(route, form, { ...CALLER, "Content-Type": contentType });
+    const wrapped = await post(route, envelope);
+
+    expect([raw.status, wrapped.status]).toEqual([status, status]);
+    expect(calls).toHaveLength(status === 200 ? 2 : 0);
+    expect(responseViolations("aiOpenaiImagesEdits", status, json(raw))).toEqual([]);
+  });
+
+  it.each([
+    ["is empty", "", contentType, 400],
+    ["has no boundary", "form", "multipart/form-data", 400],
+    [
+      "has a boundary of 70 characters",
+      "form",
+      `multipart/form-data; boundary=${"b".repeat(70)}`,
+      200,
+    ],
+    [
+      "has a boundary of 71 characters",
+      "form",
+      `multipart/form-data; boundary=${"b".repeat(71)}`,
+      400,
+    ],
+  ])("answers a raw form that %s", async (_what, body, type, status) => {
+    useProfile();
+    const calls = useProvider(`${PROVIDER}/images/edits`, () => HttpResponse.json(imageResult));
+
+    const reply = await post(route, body, { ...CALLER, "Content-Type": type });
+
+    expect(reply.status).toBe(status);
+    expect(calls).toHaveLength(status === 200 ? 1 : 0);
+  });
 
   it("applies the raw multipart limit before reading the body", async () => {
     useProfile(profileDto({ providerType: "onlyoffice" }));
