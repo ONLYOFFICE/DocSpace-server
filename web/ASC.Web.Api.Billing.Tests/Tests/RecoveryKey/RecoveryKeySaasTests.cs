@@ -93,7 +93,7 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
             ((int)created.StatusCode).Should().Be(403);
         }
 
-        foreach (var (method, path, body) in new (string Method, string Path, string? Body)[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") }.Concat(_coverageStageRoutes).Concat(_restoreStageRoutes).Concat(_successionStageRoutes))
+        foreach (var (method, path, body) in new (string Method, string Path, string? Body)[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") }.Concat(_coverageStageRoutes).Concat(_restoreStageRoutes).Concat(_successionStageRoutes).Concat(_lifecycleStageRoutes))
         {
             (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
         }
@@ -140,6 +140,19 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         ("PUT", "api/2.0/privacyroom/recoveryKey/verified", $$"""{"id":"{{Guid.NewGuid()}}"}""")
     ];
 
+    /// <summary>The routes of the lifecycle stage, each with a valid body and with an empty one.</summary>
+    private static readonly (string Method, string Path, string? Body)[] _lifecycleStageRoutes =
+    [
+        ("PUT", "api/2.0/privacyroom/recoveryKey/disable", $$"""{"id":"{{Guid.NewGuid()}}","passwordHash":"x"}"""),
+        ("PUT", "api/2.0/privacyroom/recoveryKey/disable", "{}"),
+        ("PUT", "api/2.0/privacyroom/recoveryKey/enable", $$"""{"id":"{{Guid.NewGuid()}}","passwordHash":"x"}"""),
+        ("PUT", "api/2.0/privacyroom/recoveryKey/enable", "{}"),
+        ("DELETE", "api/2.0/privacyroom/recoveryKey", $$"""{"id":"{{Guid.NewGuid()}}","passwordHash":"x"}"""),
+        ("DELETE", "api/2.0/privacyroom/recoveryKey", "{}"),
+        ("PUT", "api/2.0/privacyroom/recoveryKey/words-checked", $$"""{"id":"{{Guid.NewGuid()}}"}"""),
+        ("PUT", "api/2.0/privacyroom/recoveryKey/words-checked", "{}")
+    ];
+
     private static async Task<int> Send(HttpClient files, string method, string path, string? body)
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), path);
@@ -181,6 +194,17 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         var files = await FilesAsOwner();
 
         foreach (var (method, path, body) in _successionStageRoutes)
+        {
+            (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
+        }
+    }
+
+    [Fact]
+    public async Task TheRoutesOfTheLifecycleStage_Are403ForThePortalOwner()
+    {
+        var files = await FilesAsOwner();
+
+        foreach (var (method, path, body) in _lifecycleStageRoutes)
         {
             (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
         }
