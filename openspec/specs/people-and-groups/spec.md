@@ -117,7 +117,7 @@ this file. Every operation here answers 401 to an anonymous caller unless the re
 
 - **WHEN** a member sets their own `lastName` to `O’Brien` (typographic apostrophe) or `O'Brien`
 - **THEN** the name is stored as sent
-- **AND** a name with a full stop (`J. R.`, `example.com`) answers 400 "Incorrect firstname or lastname", so that a name cannot carry a domain into the letters the portal sends
+- **AND** under the name rule the installation ships, a name with a full stop (`J. R.`, `example.com`) answers 400 "Incorrect firstname or lastname", so that a name cannot carry a domain into the letters the portal sends
 
 ### Requirement: Nobody else edits the Owner
 

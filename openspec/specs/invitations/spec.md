@@ -134,7 +134,7 @@ SHALL NOT be created through this operation.
 ### Requirement: Adding an account without a letter
 
 The undocumented `POST /api/2.0/people/active` SHALL create an account of the requested type, a guest
-included, from the same fields as `addMember`, and SHALL send the new address no letter. The account SHALL
+included, and SHALL send the new address no letter. The account SHALL
 be Active at once with its email activation Pending, the same state as after `addMember`; the operation does
 not confirm the address.
 

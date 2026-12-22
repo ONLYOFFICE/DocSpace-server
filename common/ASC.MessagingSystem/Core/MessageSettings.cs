@@ -71,7 +71,7 @@ public class MessageSettings
             return null;
         }
 
-        // the address header is ours: a copy the caller sent, in any letter case, is dropped
+        // the address header is ours: a copy the caller sent is dropped
         var headers = request.Headers
             .Where(h => !string.Equals(h.Key, XRemoteIpAddress, StringComparison.OrdinalIgnoreCase))
             .ToDictionary(k => k.Key, v => v.Value);
@@ -88,10 +88,11 @@ public class MessageSettings
 
     /// <summary>
     /// Takes the editor's address and user agent from the query of a document server callback
-    /// (<see cref="CallbackClientIpParameter"/>, <see cref="CallbackClientUserAgentParameter"/>), so that what the
-    /// callback does is recorded with the editor's, not with the document server's. Call it only once the callback's
-    /// key and token are verified: any other request can name these parameters itself, and its address and user agent
-    /// stay those of the connection.
+    /// (<see cref="CallbackClientIpParameter"/>, <see cref="CallbackClientUserAgentParameter"/>) for the records of
+    /// what the callback does: the address for each record, the user agent for a record built from the request (one
+    /// built from the copied headers keeps the user agent the request came with). Call it only once the callback has
+    /// passed its checks, the key and, where the document server signs its requests, the token: any other request can
+    /// name these parameters itself, and its address and user agent stay those of the connection.
     /// </summary>
     public static void UseCallbackClient(HttpContext context)
     {
