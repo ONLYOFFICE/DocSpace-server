@@ -118,10 +118,10 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 8. Closing
 
-- [ ] 8.1 Run once `08_Private` and `07_Settings` on a portal that never creates a key, and the SaaS suite; compare with the base.
+- [x] 8.1 Run once `08_Private` and `07_Settings` on a portal that never creates a key, and the SaaS suite; compare with the base.
   Verify: totals and date in "Closing runs"
-- [ ] 8.2 Run `prove-red.sh` once over every test marked "Red". Verify: the list with its result in "Closing runs"
-- [ ] 8.3 Re-emit the OpenAPI documents and check that nothing was removed; fill "Hand-over": limits, refusals in their order,
+- [x] 8.2 Run `prove-red.sh` once over every test marked "Red". Verify: the list with its result in "Closing runs"
+- [x] 8.3 Re-emit the OpenAPI documents and check that nothing was removed; fill "Hand-over": limits, refusals in their order,
   what a mock mirrors. The documents are not committed. Verify: `VALIDATE`; one log entry that points to it
 - [ ] 8.4 With the client team: the client of `release/v4.1.0` against the branch, on a portal without a key and on one with a
   disabled key: upload, invitation, link, owner change, and no request of the key. Verify: the result in "Closing runs"

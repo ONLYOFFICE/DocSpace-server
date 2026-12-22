@@ -225,7 +225,53 @@ this design assumed:
 
 ## Closing runs
 
-Filled by group 8.
+### Wide runs (task 8.1)
+
+On 2026-12-22 at `b7228531ca`, on portals the tests create without a key unless a test makes one. The four parts of
+`ASC.Files.Tests` are those of "Tests failing on the base", compared by name.
+
+| Run | Tests | Failed | Against the base |
+|---|---|---|---|
+| `_08_Privacy.RecoveryKey` | 440 | 0 | none on the base either |
+| `_08_Privacy.ExternalLinks` | 171 | 1 | the same one |
+| `_08_Privacy`, the rest | 615 | 21 | the same 21 |
+| `_07_Settings` | 440 | 4 | the same four |
+| `ASC.Web.Api.Billing.Tests`, whole | 587 | 7 | the same seven, from a run of their five classes at `093fbb49b5` |
+| `ASC.Core.Common.Tests`, whole | 3605 | 1 | not run on the base |
+
+The failure of the last row is `IntrospectionEndpointResolutionTests::RelativeEndpoint_IsResolvedAgainstTheAuthority`; no
+commit of the stage touches that test or the method it calls. `ASC.Web.slnx` builds.
+
+### Tests proven red (task 8.2)
+
+`prove-red.sh` on 2026-12-22 at `7f58c1270f`, in two batches: red without the code named here, 16 of 16, each at the
+assertion about that code, and green with it, 16 of 16. The last row ran alone, as without the date the pass ends every
+disabled key.
+
+| Test | What was taken away |
+|---|---|
+| `RecoveryRoomWrapsTests::AnEventThatCannotBeSaved_Is500_AndHandsNoWrapOut` | the wait for the stored event |
+| `RecoveryWriteTests::AFileWithoutAWrap_Is404_AndTheEventNamesTheOtherFileAlone` | the condition on the wrap |
+| `RecoveryKeyPasswordTests::WrongPasswordsFromSeveralAddresses_BlockTheCaller_AndNobodyElse` | the count by the caller alone |
+| `RecoveryKeyFormerIdsTests::ALinkUnderAFormerId_IsRefused_AlsoAfterAnotherReplacementAndAVerification` | the former ids |
+| `RecoveryKeyDisableTests::SomebodyElse_IsRefusedBeforeTheBody_AndTheKeyStaysActive` | the role check before the body |
+| `RecoveryKeyDisableTests::ABatchWhileTheKeyIsDisabled_StoresTheOtherKeysAlone` | the lock shared with the batch |
+| `RecoveryKeyEnableTests::TheAdministratorWhoDisabledTheKey_AndAUser_Are403` | the owner's check of enabling |
+| `RecoveryKeyEnableTests::FromTheDateOfTheDeletionOn_Is409` | the check of the date |
+| `RecoveryKeySettingsTests::ADisabledKey_IsDescribedToRecoveryAdministratorsAlone` | the short form of the key |
+| `RecoveryKeyDeleteTests::AnActiveKey_AnotherId_NoId_AndAWrongPassword_AreRefused_AndNothingIsDeleted` | the check of the state |
+| `RecoveryKeyDeleteTests::AListedAdministrator_IsRefused_AndSoIsAnonymous` | the owner's check of the deletion |
+| `RecoveryKeyDeletionPassTests::OnItsDate_EveryWrapIsDeleted_AlsoInTheTrashAndTheArchive_WithTheAppOff` | the portal in the deletion |
+| `RecoveryKeyCoverageTests::AdminOutsideTheRoom_Gets403_AndNoRoomIsNamed` | the role check of the summary |
+| `RecoveryRoomRoutesAccessTests::TheMemberRoute_RefusesAnUnknown_AnOrdinary_AndAnArchivedRoom` | the refusal of an archived room |
+| `RecoveryWriteTests::AUserRemovedDuringTheCall_KeepsNoKey_AndNothingIsRecorded` | the check after the write |
+| `RecoveryKeyDeletionPassTests::ADayBefore_TheNoticeIsStored_AndTheKeyKeepsItsWraps_AndCanBeEnabled` | the date in the deletion |
+
+### OpenAPI (task 8.3)
+
+`files_2.0.json` was emitted from the code at `7f58c1270f` and compared with the committed one: no schema, property,
+parameter or response code is removed. Two operations are gone from it, `files/@private` and `files/settings/external/private`;
+they were renamed before the stage and are the same at `093fbb49b5`. The document is not committed.
 
 ## Hand-over
 
