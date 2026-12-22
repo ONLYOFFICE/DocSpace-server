@@ -51,6 +51,15 @@ public class DynamicCorsPolicyProvider(
 {
     private readonly CorsOptions _options = options.Value;
 
+    // What the Java service answered on these paths: any origin, method and header, no credentials, a preflight kept
+    // for an hour.
+    private static readonly CorsPolicy _oauthEndpointsPolicy = new CorsPolicyBuilder()
+        .AllowAnyOrigin()
+        .AllowAnyMethod()
+        .AllowAnyHeader()
+        .SetPreflightMaxAge(TimeSpan.FromHours(1))
+        .Build();
+
     private string ApiBaseUrl
     {
         get
@@ -74,6 +83,11 @@ public class DynamicCorsPolicyProvider(
         if (policy is null)
         {
             return policy;
+        }
+
+        if (IsOAuthEndpoint(context.Request.Path))
+        {
+            return _oauthEndpointsPolicy;
         }
 
         var accessToken = context.Request.Headers.Authorization.ToString();
@@ -101,6 +115,19 @@ public class DynamicCorsPolicyProvider(
         }
 
         return BuildOAuthPolicy(policy, origins);
+    }
+
+    /// <summary>
+    /// The endpoints of the OAuth protocol, which the identity service alone serves. A browser app of any origin calls
+    /// them, and the token of such a call belongs to any user of the app: the origins are not read from the app, which
+    /// answers only its creator and the portal's administrators. Of the /.well-known paths only the two metadata
+    /// documents of the identity service are such endpoints.
+    /// </summary>
+    public static bool IsOAuthEndpoint(PathString path)
+    {
+        return path.StartsWithSegments("/oauth2")
+            || path.Equals("/.well-known/openid-configuration", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/.well-known/oauth-authorization-server", StringComparison.OrdinalIgnoreCase);
     }
 
     private static CorsPolicy BuildOAuthPolicy(CorsPolicy basePolicy, IEnumerable<string> oauthOrigins)

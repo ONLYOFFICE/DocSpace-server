@@ -59,6 +59,27 @@ public static class Constants
     public const int WebDavPort = 1900;
     public const int IdentityRegistrationPort = 9090;
     public const int IdentityAuthorizationPort = 8080;
+
+    /// <summary>The .NET identity service (common/services/ASC.Identity), see <see cref="IsDotNetIdentity(IConfiguration)"/>.</summary>
+    public const int IdentityPort = 5028;
+
+    /// <summary>
+    /// Whether the identity service is the .NET one, started under the name of the Java registration container so
+    /// the tests and the router reach it where they reached the container. IDENTITY_DYNAMODB=true adds a DynamoDB local
+    /// for its client table on a SaaS stack (ProjectConfigurator.AddIdentityDynamoDb). IDENTITY_JAVA=true starts the two Java
+    /// containers instead, for a run to compare with. Both flags are read from the AppHost's configuration, so an
+    /// environment variable and an appsettings value of the AppHost set them alike.
+    /// </summary>
+    public static bool IsDotNetIdentity(IConfiguration configuration) => !IsOn(configuration, "IDENTITY_JAVA");
+
+    /// <summary>
+    /// Whether a flag of the AppHost is on. The AppHost does not reference ASC.Common, so the flag takes the values of
+    /// <c>ConfigurationValueExtensions.ReadBool</c> here; any other value is off, with no warning, since the graph is
+    /// built before the AppHost has a logger.
+    /// </summary>
+    public static bool IsOn(IConfiguration configuration, string key) =>
+        configuration[key]?.Trim().ToLowerInvariant() is "true" or "1" or "yes" or "on";
+
     public const int PeoplePort = 5004;
     public const int FilesPort = 5007;
     public const int WebApiPort = 5000;
@@ -108,6 +129,11 @@ public static class Constants
 
     public const string IdentityRegistrationContainer = "onlyoffice-identity-registration";
     public const string IdentityAuthorizationContainer = "onlyoffice-identity-authorization";
+
+    // The DynamoDB local of the .NET identity service's client table (IDENTITY_DYNAMODB=true on a SaaS stack).
+    public const string IdentityDynamoDbContainer = "onlyoffice-identity-dynamodb";
+    public const string DynamoDbLocalVersion = "3.0.0";
+    public const int DynamoDbLocalPort = 8000;
 
     // The Nextcloud the integration tests connect as third-party storage. The account is created by
     // the image on first start (SQLite, no volume), so every run begins with an empty one.
