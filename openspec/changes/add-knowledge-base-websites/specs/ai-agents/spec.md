@@ -4,8 +4,8 @@
 
 ### Requirement: Adding a website to a Knowledge room
 
-`addKnowledgeWebsite` SHALL add an address to a Knowledge room and answer it with `id`, `url`, `createdBy` and
-`created`. The address SHALL be an absolute `http` or `https` URL with a host and no user name, space or control
+`addKnowledgeWebsite` SHALL add an address to a Knowledge room and answer it with `id`, `url`, `title`, `createdBy`
+and `created`. The address SHALL be an absolute `http` or `https` URL with a host and no user name, space or control
 character, at most 2 048 characters after trimming, else 400; the same address twice in a room SHALL answer 409. It SHALL need the right to add a file to
 the room (403) and answer 404 for any id that is no Knowledge room.
 
@@ -75,7 +75,7 @@ the room (403) and answer 404 for any id that is no Knowledge room.
 `addKnowledgeWebsite` SHALL resolve the host of a well-formed address after the room and the right are checked
 and before the address is stored, and SHALL NOT request the address itself. A host that does not exist and a
 host that is or resolves to a blocked address (`webhooks:blacklist`) SHALL answer 400 with one text for both.
-When DNS does not answer within 3 s or fails otherwise, the address SHALL be stored.
+When DNS does not answer within 3 s or fails otherwise, the call SHALL answer 400 with a text of its own.
 
 #### Scenario: Loopback and private addresses
 
@@ -92,7 +92,7 @@ When DNS does not answer within 3 s or fails otherwise, the address SHALL be sto
 #### Scenario: DNS without an answer
 
 - **WHEN** the owner adds an address whose host DNS does not resolve within 3 s
-- **THEN** the system answers 200 and the website is stored
+- **THEN** the system answers 400 with the text that the host could not be checked and nothing is added
 
 ### Requirement: Listing the websites of a Knowledge room
 
@@ -334,6 +334,27 @@ through `retryKnowledgeWebsitesVectorization`.
 - **WHEN** the provider reads the page of an added website and the page holds no text
 - **THEN** its `vectorizationStatus` becomes `Failed` and no chunk of it is stored
 
+### Requirement: Title of a website
+
+`getKnowledgeWebsites`, `addKnowledgeWebsite`, `retryKnowledgeWebsitesVectorization` and the listing of the room SHALL
+carry a `title` of each website: the title of its page as the last indexing that ended `Completed` read it, without
+surrounding spaces and cut to 400 characters. While there is none, `title` SHALL be the website's `url`.
+
+#### Scenario: Page with a title
+
+- **WHEN** the indexing of a website whose page has the title `Pricing - Example` ends `Completed`
+- **THEN** `getKnowledgeWebsites` and the listing of the room carry `title` `Pricing - Example`
+
+#### Scenario: Website not indexed yet
+
+- **WHEN** the owner adds `https://203.0.113.1/help`
+- **THEN** the answer carries `title` `https://203.0.113.1/help`
+
+#### Scenario: Indexing failed
+
+- **WHEN** the first indexing of `https://203.0.113.1/pricing` ends `Failed`
+- **THEN** the listing of the room carries `title` `https://203.0.113.1/pricing`
+
 ### Requirement: Chunks of a deleted website
 
 Deleting a website or its Knowledge room SHALL delete the stored chunks of the website's page, also while its
@@ -360,15 +381,15 @@ answer from the moment of its delete, before its chunks are gone.
 ### Requirement: Clients are told when the indexing of a website ends
 
 When the indexing of a website ends, the clients of the accounts that may read the room SHALL receive the event
-that reports an updated website of that room, with the ids of the website and the room and its
-`vectorizationStatus`, and the readers of the AI rooms section `update-folder` of the room, unless the website was
+that reports an updated website of that room, with the ids of the website and the room, its
+`vectorizationStatus` and its `title`, and the readers of the AI rooms section `update-folder` of the room, unless the website was
 deleted meanwhile or the send fails, which is logged.
 
 #### Scenario: Indexing failed
 
 - **WHEN** the owner adds a website while the portal has no web-search provider and a Viewer of the room listens to it
 - **THEN** the Viewer's client receives the updated-website event with the command, the ids of the website and the
-  room and `vectorizationStatus` `Failed`, and nothing else
+  room, `vectorizationStatus` `Failed` and the address as `title`, and nothing else
 
 #### Scenario: Indexing of a website ends
 

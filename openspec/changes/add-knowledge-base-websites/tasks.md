@@ -119,7 +119,7 @@ Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
   People callers checked for their use of `Transient` and `IsValid`, unchanged
 - [x] 12.2 `AiHubService.AddKnowledgeWebsiteAsync`: `IUrlValidator.ValidateAsync` with `RequireHttps` off after the
   right and the form are checked and before the insert; a host that does not exist and a blocked address answer
-  400 with one text, any other DNS failure stores the address, no log of its own; the remarks and the 400
+  400 with one text, any other DNS failure stores the address (changed by 12.5), no log of its own; the remarks and the 400
   response text of `addKnowledgeWebsite` per `openapi-endpoint-docs.md`; verify `--no-dependencies
   --no-incremental` builds of ASC.Core.Common and ASC.Files.Core show no new warning
 - [x] 12.3 Tests that add a website through the API (`ASC.Files.Tests` `KnowledgeWebsites/`, `ASC.AI.Tests`
@@ -128,12 +128,16 @@ Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
   checked through DNS": `http://127.0.0.1/`, `http://10.0.0.1/`, `http://[::1]/` answer 400 and add nothing,
   red without 12.2 (`prove-red.sh`); not `127.0.0.2`, which the Monolith's test blacklist lets through
 - [ ] 12.4 At archive, the `verification.md` rows of the new requirement: the blocked literals by their tests; a
-  host that does not exist, the one text and a stored address on a DNS failure as CODE-ONLY
+  host that does not exist, the one text and the 400 with its own text on a DNS failure as CODE-ONLY
   (`AiHubService.cs::AddKnowledgeWebsiteAsync`); the platform's mapping of NXDOMAIN and NoData checked by hand
   on Windows and in a Linux container and written under Known limitations of the PR. Checked by hand on
   2026-12-20 with .NET 11.0.1: on Windows 11 `nothing.invalid` came as `HostNotFound` and `a.example.com` (a name
   without A or AAAA records) as `NoData`; in `mcr.microsoft.com/dotnet/sdk:11.0` (Ubuntu 26.04) both came as
   `HostNotFound`. The rows wait for the archive
+- [x] 12.5 Added on 2026-12-22: a DNS failure or timeout answers 400 with
+  `ErrorMessage_KnowledgeWebsiteHostNotChecked` and stores nothing (`AiHubService.AddKnowledgeWebsiteAsync`); the
+  remarks and the 400 response text of `addKnowledgeWebsite`. `UrlValidator` is unchanged. No automated test: it
+  needs a DNS server that does not answer
 
 ## 13. Indexing state and deletion with the room
 
@@ -358,8 +362,27 @@ Depends on: 19. Added on 2026-12-21: the websites tool and the crawling flag are
 - [x] 20.6 `openspec validate add-knowledge-base-websites --strict` and `openspec validate --specs`. Done 2026-12-21:
   the change valid, the specs 30 of 30
 
+## 21. The title of a website
+
+Depends on: 14, 15, 16. Added on 2026-12-22.
+
+- [x] 21.1 Add the nullable `title` (`varchar(400)`, both provider sections) to `DbFilesKnowledgeWebsite`; delete
+  `20261221074230_MigrationContext_Upgrade116` and generate it again with the `db-migrations` skill (design.md §11)
+- [x] 21.2 `CompleteKnowledgeWebsiteVectorizationAsync` writes `Completed` and the page's title in one update;
+  `ToKnowledgeWebsite` gives the address when there is no title; `KnowledgeWebsiteDto.Title`
+- [x] 21.3 `title` in the payload of `update-knowledge-website`, in the notifier and the hub entry
+- [x] 21.4 Tests: `KnowledgeWebsiteTitleTests` (the stored form of a title),
+  `KnowledgeWebsiteVectorizationTests.cs::Title_StoredPageTitle_IsListed_AndTheAddressWithoutOne`, the title in the
+  answer of the add, after a failed indexing and in the `update` event (`KnowledgeWebsiteIndexingEventsTests`,
+  `SocketEventsTableTests`). Done 2026-12-22: `ASC.Files.Tests` `KnowledgeWebsites` 137 of 137 on a database the new
+  migration created, `ASC.Core.Common.Tests` 3590 passed and 17 skipped, `ASC.Data.Backup.Core.Tests` 109 of 109. Not
+  proven red. The write of a title by a completed indexing is CODE-ONLY
+  (`KnowledgeWebsiteVectorizationTask.cs::EndAsync`): the portal of a test cannot index a page
+
 ## Workflow follow-up
 
+- Tell the web client team `title` of a website, always filled, in the API and in the `update` command of
+  `s:modify-knowledge-website`: the client shows it instead of a name it makes from `url`.
 - Tell the web client team which event to subscribe to (`s:modify-knowledge-website`, room `{tenant}-DIR-{roomId}`) and that `count` and `total` of a Knowledge room include websites.
 - Tell the web client team the two new history actions (`KnowledgeWebsiteAdded`, `KnowledgeWebsiteDeleted` in `action.id` and `action.key`) and their `data` (`id`, `url`); the history refresh comes through `update-history` as for other actions.
 - Offer the `review-branch` hand-over check when the branch is finished.

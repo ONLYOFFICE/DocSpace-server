@@ -42,7 +42,9 @@ See proposal.md for the motivation. The parts of today's server the design build
 
 **Non-Goals:**
 
-- A title, a description, a fetched page title or a preview of a website (a product decision).
+- A description or a preview of a website, and a title somebody types in (a product decision). The page's own
+  title was a non-goal too until 2026-12-22 (§11).
+- Filtering or sorting the websites by title: both stay by address (§2).
 - Ranking files and pages in the server: OpenSearch orders the one list (§5).
 - Hits split by source, or a filter by source: no caller needs one (decided 2026-12-21).
 - Soft deletion of websites and a sweep of orphaned chunks: a later change (§8, "Deleting the chunks").
@@ -56,7 +58,8 @@ See proposal.md for the motivation. The parts of today's server the design build
 ### 1. Storage: own table, deleted with the room
 
 `files_knowledge_website`: `id` (auto), `tenant_id` (FK to the tenant, `ON DELETE CASCADE`), `room_id` (no foreign
-key, revised 2026-12-20), `url` (up to 2 048 characters), `url_hash`, `create_by`, `create_on`,
+key, revised 2026-12-20), `url` (up to 2 048 characters), `url_hash`, `title` (up to 400 characters, null until a
+page with a title is indexed, §11), `create_by`, `create_on`,
 `vectorization_status` (`VectorizationStatus`, not null, §8), `deleted_on` (null until the website is deleted, §9),
 `active_url_hash` (stored generated column, `url_hash` while `deleted_on` is null, else null; revised 2026-12-21);
 unique `(tenant_id, room_id, active_url_hash)`, index `(tenant_id, room_id, create_on)`, index `deleted_on` (`idx_knowledge_website_deleted`: PostgreSQL names indexes per schema).
@@ -150,14 +153,18 @@ more.
   `IUrlValidator.ValidateAsync` with `RequireHttps` off: the check of user-supplied addresses that webhooks and
   People use, with its blacklist (`webhooks:blacklist`) and its 3 s DNS timeout. A host that does not exist and a
   blocked address (an IP literal or any resolved address) answer 400 with one text, so the route does not tell an
-  internal name from a missing one. Any other DNS failure is an unknown answer, never a refusal: the address is
-  stored. The check follows the right, so a caller without it cannot use the route to resolve names. A duplicate
-  is found by the insert, so adding a stored address again resolves it again.
+  internal name from a missing one. Any other DNS failure, the timeout included, is an unknown answer: it
+  answers 400 too, with a text of its own that asks to try again later, and nothing is stored. The check follows
+  the right, so a caller without it cannot use the route to resolve names. A duplicate is found by the insert, so
+  adding a stored address again resolves it again.
   - `UrlValidator` reports every DNS failure as `Transient` today. It gains a flag for a host that does not
     exist (`SocketError.HostNotFound`, `SocketError.NoData`, an empty answer), decided by a pure function over
     the resolver's exception. `Transient` stays true for it, so webhooks keep retrying such a host and People
     keep refusing it. The validator logs such a host as a warning and other DNS failures as errors, as today;
     the service adds no log of its own.
+  - Why an unknown answer is not stored (decided 2026-12-22, it was stored before): a resolver may need longer than
+    3 s to say that a name does not exist, so such names were stored. Measured on a Windows machine with one of its
+    DNS servers not answering: about 11 s for each of six missing names, under 0.1 s for two existing ones.
   - The validator resolves the host in its ASCII form (`Uri.IdnHost`, decided 2026-12-20). It passed `Uri.Host`,
     which keeps an internationalized name in Unicode: Windows resolves such a name, Linux answers that it does not
     exist (checked by hand with `пример.рф`), so every such website would have been refused. Webhooks and People
@@ -198,9 +205,9 @@ service `common/ASC.Socket.IO`; they moved to the hub on 2026-12-20, when the ba
 - The room's deletion already notifies its readers; websites deleted with their room send no event.
 - **`update` when the indexing ends (§8).** `SocketManager.UpdateKnowledgeWebsiteAsync` sends
   `update-knowledge-website`, which its hub entry emits as `s:modify-knowledge-website` `{ cmd: "update", id, roomId,
-  vectorizationStatus }`, to the same rooms. Unlike create and delete, the state goes in the payload: only that
-  field changes, and the API has no read of one website, so a client would re-read a page of `getKnowledgeWebsites`
-  for every website that ends, for every open client of the room. The status is the same for every reader. No event
+  vectorizationStatus, title }`, to the same rooms. Unlike create and delete, the state and the title (§11) go in the
+  payload: only they change, and the API has no read of one website, so a client would re-read a page of `getKnowledgeWebsites`
+  for every website that ends, for every open client of the room. Both are the same for every reader. No event
   when the website was deleted meanwhile.
 
 ### 5. AI: the knowledge search reads the websites' pages (revised 2026-12-21)
@@ -428,6 +435,24 @@ an add, which gave the website a new id and wrote both into the room history.
   `KnowledgeWebsiteVectorizationTask.Timeout`, after a worker stops) turns the flag on without an event: a client
   learns it on its next read, as for a file.
 
+### 11. The title of a website (added 2026-12-22)
+
+The list showed bare addresses. The indexing already reads the page's title for the chunks (§8), so a website shows it.
+
+- **Stored with the outcome.** `AiProjectRoomDao.CompleteKnowledgeWebsiteVectorizationAsync` writes `Completed` and the
+  title in one update, so no reader sees an indexed website without its title. The title is the first non-blank one of
+  the pages the provider answered, trimmed and cut to 400 characters (`KnowledgeWebsite.NormalizeTitle`); a page
+  without a title stores null. A failed indexing leaves the stored title: a website indexed before keeps its name.
+- **The address stands in on the server.** `AiProjectRoomDao.ToKnowledgeWebsite` gives the address when the column is
+  null, so the API and the socket event always carry a title and no client has a rule of its own. The column stays
+  null, so a stored address is never taken for a page's title.
+- **Filter and sort stay by address.** `filterValue` and `AZ` read `url`, as before.
+- **History, its report and the audit trail keep the address** (§3): they name what was added, and the title is not
+  known at that moment.
+- **Websites indexed before the column** have no title until they are indexed again, which
+  `retryKnowledgeWebsitesVectorization` does not do for a `Completed` one: they are deleted and added again. The
+  table was never released.
+
 ## Risks / Trade-offs
 
 - [The listing of a Knowledge room gets one more query per page] → Only that branch; the query is on an index
@@ -448,6 +473,8 @@ an add, which gave the website a new id and wrote both into the room history.
   compares the first 32 bits of an IPv6 address and leaves multicast, `198.18.0.0/15` and NAT64 open: a defect
   of the shared check, not fixed here.
 - [Adding is slower] → Up to 3 s more when DNS does not answer.
+- [DNS is down or slow] → No website given by a host name can be added until DNS answers within 3 s. Accepted
+  (decided 2026-12-22).
 - [No cap on websites per room] → The search answers 5 hits whatever the rooms hold; a cap can be added if a room
   grows unreasonably.
 - [Pages crowd the files out of the 5 hits] → OpenSearch orders by relevance; `Top` can be raised if the files of a
@@ -483,8 +510,8 @@ an add, which gave the website a new id and wrote both into the room history.
 ## Migration Plan
 
 - One EF migration in `migrations/mysql/SaaS`, creating the table, the unique key, the indexes and the foreign
-  key to the tenant (regenerated on 2026-12-20 for the status column and without the room key, and on 2026-12-21
-  for `deleted_on` and `active_url_hash`: it was never on `release/v4.1.0`; a local database that applied an earlier
+  key to the tenant (regenerated on 2026-12-20 for the status column and without the room key, on 2026-12-21
+  for `deleted_on` and `active_url_hash`, and on 2026-12-22 for `title`: it was never on `release/v4.1.0`; a local database that applied an earlier
   version drops the table and its row of `__EFMigrationsHistory` by hand): `ASC.Migration.Creator` writes only the `*.SaaS` projects, and `ASC.Migration.Runner` applies the SaaS
   migrations to a Standalone database before the Standalone ones, which hold data only. The PostgreSQL
   projects have not been generated since 2025-02 (`20250212114605_MigrationContextMigrate`); the model gets

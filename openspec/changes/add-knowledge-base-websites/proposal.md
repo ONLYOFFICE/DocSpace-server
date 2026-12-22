@@ -8,14 +8,15 @@ Knowledge room, a public website, listed above the files and opened by the model
 
 ## What Changes
 
-- A Knowledge room gets websites: an absolute `http`/`https` address, who added it and when. No title.
+- A Knowledge room gets websites: an absolute `http`/`https` address, who added it and when, and a title: the title of
+  the page once it is indexed, the address until then.
   Websites live on the top level of the room (the room is flat) and are deleted with it.
 - The page of each added website is indexed into the vector store by one background task per website, read
   through the portal's web-search provider; the website carries its `vectorizationStatus`, a socket event reports
   when the indexing ends, and the Knowledge room's own `vectorizationStatus` counts its websites. Deleting a
   website or its room deletes the indexed chunks. The knowledge search reads them (below).
 - Adding a website resolves its host through DNS, without a request to the address: a host that does not exist
-  or an internal address answers 400; a DNS failure does not stop the add.
+  or an internal address answers 400; a DNS failure or timeout answers 400 with a text of its own.
 - New operations, valid for a Knowledge room only: `getKnowledgeWebsites` (`GET files/rooms/{id}/websites`,
   paged and sorted), `addKnowledgeWebsite` (`POST files/rooms/{id}/websites`) and `deleteKnowledgeWebsite`
   (`DELETE files/rooms/{id}/websites/{websiteId}`), and `retryKnowledgeWebsitesVectorization`
