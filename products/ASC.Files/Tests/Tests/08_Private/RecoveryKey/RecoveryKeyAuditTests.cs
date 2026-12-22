@@ -165,13 +165,13 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
     }
 
     [Fact]
-    public async Task TheDeletionOfFormerWraps_IsAnAuditTrailMapper()
+    public async Task TheActionsOfAChangeOfTheKey_AreAuditTrailMappers()
     {
         await _webApiClient.Authenticate(Owner);
 
         var mappers = (await _auditTrailDataApi.GetAuditTrailMappersAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
 
-        mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).Should().Contain("RecoveryKeyFormerWrapsDeleted");
+        mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).Should().Contain(["RecoveryKeyRoomWrapsStored", "RecoveryKeyFormerWrapsDeleted"]);
     }
 
     private async Task<List<string>> WrapsStoredDescriptions()

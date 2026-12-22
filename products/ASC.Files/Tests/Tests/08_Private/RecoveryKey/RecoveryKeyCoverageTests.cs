@@ -190,4 +190,36 @@ public class RecoveryKeyCoverageTests(AspireAppFixture fixture) : RecoveryKeyTes
         coverage.GetProperty("uncoveredFiles").GetInt32().Should().Be(1);
         coverage.GetProperty("rooms").EnumerateArray().Should().ContainSingle().Which.GetProperty("roomId").GetInt32().Should().Be(roomId);
     }
+
+    private static List<int> Counts(JsonElement element) =>
+        [.. new[] { "totalFiles", "uncoveredFiles", "formerKeyFiles" }.Select(name => element.GetProperty(name).GetInt32())];
+
+    [Fact]
+    public async Task FilesThatRestOnTheFormerKeyAlone_AreCounted_UntilItsWrapsAreDeleted()
+    {
+        var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var (roomId, _, files) = await OwnerRoomWithFiles(former, files: 3, covered: 2);
+        var (archivedId, _, _) = await OwnerRoomWithFiles(former, files: 1, covered: 1);
+        await ArchiveRoomAndWait(archivedId);
+        var (_, before) = await Coverage();
+        Counts(before).Should().Equal(4, 1, 0);
+        Counts(before.GetProperty("rooms")[0]).Should().Equal(3, 1, 0);
+
+        var current = (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Response.GetProperty("id").GetGuid();
+
+        var (_, replaced) = await Coverage();
+        Counts(replaced).Should().Equal(4, 4, 3);
+        replaced.GetProperty("rooms").EnumerateArray().Select(r => (r.GetProperty("roomId").GetInt32(), r.GetProperty("formerKeyFiles").GetInt32()))
+            .Should().Equal((roomId, 2), (archivedId, 1));
+
+        (await WriteFileKeys(files[0], (current, Wrap(Owner.Id)))).Status.Should().Be(200);
+        var (_, carried) = await Coverage();
+        Counts(carried).Should().Equal(4, 3, 2);
+        Counts(carried.GetProperty("rooms")[0]).Should().Equal(3, 2, 1);
+
+        (await DeleteFormerWraps(former)).Status.Should().Be(204);
+        var (_, finished) = await Coverage();
+        Counts(finished).Should().Equal(4, 3, 0);
+        Counts(finished.GetProperty("rooms")[0]).Should().Equal(3, 2, 0);
+    }
 }

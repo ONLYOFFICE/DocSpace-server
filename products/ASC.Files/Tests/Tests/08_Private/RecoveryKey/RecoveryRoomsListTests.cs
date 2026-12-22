@@ -142,6 +142,23 @@ public class RecoveryRoomsListTests(AspireAppFixture fixture) : RecoveryKeyTestB
         (await Missing(scene.RoomId)).Status.Should().Be(403);
     }
 
+    [Fact]
+    public async Task FilesThatRestOnTheFormerKeyAlone_AreCountedInEachRoom()
+    {
+        var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var (partly, _, files) = await OwnerRoomWithFiles(former, files: 3, covered: 2);
+        var (covered, _, _) = await OwnerRoomWithFiles(former, files: 1, covered: 1);
+        var (empty, _, _) = await OwnerRoomWithFiles(former, files: 0, covered: 0);
+        async Task<List<(int, int, int)>> Rooms() => [.. (await RecoveryRoute("rooms")).Answer.GetProperty("rooms").EnumerateArray()
+            .Select(r => (r.GetProperty("roomId").GetInt32(), r.GetProperty("uncoveredFiles").GetInt32(), r.GetProperty("formerKeyFiles").GetInt32()))];
+        (await Rooms()).Should().Equal((partly, 1, 0), (covered, 0, 0), (empty, 0, 0));
+
+        var current = (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Response.GetProperty("id").GetGuid();
+        (await WriteFileKeys(files[0], (current, Wrap(Owner.Id)))).Status.Should().Be(200);
+
+        (await Rooms()).Should().Equal((partly, 2, 1), (covered, 1, 1), (empty, 0, 0));
+    }
+
     private static List<int> RoomIds(JsonElement answer) =>
         [.. answer.GetProperty("rooms").EnumerateArray().Select(r => r.GetProperty("roomId").GetInt32())];
 }

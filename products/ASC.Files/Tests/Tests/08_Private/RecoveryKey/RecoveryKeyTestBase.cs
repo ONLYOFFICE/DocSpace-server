@@ -71,6 +71,44 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     }
 
     /// <summary>
+    /// A private room of another user with <paramref name="files"/> files, ascending, that have a wrap for the key of the
+    /// scene, which was replaced since: the former key. The client is the portal owner afterwards, who is no member.
+    /// </summary>
+    protected async Task<(RecoveryScene Scene, List<int> FileIds, Guid CurrentId)> RoomToCarryOver(int files)
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileIds = new List<int>();
+        for (var i = 0; i < files; i++)
+        {
+            fileIds.Add(await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true));
+        }
+
+        await _filesClient.Authenticate(Owner);
+        var (status, current) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        status.Should().Be(200, current.ToString());
+
+        return (scene, [.. fileIds.Order()], current.GetProperty("id").GetGuid());
+    }
+
+    /// <summary><c>setRecoveryKeyRoomWraps</c> as the current caller with the body as sent: the status and the error code of each item.</summary>
+    protected async Task<(int Status, List<(int FileId, int? Error)> Items)> StoreRoomWraps(int roomId, string json)
+    {
+        using var response = await SendRawPrivacyRoomRequest(HttpMethod.Put, $"api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps", json);
+        if (!response.IsSuccessStatusCode)
+        {
+            return ((int)response.StatusCode, []);
+        }
+
+        var answer = await new RawApiClient(_filesClient).ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+
+        return ((int)response.StatusCode, [.. answer.EnumerateArray().Select(i => (i.GetProperty("fileId").GetInt32(), ErrorStatus(i)))]);
+    }
+
+    /// <summary><c>setRecoveryKeyRoomWraps</c> for these wraps of the key <paramref name="keyId"/>.</summary>
+    protected Task<(int Status, List<(int FileId, int? Error)> Items)> StoreRoomWraps(int roomId, Guid keyId, params IEnumerable<(int FileId, string Wrap)> wraps) =>
+        StoreRoomWraps(roomId, JsonSerializer.Serialize(new { id = keyId, wraps = wraps.Select(w => new { fileId = w.FileId, privateKeyEnc = w.Wrap }) }));
+
+    /// <summary>
     /// A batch route as the current caller, over raw HTTP: the SDK does not have it yet, and a few cases send bodies a
     /// typed model cannot carry. Returns the status and, on success, the array of items.
     /// </summary>

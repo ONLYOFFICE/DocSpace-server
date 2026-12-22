@@ -718,7 +718,13 @@ public class PrivacyRoomControllerCommon(
     {
         var wraps = inDto.Wraps?.Wraps?.Select(w => w == null ? ((int, string)?)null : (w.FileId, w.PrivateKeyEnc)).ToList();
 
-        return [.. (await recoveryKeyManager.SetRoomWrapsAsync(inDto.RoomId, inDto.Wraps?.Id, wraps)).Select(w => w.Map())];
+        var written = await recoveryKeyManager.SetRoomWrapsAsync(inDto.RoomId, inDto.Wraps?.Id, wraps);
+        if (written.Exists(w => w.Error == null))
+        {
+            await fileStorageService.AnnounceRoomFileKeysAsync(inDto.RoomId);
+        }
+
+        return [.. written.Select(w => w.Map())];
     }
 
     /// <remarks>

@@ -852,14 +852,14 @@ internal class ProviderFileDao(
         return Task.FromResult(false);
     }
 
-    public Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, DateTime? verifiedOn, int afterRoomId, int count)
+    public Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, Guid formerRecipientId, DateTime? verifiedOn, int afterRoomId, int count)
     {
         return Task.FromResult((0, new List<RecoveryKeyRoomCoverage>()));
     }
 
-    public Task<(RecoveryKeyCoverageTotals Totals, List<RecoveryKeyRoomCoverage> Rooms)> GetUncoveredRoomsPageAsync(Guid recipientId, DateTime? verifiedOn, int startIndex, int count)
+    public Task<(RecoveryKeyCoverageTotals Totals, List<RecoveryKeyRoomCoverage> Rooms)> GetUncoveredRoomsPageAsync(Guid recipientId, Guid formerRecipientId, DateTime? verifiedOn, int startIndex, int count)
     {
-        return Task.FromResult((new RecoveryKeyCoverageTotals(0, 0, 0), new List<RecoveryKeyRoomCoverage>()));
+        return Task.FromResult((new RecoveryKeyCoverageTotals(0, 0, 0, 0), new List<RecoveryKeyRoomCoverage>()));
     }
 
     public Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId)

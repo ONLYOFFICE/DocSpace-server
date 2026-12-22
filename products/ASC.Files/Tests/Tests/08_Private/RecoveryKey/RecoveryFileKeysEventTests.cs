@@ -117,4 +117,18 @@ public class RecoveryFileKeysEventTests(AspireAppFixture fixture) : RecoveryKeyT
         DeletedFiles(answer).Should().Equal(fileId);
         await memberSocket.WaitForAsync(RoomEvent, OfRoom(scene.RoomId), cancellationToken: TestContext.Current.CancellationToken);
     }
+
+    [Fact]
+    public async Task WrapsAnAdministratorStores_TellThePortalOwner_AndTheRoom()
+    {
+        var (scene, files, currentId) = await RoomToCarryOver(files: 1);
+        await using var ownerSocket = await ConnectSocket(Owner);
+        await using var memberSocket = await RoomSocket(scene.Member, scene.RoomId);
+
+        await _filesClient.Authenticate(Owner);
+        (await StoreRoomWraps(scene.RoomId, currentId, (files[0], Wrap(Owner.Id)))).Items.Should().Equal((files[0], null));
+
+        await ownerSocket.WaitForAsync(CoverageEvent, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+        await memberSocket.WaitForAsync(RoomEvent, OfRoom(scene.RoomId), cancellationToken: TestContext.Current.CancellationToken);
+    }
 }

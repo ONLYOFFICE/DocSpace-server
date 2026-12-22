@@ -2518,7 +2518,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to File headers read with the recovery key in the room {0}, files: {1}.
+        ///   Looks up a localized string similar to File headers read with the recovery key {2} in the room {0}, files: {1}.
         /// </summary>
         public static string RecoveryKeyHeadersRead {
             get {
@@ -2545,7 +2545,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to File keys of the recovery key read in the room {0}, files: {1}.
+        ///   Looks up a localized string similar to File keys of the recovery key {2} read in the room {0}, files: {1}.
         /// </summary>
         public static string RecoveryKeyRoomWrapsRead {
             get {
@@ -2586,6 +2586,15 @@ namespace ASC.AuditTrail {
         public static string RecoveryKeyDeleted {
             get {
                 return ResourceManager.GetString("RecoveryKeyDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Wraps for the current recovery key stored in the room {0}, files: {1}.
+        /// </summary>
+        public static string RecoveryKeyRoomWrapsStored {
+            get {
+                return ResourceManager.GetString("RecoveryKeyRoomWrapsStored", resourceCulture);
             }
         }
         

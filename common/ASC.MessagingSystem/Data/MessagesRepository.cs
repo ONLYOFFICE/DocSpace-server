@@ -73,6 +73,7 @@ public class MessagesRepository(
         MessageAction.RecoveryKeyEnabled,
         MessageAction.RecoveryKeyDeleted,
         MessageAction.RecoveryKeyPhraseConfirmed,
+        MessageAction.RecoveryKeyRoomWrapsStored,
         MessageAction.RecoveryKeyFormerWrapsDeleted
     ];
 

@@ -164,7 +164,7 @@ public class RecoveryKeyRoomDto
     /// Those of `uncoveredFiles` that still have a wrap for the former recovery key. 0 while no such wrap is stored.
     /// </summary>
     /// <example>0</example>
-    public int? FormerKeyFiles { get; set; }
+    public required int FormerKeyFiles { get; set; }
 }
 
 /// <summary>

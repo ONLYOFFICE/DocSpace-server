@@ -42,12 +42,12 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 3. Carrying files over
 
-- [ ] 3.1 `keyId` in the wraps and the headers of a room (decision 7), with the former id in the events. Verify: new
+- [x] 3.1 `keyId` in the wraps and the headers of a room (decision 7), with the former id in the events. Verify: new
   `RecoveryFormerWrapsReadTests`, `IT RecoveryRoomWrapsTests`, `IT RecoveryHeadersTests`
-- [ ] 3.2 `PUT privacyroom/recoveryKey/rooms/{roomId}/wraps` with event 5192 and the announcement of the coverage (decisions 8
+- [x] 3.2 `PUT privacyroom/recoveryKey/rooms/{roomId}/wraps` with event 5192 and the announcement of the coverage (decisions 8
   and 9). Verify: new `RecoveryWrapsStoreTests` and `RecoveryWrapsStoreLimitsTests`, a member's write at the same moment
   among them
-- [ ] 3.3 `formerKeyFiles` in the summary, its rooms and the room list. Measure the summary on 100 000 files as decision 10 of
+- [x] 3.3 `formerKeyFiles` in the summary, its rooms and the room list. Measure the summary on 100 000 files as decision 10 of
   the previous change did, times into design.md. Verify: `IT RecoveryKeyCoverageTests`, `IT RecoveryRoomsListTests`
 
 ## 4. Issued keys

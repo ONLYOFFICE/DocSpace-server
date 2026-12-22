@@ -261,6 +261,25 @@ and announces nothing.
 - **WHEN** the attempts of a caller are blocked on these routes, and the caller signs in with the right password
 - **THEN** the sign-in answers as it does without those attempts
 
+### Requirement: Changed file keys of a private room are announced
+
+When `PUT files/{fileId}/access`, `PUT files/access`, `PUT privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access`,
+`DELETE files/{fileId}/access/own`, or `PUT` or `DELETE privacyroom/recoveryKey/rooms/{roomId}/wraps` stores or deletes a
+file key of a file of a private room, also before a later step fails, the server SHALL send `s:change-room-file-keys`
+with the room id to the room, once per room and call. A failed send is logged; the call answers as without it.
+
+#### Scenario: Own key deleted
+
+- **WHEN** a member deletes their own file key of a file of the room while the client of another reader of the
+  room listens
+- **THEN** that client gets `s:change-room-file-keys` with the id of the room
+
+#### Scenario: Wraps carried over
+
+- **WHEN** a recovery administrator stores a wrap for the current key of a file of the room while the client of a
+  reader of the room listens
+- **THEN** that client gets `s:change-room-file-keys` with the id of the room
+
 ### Requirement: Stored and deleted wraps are announced
 
 When `PUT files/{fileId}/access`, `PUT files/access` or `PUT privacyroom/recoveryKey/rooms/{roomId}/wraps` stores a wrap

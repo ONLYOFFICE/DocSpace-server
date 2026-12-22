@@ -434,6 +434,7 @@ ASC.MessagingSystem.Core.MessageAction.RecoveryKeyDisabled=5188
 ASC.MessagingSystem.Core.MessageAction.RecoveryKeyEnabled=5189
 ASC.MessagingSystem.Core.MessageAction.RecoveryKeyDeleted=5190
 ASC.MessagingSystem.Core.MessageAction.RecoveryKeyPhraseConfirmed=5191
+ASC.MessagingSystem.Core.MessageAction.RecoveryKeyRoomWrapsStored=5192
 ASC.MessagingSystem.Core.MessageAction.RecoveryKeyFormerWrapsDeleted=5193
 ASC.MessagingSystem.Core.MessageAction.FileSavedButUserQuotaExceeded=5201
 ASC.MessagingSystem.Core.MessageAction.FileNotSavedDueToUserQuota=5202

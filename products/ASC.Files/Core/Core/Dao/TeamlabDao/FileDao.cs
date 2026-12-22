@@ -3102,25 +3102,25 @@ internal class FileDao(
         return await filesDbContext.HasFileKeysAsync(tenantId, recipientId);
     }
 
-    public async Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, DateTime? verifiedOn, int afterRoomId, int count)
+    public async Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, Guid formerRecipientId, DateTime? verifiedOn, int afterRoomId, int count)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var rooms = await filesDbContext.PrivateRoomsCoveragePageAsync(tenantId, recipientId, UncheckedFrom(verifiedOn), false, afterRoomId, 0, count).ToListAsync();
+        var rooms = await filesDbContext.PrivateRoomsCoveragePageAsync(tenantId, recipientId, formerRecipientId, UncheckedFrom(verifiedOn), false, afterRoomId, 0, count).ToListAsync();
 
         return (await filesDbContext.PrivateRoomsCountAsync(tenantId), rooms);
     }
 
-    public async Task<(RecoveryKeyCoverageTotals Totals, List<RecoveryKeyRoomCoverage> Rooms)> GetUncoveredRoomsPageAsync(Guid recipientId, DateTime? verifiedOn, int startIndex, int count)
+    public async Task<(RecoveryKeyCoverageTotals Totals, List<RecoveryKeyRoomCoverage> Rooms)> GetUncoveredRoomsPageAsync(Guid recipientId, Guid formerRecipientId, DateTime? verifiedOn, int startIndex, int count)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         var uncheckedFrom = UncheckedFrom(verifiedOn);
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        var rooms = await filesDbContext.PrivateRoomsCoveragePageAsync(tenantId, recipientId, uncheckedFrom, true, 0, startIndex, count).ToListAsync();
+        var rooms = await filesDbContext.PrivateRoomsCoveragePageAsync(tenantId, recipientId, formerRecipientId, uncheckedFrom, true, 0, startIndex, count).ToListAsync();
 
-        return (await filesDbContext.PrivateRoomsCoverageTotalsAsync(tenantId, recipientId, uncheckedFrom) ?? new RecoveryKeyCoverageTotals(0, 0, 0), rooms);
+        return (await filesDbContext.PrivateRoomsCoverageTotalsAsync(tenantId, recipientId, formerRecipientId, uncheckedFrom) ?? new RecoveryKeyCoverageTotals(0, 0, 0, 0), rooms);
     }
 
     /// <summary>
@@ -3171,22 +3171,28 @@ internal class FileDao(
         return await filesDbContext.RecoveryWrapsAsync(tenantId, roomId, userId, keyIds, recoveryKeyId, fileIds).ToListAsync();
     }
 
-    /// <summary>The wraps of the recovery key <paramref name="recoveryKeyId"/> in the room after a file id, ascending.</summary>
-    public async Task<List<RecoveryWrap>> GetRoomRecoveryWrapsAsync(int roomId, Guid recoveryKeyId, int afterFileId, int count)
+    /// <summary>
+    /// The wraps of the recovery key <paramref name="recoveryKeyId"/> in the room after a file id, ascending; with
+    /// <paramref name="exceptKeyId"/> without the files that have a wrap for that key.
+    /// </summary>
+    public async Task<List<RecoveryWrap>> GetRoomRecoveryWrapsAsync(int roomId, Guid recoveryKeyId, int afterFileId, int count, Guid exceptKeyId = default)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.RoomRecoveryWrapsAsync(tenantId, roomId, recoveryKeyId, afterFileId, count).ToListAsync();
+        return await filesDbContext.RoomRecoveryWrapsAsync(tenantId, roomId, recoveryKeyId, exceptKeyId, afterFileId, count).ToListAsync();
     }
 
-    /// <summary>Those of the files that are encrypted current files of the room with a wrap of <paramref name="recoveryKeyId"/>, ascending.</summary>
-    public async Task<List<int>> GetRoomWrappedFilesAsync(int roomId, Guid recoveryKeyId, IEnumerable<int> fileIds)
+    /// <summary>
+    /// Those of the files that are encrypted current files of the room with a wrap of <paramref name="recoveryKeyId"/>,
+    /// ascending; <paramref name="exceptKeyId"/> as in <see cref="GetRoomRecoveryWrapsAsync"/>.
+    /// </summary>
+    public async Task<List<int>> GetRoomWrappedFilesAsync(int roomId, Guid recoveryKeyId, IEnumerable<int> fileIds, Guid exceptKeyId = default)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.RoomWrappedFilesAsync(tenantId, roomId, recoveryKeyId, fileIds).ToListAsync();
+        return await filesDbContext.RoomWrappedFilesAsync(tenantId, roomId, recoveryKeyId, exceptKeyId, fileIds).ToListAsync();
     }
 
     public async Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)

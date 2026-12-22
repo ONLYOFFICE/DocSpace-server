@@ -189,6 +189,12 @@ public class RecoveryKeyManager(
         return key.FormerKeys is [.., var former] && await daoFactory.GetFileDao<int>().HasFileKeysAsync(former.Id) ? former : null;
     }
 
+    /// <summary>The id of the key replaced last, with or without wraps; empty, which no wrap has, when none was replaced.</summary>
+    private static Guid FormerIdOf(RecoveryKeySettings key)
+    {
+        return key.FormerKeys is [.., var former] ? former.Id : Guid.Empty;
+    }
+
     private async Task DemandNoOpenChangeAsync(RecoveryKeySettings key)
     {
         if (await GetOpenChangeAsync(key) != null)
@@ -225,7 +231,7 @@ public class RecoveryKeyManager(
     {
         var key = await DemandRecoveryKeyAsync();
 
-        var (totals, rooms) = await daoFactory.GetFileDao<int>().GetUncoveredRoomsPageAsync(key.Id, key.VerifiedOn, startIndex, count);
+        var (totals, rooms) = await daoFactory.GetFileDao<int>().GetUncoveredRoomsPageAsync(key.Id, FormerIdOf(key), key.VerifiedOn, startIndex, count);
 
         if (rooms.Count > 0)
         {
@@ -238,6 +244,7 @@ public class RecoveryKeyManager(
             TotalFiles = totals.TotalFiles,
             UncoveredFiles = totals.UncoveredFiles,
             UncheckedFiles = totals.UncheckedFiles,
+            FormerKeyFiles = totals.FormerKeyFiles,
             Rooms = rooms,
             VerifiedOn = key.VerifiedOn
         };
@@ -421,7 +428,7 @@ public class RecoveryKeyManager(
     {
         var key = await DemandRecoveryKeyAsync();
 
-        var (total, rooms) = await daoFactory.GetFileDao<int>().GetPrivateRoomsCoveragePageAsync(key.Id, key.VerifiedOn, afterRoomId, count + 1);
+        var (total, rooms) = await daoFactory.GetFileDao<int>().GetPrivateRoomsCoveragePageAsync(key.Id, FormerIdOf(key), key.VerifiedOn, afterRoomId, count + 1);
         var page = rooms.Count > count ? rooms[..count] : rooms;
 
         if (page.Count > 0)
@@ -495,25 +502,25 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// One page of the wraps under the current id of the key of the encrypted current files of the room, at any depth,
-    /// after <paramref name="afterFileId"/>, ascending, each with its maker, and whether more follow; after the checks of
-    /// <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>. A page that holds a wrap is recorded
-    /// in the audit trail before the answer.
+    /// One page of the wraps of the key <paramref name="keyId"/> names (see <see cref="ServedKeyAsync"/>) of the encrypted
+    /// current files of the room, at any depth, after <paramref name="afterFileId"/>, ascending, each with its maker, and
+    /// whether more follow; after the checks of <see cref="DemandRecoveryKeyAsync"/> and
+    /// <see cref="DemandRecoveryRoomAsync"/>. A page that holds a wrap is recorded in the audit trail before the answer.
     /// </summary>
     public async Task<RecoveryKeyRoomWrapsPage> GetRoomWrapsAsync(int roomId, int afterFileId, int count, Guid? keyId = null)
     {
         var key = await DemandRecoveryKeyAsync();
-        DemandServed(key, keyId);
+        var (servedId, exceptId) = await ServedKeyAsync(key, keyId);
         var room = await DemandRecoveryRoomAsync(roomId);
 
         var wraps = daoFactory.GetFileDao<int>() is FileDao fileDao
-            ? await fileDao.GetRoomRecoveryWrapsAsync(room.Id, key.Id, afterFileId, count + 1)
+            ? await fileDao.GetRoomRecoveryWrapsAsync(room.Id, servedId, afterFileId, count + 1, exceptId)
             : [];
         var page = wraps.Count > count ? wraps[..count] : wraps;
 
         var answer = new RecoveryKeyRoomWrapsPage([.. page.Select(w => new RecoveryKeyRoomWrap(w.FileId, w.PrivateKeyEnc, MakerOf(w.PrivateKeyEnc)))], wraps.Count > count);
 
-        return await RecoveryAudit.AfterStoredAsync(() => RecordRoomFilesAsync(MessageAction.RecoveryKeyRoomWrapsRead, room.Id, page.Select(w => w.FileId)), answer);
+        return await RecoveryAudit.AfterStoredAsync(() => RecordRoomFilesAsync(MessageAction.RecoveryKeyRoomWrapsRead, room.Id, page.Select(w => w.FileId), servedId), answer);
     }
 
     /// <summary>
@@ -798,25 +805,122 @@ public class RecoveryKeyManager(
         await AnnounceAsync(deleted.Key);
     }
 
-    /// <summary>The key a read of a room names in <paramref name="keyId"/>: none, or the current one; any other is 404.</summary>
-    private static void DemandServed(RecoveryKeySettings key, Guid? keyId)
+    /// <summary>
+    /// The key whose wraps a read of a room serves. Without <paramref name="keyId"/>, or with its own id, the current key.
+    /// The former key of an open change serves the files that have no wrap for the current one, whose id is then the second
+    /// value. Any other id is 404.
+    /// </summary>
+    private async Task<(Guid ServedId, Guid ExceptId)> ServedKeyAsync(RecoveryKeySettings key, Guid? keyId)
     {
-        if (keyId is { } id && id != key.Id)
+        if (keyId is not { } id || id == key.Id)
         {
-            throw new ItemNotFoundException("The key has no wraps to read");
+            return (key.Id, Guid.Empty);
         }
+
+        return (await GetOpenChangeAsync(key))?.Id == id ? (id, key.Id) : throw new ItemNotFoundException("The key has no wraps to read");
     }
 
     /// <summary>
-    /// Stores wraps for the current key <paramref name="keyId"/> of files of the room: for the portal owner or a recovery
-    /// administrator.
+    /// Stores wraps the caller made for the current key <paramref name="keyId"/> of files of the room; one result per item
+    /// in the order sent. In this order: the checks of <see cref="DemandRecoveryKeyAsync"/> and
+    /// <see cref="DemandRecoveryRoomAsync"/>, a missing id or a list <see cref="RecoveryWriteRule"/> does not take (400),
+    /// then under the lock of the key a key that is gone or not active (404) and another id (409). An item is refused with
+    /// 404 when the file is no encrypted file of the room with a wrap for the former key, 409 when it has one for the
+    /// current key, 400 for a value <see cref="IsWrapOf"/> does not take; a failure of the store is 500 for its item alone.
+    /// The wraps of the former key stay. A call that stored a wrap is recorded once and announced.
     /// </summary>
     public async Task<List<RecoveryWritten>> SetRoomWrapsAsync(int roomId, Guid? keyId, List<(int FileId, string PrivateKeyEnc)?> wraps)
     {
-        await DemandManagerAsync();
+        await DemandRecoveryKeyAsync();
+        var room = await DemandRecoveryRoomAsync(roomId);
 
-        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+        if (keyId is not { } id || id == Guid.Empty)
+        {
+            throw new ArgumentException(null, nameof(keyId));
+        }
+
+        if (!RecoveryWriteRule.IsWellFormed(wraps?.Select(w => w?.FileId).ToList()))
+        {
+            throw new ArgumentException(null, nameof(wraps));
+        }
+
+        return await RunLockedAsync(async () =>
+        {
+            await DemandManagerAsync();
+
+            if (await ReadAsync() is not { State: RecoveryKeyState.Active } key)
+            {
+                throw new ItemNotFoundException("The portal has no active recovery key");
+            }
+
+            if (key.Id != id)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the current recovery key");
+            }
+
+            var written = await WriteRoomWrapsAsync(room.Id, key, [.. wraps!.Select(w => w!.Value)]);
+
+            return (written, written.Exists(w => w.Error == null));
+        }, async written =>
+        {
+            if (await RecordRoomFilesAsync(MessageAction.RecoveryKeyRoomWrapsStored, room.Id, written.Where(w => w.Error == null).Select(w => w.FileId)) == null)
+            {
+                logger.ErrorRecoveryAuditNotStored(MessageAction.RecoveryKeyRoomWrapsStored);
+            }
+
+            await AnnounceCoverageAsync();
+        });
     }
+
+    /// <summary>The items of <see cref="SetRoomWrapsAsync"/>, decided and stored one by one under the lock of the key.</summary>
+    private async Task<List<RecoveryWritten>> WriteRoomWrapsAsync(int roomId, RecoveryKeySettings key, List<(int FileId, string PrivateKeyEnc)> wraps)
+    {
+        var fileDao = daoFactory.GetFileDao<int>();
+        // The current key asked as a user: a file that needs its wrap is a file to recover for it.
+        var uncovered = wraps.Count == 0 ? [] : (await fileDao.GetRecoveryTargetsAsync(roomId, key.Id, [key.Id], FormerIdOf(key), wraps.Select(w => w.FileId)))
+            .ToDictionary(t => t.FileId, t => t.NeedsRecovery);
+
+        var callerId = authContext.CurrentAccount.ID;
+        var written = new List<RecoveryWritten>(wraps.Count);
+        var failureLogged = false;
+        foreach (var (fileId, privateKeyEnc) in wraps)
+        {
+            RecoveryWriteError error =
+                !uncovered.TryGetValue(fileId, out var needsWrap) ? new() { StatusCode = (int)HttpStatusCode.NotFound, Message = FilesCommonResource.ErrorMessage_FileNotFound }
+                : !needsWrap ? new() { StatusCode = (int)HttpStatusCode.Conflict, Message = HasWrap }
+                : !IsWrapOf(privateKeyEnc, callerId) ? new() { StatusCode = (int)HttpStatusCode.BadRequest, Message = "privateKeyEnc is no wrap for the recovery key made by the caller" }
+                : null;
+
+            if (error == null)
+            {
+                try
+                {
+                    if (!await fileDao.AddFileKeyIfAbsentAsync(fileId, new FileKeyData { UserId = key.Id, PublicKeyId = key.Id, PrivateKeyEnc = privateKeyEnc }))
+                    {
+                        error = new() { StatusCode = (int)HttpStatusCode.Conflict, Message = HasWrap };
+                    }
+                }
+                catch (Exception e)
+                {
+                    // Also a cancellation, which no caller asks for here: the wraps stored before it are recorded. One log
+                    // line per call: while the store is down, every item fails alike.
+                    if (!failureLogged)
+                    {
+                        logger.ErrorRecoveryWriteItem(fileId, e);
+                        failureLogged = true;
+                    }
+
+                    error = new() { StatusCode = (int)HttpStatusCode.InternalServerError, Message = "The wrap could not be stored. Try again later." };
+                }
+            }
+
+            written.Add(new RecoveryWritten { FileId = fileId, Error = error });
+        }
+
+        return written;
+    }
+
+    private const string HasWrap = "The file has a wrap for the current recovery key";
 
     /// <summary>
     /// Deletes every wrap of the key replaced last, <paramref name="keyId"/>, which finishes the change: for the portal owner
@@ -877,7 +981,8 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// The first <see cref="HeaderSize"/> bytes of the stored content of those of <paramref name="fileIds"/> that are
-    /// encrypted current files of the room with a wrap under the current id of the key, ascending; after the checks of
+    /// encrypted current files of the room with a wrap of the key <paramref name="keyId"/> names (see
+    /// <see cref="ServedKeyAsync"/>), ascending; after the checks of
     /// <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>. No list, or more than
     /// <see cref="MaxHeaders"/> different ids, is refused before any of them is looked up. A call that serves a file is
     /// recorded in the audit trail before the answer; a storage that does not answer fails the call.
@@ -885,7 +990,7 @@ public class RecoveryKeyManager(
     public async Task<List<RecoveryKeyFileHeader>> GetRoomHeadersAsync(int roomId, List<int> fileIds, Guid? keyId = null)
     {
         var key = await DemandRecoveryKeyAsync();
-        DemandServed(key, keyId);
+        var (servedId, exceptId) = await ServedKeyAsync(key, keyId);
         var room = await DemandRecoveryRoomAsync(roomId);
 
         ArgumentNullException.ThrowIfNull(fileIds);
@@ -900,7 +1005,7 @@ public class RecoveryKeyManager(
             return [];
         }
 
-        var wrapped = await fileDao.GetRoomWrappedFilesAsync(room.Id, key.Id, ids);
+        var wrapped = await fileDao.GetRoomWrappedFilesAsync(room.Id, servedId, ids, exceptId);
         var headers = new List<RecoveryKeyFileHeader>();
         await foreach (var file in fileDao.GetFilesAsync(wrapped))
         {
@@ -918,7 +1023,7 @@ public class RecoveryKeyManager(
 
         headers.Sort((a, b) => a.FileId.CompareTo(b.FileId));
 
-        return await RecoveryAudit.AfterStoredAsync(() => RecordRoomFilesAsync(MessageAction.RecoveryKeyHeadersRead, room.Id, headers.Select(h => h.FileId)), headers);
+        return await RecoveryAudit.AfterStoredAsync(() => RecordRoomFilesAsync(MessageAction.RecoveryKeyHeadersRead, room.Id, headers.Select(h => h.FileId), servedId), headers);
     }
 
     /// <summary>
@@ -1043,9 +1148,9 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// One audit record of a recovery call that served files of a room, with the room as the target, stored in the call;
-    /// nothing for no file, as <see cref="RecordRecoveryAsync"/>.
+    /// nothing for no file, as <see cref="RecordRecoveryAsync"/>. <paramref name="keyId"/> names the key that was read.
     /// </summary>
-    private async Task<int?> RecordRoomFilesAsync(MessageAction action, int roomId, IEnumerable<int> fileIds)
+    private async Task<int?> RecordRoomFilesAsync(MessageAction action, int roomId, IEnumerable<int> fileIds, Guid? keyId = null)
     {
         var ids = fileIds.ToList();
         if (ids.Count == 0)
@@ -1053,7 +1158,9 @@ public class RecoveryKeyManager(
             return 0;
         }
 
-        return await messageService.SendStoredAsync(action, MessageTarget.Create(roomId), [roomId.ToString(CultureInfo.InvariantCulture), FilesText(ids)]);
+        string[] description = [roomId.ToString(CultureInfo.InvariantCulture), FilesText(ids)];
+
+        return await messageService.SendStoredAsync(action, MessageTarget.Create(roomId), keyId is { } id ? [.. description, id.ToString()] : description);
     }
 
     /// <summary>The files of an audit description: their number, then their ids.</summary>

@@ -62,7 +62,7 @@ public class RecoveryKeyCoverageDto
     /// wrap is stored.
     /// </summary>
     /// <example>0</example>
-    public int? FormerKeyFiles { get; set; }
+    public required int FormerKeyFiles { get; set; }
 
     /// <summary>
     /// When the last full verification of the wraps of the current recovery key finished. Absent while it has never
@@ -133,7 +133,7 @@ public class RecoveryKeyCoverageRoomDto
     /// Those of `uncoveredFiles` that still have a wrap for the former recovery key. 0 while no such wrap is stored.
     /// </summary>
     /// <example>0</example>
-    public int? FormerKeyFiles { get; set; }
+    public required int FormerKeyFiles { get; set; }
 
     /// <summary>
     /// True when the room is archived.

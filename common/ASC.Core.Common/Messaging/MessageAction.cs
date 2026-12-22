@@ -744,6 +744,9 @@ public enum MessageAction
     [Description("Recovery phrase of the recovery key confirmed")]
     RecoveryKeyPhraseConfirmed = 5191,
 
+    [Description("File keys for the recovery key stored in a room")]
+    RecoveryKeyRoomWrapsStored = 5192,
+
     [Description("File keys of the former recovery key deleted")]
     RecoveryKeyFormerWrapsDeleted = 5193,
 

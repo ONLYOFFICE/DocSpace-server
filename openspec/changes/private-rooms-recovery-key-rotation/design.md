@@ -54,7 +54,10 @@ trusts which key.
    or no open change, is 404: it is a key that serves nothing.
 8. **`PUT …/rooms/{roomId}/wraps`** runs whole under the lock of the key: the id is compared once, the files are looked up in
    one query, each wrap is inserted by `AddFileKeyIfAbsentAsync`, so a wrap a member stored first stays and its item is 409.
-   The format check is `IsWrapOf` with the caller as the maker. The former wrap is not touched.
+   The format check is `IsWrapOf` with the caller as the maker. The former wrap is not touched. An item is decided in this
+   order: no encrypted file of the room with a wrap for the former key 404, a wrap for the current key 409, the format 400.
+   So a file with a wrap for the current key alone is 404: it is not a file to carry over. A call that stored a wrap sends
+   the event of the coverage and, as every change of stored file keys, `s:change-room-file-keys`.
 9. **Order of refusals.** `DELETE …/former`: the sign-in and the installation (403), the role (403), the body (400), the
    password (400, 403), no key (404), another `id` (409). `PUT …/rooms/{roomId}/wraps`: the refusals every route of a room has,
    in their order (sign-in, installation and role 403, app and key 404, the room 404 or 400), then the body (400) and another
@@ -95,9 +98,24 @@ trusts which key.
     list, in the transaction that inserts the new one. A row the user wrote meanwhile names another sender, is not deleted,
     and the insert meets it: 409.
 14. **Audit.** 5192 `RecoveryKeyRoomWrapsStored` (room, number, ids) and 5193 `RecoveryKeyFormerWrapsDeleted` (former id, number
-    of wraps). `RecoveryKeyReplaced` gets the mark, the two read events the id of the former key when it was read.
+    of wraps). `RecoveryKeyReplaced` gets the mark, the two read events the id of the key that was read, the current or the
+    former one, as their third value.
 15. **No letter about the end of a change**: only the portal owner ends it, and the letters go to the owner about what others
     did. The replacement keeps its letter.
+16. **`formerKeyFiles` is counted by the queries of the coverage**: a second join in the totals, one more count per room in the
+    page. A portal that never replaced its key asks for an empty id, which no row has.
+
+    Measured in task 3.3 on 2026-12-22 on the test stand with the setup of decision 10 of the lifecycle change: 10 rooms of
+    10 000 files, nine of ten with a wrap, five calls each, never verified.
+
+    | State | Coverage summary | Room list |
+    |---|---|---|
+    | The key was never replaced | 2.1 s the first call, then 1.1 to 1.2 s | 0.6 to 1.4 s |
+    | Replaced, nothing carried over | 0.8 s | 0.4 to 0.5 s |
+    | Half of the files carried over | 2.3 s the first call, then 1.4 s | 0.8 to 1.4 s |
+
+    A page of 200 wraps of the former key took less than 0.1 s. Before this change the summary took 1.1 to 1.3 s and the
+    list 0.8 to 1.0 s in the first state.
 
 ## Steps and failures
 

@@ -324,7 +324,8 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
                     MessageAction.PrivacyRoomKeyCreated,
                     MessageAction.FileKeysSet,
                     MessageAction.RecoveryKeyCreated,
-                    MessageAction.RecoveryKeyWrapsStored
+                    MessageAction.RecoveryKeyWrapsStored,
+                    MessageAction.RecoveryKeyRoomWrapsStored
                 ]
             },
             {

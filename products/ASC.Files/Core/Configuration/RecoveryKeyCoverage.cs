@@ -46,8 +46,8 @@ public class RecoveryKeyCoverage
     /// <summary>The files whose wrap is newer than the last finished verification; every wrapped one while there was none.</summary>
     public required int UncheckedFiles { get; init; }
 
-    /// <summary>The files with a wrap for the former key and none for the current one; null until the query counts them.</summary>
-    public int? FormerKeyFiles { get; init; }
+    /// <summary>The files with a wrap for the former key and none for the current one.</summary>
+    public required int FormerKeyFiles { get; init; }
 
     public required List<RecoveryKeyRoomCoverage> Rooms { get; init; }
 
@@ -55,8 +55,8 @@ public class RecoveryKeyCoverage
     public DateTime? VerifiedOn { get; init; }
 }
 
-/// <summary>The three counts of <see cref="RecoveryKeyCoverage"/>, over all private rooms of the portal.</summary>
-public record RecoveryKeyCoverageTotals(int TotalFiles, int UncoveredFiles, int UncheckedFiles);
+/// <summary>The counts of <see cref="RecoveryKeyCoverage"/>, over all private rooms of the portal.</summary>
+public record RecoveryKeyCoverageTotals(int TotalFiles, int UncoveredFiles, int UncheckedFiles, int FormerKeyFiles);
 
 /// <summary>The encrypted files of one private room and those of them without a wrap for the recovery key.</summary>
 public class RecoveryKeyRoomCoverage
@@ -72,8 +72,8 @@ public class RecoveryKeyRoomCoverage
     /// <summary>The files whose wrap is newer than the last finished verification; every wrapped one while there was none.</summary>
     public int UncheckedFiles { get; init; }
 
-    /// <summary>The files with a wrap for the former key and none for the current one; null until the query counts them.</summary>
-    public int? FormerKeyFiles { get; init; }
+    /// <summary>The files with a wrap for the former key and none for the current one.</summary>
+    public int FormerKeyFiles { get; init; }
 
     public bool Archived { get; init; }
 

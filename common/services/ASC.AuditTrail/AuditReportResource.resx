@@ -340,7 +340,7 @@
     <value>Owner of the room {0} assigned with the recovery key: {2}, former owner {1}</value>
   </data>
   <data name="RecoveryKeyHeadersRead" xml:space="preserve">
-    <value>File headers read with the recovery key in the room {0}, files: {1}</value>
+    <value>File headers read with the recovery key {2} in the room {0}, files: {1}</value>
   </data>
   <data name="RecoveryKeyWrapsDeleted" xml:space="preserve">
     <value>File keys of the recovery key deleted in the room {0}, files: {1}</value>
@@ -349,7 +349,7 @@
     <value>Recovery key {0} verified</value>
   </data>
   <data name="RecoveryKeyRoomWrapsRead" xml:space="preserve">
-    <value>File keys of the recovery key read in the room {0}, files: {1}</value>
+    <value>File keys of the recovery key {2} read in the room {0}, files: {1}</value>
   </data>
   <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
     <value>Wrong password for the recovery key sent by {0}</value>
@@ -365,6 +365,9 @@
   </data>
   <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
     <value>Recovery phrase of the recovery key confirmed</value>
+  </data>
+  <data name="RecoveryKeyRoomWrapsStored" xml:space="preserve">
+    <value>Wraps for the current recovery key stored in the room {0}, files: {1}</value>
   </data>
   <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
     <value>Wraps of the former recovery key {0} deleted. Number of wraps: {1}</value>
