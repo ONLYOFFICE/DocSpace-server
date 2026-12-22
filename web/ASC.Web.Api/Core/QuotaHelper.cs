@@ -43,18 +43,17 @@ public class QuotaHelper(
     AuthContext authContext,
     WalletCurrencyHelper walletCurrencyHelper)
 {
-    private string _walletCurrency;
-
     public async IAsyncEnumerable<QuotaDto> GetQuotasAsync(bool all = false, bool? additional = null, bool? wallet = null)
     {
         var quotaList = await tenantManager.GetTenantQuotasAsync(all, additional, wallet);
         var userType = await userManager.GetUserTypeAsync(authContext.CurrentAccount.ID);
         var enabledWalletServices = coreBaseSettings.Standalone ? null : (await settingsManager.LoadAsync<TenantWalletServiceSettings>()).EnabledServices;
         var currentQuota = await tenantManager.GetCurrentTenantQuotaAsync();
+        var walletPrices = await GetWalletPricesAsync(quotaList, userType);
 
         foreach (var quota in quotaList)
         {
-            yield return await ToQuotaDto(quota, userType, false, enabledWalletServices, currentQuota);
+            yield return await ToQuotaDto(quota, userType, PriceOf(quota, walletPrices), false, enabledWalletServices, currentQuota);
         }
     }
 
@@ -64,7 +63,13 @@ public class QuotaHelper(
         var userType = await userManager.GetUserTypeAsync(authContext.CurrentAccount.ID);
         var enabledWalletServices = coreBaseSettings.Standalone ? null : (await settingsManager.LoadAsync<TenantWalletServiceSettings>()).EnabledServices;
 
-        return await ToQuotaDto(quota, userType, getUsed, enabledWalletServices, quota);
+        // The quota adds up the rows of the tariff, so its price is a total: the services it consists of are priced in the
+        // currency of the wallet and added up the same way, never replaced by the price of one unit.
+        var price = quota.Wallet && ShowsWalletPrices(userType) && quota.TenantId != tenantManager.GetCurrentTenantId()
+            ? await walletCurrencyHelper.GetShownCurrentPriceAsync(tenantManager.GetCurrentTenantId())
+            : null;
+
+        return await ToQuotaDto(quota, userType, price ?? WalletPrice.BaseOf(quota), getUsed, enabledWalletServices, quota);
     }
 
     public async Task<QuotaDto> ToQuotaDtoAsync(TenantQuota quota, bool getUsed = true)
@@ -73,7 +78,9 @@ public class QuotaHelper(
         var enabledWalletServices = coreBaseSettings.Standalone ? null : (await settingsManager.LoadAsync<TenantWalletServiceSettings>()).EnabledServices;
         var currentQuota = await tenantManager.GetCurrentTenantQuotaAsync();
 
-        return await ToQuotaDto(quota, userType, getUsed, enabledWalletServices, currentQuota);
+        var walletPrices = await GetWalletPricesAsync([quota], userType);
+
+        return await ToQuotaDto(quota, userType, PriceOf(quota, walletPrices), getUsed, enabledWalletServices, currentQuota);
     }
 
     public async Task<IEnumerable<WalletServiceDto>> GetWalletServicesAsync()
@@ -85,6 +92,8 @@ public class QuotaHelper(
         var aiEnabled = !coreBaseSettings.Standalone && (await settingsManager.LoadAsync<TenantAiAccessSettings>()).Enabled;
         var currentQuota = await tenantManager.GetCurrentTenantQuotaAsync();
 
+        var walletPrices = await GetWalletPricesAsync(quotas, userType);
+
         var dict = new Dictionary<string, WalletServiceDto>();
 
         foreach (var quota in quotas.OrderByDescending(q => q.Visible))
@@ -94,7 +103,7 @@ public class QuotaHelper(
                 continue;
             }
 
-            var quotaDto = await ToQuotaDto(quota, userType, false, enabledWalletServices, currentQuota);
+            var quotaDto = await ToQuotaDto(quota, userType, PriceOf(quota, walletPrices), false, enabledWalletServices, currentQuota);
             var walletServiceDto = quotaDto.MapToWalletServiceDto();
             walletServiceDto.ServiceName = quota.ServiceName;
 
@@ -120,7 +129,7 @@ public class QuotaHelper(
         return dict.Values;
     }
 
-    private async Task<QuotaDto> ToQuotaDto(TenantQuota quota, EmployeeType employeeType, bool getUsed = false, List<TenantWalletService> enabledWalletServices = null, TenantQuota currentQuota = null)
+    private async Task<QuotaDto> ToQuotaDto(TenantQuota quota, EmployeeType employeeType, WalletPrice price, bool getUsed = false, List<TenantWalletService> enabledWalletServices = null, TenantQuota currentQuota = null)
     {
         var features = await GetFeatures(quota, employeeType, getUsed, enabledWalletServices, currentQuota).ToListAsync();
 
@@ -128,10 +137,6 @@ public class QuotaHelper(
         // The storage quota settings below are not billing data - the client needs them to show and edit room,
         // agent and personal limits - so every caller gets them.
         var isAdmin = employeeType == EmployeeType.DocSpaceAdmin;
-
-        (decimal Price, string Currency, string CurrencySymbol) price = isAdmin && quota.Wallet && !coreBaseSettings.Standalone
-            ? await walletCurrencyHelper.GetWalletPriceAsync(quota, await GetWalletCurrencyAsync())
-            : (quota.Price, quota.PriceISOCurrencySymbol, quota.PriceCurrencySymbol);
 
         var result = new QuotaDto
         {
@@ -145,7 +150,7 @@ public class QuotaHelper(
             Price = isAdmin
                 ? new PriceDto
                 {
-                    Value = price.Price,
+                    Value = price.Value,
                     CurrencySymbol = price.CurrencySymbol,
                     ISOCurrencySymbol = price.Currency
                 }
@@ -173,10 +178,23 @@ public class QuotaHelper(
         return result;
     }
 
-    // A wallet service is shown in the currency of the portal's wallet, read once per request.
-    private async Task<string> GetWalletCurrencyAsync()
+    // The prices of the wallet services in the currency of the portal's wallet, asked for the whole list at once. Empty for
+    // a caller who is shown no prices.
+    private async Task<Dictionary<int, WalletPrice>> GetWalletPricesAsync(IEnumerable<TenantQuota> quotas, EmployeeType employeeType)
     {
-        return _walletCurrency ??= await walletCurrencyHelper.GetWalletCurrencyAsync(tenantManager.GetCurrentTenantId());
+        return ShowsWalletPrices(employeeType)
+            ? await walletCurrencyHelper.GetShownPricesAsync(tenantManager.GetCurrentTenantId(), quotas)
+            : [];
+    }
+
+    private bool ShowsWalletPrices(EmployeeType employeeType)
+    {
+        return employeeType == EmployeeType.DocSpaceAdmin && !coreBaseSettings.Standalone;
+    }
+
+    private static WalletPrice PriceOf(TenantQuota quota, Dictionary<int, WalletPrice> walletPrices)
+    {
+        return walletPrices.TryGetValue(quota.TenantId, out var price) ? price : WalletPrice.BaseOf(quota);
     }
 
     private async IAsyncEnumerable<TenantQuotaFeatureDto> GetFeatures(TenantQuota quota, EmployeeType employeeType, bool getUsed, List<TenantWalletService> enabledWalletServices, TenantQuota currentQuota)

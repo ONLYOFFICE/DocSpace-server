@@ -393,8 +393,8 @@ public class TenantManager(
     public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(bool all = false, bool wallet = false)
     {
         var quotas = (await GetTenantQuotasAsync(all: all, wallet: wallet))
-            .Where(q => !string.IsNullOrEmpty(q.ProductId + q.ServiceName))
-            .ToDictionary(q => q.GetPaymentId(), q => q.Name);
+            .Where(q => !string.IsNullOrEmpty(q.GetPriceId()))
+            .ToDictionary(q => q.GetPriceId(), q => q.Name);
 
         var prices = await tariffService.GetProductPriceInfoAsync(wallet, [.. quotas.Keys]);
         var result = prices.ToDictionary(price => quotas.GetValueOrDefault(price.Key), price => price.Value);

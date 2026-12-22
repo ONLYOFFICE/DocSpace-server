@@ -104,29 +104,33 @@ public class MonthlyUsageReportBuilder(
         return months;
     }
 
-    private static string SerializeMonthly(List<DateTime> months, List<CustomerMonthlyUsage> records, CultureInfo culture, JsonSerializerOptions jsonSerializerOptions)
+    internal static string SerializeMonthly(List<DateTime> months, List<CustomerMonthlyUsage> records, CultureInfo culture, JsonSerializerOptions jsonSerializerOptions)
     {
         var sb = new StringBuilder();
 
-        var recordsByMonth = records
-            .GroupBy(r => (r.Year, r.Month))
-            .ToDictionary(g => g.Key, g => g.Last());
+        var recordsByMonth = records.ToLookup(r => (r.Year, r.Month));
 
         // A month without spending is a zero row in the currency of the first record, as on the client.
         var fallbackCurrency = records[0].Currency;
 
         foreach (var month in months)
         {
-            var record = recordsByMonth.GetValueOrDefault((month.Year, month.Month));
+            // a month with spending in several currencies has a row for each of them
+            var rows = recordsByMonth[(month.Year, month.Month)]
+                .Select(r => (r.TotalAmount, r.Currency))
+                .DefaultIfEmpty((TotalAmount: 0m, Currency: fallbackCurrency));
 
-            var properties = new List<PropertyValue>
+            foreach (var (amount, currency) in rows)
             {
-                new(month.ToString("MMMM yyyy", culture), "@"),
-                MoneyValue(record?.TotalAmount ?? 0),
-                new(record?.Currency ?? fallbackCurrency, "@")
-            };
+                var properties = new List<PropertyValue>
+                {
+                    new(month.ToString("MMMM yyyy", culture), "@"),
+                    MoneyValue(amount),
+                    new(currency, "@")
+                };
 
-            _ = sb.AppendLine(JsonSerializer.Serialize(properties, jsonSerializerOptions) + ",");
+                _ = sb.AppendLine(JsonSerializer.Serialize(properties, jsonSerializerOptions) + ",");
+            }
         }
 
         return sb.ToString();

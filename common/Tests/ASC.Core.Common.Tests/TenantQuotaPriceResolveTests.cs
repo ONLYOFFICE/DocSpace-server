@@ -35,7 +35,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// Tests for the price a quota is shown with (<see cref="TenantQuotaMapper"/>): the price in the currency of the
-/// request region, then the price in the currency of the default region, then the price stored with the quota.
+/// request region, then the price in the currency of the default region, then the price stored with the quota. A wallet
+/// service skips the first, and its prices do not decide the region of the plans.
 /// </summary>
 public class TenantQuotaPriceResolveTests
 {
@@ -74,6 +75,27 @@ public class TenantQuotaPriceResolveTests
         var price = TenantQuotaMapper.Resolve(Quota(), null!, _germany, _defaultRegion);
 
         price.Should().Be((StoredPrice, _defaultRegion.CurrencySymbol, "USD"));
+    }
+
+    [Fact]
+    public void WalletService_SkipsThePriceInRequestRegionCurrency()
+    {
+        var quota = Quota();
+        quota.Wallet = true;
+
+        var price = TenantQuotaMapper.Resolve(quota, new() { ["USD"] = 7m, ["EUR"] = 6m }, _germany, _defaultRegion);
+
+        price.Should().Be((7m, _defaultRegion.CurrencySymbol, "USD"));
+    }
+
+    [Fact]
+    public void PricesOfRegion_ArePlanPricesOnly()
+    {
+        var plans = new Dictionary<string, Dictionary<string, decimal>> { ["1001"] = new() { ["USD"] = 20m } };
+        var wallet = new Dictionary<string, Dictionary<string, decimal>> { ["1011"] = new() { ["USD"] = 10m, ["EUR"] = 9m } };
+
+        TenantQuotaMapper.PricesOfRegion(new() { [false] = plans, [true] = wallet }).Should().BeSameAs(plans);
+        TenantQuotaMapper.PricesOfRegion(new() { [true] = wallet }).Should().BeEmpty();
     }
 
     private static DbQuota Quota()

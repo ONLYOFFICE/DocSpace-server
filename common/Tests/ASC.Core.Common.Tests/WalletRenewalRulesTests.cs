@@ -187,6 +187,36 @@ public class WalletRenewalRulesTests
     }
 
     [Fact]
+    public void OutcomeOfUnreadPrice_FailedRead_WaitsUpToTheVerifyPeriodThenFails()
+    {
+        var error = new AccountingException("the accounting service failed");
+        var waitsUntil = _now + WalletRenewalRules.VerifyPeriod;
+
+        WalletRenewalRules.OutcomeOfUnreadPrice(error, Entry(since: _now), waitsUntil - TimeSpan.FromSeconds(1), stopping: false)
+            .Should().Be(WalletRenewalOutcome.WaitsForBilling);
+        WalletRenewalRules.OutcomeOfUnreadPrice(error, Entry(since: _now), waitsUntil, stopping: false)
+            .Should().BeNull("the renewal ends with the failure letter");
+    }
+
+    // A read cut short by the stop says nothing about the renewal, so no letter is sent however long the entry has waited.
+    [Fact]
+    public void OutcomeOfUnreadPrice_StoppingService_LeavesTheEntryUntouched()
+    {
+        var error = new OperationCanceledException();
+
+        WalletRenewalRules.OutcomeOfUnreadPrice(error, Entry(since: _now), _now, stopping: true).Should().Be(WalletRenewalOutcome.Untouched);
+        WalletRenewalRules.OutcomeOfUnreadPrice(error, Entry(since: _now), _now + WalletRenewalRules.VerifyPeriod, stopping: true)
+            .Should().Be(WalletRenewalOutcome.Untouched);
+    }
+
+    [Fact]
+    public void OutcomeOfUnreadPrice_CurrencyNotConverted_FailsAtOnce()
+    {
+        WalletRenewalRules.OutcomeOfUnreadPrice(new WalletCurrencyNotConvertedException("USD", "EUR"), Entry(since: _now), _now, stopping: false)
+            .Should().BeNull("the accounting service has answered, so there is nothing to wait for");
+    }
+
+    [Fact]
     public void AsksBilling_AfterASilenceInTheRun_OnlyARenewalPastItsWait()
     {
         var waitingSince = _now;

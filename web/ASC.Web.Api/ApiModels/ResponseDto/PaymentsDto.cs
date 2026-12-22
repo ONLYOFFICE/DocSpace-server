@@ -404,7 +404,7 @@ public class CustomerServiceUsageDto
     /// What the same operations took from the wallet, in the currency of the wallet account (`accountCurrency`). It
     /// equals `totalAmount` when the operations are in that currency; for a service bought at its base price in another
     /// currency it is the converted amount, the one to show next to the wallet balance. Missing with an accounting
-    /// service that does not send it.
+    /// service that does not send it, and on a total merged from several that do not all have one in the same currency.
     /// </summary>
     /// <example>49.99</example>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

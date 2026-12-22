@@ -877,6 +877,35 @@ public class TariffService(
         return ids.ToDictionary(p => p, _ => new Dictionary<string, decimal>());
     }
 
+    public async Task<Dictionary<string, decimal>> ReadWalletServicePricesAsync(string priceId)
+    {
+        var key = GetProductPriceCacheKey(true, priceId);
+        var cached = await hybridCache.TryGetAsync<Dictionary<string, decimal>>(key, SetProductPriceCacheOptions);
+
+        if (cached.HasValue)
+        {
+            return cached.Value;
+        }
+
+        List<string> ids = [priceId];
+
+        var answer = IsBillingProduct(priceId)
+            ? await billingClient.GetProductPriceInfoAsync(true, ids)
+            : await accountingClient.GetProductPriceInfoAsync(ids);
+
+        var prices = answer.GetValueOrDefault(priceId) ?? [];
+
+        await hybridCache.SetAsync(key, prices, SetProductPriceCacheOptions);
+
+        return prices;
+    }
+
+    // numeric ids are products of the billing service, the other wallet ids are services of the accounting one
+    private static bool IsBillingProduct(string priceId)
+    {
+        return int.TryParse(priceId, out _);
+    }
+
     // The payment services price a whole list in one request, so the products missing from the cache are asked
     // for together: numeric ids are billing products, the other wallet ids are accounting services.
     // The answer holds every product of a service that answered; the products of a failed service are left out.
@@ -894,7 +923,7 @@ public class TariffService(
 
         foreach (var productId in productIds)
         {
-            if (int.TryParse(productId, out _))
+            if (IsBillingProduct(productId))
             {
                 billingProducts.Add(productId);
             }
@@ -2011,6 +2040,27 @@ public class TariffService(
         return balance;
     }
 
+    public async Task<Balance> ReadCustomerBalanceAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        if (!accountingClient.Configured)
+        {
+            return null;
+        }
+
+        try
+        {
+            var portalId = await coreSettings.GetKeyAsync(tenantId);
+
+            return await accountingClient.GetCustomerBalanceAsync(portalId, cancellationToken);
+        }
+        catch (AccountingCustomerNotFoundException exception)
+        {
+            logger.DebugAccountingTenant(tenantId.ToString(), exception.Message);
+
+            return null;
+        }
+    }
+
     public async Task<GoodwillBalance> GetCustomerGoodwillAsync(int tenantId)
     {
         return (await ReadCustomerGoodwillAsync(tenantId)).Goodwill;
@@ -2215,18 +2265,7 @@ public class TariffService(
             return null;
         }
 
-        List<Currency> currencies;
-
-        try
-        {
-            currencies = await accountingClient.GetAllCurrenciesAsync();
-        }
-        catch (Exception error)
-        {
-            LogError(error);
-
-            return null;
-        }
+        var currencies = await accountingClient.GetAllCurrenciesAsync();
 
         if (currencies == null || currencies.All(c => c.Usage == null))
         {
@@ -2256,16 +2295,26 @@ public class TariffService(
             return new AccountingExchangeRate { FromCurrency = fromCurrency, ToCurrency = toCurrency, Rate = 1, RateWithoutMargin = 1 };
         }
 
+        AccountingExchangeRate rate;
+
         try
         {
-            return await accountingClient.GetExchangeRateAsync(fromCurrency, toCurrency);
+            rate = await accountingClient.GetExchangeRateAsync(fromCurrency, toCurrency);
         }
-        catch (Exception error)
+        catch (AccountingNotFoundException error)
         {
             LogError(error);
 
             return null;
         }
+
+        // a rate of zero is what an answer without the field reads as: it is no rate to charge at
+        if (rate is not { Rate: > 0 })
+        {
+            throw new PaymentServiceContractException(AccountingHttpClientExtension.ServiceName, "the exchange rate request", null, null);
+        }
+
+        return rate;
     }
 
     public async Task<List<ServicePriceInfo>> GetAccountingServicePricesAsync(string serviceName, bool active = false)

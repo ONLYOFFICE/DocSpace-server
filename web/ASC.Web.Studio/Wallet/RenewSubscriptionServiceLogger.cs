@@ -68,6 +68,9 @@ internal static partial class RenewSubscriptionServiceLogger
     [LoggerMessage(LogLevel.Warning, "Subscription renewal left unfinished by an earlier run waits for billing to answer: tenant {tenantId}, {description}")]
     public static partial void WarningRenewSubscriptionServiceWaits(this ILogger<RenewSubscriptionService> logger, int tenantId, string description, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "Subscription renewal waits for the next run, its currency or amount could not be read: tenant {tenantId}, {description}")]
+    public static partial void WarningRenewSubscriptionServicePriceUnknown(this ILogger<RenewSubscriptionService> logger, int tenantId, string description, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "Subscription renewal is taken out of the journal, the re-check of its payment change settles it: tenant {tenantId}, quota {quota}")]
     public static partial void WarningRenewSubscriptionServiceLeftToRecheck(this ILogger<RenewSubscriptionService> logger, int tenantId, int quota);
 

@@ -208,9 +208,10 @@ public class PaymentHelper(
 
     /// <summary>
     /// Demands that a purchase from the wallet in the given currency (defaults to the currency of the account, or the
-    /// first supported accounting currency when the balance names none) has something to be paid with: a wallet sub-account or a bonus that has not ended. The bonus is read
-    /// only when the wallet has no sub-account in the currency. A bonus that could not be read lets the purchase go on,
-    /// and billing decides. Returns the currency it checked, the one to pay in.
+    /// first supported accounting currency when the balance names none) has something to be paid with: a wallet
+    /// sub-account or a bonus that has not ended. The bonus is read only when the wallet has no sub-account in the
+    /// currency. A bonus that could not be read lets the purchase go on, and billing decides. Returns the currency it
+    /// checked, the one to pay in.
     /// </summary>
     /// <exception cref="ItemNotFoundException">Thrown when the balance cannot be read, or the portal is known to have neither.</exception>
     public async Task<string> DemandWalletOrBonusAsync(int tenantId, string currency = null, bool refresh = false)
@@ -304,18 +305,18 @@ public class PaymentHelper(
         // Kept in the order the accounting service sorted them in, by the first total of each service.
         var merged = records
             .GroupBy(r => (Service: WalletServiceDescriptionManager.GetBaseServiceName(r.Service), r.Currency))
-            .Select(g => new CustomerServiceUsage
+            .Select(g => (g.Key, Totals: g, Account: WalletCurrencyRules.MergeAccountAmounts(g)))
+            .Select(m => new CustomerServiceUsage
             {
-                Service = g.Key.Service,
-                ServiceUnit = (g.FirstOrDefault(r => r.Service == g.Key.Service) ?? g.First()).ServiceUnit,
-                Currency = g.Key.Currency,
-                TotalQuantity = g.Sum(r => r.TotalQuantity),
-                TotalAmount = g.Sum(r => r.TotalAmount),
-                // a total without the amount taken from the account leaves the merged one without it, as the split
-                AccountAmount = g.All(r => r.AccountAmount.HasValue) ? g.Sum(r => r.AccountAmount.Value) : null,
-                AccountCurrency = g.Select(r => r.AccountCurrency).FirstOrDefault(c => !string.IsNullOrEmpty(c)),
-                OperationCount = g.Sum(r => r.OperationCount),
-                Sources = MergeSources(g)
+                Service = m.Key.Service,
+                ServiceUnit = (m.Totals.FirstOrDefault(r => r.Service == m.Key.Service) ?? m.Totals.First()).ServiceUnit,
+                Currency = m.Key.Currency,
+                TotalQuantity = m.Totals.Sum(r => r.TotalQuantity),
+                TotalAmount = m.Totals.Sum(r => r.TotalAmount),
+                AccountAmount = m.Account.Amount,
+                AccountCurrency = m.Account.Currency,
+                OperationCount = m.Totals.Sum(r => r.OperationCount),
+                Sources = MergeSources(m.Totals)
             })
             .ToList();
 

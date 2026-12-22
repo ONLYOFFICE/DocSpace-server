@@ -72,7 +72,7 @@ public class SetWalletTopUpSettingsRequest : IValidatableObject
     public int UpToBalance { get; set; }
 
     /// <summary>
-    /// The three-letter ISO 4217 code both amounts are expressed in: a `currency` of `subAccounts` in
+    /// The three-letter ISO 4217 code both amounts are expressed in: the `accountCurrency` of
     /// `GET api/2.0/portal/payment/customer/balance`, in the same letter case.
     /// </summary>
     /// <example>USD</example>

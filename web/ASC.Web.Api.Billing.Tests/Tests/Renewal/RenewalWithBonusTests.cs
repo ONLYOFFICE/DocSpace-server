@@ -43,6 +43,9 @@ public class RenewalWithBonusTests(AspireAppFixture fixture) : BaseTest(fixture)
     private const int AdminWalletProductId = 1013;
     private const int Admins = 2;
 
+    // the accounting client sends a failed read again twice
+    private const int RequestsOfOneRead = 3;
+
     // the subscription ends a few renewal periods from now, and is renewed one period before it ends
     private static readonly TimeSpan _dueIn = Constants.PaymentStubRenewPeriod * 4;
 
@@ -92,6 +95,41 @@ public class RenewalWithBonusTests(AspireAppFixture fixture) : BaseTest(fixture)
             var deposit = deposits.Should().ContainSingle().Subject;
             decimal.Parse(BillingValue(deposit, "Amount")!, CultureInfo.InvariantCulture).Should().Be((decimal)expectedTopUp);
         }
+    }
+
+    // The failure is not taken for a wallet in the default currency: the renewal waits and is then paid in EUR. A renewal
+    // that ended with the failure letter instead would not read the balance again, nor pay.
+    [Fact]
+    public async Task Renewal_AccountCannotBeReadAtFirst_WaitsAndPaysInTheAccountCurrency()
+    {
+        // Arrange
+        Payments.Paid(AdminWalletProductId, Admins, DateTime.UtcNow + _dueIn, Owner.Email)
+            .Customer(Owner.Email)
+            .Balance(0m, "EUR")
+            .On(PaymentService.Billing, "POST", "/billing/ChangeSubscription", "true");
+
+        await _portalQuotaApi.GetPortalTariffAsync(true, TestContext.Current.CancellationToken);
+        Payments.BalanceUnavailable();
+
+        // Act: one read is at most three requests, so the fourth belongs to the next try of the renewal
+        var deadline = DateTime.UtcNow + _renewalDeadline;
+        while (PaymentCalls.Count(c => c.Route == PortalPayments.BalanceRoute) <= RequestsOfOneRead && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+
+        var callsBefore = PaymentCalls.ToList();
+        Payments.Balance(0m, "EUR");
+        var renewal = await WaitForRenewalAsync();
+
+        // Assert
+        callsBefore.Count(c => c.Route == PortalPayments.BalanceRoute).Should().BeGreaterThan(RequestsOfOneRead, "the balance is read again on a later run");
+        callsBefore.Should().NotContain(c => c.Route == "/billing/Deposit" || c.Route == "/billing/ChangeSubscription", "nothing is paid while the account is unknown");
+        renewal.Should().NotBeNull("the renewal is tried again after the balance could not be read");
+        BillingValue(renewal!, "Currency").Should().Be("EUR");
+
+        var deposit = PaymentCalls.Should().ContainSingle(c => c.Route == "/billing/Deposit").Subject;
+        decimal.Parse(BillingValue(deposit, "Amount")!, CultureInfo.InvariantCulture).Should().Be(PaymentServiceStub.AdminWalletEuroPrice * Admins);
     }
 
     private async Task<PaymentServiceCall?> WaitForRenewalAsync()

@@ -189,7 +189,7 @@ public class AccountingClient(IOptions<AccountingConfiguration> configuration, I
 
     /// <summary>
     /// The rate a charge from a customer account is converted at now from one currency to another. Throws
-    /// <see cref="AccountingNotFoundException"/> when the accounting service has no such route.
+    /// <see cref="AccountingNotFoundException"/> when the accounting service has no rate between them or no such route.
     /// </summary>
     public async Task<AccountingExchangeRate> GetExchangeRateAsync(string fromCurrency, string toCurrency)
     {

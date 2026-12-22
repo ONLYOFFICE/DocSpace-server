@@ -52,7 +52,10 @@ public enum WalletRenewalOutcome
     /// <summary>Over in this process, whichever way: the claim is given up and the entry leaves the journal.</summary>
     Settled,
 
-    /// <summary>Interrupted earlier, and billing has not said yet what became of it: the entry goes back as it was read.</summary>
+    /// <summary>
+    /// Nothing was paid in this process: billing has not said yet what became of an interrupted renewal, or the currency
+    /// or the amount of the renewal could not be read. The entry goes back as it was read.
+    /// </summary>
     WaitsForBilling,
 
     /// <summary>Nothing was paid in this process - it is stopping: the entry goes back as it was read.</summary>
@@ -260,6 +263,24 @@ public static class WalletRenewalRules
     }
 
     /// <summary>
+    /// The outcome of a renewal whose currency or amount could not be read before any money moved; null when it ends with
+    /// the failure letter. A stopping process leaves the entry as it was read, however long it has waited: the read was
+    /// cut short, not refused. A currency the accounting service does not convert is an answer, so there is nothing to
+    /// wait for.
+    /// </summary>
+    public static WalletRenewalOutcome? OutcomeOfUnreadPrice(Exception error, WalletRenewalJournalEntry entry, DateTime now, bool stopping)
+    {
+        if (stopping)
+        {
+            return WalletRenewalOutcome.Untouched;
+        }
+
+        return error is not WalletCurrencyNotConvertedException && CanWaitForBilling(entry, now)
+            ? WalletRenewalOutcome.WaitsForBilling
+            : null;
+    }
+
+    /// <summary>
     /// The outcome of a payment change that got no readable answer: given up when the pending list has it on record,
     /// kept when the list was out of reach - a process that stops before the next run then leaves a started entry,
     /// resumed through billing, rather than the renewal to nobody.
@@ -310,7 +331,8 @@ public static class WalletRenewalRules
     }
 
     /// <summary>
-    /// Whether an interrupted renewal billing gives no answer about may wait for the next run: for
+    /// Whether an interrupted renewal billing gives no answer about, or a renewal whose currency or amount could not be
+    /// read (<see cref="OutcomeOfUnreadPrice"/>), may wait for the next run: for
     /// <see cref="VerifyPeriod"/> from the request of its payment change, else from when it was queued or last started.
     /// After that the customer is told it failed, so an entry is not asked about for ever.
     /// </summary>
@@ -320,7 +342,7 @@ public static class WalletRenewalRules
     }
 
     /// <summary>
-    /// Whether a renewal billing has not answered about since <paramref name="waitingSince"/> may wait for the next
+    /// Whether a renewal waiting for an answer since <paramref name="waitingSince"/> may wait for the next
     /// run: for <see cref="VerifyPeriod"/>.
     /// </summary>
     public static bool MayWaitForBilling(DateTime waitingSince, DateTime now)

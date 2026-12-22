@@ -41,6 +41,36 @@ public class RegionHelper(TenantManager tenantManager,
 {
     public async Task<RegionInfo> GetCurrentRegionInfoAsync(IDictionary<string, Dictionary<string, decimal>> priceInfo = null)
     {
+        var currentRegion = await GetRequestRegionInfoAsync();
+        var defaultRegion = GetDefaultRegionInfo();
+
+        if (currentRegion.Name.Equals(defaultRegion.Name))
+        {
+            return defaultRegion;
+        }
+
+        priceInfo ??= await tenantManager.GetProductPriceInfoAsync();
+        if (priceInfo.Values.Any(value => value.ContainsKey(currentRegion.ISOCurrencySymbol)))
+        {
+            return currentRegion;
+        }
+
+        return defaultRegion;
+    }
+
+    /// <summary>
+    /// The currency of the region of the portal, whatever products are priced in, found as the region of the plan prices
+    /// is.
+    /// </summary>
+    public async Task<string> GetRegionCurrencyAsync()
+    {
+        return (await GetRequestRegionInfoAsync()).ISOCurrencySymbol;
+    }
+
+    // The country of the request, its IP address or the language of the portal owner, in this order. Any region but the
+    // default one gives way to a euro region when the IP address is in Europe.
+    private async Task<RegionInfo> GetRequestRegionInfoAsync()
+    {
         var geoInfo = await geolocationHelper.GetIPGeolocationFromHttpContextAsync();
         var countryCode = httpContextAccessor.HttpContext?.Request.Query["country"];
         var currentRegion = GetRegionInfo(countryCode);
@@ -69,45 +99,10 @@ public class RegionHelper(TenantManager tenantManager,
 
         if (geoInfo != null && !string.IsNullOrEmpty(geoInfo.Continent) && geoInfo.Continent == "EU")
         {
-            currentRegion = GetRegionInfo("ES");
+            return GetRegionInfo("ES");
         }
 
-        priceInfo ??= await tenantManager.GetProductPriceInfoAsync();
-        if (priceInfo.Values.Any(value => value.ContainsKey(currentRegion.ISOCurrencySymbol)))
-        {
-            return currentRegion;
-        }
-
-        return defaultRegion;
-    }
-
-    /// <summary>
-    /// The currency of the region of the portal, whatever products are priced in: from the country of the request,
-    /// its IP address, or the language of the portal owner, and EUR anywhere in Europe, as the plans are shown.
-    /// </summary>
-    public async Task<string> GetRegionCurrencyAsync()
-    {
-        var geoInfo = await geolocationHelper.GetIPGeolocationFromHttpContextAsync();
-
-        if (geoInfo != null && geoInfo.Continent == "EU")
-        {
-            return "EUR";
-        }
-
-        var region = GetRegionInfo(httpContextAccessor.HttpContext?.Request.Query["country"]) ?? GetRegionInfo(geoInfo?.Key);
-
-        if (region == null)
-        {
-            var tenant = tenantManager.GetCurrentTenant(false);
-            if (tenant != null)
-            {
-                var owner = await userManager.GetUsersAsync(tenant.OwnerId);
-                var culture = string.IsNullOrEmpty(owner.CultureName) ? tenant.GetCulture() : owner.GetCulture();
-                region = GetRegionInfo(culture.Name);
-            }
-        }
-
-        return (region ?? GetDefaultRegionInfo()).ISOCurrencySymbol;
+        return currentRegion;
     }
 
     public RegionInfo GetDefaultRegionInfo()

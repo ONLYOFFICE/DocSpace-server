@@ -36,6 +36,13 @@ namespace ASC.Core.Billing;
 public interface ITariffService
 {
     Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(bool wallet, List<string> productIds);
+
+    /// <summary>
+    /// The unit prices of one wallet service by currency code, from the cache of <see cref="GetProductPriceInfoAsync"/>
+    /// or the payment service. Unlike that method it throws when the prices cannot be read, so an amount to pay is never
+    /// worked out as if the service had no price in the currency.
+    /// </summary>
+    Task<Dictionary<string, decimal>> ReadWalletServicePricesAsync(string priceId);
     Task<IEnumerable<PaymentInfo>> GetPaymentsAsync(int tenantId);
     Task<Tariff> GetTariffAsync(int tenantId, bool withRequestToPaymentSystem = true, bool refresh = false);
     Task<Uri> GetShoppingUriAsync(int tenant, string affiliateId, string currency = null, string language = null, string customerEmail = null, Dictionary<string, int> quantity = null, string backUrl = null, string successUrl = null, bool checkoutSetup = false, string siteName = null, string accountCurrency = null);
@@ -70,6 +77,14 @@ public interface ITariffService
     Task<bool> EnsureWalletBalanceAsync(int tenantId, decimal requiredAmount, string currency, string customerParticipantName, string siteName, bool auto, Dictionary<string, string> metadata = null, bool allowTopUp = true, CancellationToken cancellationToken = default);
 
     Task<Balance> GetCustomerBalanceAsync(int tenantId, bool refresh = false);
+
+    /// <summary>
+    /// The balance of the portal asked from the accounting service on every call, past the cache and without writing to
+    /// it; null when the portal is not a customer or the installation has no accounting service. Unlike
+    /// <see cref="GetCustomerBalanceAsync"/> it throws when the service fails or its answer cannot be read, so a
+    /// decision about the currency of the account never takes a failure for a portal without one.
+    /// </summary>
+    Task<Balance> ReadCustomerBalanceAsync(int tenantId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// The goodwill balance of the portal with the goodwill credits not spent in full, read from the accounting
@@ -113,8 +128,8 @@ public interface ITariffService
     /// <summary>
     /// The currencies a customer account may be opened in, as the accounting service marks them
     /// (<see cref="AccountingCurrencyUsage.Accounts"/>), the default currency of <see cref="GetSupportedAccountingCurrencies"/>
-    /// first. Null when the accounting service does not mark its currencies, is not configured or could not be read:
-    /// then the setting <c>core:accounting:currencies</c> decides, as before.
+    /// first. Null when the accounting service does not mark its currencies or is not configured: then the setting
+    /// <c>core:accounting:currencies</c> decides. Throws when the currencies cannot be read.
     /// </summary>
     Task<List<string>> GetAccountingAccountCurrenciesAsync();
 
@@ -125,8 +140,9 @@ public interface ITariffService
     string GetAccountingWalletCurrency(Balance balance);
 
     /// <summary>
-    /// The rate a charge from the account is converted at now; 1 for the same currency, null when the accounting
-    /// service has no such route or could not be read.
+    /// The rate a charge from the account is converted at now, above zero; 1 for the same currency, null when the
+    /// accounting service answers 404: it has no rate between the two, or no such route. Throws when the service fails or its answer
+    /// cannot be used.
     /// </summary>
     Task<AccountingExchangeRate> GetAccountingExchangeRateAsync(string fromCurrency, string toCurrency);
     Task<List<ServicePriceInfo>> GetAccountingServicePricesAsync(string serviceName, bool active = false);

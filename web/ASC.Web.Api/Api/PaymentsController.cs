@@ -224,10 +224,12 @@ public class PaymentController(
     /// service at the next period. The call returns 400 for `Renew` and `Sub`. If the portal has no billing customer,
     /// the call returns 404. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the
     /// installation has no billing service. An `Add` call spends money. Do not repeat an `Add` call. Each call buys
-    /// the units again. You can repeat a `Set` call with the same body. With `Add`, the call needs a wallet
-    /// sub-account or a bonus in the currency of the wallet account. The call pays in that currency, at the price of the service in it, or else at the base price converted by the accounting service. A bonus counts only until it ends. Without either, the call
-    /// returns 404. A wallet that was never topped up has no sub-account. If the bonus cannot be read, the call goes
-    /// on. If the wallet balance cannot be read, the call returns 404. The wallet money and the bonus balance together must cover the price. The bonus is spent first. If the
+    /// the units again. You can repeat a `Set` call with the same body. With `Add`, the call pays in the currency of
+    /// the wallet account. If the service has no price in it, the accounting service converts the base price. With
+    /// `Add`, the call needs a wallet sub-account or a bonus in that currency. A bonus counts only until it ends.
+    /// Without either, the call returns 404. A wallet that was never topped up has no sub-account. If the bonus cannot
+    /// be read, the call goes on. If the wallet balance cannot be read, the call returns 404. The wallet money and the
+    /// bonus balance together must cover the price. The bonus is spent first. If the
     /// billing service declines the purchase, fails, or cannot be reached, the call returns 402. The call returns 402
     /// for an add-on if the tariff is restricted, as `restricted` of `GET api/2.0/portal/tariff` shows.
     /// A trial plan passes this check. The call returns 400
@@ -406,13 +408,13 @@ public class PaymentController(
     /// Returns the price of a wallet service purchase without making it. Use it to show the amount before the user
     /// confirms the purchase. The call returns 400 if `productQuantityType` is not `Add` or the quantity is not above
     /// zero. It also returns 400 if the product is not a wallet service. The call returns 404 without a billing
-    /// customer. The call needs a wallet sub-account or a bonus in the currency of the wallet account, which the amount is in. A bonus counts only until it
-    /// ends. Without either, the call returns 404. If the bonus cannot be read, the call goes on. If the wallet
-    /// balance cannot be read, the call returns 404, also for up to 10 minutes after that. Requires a DocSpace
-    /// admin. Other callers get 403. The call also returns 403 if the installation has no billing service. The call is read-only and buys
-    /// nothing, so you can repeat it. To make the purchase, use `PUT api/2.0/portal/payment/updatewallet`. The price
-    /// is for the moment of the call and is not reserved. So it can change before the purchase. If the billing
-    /// service fails, the call returns 200 with an empty body.
+    /// customer. The amount is in the currency of the wallet account. The call needs a wallet sub-account or a bonus in
+    /// that currency. A bonus counts only until it ends. Without either, the call returns 404. If the bonus cannot be
+    /// read, the call goes on. If the wallet balance cannot be read, the call returns 404, also for up to 10 minutes
+    /// after that. Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has
+    /// no billing service. The call is read-only and buys nothing, so you can repeat it. To make the purchase, use
+    /// `PUT api/2.0/portal/payment/updatewallet`. The price is for the moment of the call and is not reserved. So it
+    /// can change before the purchase. If the billing service fails, the call returns 200 with an empty body.
     /// </remarks>
     /// <summary>
     /// Calculate the wallet payment amount
@@ -508,7 +510,12 @@ public class PaymentController(
     /// is a trial or the balance cannot be moved. It also returns 402 if the tariff is restricted, as `restricted` of
     /// `GET api/2.0/portal/tariff` shows. Two errors come after the subscription has ended. If the wallet and
     /// the bonus still fall short after the top-up, the call returns 402. If the wallet balance cannot be read, the
-    /// call returns 404.
+    /// call returns 404. The call pays in the currency of the wallet account. If the plan has no price in it, the call
+    /// converts the base price. Before it moves anything, the call reads the account, the price, and the exchange rate
+    /// from the accounting service. If the accounting service does not convert between the two currencies, the call
+    /// returns 402. If it fails or cannot be reached, the call returns 502. If the portal had no account, the call
+    /// reads them once more after the move. A failure then leaves the money in the wallet. The subscription has
+    /// ended by then.
     /// </remarks>
     /// <summary>
     /// Move the subscription to the wallet
@@ -517,9 +524,10 @@ public class PaymentController(
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "`true` when the balance was moved to the wallet and the administrators were bought; `false` when the subscription has ended and the balance was moved, but the purchase of the administrators failed", typeof(bool))]
     [SwaggerResponse(400, "The request body cannot be read or has no `quantity`, `quantity` does not hold exactly one product or names neither administrators wallet plan (`adminwallet`, `adminwalletyear`) or names the plan of the other period than the subscription has, the number asked for is not greater than zero or is below the administrators the portal already has, or the plan currently paid is a wallet product or has no product identifier")]
-    [SwaggerResponse(402, "The plan of the portal is a trial, its tariff is restricted, the balance could not be moved, or the wallet and the bonus are still short of the price after the top-up")]
+    [SwaggerResponse(402, "The plan of the portal is a trial, its tariff is restricted, the balance could not be moved, the accounting service does not convert the price to the currency of the wallet account, or the wallet and the bonus are still short of the price after the top-up")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set")]
     [SwaggerResponse(404, "This portal has no billing customer, its paid plan has no subscription, or after the move the wallet balance cannot be read")]
+    [SwaggerResponse(502, "The accounting service did not answer or answered with a server error when it was asked for the wallet account, the price or the exchange rate; nothing was moved, unless the portal had no wallet account before the call")]
     [HttpPost("subscription/movetowallet")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
     public async Task<bool> MoveSubscriptionToWallet(QuantityRequestDto inDto)
@@ -567,7 +575,11 @@ public class PaymentController(
 
         var productId = subscriptionQuota.ProductId;
 
-        var currency = tariffService.GetAccountingWalletCurrency(await tariffService.GetCustomerBalanceAsync(tenant.Id, true));
+        // Both the currency of the account and the amount are settled before any money moves, and a balance, a price or a
+        // rate that cannot be read ends the call here: with a guessed currency the payer would be charged for a top-up
+        // the purchase cannot use.
+        var openedCurrency = (await tariffService.ReadCustomerBalanceAsync(tenant.Id))?.AccountCurrency;
+        var currency = string.IsNullOrEmpty(openedCurrency) ? await walletCurrencyHelper.GetNewAccountCurrencyAsync() : openedCurrency;
         var participant = securityContext.CurrentAccount.ID.ToString();
 
         // Calculate the cost of the requested admins in the currency of the account (price * quantity), before any
@@ -577,6 +589,18 @@ public class PaymentController(
 
         // Move the unused subscription balance to the wallet.
         await paymentHelper.SubscriptionBalanceToWalletAsync(tenant.Id, productId);
+
+        // The move opens the account of a portal that had none, and the billing service chooses its currency.
+        if (string.IsNullOrEmpty(openedCurrency))
+        {
+            openedCurrency = (await tariffService.ReadCustomerBalanceAsync(tenant.Id))?.AccountCurrency;
+
+            if (!string.IsNullOrEmpty(openedCurrency) && openedCurrency != currency)
+            {
+                currency = openedCurrency;
+                requiredAmount = await walletCurrencyHelper.GetWalletAmountAsync(quota, productQty, currency);
+            }
+        }
 
         // Make sure the wallet and the bonus cover the cost, topping the wallet up for the missing amount if necessary.
         // A delayed payment method cannot be topped up on the fly, so the wallet and the bonus have to cover it already.
@@ -696,7 +720,9 @@ public class PaymentController(
     /// list has only the visible quotas, the newest first. The filters `wallet` and `additional` narrow the list, and
     /// an omitted filter keeps both kinds. If the portal is on a non-profit quota, `additional=false` returns only
     /// that quota. The list does not mark the current quota of the portal. To read it, use
-    /// `GET api/2.0/portal/payment/quota`.
+    /// `GET api/2.0/portal/payment/quota`. A DocSpace admin gets wallet services in the currency of the wallet
+    /// account. Without an account, it is the currency of a new account. A service without a price in it keeps its
+    /// base price. All services keep it if the account cannot be read.
     /// </remarks>
     /// <summary>
     /// Get the purchasable quotas
@@ -731,7 +757,9 @@ public class PaymentController(
     /// visible variant holds the others in `innerServices`. If AI is turned off for the portal, the list has no AI
     /// services. To read the services that run on the portal, use `GET api/2.0/portal/payment/activeservices`. To
     /// read one service, use `GET api/2.0/portal/payment/walletservice`. To turn a service on or off, use
-    /// `POST api/2.0/portal/payment/servicestate`.
+    /// `POST api/2.0/portal/payment/servicestate`. A DocSpace admin gets the prices in the currency of the wallet
+    /// account. A portal without an account gets the currency that a new account would have. If a service has no price
+    /// in it, or the account cannot be read, the price is the base price.
     /// </remarks>
     /// <summary>
     /// Get wallet services
@@ -755,8 +783,9 @@ public class PaymentController(
     /// does not sell the service. It also returns 404 for AI tools and AI search while AI is turned off for the
     /// portal. If `service` is empty or is not a wallet service, the call returns 400. The item has the fields of an
     /// item of `GET api/2.0/portal/payment/walletservices`. Unlike that list, it does not group the variants of a
-    /// service in `innerServices`. For a DocSpace admin the price is in the currency of the wallet account of the portal, or of the
-    /// account it would open now, when the service has a price in it; otherwise it is the base price in its own currency.
+    /// service in `innerServices`. A DocSpace admin gets the price in the currency of the wallet account. A portal
+    /// without an account gets the currency that a new account would have. If the service has no price in it, or the
+    /// account cannot be read, the price is the base price.
     /// </remarks>
     /// <summary>
     /// Get a wallet service
@@ -793,8 +822,10 @@ public class PaymentController(
     /// price, the due date, and all features. A room admin gets only the `manager`, `room`, `total_size`, and
     /// `statistic` features. A user gets only the `total_size` feature. For a room admin and a user, `price` is an
     /// empty object and `dueDate` is missing. If the plan has the `statistic` feature or the installation is
-    /// standalone, every caller gets `usersQuota`, `roomsQuota`, `aiAgentsQuota`, and `tenantCustomQuota`. To read the
-    /// quotas that the portal can buy, use `GET api/2.0/portal/payment/quotas`.
+    /// standalone, every caller gets `usersQuota`, `roomsQuota`, `aiAgentsQuota`, and `tenantCustomQuota`. The price is
+    /// the total for the bought quantity. For a plan paid from the wallet, it is in the currency of the wallet account.
+    /// A plan without a price in it keeps its base currency. It also keeps it if the account cannot be read. To read
+    /// the quotas that the portal can buy, use `GET api/2.0/portal/payment/quotas`.
     /// </remarks>
     /// <summary>
     /// Get the current plan and limits
@@ -857,8 +888,9 @@ public class PaymentController(
     /// read-only. The payment provider stores the payment method when the user completes the page. After this,
     /// `GET api/2.0/portal/payment/customerinfo` reports the method as set. The URL carries the email of the caller
     /// and the language of the request. It also carries a currency that the call picks from the IP address of the
-    /// caller, and the currency the wallet account is kept in or would be opened in. The page redirects to
-    /// `successUrl` or `backUrl` when the user finishes or cancels. If `backUrl` or
+    /// caller. Another parameter is the currency of the wallet account. Without an account, it is the currency that a
+    /// new account would have. If the accounting service fails or cannot be reached, the call returns 502. The page
+    /// redirects to `successUrl` or `backUrl` when the user finishes or cancels. If `backUrl` or
     /// `successUrl` is missing, invalid, or too long, the call returns 400. The page buys nothing. To buy a plan, use
     /// `PUT api/2.0/portal/payment/url`.
     /// </remarks>
@@ -870,6 +902,7 @@ public class PaymentController(
     [SwaggerResponse(200, "The absolute URL of the payment method setup page, or an empty result when the portal already has a payment method", typeof(Uri))]
     [SwaggerResponse(400, "`backUrl` or `successUrl` is missing, does not start with `http://`, `https://` or `ftp://`, or is longer than 255 characters")]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator or, once a billing customer exists, not its payer; or the portal has no billing service configured")]
+    [SwaggerResponse(502, "The accounting service did not answer or answered with a server error when it was asked for the wallet account or its currencies")]
     [HttpGet("checkoutsetupurl")]
     public async Task<Uri> GetCheckoutSetupUrl(CheckoutSetupUrlRequestsDto inDto)
     {
@@ -896,7 +929,8 @@ public class PaymentController(
         var user = await userManager.GetUsersAsync(securityContext.CurrentAccount.ID);
         var currency = await regionHelper.GetCurrencyFromRequestAsync();
 
-        // The currency the wallet account would be opened in now; the billing service decides by the card in the end.
+        // The currency of the wallet account, or the one it would be opened in now; the billing service decides by the card
+        // in the end. A balance that cannot be read fails the call: an account opened in a guessed currency keeps it.
         var accountCurrency = await walletCurrencyHelper.GetWalletCurrencyAsync(tenant.Id);
 
         return await tariffService.GetShoppingUriAsync(
@@ -968,11 +1002,13 @@ public class PaymentController(
     /// callers get 403. The call also returns 403 if the installation has no billing service. The call spends money.
     /// Do not repeat it. Each call charges the payment method again. If the call returns `false` or times out, check
     /// the balance before you repeat it. With a delayed payment method, the balance shows the money only after the
-    /// transfer settles. The call returns 400 if `currency` is not a currency the accounting service opens accounts in,
-    /// or not the currency of the wallet account once it has one (`accountCurrency` of
-    /// `GET api/2.0/portal/payment/customer/balance`), or `amount` is out of range. The call returns `true` if the payment provider accepted the charge. To read the new balance, use
-    /// `GET api/2.0/portal/payment/customer/balance`. By default, the limit is 10 calls a minute per user. More calls
-    /// return 429.
+    /// transfer settles. If the wallet has an account, `currency` must be the currency of the account. To read it, use
+    /// `accountCurrency` of `GET api/2.0/portal/payment/customer/balance`. Without an account, `currency` must be one
+    /// that the accounting service opens accounts in. Any other currency returns 400. The call also returns 400 if
+    /// `amount` is out of range. If the accounting service fails or cannot be reached before the charge, the call
+    /// returns 502 and charges nothing. The call returns `true` if the payment provider accepted the charge. To read
+    /// the new balance, use `GET api/2.0/portal/payment/customer/balance`. By default, the limit is 10 calls a minute
+    /// per user. More calls return 429.
     /// </remarks>
     /// <summary>
     /// Top up the wallet
@@ -980,29 +1016,29 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/deposit</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "`true` when the payment provider accepted the charge; with a delayed payment method the wallet is credited only after the transfer settles", typeof(bool))]
-    [SwaggerResponse(400, "`currency` is not one of the currencies the accounting service opens accounts in or not the currency of the wallet account, or `amount` is outside 1 to 999999")]
+    [SwaggerResponse(400, "`currency` is not the currency of the wallet account or, while there is no account, not one of the currencies the accounting service opens accounts in; or `amount` is outside 1 to 999999")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set")]
     [SwaggerResponse(404, "This portal has no billing customer yet")]
+    [SwaggerResponse(502, "The accounting service did not answer or answered with a server error when it was asked for the wallet account or its currencies; nothing was charged")]
     [HttpPost("deposit")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
     public async Task<bool> TopUpDeposit(TopUpDepositRequestDto inDto)
     {
         paymentHelper.DemandConfigured();
 
-        var supportedCurrencies = await tariffService.GetAccountingAccountCurrenciesAsync() ?? tariffService.GetSupportedAccountingCurrencies();
-        if (!supportedCurrencies.Contains(inDto.Currency))
-        {
-            throw new ArgumentException("Unsupported currency");
-        }
-
         var tenant = tenantManager.GetCurrentTenant();
 
         var customerInfo = await paymentHelper.DemandCustomerPayerAsync(tenant.Id);
 
         // The wallet is topped up in the currency of its account: a top-up in another one would be converted on the
-        // way. A balance that cannot be read, or names no currency, leaves the check above alone.
-        var accountCurrency = (await tariffService.GetCustomerBalanceAsync(tenant.Id))?.AccountCurrency;
-        if (!string.IsNullOrEmpty(accountCurrency) && accountCurrency != inDto.Currency)
+        // way. The currencies open for new accounts decide only while there is no account. A balance that cannot be read
+        // is not taken for a missing account: the call fails and nothing is charged.
+        var accountCurrency = (await tariffService.ReadCustomerBalanceAsync(tenant.Id))?.AccountCurrency;
+        var openCurrencies = string.IsNullOrEmpty(accountCurrency)
+            ? await tariffService.GetAccountingAccountCurrenciesAsync() ?? tariffService.GetSupportedAccountingCurrencies()
+            : [];
+
+        if (!WalletCurrencyRules.AcceptsDeposit(inDto.Currency, accountCurrency, openCurrencies))
         {
             throw new ArgumentException("Unsupported currency");
         }
@@ -1063,20 +1099,21 @@ public class PaymentController(
 
     /// <remarks>
     /// Redeems a promo code for the portal and credits its bonus money to the bonus balance. Requires the payer of the
-    /// portal, whatever the payer's role. The payer is the portal user whose email is the email of the billing customer.
-    /// Other callers get 403, including the owner and DocSpace admins who do not pay. The call also returns 403 if the
-    /// installation has no billing service. The call returns 404 if billing does not know the portal as a customer or
-    /// does not answer. The billing customer needs a payment method set that has not expired.
-    /// Without one, the call returns 402 with the message `payment_method_required`. To attach one, use `GET
-    /// api/2.0/portal/payment/checkoutsetupurl`. The call changes data. A repeated call returns 400 if the billing
+    /// portal, whatever the payer's role. The payer is the portal user whose email is the email of the billing
+    /// customer. Other callers get 403, including the owner and DocSpace admins who do not pay. The call also returns
+    /// 403 if the installation has no billing service. The call returns 404 if billing does not know the portal as a
+    /// customer or does not answer. The billing customer needs a payment method set that has not expired. Without one,
+    /// the call returns 402 with the message `payment_method_required`. To attach one, use
+    /// `GET api/2.0/portal/payment/checkoutsetupurl`. The call changes data. A repeated call returns 400 if the billing
     /// service does not accept the same code twice. If the billing service refuses the code, the call returns 400 and
-    /// credits nothing. The error message is then the billing reason code, such as `promo_not_found` or `promo_expired`.
-    /// The call removes spaces around `promoCode`, then returns 400 if it is empty or too long. The answer says whether
-    /// the bonus is credited already (`status` Completed) or later (Pending). To see the bonus, use `GET
-    /// api/2.0/portal/payment/customer/goodwill`. A pending bonus appears there later. If the billing service cannot be
-    /// reached or fails while it redeems the code, the call returns 402. After 402 or another server error, the bonus
-    /// may be credited all the same. So read the bonus balance before you try the same code again. By default, the limit
-    /// is 10 calls a minute per user. More calls return 429.
+    /// credits nothing. The error message is then the billing reason code, such as `promo_not_found` or
+    /// `promo_expired`. The call removes spaces around `promoCode`, then returns 400 if it is empty or too long. The
+    /// answer says whether the bonus is credited already (`status` Completed) or later (Pending). To see the bonus, use
+    /// `GET api/2.0/portal/payment/customer/goodwill`. A pending bonus appears there later. If the billing service
+    /// cannot be reached or fails while it redeems the code, the call returns 402. After 402 or another server error,
+    /// the bonus may be credited all the same. So read the bonus balance before you try the same code again. The call
+    /// first reads the wallet account from the accounting service. If that fails, the call returns 502 and does not
+    /// redeem the code. By default, the limit is 10 calls a minute per user. More calls return 429.
     /// </remarks>
     /// <summary>
     /// Redeem a promo code
@@ -1088,6 +1125,7 @@ public class PaymentController(
     [SwaggerResponse(402, "The billing customer has no payment method set or it has expired (`payment_method_required`), or the billing service could not be reached, failed, or does not know this portal while it redeems the code")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
     [SwaggerResponse(404, "This portal has no billing customer, or the billing service did not answer when the customer was read")]
+    [SwaggerResponse(502, "The accounting service did not answer or answered with a server error when it was asked for the wallet account or its currencies; the code was not redeemed")]
     [HttpPost("promoCode")]
     [EnableRateLimiting(RateLimiterPolicy.PaymentsApi)]
     public async Task<PromoCodeDto> ApplyPromoCode(ApplyPromoCodeRequestDto inDto)
@@ -1394,7 +1432,7 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Returns the spending of the portal wallet, added up per calendar month. Use it to draw a spending chart.
+    /// Returns the spending of the portal wallet, added up per calendar month and currency. Use it to draw a spending chart.
     /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
     /// service. If the portal has no billing customer, the call returns an empty result. The call is read-only. The
     /// call cuts the months in the portal time zone. Months without spending are not listed. To list the movements of
@@ -1407,7 +1445,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/customer/usage/monthly</path>
     /// <collection>list</collection>
     [Tags("Portal / Payment")]
-    [SwaggerResponse(200, "One item per calendar month that had spending, or an empty result when the portal has no billing customer", typeof(IEnumerable<CustomerMonthlyUsageDto>))]
+    [SwaggerResponse(200, "One item per calendar month and currency that had spending, or an empty result when the portal has no billing customer", typeof(IEnumerable<CustomerMonthlyUsageDto>))]
     [SwaggerResponse(403, "The caller is not a DocSpace administrator, or the portal has no billing service configured")]
     [HttpGet("customer/usage/monthly")]
     public async Task<List<CustomerMonthlyUsageDto>> GetCustomerMonthlyUsage([FromQuery] CustomerMonthlyUsageRequestDto inDto)
@@ -1437,17 +1475,16 @@ public class PaymentController(
     }
 
     /// <remarks>
-    /// Returns the consumption and the cost of each wallet service of the portal, added up per service. Requires a
-    /// DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing service.
-    /// If the portal has no billing customer, the call returns an empty result. The call is read-only. All filters
-    /// are optional. The call skips a `metadata` pair whose value is empty or blank. If `serviceName` has a name that
-    /// the installation does not sell, the call returns 404. The amounts use the unit of each service. For AI tools,
-    /// the unit is tokens, not AI credits. AI usage paid with the
-    /// portal's own provider keys has totals of its own, `ai-tools-byok` and `ai-search-byok`. They have the title of
-    /// their AI service and `byok` set, and `serviceName` accepts these names. With `mergeByok=true`, the call adds
-    /// them to the totals of their AI services. To list the charges behind the totals, use
-    /// `GET api/2.0/portal/payment/customer/operations`. To get the same figures as a file, use
-    /// `POST api/2.0/portal/payment/customer/usage/report`.
+    /// Returns the consumption and the cost of each wallet service of the portal, added up per service and currency.
+    /// Requires a DocSpace admin. Other callers get 403. The call also returns 403 if the installation has no billing
+    /// service. If the portal has no billing customer, the call returns an empty result. The call is read-only. All
+    /// filters are optional. The call skips a `metadata` pair whose value is empty or blank. If `serviceName` has a
+    /// name that the installation does not sell, the call returns 404. The amounts use the unit of each service. For AI
+    /// tools, the unit is tokens, not AI credits. AI usage paid with the portal's own provider keys has totals of its
+    /// own, `ai-tools-byok` and `ai-search-byok`. They have the title of their AI service and `byok` set, and
+    /// `serviceName` accepts these names. With `mergeByok=true`, the call adds them to the totals of their AI services.
+    /// To list the charges behind the totals, use `GET api/2.0/portal/payment/customer/operations`. To get the same
+    /// figures as a file, use `POST api/2.0/portal/payment/customer/usage/report`.
     /// </remarks>
     /// <summary>
     /// Get the customer service usage
@@ -1916,8 +1953,9 @@ public class PaymentController(
     /// Get currencies from the accounting service
     /// </summary>
     /// <remarks>
-    /// Returns the currencies the accounting service opens wallet accounts in, the default currency first, or those of
-    /// the setting `core:accounting:currencies` with an accounting service that does not mark its currencies.
+    /// Returns the currencies that the accounting service opens wallet accounts in, the default currency first. If the
+    /// accounting service does not mark its currencies, the list has the currencies of the setting
+    /// `core:accounting:currencies`, in the order of the setting.
     /// </remarks>
     /// <path>api/2.0/portal/payment/accounting/currencies</path>
     [ApiExplorerSettings(IgnoreApi = true)]
@@ -1935,20 +1973,21 @@ public class PaymentController(
 
         var allCurrencies = await tariffService.GetAllAccountingCurrenciesAsync();
 
-        return allCurrencies.Where(x => supportedCurrencies.Contains(x.Code)).ToList();
+        return WalletCurrencyRules.InOrderOf(supportedCurrencies, allCurrencies);
     }
 
     /// <remarks>
     /// Returns the price list of one wallet service as the accounting service keeps it. Requires a DocSpace admin.
-    /// Other callers get 403. It also returns 403 if the installation has no billing or accounting service. The call
-    /// is read-only. By default, the list also has retired prices and prices that have not started yet. With
+    /// Other callers get 403. It also returns 403 if the installation has no billing or accounting service. The call is
+    /// read-only. By default, the list also has retired prices and prices that have not started yet. With
     /// `active=true`, the list has only the prices in force now. A service without prices returns an empty list. A
     /// service can have prices in several currencies, one in force per currency. Each record names its currency in
-    /// `currencyId`. With an older accounting service, `currencyId` is 0 and every amount is in the currency of the service. The installation caches the list
-    /// for all portals for up to an hour. So a change in the accounting service can take an hour to appear. To read
-    /// the current prices that the customer sees, use `GET api/2.0/portal/payment/quotas`. If `serviceName` is too
-    /// long, the call returns 400. If the accounting service knows no service with this name, the call returns 404. If
-    /// it does not answer or fails, the call returns 502.
+    /// `currencyId` and `currency`. With an older accounting service, `currencyId` is 0 and `currency` is null. Every
+    /// amount is then in the currency of the service. The installation caches the list for all portals for up to an
+    /// hour. So a change in the accounting service can take an hour to appear. To read the current prices that the
+    /// customer sees, use `GET api/2.0/portal/payment/quotas`. If `serviceName` is too long, the call returns 400. If
+    /// the accounting service knows no service with this name, the call returns 404. If it does not answer or fails,
+    /// the call returns 502.
     /// </remarks>
     /// <summary>
     /// Get the service prices from the accounting service
@@ -1979,7 +2018,14 @@ public class PaymentController(
             throw new ItemNotFoundException("Service could not be found");
         }
 
-        return prices?.Select(r => r.Map()).ToList();
+        if (prices == null)
+        {
+            return null;
+        }
+
+        var codes = prices.Exists(p => p.CurrencyId != 0) ? await walletCurrencyHelper.GetShownCurrencyCodesAsync() : [];
+
+        return prices.Select(r => r.Map(codes.GetValueOrDefault(r.CurrencyId))).ToList();
     }
 
     /// <remarks>
@@ -2401,12 +2447,14 @@ public class PaymentController(
 
     /// <remarks>
     /// Returns the automatic top-up settings of the portal wallet. Requires a DocSpace admin. Other callers get 403.
-    /// The portal does not need a billing customer or a billing service. The call is read-only. If the portal never set
-    /// up the top-up, the call returns the defaults. Then `enabled` is false, `currency` is null, and `minBalance` and
-    /// `upToBalance` are 0. These zeros are out of range for `POST api/2.0/portal/payment/topupsettings`. So send real
-    /// values instead of the defaults. Until the portal first saves the settings, `lastModified` is
-    /// `0001-01-01T00:00:00`. The portal sets `lowBalanceThreshold` and `lowBalanceNotified`. You cannot set them. A
-    /// save with `enabled` true clears `lowBalanceNotified`, and one with false resets `lowBalanceThreshold`.
+    /// The portal does not need a billing customer or a billing service. The call is read-only. A stored `currency` is
+    /// shown as the currency of the wallet account if the portal can read the account. Settings saved without a
+    /// currency keep it null. If the portal never set up the top-up, the call returns the defaults. Then `enabled` is
+    /// false, `currency` is null, and `minBalance` and `upToBalance` are 0. These zeros are out of range for
+    /// `POST api/2.0/portal/payment/topupsettings`. So send real values instead of the defaults. Until the portal first
+    /// saves the settings, `lastModified` is `0001-01-01T00:00:00`. The portal sets `lowBalanceThreshold` and
+    /// `lowBalanceNotified`. You cannot set them. A save with `enabled` true clears `lowBalanceNotified`, and one with
+    /// false resets `lowBalanceThreshold`.
     /// </remarks>
     /// <summary>
     /// Get the auto top-up settings
@@ -2421,7 +2469,18 @@ public class PaymentController(
         await paymentHelper.DemandAdminAsync();
 
         var result = await settingsManager.LoadAsync<TenantWalletSettings>();
-        return result.Map();
+
+        var settings = result.Map();
+
+        // The job tops the wallet up in the currency of the account, so a stored one that is not the account's gives way.
+        // It is replaced in the answer only: the settings loaded may be the instance the cache keeps.
+        if (!string.IsNullOrEmpty(settings.Currency)
+            && await walletCurrencyHelper.FindShownAccountCurrencyAsync(tenantManager.GetCurrentTenantId()) is { } accountCurrency)
+        {
+            settings.Currency = accountCurrency;
+        }
+
+        return settings;
     }
 
     /// <remarks>
@@ -2429,14 +2488,15 @@ public class PaymentController(
     /// charges the payment method when the balance falls below `minBalance`. The charge brings the balance up to
     /// `upToBalance` in `currency`. If the portal has no billing customer or no wallet balance, the call returns 404.
     /// To create the balance, top up the wallet once with `POST api/2.0/portal/payment/deposit`. The payer is the
-    /// portal user whose email is the email of the billing customer. Only the payer can call it. Other callers
-    /// get 403. The call also returns 403 if the installation has no billing service. The body replaces all stored
-    /// settings, and an omitted body resets them to the defaults. The call returns 400 if `minBalance` or
-    /// `upToBalance` is missing or out of range. It also returns 400 if `upToBalance` is not greater than
-    /// `minBalance`. If the wallet has no sub-account in `currency`, the call returns 400 and keeps the stored
-    /// settings. The call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores
-    /// them. The call changes data but charges nothing. You can repeat it with the same body. Turning the top-up on
-    /// also resets the low-balance warning. The call returns the settings as the portal saved them.
+    /// portal user whose email is the email of the billing customer. Only the payer can call it. Other callers get 403.
+    /// The call also returns 403 if the installation has no billing service. The body replaces all stored settings, and
+    /// an omitted body resets them to the defaults. The call returns 400 if `minBalance` or `upToBalance` is missing or
+    /// out of range. It also returns 400 if `upToBalance` is not greater than `minBalance`. The currency must be the
+    /// one of the wallet account. The wallet must have a sub-account in it. Otherwise the call returns 400 and keeps
+    /// the stored settings. If you omit the currency, the call saves the settings, but the portal tops up nothing. The
+    /// call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores them. The call changes
+    /// data but charges nothing. You can repeat it with the same body. Turning the top-up on also resets the
+    /// low-balance warning. The call returns the settings as the portal saved them.
     /// </remarks>
     /// <summary>
     /// Set the auto top-up settings
@@ -2444,7 +2504,7 @@ public class PaymentController(
     /// <path>api/2.0/portal/payment/topupsettings</path>
     [Tags("Portal / Payment")]
     [SwaggerResponse(200, "The automatic top-up settings as they were stored", typeof(TenantWalletSettingsDto))]
-    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` the wallet has no sub-account in")]
+    [SwaggerResponse(400, "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` that is not the currency of the wallet account or that the wallet has no sub-account in")]
     [SwaggerResponse(403, "The caller is not the payer of this portal, or the portal has no billing service configured")]
     [SwaggerResponse(404, "This portal has no billing customer, or its wallet has no balance yet")]
     [HttpPost("topupsettings")]
@@ -2460,11 +2520,13 @@ public class PaymentController(
             throw new ItemNotFoundException("Balance could not be found");
         }
 
-        // The top-up job charges the sub-account whose currency equals the stored one exactly, and the low-balance
-        // check reads the same sub-account, so a currency the wallet has no sub-account in would switch both off
-        // without a word. An omitted currency keeps its old meaning: the low-balance check uses the default one.
+        // The top-up job and the low-balance check use the sub-account in the currency of the account, so another
+        // currency would be stored and never charged, and without that sub-account neither of them does anything. With an
+        // omitted currency nothing is topped up, and the low-balance check still uses the currency of the account.
         var currency = inDto?.Settings?.Currency;
-        if (!string.IsNullOrEmpty(currency) && balance.SubAccounts?.Any(x => x.Currency == currency) != true)
+        if (!string.IsNullOrEmpty(currency)
+            && ((!string.IsNullOrEmpty(balance.AccountCurrency) && balance.AccountCurrency != currency)
+                || balance.SubAccounts?.Any(x => x.Currency == currency) != true))
         {
             throw new ArgumentException("Unsupported currency");
         }

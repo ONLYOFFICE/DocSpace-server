@@ -551,9 +551,29 @@ public class RenewSubscriptionService(
                 { targetQuota.Name, nextQuantity }
             };
 
-            // The renewal is paid in the currency of the account. A balance that cannot be read leaves the default
-            // currency of the setting, as before accounts in other currencies.
-            var currency = tariffService.GetAccountingWalletCurrency(await tariffService.GetCustomerBalanceAsync(data.TenantId, true));
+            // The renewal is paid in the currency of the account. Its currency, and for the user subscription the amount,
+            // are read before any money moves, and a failure is not taken for the default currency: OutcomeOfUnreadPrice
+            // says whether the entry waits for the next run or the customer is told the renewal failed.
+            string currency;
+            var requiredAmount = 0m;
+
+            try
+            {
+                currency = tariffService.GetAccountingWalletCurrency(await tariffService.ReadCustomerBalanceAsync(data.TenantId, stoppingToken));
+
+                if (!targetQuota.Additional)
+                {
+                    // priced off the target quota
+                    var walletCurrencyHelper = scope.ServiceProvider.GetRequiredService<WalletCurrencyHelper>();
+                    requiredAmount = await walletCurrencyHelper.GetWalletAmountAsync(targetQuota, nextQuantity, currency);
+                }
+            }
+            catch (Exception ex) when (WalletRenewalRules.OutcomeOfUnreadPrice(ex, data, DateTime.UtcNow, stoppingToken.IsCancellationRequested) is { } outcome)
+            {
+                logger.WarningRenewSubscriptionServicePriceUnknown(data.TenantId, description, ex);
+
+                return outcome;
+            }
 
             var metadata = new Dictionary<string, string> { { BillingClient.MetadataDetails, Resource.AutoRenewal } };
 
@@ -572,10 +592,7 @@ public class RenewSubscriptionService(
             if (!targetQuota.Additional)
             {
                 // The user subscription is paid from the wallet, so make sure the wallet and the bonus cover the
-                // renewal cost (priced off the target quota), topping the wallet up for the missing amount if necessary.
-                var walletCurrencyHelper = scope.ServiceProvider.GetRequiredService<WalletCurrencyHelper>();
-                var requiredAmount = await walletCurrencyHelper.GetWalletAmountAsync(targetQuota, nextQuantity, currency);
-
+                // renewal cost, topping the wallet up for the missing amount if necessary.
                 var coreSettings = scope.ServiceProvider.GetRequiredService<CoreSettings>();
                 var siteName = tenant.GetTenantDomain(coreSettings);
 

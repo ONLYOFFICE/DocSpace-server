@@ -220,10 +220,9 @@ public class TopUpDepositRequestDto
     public int Amount { get; set; }
 
     /// <summary>
-    /// The currency the charge is made in, as an ISO 4217 code in upper case. It has to be one of the accounting
-    /// currencies this installation supports, which `GET api/2.0/portal/payment/accounting/currencies` lists; any
-    /// other code is refused with 400. The money lands on the wallet sub-account of that currency, so topping up in
-    /// a second currency does not add to the first one.
+    /// The three-letter ISO 4217 code of the currency to top up in: the `accountCurrency` of
+    /// `GET api/2.0/portal/payment/customer/balance` once the wallet has an account, and before that a
+    /// currency the accounting service opens accounts in, such as `USD`. The letter case has to match.
     /// </summary>
     /// <example>USD</example>
     [StringLength(3)]

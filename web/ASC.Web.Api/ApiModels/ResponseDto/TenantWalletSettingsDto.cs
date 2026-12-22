@@ -58,10 +58,11 @@ public class TenantWalletSettingsDto
     public int UpToBalance { get; init; }
 
     /// <summary>
-    /// The three-letter ISO 4217 code both amounts are expressed in, or `null` while top-up has never been configured.
+    /// The three-letter ISO 4217 code both amounts are expressed in, or `null` when none was stored. A stored one is
+    /// shown as the currency of the wallet account whenever the portal can read the account.
     /// </summary>
     /// <example>USD</example>
-    public string Currency { get; init; }
+    public string Currency { get; set; }
 
     /// <summary>
     /// The wallet balance below which the portal sends its low-balance warning. The portal maintains it; it cannot be

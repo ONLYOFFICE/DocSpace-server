@@ -782,6 +782,16 @@ public class TenantQuota
         return string.IsNullOrEmpty(ProductId) ? ServiceName : ProductId;
     }
 
+    /// <summary>
+    /// The ID the price of the quota is asked by, the same as <see cref="DbQuota.GetPaymentId"/> gives: a wallet service
+    /// is priced by the accounting service under its service name, also when it has a product ID, which
+    /// <see cref="GetPaymentId"/> gives for the billing service.
+    /// </summary>
+    public string GetPriceId()
+    {
+        return Wallet && !string.IsNullOrEmpty(ServiceName) ? ServiceName : ProductId;
+    }
+
     internal string GetFeature(string name)
     {
         foreach (var feature in _featuresList)
@@ -862,15 +872,10 @@ public partial class TenantQuotaMapper(IServiceProvider provider)
         if (prices.Count > 0)
         {
             // The region only comes out as non-default when some product has a price in its currency, which is why
-            // all the prices go in; it must never be null, or the region helper loads the whole quota list again.
+            // the prices go in; it must never be null, or the region helper loads the whole quota list again.
             // Wallet prices stay out of it: a wallet service is sold in the currency of the portal's account, not of
             // the request, and its prices in other currencies must not move the region of the plans.
-            var allPrices = prices
-                .Where(kind => !kind.Key)
-                .SelectMany(kind => kind.Value.Select(price => (Key: $"{kind.Key}-{price.Key}", price.Value)))
-                .ToDictionary(price => price.Key, price => price.Value);
-
-            currentRegion = await regionHelper.GetCurrentRegionInfoAsync(allPrices);
+            currentRegion = await regionHelper.GetCurrentRegionInfoAsync(PricesOfRegion(prices));
         }
 
         for (var i = 0; i < source.Count; i++)
@@ -882,6 +887,12 @@ public partial class TenantQuotaMapper(IServiceProvider provider)
         }
 
         return result;
+    }
+
+    // the prices by payment kind, true for the wallet
+    internal static Dictionary<string, Dictionary<string, decimal>> PricesOfRegion(Dictionary<bool, Dictionary<string, Dictionary<string, decimal>>> prices)
+    {
+        return prices.GetValueOrDefault(false) ?? [];
     }
 
     // A product priced in the currency of the request region gets that price; one without it falls back to the

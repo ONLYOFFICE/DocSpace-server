@@ -789,6 +789,13 @@ public class BillingPromoCodeException(string code) : BillingException($"Promo c
 /// </summary>
 public class BillingTransportException(string message, Exception inner) : BillingException(message, inner);
 
+/// <summary>
+/// The accounting service gives no rate between the currency of a price and the currency of the wallet, so what the
+/// wallet would be charged is not known. It is an answer, not a failure: asking again does not change it.
+/// </summary>
+public class WalletCurrencyNotConvertedException(string fromCurrency, string toCurrency)
+    : BillingException($"The accounting service does not convert {fromCurrency} to {toCurrency}");
+
 public class BillingLicenseTypeException(string message) : BillingException(message);
 
 public class BillingNotConfiguredException : BillingException

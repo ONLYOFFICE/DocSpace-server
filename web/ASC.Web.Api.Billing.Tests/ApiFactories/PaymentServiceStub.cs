@@ -100,6 +100,15 @@ public sealed class PaymentServiceStub : IDisposable
             .RespondWith(Response.Create().WithCallback(Handle));
     }
 
+    /// <summary>The price of one administrator paid from the wallet in EUR.</summary>
+    public const int AdminWalletEuroPrice = 18;
+
+    /// <summary>
+    /// The rate the accounting service converts USD to EUR at. It is not the ratio of the prices above, so a converted
+    /// price is never taken for the price in EUR.
+    /// </summary>
+    public const decimal EuroRate = 0.8m;
+
     public static PaymentServiceStub Start()
     {
         return new PaymentServiceStub();
@@ -244,12 +253,25 @@ public sealed class PaymentServiceStub : IDisposable
             (PaymentService.Billing, "POST", "/billing/GetSinglePaymentUrl") => PaymentServiceAnswer.Json(JsonSerializer.Serialize(
                 $"{CheckoutUrl}?products={string.Join(',', MultimapValues(call.Body, "ProductId"))}"
                 + "&portal=__Tenant__&quantity=__Quantity__&currency=__Currency__&back=__BackUrl__&success=__SuccessUrl__"
-                + string.Concat(MultimapValues(call.Body, "SiteName").Select(site => "&site=" + site)))),
+                + string.Concat(MultimapValues(call.Body, "SiteName").Select(site => "&site=" + site))
+                + string.Concat(MultimapValues(call.Body, "AccountCurrency").Select(currency => "&accountCurrency=" + currency)))),
 
             // Billing reports its errors as 200 OK with an error message in the body.
             (PaymentService.Billing, _, _) => PaymentServiceAnswer.Json($$"""{"Message":"error: cannot find {{call.PortalId}}"}"""),
 
-            (PaymentService.Accounting, "GET", "/service") => PaymentServiceAnswer.Json("""{"collection":[],"totalQuantity":0}"""),
+            // Two services have a price in EUR next to the one the catalogue stores: the backup and the administrators paid
+            // from the wallet, whom accounting knows as "admin". The others are not priced here. The stack caches the
+            // prices for every portal.
+            (PaymentService.Accounting, "GET", "/service") => PaymentServiceAnswer.Json(
+                $$$"""
+                {"totalQuantity":2,"collection":[
+                    {"name":"backup","priceValue":10,"currency":{"code":"USD"},"prices":[{"currencyCode":"EUR","priceValue":9}]},
+                    {"name":"admin","priceValue":20,"currency":{"code":"USD"},"prices":[{"currencyCode":"EUR","priceValue":{{{AdminWalletEuroPrice}}}}]}
+                ]}
+                """),
+
+            (PaymentService.Accounting, "GET", "/currency/exchange-rate") => PaymentServiceAnswer.Json(
+                $$"""{"fromCurrency":"USD","toCurrency":"EUR","rate":{{EuroRate.ToString(CultureInfo.InvariantCulture)}}}"""),
 
             // The price list of the one wallet service the catalogue holds. Its routes name no portal, and the stack
             // caches the answers for every portal, so every test sees the same catalogue.
@@ -441,6 +463,9 @@ public sealed class PortalPayments(string portalId)
         }
     }
 
+    /// <summary>The balance read of accounting, as <see cref="PaymentServiceCall.Route"/> names it.</summary>
+    public const string BalanceRoute = "/customer/by-name/{portalId}/balance";
+
     private readonly ConcurrentDictionary<(PaymentService, string, string), Func<PaymentServiceCall, PaymentServiceAnswer>> _answers = new();
 
     public string PortalId { get; } = portalId;
@@ -531,7 +556,7 @@ public sealed class PortalPayments(string portalId)
             _wallet = (amount, currency);
         }
 
-        On(PaymentService.Accounting, "GET", "/customer/by-name/{portalId}/balance", _ => PaymentServiceAnswer.Json(BalanceJson()));
+        On(PaymentService.Accounting, "GET", BalanceRoute, _ => PaymentServiceAnswer.Json(BalanceJson()));
 
         return On(PaymentService.Billing, "POST", "/billing/Deposit", call =>
         {
@@ -545,6 +570,14 @@ public sealed class PortalPayments(string portalId)
 
             return PaymentServiceAnswer.Json("\"ok\"");
         });
+    }
+
+    /// <summary>
+    /// Accounting fails every balance read of the portal with a 500, until <see cref="Balance"/> is called.
+    /// </summary>
+    public PortalPayments BalanceUnavailable()
+    {
+        return On(PaymentService.Accounting, "GET", BalanceRoute, """{"title":"Internal error","status":500}""", HttpStatusCode.InternalServerError);
     }
 
     private string BalanceJson()

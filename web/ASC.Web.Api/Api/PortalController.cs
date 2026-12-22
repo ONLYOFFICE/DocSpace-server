@@ -603,7 +603,9 @@ public class PortalController(
     /// get 403. The call is read-only and also works while the portal is unpaid. The list skips overdue quotas. It
     /// also skips quotas without a price, such as a trial or a free plan. So the list can be empty on a portal with a
     /// tariff. If a switch to another quota is planned, the entry shows the next quota and its quantity. With
-    /// `refresh` set to `true`, the call reads the tariff from the billing system instead of the cache.
+    /// `refresh` set to `true`, the call reads the tariff from the billing system instead of the cache. Wallet services
+    /// are in the currency of the wallet account. A service without a price in it keeps its base currency. All
+    /// services keep it if the account cannot be read.
     /// </remarks>
     /// <summary>
     /// Get upcoming payments
@@ -622,8 +624,7 @@ public class PortalController(
         var tenant = tenantManager.GetCurrentTenant();
         var source = await tariffService.GetTariffAsync(tenant.Id, refresh: inDto.Refresh);
 
-        var result = new List<UpcomingPaymentDto>();
-        string walletCurrency = null;
+        var payments = new List<(Quota Row, TenantQuota Definition)>();
 
         foreach (var quota in source.Quotas)
         {
@@ -641,26 +642,33 @@ public class PortalController(
                 continue;
             }
 
+            payments.Add((quota, definition));
+        }
+
+        // a wallet service is charged in the currency of the account, at its price in it when it has one
+        var walletPrices = await walletCurrencyHelper.GetShownPricesAsync(tenant.Id, payments.Where(p => p.Row.Wallet).Select(p => p.Definition));
+
+        var result = new List<UpcomingPaymentDto>();
+
+        foreach (var (quota, definition) in payments)
+        {
             var quantity = quota.NextQuantity ?? quota.Quantity;
 
             var (_, title, unitOfMeasure) = WalletServiceDescriptionManager.GetServiceTitleAndUom(definition.ServiceName ?? definition.Name, []);
 
-            // a wallet service is charged in the currency of the account, at its price in it when it has one
-            var (price, currency, _) = quota.Wallet
-                ? await walletCurrencyHelper.GetWalletPriceAsync(definition, walletCurrency ??= await walletCurrencyHelper.GetWalletCurrencyAsync(tenant.Id))
-                : (definition.Price, definition.PriceISOCurrencySymbol, definition.PriceCurrencySymbol);
+            var price = quota.Wallet && walletPrices.TryGetValue(definition.TenantId, out var walletPrice) ? walletPrice : WalletPrice.BaseOf(definition);
 
             result.Add(new UpcomingPaymentDto
             {
-                Id = quotaId,
+                Id = definition.TenantId,
                 Name = definition.Name,
                 Title = title,
                 UnitOfMeasure = unitOfMeasure,
                 Quantity = quantity,
                 Wallet = quota.Wallet,
                 DueDate = apiDateTimeHelper.Get(quota.DueDate ?? source.DueDate),
-                Amount = price * quantity,
-                Currency = currency
+                Amount = price.Value * quantity,
+                Currency = price.Currency
             });
         }
 

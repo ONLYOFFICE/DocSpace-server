@@ -80,8 +80,9 @@ public class QuotaDto
     public string Title { get; set; }
 
     /// <summary>
-    /// What the quota costs, in the currency resolved for the request. Its `value` is empty for a quota that is
-    /// not sold for money, which is what `free`, `trial` and `nonProfit` describe.
+    /// What the quota costs. A plan is in the currency resolved for the request; a wallet service is in the currency
+    /// of the wallet account, or in its base currency when it has no price in the other one or the account cannot be
+    /// read. Its `value` is empty for a quota that is not sold for money, which is what `free`, `trial` and `nonProfit` describe.
     /// </summary>
     /// <example>{"value": 99.99, "currencySymbol": "$", "iSOCurrencySymbol": "USD"}</example>
     public required PriceDto Price { get; set; }

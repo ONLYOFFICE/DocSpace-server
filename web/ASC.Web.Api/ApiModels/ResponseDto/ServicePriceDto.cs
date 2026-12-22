@@ -57,11 +57,18 @@ public class ServicePriceDto
     public int ServiceId { get; init; }
 
     /// <summary>
-    /// The ID of the currency of the price, as `GET api/2.0/portal/payment/accounting/currencies` lists it; `0` when the
-    /// accounting service keeps every price in the currency of the service.
+    /// The ID of the currency of the price in the accounting service. It is `0` when the service keeps every price in
+    /// the currency of the service.
     /// </summary>
     /// <example>1</example>
     public int CurrencyId { get; init; }
+
+    /// <summary>
+    /// The three-letter ISO 4217 code of the currency of the price. It is null when `currencyId` is `0` or names a currency
+    /// that the accounting service does not list.
+    /// </summary>
+    /// <example>USD</example>
+    public string Currency { get; init; }
 
     /// <summary>
     /// The time unit the price is bound to.
@@ -126,5 +133,5 @@ public class TimeBoundDto
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class ServicePriceDtoMapper
 {
-    public static partial ServicePriceDto Map(this ServicePriceInfo source);
+    public static partial ServicePriceDto Map(this ServicePriceInfo source, string currency);
 }

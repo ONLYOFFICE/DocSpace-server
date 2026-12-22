@@ -285,8 +285,9 @@ public class UpcomingPaymentDto
     public decimal Amount { get; set; }
 
     /// <summary>
-    /// The currency `amount` is expressed in, as a three-letter ISO 4217 code. It follows the portal's billing
-    /// account, so every entry of one answer carries the same code.
+    /// The currency `amount` is expressed in, as a three-letter ISO 4217 code. A wallet service is in the currency of
+    /// the wallet account, or in its base currency when it has no price in the other one, so the entries of one answer
+    /// can carry different codes.
     /// </summary>
     /// <example>USD</example>
     public string Currency { get; set; }
