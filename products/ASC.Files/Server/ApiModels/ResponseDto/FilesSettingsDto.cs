@@ -523,10 +523,11 @@ public class FilesSettingsDtoConverter(
     SearchSettingsHelper searchSettingsHelper,
     DocumentServiceEncryptionChecker documentServiceEncryptionChecker,
     AuthContext authContext,
-    RecoveryKeyManager recoveryKeyManager)
+    RecoveryKeyManager recoveryKeyManager,
+    RecoveryKeyVerificationMapper verificationMapper)
 {
     /// <summary>
-    /// The recovery key for a signed-in caller, with <c>isRecoveryAdmin</c> set for a recovery administrator; without a key,
+    /// The recovery key for a signed-in caller, with the fields a recovery administrator alone gets; without a key,
     /// the role of a listed administrator, true or absent.
     /// </summary>
     private async Task<(RecoveryKeyDto Key, bool? IsRecoveryAdmin)> GetRecoveryKeyAsync()
@@ -536,18 +537,13 @@ public class FilesSettingsDtoConverter(
             return (null, null);
         }
 
-        var key = (await recoveryKeyManager.GetAsync())?.Map();
+        var key = await recoveryKeyManager.GetAsync();
         if (key == null)
         {
             return (null, await recoveryKeyManager.IsListedAdminAsync() ? true : null);
         }
 
-        if (await recoveryKeyManager.IsRecoveryAdminAsync())
-        {
-            key.IsRecoveryAdmin = true;
-        }
-
-        return (key, null);
+        return (verificationMapper.MapKey(key, await recoveryKeyManager.IsRecoveryAdminAsync()), null);
     }
 
     public async Task<FilesSettingsDto> Get()

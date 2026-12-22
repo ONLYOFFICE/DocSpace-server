@@ -119,6 +119,39 @@ public class RecoveryKeySettingsTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     [Fact]
+    public async Task ADisabledKey_IsDescribedToRecoveryAdministratorsAlone()
+    {
+        var (listed, unlisted) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        var user = await InviteMember(EmployeeType.User);
+        var created = await CreateRecoveryKeyAsOwner();
+        (await SetAdmins(listed.Id)).Status.Should().Be(200);
+        var id = created.GetProperty("id").GetGuid();
+        string[] described = ["disabledBy", "disabledOn", "deletesOn"];
+        (await RecoveryKeyInSettings())!.Value.EnumerateObject().Select(p => p.Name).Should().NotContain(described, "the key is active");
+
+        var (status, answer) = await SetKeyState("disable", id);
+        status.Should().Be(200);
+
+        foreach (var caller in new[] { Owner, listed })
+        {
+            await _filesClient.Authenticate(caller);
+            var key = (await RecoveryKeyInSettings())!.Value;
+            JsonNode.DeepEquals(JsonNode.Parse(key.GetRawText()), JsonNode.Parse(answer.GetRawText())).Should().BeTrue("the settings report the key as the answer did");
+            key.GetProperty("disabledBy").GetGuid().Should().Be(Owner.Id);
+        }
+
+        foreach (var caller in new[] { unlisted, user })
+        {
+            await _filesClient.Authenticate(caller);
+            var key = (await RecoveryKeyInSettings())!.Value;
+            key.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("id", "publicKey", "state");
+            key.GetProperty("id").GetGuid().Should().Be(id);
+            key.GetProperty("publicKey").GetString().Should().Be(created.GetProperty("publicKey").GetString());
+            key.GetProperty("state").GetString().Should().Be("disabled");
+        }
+    }
+
+    [Fact]
     public async Task AListedAdministrator_ReadsTheRoleBeforeTheKey_AndNobodyElseDoes()
     {
         var (listed, unlisted) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));

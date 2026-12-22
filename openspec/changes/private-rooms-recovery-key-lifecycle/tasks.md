@@ -64,7 +64,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   `RecoveryKeyDisabledRoutesTests`, `IT RecoveryKeyReplaceRaceTests`
 - [x] 3.4 `enable` with event 5189: the owner alone, 409 from `deletesOn` on. Verify: new `RecoveryKeyEnableTests`. Red: the listed
   administrator; the date reached
-- [ ] 3.5 The settings answer: `state`, the fields for recovery administrators alone. Verify: `IT RecoveryKeySettingsTests`. Red:
+- [x] 3.5 The settings answer: `state`, the fields for recovery administrators alone. Verify: `IT RecoveryKeySettingsTests`. Red:
   a member reads `disabledBy`
 
 ## 4. The deletion

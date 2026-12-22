@@ -94,14 +94,3 @@ public class RecoveryKeyDto
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
     public ApiDateTime WordsCheckedOn { get; set; }
 }
-
-[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public static partial class RecoveryKeyDtoMapper
-{
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledBy))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledOn))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletesOn))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.WordsCheckedOn))]
-    public static partial RecoveryKeyDto Map(this RecoveryKeySettings source);
-}
