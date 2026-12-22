@@ -18,7 +18,7 @@ were written from the design, and later fix rounds changed the code under them. 
 - A task is ticked only when done; a blocked one stays unticked with its reason or moves to a follow-up (§4)
 - A commit message says "updated" only for what it updated, and is checked before it is pushed (§4)
 - A `verification.md` row cites by name, `File.cs::Method`; a row the branch touches is rewritten so (§4)
-- A number or absolute word a fix round writes names its test (one-step mutation) or CODE-ONLY; a library's behaviour, its characterization test (§6)
+- A number or absolute word a fix round writes names its test (with a one-step mutation when a caller depends on the value) or CODE-ONLY; a library's behaviour, its characterization test (§6)
 
 ## 1. A claim points at the code or the test that makes it true
 
@@ -109,13 +109,15 @@ source, not a finding by itself, and a claim worded otherwise is still the write
   about how a dependency behaves names its characterization test (`dependency-behaviour.md` §1);
   CODE-ONLY does not stand for it. Reasoning about the code is not a source: the claims below were all
   reasoned.
-- A test pins a value only if a mutation of that value by one step makes it red: a threshold of 5
-  changed to 4 and to 6, a duration a unit shorter and longer (`prove-red.sh --mutate`, `tests.md`
-  "A test has to be able to fail"). A test that stays green under a mutation pins a range; the text
-  then states the range, not the value.
+- A test pins a value a caller depends on (a threshold, a limit, an end date, a count that decides what
+  someone gets, loses or pays) only if a mutation of that value by one step makes it red: a threshold of
+  5 changed to 4 and to 6, a duration a unit shorter and longer. All of a batch's mutations go in one
+  series (`prove-red.sh --each --mutate`, `tests.md` "A test has to be able to fail"). Any other number
+  names its constant and is marked CODE-ONLY; it needs no mutation. A test that stays green under a
+  mutation pins a range; the text then states the range, not the value.
 - Seen in review, in one branch, each written by a fix round to answer a finding and corrected by the next:
   "up to 4 requests" where a failed creation sent 6; "5 or more requests failed" written as a state,
   although the breaker opens only on a failed request after them; "an error status is not counted",
   although Polly records an outcome its predicate does not handle as a success.
-- Guard: the scan's "Claims with numbers" of the round's commits, each line with its test and
-  mutation or CODE-ONLY (`fixing-findings.md` §9); reviewers build matrix M12 (`review-branch` §3 M).
+- Guard: the scan's "Claims with numbers" of the round's commits, each line with its test (and
+  mutation, for a value a caller depends on) or CODE-ONLY (`fixing-findings.md` §9); reviewers build matrix M12 (`review-branch` §3 M).
