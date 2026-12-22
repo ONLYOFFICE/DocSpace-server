@@ -55,6 +55,22 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     }
 
     /// <summary>
+    /// The scene with a wrap of its file, after which the key was replaced: a change that is not finished, and the id of the
+    /// current key. The client is the portal owner afterwards.
+    /// </summary>
+    protected async Task<(Scene Former, Guid CurrentId)> SceneWithAnOpenChange()
+    {
+        var scene = await SceneWithRecoveryKey();
+        await _filesClient.Authenticate(scene.Creator);
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
+        await _filesClient.Authenticate(Owner);
+        var (status, current) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        status.Should().Be(200, current.ToString());
+
+        return (scene, current.GetProperty("id").GetGuid());
+    }
+
+    /// <summary>
     /// A batch route as the current caller, over raw HTTP: the SDK does not have it yet, and a few cases send bodies a
     /// typed model cannot carry. Returns the status and, on success, the array of items.
     /// </summary>

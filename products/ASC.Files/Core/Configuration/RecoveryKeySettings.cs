@@ -51,6 +51,9 @@ public record RecoveryKeySettings : ISettings<RecoveryKeySettings>
     /// <summary>The state of the key.</summary>
     public RecoveryKeyState State { get; init; }
 
+    /// <summary>The server's UTC time the key was created at, or null in a record stored without it.</summary>
+    public DateTime? CreatedOn { get; init; }
+
     /// <summary>
     /// The server's UTC time of the last finished verification of the wraps for this key, or null while it has none. A
     /// replacement stores a new record without it.
@@ -122,14 +125,17 @@ public record RecoveryKeySettings : ISettings<RecoveryKeySettings>
         Id != Guid.Empty && State == RecoveryKeyState.Disabled && DeletionNoticeOn == null && DeletesOn > utcNow && DeletesOn - utcNow <= DeletionNotice;
 
     /// <summary>The former keys of the portal with this key added to them.</summary>
-    public IReadOnlyList<FormerRecoveryKey> FormerKeysWithThis(RecoveryKeyRetirement reason) =>
-        [.. FormerKeys ?? [], new FormerRecoveryKey(Id, PublicKey, DateTime.UtcNow, reason)];
+    public IReadOnlyList<FormerRecoveryKey> FormerKeysWithThis(RecoveryKeyRetirement reason, bool phraseMayBeKnown = false) =>
+        [.. FormerKeys ?? [], new FormerRecoveryKey(Id, PublicKey, DateTime.UtcNow, reason, phraseMayBeKnown)];
 
     public DateTime LastModified { get; set; }
 }
 
-/// <summary>A recovery key the portal had before: its id stays reserved. <paramref name="RetiredOn"/> is in UTC.</summary>
-public record FormerRecoveryKey(Guid Id, string PublicKey, DateTime RetiredOn, RecoveryKeyRetirement Reason);
+/// <summary>
+/// A recovery key the portal had before: its id stays reserved. <paramref name="RetiredOn"/> is in UTC;
+/// <paramref name="PhraseMayBeKnown"/> is what the replacement said about its recovery phrase, false in a record without it.
+/// </summary>
+public record FormerRecoveryKey(Guid Id, string PublicKey, DateTime RetiredOn, RecoveryKeyRetirement Reason, bool PhraseMayBeKnown = false);
 
 /// <summary>How a recovery key of the portal ended.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<RecoveryKeyRetirement>))]

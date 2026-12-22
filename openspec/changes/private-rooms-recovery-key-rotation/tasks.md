@@ -31,13 +31,13 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 2. The change opens and ends
 
-- [ ] 2.1 `ReplaceAsync` by decisions 1 to 4: no wrap deleted, 409 while a change is open, the mark, `createdOn`. Verify:
+- [x] 2.1 `ReplaceAsync` by decisions 1 to 4: no wrap deleted, 409 while a change is open, the mark, `createdOn`. Verify:
   `IT RecoveryKeyReplaceTests`, `IT RecoveryKeyReplaceRaceTests`, `IT RecoveryKeyFormerIdsTests` with a stored record of the
   form before the change, `IT RecoveryKeyAuditTests`
-- [ ] 2.2 The settings: `createdOn`, `formerKeys`, `formerKey`, `deletionDelay`, each for its readers. Verify:
+- [x] 2.2 The settings: `createdOn`, `formerKeys`, `formerKey`, `deletionDelay`, each for its readers. Verify:
   `IT RecoveryKeySettingsTests`
-- [ ] 2.3 `disable` answers 409 while a change is open. Verify: `IT RecoveryKeyDisableTests`
-- [ ] 2.4 `DELETE privacyroom/recoveryKey/former` with event 5193 and the announcement (decisions 9 and 10). Verify: new
+- [x] 2.3 `disable` answers 409 while a change is open. Verify: `IT RecoveryKeyDisableTests`
+- [x] 2.4 `DELETE privacyroom/recoveryKey/former` with event 5193 and the announcement (decisions 9 and 10). Verify: new
   `RecoveryFormerWrapsDeleteTests`, `IT RecoveryKeyPasswordTests`, `IT RecoveryKeySocketTests`
 
 ## 3. Carrying files over

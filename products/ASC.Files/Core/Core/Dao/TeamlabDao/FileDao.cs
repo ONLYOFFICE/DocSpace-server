@@ -3094,12 +3094,12 @@ internal class FileDao(
         return await filesDbContext.FilesWithoutKeyOfAsync(tenantId, roomId, holderId, recipientId, afterFileId, count).ToListAsync();
     }
 
-    public async Task<bool> HasFileKeyInPrivateRoomsAsync(Guid recipientId)
+    public async Task<bool> HasFileKeysAsync(Guid recipientId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.HasFileKeyInPrivateRoomsAsync(tenantId, recipientId);
+        return await filesDbContext.HasFileKeysAsync(tenantId, recipientId);
     }
 
     public async Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, DateTime? verifiedOn, int afterRoomId, int count)

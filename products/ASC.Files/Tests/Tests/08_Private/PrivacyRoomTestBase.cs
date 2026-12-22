@@ -88,6 +88,11 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
 
     protected Task<(int Status, JsonElement Response)> SetKeyState(string route, object body) => SendRecoveryKey(HttpMethod.Put, body, $"{CreatePath}/{route}");
 
+    /// <summary><c>deleteFormerRecoveryKeyWraps</c> as the current caller: the status and the refusal's body.</summary>
+    protected Task<(int Status, JsonElement Response)> DeleteFormerWraps(object body) => SendRecoveryKey(HttpMethod.Delete, body, $"{CreatePath}/former");
+
+    protected Task<(int Status, JsonElement Response)> DeleteFormerWraps(Guid keyId) => DeleteFormerWraps(new { id = keyId });
+
     private async Task<(int Status, JsonElement Response)> SendRecoveryKey(HttpMethod method, object? body, string path = CreatePath)
     {
         using var request = new HttpRequestMessage(method, path);

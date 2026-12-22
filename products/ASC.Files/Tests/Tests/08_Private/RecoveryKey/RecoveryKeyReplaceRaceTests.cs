@@ -34,8 +34,8 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// No wrap stays under the id of a replaced recovery key: a write after the replacement skips the former id, and a write
-/// that comes while the key is being replaced waits for it and skips the former id too.
+/// No wrap is stored under the id of a replaced recovery key: a write after the replacement skips the former id, and a
+/// write that comes while the key is being replaced waits for it and skips the former id too. A wrap stored first stays.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
@@ -58,7 +58,7 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
     }
 
     /// <summary>
-    /// The write comes after the replacement found no wrap and while it saves the new key: a trigger of the test database
+    /// The write comes while the replacement saves the new key: a trigger of the test database
     /// holds the save of the key's record for a few seconds and holds a named lock of the database server meanwhile,
     /// which the test sees from its own connection. The write then has to wait for the replacement and skip the former id; a write that went ahead
     /// would store a wrap under it. The owner makes both calls, so neither switches the identity of the other. The trigger
@@ -97,11 +97,11 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
 
     /// <summary>
     /// The write comes first: a trigger of the test database holds the insert of the wrap for a few seconds and holds a
-    /// named lock of the database server meanwhile. The replacement that comes then waits for the write, sees its wrap
-    /// and answers 409; the wrap and the former key stay. The trigger and the lock name one portal.
+    /// named lock of the database server meanwhile. The replacement that comes then waits for the write: the
+    /// wrap stays under the former id, and none is stored under the new one. The trigger and the lock name one portal.
     /// </summary>
     [Fact]
-    public async Task AWrapBeingStored_WhenTheReplacementComes_Gives409()
+    public async Task AWrapBeingStored_WhenTheReplacementComes_StaysUnderTheFormerId()
     {
         var roomId = await OwnerRoom();
         var fileId = await UploadEncryptedFile(roomId, "raced.docx");
@@ -123,12 +123,14 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
             var write = WriteFileKeys(fileId, (former, Wrap(Owner.Id)));
             await SaveStarted(marker);
 
-            var (status, _) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+            var (status, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
 
-            (await write).Status.Should().Be(200);
-            status.Should().Be(409);
+            var written = await write;
+            written.Status.Should().Be(200);
+            written.Skipped.Should().BeEmpty("the write came first");
+            status.Should().Be(200);
             (await RowsUnder(former)).Should().Be(1);
-            (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().Be(former);
+            (await RowsUnder(replaced.GetProperty("id").GetGuid())).Should().Be(0);
         }
         finally
         {
@@ -137,12 +139,12 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
     }
 
     /// <summary>
-    /// The deletion of the last wrap and a replacement of the key are sent at once by the owner. Whichever takes the lock
-    /// of the key first, no wrap stays under the id of a replaced key: the replacement either finds the wrap and answers
-    /// 409, after which the deletion removes it, or comes after the deletion and answers 200.
+    /// The deletion of the last wrap and a replacement of the key are sent at once by the owner. Whichever takes the lock of
+    /// the key first, the replacement answers 200, and the deletion names the file only when it came first: after the
+    /// replacement it asks for the wraps of the current key, and the wrap of the former one stays.
     /// </summary>
     [Fact]
-    public async Task ADeletionOfTheLastWrap_AndAReplacement_LeaveNoWrapUnderAFormerId()
+    public async Task ADeletionOfTheLastWrap_AndAReplacement_RunOneAfterTheOther()
     {
         var roomId = await OwnerRoom();
         var fileId = await UploadEncryptedFile(roomId, "raced.docx");
@@ -154,17 +156,10 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
         await Task.WhenAll(delete, replace);
 
         (await delete).Status.Should().Be(200);
-        (await replace).Status.Should().BeOneOf(200, 409);
-        (await RowsUnder(former)).Should().Be(0);
-        var current = (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid();
-        if ((await replace).Status == 200)
-        {
-            current.Should().NotBe(former);
-        }
-        else
-        {
-            current.Should().Be(former);
-            DeletedFiles((await delete).Answer).Should().Equal(fileId);
-        }
+        (await replace).Status.Should().Be(200);
+        (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().NotBe(former);
+        var deleted = DeletedFiles((await delete).Answer);
+        deleted.Should().BeSubsetOf([fileId]);
+        (await RowsUnder(former)).Should().Be(1 - deleted.Count);
     }
 }

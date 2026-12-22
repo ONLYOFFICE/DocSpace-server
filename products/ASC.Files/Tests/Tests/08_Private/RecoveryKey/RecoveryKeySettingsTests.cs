@@ -144,11 +144,78 @@ public class RecoveryKeySettingsTests(AspireAppFixture fixture) : RecoveryKeyTes
         {
             await _filesClient.Authenticate(caller);
             var key = (await RecoveryKeyInSettings())!.Value;
-            key.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("id", "publicKey", "state");
+            key.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("id", "publicKey", "state", "createdOn");
             key.GetProperty("id").GetGuid().Should().Be(id);
             key.GetProperty("publicKey").GetString().Should().Be(created.GetProperty("publicKey").GetString());
             key.GetProperty("state").GetString().Should().Be("disabled");
         }
+    }
+
+    /// <summary>
+    /// The key was replaced while a file had a wrap: everybody signed in reads the former id with its mark, and a recovery
+    /// administrator also the former key of the change that is not finished.
+    /// </summary>
+    [Fact]
+    public async Task DuringAChange_MembersReadTheFormerId_AndRecoveryAdministratorsTheFormerKey()
+    {
+        var (listed, unlisted) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        var scene = await SceneWithRecoveryKey();
+        (await SetAdmins(listed.Id)).Status.Should().Be(200);
+        var formerPublicKey = (await RecoveryKeyInSettings())!.Value.GetProperty("publicKey").GetString();
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(Owner.Id)))).Status.Should().Be(200);
+
+        var (status, answer) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey(), phraseMayBeKnown = true });
+        status.Should().Be(200, answer.ToString());
+
+        foreach (var caller in new[] { Owner, listed })
+        {
+            await _filesClient.Authenticate(caller);
+            var key = (await RecoveryKeyInSettings())!.Value;
+            JsonNode.DeepEquals(JsonNode.Parse(key.GetRawText()), JsonNode.Parse(answer.GetRawText())).Should().BeTrue("the settings report the key as the answer did");
+            FormerKeys(key).Should().Equal((scene.KeyId, true));
+            key.GetProperty("deletionDelay").GetInt64().Should().Be(7 * 24 * 60 * 60);
+            var former = key.GetProperty("formerKey");
+            former.GetProperty("id").GetGuid().Should().Be(scene.KeyId);
+            former.GetProperty("publicKey").GetString().Should().Be(formerPublicKey);
+            former.GetProperty("changedOn").GetDateTimeOffset().Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
+        }
+
+        foreach (var caller in new[] { unlisted, scene.Creator })
+        {
+            await _filesClient.Authenticate(caller);
+            var key = (await RecoveryKeyInSettings())!.Value;
+            key.EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo("id", "publicKey", "state", "createdOn", "formerKeys");
+            FormerKeys(key).Should().Equal((scene.KeyId, true));
+        }
+    }
+
+    [Fact]
+    public async Task KeysReplacedWithoutWraps_AreNamedOldestFirst_AndNoChangeIsOpen()
+    {
+        var first = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var second = (await ReplaceRecoveryKey(new { publicKey = NewPublicKey(), phraseMayBeKnown = true })).Response.GetProperty("id").GetGuid();
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(200);
+
+        var key = (await RecoveryKeyInSettings())!.Value;
+
+        FormerKeys(key).Should().Equal((first, true), (second, false));
+        key.TryGetProperty("formerKey", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TheTimeOfTheCreation_StaysOverChangesOfTheState_AndANewKeyHasItsOwn()
+    {
+        var created = await CreateRecoveryKeyAsOwner();
+        var id = created.GetProperty("id").GetGuid();
+        var createdOn = created.GetProperty("createdOn").GetDateTimeOffset();
+        createdOn.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
+        created.EnumerateObject().Select(p => p.Name).Should().NotContain(["formerKeys", "formerKey"]);
+
+        (await SetKeyState("disable", id)).Response.GetProperty("createdOn").GetDateTimeOffset().Should().Be(createdOn);
+        (await SetKeyState("enable", id)).Response.GetProperty("createdOn").GetDateTimeOffset().Should().Be(createdOn);
+        var (_, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+
+        replaced.GetProperty("createdOn").GetDateTimeOffset().Should().BeAfter(createdOn);
     }
 
     [Fact]
@@ -183,6 +250,9 @@ public class RecoveryKeySettingsTests(AspireAppFixture fixture) : RecoveryKeyTes
             (await RecoveryKeyInSettings()).Should().BeNull();
         }
     }
+
+    private static List<(Guid Id, bool PhraseMayBeKnown)> FormerKeys(JsonElement key) =>
+        [.. key.GetProperty("formerKeys").EnumerateArray().Select(k => (k.GetProperty("id").GetGuid(), k.GetProperty("phraseMayBeKnown").GetBoolean()))];
 
     /// <summary>The <c>isRecoveryAdmin</c> of the settings answer itself, read as <paramref name="caller"/>; null when absent.</summary>
     private async Task<bool?> RoleWithoutAKey(User caller)

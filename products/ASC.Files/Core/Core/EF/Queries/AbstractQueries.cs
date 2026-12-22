@@ -195,14 +195,11 @@ public partial class FilesDbContext
         return AbstractQueries.FilesWithoutKeyOfAsync(this, tenantId, roomId, holderId, recipientId, afterFileId, count);
     }
 
-    /// <summary>
-    /// Whether an encrypted current file, at any depth of a private room in Rooms or in the archive, has a key of the
-    /// recipient.
-    /// </summary>
+    /// <summary>Whether any file of the portal holds a key for the recipient.</summary>
     [PreCompileQuery]
-    public Task<bool> HasFileKeyInPrivateRoomsAsync(int tenantId, Guid recipientId)
+    public Task<bool> HasFileKeysAsync(int tenantId, Guid recipientId)
     {
-        return AbstractQueries.HasFileKeyInPrivateRoomsAsync(this, tenantId, recipientId);
+        return AbstractQueries.HasFileKeysAsync(this, tenantId, recipientId);
     }
 
     /// <summary>
@@ -355,17 +352,10 @@ static file class AbstractQueries
                     .Select(f => f.Id)
                     .Take(count));
 
-    public static readonly Func<FilesDbContext, int, Guid, Task<bool>> HasFileKeyInPrivateRoomsAsync =
+    public static readonly Func<FilesDbContext, int, Guid, Task<bool>> HasFileKeysAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, Guid recipientId) =>
-                ctx.DbFileKeys
-                    .Where(k => k.TenantId == tenantId && k.UserId == recipientId)
-                    .Any(k => ctx.Files.Any(f => f.TenantId == tenantId && f.Id == k.FileId && f.CurrentVersion && f.Encrypted &&
-                                                 ctx.Tree.Any(t => t.FolderId == f.ParentId &&
-                                                                   ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == t.ParentId && s.Private) &&
-                                                                   ctx.Folders.Any(r => r.TenantId == tenantId && r.Id == t.ParentId &&
-                                                                                        ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId &&
-                                                                                                             (p.FolderType == FolderType.VirtualRooms || p.FolderType == FolderType.Archive)))))));
+                ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.UserId == recipientId));
 
     public static readonly Func<FilesDbContext, int, Guid, DateTime, bool, int, int, int, IAsyncEnumerable<RecoveryKeyRoomCoverage>> PrivateRoomsCoveragePageAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

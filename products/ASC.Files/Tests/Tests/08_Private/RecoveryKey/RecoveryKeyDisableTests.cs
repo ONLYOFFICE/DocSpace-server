@@ -120,6 +120,21 @@ public class RecoveryKeyDisableTests(AspireAppFixture fixture) : RecoveryKeyTest
     }
 
     [Fact]
+    public async Task WhileAWrapOfTheFormerKeyIsStored_Is409_AndTheKeyStaysActive()
+    {
+        var (former, currentId) = await SceneWithAnOpenChange();
+        var stored = await StoredRecord();
+
+        (await SetKeyState("disable", currentId)).Status.Should().Be(409);
+        (await StoredRecord()).Should().Be(stored);
+        (await AuditRows(Disabled)).Should().BeEmpty();
+        (await State()).Should().Be("active");
+
+        (await DeleteFormerWraps(former.KeyId)).Status.Should().Be(204);
+        (await SetKeyState("disable", currentId)).Status.Should().Be(200);
+    }
+
+    [Fact]
     public async Task APortalWithoutAKey_Is404()
     {
         await _filesClient.Authenticate(Owner);

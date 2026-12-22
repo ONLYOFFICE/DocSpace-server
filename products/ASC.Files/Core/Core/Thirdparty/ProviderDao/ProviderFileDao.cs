@@ -847,7 +847,7 @@ internal class ProviderFileDao(
         return Task.FromResult(new List<int>());
     }
 
-    public Task<bool> HasFileKeyInPrivateRoomsAsync(Guid recipientId)
+    public Task<bool> HasFileKeysAsync(Guid recipientId)
     {
         return Task.FromResult(false);
     }

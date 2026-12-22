@@ -2464,7 +2464,7 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Recovery key {0} replaced by {1}.
+        ///   Looks up a localized string similar to Recovery key {0} replaced by {1}. Recovery phrase may be known to others: {2}.
         /// </summary>
         public static string RecoveryKeyReplaced {
             get {
@@ -2586,6 +2586,15 @@ namespace ASC.AuditTrail {
         public static string RecoveryKeyDeleted {
             get {
                 return ResourceManager.GetString("RecoveryKeyDeleted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Wraps of the former recovery key {0} deleted. Number of wraps: {1}.
+        /// </summary>
+        public static string RecoveryKeyFormerWrapsDeleted {
+            get {
+                return ResourceManager.GetString("RecoveryKeyFormerWrapsDeleted", resourceCulture);
             }
         }
         

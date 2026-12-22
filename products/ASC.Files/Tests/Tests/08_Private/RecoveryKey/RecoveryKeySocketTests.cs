@@ -136,6 +136,7 @@ public class RecoveryKeySocketTests(AspireAppFixture fixture) : RecoveryKeyTestB
         (await ReplaceRecoveryKey(new { publicKey = current.GetProperty("publicKey").GetString() })).Status.Should().Be(200);
         (await ReplaceRecoveryKey(new { publicKey = Convert.ToBase64String(new byte[32]) })).Status.Should().Be(400);
         (await WriteFileKeys(fileId, (currentId, Wrap(Owner.Id)))).Status.Should().Be(200);
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(200);
         (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
         await DeleteWrapsOf(currentId);
 
@@ -144,10 +145,31 @@ public class RecoveryKeySocketTests(AspireAppFixture fixture) : RecoveryKeyTestB
         var id = replaced.GetProperty("id").GetString();
         await socket.WaitForAsync(Event, payload => payload.GetProperty("id").GetString() == id, cancellationToken: cancellationToken);
 
-        socket.CountOf(Event, _ => true).Should().Be(2, "the creation and the last replacement");
+        socket.CountOf(Event, _ => true).Should().Be(3, "the creation and both replacements");
     }
 
-    /// <summary>Takes the wrap out of the database again: no route deletes a wrap for the key.</summary>
+    [Fact]
+    public async Task TheDeletionOfFormerWraps_ReachesAMembersClientOnce_WithTheCurrentId()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var (former, currentId) = await SceneWithAnOpenChange();
+        await using var socket = await ConnectSocket(former.Creator);
+        await socket.SubscribeAsync(false, cancellationToken, "quota");
+
+        await _filesClient.Authenticate(Owner);
+        (await DeleteFormerWraps(former.KeyId)).Status.Should().Be(204);
+        var received = await socket.WaitForAsync(Event, payload => payload.GetProperty("id").GetGuid() == currentId, cancellationToken: cancellationToken);
+        received.Payload.GetProperty("state").GetString().Should().Be("active");
+
+        (await DeleteFormerWraps(former.KeyId)).Status.Should().Be(204);
+        // The replacement is the marker: once its event is in, an event of the repeated deletion would be too.
+        var (_, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        var next = replaced.GetProperty("id").GetGuid();
+        await socket.WaitForAsync(Event, payload => payload.GetProperty("id").GetGuid() == next, cancellationToken: cancellationToken);
+        socket.CountOf(Event, _ => true).Should().Be(2, "the repeated deletion found nothing");
+    }
+
+    /// <summary>Takes the wrap out of the database without an event of a route.</summary>
     private async Task DeleteWrapsOf(Guid keyId)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);

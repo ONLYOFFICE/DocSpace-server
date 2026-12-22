@@ -72,7 +72,8 @@ public class MessagesRepository(
         MessageAction.RecoveryKeyDisabled,
         MessageAction.RecoveryKeyEnabled,
         MessageAction.RecoveryKeyDeleted,
-        MessageAction.RecoveryKeyPhraseConfirmed
+        MessageAction.RecoveryKeyPhraseConfirmed,
+        MessageAction.RecoveryKeyFormerWrapsDeleted
     ];
 
     public async Task<int> AddAsync(EventMessage message)

@@ -211,6 +211,22 @@ public class RecoveryKeyPasswordTests(AspireAppFixture fixture) : RecoveryKeyTes
         status.Should().Be(replace ? 200 : 201, response.ToString());
     }
 
+    [Fact]
+    public async Task TheDeletionOfFormerWraps_NeedsTheOwnersPassword()
+    {
+        var (former, _) = await SceneWithAnOpenChange();
+
+        (await DeleteFormerWraps(new { id = former.KeyId, passwordHash = "" })).Status.Should().Be(400);
+        (await DeleteFormerWraps($$"""{"id":"{{former.KeyId}}"}""")).Status.Should().Be(400);
+        var (status, answer) = await DeleteFormerWraps(new { id = former.KeyId, passwordHash = WrongPassword });
+        status.Should().Be(403);
+        ErrorType(answer).Should().Be(RefusedType);
+        (await RowsUnder(former.KeyId)).Should().Be(1);
+
+        (await DeleteFormerWraps(new { id = former.KeyId, passwordHash = RightPassword })).Status.Should().Be(204);
+        (await RowsUnder(former.KeyId)).Should().Be(0);
+    }
+
     /// <summary>Signs the owner in; for a replacement creates the key first. Returns the id of the key before the call.</summary>
     private async Task<Guid?> Arrange(bool replace)
     {

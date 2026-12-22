@@ -113,6 +113,34 @@ public class RecoveryKeyFormerIdsTests(AspireAppFixture fixture) : ExternalLinks
         (await RowsUnder(other)).Should().Be(0);
     }
 
+    /// <summary>
+    /// A record as it was stored before it had the time of the creation and the mark of a former key: it is read, the mark
+    /// is false, and the former id stays reserved. The verification stores the record again from what it read.
+    /// </summary>
+    [Fact]
+    public async Task ARecordWithoutTheTimeAndTheMark_IsRead_AndItsFormerIdStaysReserved()
+    {
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "linked.docx");
+        var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var current = await Replaced();
+        await Execute($"UPDATE webstudio_settings SET Data = JSON_REMOVE(Data, '$.CreatedOn', '$.FormerKeys[0].PhraseMayBeKnown') " +
+                      $"WHERE TenantID = {TenantId} AND ID = '2ce5ddbb-26c8-455b-9af3-d63f26a8e02a';");
+
+        using (var verified = await SendRawPrivacyRoomRequest(HttpMethod.Put, "api/2.0/privacyroom/recoveryKey/verified", JsonSerializer.Serialize(new { id = current })))
+        {
+            ((int)verified.StatusCode).Should().Be(200);
+        }
+
+        using var settings = await SendRawPrivacyRoomRequest(HttpMethod.Get, "api/2.0/files/settings", null);
+        var key = JsonDocument.Parse(await settings.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement.GetProperty("response").GetProperty("recoveryKey");
+        key.TryGetProperty("createdOn", out _).Should().BeFalse();
+        var reported = key.GetProperty("formerKeys").EnumerateArray().Should().ContainSingle().Which;
+        reported.GetProperty("id").GetGuid().Should().Be(former);
+        reported.GetProperty("phraseMayBeKnown").GetBoolean().Should().BeFalse();
+        await AssertNoLinkUnder(fileId, former);
+    }
+
     private async Task<Guid> Replaced()
     {
         var (status, answer) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });

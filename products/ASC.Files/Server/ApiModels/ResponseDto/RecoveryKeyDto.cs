@@ -166,12 +166,13 @@ public class RecoveryKeyChangeDto
 /// </summary>
 [Scope]
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-public partial class RecoveryKeyMapper(ApiDateTimeHelper apiDateTimeHelper)
+public partial class RecoveryKeyMapper(ApiDateTimeHelper apiDateTimeHelper, RecoveryKeyManager recoveryKeyManager, RecoveryKeyDeletionDelay deletionDelay)
 {
     /// <summary>
-    /// The key as the file settings report it: who disabled it and the times go to a recovery administrator alone.
+    /// The key as the file settings report it: who disabled it, its other times but the creation, the delay of the deletion
+    /// and the change that is not finished go to a recovery administrator alone.
     /// </summary>
-    public RecoveryKeyDto MapKey(RecoveryKeySettings source, bool isRecoveryAdmin)
+    public async Task<RecoveryKeyDto> MapKeyAsync(RecoveryKeySettings source, bool isRecoveryAdmin)
     {
         if (!isRecoveryAdmin)
         {
@@ -180,6 +181,8 @@ public partial class RecoveryKeyMapper(ApiDateTimeHelper apiDateTimeHelper)
 
         var key = MapWholeKey(source);
         key.IsRecoveryAdmin = true;
+        key.DeletionDelay = (long)deletionDelay.Value.TotalSeconds;
+        key.FormerKey = await recoveryKeyManager.GetOpenChangeAsync(source) is { } former ? MapChange(former) : null;
 
         return key;
     }
@@ -189,21 +192,22 @@ public partial class RecoveryKeyMapper(ApiDateTimeHelper apiDateTimeHelper)
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledOn))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletesOn))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.PhraseConfirmedOn))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.CreatedOn))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.FormerKeys))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletionDelay))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.FormerKey))]
     private partial RecoveryKeyDto MapPublicKey(RecoveryKeySettings source);
 
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.CreatedOn))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.FormerKeys))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletionDelay))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.FormerKey))]
     private partial RecoveryKeyDto MapWholeKey(RecoveryKeySettings source);
+
+    [MapProperty(nameof(FormerRecoveryKey.RetiredOn), nameof(RecoveryKeyChangeDto.ChangedOn))]
+    private partial RecoveryKeyChangeDto MapChange(FormerRecoveryKey source);
 
     private ApiDateTime MapDate(DateTime? value)
     {
         return value is { } date ? apiDateTimeHelper.Get(date) : null;
     }
+
+    private ApiDateTime MapDate(DateTime value) => apiDateTimeHelper.Get(value);
 }

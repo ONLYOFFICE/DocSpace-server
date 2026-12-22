@@ -71,11 +71,11 @@ public class RecoveryArchivedRoomTests(AspireAppFixture fixture) : RecoveryKeyTe
         var (status, wraps) = await RecoveryRoute($"rooms/{scene.RoomId}/wraps");
         status.Should().Be(200);
         wraps.GetProperty("wraps").EnumerateArray().Select(w => w.GetProperty("fileId").GetInt32()).Should().Equal(fileId);
-        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409, "the wrap of the archived room counts");
 
         var (deletedStatus, deleted) = await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(Owner.Password), fileId);
         deletedStatus.Should().Be(200);
         DeletedFiles(deleted).Should().Equal(fileId);
         (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(200);
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(200, "no wrap of the first key is left");
     }
 }

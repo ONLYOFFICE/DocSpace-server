@@ -80,17 +80,18 @@ public class PrivacyRoomControllerCommon(
     {
         var key = await recoveryKeyManager.CreateAsync(inDto?.PublicKey, inDto?.PasswordHash);
 
-        return Created(Request.Path.Value, recoveryKeyMapper.MapKey(key, isRecoveryAdmin: true));
+        return Created(Request.Path.Value, await recoveryKeyMapper.MapKeyAsync(key, isRecoveryAdmin: true));
     }
 
     /// <remarks>
     /// Replaces the recovery key of the portal with a new key made from `publicKey`. The answer holds the new `id`.
-    /// Wraps of files that are no longer in a private room are deleted with the former key. Only the portal owner or
+    /// The wraps for the former key stay stored under its `id`, and the new key has none yet. Set `phraseMayBeKnown` to
+    /// true if somebody who should not know the recovery phrase of the replaced key may know it. Only the portal owner or
     /// a recovery administrator can call it. Other callers get 403. A sign-in with an API key, an OAuth token, or
     /// basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey`
     /// equals the current one, the call changes nothing and returns the current key. So you can repeat it with the same
-    /// body. If a file of a private room has a wrap for the current key, the call returns 409. It also returns 409 while
-    /// the key is disabled. A portal without a recovery key returns 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64.
+    /// body. While a wrap of the key replaced before is stored, the call returns 409. The portal owner deletes such
+    /// wraps with `DELETE api/2.0/privacyroom/recoveryKey/former`. It also returns 409 while the key is disabled. A portal without a recovery key returns 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64.
     /// A point of small order also returns 400. The field `passwordHash` holds the caller's own password, hashed as
     /// for the sign-in. A missing or empty one returns 400. A wrong one returns 403, including the owner's password
     /// sent by an administrator. Wrong attempts are limited per caller, whatever address they come from. While they are
@@ -105,13 +106,13 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "`publicKey` is missing, is not canonical base64, does not decode to 32 bytes, or is a point of small order; or `passwordHash` is missing or empty")]
     [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, the installation is not self-hosted, the password is not the caller's own, or wrong attempts are blocked, which `error.type` tells apart; or the request is signed in with an API key, an OAuth token, or basic authentication")]
     [SwaggerResponse(404, "The portal has no recovery key")]
-    [SwaggerResponse(409, "A file of a private room has a wrap for the current recovery key, or the key is disabled")]
+    [SwaggerResponse(409, "A wrap of the recovery key replaced before is still stored, or the key is disabled")]
     [SwaggerResponse(500, "The new key could not be saved; repeat the call")]
     [SessionOnly]
     [HttpPut("recoveryKey")]
     public async Task<RecoveryKeyDto> ReplaceRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ReplaceRecoveryKeyRequestDto inDto)
     {
-        return recoveryKeyMapper.MapKey(await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey, inDto?.PasswordHash), isRecoveryAdmin: true);
+        return await recoveryKeyMapper.MapKeyAsync(await recoveryKeyManager.ReplaceAsync(inDto?.PublicKey, inDto?.PasswordHash, inDto?.PhraseMayBeKnown ?? false), isRecoveryAdmin: true);
     }
 
     /// <remarks>
@@ -121,7 +122,8 @@ public class PrivacyRoomControllerCommon(
     /// open their files. Requires the portal owner or a recovery administrator. Other callers get 403. A sign-in with an API key, an OAuth token,
     /// or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The
     /// call changes data, and a repeated call returns 409. If `id` is not the current recovery key, the call also
-    /// returns 409. A portal without a recovery key returns 404. The call returns 400 if `id` or `passwordHash` is
+    /// returns 409. It returns 409 while a wrap of the key replaced before is stored, too. A portal without a recovery key
+    /// returns 404. The call returns 400 if `id` or `passwordHash` is
     /// missing. The field `passwordHash` holds the caller's own password, hashed as for the sign-in. A wrong one
     /// returns 403. While wrong attempts are blocked, the call also returns 403. If the state cannot be saved, the call
     /// returns 500. To enable the key again, use `PUT api/2.0/privacyroom/recoveryKey/enable`.
@@ -134,13 +136,13 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "`id` or `passwordHash` is missing or empty")]
     [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, the installation is not self-hosted, the password is not the caller's own, or wrong attempts are blocked, which `error.type` tells apart; or the request is signed in with an API key, an OAuth token, or basic authentication")]
     [SwaggerResponse(404, "The portal has no recovery key")]
-    [SwaggerResponse(409, "`id` is not the id of the current recovery key, or the key is already disabled")]
+    [SwaggerResponse(409, "`id` is not the id of the current recovery key, the key is already disabled, or a wrap of the key replaced before is still stored")]
     [SwaggerResponse(500, "The state could not be saved; repeat the call")]
     [SessionOnly]
     [HttpPut("recoveryKey/disable")]
     public async Task<RecoveryKeyDto> DisableRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
     {
-        return recoveryKeyMapper.MapKey(await recoveryKeyManager.DisableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
+        return await recoveryKeyMapper.MapKeyAsync(await recoveryKeyManager.DisableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
     }
 
     /// <remarks>
@@ -169,7 +171,7 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey/enable")]
     public async Task<RecoveryKeyDto> EnableRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
     {
-        return recoveryKeyMapper.MapKey(await recoveryKeyManager.EnableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
+        return await recoveryKeyMapper.MapKeyAsync(await recoveryKeyManager.EnableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
     }
 
     /// <remarks>

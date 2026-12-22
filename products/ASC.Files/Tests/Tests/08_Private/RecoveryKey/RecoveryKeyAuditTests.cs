@@ -80,18 +80,22 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         actions.Should().Contain(["RecoveryKeyCreated", "RecoveryKeyWrapsStored"]);
     }
 
-    [Fact]
-    public async Task KeyReplaced_IsRecordedOnce_NamingTheOwnerAndBothIds()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task KeyReplaced_IsRecordedOnce_NamingTheOwnerBothIdsAndTheMark(bool? phraseMayBeKnown)
     {
         var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
 
-        var (status, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        var publicKey = NewPublicKey();
+        var (status, replaced) = await ReplaceRecoveryKey(phraseMayBeKnown == null ? new { publicKey } : (object)new { publicKey, phraseMayBeKnown });
         status.Should().Be(200);
         var id = replaced.GetProperty("id").GetGuid();
 
-        (await PollUntil(() => AuditRecords(RecoveryKeyReplacedAction, id), count => count > 0)).Should().Be(1);
-        (await AuditRecords(RecoveryKeyReplacedAction, former)).Should().Be(1);
-        (await AuditRecordsOf(RecoveryKeyReplacedAction, Owner.Id)).Should().Be(1);
+        var row = (await AuditRows(RecoveryKeyReplacedAction)).Should().ContainSingle().Which;
+        row.UserId.Should().Be(Owner.Id);
+        JsonSerializer.Deserialize<string[]>(row.Description).Should().Equal(former.ToString(), id.ToString(), phraseMayBeKnown == true ? "true" : "false");
     }
 
     [Fact]
@@ -108,11 +112,13 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
 
         var fileId = await UploadEncryptedFile(await OwnerRoom(), "covered.docx");
         (await WriteFileKeys(fileId, (first.GetProperty("id").GetGuid(), Wrap(Owner.Id)))).Status.Should().Be(200);
-        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
+        var (status, replaced) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        status.Should().Be(200);
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409, "the change is not finished");
 
-        // The creation that went through is the marker that the records of the refused calls would be in by now.
-        await PollUntil(() => AuditRecords(RecoveryKeyCreatedAction, first.GetProperty("id").GetGuid()), count => count > 0);
-        (await AuditRecordsOf(RecoveryKeyReplacedAction)).Should().Be(0);
+        // The replacement that went through is the marker that the records of the refused calls would be in by now.
+        await PollUntil(() => AuditRecords(RecoveryKeyReplacedAction, replaced.GetProperty("id").GetGuid()), count => count > 0);
+        (await AuditRecordsOf(RecoveryKeyReplacedAction)).Should().Be(1);
         (await AuditRows(5187)).Should().BeEmpty("none of these calls was refused for its password");
     }
 
@@ -156,6 +162,16 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         var mappers = (await _auditTrailDataApi.GetAuditTrailMappersAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
 
         mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).Should().Contain(["RecoveryKeyRoomWrapsRead", "RecoveryKeyPasswordRefused", "RecoveryKeyDisabled", "RecoveryKeyEnabled", "RecoveryKeyDeleted", "RecoveryKeyPhraseConfirmed"]);
+    }
+
+    [Fact]
+    public async Task TheDeletionOfFormerWraps_IsAnAuditTrailMapper()
+    {
+        await _webApiClient.Authenticate(Owner);
+
+        var mappers = (await _auditTrailDataApi.GetAuditTrailMappersAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        mappers.SelectMany(p => p.Modules).SelectMany(m => m.Actions).Select(a => a.MessageAction).Should().Contain("RecoveryKeyFormerWrapsDeleted");
     }
 
     private async Task<List<string>> WrapsStoredDescriptions()

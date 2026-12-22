@@ -594,10 +594,10 @@ public interface IFileDao<T>
     Task<List<int>> GetFilesWithoutKeyOfAsync(int roomId, Guid holderId, Guid recipientId, int afterFileId, int count);
 
     /// <summary>
-    /// Whether an encrypted current file of a private room, active or archived, holds a key for
-    /// <paramref name="recipientId"/>: a file <see cref="GetUncoveredRoomsPageAsync"/> counts.
+    /// Whether any file of the portal, inside a private room or not, holds a key for <paramref name="recipientId"/>: whether
+    /// <see cref="DeleteFileKeysAsync(Guid)"/> would delete one.
     /// </summary>
-    Task<bool> HasFileKeyInPrivateRoomsAsync(Guid recipientId);
+    Task<bool> HasFileKeysAsync(Guid recipientId);
 
     /// <summary>
     /// The number of the private rooms of the portal, active or archived, and those of them with an id greater than

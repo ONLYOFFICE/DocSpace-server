@@ -322,7 +322,7 @@
     <value>File keys for the recovery key {0} stored, files: {1}</value>
   </data>
   <data name="RecoveryKeyReplaced" xml:space="preserve">
-    <value>Recovery key {0} replaced by {1}</value>
+    <value>Recovery key {0} replaced by {1}. Recovery phrase may be known to others: {2}</value>
   </data>
   <data name="RecoveryKeyAdminsChanged" xml:space="preserve">
     <value>Recovery administrators changed. List: {0}. Removed: {1}</value>
@@ -365,6 +365,9 @@
   </data>
   <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
     <value>Recovery phrase of the recovery key confirmed</value>
+  </data>
+  <data name="RecoveryKeyFormerWrapsDeleted" xml:space="preserve">
+    <value>Wraps of the former recovery key {0} deleted. Number of wraps: {1}</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>External link {1} of {0} opened</value>

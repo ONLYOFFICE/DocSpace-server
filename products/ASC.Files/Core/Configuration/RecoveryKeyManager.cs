@@ -138,12 +138,14 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Replaces the key with one made from <paramref name="publicKey"/> under a new id, while no file the coverage summary
-    /// counts has a wrap for the current key; the wraps left under the current id are deleted first. The same public key
-    /// returns the current key and changes nothing. A disabled key is never replaced. The check, the deletion and the save hold the lock under which
-    /// <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so no wrap stays under the former id.
+    /// Replaces the key with one made from <paramref name="publicKey"/> under a new id. The wraps of the current key stay
+    /// under its id until <see cref="DeleteFormerWrapsAsync"/>; while one is stored for the key replaced before, the call is
+    /// refused with 409, so at most two keys have wraps. The same public key returns the current key and changes nothing. A
+    /// disabled key is never replaced. The check and the save hold the lock under which
+    /// <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so none is stored under the former id afterwards.
+    /// <paramref name="phraseMayBeKnown"/> is kept with the former key.
     /// </summary>
-    public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey, string passwordHash)
+    public async Task<RecoveryKeySettings> ReplaceAsync(string publicKey, string passwordHash, bool phraseMayBeKnown)
     {
         await DemandManagerWithPasswordAsync(publicKey, passwordHash);
 
@@ -166,30 +168,39 @@ public class RecoveryKeyManager(
                 return (current, false);
             }
 
-            // Only the files the coverage summary counts stop it; a wrap of a file that left the private rooms goes with
-            // the former id.
-            var fileDao = daoFactory.GetFileDao<int>();
-            if (await fileDao.HasFileKeyInPrivateRoomsAsync(current.Id))
-            {
-                throw new CustomHttpException(HttpStatusCode.Conflict, "A file has a wrap for the recovery key");
-            }
-
-            await fileDao.DeleteFileKeysAsync(current.Id);
+            await DemandNoOpenChangeAsync(current);
             former = current;
 
-            return (await SaveNewAsync(publicKey, current.FormerKeysWithThis(RecoveryKeyRetirement.Replaced)), true);
+            return (await SaveNewAsync(publicKey, current.FormerKeysWithThis(RecoveryKeyRetirement.Replaced, phraseMayBeKnown)), true);
         }, async key =>
         {
-            await RecordAsync(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString()]);
+            await RecordAsync(MessageAction.RecoveryKeyReplaced, MessageTarget.Create(key.Id), [former.Id.ToString(), key.Id.ToString(), phraseMayBeKnown ? "true" : "false"]);
             await QueueLetterAsync(notifyClient.SendRecoveryKeyChangedAsync<RecoveryKeyReplacedNotifyAction>);
             await AnnounceAsync(key);
         });
     }
 
     /// <summary>
+    /// The former key of a change that is not finished: the last one of <paramref name="key"/> while a wrap for it is
+    /// stored, also of a file outside the private rooms; otherwise null.
+    /// </summary>
+    public async Task<FormerRecoveryKey> GetOpenChangeAsync(RecoveryKeySettings key)
+    {
+        return key.FormerKeys is [.., var former] && await daoFactory.GetFileDao<int>().HasFileKeysAsync(former.Id) ? former : null;
+    }
+
+    private async Task DemandNoOpenChangeAsync(RecoveryKeySettings key)
+    {
+        if (await GetOpenChangeAsync(key) != null)
+        {
+            throw new CustomHttpException(HttpStatusCode.Conflict, "A file has a wrap for the former recovery key");
+        }
+    }
+
+    /// <summary>
     /// Stores a wrap for the key <paramref name="keyId"/> with <paramref name="store"/> under the lock of the replacement,
     /// if that key is still the active key of the portal as stored. Returns what <paramref name="store"/> returned, or null
-    /// when the key is another one now: a replacement either sees the wrap and refuses, or came first.
+    /// when the key is another one now: a replacement comes after the wrap, or came first.
     /// </summary>
     public async Task<bool?> StoreWrapIfCurrentAsync(Guid keyId, Func<Task<bool>> store)
     {
@@ -580,19 +591,21 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Disables the active key <paramref name="keyId"/>: for the portal owner or a recovery administrator with their own
-    /// password. The key keeps its wraps until <see cref="RecoveryKeyDeletionDelay"/> has passed. The lock is the one under which
+    /// password, and not while a wrap of the former key is stored. The key keeps its wraps until <see cref="RecoveryKeyDeletionDelay"/> has passed. The lock is the one under which
     /// <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so none is stored once this returned.
     /// </summary>
     public async Task<RecoveryKeySettings> DisableAsync(Guid? keyId, string passwordHash)
     {
         await DemandManagerAsync();
 
-        return await ChangeKeyAsync(keyId, passwordHash, DemandManagerAsync, current =>
+        return await ChangeKeyAsync(keyId, passwordHash, DemandManagerAsync, async current =>
         {
             if (current.State != RecoveryKeyState.Active)
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The recovery key is already disabled");
             }
+
+            await DemandNoOpenChangeAsync(current);
 
             var now = DateTime.UtcNow;
 
@@ -628,11 +641,11 @@ public class RecoveryKeyManager(
     /// A change of the state of the key <paramref name="keyId"/> with the checks of <see cref="RunOnKeyAsync"/>. A stored
     /// change is recorded and announced, and <paramref name="letter"/> gets it with the id of the caller.
     /// </summary>
-    private Task<RecoveryKeySettings> ChangeKeyAsync(Guid? keyId, string passwordHash, Func<Task> demandRole, Func<RecoveryKeySettings, RecoveryKeySettings> change, MessageAction action, Func<RecoveryKeySettings, Guid, Task> letter = null)
+    private Task<RecoveryKeySettings> ChangeKeyAsync(Guid? keyId, string passwordHash, Func<Task> demandRole, Func<RecoveryKeySettings, Task<RecoveryKeySettings>> change, MessageAction action, Func<RecoveryKeySettings, Guid, Task> letter = null)
     {
         return RunOnKeyAsync(keyId, passwordHash, demandRole, async current =>
         {
-            var changed = change(current);
+            var changed = await change(current);
             await SaveStateAsync(changed);
 
             return changed;
@@ -709,7 +722,7 @@ public class RecoveryKeyManager(
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The recovery key is being deleted");
             }
 
-            return current with { State = RecoveryKeyState.Active, DisabledBy = null, DisabledOn = null, DeletesOn = null, DeletionNoticeOn = null };
+            return Task.FromResult(current with { State = RecoveryKeyState.Active, DisabledBy = null, DisabledOn = null, DeletesOn = null, DeletionNoticeOn = null });
         }, MessageAction.RecoveryKeyEnabled);
     }
 
@@ -805,12 +818,42 @@ public class RecoveryKeyManager(
         throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
     }
 
-    /// <summary>Deletes every wrap of the former key <paramref name="keyId"/>: for the portal owner with their own password.</summary>
-    public Task DeleteFormerWrapsAsync(Guid? keyId, string passwordHash)
+    /// <summary>
+    /// Deletes every wrap of the key replaced last, <paramref name="keyId"/>, which finishes the change: for the portal owner
+    /// with their own password. After the role: a missing id (400), the password (see <see cref="DemandPasswordAsync"/>),
+    /// then under the lock of the key no key (404) and another id (409). A deletion is recorded and announced once; a call
+    /// that finds no wrap does nothing.
+    /// </summary>
+    public async Task DeleteFormerWrapsAsync(Guid? keyId, string passwordHash)
     {
         DemandOwner();
 
-        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+        if (keyId is not { } id || id == Guid.Empty)
+        {
+            throw new ArgumentException(null, nameof(keyId));
+        }
+
+        await DemandPasswordAsync(passwordHash);
+
+        await RunLockedAsync(async () =>
+        {
+            DemandOwner();
+
+            var current = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
+            if (current.FormerKeys is not [.., var former] || former.Id != id)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the recovery key replaced last");
+            }
+
+            // shortcut: one statement, 3.8 s for 50 000 wraps in a table of a million rows; delete in parts when a portal has more.
+            var wraps = await daoFactory.GetFileDao<int>().DeleteFileKeysAsync(id);
+
+            return ((Current: current, Wraps: wraps), wraps > 0);
+        }, async deleted =>
+        {
+            await RecordAsync(MessageAction.RecoveryKeyFormerWrapsDeleted, MessageTarget.Create(id), [id.ToString(), $"{deleted.Wraps}"]);
+            await AnnounceAsync(deleted.Current);
+        });
     }
 
     /// <summary>
@@ -884,7 +927,7 @@ public class RecoveryKeyManager(
     /// the checks of <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>, the list (no list,
     /// or more than <see cref="MaxWraps"/> different ids, is 400), then the caller's password (see
     /// <see cref="DemandPasswordAsync"/>). The files are looked up and deleted under the lock under which
-    /// <see cref="ReplaceAsync"/> deletes and <see cref="StoreWrapIfCurrentAsync"/> stores, by the id the key has then.
+    /// <see cref="ReplaceAsync"/> saves and <see cref="StoreWrapIfCurrentAsync"/> stores, by the id the key has then.
     /// A key that was disabled or deleted meanwhile is 404. A deletion is recorded once, with the room and the files.
     /// </summary>
     public async Task<List<int>> DeleteRoomWrapsAsync(int roomId, List<int> fileIds, string passwordHash)
@@ -1528,7 +1571,7 @@ public class RecoveryKeyManager(
 
     private async Task<RecoveryKeySettings> SaveNewAsync(string publicKey, IReadOnlyList<FormerRecoveryKey> formerKeys)
     {
-        var key = new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = publicKey, State = RecoveryKeyState.Active, FormerKeys = formerKeys };
+        var key = new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = publicKey, State = RecoveryKeyState.Active, CreatedOn = DateTime.UtcNow, FormerKeys = formerKeys };
 
         if (!await settingsManager.SaveAsync(key))
         {

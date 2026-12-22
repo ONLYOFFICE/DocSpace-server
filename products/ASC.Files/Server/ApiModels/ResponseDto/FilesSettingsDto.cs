@@ -543,7 +543,7 @@ public class FilesSettingsDtoConverter(
             return (null, await recoveryKeyManager.IsListedAdminAsync() ? true : null);
         }
 
-        return (recoveryKeyMapper.MapKey(key, await recoveryKeyManager.IsRecoveryAdminAsync()), null);
+        return (await recoveryKeyMapper.MapKeyAsync(key, await recoveryKeyManager.IsRecoveryAdminAsync()), null);
     }
 
     public async Task<FilesSettingsDto> Get()

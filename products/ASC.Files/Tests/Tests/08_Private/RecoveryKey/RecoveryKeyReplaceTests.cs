@@ -34,9 +34,9 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// <c>PUT privacyroom/recoveryKey</c> (replaceRecoveryKey): the portal owner replaces the key under a new id while no
-/// file has a wrap for it; the same public key changes nothing. The route goes over raw HTTP: the SDK has no method for
-/// it yet.
+/// <c>PUT privacyroom/recoveryKey</c> (replaceRecoveryKey): the portal owner replaces the key under a new id, the wraps of
+/// the former one stay, and no other replacement runs while one of them is stored; the same public key changes nothing.
+/// The route goes over raw HTTP: the SDK has no method for it yet.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
@@ -61,18 +61,48 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
     }
 
     [Fact]
-    public async Task AKeyWithAWrap_Is409_AndTheFormerKeyIsKept()
+    public async Task AKeyWithWraps_IsReplaced_AndTheWrapsStayUnderTheFormerId()
     {
         var scene = await SceneWithRecoveryKey();
+        await _filesClient.Authenticate(Owner);
+        var second = await UploadEncryptedFile(scene.RoomId, "second.docx");
         await _filesClient.Authenticate(scene.Creator);
-        (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
+        var wraps = new[] { Wrap(scene.Creator.Id), Wrap(scene.Creator.Id) };
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, wraps[0]))).Status.Should().Be(200);
+        (await WriteFileKeys(second, (scene.KeyId, wraps[1]))).Status.Should().Be(200);
 
         await _filesClient.Authenticate(Owner);
-        var (status, _) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        var publicKey = NewPublicKey();
+        var (status, response) = await ReplaceRecoveryKey(new { publicKey });
 
-        status.Should().Be(409);
-        (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().Be(scene.KeyId);
-        (await StoredKeys(scene.FileId, scene.KeyId)).Should().HaveCount(1);
+        status.Should().Be(200, response.ToString());
+        var id = response.GetProperty("id").GetGuid();
+        id.Should().NotBe(scene.KeyId);
+        response.GetProperty("publicKey").GetString().Should().Be(publicKey);
+        (await StoredKeys(scene.FileId, scene.KeyId)).Should().Equal(wraps[0]);
+        (await StoredKeys(second, scene.KeyId)).Should().Equal(wraps[1]);
+        (await RowsUnder(id)).Should().Be(0, "no wrap is moved to the new id");
+        (await Coverage()).Coverage.GetProperty("uncoveredFiles").GetInt32().Should().Be(2);
+    }
+
+    /// <summary>The next key is refused to the owner and to a listed administrator; the call whose answer was lost is not.</summary>
+    [Fact]
+    public async Task WhileAWrapOfTheFormerKeyIsStored_AnotherKeyIs409_AndTheSamePublicKeyIs200()
+    {
+        var (former, currentId) = await SceneWithAnOpenChange();
+        var publicKey = (await RecoveryKeyInSettings())!.Value.GetProperty("publicKey").GetString();
+        var stored = await StoredRecord();
+
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
+        var (repeated, answer) = await ReplaceRecoveryKey(new { publicKey, phraseMayBeKnown = true });
+        repeated.Should().Be(200);
+        answer.GetProperty("id").GetGuid().Should().Be(currentId);
+        (await StoredRecord()).Should().Be(stored, "neither call changes the key or the mark of the former one");
+        (await RowsUnder(former.KeyId)).Should().Be(1);
+
+        await ListedAdmin();
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
+        (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().Be(currentId);
     }
 
     [Fact]
@@ -160,10 +190,10 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
 
     /// <summary>
     /// A wrap of a file that left the private rooms (its folder deleted without <c>immediately</c>) is not counted by
-    /// the coverage summary: it does not stop the replacement, and it is deleted with the former id.
+    /// the coverage summary: it does not stop the replacement and stays, and it keeps the change open as any other does.
     /// </summary>
     [Fact]
-    public async Task AWrapOfAFileOutsideTheRooms_DoesNotStopTheReplacement_AndIsDeleted()
+    public async Task AWrapOfAFileOutsideTheRooms_StaysAfterTheReplacement_AndStopsTheNextOne()
     {
         var scene = await SceneWithRecoveryKey();
         await _filesClient.Authenticate(Owner);
@@ -175,35 +205,30 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
         await _filesClient.Authenticate(Owner);
         await _foldersApi.DeleteFolderAsync(folder.Id, new DeleteFolderRequest(deleteAfter: false, immediately: false), TestContext.Current.CancellationToken);
         (await WaitLongOperation())!.Should().OnlyContain(o => string.IsNullOrEmpty(o.Error));
-        (await StoredKeys(fileId, scene.KeyId)).Should().HaveCount(1, "the wrap of the file outside the rooms is what the replacement has to see past");
         (await Coverage()).Coverage.GetProperty("totalFiles").GetInt32().Should().Be(1, "only the file left in the room is counted");
 
         var (status, response) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
 
         status.Should().Be(200);
         response.GetProperty("id").GetGuid().Should().NotBe(scene.KeyId);
+        (await StoredKeys(fileId, scene.KeyId)).Should().HaveCount(1);
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
+        (await DeleteFormerWraps(scene.KeyId)).Status.Should().Be(204);
         (await StoredKeys(fileId, scene.KeyId)).Should().BeEmpty();
+        (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(200);
     }
 
     /// <summary>
     /// The save of the new key fails: a trigger of the test refuses the settings row of the recovery key of this portal.
-    /// The former key stays, nothing is recorded, the wrap of the file outside the rooms is already gone with the former
-    /// id, and the next call replaces the key.
+    /// The former key and its wrap stay, nothing is recorded, and the next call replaces the key.
     /// </summary>
     [Fact]
     public async Task AFailedSave_KeepsTheFormerKey_RecordsNothing_AndTheNextCallReplaces()
     {
         var scene = await SceneWithRecoveryKey();
-        await _filesClient.Authenticate(Owner);
-        var folder = await CreateSubfolder(scene.RoomId, "leaves");
-        var fileId = await UploadEncryptedFile(folder.Id, "outside.docx");
         await _filesClient.Authenticate(scene.Creator);
-        (await WriteFileKeys(fileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
-
+        (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
         await _filesClient.Authenticate(Owner);
-        await _foldersApi.DeleteFolderAsync(folder.Id, new DeleteFolderRequest(deleteAfter: false, immediately: false), TestContext.Current.CancellationToken);
-        (await WaitLongOperation())!.Should().OnlyContain(o => string.IsNullOrEmpty(o.Error));
-        (await StoredKeys(fileId, scene.KeyId)).Should().HaveCount(1);
 
         var trigger = $"test_fail_recovery_key_{TenantId}";
         var condition = $"NEW.id = '2ce5ddbb-26c8-455b-9af3-d63f26a8e02a' AND NEW.tenantid = {TenantId}";
@@ -235,7 +260,7 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
         }
 
         (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().Be(scene.KeyId);
-        (await StoredKeys(fileId, scene.KeyId)).Should().BeEmpty("the wraps of files outside the rooms are deleted before the save");
+        (await RowsUnder(scene.KeyId)).Should().Be(1);
 
         var (status, response) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
 
