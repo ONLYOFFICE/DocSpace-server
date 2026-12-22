@@ -51,6 +51,13 @@ public class RecoveryKeyCoverageDto
     public required int UncoveredFiles { get; set; }
 
     /// <summary>
+    /// The files of all private rooms with a wrap that no verification has checked, whatever the page: the
+    /// wrap is newer than `verifiedOn`, or the current key was never verified.
+    /// </summary>
+    /// <example>12</example>
+    public int? UncheckedFiles { get; set; }
+
+    /// <summary>
     /// When the last full verification of the wraps of the current recovery key finished. Absent while it has never
     /// been verified.
     /// </summary>
@@ -68,6 +75,7 @@ public class RecoveryKeyCoverageDto
     /// "title": "Contracts",
     /// "totalFiles": 900,
     /// "uncoveredFiles": 340,
+    /// "uncheckedFiles": 12,
     /// "archived": false,
     /// "ownerId": "9924256B-447C-4F19-9dbd-8ad8c39e8ff5",
     /// "ownerRemoved": false
@@ -105,6 +113,13 @@ public class RecoveryKeyCoverageRoomDto
     /// </summary>
     /// <example>340</example>
     public required int UncoveredFiles { get; set; }
+
+    /// <summary>
+    /// Those with a wrap that no verification has checked: the wrap is newer than `verifiedOn`, or the current key was
+    /// never verified.
+    /// </summary>
+    /// <example>12</example>
+    public int? UncheckedFiles { get; set; }
 
     /// <summary>
     /// True when the room is archived.

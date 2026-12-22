@@ -534,6 +534,46 @@ public class RecoveryKeyManager(
         });
     }
 
+    /// <summary>
+    /// Disables the active key <paramref name="keyId"/>: for the portal owner or a recovery administrator with their own
+    /// password.
+    /// </summary>
+    public async Task<RecoveryKeySettings> DisableAsync(Guid? keyId, string passwordHash)
+    {
+        await DemandManagerAsync();
+
+        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+    }
+
+    /// <summary>Makes the disabled key <paramref name="keyId"/> active again: for the portal owner with their own password.</summary>
+    public Task<RecoveryKeySettings> EnableAsync(Guid? keyId, string passwordHash)
+    {
+        DemandOwner();
+
+        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+    }
+
+    /// <summary>Deletes the disabled key <paramref name="keyId"/> with its wraps: for the portal owner with their own password.</summary>
+    public Task DeleteAsync(Guid? keyId, string passwordHash)
+    {
+        DemandOwner();
+
+        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+    }
+
+    /// <summary>
+    /// Stores the server's UTC time as the time the words of the active key <paramref name="keyId"/> were checked: for the
+    /// portal owner or a recovery administrator.
+    /// </summary>
+    public async Task<RecoveryKeySettings> SetWordsCheckedAsync(Guid? keyId)
+    {
+        await DemandManagerAsync();
+
+        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+    }
+
+    private const string NotAvailableYet = "The operation is not available yet";
+
     /// <summary>The most files one call for headers takes, an id named twice counting once.</summary>
     public const int MaxHeaders = 50;
 

@@ -6332,7 +6332,7 @@ public class FileStorageService //: IFileStorageService
     public const int MaxFileKeyLength = 4096;
 
     /// <summary>The caller's own file keys of one file of a batch read, or the status and the text of its refusal instead.</summary>
-    public record OwnFileKeysOfFile(int FileId, List<FileKeys> Keys, int? RefusalStatus, string Refusal);
+    public record OwnFileKeysOfFile(int FileId, List<FileKeys> Keys, int? RefusalStatus, string Refusal, string ViewUrl = null);
 
     /// <summary>
     /// The outcome of issuing the keys of one file: who was skipped, whose key was kept because it is written once, whose

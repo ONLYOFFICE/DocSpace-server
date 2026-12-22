@@ -51,7 +51,7 @@ public class RecoverySessionOnlyTests(AspireAppFixture fixture) : RecoveryKeyTes
 
         var statuses = await Statuses(routes, request => request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Owner.Token));
 
-        statuses.Should().HaveCount(17).And.NotContain([401, 403]);
+        statuses.Should().HaveCount(21).And.NotContain([401, 403]);
     }
 
     [Fact]
@@ -131,7 +131,7 @@ public class RecoverySessionOnlyTests(AspireAppFixture fixture) : RecoveryKeyTes
     private async Task AssertRefusedOnEveryRoute(Route[] routes, Action<HttpRequestMessage> sign)
     {
         (await Statuses([new(HttpMethod.Get, FilesSettings)], sign)).Should().Equal([200], "the credential signs its user in");
-        (await Statuses(routes, sign)).Should().HaveCount(17).And.OnlyContain(status => status == 403);
+        (await Statuses(routes, sign)).Should().HaveCount(21).And.OnlyContain(status => status == 403);
     }
 
     /// <summary>
@@ -163,7 +163,11 @@ public class RecoverySessionOnlyTests(AspireAppFixture fixture) : RecoveryKeyTes
             new(HttpMethod.Get, $"{key}/rooms/{room}/wraps"),
             new(HttpMethod.Post, $"{key}/rooms/{room}/headers", "{}"),
             new(HttpMethod.Delete, $"{key}/rooms/{room}/wraps", "{}"),
-            new(HttpMethod.Put, $"{key}/verified", "{}")
+            new(HttpMethod.Put, $"{key}/verified", "{}"),
+            new(HttpMethod.Put, $"{key}/disable", "{}"),
+            new(HttpMethod.Put, $"{key}/enable", "{}"),
+            new(HttpMethod.Delete, key, "{}"),
+            new(HttpMethod.Put, $"{key}/words-checked", "{}")
         ];
     }
 

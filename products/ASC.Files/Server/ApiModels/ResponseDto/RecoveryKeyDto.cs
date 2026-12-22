@@ -53,7 +53,8 @@ public class RecoveryKeyDto
     public required string PublicKey { get; set; }
 
     /// <summary>
-    /// The state of the key. `active`: clients wrap new file keys for it.
+    /// The state of the key. `active`: clients wrap new file keys for it. `disabled`: they wrap nothing for it, and the
+    /// key is deleted at `deletesOn`.
     /// </summary>
     /// <example>active</example>
     public required RecoveryKeyState State { get; set; }
@@ -64,11 +65,43 @@ public class RecoveryKeyDto
     /// </summary>
     /// <example>true</example>
     public bool? IsRecoveryAdmin { get; set; }
+
+    /// <summary>
+    /// The account that disabled the key. Present only while the key is disabled, and only for a caller with
+    /// `isRecoveryAdmin`.
+    /// </summary>
+    /// <example>9924256B-447C-4F19-9dbd-8ad8c39e8ff5</example>
+    public Guid? DisabledBy { get; set; }
+
+    /// <summary>
+    /// When the key was disabled. Present only while the key is disabled, and only for a caller with `isRecoveryAdmin`.
+    /// </summary>
+    /// <example>2026-12-18T10:15:00.0000000+03:00</example>
+    public ApiDateTime DisabledOn { get; set; }
+
+    /// <summary>
+    /// When the key is deleted with all its wraps. From this time on the key can no longer be enabled; a time in the past
+    /// means the deletion has not finished yet. Present only while the key is disabled, and only for a caller with
+    /// `isRecoveryAdmin`.
+    /// </summary>
+    /// <example>2026-12-25T10:15:00.0000000+03:00</example>
+    public ApiDateTime DeletesOn { get; set; }
+
+    /// <summary>
+    /// When somebody last confirmed that the 24 words of the key are readable. Absent while nobody has, and for a caller
+    /// without `isRecoveryAdmin`.
+    /// </summary>
+    /// <example>2026-12-18T10:15:00.0000000+03:00</example>
+    public ApiDateTime WordsCheckedOn { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
 public static partial class RecoveryKeyDtoMapper
 {
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledBy))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledOn))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletesOn))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.WordsCheckedOn))]
     public static partial RecoveryKeyDto Map(this RecoveryKeySettings source);
 }

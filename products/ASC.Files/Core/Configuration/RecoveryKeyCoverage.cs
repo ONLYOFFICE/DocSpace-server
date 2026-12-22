@@ -43,6 +43,9 @@ public class RecoveryKeyCoverage
 
     public required int UncoveredFiles { get; init; }
 
+    /// <summary>The files whose wrap is newer than the last finished verification; null until the query counts them.</summary>
+    public int? UncheckedFiles { get; init; }
+
     public required List<RecoveryKeyRoomCoverage> Rooms { get; init; }
 
     /// <summary>The time of the last finished verification of the current key, or null while it has none.</summary>
@@ -59,6 +62,9 @@ public class RecoveryKeyRoomCoverage
     public int TotalFiles { get; init; }
 
     public int UncoveredFiles { get; init; }
+
+    /// <summary>The files whose wrap is newer than the last finished verification; null until the query counts them.</summary>
+    public int? UncheckedFiles { get; init; }
 
     public bool Archived { get; init; }
 
@@ -84,6 +90,9 @@ public class RecoveryRoom
     public int FilesToRecover { get; init; }
 
     public int RecoverableFiles { get; init; }
+
+    /// <summary>Whether the room is archived; null until the query reads archived rooms.</summary>
+    public bool? Archived { get; init; }
 }
 
 /// <summary>One page of the private rooms of a user with files that need recovery.</summary>

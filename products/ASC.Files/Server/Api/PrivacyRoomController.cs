@@ -118,6 +118,128 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
+    /// Disables the recovery key of the portal. Apps then wrap no new file key for it. The wraps stay stored for 7
+    /// days, but no call returns them. After that time the portal deletes the key with its wraps. Until then, only the
+    /// portal owner can enable the key again. File keys that users received earlier still open their files. Requires
+    /// the portal owner or a recovery administrator. Other callers get 403. A sign-in with an API key, an OAuth token,
+    /// or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The
+    /// call changes data, and a repeated call returns 409. If `id` is not the current recovery key, the call also
+    /// returns 409. A portal without a recovery key returns 404. The call returns 400 if `id` or `passwordHash` is
+    /// missing. The field `passwordHash` holds the caller's own password, hashed as for the sign-in. A wrong one
+    /// returns 403. While wrong attempts are blocked, the call also returns 403. If the state cannot be saved, the call
+    /// returns 500. To enable the key again, use `PUT api/2.0/privacyroom/recoveryKey/enable`.
+    /// </remarks>
+    /// <summary>
+    /// Disable the recovery key
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/disable</path>
+    [SwaggerResponse(200, "The recovery key is disabled; `deletesOn` says when it is deleted", typeof(RecoveryKeyDto))]
+    [SwaggerResponse(400, "`id` or `passwordHash` is missing or empty")]
+    [SwaggerResponse(403, "The caller is neither the portal owner nor a recovery administrator, the installation is not self-hosted, the password is not the caller's own, or wrong attempts are blocked, which `error.type` tells apart; or the request is signed in with an API key, an OAuth token, or basic authentication")]
+    [SwaggerResponse(404, "The portal has no recovery key")]
+    [SwaggerResponse(409, "`id` is not the id of the current recovery key, or the key is already disabled")]
+    [SwaggerResponse(500, "The state could not be saved; repeat the call")]
+    [SessionOnly]
+    [HttpPut("recoveryKey/disable")]
+    public async Task<RecoveryKeyDto> DisableRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
+    {
+        var key = (await recoveryKeyManager.DisableAsync(inDto?.Id, inDto?.PasswordHash)).Map();
+        key.IsRecoveryAdmin = true;
+
+        return key;
+    }
+
+    /// <remarks>
+    /// Enables a disabled recovery key of the portal. The key keeps its `id`, its public key, and its wraps. Files
+    /// uploaded while it was disabled have no wrap for it. Only the portal owner can call it. Other callers get 403. A
+    /// recovery administrator also gets 403 here. A sign-in with an API key, an OAuth token, or basic authentication
+    /// also gets 403. On an installation that is not self-hosted, every caller gets 403. The call changes data, and a
+    /// repeated call returns 409. It also returns 409 if `id` is not the current recovery key. After `deletesOn`,
+    /// nobody can enable the key, and the call returns 409. A portal without a recovery key returns 404. The call
+    /// returns 400 if `id` or `passwordHash` is missing. The field `passwordHash` holds the caller's own password,
+    /// hashed as for the sign-in. A wrong one returns 403. While wrong attempts are blocked, the call also returns 403.
+    /// If the state cannot be saved, the call returns 500. To find files without a wrap, use
+    /// `GET api/2.0/privacyroom/recoveryKey/coverage`.
+    /// </remarks>
+    /// <summary>
+    /// Enable the recovery key
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/enable</path>
+    [SwaggerResponse(200, "The recovery key is active again", typeof(RecoveryKeyDto))]
+    [SwaggerResponse(400, "`id` or `passwordHash` is missing or empty")]
+    [SwaggerResponse(403, "The caller is not the portal owner, the installation is not self-hosted, the password is not the caller's own, or wrong attempts are blocked, which `error.type` tells apart; or the request is signed in with an API key, an OAuth token, or basic authentication")]
+    [SwaggerResponse(404, "The portal has no recovery key")]
+    [SwaggerResponse(409, "`id` is not the id of the current recovery key, the key is active, or its `deletesOn` has come")]
+    [SwaggerResponse(500, "The state could not be saved; repeat the call")]
+    [SessionOnly]
+    [HttpPut("recoveryKey/enable")]
+    public async Task<RecoveryKeyDto> EnableRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
+    {
+        var key = (await recoveryKeyManager.EnableAsync(inDto?.Id, inDto?.PasswordHash)).Map();
+        key.IsRecoveryAdmin = true;
+
+        return key;
+    }
+
+    /// <remarks>
+    /// Deletes a disabled recovery key of the portal and all wraps for it. The call does not wait for `deletesOn`. When
+    /// it answers, no wrap is left, and the portal can create a new key. Other file keys stay. Only the portal owner
+    /// can call it. Other callers get 403. A recovery administrator also gets 403 here. A sign-in with an API key, an
+    /// OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
+    /// gets 403. The deletion cannot be undone. A repeated call returns 404. If the key is active, the call returns
+    /// 409. It also returns 409 if `id` is not the current recovery key. A portal without a recovery key returns 404.
+    /// The call returns 400 if `id` or `passwordHash` is missing. The field `passwordHash` holds the caller's own
+    /// password, hashed as for the sign-in. A wrong one returns 403. While wrong attempts are blocked, the call also
+    /// returns 403. If the deletion does not finish, the call returns 500, and nobody can enable the key. Then repeat
+    /// the call. To disable the key first, use `PUT api/2.0/privacyroom/recoveryKey/disable`.
+    /// </remarks>
+    /// <summary>
+    /// Delete the recovery key
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey</path>
+    [SwaggerResponse(204, "The recovery key and its wraps are deleted")]
+    [SwaggerResponse(400, "`id` or `passwordHash` is missing or empty")]
+    [SwaggerResponse(403, "The caller is not the portal owner, the installation is not self-hosted, the password is not the caller's own, or wrong attempts are blocked, which `error.type` tells apart; or the request is signed in with an API key, an OAuth token, or basic authentication")]
+    [SwaggerResponse(404, "The portal has no recovery key")]
+    [SwaggerResponse(409, "`id` is not the id of the current recovery key, or the key is active")]
+    [SwaggerResponse(500, "The deletion did not finish; repeat the call")]
+    [SessionOnly]
+    [HttpDelete("recoveryKey")]
+    public async Task<IActionResult> DeleteRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
+    {
+        await recoveryKeyManager.DeleteAsync(inDto?.Id, inDto?.PasswordHash);
+
+        return NoContent();
+    }
+
+    /// <remarks>
+    /// Records that somebody checked the 24 words of the recovery key. The server gets no words and cannot verify the
+    /// check. It stores its own time, and the answer returns it. After this call, `wordsCheckedOn` of the `recoveryKey`
+    /// field of `GET api/2.0/files/settings` shows that time. A replaced key starts without a time. Requires the portal
+    /// owner or a recovery administrator. Other callers get 403. A sign-in with an API key, an OAuth token, or basic
+    /// authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The call
+    /// changes data. You can repeat it, and each call stores a later time. If `id` is not the current recovery key, the
+    /// call returns 409. A missing `id` returns 400. A portal without an active recovery key returns 404. If the time
+    /// cannot be saved, the call returns 500.
+    /// </remarks>
+    /// <summary>
+    /// Record a check of the words
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/words-checked</path>
+    [SwaggerResponse(200, "The time of the check is stored for the key", typeof(RecoveryKeyWordsCheckedDto))]
+    [SwaggerResponse(400, "`id` is missing")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The portal has no active recovery key")]
+    [SwaggerResponse(409, "`id` is not the id of the current recovery key")]
+    [SwaggerResponse(500, "The time could not be saved; repeat the call")]
+    [SessionOnly]
+    [HttpPut("recoveryKey/words-checked")]
+    public async Task<RecoveryKeyWordsCheckedDto> SetRecoveryKeyWordsChecked([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyWordsCheckedRequestDto inDto)
+    {
+        return verificationMapper.MapWordsChecked(await recoveryKeyManager.SetWordsCheckedAsync(inDto?.Id));
+    }
+
+    /// <remarks>
     /// Returns one page of the encrypted files of a private room that have no wrap for the recovery key yet. It lists
     /// only files the caller holds a file key for, in all folders of the room. Files stored without encryption are
     /// skipped. The ids come in ascending order. While `hasMore` is true, send the last id as `afterFileId` for the

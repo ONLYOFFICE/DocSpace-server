@@ -46,7 +46,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 2. Shapes of the new routes, without logic
 
-- [ ] 2.1 The four routes with their DTOs, `[SwaggerResponse]` for every code and descriptions; each answers 501 after the
+- [x] 2.1 The four routes with their DTOs, `[SwaggerResponse]` for every code and descriptions; each answers 501 after the
   checks of the sign-in, the installation and the role. The fields of "Shapes for the client", left out of an answer until
   their group fills them. Verify: the build; `IT RecoverySessionOnlyTests` with the new routes added
 - [ ] 2.2 SaaS: every new route answers 403. Verify: `SAAS RecoveryKeySaasTests`. Then tell the developer the branch is ready

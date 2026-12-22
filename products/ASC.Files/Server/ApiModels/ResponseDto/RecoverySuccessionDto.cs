@@ -70,7 +70,8 @@ public class RecoveryKeyRoomsDto
     /// "ownerRemoved": true,
     /// "archived": false,
     /// "totalFiles": 3,
-    /// "uncoveredFiles": 1
+    /// "uncoveredFiles": 1,
+    /// "uncheckedFiles": 2
     /// }
     /// ]
     /// </example>
@@ -89,6 +90,9 @@ public partial class RecoveryKeyVerificationMapper(ApiDateTimeHelper apiDateTime
     public partial RecoveryKeyCoverageDto Map(RecoveryKeyCoverage source);
 
     public partial RecoveryKeyVerifiedDto Map(RecoveryKeySettings source);
+
+    [MapperIgnoreTarget(nameof(RecoveryKeyWordsCheckedDto.WordsCheckedOn))]
+    public partial RecoveryKeyWordsCheckedDto MapWordsChecked(RecoveryKeySettings source);
 
     private ApiDateTime MapDate(DateTime? value)
     {
@@ -148,6 +152,13 @@ public class RecoveryKeyRoomDto
     /// </summary>
     /// <example>1</example>
     public required int UncoveredFiles { get; set; }
+
+    /// <summary>
+    /// Those with a wrap that no verification has checked: the wrap is newer than `verifiedOn`, or the current key was
+    /// never verified.
+    /// </summary>
+    /// <example>2</example>
+    public int? UncheckedFiles { get; set; }
 }
 
 /// <summary>
@@ -301,4 +312,22 @@ public class RecoveryKeyVerifiedDto
     /// </summary>
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
     public required ApiDateTime VerifiedOn { get; set; }
+}
+
+/// <summary>
+/// The recovery key whose 24 words were checked, and when.
+/// </summary>
+public class RecoveryKeyWordsCheckedDto
+{
+    /// <summary>
+    /// The id of the recovery key.
+    /// </summary>
+    /// <example>3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b</example>
+    public required Guid Id { get; set; }
+
+    /// <summary>
+    /// When the check was recorded.
+    /// </summary>
+    /// <example>2026-12-18T10:15:00.0000000+03:00</example>
+    public ApiDateTime WordsCheckedOn { get; set; }
 }

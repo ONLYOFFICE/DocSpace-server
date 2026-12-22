@@ -67,7 +67,8 @@ public class RecoveryRoomsDto
     /// "roomId": 1234,
     /// "title": "Contracts",
     /// "filesToRecover": 3,
-    /// "recoverableFiles": 2
+    /// "recoverableFiles": 2,
+    /// "archived": false
     /// }
     /// ]
     /// </example>
@@ -103,6 +104,12 @@ public class RecoveryRoomDto
     /// </summary>
     /// <example>2</example>
     public required int RecoverableFiles { get; set; }
+
+    /// <summary>
+    /// True when the room is archived.
+    /// </summary>
+    /// <example>false</example>
+    public bool? Archived { get; set; }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]

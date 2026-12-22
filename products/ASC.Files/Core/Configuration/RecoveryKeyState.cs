@@ -43,5 +43,13 @@ public enum RecoveryKeyState
     /// <summary>The key is in use: clients wrap file keys for it, and the server stores those wraps.</summary>
     [Description("In use: clients wrap new file keys for it")]
     [JsonStringEnumMemberName("active")]
-    Active
+    Active,
+
+    /// <summary>
+    /// The key is switched off and is deleted with its wraps on its date: clients wrap nothing for it, and the server
+    /// neither stores nor serves a wrap. The portal owner can enable it before that date.
+    /// </summary>
+    [Description("Switched off until it is deleted: no file key is wrapped for it")]
+    [JsonStringEnumMemberName("disabled")]
+    Disabled
 }
