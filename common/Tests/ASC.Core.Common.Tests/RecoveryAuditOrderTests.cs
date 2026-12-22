@@ -81,6 +81,48 @@ public class RecoveryAuditOrderTests
         (await RecoveryAudit.AfterStoredAsync(() => Task.FromResult<int?>(id), wraps)).Should().BeSameAs(wraps);
     }
 
+    /// <summary>
+    /// The action is one that goes to the queue, so the event bus shows what was sent and no database is needed; the id of
+    /// a queued event is not known, so the answer is null in both cases.
+    /// </summary>
+    [Theory]
+    [InlineData(MessageInitiator.AutoCleanUp)]
+    [InlineData(null)]
+    public async Task OutsideARequest_AnEventIsSentOnlyWithAnInitiator(MessageInitiator? initiator)
+    {
+        var bus = new EventBusStub();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["messaging:enabled"] = "true" }).Build();
+        var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, null!);
+        tenantManager.SetCurrentTenant(new Tenant(7, "autotest"));
+        var accessor = new HttpContextAccessor();
+        var service = new MessageService(configuration, accessor,
+            new MessageFactory(new AuthContext(accessor), tenantManager, NullLogger<MessageFactory>.Instance, accessor),
+            new DbMessageSender(configuration, new MessagesRepository(null!, NullLogger<MessagesRepository>.Instance, null!, null!, bus, null!),
+                new AuditLogSender(NullLoggerFactory.Instance, NullLogger<AuditLogSender>.Instance), NullLoggerFactory.Instance),
+            new MessagePolicy(configuration), NullLogger<MessageService>.Instance);
+
+        await service.SendStoredAsync(MessageAction.RecoveryKeyWrapsStored, MessageTarget.Create(Guid.NewGuid()), ["autotest"], initiator: initiator);
+
+        bus.Sent.Select(m => (m.TenantId, m.Initiator)).Should().Equal(initiator == null ? [] : [(7, nameof(MessageInitiator.AutoCleanUp))]);
+    }
+
+    private sealed class EventBusStub : IEventBus
+    {
+        public List<EventMessage> Sent { get; } = [];
+
+        public Task PublishAsync(IntegrationEvent @event)
+        {
+            Sent.Add(((EventDataIntegrationEvent)@event).RequestMessage);
+
+            return Task.CompletedTask;
+        }
+
+        public Task SubscribeAsync<T, TH>() where T : IntegrationEvent where TH : IIntegrationEventHandler<T> => throw new NotSupportedException();
+        public Task SubscribeDynamicAsync<TH>(string eventName) where TH : IDynamicIntegrationEventHandler => throw new NotSupportedException();
+        public void UnsubscribeDynamic<TH>(string eventName) where TH : IDynamicIntegrationEventHandler => throw new NotSupportedException();
+        public void Unsubscribe<T, TH>() where T : IntegrationEvent where TH : IIntegrationEventHandler<T> => throw new NotSupportedException();
+    }
+
     [Fact]
     public void AnActionOfTheKey_IsStoredInTheCall()
     {

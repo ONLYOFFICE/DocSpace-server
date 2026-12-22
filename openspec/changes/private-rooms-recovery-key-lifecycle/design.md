@@ -76,8 +76,9 @@ Non-goals: replacing a key that has wraps, reading wraps of a former key, a list
    result. If deleting 100 000 rows holds other writes of the table for more than a second, the method deletes in
    parts of 1 000 within the same call; the number in the event is then kept in the record between parts. If the call would
    last more than 30 seconds, stop and ask the developer.
-9. **An event outside a request.** The awaited send of the message service stores nothing without a request. Task 4.2
-   confirms it and gives the send an initiator (`AutoCleanUp`), without changing callers that have a request.
+9. **An event outside a request.** The awaited send of the message service stored nothing without a request (confirmed in
+   task 4.2 in `SendStoredAsync`). It takes an optional initiator now: the pass names `AutoCleanUp`, and callers that have a
+   request are unchanged.
 10. **Coverage.** The page and the three totals come from the database: one query for the totals, one for the page. The
     date of a stored file key is kept in the time of the portal and `VerifiedOn` in UTC: the bound is converted once,
     before the query. `GetRecoveryKeyRoomsAsync` uses the same query for `uncheckedFiles`.

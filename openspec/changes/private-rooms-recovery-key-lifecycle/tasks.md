@@ -72,7 +72,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 - [ ] 4.1 Confirm first, by measuring on the stand: deleting 100 000 file keys of one id in one statement, with uploads into
   a private room running. Write the times into design.md and choose by decision 8. The method returns the number of rows.
   Verify: the numbers in design.md; `IT RecoveryKeyReplaceTests`
-- [ ] 4.2 Confirm first that the awaited send of the message service stores nothing outside a request; then give it an
+- [x] 4.2 Confirm first that the awaited send of the message service stores nothing outside a request; then give it an
   initiator (decision 9). Verify: `UT RecoveryAuditOrderTests` with the new case
 - [ ] 4.3 `DELETE privacyroom/recoveryKey` with event 5190: the method of decision 5, the wraps deleted when the call answers. Verify: new `RecoveryKeyDeleteTests`. Red: the active key; the listed
   administrator
