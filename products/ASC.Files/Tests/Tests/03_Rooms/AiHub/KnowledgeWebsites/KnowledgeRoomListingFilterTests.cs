@@ -67,7 +67,7 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
     {
         var roomId = await CreateKnowledgeRoomAsync(_twoWebsites, ["a.docx", "b.xlsx"]);
 
-        var page = await GetListingAsync(roomId, "?extension=docx");
+        var page = await WaitForListingAsync(roomId, "?extension=docx", p => p.Files.Count > 0);
 
         page.WebsiteUrls.Should().NotBeNull().And.BeEmpty();
         page.Files.Should().Equal("a.docx");
@@ -187,7 +187,7 @@ public class KnowledgeRoomListingFilterTests(AspireAppFixture fixture) : Knowled
 
     /// <summary>
     /// Polls the listing until <paramref name="until"/> holds or the deadline passes, and returns the last page: with a
-    /// search text the files are found through the full-text index, which is written after the file is created.
+    /// search text or an extension the files are found through the full-text index, which is written after the file is created.
     /// </summary>
     private async Task<Listing> WaitForListingAsync(int roomId, string query, Func<Listing, bool> until)
     {
