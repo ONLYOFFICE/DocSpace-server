@@ -579,6 +579,19 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         return this;
     }
 
+    // The plugins of the OpenSearch distribution no service calls, dependents before what they extend. Kept: the
+    // attachment processor of the content index, knn and neural-search of the vector and hybrid search with ml-commons
+    // and job-scheduler they need.
+    private static readonly string[] _opensearchPluginsUnusedInTests =
+    [
+        "opensearch-skills", "opensearch-flow-framework", "opensearch-search-relevance", "opensearch-security-analytics",
+        "opensearch-alerting", "opensearch-anomaly-detection", "opensearch-index-management", "opensearch-reports-scheduler",
+        "opensearch-notifications", "opensearch-notifications-core", "opensearch-observability", "opensearch-ltr",
+        "opensearch-sql", "opensearch-geospatial", "opensearch-asynchronous-search", "opensearch-cross-cluster-replication",
+        "opensearch-performance-analyzer", "opensearch-ubi", "query-insights", "opensearch-system-templates",
+        "opensearch-security", "opensearch-custom-codecs"
+    ];
+
     public ConnectionStringManager AddOpensearch(bool withDashboard = true, bool withDataVolume = true, bool? isProxied = null)
     {
         var dockerfileContext = Path.Combine(builder.AppHostDirectory, "Dockerfiles", "opensearch");
@@ -586,18 +599,42 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
         OpensearchResource = builder
             .AddDockerfile(Constants.OpensearchContainer, dockerfileContext)
             .WithImage("onlyoffice-opensearch")
-            .WithImageTag(Constants.OpensearchVersion)
             .WithBuildArg("OPENSEARCH_VERSION", Constants.OpensearchVersion)
             .WithHttpEndpoint(port: HostPorts.Of(Constants.OpensearchPort), targetPort: Constants.OpensearchPort, name: "http", isProxied: isProxied)
             .WithEnvironment("DISABLE_INSTALL_DEMO_CONFIG", "true")
-            .WithEnvironment("plugins.security.disabled", "true")
             .WithEnvironment("discovery.type", "single-node")
-            .WithEnvironment("OPENSEARCH_JAVA_OPTS", ContainerMemoryExtensions.OpensearchJavaOptions)
             .WithMemoryLimit(ContainerMemoryExtensions.OpensearchLimit);
+
+        // Only the test runs go without the volume. Their image keeps only the plugins the services call, under a tag of
+        // its own, so the image of a development stand with its data and its dashboard stays the full distribution: the
+        // 22 others held 56 MB of live heap, 60 MB of metaspace and 40 threads at rest (123 against 67 MB of heap, 3.5.0
+        // with a 512 MB heap, measured 2026-12-21). The security plugin goes with them, and so does its setting, which a
+        // node without the plugin refuses to start with.
+        OpensearchResource = withDataVolume
+            ? OpensearchResource
+                .WithImageTag(Constants.OpensearchVersion)
+                .WithEnvironment("plugins.security.disabled", "true")
+            : OpensearchResource
+                .WithImageTag($"{Constants.OpensearchVersion}-tests")
+                .WithBuildArg("REMOVE_PLUGINS", string.Join(' ', _opensearchPluginsUnusedInTests));
+
+        // The test runs share the host with the whole stack, and the container has no CPU limit, so OpenSearch sized its
+        // thread pools and the JVM its GC threads by all the processors of the host (24 on the machine measured). The
+        // OpenSearch documentation sets node.processors for such a node; ActiveProcessorCount sets the count the JVM
+        // reports, which node.processors defaults to and the GC uses too. Four processors match the four lanes of the
+        // index events. MALLOC_ARENA_MAX bounds the glibc arenas of the native code. Measured at rest on the 3.5.0-tests
+        // image, 512 MB heap, 2026-12-21: four processors 60 -> 42 threads, GC memory 79 -> 51 MB, RSS 894 -> 866 MB;
+        // two arenas RSS 894 -> 850 MB.
+        OpensearchResource = withDataVolume
+            ? OpensearchResource
+                .WithEnvironment("OPENSEARCH_JAVA_OPTS", ContainerMemoryExtensions.OpensearchJavaOptions)
+            : OpensearchResource
+                .WithEnvironment("OPENSEARCH_JAVA_OPTS", $"{ContainerMemoryExtensions.OpensearchJavaOptions} -XX:ActiveProcessorCount=4")
+                .WithEnvironment("MALLOC_ARENA_MAX", "2");
 
         if (!withDataVolume)
         {
-            // Only the test runs go without the volume. They index thousands of entries within seconds, and the breaker
+            // The test runs index thousands of entries within seconds, and the breaker
             // counts the garbage the JVM has not collected yet: at 486 MB of the 512 MB heap OpenSearch answered 429, so
             // the index lost entries and a form report its responses (167 refusals in one run of 13 test classes,
             // 2026-12-20). Without the real usage only the memory the requests reserve is counted.

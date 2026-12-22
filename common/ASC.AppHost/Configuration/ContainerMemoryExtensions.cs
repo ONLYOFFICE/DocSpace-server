@@ -90,16 +90,17 @@ public static class ContainerMemoryExtensions
     /// <summary>
     /// Measured: 1722 -> 1011 MiB idle against the image default of 1g. Safe only together with the
     /// smaller indexer bulk portion (<see cref="IndexerMaxContentLength"/>): the content pipeline
-    /// parses every attached file inside this heap, so a 100 MB bulk of base64 documents would trip
-    /// the circuit breaker. Production keeps its own 4g in buildtools/install/docker/opensearch.yml.
+    /// parses every attached file inside this heap, and OpenSearch admits 10% of the heap per request
+    /// (54 MB here): a bulk of 67 MB of base64 documents came back 429 (measured 2026-12-21).
+    /// Production keeps its own 4g in buildtools/install/docker/opensearch.yml.
     /// </summary>
     public const string OpensearchJavaOptions = "-Xms512m -Xmx512m";
 
     /// <summary>
-    /// `elastic:MaxContentLength` for the services: the amount of base64 document data BaseIndexer
-    /// packs into one bulk request before sending it. The default is 100 MB; 16 MB keeps a bulk to
-    /// one or two files (`elastic:MaxFileSize` is 10 MB), which the 512 MiB OpenSearch heap parses
-    /// comfortably.
+    /// `elastic:MaxContentLength` for the services: the limit BaseIndexer goes by when it packs base64
+    /// document data into one bulk request. It fills a bulk up to half of this value. The default is
+    /// 30 MB; 16 MB keeps a bulk to one or two files (`elastic:MaxFileSize` is 10 MB), which the
+    /// 512 MiB OpenSearch heap parses comfortably.
     /// </summary>
     public const long IndexerMaxContentLength = 16 * 1024 * 1024L;
 
