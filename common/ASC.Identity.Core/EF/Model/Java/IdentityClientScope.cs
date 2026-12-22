@@ -35,13 +35,13 @@ namespace ASC.Migrations.Core.Identity;
 
 public class IdentityClientScope
 {
-    public string ClientId { get; set; } = null!;
+    public string ClientId { get; set; }
 
-    public string ScopeName { get; set; } = null!;
+    public string ScopeName { get; set; }
 
-    public virtual IdentityClient Client { get; set; } = null!;
+    public virtual IdentityClient Client { get; set; }
 
-    public virtual IdentityScope ScopeNameNavigation { get; set; } = null!;
+    public virtual IdentityScope ScopeNameNavigation { get; set; }
 }
 
 public static class IdentityClientScopeExtension

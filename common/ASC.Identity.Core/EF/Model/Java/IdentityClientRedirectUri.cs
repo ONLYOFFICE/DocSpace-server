@@ -33,22 +33,22 @@
 
 namespace ASC.Migrations.Core.Identity;
 
-public class IdentityClientAllowedOrigin
+public class IdentityClientRedirectUri
 {
-    public string ClientId { get; set; } = null!;
+    public string ClientId { get; set; }
 
-    public string AllowedOrigin { get; set; } = null!;
+    public string RedirectUri { get; set; }
 
-    public virtual IdentityClient Client { get; set; } = null!;
+    public virtual IdentityClient Client { get; set; }
 }
 
-public static class IdentityClientAllowedOriginExtension
+public static class IdentityClientRedirectUriExtension
 {
-    public static ModelBuilderWrapper AddIdentityClientAllowedOrigin(this ModelBuilderWrapper modelBuilder)
+    public static ModelBuilderWrapper AddIdentityClientRedirectUri(this ModelBuilderWrapper modelBuilder)
     {
         modelBuilder
-            .Add(MySqlAddIdentityClientAllowedOrigin, Provider.MySql)
-            .Add(PgSqlAddIdentityClientAllowedOrigin, Provider.PostgreSql)
+            .Add(MySqlAddIdentityClientRedirectUri, Provider.MySql)
+            .Add(PgSqlAddIdentityClientRedirectUri, Provider.PostgreSql)
             ;
 
         return modelBuilder;
@@ -56,54 +56,54 @@ public static class IdentityClientAllowedOriginExtension
 
     extension(ModelBuilder modelBuilder)
     {
-        public void MySqlAddIdentityClientAllowedOrigin()
+        public void MySqlAddIdentityClientRedirectUri()
         {
-            modelBuilder.Entity<IdentityClientAllowedOrigin>(entity =>
+            modelBuilder.Entity<IdentityClientRedirectUri>(entity =>
             {
                 entity
                     .HasNoKey()
-                    .ToTable("identity_client_allowed_origins");
+                    .ToTable("identity_client_redirect_uris");
 
-                entity.HasIndex(e => e.ClientId, "idx_identity_client_allowed_origins_client_id");
+                entity.HasIndex(e => e.ClientId, "idx_identity_client_redirect_uris_client_id");
 
-                entity.Property(e => e.AllowedOrigin)
-                    .HasColumnType("tinytext")
-                    .HasColumnName("allowed_origin")
-                    .IsRequired();
                 entity.Property(e => e.ClientId)
                     .HasMaxLength(36)
                     .HasColumnName("client_id")
                     .IsRequired();
+                entity.Property(e => e.RedirectUri)
+                    .HasColumnType("tinytext")
+                    .HasColumnName("redirect_uri")
+                    .IsRequired();
 
                 entity.HasOne(d => d.Client).WithMany()
                     .HasForeignKey(d => d.ClientId)
-                    .HasConstraintName("identity_client_allowed_origins_ibfk_1");
+                    .HasConstraintName("identity_client_redirect_uris_ibfk_1");
             });
         }
 
-        public void PgSqlAddIdentityClientAllowedOrigin()
+        public void PgSqlAddIdentityClientRedirectUri()
         {
-            modelBuilder.Entity<IdentityClientAllowedOrigin>(entity =>
+            modelBuilder.Entity<IdentityClientRedirectUri>(entity =>
             {
                 entity
                     .HasNoKey()
-                    .ToTable("identity_client_allowed_origins"); // Map to the same table name as in MySQL.
+                    .ToTable("identity_client_redirect_uris");
 
-                entity.HasIndex(e => e.ClientId, "idx_identity_client_allowed_origins_client_id");
-
-                entity.Property(e => e.AllowedOrigin)
-                    .HasColumnType("text") // PostgreSQL equivalent of MySQL's "tinytext".
-                    .HasColumnName("allowed_origin")
-                    .IsRequired();
+                entity.HasIndex(e => e.ClientId, "idx_identity_client_redirect_uris_client_id");
 
                 entity.Property(e => e.ClientId)
-                    .HasMaxLength(36)
+                    .HasMaxLength(36) // Limiting the size of the ClientId column
                     .HasColumnName("client_id")
+                    .IsRequired();
+
+                entity.Property(e => e.RedirectUri)
+                    .HasColumnType("text") // PostgreSQL uses "text" to represent long text values
+                    .HasColumnName("redirect_uri")
                     .IsRequired();
 
                 entity.HasOne(d => d.Client).WithMany()
                     .HasForeignKey(d => d.ClientId)
-                    .HasConstraintName("identity_client_allowed_origins_ibfk_1");
+                    .HasConstraintName("identity_client_redirect_uris_fk_client");
             });
         }
     }

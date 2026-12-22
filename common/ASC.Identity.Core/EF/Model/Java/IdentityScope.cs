@@ -35,11 +35,11 @@ namespace ASC.Migrations.Core.Identity;
 
 public class IdentityScope
 {
-    public string Name { get; set; } = null!;
+    public string Name { get; set; }
 
-    public string Group { get; set; } = null!;
+    public string Group { get; set; }
 
-    public string Type { get; set; } = null!;
+    public string Type { get; set; }
 
     public virtual ICollection<IdentityConsentScope> IdentityConsentScopes { get; set; } = new List<IdentityConsentScope>();
 }

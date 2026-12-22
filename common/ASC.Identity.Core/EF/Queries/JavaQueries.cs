@@ -33,83 +33,77 @@
 
 namespace ASC.Identity.Core.EF;
 
-// Not precompiled on purpose: the tables of the Java service and core_user are not in this model; the migrator
-// reads them through SQL, once per start of the service. A row the migrator has recorded in identity_oauth_java_moves is
-// not read again.
+// The migrator reads the Java service's tables once per start of the service. A row it has recorded in
+// identity_oauth_java_moves is not read again.
 public partial class IdentityDbContext
 {
-    /// <summary>How many of the two tables the Java service creates first, its clients and its consents, are here.</summary>
-    public IQueryable<int> JavaTablesPresent()
+    /// <summary>
+    /// Which of the two tables the Java service creates first, its clients and its consents, are here.
+    /// </summary>
+    // Not precompiled on purpose: SQL over the database's catalogue, which is not in the model.
+    public IQueryable<string> JavaTablesPresent()
     {
-        return Database.SqlQueryRaw<int>(
+        return Database.SqlQueryRaw<string>(
             """
-            SELECT COUNT(*) AS Value FROM information_schema.tables
+            SELECT table_name AS Value FROM information_schema.tables
             WHERE table_schema = DATABASE() AND table_name IN ('identity_clients', 'identity_consents')
             """);
     }
 
-    public IQueryable<JavaClientRow> JavaClients()
+    [PreCompileQuery]
+    public IAsyncEnumerable<JavaClientRow> JavaClientsAsync()
     {
-        return Database.SqlQueryRaw<JavaClientRow>(
-            """
-            SELECT client_id AS ClientId, tenant_id AS TenantId, client_secret AS ClientSecret, name AS Name,
-                   description AS Description, logo AS Logo, website_url AS WebsiteUrl, terms_url AS TermsUrl,
-                   policy_url AS PolicyUrl, logout_redirect_uri AS LogoutRedirectUri, is_public AS IsPublic,
-                   is_enabled AS IsEnabled, created_on AS CreatedOn, created_by AS CreatedBy,
-                   modified_on AS ModifiedOn, modified_by AS ModifiedBy
-            FROM identity_clients c
-            WHERE COALESCE(c.is_invalidated, 0) = 0 AND NOT EXISTS (
-                SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = c.client_id AND m.principal_id = '')
-            """);
+        return JavaQueries.JavaClientsAsync(this);
     }
 
-    public IQueryable<JavaClientValueRow> JavaClientRedirectUris()
+    [PreCompileQuery]
+    public IAsyncEnumerable<JavaClientValueRow> JavaClientRedirectUrisAsync()
     {
-        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, redirect_uri AS Value FROM identity_client_redirect_uris v WHERE " + NotMoved);
+        return JavaQueries.JavaClientRedirectUrisAsync(this);
     }
 
-    public IQueryable<JavaClientValueRow> JavaClientAllowedOrigins()
+    [PreCompileQuery]
+    public IAsyncEnumerable<JavaClientValueRow> JavaClientAllowedOriginsAsync()
     {
-        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, allowed_origin AS Value FROM identity_client_allowed_origins v WHERE " + NotMoved);
+        return JavaQueries.JavaClientAllowedOriginsAsync(this);
     }
 
-    public IQueryable<JavaClientValueRow> JavaClientScopes()
+    [PreCompileQuery]
+    public IAsyncEnumerable<JavaClientValueRow> JavaClientScopesAsync()
     {
-        return Database.SqlQueryRaw<JavaClientValueRow>("SELECT client_id AS ClientId, scope_name AS Value FROM identity_client_scopes v WHERE " + NotMoved);
+        return JavaQueries.JavaClientScopesAsync(this);
     }
 
-    public IQueryable<JavaClientValueRow> JavaClientAuthenticationMethods()
+    [PreCompileQuery]
+    public IAsyncEnumerable<JavaClientValueRow> JavaClientAuthenticationMethodsAsync()
     {
-        return Database.SqlQueryRaw<JavaClientValueRow>(
-            "SELECT client_id AS ClientId, CAST(authentication_method AS CHAR) AS Value FROM identity_client_authentication_methods v WHERE " + NotMoved);
+        return JavaQueries.JavaClientAuthenticationMethodsAsync(this);
     }
 
-    public IQueryable<JavaConsentRow> JavaConsents()
+    [PreCompileQuery]
+    public IAsyncEnumerable<JavaConsentRow> JavaConsentsAsync()
     {
-        return Database.SqlQueryRaw<JavaConsentRow>(
-            """
-            SELECT registered_client_id AS ClientId, principal_id AS PrincipalId, modified_at AS ModifiedAt
-            FROM identity_consents c
-            WHERE COALESCE(c.is_invalidated, 0) = 0 AND NOT EXISTS (
-                SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = c.registered_client_id AND m.principal_id = c.principal_id)
-            """);
+        return JavaQueries.JavaConsentsAsync(this);
     }
 
-    public IQueryable<JavaConsentScopeRow> JavaConsentScopes()
+    [PreCompileQuery]
+    public IAsyncEnumerable<JavaConsentScopeRow> JavaConsentScopesAsync()
     {
-        return Database.SqlQueryRaw<JavaConsentScopeRow>(
-            """
-            SELECT registered_client_id AS ClientId, principal_id AS PrincipalId, scopes AS Scope FROM identity_consent_scopes s
-            WHERE NOT EXISTS (SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = s.registered_client_id AND m.principal_id = s.principal_id)
-            """);
+        return JavaQueries.JavaConsentScopesAsync(this);
     }
 
-    private const string NotMoved = "NOT EXISTS (SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = v.client_id AND m.principal_id = '')";
+    /// <summary>The recorded starts of the portals whose ids are the principals (<see cref="OAuthJavaMove.PortalStart"/>).</summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<OAuthJavaMove> JavaPortalStartsAsync(string[] principals)
+    {
+        return JavaQueries.JavaPortalStartsAsync(this, principals);
+    }
 
     /// <summary>
     /// When the migration of each of the portals started: recorded by the first run that finds Java rows of the portal, as a
     /// row with an empty client id, which no Java row matches, and the portal's id as its principal, and kept.
     /// </summary>
+    // Not precompiled on purpose: it writes the missing starts between two reads.
     public async Task<Dictionary<long, DateTime>> JavaMigrationStartedAsync(IReadOnlyCollection<long> tenantIds, DateTime now, CancellationToken cancellationToken)
     {
         var portals = tenantIds.Distinct().ToDictionary(OAuthJavaMove.PortalStart, StringComparer.Ordinal);
@@ -118,66 +112,157 @@ public partial class IdentityDbContext
             return [];
         }
 
-        // One statement for every portal: its principal at {2i}, the time at {1}.
-        var principals = portals.Keys.ToArray();
-        var values = string.Join(", ", principals.Select((_, i) => $"('', {{{i + 2}}}, {{1}})"));
-        var inList = string.Join(", ", principals.Select((_, i) => $"{{{i + 2}}}"));
-        object[] parameters = [string.Empty, now, .. principals];
-        await Database.ExecuteSqlAsync(FormattableStringFactory.Create(
-            "INSERT IGNORE INTO identity_oauth_java_moves (client_id, principal_id, moved_on) VALUES " + values, parameters), cancellationToken);
-        var rows = await Database.SqlQuery<JavaPortalStartRow>(FormattableStringFactory.Create(
-                "SELECT principal_id AS PrincipalId, moved_on AS MovedOn FROM identity_oauth_java_moves WHERE client_id = {0} AND principal_id IN (" + inList + ")", parameters))
-            .ToListAsync(cancellationToken);
+        string[] principals = [.. portals.Keys];
+        var recorded = await JavaPortalStartsAsync(principals).Select(r => r.PrincipalId).ToListAsync(cancellationToken);
 
-        return rows.ToDictionary(r => portals[r.PrincipalId], r => r.MovedOn);
+        // Under the migrator's distributed lock: no other node records a start in between.
+        JavaMoves.AddRange(principals.Except(recorded, StringComparer.Ordinal)
+            .Select(p => new OAuthJavaMove { ClientId = string.Empty, PrincipalId = p, MovedOn = now }));
+        await SaveChangesAsync(cancellationToken);
+
+        // Read back: the column keeps whole seconds.
+        return await JavaPortalStartsAsync(principals).ToDictionaryAsync(r => portals[r.PrincipalId], r => r.MovedOn, cancellationToken: cancellationToken);
     }
 
     /// <summary>
-    /// The portal of a user who is not removed, when that portal exists; empty otherwise. A terminated user is still one:
+    /// The portal of a user who is not removed, when that portal exists; null otherwise. A terminated user is still one:
     /// People deletes a member's applications when it removes the member, not when it terminates them.
     /// </summary>
-    public IQueryable<int> ActiveUserTenant(string userId)
+    [PreCompileQuery]
+    public Task<int?> ActiveUserTenantAsync(Guid userId)
     {
-        return Database.SqlQuery<int>(
-            $"""
-            SELECT u.tenant AS Value
-            FROM core_user u
-            JOIN tenants_tenants t ON t.id = u.tenant
-            WHERE u.id = {userId} AND u.removed = 0
-            """);
+        return JavaQueries.ActiveUserTenantAsync(this, userId);
     }
 
     /// <summary>Whether the user was removed from the portal: their row is there, marked removed.</summary>
-    public IQueryable<int> RemovedUserOfTenant(string userId, long tenantId)
+    [PreCompileQuery]
+    public Task<bool> IsRemovedUserOfTenantAsync(int tenantId, Guid userId)
     {
-        return Database.SqlQuery<int>(
-            $"""
-            SELECT COUNT(*) AS Value FROM core_user u
-            WHERE u.id = {userId} AND u.tenant = {tenantId} AND u.removed = 1
-            """);
+        return JavaQueries.IsRemovedUserOfTenantAsync(this, tenantId, userId);
     }
 
-    /// <summary>The owner of the portal, when the portal exists and its owner is a user of it who is not removed; empty otherwise.</summary>
-    public IQueryable<string> ActivePortalOwner(long tenantId)
+    /// <summary>The owner of the portal, when the portal exists and its owner is a user of it who is not removed; null otherwise.</summary>
+    [PreCompileQuery]
+    public Task<Guid?> ActivePortalOwnerAsync(int tenantId)
     {
-        return Database.SqlQuery<string>(
-            $"""
-            SELECT u.id AS Value FROM tenants_tenants t
-            JOIN core_user u ON u.id = t.owner_id AND u.tenant = t.id
-            WHERE t.id = {tenantId} AND u.removed = 0
-            """);
+        return JavaQueries.ActivePortalOwnerAsync(this, tenantId);
     }
 
     /// <summary>
     /// The secrets of the Java clients the migrator has already decided on, created or refused: a secret that decrypts
     /// among them shows that the configured Java secret is the installation's.
     /// </summary>
-    public IQueryable<string> DecidedJavaClientSecrets()
+    [PreCompileQuery]
+    public IAsyncEnumerable<string> DecidedJavaClientSecretsAsync()
     {
-        return Database.SqlQueryRaw<string>(
-            """
-            SELECT c.client_secret AS Value FROM identity_clients c
-            WHERE EXISTS (SELECT 1 FROM identity_oauth_java_moves m WHERE m.client_id = c.client_id AND m.principal_id = '')
-            """);
+        return JavaQueries.DecidedJavaClientSecretsAsync(this);
     }
+}
+
+static file class JavaQueries
+{
+    public static readonly Func<IdentityDbContext, IAsyncEnumerable<JavaClientRow>> JavaClientsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx) =>
+                ctx.JavaClients
+                    .Where(c => c.IsInvalidated != true
+                        && !ctx.JavaMoves.Any(m => m.ClientId == c.ClientId && m.PrincipalId == OAuthJavaMove.Client))
+                    .Select(c => new JavaClientRow
+                    {
+                        ClientId = c.ClientId,
+                        TenantId = c.TenantId,
+                        ClientSecret = c.ClientSecret,
+                        Name = c.Name,
+                        Description = c.Description,
+                        Logo = c.Logo,
+                        WebsiteUrl = c.WebsiteUrl,
+                        TermsUrl = c.TermsUrl,
+                        PolicyUrl = c.PolicyUrl,
+                        LogoutRedirectUri = c.LogoutRedirectUri,
+                        IsPublic = c.IsPublic,
+                        IsEnabled = c.IsEnabled,
+                        CreatedOn = c.CreatedOn,
+                        CreatedBy = c.CreatedBy,
+                        ModifiedOn = c.ModifiedOn,
+                        ModifiedBy = c.ModifiedBy
+                    }));
+
+    public static readonly Func<IdentityDbContext, IAsyncEnumerable<JavaClientValueRow>> JavaClientRedirectUrisAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx) =>
+                ctx.JavaClientRedirectUris
+                    .Where(v => !ctx.JavaMoves.Any(m => m.ClientId == v.ClientId && m.PrincipalId == OAuthJavaMove.Client))
+                    .Select(v => new JavaClientValueRow { ClientId = v.ClientId, Value = v.RedirectUri }));
+
+    public static readonly Func<IdentityDbContext, IAsyncEnumerable<JavaClientValueRow>> JavaClientAllowedOriginsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx) =>
+                ctx.JavaClientAllowedOrigins
+                    .Where(v => !ctx.JavaMoves.Any(m => m.ClientId == v.ClientId && m.PrincipalId == OAuthJavaMove.Client))
+                    .Select(v => new JavaClientValueRow { ClientId = v.ClientId, Value = v.AllowedOrigin }));
+
+    public static readonly Func<IdentityDbContext, IAsyncEnumerable<JavaClientValueRow>> JavaClientScopesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx) =>
+                ctx.JavaClientScopes
+                    .Where(v => !ctx.JavaMoves.Any(m => m.ClientId == v.ClientId && m.PrincipalId == OAuthJavaMove.Client))
+                    .Select(v => new JavaClientValueRow { ClientId = v.ClientId, Value = v.ScopeName }));
+
+    public static readonly Func<IdentityDbContext, IAsyncEnumerable<JavaClientValueRow>> JavaClientAuthenticationMethodsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx) =>
+                ctx.JavaClientAuthenticationMethods
+                    .Where(v => !ctx.JavaMoves.Any(m => m.ClientId == v.ClientId && m.PrincipalId == OAuthJavaMove.Client))
+                    .Select(v => new JavaClientValueRow { ClientId = v.ClientId, Value = v.AuthenticationMethod }));
+
+    public static readonly Func<IdentityDbContext, IAsyncEnumerable<JavaConsentRow>> JavaConsentsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx) =>
+                ctx.JavaConsents
+                    .Where(c => c.IsInvalidated != true
+                        && !ctx.JavaMoves.Any(m => m.ClientId == c.RegisteredClientId && m.PrincipalId == c.PrincipalId))
+                    .Select(c => new JavaConsentRow { ClientId = c.RegisteredClientId, PrincipalId = c.PrincipalId, ModifiedAt = c.ModifiedAt }));
+
+    public static readonly Func<IdentityDbContext, IAsyncEnumerable<JavaConsentScopeRow>> JavaConsentScopesAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx) =>
+                ctx.JavaConsentScopes
+                    .Where(s => !ctx.JavaMoves.Any(m => m.ClientId == s.RegisteredClientId && m.PrincipalId == s.PrincipalId))
+                    .Select(s => new JavaConsentScopeRow { ClientId = s.RegisteredClientId, PrincipalId = s.PrincipalId, Scope = s.Scopes }));
+
+    public static readonly Func<IdentityDbContext, string[], IAsyncEnumerable<OAuthJavaMove>> JavaPortalStartsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, string[] principals) =>
+                ctx.JavaMoves
+                    .AsNoTracking()
+                    .Where(m => m.ClientId == "" && principals.Contains(m.PrincipalId)));
+
+    public static readonly Func<IdentityDbContext, Guid, Task<int?>> ActiveUserTenantAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, Guid userId) =>
+                ctx.Users
+                    .Where(u => u.Id == userId && !u.Removed)
+                    .Join(ctx.Tenants, u => u.TenantId, t => t.Id, (u, t) => (int?)t.Id)
+                    .FirstOrDefault());
+
+    public static readonly Func<IdentityDbContext, int, Guid, Task<bool>> IsRemovedUserOfTenantAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, int tenantId, Guid userId) =>
+                ctx.Users.Any(u => u.TenantId == tenantId && u.Id == userId && u.Removed));
+
+    public static readonly Func<IdentityDbContext, int, Task<Guid?>> ActivePortalOwnerAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx, int tenantId) =>
+                ctx.Tenants
+                    .Where(t => t.Id == tenantId)
+                    .SelectMany(t => ctx.Users.Where(u => u.Id == t.OwnerId && u.TenantId == t.Id && !u.Removed))
+                    .Select(u => (Guid?)u.Id)
+                    .FirstOrDefault());
+
+    public static readonly Func<IdentityDbContext, IAsyncEnumerable<string>> DecidedJavaClientSecretsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (IdentityDbContext ctx) =>
+                ctx.JavaClients
+                    .Where(c => ctx.JavaMoves.Any(m => m.ClientId == c.ClientId && m.PrincipalId == OAuthJavaMove.Client))
+                    .Select(c => c.ClientSecret));
 }

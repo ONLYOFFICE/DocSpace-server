@@ -339,17 +339,16 @@ public sealed class JavaDataMigrator(
         // waited for, and replaced once the wait has ended. A portal without an owner here waits, then is refused.
         var named = Guid.TryParse(row.CreatedBy, out var creator);
         Guid? replaced = null;
-        if (!named || await UserTenantAsync(services, creator, cancellationToken) != row.TenantId)
+        if (!named || await UserTenantAsync(services, creator) != row.TenantId)
         {
             var context = services.GetRequiredService<IdentityDbContext>();
-            var gone = !named || await context.RemovedUserOfTenant(creator.ToString(), row.TenantId).SingleAsync(cancellationToken) > 0;
+            var gone = !named || await context.IsRemovedUserOfTenantAsync(row.TenantId, creator);
             if (!gone && !move.WaitEnded)
             {
                 return Wait(row, move, "its creator is not a user of its portal here", null);
             }
 
-            var owners = await context.ActivePortalOwner(row.TenantId).ToListAsync(cancellationToken);
-            if (owners.Count != 1 || !Guid.TryParse(owners[0], out var owner))
+            if (await context.ActivePortalOwnerAsync(row.TenantId) is not { } owner)
             {
                 return Wait(row, move, "its creator is not a user of its portal here, and the portal has no owner here to take it", null);
             }
@@ -409,7 +408,7 @@ public sealed class JavaDataMigrator(
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var application = new OAuthApplication
         {
-            TenantId = checked((int)row.TenantId),
+            TenantId = row.TenantId,
             Description = row.Description,
             Logo = row.Logo,
             WebsiteUrl = row.WebsiteUrl,
@@ -497,7 +496,7 @@ public sealed class JavaDataMigrator(
         }
 
         // The Java consent does not name the user's portal; their user row does.
-        var tenantId = await UserTenantAsync(services, userId, cancellationToken);
+        var tenantId = await UserTenantAsync(services, userId);
         if (tenantId == null)
         {
             if (move.WaitEnded)
@@ -557,7 +556,7 @@ public sealed class JavaDataMigrator(
         }
 
         await using var scope = scopeFactory.CreateAsyncScope();
-        var decided = await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().DecidedJavaClientSecrets().ToListAsync(cancellationToken);
+        var decided = await scope.ServiceProvider.GetRequiredService<IdentityDbContext>().DecidedJavaClientSecretsAsync().ToListAsync(cancellationToken);
 
         return decided.Any(secret => Decrypts(encryption, secret));
     }
@@ -581,13 +580,9 @@ public sealed class JavaDataMigrator(
         }
     }
 
-    private static async Task<int?> UserTenantAsync(IServiceProvider services, Guid userId, CancellationToken cancellationToken)
+    private static async Task<int?> UserTenantAsync(IServiceProvider services, Guid userId)
     {
-        var context = services.GetRequiredService<IdentityDbContext>();
-
-        var tenants = await context.ActiveUserTenant(userId.ToString()).ToListAsync(cancellationToken);
-
-        return tenants.Count == 1 ? tenants[0] : null;
+        return await services.GetRequiredService<IdentityDbContext>().ActiveUserTenantAsync(userId);
     }
 
     private enum Outcome

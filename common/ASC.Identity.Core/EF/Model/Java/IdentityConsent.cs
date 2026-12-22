@@ -35,13 +35,13 @@ namespace ASC.Migrations.Core.Identity;
 
 public class IdentityConsent
 {
-    public string PrincipalId { get; set; } = null!;
+    public string PrincipalId { get; set; }
 
-    public string RegisteredClientId { get; set; } = null!;
+    public string RegisteredClientId { get; set; }
 
     public long? OwnerTenantId { get; set; }
 
-    public string? OwnerUserId { get; set; }
+    public string OwnerUserId { get; set; }
 
     public bool? IsInvalidated { get; set; }
 

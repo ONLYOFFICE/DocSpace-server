@@ -33,22 +33,22 @@
 
 namespace ASC.Migrations.Core.Identity;
 
-public class IdentityClientAuthenticationMethod
+public class IdentityClientAllowedOrigin
 {
-    public string ClientId { get; set; } = null!;
+    public string ClientId { get; set; }
 
-    public string AuthenticationMethod { get; set; } = null!;
+    public string AllowedOrigin { get; set; }
 
-    public virtual IdentityClient Client { get; set; } = null!;
+    public virtual IdentityClient Client { get; set; }
 }
 
-public static class IdentityClientAuthenticationMethodExtension
+public static class IdentityClientAllowedOriginExtension
 {
-    public static ModelBuilderWrapper AddIdentityClientAuthenticationMethod(this ModelBuilderWrapper modelBuilder)
+    public static ModelBuilderWrapper AddIdentityClientAllowedOrigin(this ModelBuilderWrapper modelBuilder)
     {
         modelBuilder
-            .Add(MySqlAddIdentityClientAuthenticationMethod, Provider.MySql)
-            .Add(PgSqlAddIdentityClientAuthenticationMethod, Provider.PostgreSql)
+            .Add(MySqlAddIdentityClientAllowedOrigin, Provider.MySql)
+            .Add(PgSqlAddIdentityClientAllowedOrigin, Provider.PostgreSql)
             ;
 
         return modelBuilder;
@@ -56,19 +56,19 @@ public static class IdentityClientAuthenticationMethodExtension
 
     extension(ModelBuilder modelBuilder)
     {
-        public void MySqlAddIdentityClientAuthenticationMethod()
+        public void MySqlAddIdentityClientAllowedOrigin()
         {
-            modelBuilder.Entity<IdentityClientAuthenticationMethod>(entity =>
+            modelBuilder.Entity<IdentityClientAllowedOrigin>(entity =>
             {
                 entity
                     .HasNoKey()
-                    .ToTable("identity_client_authentication_methods");
+                    .ToTable("identity_client_allowed_origins");
 
-                entity.HasIndex(e => e.ClientId, "idx_client_authentication_methods_client_id");
+                entity.HasIndex(e => e.ClientId, "idx_identity_client_allowed_origins_client_id");
 
-                entity.Property(e => e.AuthenticationMethod)
-                    .HasColumnType("enum('client_secret_post','none')")
-                    .HasColumnName("authentication_method")
+                entity.Property(e => e.AllowedOrigin)
+                    .HasColumnType("tinytext")
+                    .HasColumnName("allowed_origin")
                     .IsRequired();
                 entity.Property(e => e.ClientId)
                     .HasMaxLength(36)
@@ -77,33 +77,33 @@ public static class IdentityClientAuthenticationMethodExtension
 
                 entity.HasOne(d => d.Client).WithMany()
                     .HasForeignKey(d => d.ClientId)
-                    .HasConstraintName("identity_client_authentication_methods_ibfk_1");
+                    .HasConstraintName("identity_client_allowed_origins_ibfk_1");
             });
         }
 
-        public void PgSqlAddIdentityClientAuthenticationMethod()
+        public void PgSqlAddIdentityClientAllowedOrigin()
         {
-            modelBuilder.Entity<IdentityClientAuthenticationMethod>(entity =>
+            modelBuilder.Entity<IdentityClientAllowedOrigin>(entity =>
             {
                 entity
                     .HasNoKey()
-                    .ToTable("identity_client_authentication_methods"); // Sets the table name
+                    .ToTable("identity_client_allowed_origins"); // Map to the same table name as in MySQL.
 
-                entity.HasIndex(e => e.ClientId, "idx_client_authentication_methods_client_id"); // Defines an index for ClientId
+                entity.HasIndex(e => e.ClientId, "idx_identity_client_allowed_origins_client_id");
 
-                entity.Property(e => e.AuthenticationMethod)
-                    .HasColumnType("text") // In PostgreSQL, "text" is often used for unbounded strings
-                    .HasColumnName("authentication_method")
-                    .IsRequired(); // Marks the column as not nullable
+                entity.Property(e => e.AllowedOrigin)
+                    .HasColumnType("text") // PostgreSQL equivalent of MySQL's "tinytext".
+                    .HasColumnName("allowed_origin")
+                    .IsRequired();
 
                 entity.Property(e => e.ClientId)
-                    .HasMaxLength(36) // Indicates the string length constraint
+                    .HasMaxLength(36)
                     .HasColumnName("client_id")
-                    .IsRequired(); // Marks the column as not nullable
+                    .IsRequired();
 
                 entity.HasOne(d => d.Client).WithMany()
                     .HasForeignKey(d => d.ClientId)
-                    .HasConstraintName("identity_client_authentication_methods_fk_client_id"); // Defines a foreign key constraint
+                    .HasConstraintName("identity_client_allowed_origins_ibfk_1");
             });
         }
     }

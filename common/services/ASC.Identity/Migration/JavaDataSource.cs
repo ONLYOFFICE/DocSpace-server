@@ -62,18 +62,18 @@ public sealed class MySqlJavaDataSource(IDbContextFactory<IdentityDbContext> dbC
     {
         await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        return await context.JavaTablesPresent().SingleAsync(cancellationToken) == 2;
+        return await context.JavaTablesPresent().CountAsync(cancellationToken) == 2;
     }
 
     public async Task<IReadOnlyList<JavaClient>> ReadClientsAsync(CancellationToken cancellationToken)
     {
         await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        var rows = await context.JavaClients().ToListAsync(cancellationToken);
-        var redirectUris = await ByClientAsync(context.JavaClientRedirectUris(), cancellationToken);
-        var origins = await ByClientAsync(context.JavaClientAllowedOrigins(), cancellationToken);
-        var scopes = await ByClientAsync(context.JavaClientScopes(), cancellationToken);
-        var methods = await ByClientAsync(context.JavaClientAuthenticationMethods(), cancellationToken);
+        var rows = await context.JavaClientsAsync().ToListAsync(cancellationToken);
+        var redirectUris = await ByClientAsync(context.JavaClientRedirectUrisAsync(), cancellationToken);
+        var origins = await ByClientAsync(context.JavaClientAllowedOriginsAsync(), cancellationToken);
+        var scopes = await ByClientAsync(context.JavaClientScopesAsync(), cancellationToken);
+        var methods = await ByClientAsync(context.JavaClientAuthenticationMethodsAsync(), cancellationToken);
 
         return [.. rows.Select(r => new JavaClient(r, Of(redirectUris, r.ClientId), Of(origins, r.ClientId), Of(scopes, r.ClientId), Of(methods, r.ClientId)))];
     }
@@ -82,14 +82,14 @@ public sealed class MySqlJavaDataSource(IDbContextFactory<IdentityDbContext> dbC
     {
         await using var context = await dbContextFactory.CreateDbContextAsync(cancellationToken);
 
-        var rows = await context.JavaConsents().ToListAsync(cancellationToken);
-        var scopes = (await context.JavaConsentScopes().ToListAsync(cancellationToken))
+        var rows = await context.JavaConsentsAsync().ToListAsync(cancellationToken);
+        var scopes = (await context.JavaConsentScopesAsync().ToListAsync(cancellationToken))
             .ToLookup(s => (s.ClientId, s.PrincipalId), s => s.Scope);
 
         return [.. rows.Select(r => new JavaConsent(r.ClientId, r.PrincipalId, r.ModifiedAt, [.. scopes[(r.ClientId, r.PrincipalId)]]))];
     }
 
-    private static async Task<ILookup<string, string>> ByClientAsync(IQueryable<JavaClientValueRow> query, CancellationToken cancellationToken)
+    private static async Task<ILookup<string, string>> ByClientAsync(IAsyncEnumerable<JavaClientValueRow> query, CancellationToken cancellationToken)
     {
         return (await query.ToListAsync(cancellationToken)).ToLookup(v => v.ClientId, v => v.Value);
     }

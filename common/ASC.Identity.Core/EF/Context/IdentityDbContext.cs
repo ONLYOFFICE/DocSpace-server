@@ -42,10 +42,30 @@ public partial class IdentityDbContext(DbContextOptions<IdentityDbContext> optio
     public DbSet<OAuthKey> Keys { get; set; }
     public DbSet<OAuthJavaMove> JavaMoves { get; set; }
 
+    // The tables of the Java service and the users: only read, by the migrator (JavaQueries).
+    public DbSet<IdentityClient> JavaClients { get; set; }
+    public DbSet<IdentityClientRedirectUri> JavaClientRedirectUris { get; set; }
+    public DbSet<IdentityClientAllowedOrigin> JavaClientAllowedOrigins { get; set; }
+    public DbSet<IdentityClientScope> JavaClientScopes { get; set; }
+    public DbSet<IdentityClientAuthenticationMethod> JavaClientAuthenticationMethods { get; set; }
+    public DbSet<IdentityConsent> JavaConsents { get; set; }
+    public DbSet<IdentityConsentScope> JavaConsentScopes { get; set; }
+    public DbSet<User> Users { get; set; }
+    public DbSet<DbTenant> Tenants { get; set; }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ModelBuilderWrapper.From(modelBuilder, Database)
             .AddOAuth()
+            .AddIIdentityClient()
+            .AddIdentityClientRedirectUri()
+            .AddIdentityClientAllowedOrigin()
+            .AddIdentityClientScope()
+            .AddIdentityClientAuthenticationMethod()
+            .AddIdentityConsent()
+            .AddIdentityConsentScope()
+            .AddIdentityScope()
+            .AddUser()
             .AddDbTenant();
     }
 }

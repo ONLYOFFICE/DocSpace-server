@@ -35,15 +35,15 @@ namespace ASC.Migrations.Core.Identity;
 
 public class IdentityConsentScope
 {
-    public string PrincipalId { get; set; } = null!;
+    public string PrincipalId { get; set; }
 
-    public string RegisteredClientId { get; set; } = null!;
+    public string RegisteredClientId { get; set; }
 
-    public string Scopes { get; set; } = null!;
+    public string Scopes { get; set; }
 
-    public virtual IdentityScope ScopeNameNavigation { get; set; } = null!;
+    public virtual IdentityScope ScopeNameNavigation { get; set; }
 
-    public virtual IdentityConsent Consent { get; set; } = null!;
+    public virtual IdentityConsent Consent { get; set; }
 }
 
 public static class IdentityConsentScopeExtension

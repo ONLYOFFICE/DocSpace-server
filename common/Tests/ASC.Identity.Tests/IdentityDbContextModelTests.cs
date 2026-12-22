@@ -168,7 +168,10 @@ public partial class IdentityDbContextModelTests
             "TokenAsync", "TokenByReferenceIdAsync", "TokensAsync", "KeysAsync", "ScopeNamesAsync", "ScopesAsync",
             "LastApplicationAuthorizationWriteAsync", "LastApplicationTokenWriteAsync", "ApplicationsByIdAsync", "DeleteTenantAuthorizationsAsync",
             "UnusedTokenIdsAsync", "DeleteUnusedTokenBatchAsync", "UnusedAuthorizationIdsAsync", "DeleteUnusedAuthorizationBatchAsync",
-            "UnusedConsentIdsAsync", "DeleteUnusedConsentBatchAsync");
+            "UnusedConsentIdsAsync", "DeleteUnusedConsentBatchAsync",
+            "JavaClientsAsync", "JavaClientRedirectUrisAsync", "JavaClientAllowedOriginsAsync", "JavaClientScopesAsync",
+            "JavaClientAuthenticationMethodsAsync", "JavaConsentsAsync", "JavaConsentScopesAsync", "JavaPortalStartsAsync",
+            "ActiveUserTenantAsync", "IsRemovedUserOfTenantAsync", "ActivePortalOwnerAsync", "DecidedJavaClientSecretsAsync");
     }
 
     /// <summary>

@@ -33,22 +33,22 @@
 
 namespace ASC.Migrations.Core.Identity;
 
-public class IdentityClientRedirectUri
+public class IdentityClientAuthenticationMethod
 {
-    public string ClientId { get; set; } = null!;
+    public string ClientId { get; set; }
 
-    public string RedirectUri { get; set; } = null!;
+    public string AuthenticationMethod { get; set; }
 
-    public virtual IdentityClient Client { get; set; } = null!;
+    public virtual IdentityClient Client { get; set; }
 }
 
-public static class IdentityClientRedirectUriExtension
+public static class IdentityClientAuthenticationMethodExtension
 {
-    public static ModelBuilderWrapper AddIdentityClientRedirectUri(this ModelBuilderWrapper modelBuilder)
+    public static ModelBuilderWrapper AddIdentityClientAuthenticationMethod(this ModelBuilderWrapper modelBuilder)
     {
         modelBuilder
-            .Add(MySqlAddIdentityClientRedirectUri, Provider.MySql)
-            .Add(PgSqlAddIdentityClientRedirectUri, Provider.PostgreSql)
+            .Add(MySqlAddIdentityClientAuthenticationMethod, Provider.MySql)
+            .Add(PgSqlAddIdentityClientAuthenticationMethod, Provider.PostgreSql)
             ;
 
         return modelBuilder;
@@ -56,54 +56,54 @@ public static class IdentityClientRedirectUriExtension
 
     extension(ModelBuilder modelBuilder)
     {
-        public void MySqlAddIdentityClientRedirectUri()
+        public void MySqlAddIdentityClientAuthenticationMethod()
         {
-            modelBuilder.Entity<IdentityClientRedirectUri>(entity =>
+            modelBuilder.Entity<IdentityClientAuthenticationMethod>(entity =>
             {
                 entity
                     .HasNoKey()
-                    .ToTable("identity_client_redirect_uris");
+                    .ToTable("identity_client_authentication_methods");
 
-                entity.HasIndex(e => e.ClientId, "idx_identity_client_redirect_uris_client_id");
+                entity.HasIndex(e => e.ClientId, "idx_client_authentication_methods_client_id");
 
+                entity.Property(e => e.AuthenticationMethod)
+                    .HasColumnType("enum('client_secret_post','none')")
+                    .HasColumnName("authentication_method")
+                    .IsRequired();
                 entity.Property(e => e.ClientId)
                     .HasMaxLength(36)
                     .HasColumnName("client_id")
                     .IsRequired();
-                entity.Property(e => e.RedirectUri)
-                    .HasColumnType("tinytext")
-                    .HasColumnName("redirect_uri")
-                    .IsRequired();
 
                 entity.HasOne(d => d.Client).WithMany()
                     .HasForeignKey(d => d.ClientId)
-                    .HasConstraintName("identity_client_redirect_uris_ibfk_1");
+                    .HasConstraintName("identity_client_authentication_methods_ibfk_1");
             });
         }
 
-        public void PgSqlAddIdentityClientRedirectUri()
+        public void PgSqlAddIdentityClientAuthenticationMethod()
         {
-            modelBuilder.Entity<IdentityClientRedirectUri>(entity =>
+            modelBuilder.Entity<IdentityClientAuthenticationMethod>(entity =>
             {
                 entity
                     .HasNoKey()
-                    .ToTable("identity_client_redirect_uris");
+                    .ToTable("identity_client_authentication_methods"); // Sets the table name
 
-                entity.HasIndex(e => e.ClientId, "idx_identity_client_redirect_uris_client_id");
+                entity.HasIndex(e => e.ClientId, "idx_client_authentication_methods_client_id"); // Defines an index for ClientId
+
+                entity.Property(e => e.AuthenticationMethod)
+                    .HasColumnType("text") // In PostgreSQL, "text" is often used for unbounded strings
+                    .HasColumnName("authentication_method")
+                    .IsRequired(); // Marks the column as not nullable
 
                 entity.Property(e => e.ClientId)
-                    .HasMaxLength(36) // Limiting the size of the ClientId column
+                    .HasMaxLength(36) // Indicates the string length constraint
                     .HasColumnName("client_id")
-                    .IsRequired();
-
-                entity.Property(e => e.RedirectUri)
-                    .HasColumnType("text") // PostgreSQL uses "text" to represent long text values
-                    .HasColumnName("redirect_uri")
-                    .IsRequired();
+                    .IsRequired(); // Marks the column as not nullable
 
                 entity.HasOne(d => d.Client).WithMany()
                     .HasForeignKey(d => d.ClientId)
-                    .HasConstraintName("identity_client_redirect_uris_fk_client");
+                    .HasConstraintName("identity_client_authentication_methods_fk_client_id"); // Defines a foreign key constraint
             });
         }
     }

@@ -37,7 +37,7 @@ namespace ASC.Identity.Core.Migration;
 public sealed class JavaClientRow
 {
     public string ClientId { get; set; }
-    public long TenantId { get; set; }
+    public int TenantId { get; set; }
     public string ClientSecret { get; set; }
     public string Name { get; set; }
     public string Description { get; set; }
@@ -70,12 +70,6 @@ public sealed class JavaConsentRow
 }
 
 /// <summary>The start of a portal's migration: the principal of its row (<see cref="OAuthJavaMove.PortalStart"/>) and when it began.</summary>
-public sealed class JavaPortalStartRow
-{
-    public string PrincipalId { get; set; }
-    public DateTime MovedOn { get; set; }
-}
-
 /// <summary>A row of the Java service's <c>identity_consent_scopes</c>.</summary>
 public sealed class JavaConsentScopeRow
 {
