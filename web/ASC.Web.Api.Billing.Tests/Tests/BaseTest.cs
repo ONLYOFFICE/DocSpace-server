@@ -46,6 +46,12 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
 
     protected int TenantId => _clients.TenantId;
 
+    /// <summary>
+    /// The domain of this test's portal as the server names it (<c>Tenant.GetTenantDomain</c>). The stack sets no base
+    /// domain (<c>core:base-domain</c> is empty on a SaaS stack), so the domain is the portal alias alone.
+    /// </summary>
+    protected string PortalDomain => _clients.PortalName;
+
     /// <summary>What billing, accounting and docscloud say about this test's portal.</summary>
     protected PortalPayments Payments { get; private set; } = null!;
 
@@ -122,6 +128,34 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         _clients.Dispose();
 
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// The audit events of the portal carrying <paramref name="action"/> (and, when given, naming <paramref name="targetId"/>
+    /// among their targets), read as the owner and polled until one shows up or 30 s pass: the trail is written after the
+    /// request has returned. The last list read is returned, so an assertion shows what the trail held. The <c>action</c>
+    /// filter is loose, so the list is filtered again here.
+    /// </summary>
+    protected async Task<List<AuditEventDto>> PollAuditAsync(MessageAction action, Guid? targetId = null)
+    {
+        await _webApiClient.Authenticate(Owner);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var events = ((await _auditTrailDataApi.GetAuditEventsByFilterAsync(action: action, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [])
+                .Where(e => e.ActionId == action
+                    && (targetId == null || (e.Target ?? []).Any(t => t.Contains(targetId.Value.ToString(), StringComparison.OrdinalIgnoreCase))))
+                .ToList();
+
+            if (events.Count > 0 || DateTime.UtcNow >= deadline)
+            {
+                return events;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
     }
 
     /// <summary>
@@ -203,6 +237,36 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         var text = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 
         response.IsSuccessStatusCode.Should().BeTrue(text);
+
+        using var json = JsonDocument.Parse(text);
+
+        return json.RootElement.GetProperty("response").Clone();
+    }
+
+    /// <summary>
+    /// <c>GET payment/deposit/open</c> over raw HTTP: the SDK package the suite pins was generated before the operation
+    /// existed. Returns the <c>status</c> of the answer as sent; a failure is thrown as the <see cref="ApiException"/> the
+    /// SDK would throw, with the status code and the body. Move to the SDK once it is regenerated.
+    /// </summary>
+    protected async Task<string> GetOpenDepositStatusAsync(CancellationToken cancellationToken)
+    {
+        return (await GetOpenDepositAsync(cancellationToken)).GetProperty("status").GetString()!;
+    }
+
+    /// <summary>
+    /// The whole <c>response</c> of <c>GET payment/deposit/open</c> as raw JSON, so a test can read the <c>deposits</c>
+    /// list and the offset each <c>created</c> carries, which the SDK model would lose. Shares the carve-out and the
+    /// failure handling of <see cref="GetOpenDepositStatusAsync"/>.
+    /// </summary>
+    protected async Task<JsonElement> GetOpenDepositAsync(CancellationToken cancellationToken)
+    {
+        using var response = await _webApiClient.GetAsync("api/2.0/portal/payment/deposit/open", cancellationToken);
+        var text = await response.Content.ReadAsStringAsync(cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new ApiException((int)response.StatusCode, $"GET payment/deposit/open failed with {(int)response.StatusCode}", text);
+        }
 
         using var json = JsonDocument.Parse(text);
 

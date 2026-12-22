@@ -1,6 +1,9 @@
-FROM node:24.22.1-alpine
+FROM node:26.15.0-alpine
 
 WORKDIR /app
+
+# Node.js 25+ images ship no corepack and Node.js 26+ images no yarn; yarn 1.22.22 is the one the Node.js 24 and 25 images had
+RUN npm install -g yarn@1.22.22 && npm cache clean --force
 
 # Copy manifests, with the locally packed ai-chat tarball package.json points
 # at (`file:onlyoffice-ai-chat-*.tgz`): the install below needs it. A glob

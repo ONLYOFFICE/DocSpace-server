@@ -31,9 +31,12 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Buffers.Binary;
 global using System.Collections.Concurrent;
 global using System.Collections.Frozen;
+global using System.Formats.Tar;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Net;
 global using System.Net.Http.Headers;
 global using System.Security.Cryptography;
@@ -88,9 +91,6 @@ global using ASC.Security.Cryptography;
 
 global using Google.Apis.Auth.OAuth2;
 global using Google.Cloud.Storage.V1;
-
-global using ICSharpCode.SharpZipLib.GZip;
-global using ICSharpCode.SharpZipLib.Tar;
 
 global using Microsoft.AspNetCore.Builder;
 global using Microsoft.AspNetCore.Hosting;

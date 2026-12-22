@@ -365,6 +365,14 @@ export const CUSTOM_ROUTE_DOCS: ReadonlyArray<CustomRouteDoc> = [
     summary: "Web page contents passthrough",
     hasBody: true,
   },
+  {
+    method: "POST",
+    path: "/ai/queue-messages",
+    tag: "AI",
+    operationId: "aiQueueMessages",
+    summary: "Queue messages for a running reply",
+    hasBody: true,
+  },
 ];
 
 // One-line description for every tag used by `CUSTOM_ROUTE_DOCS` that is not

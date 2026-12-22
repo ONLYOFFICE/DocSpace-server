@@ -126,6 +126,8 @@ global using ASC.Webhooks.Core;
 global using ASC.Webhooks.Core.EF.Context;
 
 global using Autofac;
+global using Autofac.Builder;
+global using Autofac.Core;
 global using Autofac.Extensions.DependencyInjection;
 
 global using Confluent.Kafka;
@@ -145,6 +147,7 @@ global using Microsoft.AspNetCore.Hosting;
 global using Microsoft.AspNetCore.Http;
 global using Microsoft.AspNetCore.HttpOverrides;
 global using Microsoft.AspNetCore.Mvc;
+global using Microsoft.AspNetCore.Mvc.Abstractions;
 global using Microsoft.AspNetCore.Mvc.ApplicationModels;
 global using Microsoft.AspNetCore.Mvc.Authorization;
 global using Microsoft.AspNetCore.Mvc.Controllers;
@@ -174,6 +177,7 @@ global using Microsoft.OpenApi;
 global using NLog;
 global using NLog.AWS.Logger;
 global using NLog.Config;
+global using NLog.Extensions.Logging;
 global using NLog.Web;
 
 global using Polly;

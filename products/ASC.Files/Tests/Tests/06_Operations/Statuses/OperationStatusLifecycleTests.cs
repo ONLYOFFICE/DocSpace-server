@@ -133,7 +133,11 @@ public class OperationStatusLifecycleTests(
         var running = samples.FindAll(s => !s.Finished);
         running.Count.Should().BeGreaterThan(1);
         running.Should().Contain(s => s.Progress > 0 && s.Progress < 100, "an intermediate progress was observed");
-        running.Should().OnlyContain(s => s.Id == op.Id && s.Status == DistributedTaskStatus.Running && string.IsNullOrEmpty(s.Error));
+
+        // a read that comes before a worker took the operation shows the record as the start answer does: Created at 0
+        running.Should().OnlyContain(s => s.Id == op.Id && string.IsNullOrEmpty(s.Error)
+            && (s.Status == DistributedTaskStatus.Running || (s.Status == DistributedTaskStatus.Created && s.Progress == 0)));
+        running.Should().Contain(s => s.Status == DistributedTaskStatus.Running);
 
         for (var i = 1; i < samples.Count; i++)
         {

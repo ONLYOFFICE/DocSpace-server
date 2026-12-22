@@ -46,7 +46,7 @@ This repository contains the **backend** for [ONLYOFFICE DocSpace](https://githu
 
 ### Messaging & Communication
 - **Message Brokers:** RabbitMQ 7.2 (primary), Apache Kafka, ActiveMQ, RedisMQ
-- **WebSockets:** Socket.IO for real-time updates
+- **WebSockets:** Socket.IO for real-time updates, served by ASC.Web.Studio (`/socket.io`) — with several Web.Studio processes, each serves the clients connected to it, and the services reach all of them through the cache notification transport (Redis, RabbitMQ or Kafka; not the in-memory one). A client that starts on long polling (a frame that sends its OAuth token in the `Authorization` header) needs a balancer in front of `/socket.io` that keeps its session on one process, as the Node service did; a WebSocket client does not (`SocketMultiNodeTests`). The balancer can be sticky, or route by the session ID: a process with its own IP address in the environment variable `SOCKET_NODE_ADDRESS` issues `sid` values of the form `<mark>.<random>`, where the mark is the first 8 hexadecimal digits (lower case) of the MD5 of that address (`10.244.1.126` → `d457819a`; IPv6 in the compressed form, without brackets). Without the variable the `sid` has no mark
 - **Webhooks:** Built-in webhook support
 
 ### Authentication & Security
@@ -95,7 +95,7 @@ server/
 │   ├── ASC.MessagingSystem/   # Internal messaging
 │   ├── ASC.Migration/         # Migration core
 │   ├── ASC.Resource.Manager/  # Resource management
-│   ├── ASC.Socket.IO/         # WebSocket support
+│   ├── ASC.Socket.Server/     # Socket.IO v5 / Engine.IO v4 server, hosted by ASC.Web.Studio
 │   ├── ASC.SsoAuth/           # SSO authentication
 │   ├── ASC.Thumbnails/        # Thumbnail generation
 │   ├── ASC.WebDav/            # WebDAV support
@@ -356,7 +356,6 @@ $c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|
 | AI Worker | 5154 | AI processing |
 | Identity Authorization | 8080 | Auth service |
 | Identity Registration | 9090 | Identity service |
-| Socket.IO | 9899 | WebSocket real-time |
 | SSO Auth | 9834 | SSO authentication |
 | WebDAV | 1900 | WebDAV protocol |
 | MySQL | 3306 | Database server |
@@ -455,7 +454,7 @@ For more issues, check our [Issue Tracker](https://github.com/ONLYOFFICE/DocSpac
 2. **Clone** your fork: `git clone https://github.com/YOUR_USERNAME/DocSpace.git`
 3. **Create** a feature branch: `git checkout -b feature/amazing-feature`
 4. **Make** your changes
-5. **Run** tests: `dotnet test`
+5. **Run** the tests of the area you changed, e.g. `dotnet test --project products/ASC.Files/Tests/ASC.Files.Tests.csproj`
 6. **Commit** your changes: `git commit -m 'Add amazing feature'`
 7. **Push** to your fork: `git push origin feature/amazing-feature`
 8. **Open** a Pull Request

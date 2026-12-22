@@ -113,6 +113,17 @@ public abstract class Migrator(
         MigrationLogger.Log(msg, exception);
     }
 
+    /// <summary>
+    /// The files of the upload folder. <paramref name="path"/> comes from the cache and is null when nothing was
+    /// uploaded or the upload has expired; that is the same to the caller as a folder that was deleted.
+    /// </summary>
+    protected static string[] GetUploadedFiles(string path)
+    {
+        return string.IsNullOrEmpty(path)
+            ? throw new DirectoryNotFoundException("The upload folder is not known.")
+            : Directory.GetFiles(path);
+    }
+
     protected static string GetSafeExtractPath(string root, string entryName)
     {
         if (!TryGetSafeExtractPath(root, entryName, out var fullPath))
@@ -366,7 +377,7 @@ public abstract class Migrator(
 
         await MigrateGroupAsync();
 
-        var progressStep = _usersForImport.Count == 0 ? 30 : 30 / _usersForImport.Count;
+        var progressStep = _usersForImport.Count == 0 ? 30 : 30d / _usersForImport.Count;
         var i = 1;
         foreach (var kv in _usersForImport.Where(u => !_failedUsers.Contains(u.Value.Info.Email)))
         {
@@ -423,7 +434,7 @@ public abstract class Migrator(
     private async Task MigrateUsersAsync()
     {
         var i = 1;
-        var progressStep = _usersForImport.Count == 0 ? 30 : 30 / _usersForImport.Count;
+        var progressStep = _usersForImport.Count == 0 ? 30 : 30d / _usersForImport.Count;
         foreach (var (key, user) in MigrationInfo.Users)
         {
             try
@@ -451,7 +462,7 @@ public abstract class Migrator(
 
                     if (groupId != Guid.Empty)
                     {
-                        await UserManager.AddUserIntoGroupAsync(saved.Id, groupId, true);
+                        await UserManager.AddUserIntoGroupAsync(saved.Id, groupId);
                     }
                     else if (user.UserType == EmployeeType.RoomAdmin)
                     {
@@ -510,7 +521,7 @@ public abstract class Migrator(
     private async Task MigrateGroupAsync()
     {
         var i = 1;
-        var progressStep = MigrationInfo.Groups.Count == 0 ? 20 : 20 / MigrationInfo.Groups.Count;
+        var progressStep = MigrationInfo.Groups.Count == 0 ? 20 : 20d / MigrationInfo.Groups.Count;
         foreach (var kv in MigrationInfo.Groups)
         {
             var group = kv.Value;

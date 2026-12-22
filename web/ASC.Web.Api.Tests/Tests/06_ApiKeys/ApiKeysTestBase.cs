@@ -108,6 +108,25 @@ public abstract class ApiKeysTestBase(
     }
 
     /// <summary>
+    /// Runs <paramref name="action"/> with <c>_filesClient</c> authenticated as the given API key, then restores the
+    /// identity it had before: the Files endpoints (rooms, files, folders) are on that client.
+    /// </summary>
+    protected async Task<T> AsApiKeyOnFilesAsync<T>(string apiKey, Func<Task<T>> action)
+    {
+        var original = _filesClient.DefaultRequestHeaders.Authorization;
+        _filesClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            _filesClient.DefaultRequestHeaders.Authorization = original;
+        }
+    }
+
+    /// <summary>
     /// Runs <paramref name="action"/> with <c>_peopleClient</c> authenticated as the given API key
     /// (<c>Authorization: Bearer &lt;key&gt;</c>) instead of a user token, then restores whatever
     /// identity the client had before — mirrors the TS suite's <c>forApiKey(...)</c>.

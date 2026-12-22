@@ -150,9 +150,9 @@ public class DnsSettingsTests(
         (await MappedDomainAsync()).Should().Be(domain);
     }
 
-    // PS-7: DnsSettings sets MappedDomain on the cached current tenant before SaveTenantAsync refuses the taken
-    // name, so the refusal is answered but the portal then reports the refused name as its mapping.
-    [Trait("Category", "Bug")]
+    // PS-7: DnsSettings set MappedDomain on the cached current tenant before SaveTenantAsync refused the taken
+    // name, so the refusal was answered but the portal then reported the refused name as its mapping. A save that
+    // does not go through now puts the old MappedDomain back on the tenant object.
     [Fact]
     public async Task SaveDnsSettings_NameMappedByAnotherPortal_IsRefusedAndMappingStays()
     {

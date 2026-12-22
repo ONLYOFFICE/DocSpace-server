@@ -44,12 +44,14 @@ var storybook = string.Compare(builder.Configuration["STORYBOOK"], "true", Strin
 
 var launchProfile = builder.Configuration["DOTNET_LAUNCH_PROFILE"];
 var otelFileLogging = string.Compare(builder.Configuration["OTEL_FILE_LOGGING"], "true", StringComparison.OrdinalIgnoreCase) == 0;
-var isIntegrationTest = launchProfile is "integration-test" or "notify-test" or "integration-test-billing";
+var isIntegrationTest = launchProfile is "integration-test" or "integration-test-monolith" or "notify-test" or "integration-test-billing";
+// The test stack of the single-process host: the Monolith in place of the services, given no Redis and no RabbitMQ.
+var isMonolithTest = launchProfile == "integration-test-monolith";
 
 // A test run binds free ports instead of the fixed ones of a development stack, so runs from checkouts on different
 // branches, and a test run next to a development stack, do not compete for them (HostPorts). Before anything reads a
 // port; the test fixture has already switched them on in its own process, which this AppHost runs in. Not in the
-// docker mode: the socket and the other unproxied listeners keep their constants there (the testing builder still
+// docker mode: the unproxied listeners keep their constants there (the testing builder still
 // re-ports the proxied ones, the service containers included), and the fixture passes the same Docker value it
 // decided by.
 if (isIntegrationTest && !isDocker)
@@ -115,14 +117,40 @@ switch (launchProfile)
             // EventDataIntegrationEvent is registered in Web.Studio (WebStudioServiceExtensions).
             // Without it nothing persists them and every history endpoint - GET /files/file/{id}/log
             // and GET /files/folder/{id}/log - answers with an empty list whatever the test did.
+            // It also serves the sockets (/socket.io and the socket events the other services publish).
             .AddProject<ASC_Web_Studio>(Constants.WebstudioPort)
             // The backup API (schedule, history, start/restore requests) for ASC.Data.Backup.Tests, and
             // the worker that receives the requested backups from the bus and writes the archives.
             .AddProject<ASC_Data_Backup>(Constants.BackupPort)
             .AddProject<ASC_Data_Backup_Worker>(Constants.BackupWorkerPort)
-            .AddSocketIO()
             .AddIdentity()
             // The chat surface (/api/2.0/ai) for the AI chat tests, which stand in for the model with a WireMock.
+            .AddAiChat();
+
+        break;
+    case "integration-test-monolith":
+        // The integration-test graph with the Monolith in place of the services, as a single-server installation
+        // runs it: the Monolith gets no Redis and no RabbitMQ, so the cache has the memory of the one process, and
+        // the event bus, the cache notifications and the locks are the in-process ones. A suite asks for it with
+        // DOCSPACE_TEST_MONOLITH=true (AspireHostFixture.Monolith). The two containers are in the stack for the
+        // identity services, which do not start without them. What needs the services on Redis or RabbitMQ - the
+        // router's CSP block, a test that reads the cache or the bus directly - is not there.
+        connectionManager
+            .AddRabbitMq(withManagementPlugin: false)
+            .AddRedis()
+            .KeepBrokersFromServices()
+            .AddMainDatabase(mainDbOnPostgres, withDataVolume: false, withTmpfs: true)
+            .AddFormsPostgres(withDataVolume: false, withTmpfs: true, roQueryTimeoutSeconds: 10)
+            .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)
+            .AddNextcloud()
+            .UseWebhookTestSettings()
+            .UsePaymentServices()
+            .AllowPortalRegistration();
+
+        configurator
+            // It also serves the sockets, as Web.Studio does in integration-test.
+            .AddProject<ASC_Monolith>(Constants.MonolithPort)
+            .AddIdentity()
             .AddAiChat();
 
         break;
@@ -184,8 +212,7 @@ switch (launchProfile)
             .AddOpensearch(withDashboard: false);
 
         configurator
-            .AddProject<ASC_Monolith>(Constants.MonolithPort)
-            .AddSocketIO();
+            .AddProject<ASC_Monolith>(Constants.MonolithPort);
 
         break;
     case "frontend-dev":
@@ -209,7 +236,6 @@ switch (launchProfile)
             .AddProject<ASC_AI>(Constants.AiPort)
             .AddProject<ASC_AI_Worker>(Constants.AiWorkerPort)
             .AddProject<ASC_TelegramService>(Constants.TelegramPort)
-            .AddSocketIO()
             .AddSsoAuth()
             .AddDocumentAgent()
             .AddAiChat();
@@ -247,7 +273,6 @@ switch (launchProfile)
             .AddProject<ASC_AI>(Constants.AiPort)
             .AddProject<ASC_AI_Worker>(Constants.AiWorkerPort)
             .AddProject<ASC_TelegramService>(Constants.TelegramPort)
-            .AddSocketIO()
             .AddSsoAuth()
             .AddDocumentAgent()
             .AddAiChat()
@@ -285,11 +310,12 @@ if (storybook)
 // OpenResty mounts the client packages, which a server-only checkout does not have.
 if (launchProfile is not ("notify-test" or "integration-test-billing"))
 {
-    var isPreview = launchProfile == "preview";
+    // The router of a Monolith stack sends every service route to the one process.
+    var isPreview = launchProfile == "preview" || isMonolithTest;
     // Only the integration-test router sets the CSP header from Redis: the suites test it through the proxy, while a
     // development browser keeps getting pages without one, as before. A test stand that starts no client process
     // (SKIP_CLIENT, as the test fixtures run it) has its router serve the pages from its own client server.
-    var cspFromRedis = isIntegrationTest;
+    var cspFromRedis = isIntegrationTest && !isMonolithTest;
     var openresty = NginxConfiguration.ConfigureOpenResty(builder, basePath, clientBasePath, startPackages, isDocker, isPreview,
         cspFromRedis, clientFromRouter: isIntegrationTest && startPackages == null);
 

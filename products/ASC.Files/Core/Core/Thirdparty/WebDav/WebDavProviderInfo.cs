@@ -41,4 +41,8 @@ internal class WebDavProviderInfo(DisposableWrapper wrapper, ProviderInfoHelper 
     public override Selector Selector => Selectors.WebDav;
     public override ProviderFilter ProviderFilter => ProviderFilter.WebDav;
     public override bool MutableEntityId => true;
+
+    // WebDavStorage builds an entry from the properties of one PROPFIND answer (ToEntry), whether the entry is read by
+    // its id, listed with its folder or read back after a write.
+    protected override bool ReturnsReadEntries => true;
 }

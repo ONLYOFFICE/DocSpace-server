@@ -46,7 +46,7 @@ public static class EntityFrameworkHelper
 public class GeolocationHelper(IDbContextFactory<CustomDbContext> dbContextFactory,
     ILogger<GeolocationHelper> logger,
     IHttpContextAccessor httpContextAccessor,
-    ICache cache)
+    IFusionCacheProvider cacheProvider)
 {
     public async Task<BaseEvent> AddGeolocationAsync(BaseEvent baseEvent)
     {
@@ -108,24 +108,15 @@ public class GeolocationHelper(IDbContextFactory<CustomDbContext> dbContextFacto
     {
         try
         {
-            var cacheKey = $"ip_geolocation_info_{address}";
-            var fromCache = cache.Get<IPGeolocationInfo>(cacheKey);
-
-            if (fromCache != null)
+            return await cacheProvider.GetMemoryCache().GetOrSetAsync(GetGeolocationCacheKey(address), async _ =>
             {
-                return fromCache;
-            }
+                await using var dbContext = await dbContextFactory.CreateDbContextAsync();
 
-            await using var dbContext = await dbContextFactory.CreateDbContextAsync();
+                var addrType = address.AddressFamily == AddressFamily.InterNetwork ? "ipv4" : "ipv6";
 
-            var addrType = address.AddressFamily == AddressFamily.InterNetwork ? "ipv4" : "ipv6";
-
-            var result = await Queries.IpGeolocationInfoAsync(dbContext, addrType, address.GetAddressBytes())
-                         ?? IPGeolocationInfo.Default;
-
-            cache.Insert(cacheKey, result, _geolocationCacheTtl);
-
-            return result;
+                return await Queries.IpGeolocationInfoAsync(dbContext, addrType, address.GetAddressBytes())
+                       ?? IPGeolocationInfo.Default;
+            }, _geolocationCacheTtl);
         }
         catch (Exception error)
         {
@@ -135,21 +126,39 @@ public class GeolocationHelper(IDbContextFactory<CustomDbContext> dbContextFacto
         return IPGeolocationInfo.Default;
     }
 
+    // The location of an address is a row of a table every portal shares: the key carries no tenant id.
+    private static string GetGeolocationCacheKey(IPAddress address)
+    {
+        return $"ip_geolocation_info_{address}";
+    }
+
+    // HttpContext is not thread-safe, and a listing maps its entries on several workers that share this scope
+    // (FolderContentDtoHelper): when two of them read the connection of the request at the same moment, one can be
+    // left without the connection feature and fail. The readers of one scope take turns.
+    private readonly Lock _connectionLock = new();
+
     public async Task<IPGeolocationInfo> GetIPGeolocationFromHttpContextAsync()
     {
-        if (httpContextAccessor.HttpContext?.Request != null)
+        var ip = GetRemoteIpAddress();
+
+        if (ip != null && !ip.Equals(IPAddress.Loopback))
         {
-            var ip = httpContextAccessor.HttpContext.Connection.RemoteIpAddress;
+            logger.TraceRemoteIpAddress(ip.ToString());
 
-            if (ip != null && !ip.Equals(IPAddress.Loopback))
-            {
-                logger.TraceRemoteIpAddress(ip.ToString());
-
-                return await GetIPGeolocationAsync(ip);
-            }
+            return await GetIPGeolocationAsync(ip);
         }
 
         return IPGeolocationInfo.Default;
+    }
+
+    private IPAddress GetRemoteIpAddress()
+    {
+        lock (_connectionLock)
+        {
+            var context = httpContextAccessor.HttpContext;
+
+            return context?.Request != null ? context.Connection.RemoteIpAddress : null;
+        }
     }
 }
 

@@ -69,6 +69,7 @@ public class BaseTest(
     protected PaymentApi _paymentApi = null!;
     protected SettingsAuthorizationApi _settingsAuthorizationApi = null!;
     protected SettingsStorageApi _settingsStorageApi = null!;
+    protected AuditTrailDataApi _auditTrailDataApi = null!;
 
     public async ValueTask InitializeAsync()
     {
@@ -91,6 +92,7 @@ public class BaseTest(
         _paymentApi = _clients.PaymentApi;
         _settingsAuthorizationApi = _clients.SettingsAuthorizationApi;
         _settingsStorageApi = _clients.SettingsStorageApi;
+        _auditTrailDataApi = _clients.AuditTrailDataApi;
 
         await _backupClient.Authenticate(Owner);
     }

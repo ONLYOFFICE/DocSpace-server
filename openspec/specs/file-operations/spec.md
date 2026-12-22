@@ -466,7 +466,7 @@ by any read or by the answer to the next start — and then dropped.
 
 - **WHEN** a copy of one file is started and polled, and a copy of sixty files is read twice in a row while it runs
 - **THEN** the start answer shows the record Created or Running at `progress` 0 and `processed` `"0"` with no error; it ends Completed at 100 with `processed` `"1"`, one file and no `url`
-- **AND** while it runs the record is Running under the same id, `progress` and `processed` never decrease, two reads in a row return the same record, and the finished sample is the last one
+- **AND** while it runs the record is Running under the same id (a read before a worker took the copy shows it Created at `progress` 0), `progress` and `processed` never decrease, two reads in a row return the same record, and the finished sample is the last one
 
 #### Scenario: Handed out once
 
@@ -1114,6 +1114,11 @@ resolves to nothing 404, an empty selection 200.
 - **THEN** the system answers 403 (bug 81822), 401 (bug 81823), 404 and 200
 - **AND** a Room manager, an Editing member, a Read member and a Guest with Read download the file
 
+#### Scenario: Address of the result with another name
+
+- **WHEN** the `url` of a finished download is fetched with its `filename` replaced by a value the server did not write, text that is no base64 or base64 of other bytes
+- **THEN** the answer is 400, while the address as issued answers 200
+
 ### Requirement: Converting a file
 
 `startFileConversion` (`PUT api/2.0/files/file/{fileId}/checkconversion`, `outputType`, `password`, `version`,
@@ -1310,6 +1315,23 @@ root as `current`. A Guest, who has no My documents, SHALL be answered 404.
 
 - **WHEN** a Guest calls `getMyFolder`
 - **THEN** the answer is 404
+
+### Requirement: Total and stored order of a folder listing
+
+A folder listing (`getFolderByFolderId`) SHALL neither list nor count in its `total` a folder the caller has a
+Restrict record of their own on. `sortBy` `CustomOrder` SHALL list by the stored order in a room with
+indexing, and by title in a room without indexing, in a folder of My documents and in the Trash, and SHALL NOT
+be saved as the account's default order.
+
+#### Scenario: A folder the caller is denied
+
+- **WHEN** a reader of a shared folder with two folders and a file, restricted on one of the folders, lists it
+- **THEN** `folders` holds the other folder alone and `total` is 2, on every page and with `withSubfolders` off
+
+#### Scenario: Stored order where no order is stored
+
+- **WHEN** a folder of My documents, a room without indexing or the Trash is listed with `sortBy=CustomOrder`
+- **THEN** every entry is listed, by title, and a later listing without `sortBy` keeps the order saved before it
 
 ### Requirement: Concrete kind of an entry in a mixed answer
 

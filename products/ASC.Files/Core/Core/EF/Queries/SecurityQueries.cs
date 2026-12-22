@@ -48,6 +48,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<FolderShareInfo> FolderShareInfosAsync(int tenantId, IEnumerable<int> folderIds)
+    {
+        return SecurityQueries.FolderShareInfosAsync(this, tenantId, folderIds);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<int> FilesIdsAsync(int tenantId, IEnumerable<int> folders)
     {
         return SecurityQueries.FilesIdsAsync(this, tenantId, folders);
@@ -112,6 +118,44 @@ public partial class FilesDbContext
     {
         return SecurityQueries.UpdateShareByFolderTypesAsync(this, tenantId, subject, folderTypes, share);
     }
+
+    /// <summary>
+    /// The access records that reach a folder: its own and those of every folder above it, each with the tree level
+    /// between the folder and the one the record is set on (<see cref="SecurityTreeRecord.Level"/>).
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<SecurityTreeRecord> FolderShareTreeAsync(int tenantId, int folderId)
+    {
+        return SecurityQueries.FolderShareTreeAsync(this, tenantId, folderId);
+    }
+
+    /// <summary>
+    /// <see cref="FolderShareTreeAsync"/> for the given subjects only.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<SecurityTreeRecord> FolderShareTreeBySubjectsAsync(int tenantId, int folderId, IEnumerable<Guid> subjects)
+    {
+        return SecurityQueries.FolderShareTreeBySubjectsAsync(this, tenantId, folderId, subjects);
+    }
+
+    /// <summary>
+    /// The access records that reach a file: those of its folder and of every folder above it
+    /// (<see cref="FolderShareTreeAsync"/>), then the file's own, with the level -1.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<SecurityTreeRecord> FileShareTreeAsync(int tenantId, int folderId, string fileId)
+    {
+        return SecurityQueries.FileShareTreeAsync(this, tenantId, folderId, fileId);
+    }
+
+    /// <summary>
+    /// <see cref="FileShareTreeAsync"/> for the given subjects only.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<SecurityTreeRecord> FileShareTreeBySubjectsAsync(int tenantId, int folderId, string fileId, IEnumerable<Guid> subjects)
+    {
+        return SecurityQueries.FileShareTreeBySubjectsAsync(this, tenantId, folderId, fileId, subjects);
+    }
 }
 
 static file class SecurityQueries
@@ -129,6 +173,16 @@ static file class SecurityQueries
             (FilesDbContext ctx, int entryId) =>
                 ctx.Tree.Where(r => r.ParentId == entryId)
                     .Select(r => r.FolderId));
+
+    // The share records of the folders, by the condition the rows of a folder list read them with
+    // (DbFolderQuery.UserShared in FolderDao): the portal, the folder as an internal entry, the entry type.
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<FolderShareInfo>> FolderShareInfosAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> folderIds) =>
+                ctx.Security.Where(x =>
+                        x.TenantId == tenantId &&
+                        folderIds.Contains(x.InternalEntryId) && x.EntryType == FileEntryType.Folder)
+                    .Select(s => new FolderShareInfo { FolderId = s.InternalEntryId, SubjectType = s.SubjectType, Internal = s.Options.Internal }));
 
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<int>> FilesIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
@@ -214,4 +268,134 @@ static file class SecurityQueries
                     .Where(r => ctx.Folders.Any(f =>
                         f.Id == r.InternalEntryId && f.TenantId == tenantId && folderTypes.Contains(f.FolderType)))
                     .ExecuteUpdateAsync(f => f.SetProperty(p => p.Share, share));
+
+    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<SecurityTreeRecord>> FolderShareTreeAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int folderId) =>
+                ctx.Security
+                    .Where(r => r.TenantId == tenantId)
+                    .Join(ctx.Tree, r => r.InternalEntryId, a => a.ParentId,
+                        (s, t) => new SecurityTreeRecord
+                        {
+                            TenantId = s.TenantId,
+                            EntryId = s.EntryId,
+                            EntryType = s.EntryType,
+                            SubjectType = s.SubjectType,
+                            Subject = s.Subject,
+                            Owner = s.Owner,
+                            Share = s.Share,
+                            TimeStamp = s.TimeStamp,
+                            Options = s.Options,
+                            FolderId = t.FolderId,
+                            ParentId = t.ParentId,
+                            Level = t.Level
+                        })
+                    .Where(r => r.FolderId == folderId && r.EntryType == FileEntryType.Folder));
+
+    public static readonly Func<FilesDbContext, int, int, IEnumerable<Guid>, IAsyncEnumerable<SecurityTreeRecord>> FolderShareTreeBySubjectsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int folderId, IEnumerable<Guid> subjects) =>
+                ctx.Security
+                    .Where(r => r.TenantId == tenantId)
+                    .Join(ctx.Tree, r => r.InternalEntryId, a => a.ParentId,
+                        (s, t) => new SecurityTreeRecord
+                        {
+                            TenantId = s.TenantId,
+                            EntryId = s.EntryId,
+                            EntryType = s.EntryType,
+                            SubjectType = s.SubjectType,
+                            Subject = s.Subject,
+                            Owner = s.Owner,
+                            Share = s.Share,
+                            TimeStamp = s.TimeStamp,
+                            Options = s.Options,
+                            FolderId = t.FolderId,
+                            ParentId = t.ParentId,
+                            Level = t.Level
+                        })
+                    .Where(r => r.FolderId == folderId && r.EntryType == FileEntryType.Folder)
+                    .Where(r => subjects.Contains(r.Subject)));
+
+    public static readonly Func<FilesDbContext, int, int, string, IAsyncEnumerable<SecurityTreeRecord>> FileShareTreeAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int folderId, string fileId) =>
+                ctx.Security
+                    .Where(r => r.TenantId == tenantId)
+                    .Join(ctx.Tree, r => r.InternalEntryId, a => a.ParentId,
+                        (s, t) => new SecurityTreeRecord
+                        {
+                            TenantId = s.TenantId,
+                            EntryId = s.EntryId,
+                            EntryType = s.EntryType,
+                            SubjectType = s.SubjectType,
+                            Subject = s.Subject,
+                            Owner = s.Owner,
+                            Share = s.Share,
+                            TimeStamp = s.TimeStamp,
+                            Options = s.Options,
+                            FolderId = t.FolderId,
+                            ParentId = t.ParentId,
+                            Level = t.Level
+                        })
+                    .Where(r => r.FolderId == folderId && r.EntryType == FileEntryType.Folder)
+                    .Concat(ctx.Security
+                        .Where(r => r.TenantId == tenantId)
+                        .Where(r => r.EntryId == fileId && r.EntryType == FileEntryType.File)
+                        .Select(s => new SecurityTreeRecord
+                        {
+                            TenantId = s.TenantId,
+                            EntryId = s.EntryId,
+                            EntryType = s.EntryType,
+                            SubjectType = s.SubjectType,
+                            Subject = s.Subject,
+                            Owner = s.Owner,
+                            Share = s.Share,
+                            TimeStamp = s.TimeStamp,
+                            Options = s.Options,
+                            FolderId = 0,
+                            ParentId = 0,
+                            Level = -1
+                        })));
+
+    public static readonly Func<FilesDbContext, int, int, string, IEnumerable<Guid>, IAsyncEnumerable<SecurityTreeRecord>> FileShareTreeBySubjectsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int folderId, string fileId, IEnumerable<Guid> subjects) =>
+                ctx.Security
+                    .Where(r => r.TenantId == tenantId)
+                    .Join(ctx.Tree, r => r.InternalEntryId, a => a.ParentId,
+                        (s, t) => new SecurityTreeRecord
+                        {
+                            TenantId = s.TenantId,
+                            EntryId = s.EntryId,
+                            EntryType = s.EntryType,
+                            SubjectType = s.SubjectType,
+                            Subject = s.Subject,
+                            Owner = s.Owner,
+                            Share = s.Share,
+                            TimeStamp = s.TimeStamp,
+                            Options = s.Options,
+                            FolderId = t.FolderId,
+                            ParentId = t.ParentId,
+                            Level = t.Level
+                        })
+                    .Where(r => r.FolderId == folderId && r.EntryType == FileEntryType.Folder)
+                    .Concat(ctx.Security
+                        .Where(r => r.TenantId == tenantId)
+                        .Where(r => r.EntryId == fileId && r.EntryType == FileEntryType.File)
+                        .Select(s => new SecurityTreeRecord
+                        {
+                            TenantId = s.TenantId,
+                            EntryId = s.EntryId,
+                            EntryType = s.EntryType,
+                            SubjectType = s.SubjectType,
+                            Subject = s.Subject,
+                            Owner = s.Owner,
+                            Share = s.Share,
+                            TimeStamp = s.TimeStamp,
+                            Options = s.Options,
+                            FolderId = 0,
+                            ParentId = 0,
+                            Level = -1
+                        }))
+                    .Where(r => subjects.Contains(r.Subject)));
 }

@@ -64,6 +64,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     private ReferenceExpression? FormsAdminConnectionString { get; set; }
     private IResourceBuilder<RabbitMQServerResource>? RabbitMqResource { get; set; }
     private IResourceBuilder<RedisResource>? RedisResource { get; set; }
+    private bool BrokersForContainersOnly { get; set; }
     private IResourceBuilder<ProjectResource>? MigrateResource { get; set; }
     private IResourceBuilder<ContainerResource>? EditorResource { get; set; }
     private IResourceBuilder<MailPitContainerResource>? MailResource { get; set; }
@@ -104,7 +105,9 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             .WithEndpoint("tcp", endpoint => endpoint.Port = Constants.MySqlPort)
             // performance_schema alone holds ~220 MiB of a fresh mysql:9 (433 -> 211 MiB measured); the
             // buffer pool is pinned at the server default so the figure does not drift with the image.
-            .WithArgs("--performance-schema=OFF", "--innodb-buffer-pool-size=128M");
+            // Every service keeps a pool of its own (Maximum Pool Size in MySqlPoolOptions), and together they run past the
+            // server default of 151 connections during a full run of the Files tests; 1000 is what the installers set.
+            .WithArgs("--performance-schema=OFF", "--innodb-buffer-pool-size=128M", "--max_connections=1000");
 
         // The datadir lives in exactly one place: a data volume when asked for, otherwise tmpfs when asked
         // for, otherwise the container's writable layer. The same flag drives the cap below, so a caller
@@ -636,6 +639,17 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
     }
 
     /// <summary>
+    /// Keeps the stack's Redis and RabbitMQ for its containers (the identity services cannot start without them) and
+    /// gives them to no .NET service: each runs as it does with <c>Redis:Enabled</c> and <c>RabbitMQ:Enabled</c> off.
+    /// </summary>
+    public ConnectionStringManager KeepBrokersFromServices()
+    {
+        BrokersForContainersOnly = true;
+
+        return this;
+    }
+
+    /// <summary>
     /// Gives every service the billing, accounting and docscloud addresses in <see cref="AddBaseConfig{T}"/>, in place
     /// of the ones in <c>buildtools/config/appsettings.json</c>, so a test run never depends on that file - a
     /// developer's copy may point at a real payment service. Without <paramref name="stubUrl"/> the services get no
@@ -993,7 +1007,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             resourceBuilder.WithEnvironment("files:docservice:url:internal", $"http://{Constants.EditorsContainer}");
         }
 
-        if (RabbitMqResource != null)
+        if (RabbitMqResource != null && !BrokersForContainersOnly)
         {
             resourceBuilder
                 .WithEnvironment("RabbitMQ:Hostname", () => RabbitMqUri != null ? isDocker ? $"{SubstituteLocalhost(RabbitMqUri.Host)}" : RabbitMqUri.Host : "")
@@ -1007,7 +1021,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             resourceBuilder.WithEnvironment("RabbitMQ:Enabled", "false");
         }
 
-        if (RedisResource != null)
+        if (RedisResource != null && !BrokersForContainersOnly)
         {
             resourceBuilder
                 .WithEnvironment("Redis:Hosts:0:Host", () => (isDocker ? SubstituteLocalhost(Redis?.Host) : Redis?.Host) ?? string.Empty)
@@ -1217,7 +1231,7 @@ internal static class RedisResourceBuilderExtensions
                                throw new InvalidOperationException(
                                    $"Unable to get the '{context.ResourceName}' connection string.");
 
-        await using var connection = await ConnectionMultiplexer.ConnectAsync(connectionString);
+        await using var connection = await ConnectionMultiplexer.ConnectAsync(connectionString, options => options.AllowAdmin = true);
         var database = connection.GetDatabase();
         await database.ExecuteAsync("FLUSHALL");
 

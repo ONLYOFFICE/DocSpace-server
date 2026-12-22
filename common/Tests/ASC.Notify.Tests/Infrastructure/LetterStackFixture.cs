@@ -91,7 +91,7 @@ public sealed class LetterStackFixture : AspireHostFixture<LetterPortalClients>
     /// The letter suite's own graph (see the switch in <c>ASC.AppHost/Program.cs</c>): a letter is
     /// rendered in this process out of <see cref="LetterHost"/>, so all the stack owes the suite is
     /// the database the portal was registered into, ApiSystem (the registration), Web.Api (the
-    /// password salt the harness reads once) and MailPit. The service processes, socket.io and
+    /// password salt the harness reads once) and MailPit. The service processes and
     /// OpenResty of <c>integration-test</c> would be pure startup cost and more things that can fail
     /// a run of letter renders.
     /// </summary>

@@ -51,7 +51,6 @@ public static class Constants
 
     public const int RestyPort = 8092;
     public const int RestyHttpsPort = 443;
-    public const int SocketIoPort = 9899;
     public const int SsoAuthPort = 9834;
     public const int AiChatPort = 9837;
     public const int DocumentAgentPort = 9838;
@@ -111,7 +110,6 @@ public static class Constants
     public const string PostgreSqlDbProvider = "postgresql";
     public const string MainPostgresContainer = "postgres";
     public const int MainPostgresPort = 35433;
-    public const string SocketIoContainer = "onlyoffice-socketIO";
     public const string DocSpaceMcpContainer = "onlyoffice-docspace-mcp";
     public const string DocumentAgentContainer = "onlyoffice-document-agent";
     public const string OtelCollectorContainer = "onlyoffice-otel-collector";
@@ -194,7 +192,11 @@ public static class Constants
 
     // The services that get WebhookTestBlacklist: Web.Api checks the target of a subscription when it is saved, and
     // Web.Studio sends the deliveries. Every other UrlValidator caller of the profile keeps the default list, so the
-    // SSRF tests of the other suites run against what production refuses.
+    // SSRF tests of the other suites run against what production refuses. The Monolith of integration-test-monolith
+    // hosts both, so there the list reaches every UrlValidator caller of the one process.
     public static IReadOnlyList<string> WebhookTestBlacklistServices { get; } =
-        [ProjectConfigurator.GetProjectName<ASC_Web_Api>(), ProjectConfigurator.GetProjectName<ASC_Web_Studio>()];
+    [
+        ProjectConfigurator.GetProjectName<ASC_Web_Api>(), ProjectConfigurator.GetProjectName<ASC_Web_Studio>(),
+        ProjectConfigurator.GetProjectName<ASC_Monolith>()
+    ];
 }

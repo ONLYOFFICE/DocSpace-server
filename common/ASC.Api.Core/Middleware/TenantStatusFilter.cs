@@ -85,7 +85,8 @@ public class TenantStatusFilter(ILogger<TenantStatusFilter> logger, TenantManage
 
         if (tenant.Status is TenantStatus.Transfering or TenantStatus.Restoring or TenantStatus.Encryption)
         {
-            if (_passthroughtRequestEndings.Any(path => context.HttpContext.Request.Path.ToString().EndsWith(path, StringComparison.InvariantCultureIgnoreCase)))
+            if (context.ActionDescriptor.EndpointMetadata.OfType<AllowPortalMaintenanceAttribute>().Any() ||
+                _passthroughtRequestEndings.Any(path => context.HttpContext.Request.Path.ToString().EndsWith(path, StringComparison.InvariantCultureIgnoreCase)))
             {
                 await next();
                 return;

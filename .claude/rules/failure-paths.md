@@ -177,14 +177,15 @@ decision from a test:
   `common/Tests/ASC.Core.Common.Tests`, `common/Tests/ASC.Data.Backup.Core.Tests` and
   `common/Tests/ASC.Site.Core.Tests` (the Site.Core host only, which no AppHost profile starts); the
   product and Web suites are Aspire integration suites. So the function goes into a library a unit-test
-  project references (`ASC.Core.Common`, `ASC.Files.Core` or `ASC.Api.Core` for `ASC.Core.Common.Tests`),
-  also when the decision is made in Web.Api or Web.Studio, which no unit-test project reaches. No
+  project references (`ASC.Core.Common`, `ASC.Files.Core`, `ASC.Api.Core` or `ASC.Web.Studio` for
+  `ASC.Core.Common.Tests`), also when the decision is made in Web.Api, which no unit-test project reaches. No
   unit-test project references the AppHost (`common/ASC.AppHost`): a decision of its configuration is
   kept a function of its inputs there, and the commit names the missing unit test as "not proven".
   The integration test stays for the wiring; the unit test covers the decision with its boundaries:
   the end yesterday, today and later (§9), an unknown answer next to a refusal (§4), each cell of a
   multi-step table the stand cannot reach (§10).
-- Prove that unit test red with `prove-red.sh` like any other.
+- See that unit test red like any other (`tests.md`, "A test has to be able to fail"); it is the cheap place
+  for the mutations of the decision's boundaries.
 - "Not proven" is left for what remains after that — the wiring itself — and the commit names it.
 
 ## Before handing the change back

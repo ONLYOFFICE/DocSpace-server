@@ -169,6 +169,47 @@ public class AddMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
 
         exception.ErrorCode.Should().Be(403);
         exception.ErrorContent?.ToString().Should().Contain("Access denied");
+
+        // State after the refusal, read by the owner: no account was created. The control runs after the refused call on
+        // purpose (an administrator takes a seat of the portal): the owner may create a DocSpace admin, and the account
+        // is then found by its email, so the missing account above means "not created".
+        await _peopleClient.Authenticate(Owner);
+        var refusedLookup = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.GetProfileByEmailAsync(fakeMember.Email, cancellationToken: TestContext.Current.CancellationToken));
+        refusedLookup.ErrorCode.Should().Be(404);
+
+        var allowed = Initializer.FakerMember.Generate();
+        await _profilesApi.AddMemberAsync(new MemberRequestDto
+        {
+            PasswordHash = Initializer.GetClientPassword(allowed.Password),
+            Email = allowed.Email,
+            FirstName = allowed.FirstName,
+            LastName = allowed.LastName,
+            Type = EmployeeType.DocSpaceAdmin
+        }, TestContext.Current.CancellationToken);
+        (await _profilesApi.GetProfileByEmailAsync(allowed.Email, cancellationToken: TestContext.Current.CancellationToken)).Response.IsAdmin
+            .Should().BeTrue("control: the owner's creation of a DocSpace admin is found by its email");
+    }
+
+    // The invitation link is checked before anything is created.
+    [Fact]
+    public async Task AddMember_InvalidInvitationLinkKey_ShouldThrowAccessDenied()
+    {
+        var fakeMember = Initializer.FakerMember.Generate();
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.AddMemberAsync(new MemberRequestDto
+            {
+                PasswordHash = Initializer.GetClientPassword(fakeMember.Password),
+                Email = fakeMember.Email,
+                FirstName = fakeMember.FirstName,
+                LastName = fakeMember.LastName,
+                FromInviteLink = true,
+                Key = "invalid-confirm-key-00000000-0000-0000-0000-000000000000"
+            }, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]

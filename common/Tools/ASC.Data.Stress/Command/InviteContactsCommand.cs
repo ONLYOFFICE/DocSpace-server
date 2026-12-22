@@ -58,7 +58,7 @@ public class InviteContactsCommand : AsyncCommand<InviteContactsCommand.Settings
         };
     }
 
-    protected override ValidationResult Validate(CommandContext context, Settings settings)
+    public override ValidationResult Validate(CommandContext context, Settings settings)
     {
         if (string.IsNullOrEmpty(settings.Email))
         {
@@ -74,7 +74,7 @@ public class InviteContactsCommand : AsyncCommand<InviteContactsCommand.Settings
         return ValidationResult.Success();
     }
 
-    protected override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var services = new ServiceCollection();
         services.AddHttpClient();

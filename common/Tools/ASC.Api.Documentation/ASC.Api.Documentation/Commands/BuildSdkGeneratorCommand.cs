@@ -35,10 +35,10 @@ namespace ASC.Api.Documentation.Commands;
 
 public class BuildSdkGeneratorCommand : AsyncCommand<NoArgumentsCommandSettings>
 {
-    protected override ValidationResult Validate(CommandContext context, NoArgumentsCommandSettings settings) =>
+    public override ValidationResult Validate(CommandContext context, NoArgumentsCommandSettings settings) =>
         ToolRunner.ValidateAvailable("mvn", "--version");
 
-    protected override async Task<int> ExecuteAsync(
+    public override async Task<int> ExecuteAsync(
         CommandContext context,
         NoArgumentsCommandSettings settings,
         CancellationToken cancellationToken)

@@ -172,4 +172,19 @@ public class ShareResolveLinkPermissionsTests(
 
         data.IsAuthenticated.Should().BeFalse();
     }
+
+    [Fact]
+    public async Task GetExternalShareData_Anonymous_CustomRoomLink_ResolvesTheRoom()
+    {
+        var room = await CreateCustomRoom("Autotest External Share Anonymous");
+        var link = (await _roomsApi.GetRoomsPrimaryExternalLinkAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        await _filesClient.Authenticate(null);
+        var data = (await _sharingApi.GetExternalShareDataAsync(
+            link.SharedLink.RequestToken, folderId: room.Id.ToString(), cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        data.IsAuthenticated.Should().BeFalse();
+        data.IsRoom.Should().BeTrue();
+        data.EntityId.Should().Be(room.Id.ToString());
+    }
 }

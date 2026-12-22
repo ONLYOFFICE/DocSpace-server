@@ -45,6 +45,10 @@ MARK = re.compile(r" \[run: [A-Z-]+\]")
 # name ("::A, However, the" takes `A` only) - the same as NAME_CITATION in review-branch/scan.py.
 CITE = re.compile(r"([A-Za-z_0-9]+\.cs)(?:::([A-Za-z_]\w*(?:\s*,\s*[A-Z_]\w*(?![\w.]*::|\.\w)(?=\s*(?:,\s*[A-Z_]|[`;)|(:]|\.(?!\w)|$)|\s+(?:and|or)\b))*)"
                   r"|:([0-9][0-9,\s\-]*))?")
+# a member declaration (method, property, field) and a type declaration of a C# file
+MEMBER = re.compile(r"^\s*(?:\[[^\]]*\]\s*)*(?:(?:public|private|protected|internal|static|readonly|const|async|override|"
+                    r"virtual|sealed|new|required)\s+)+[\w<>\[\],.?() ]*?\b([A-Za-z_]\w*)\s*(?:[(=;{]|=>|$)")
+TYPE = re.compile(r"\b(?:class|record|struct|interface)\s+([A-Za-z_]\w*)")
 METHOD = re.compile(r"^\s*(?:public|internal)\s+(?:async\s+)?(?:Task|ValueTask|void)\s+(\w+)\s*\(")
 
 parser = argparse.ArgumentParser()
@@ -81,12 +85,19 @@ date = open(date_file).read().strip() if os.path.exists(date_file) else "date un
 # test methods per file: (line, method, bug-marked)
 sources = collections.defaultdict(list)
 test_files = set()
+# the members and types each test file declares: a name cited in a test file that is no test method but is declared
+# there (a helper, a data member) is no test citation, not a renamed test; a declared class stands for its tests
+declared = collections.defaultdict(set)
+types = collections.defaultdict(set)
 for path in glob.glob("**/*Tests*/**/*.cs", recursive=True):
     p = path.replace("\\", "/")
     if "/bin/" in p or "/obj/" in p or "worktrees" in p:
         continue
     test_files.add(os.path.basename(path))
     lines = open(path, encoding="utf-8-sig", errors="replace").read().replace("\r\n", "\n").split("\n")
+    code = [l for l in lines if not l.lstrip().startswith(("//", "*", "/*"))]
+    declared[os.path.basename(path)].update(m.group(1) for l in code if (m := MEMBER.match(l)))
+    types[os.path.basename(path)].update(m.group(1) for l in code for m in TYPE.finditer(l))
     for i, line in enumerate(lines, 1):
         m = METHOD.match(line)
         if not m:
@@ -114,7 +125,17 @@ def classify(row, unresolved):
         chosen = tests
         if names.strip():
             wanted_names = {n.strip() for n in names.split(",")}
-            chosen = [t for t in tests if t[1] in wanted_names]
+            test_names = {t[1] for t in tests}
+            # a class the test file declares stands for all its tests; a helper or a data member it declares is no
+            # test method, so it is left out; a name the file does not declare stays, and is reported when missing
+            whole_class = bool(wanted_names & types[fn])
+            helpers = {n for n in wanted_names - test_names - types[fn] if n in declared[fn]}
+            wanted_names -= helpers | types[fn]
+            if not wanted_names and not whole_class:
+                unresolved.append(f"{fn}::{', '.join(sorted(helpers))} (declared there, no test method: the row is linked "
+                                  "only through its other citations)")
+                continue
+            chosen = tests if whole_class else [t for t in tests if t[1] in wanted_names]
             if missing := sorted(wanted_names - {t[1] for t in tests}):
                 # a name the script finds no test method for (a renamed or deleted test): the row cites a test that
                 # is not there, so the tests that are found do not stand for it

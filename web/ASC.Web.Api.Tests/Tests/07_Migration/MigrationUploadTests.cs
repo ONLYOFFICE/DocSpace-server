@@ -96,8 +96,8 @@ public class MigrationUploadTests(
     }
 
     /// <summary>
-    /// A chunk sent before any <c>Init</c> has no upload folder; the handler reports the raw exception message
-    /// with <c>Success=false</c>, but with HTTP 200 (M1).
+    /// A chunk sent before any <c>Init</c> has no upload folder; the handler reports it with
+    /// <c>Success=false</c>, but with HTTP 200 (M1).
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
@@ -110,6 +110,34 @@ public class MigrationUploadTests(
         answer.Success.Should().BeFalse();
         answer.Message.Should().NotBeNullOrEmpty();
         ((int)answer.Status).Should().BeInRange(400, 599);
+    }
+
+    /// <summary>
+    /// A chunk with no upload folder to go to, none on record or one a failed parse has deleted, used to answer with the
+    /// text of the exception, such as "Value cannot be null. (Parameter 'path1')".
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [Trait("Bug", "86188")]
+    public async Task Upload_ChunkWithoutAnUploadFolder_SaysToStartTheUpload(bool folderDeleted)
+    {
+        // Arrange
+        if (folderDeleted)
+        {
+            await UploadBackup("backup.txt", Encoding.UTF8.GetBytes("not an archive"));
+            (await Parse("Nextcloud"))!.Error.Should().Be("Archive must be .zip, .tar.gz or .tgz");
+
+            // the folder is deleted after the job has published its end
+            (await WaitFor(() => Directory.GetDirectories(GetPortalStorage("migration")), folders => folders.Length == 0)).Should().BeEmpty();
+        }
+
+        // Act
+        var answer = await PostChunk("nc.zip", [1, 2, 3]);
+
+        // Assert
+        answer.Success.Should().BeFalse();
+        answer.Message.Should().Be("The upload was not started or has expired. Start it again.");
     }
 
     [Fact]

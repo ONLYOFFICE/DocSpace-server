@@ -39,6 +39,10 @@ public class AllowNotPaymentAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
 public class AllowSuspendedAttribute : Attribute;
 
+/// <summary>Open while the portal is transferred, restored or encrypted.</summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Class)]
+public class AllowPortalMaintenanceAttribute : Attribute;
+
 /// <summary>
 /// Lets an action through while the portal is blocked by the retention policy: what the "portal is
 /// blocked" page needs to render, and the unblocking itself.

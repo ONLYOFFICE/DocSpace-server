@@ -146,4 +146,34 @@ public class TopUpDepositTests(AspireAppFixture fixture) : BaseTest(fixture)
         exception.ErrorCode.Should().Be(404);
         exception.ErrorContent!.ToString().Should().Contain("Customer could not be found");
     }
+
+    // The top of the range passes the validation and stops at the customer check, so nothing is charged; one above it
+    // is refused by the validation itself.
+    [Fact]
+    public async Task TopUpDeposit_AmountAtTheCap_PassesValidationAndStopsAtTheCustomerCheck()
+    {
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.TopUpDepositAsync(new TopUpDepositRequestDto(999_999, "USD"), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+        exception.ErrorContent!.ToString().Should().Contain("Customer could not be found");
+    }
+
+    [Fact]
+    public async Task TopUpDeposit_AmountAboveTheCap_ThrowsBadRequestWithoutAskingBilling()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email).Balance(10m);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.TopUpDepositAsync(new TopUpDepositRequestDto(1_000_000, "USD"), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("999999");
+        PaymentCalls.Should().NotContain(c => c.Route == "/billing/Deposit");
+    }
 }

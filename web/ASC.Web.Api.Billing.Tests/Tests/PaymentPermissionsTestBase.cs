@@ -81,10 +81,14 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
     /// <summary>The roles below a DocSpace administrator a member who pays for the portal may have.</summary>
     protected static EmployeeType[] PayersBelowAdministrator => [EmployeeType.RoomAdmin, EmployeeType.User];
 
-    /// <summary>The wallet as the payer keeps it: topping it up, its automatic top-up, attaching a payment method.</summary>
+    /// <summary>
+    /// The wallet as the payer keeps it: topping it up, the check for a top-up not finished yet, its automatic top-up,
+    /// attaching a payment method.
+    /// </summary>
     protected static string[] WalletPayerOperations =>
     [
         "POST payment/deposit",
+        "GET payment/deposit/open",
         "POST payment/topupsettings",
         PayerAndAdministratorOperation
     ];
@@ -196,6 +200,7 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
     {
         ["PUT payment/update"] = (t, ct) => t._paymentApi.UpdatePaymentAsync(new QuantityRequestDto(new Dictionary<string, int> { ["admin"] = 1 }), ct),
         ["POST payment/deposit"] = (t, ct) => t._paymentApi.TopUpDepositAsync(new TopUpDepositRequestDto(100, "USD"), ct),
+        ["GET payment/deposit/open"] = (t, ct) => t.GetOpenDepositStatusAsync(ct),
         ["GET payment/subscription/balance"] = (t, ct) => t._paymentApi.GetSubscriptionBalanceInfoAsync(ct),
         ["POST payment/subscription/movetowallet"] = (t, ct) =>
             t._paymentApi.MoveSubscriptionToWalletAsync(new QuantityRequestDto(new Dictionary<string, int> { ["admin"] = 1 }), ct),

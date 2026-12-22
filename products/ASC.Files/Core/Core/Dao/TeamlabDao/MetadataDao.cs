@@ -819,6 +819,13 @@ internal class MetadataDao(
 
     public async Task<bool> CopyMetadataAsync(int fromEntryId, int toEntryId, FileEntryType entryType)
     {
+        // without a template the source has no link and the tenant no system template: nothing to copy. A copy
+        // skipped on a stale "none" would leave the metadata behind for good, so the database confirms a cached "none"
+        if (await metadataTemplatesCache.HasNoTemplatesConfirmedAsync())
+        {
+            return false;
+        }
+
         var tenantId = _tenantManager.GetCurrentTenantId();
         var userId = _authContext.CurrentAccount.ID;
 

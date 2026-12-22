@@ -57,6 +57,7 @@ global using Microsoft.EntityFrameworkCore;
 global using Xunit;
 
 global using ActiveConnectionsApi = DocSpace.API.SDK.Api.Security.ActiveConnectionsApi;
+global using AuditTrailDataApi = DocSpace.API.SDK.Api.Security.AuditTrailDataApi;
 global using CoreConstants = ASC.Core.Users.Constants;
 global using CoreEmployeeActivationStatus = ASC.Core.Users.EmployeeActivationStatus;
 global using CoreFileShare = ASC.Files.Core.Security.FileShare;
@@ -68,6 +69,7 @@ global using CoreUserGroupRefType = ASC.Core.UserGroupRefType;
 global using FilesApi = DocSpace.API.SDK.Api.Files.FilesApi;
 global using FilesDbContext = ASC.Files.Core.EF.FilesDbContext;
 global using FileShare = DocSpace.API.SDK.Model.FileShare;
+global using FilesOperationsApi = DocSpace.API.SDK.Api.Files.OperationsApi;
 global using FoldersApi = DocSpace.API.SDK.Api.Files.FoldersApi;
 // Both the People and the Group areas publish a SearchApi, so neither can be used unqualified.
 global using GroupSearchApi = DocSpace.API.SDK.Api.Group.SearchApi;

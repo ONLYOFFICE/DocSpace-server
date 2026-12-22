@@ -34,7 +34,7 @@
 namespace ASC.Files.Core.Helpers;
 
 [Scope]
-public class DocumentServiceLicense(ICache cache,
+public class DocumentServiceLicense(IFusionCacheProvider cacheProvider,
     ResiliencePipelineProvider<string> resiliencePipelineProvider,
     CoreBaseSettings coreBaseSettings,
     FilesLinkUtility filesLinkUtility,
@@ -43,7 +43,6 @@ public class DocumentServiceLicense(ICache cache,
     ILogger<DocumentServiceLicense> logger)
 {
     private static readonly TimeSpan _cacheExpiration = TimeSpan.FromMinutes(15);
-    private const string CacheKey = "DocumentServiceLicense";
 
     private async Task<CommandResponse> GetDocumentServiceLicenseAsync(bool useCache)
     {
@@ -57,29 +56,31 @@ public class DocumentServiceLicense(ICache cache,
             return null;
         }
 
-        var commandResponse = useCache ? cache.Get<CommandResponse>(CacheKey) : null;
-        if (commandResponse == null)
-        {
-            commandResponse = await CommandRequestAsync(
-                   filesLinkUtility.DocServiceCommandUrl,
-                   CommandMethod.License,
-                   null,
-                   null,
-                   null,
-                   null,
-                   filesLinkUtility.DocServiceSignatureSecret,
-                   filesLinkUtility.DocServiceSignatureHeader,
-                   await filesLinkUtility.GetDocServiceSslVerificationAsync(),
-                   clientFactory
-                   );
+        return useCache
+            ? await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(GetLicenseCacheKey(), async _ => await RequestLicenseAsync(), _cacheExpiration)
+            : await RequestLicenseAsync();
+    }
 
-            if (useCache)
-            {
-                cache.Insert(CacheKey, commandResponse, DateTime.UtcNow.Add(_cacheExpiration));
-            }
-        }
+    private async Task<CommandResponse> RequestLicenseAsync()
+    {
+        return await CommandRequestAsync(
+               filesLinkUtility.DocServiceCommandUrl,
+               CommandMethod.License,
+               null,
+               null,
+               null,
+               null,
+               filesLinkUtility.DocServiceSignatureSecret,
+               filesLinkUtility.DocServiceSignatureHeader,
+               await filesLinkUtility.GetDocServiceSslVerificationAsync(),
+               clientFactory
+               );
+    }
 
-        return commandResponse;
+    // The license is that of the installation's document server: the key carries no tenant id.
+    private static string GetLicenseCacheKey()
+    {
+        return "DocumentServiceLicense";
     }
 
     public async Task<LicenseValidationResult> ValidateLicense(License license)
@@ -139,6 +140,19 @@ public class DocumentServiceLicense(ICache cache,
         });
 
         return response ?? new LicenseValidationResult(false, $"Failure after several attempts. {errorMsg}");
+    }
+
+    /// <summary>
+    /// Returns whether the editing service that <see cref="ValidateLicense"/> asks is taken to read the license file of
+    /// this installation: it is when its command address is the one the deployment configures
+    /// (<see cref="FilesLinkUtility.IsDeploymentCommandService"/>), as for the editing service installed with it. The
+    /// address is the only thing decided on: the deployment's own editing service saved by the portal under another
+    /// address text counts as another service, and an external one the deployment configures counts as the one that
+    /// reads the file, which then only means the staged file reaches the path before it is validated.
+    /// </summary>
+    public async Task<bool> ReadsLicenseFileAsync()
+    {
+        return await filesLinkUtility.IsDefaultDocServiceCommandUrlAsync();
     }
 
     // The free Community Edition of the editors: they take no connector commands. SaaS editors are always licensed, and

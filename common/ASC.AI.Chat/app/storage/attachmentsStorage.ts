@@ -34,7 +34,7 @@
 import { randomUUID } from "node:crypto";
 
 import date from "date-and-time";
-import { aiService, AiServiceHttpError, proxyBaseUrl } from "./httpClient.js";
+import { aiService, AiServiceHttpError, proxyBaseUrl, readBodyCapped } from "./httpClient.js";
 import {
   DocspaceApiHttpError,
   envelopeResponse,
@@ -47,7 +47,7 @@ import {
 } from "./docspaceFilesApi.js";
 import { getForwardedHeaders, getAnalyzeEntryIds } from "../requestContext.js";
 import { getMaxImageSize } from "../../config/index.js";
-import { downloadHeaders, readBodyCapped } from "./roomSkills.js";
+import { downloadHeaders } from "./roomSkills.js";
 import { getBoolean, getNumber, getString, isObject, readProp } from "../narrow.js";
 import type { JsonObject } from "../narrow.js";
 import { getOnlyofficeFileType } from "./onlyofficeFileType.js";
@@ -59,6 +59,7 @@ import { clientFault } from "../httpErrors.js";
 import { listAnswer, mapped, namesNoEntity, UpstreamShapeError } from "./upstreamShape.js";
 import { pooled, UPSTREAM_CONCURRENCY } from "./pooled.js";
 import { writeWasRefused } from "./writeOutcome.js";
+import { blobBytes } from "./blobBytes.js";
 
 const PATH = "/attachments";
 
@@ -174,7 +175,7 @@ async function insertGeneratedImage(folderId: string, base64: string): Promise<s
   const form = new FormData();
   form.append("title", fileName);
   form.append("createNewIfExist", "true");
-  form.append("file", new Blob([bytes], { type: mime }), fileName);
+  form.append("file", new Blob([blobBytes(bytes)], { type: mime }), fileName);
 
   const path = `${encodeURIComponent(folderId)}/insert`;
   const url = `${proxyBaseUrl}/api/2.0/files/${path}`;
@@ -355,8 +356,8 @@ async function inlineImagesAsync(attachments: (Attachment | null)[]): Promise<vo
 
 // The C# `AttachmentsStorageController` exposes a DocSpace-specific shape
 // (`POST /attachments { entryIds: [...] }`) and does not provide
-// `update`, `deleteByMessage`, or `deleteByThread`. The fields `messageId`,
-// `threadId`, and `entityId` aren't carried in `AttachmentDto`.
+// `update`, `deleteByMessage`, or `deleteByThread`. The fields `threadId`
+// and `entityId` aren't carried in `AttachmentDto`.
 // Cascade-on-message/thread cleanup is expected to happen server-side.
 // Methods missing from the backend are no-ops here with a warning log.
 
@@ -395,6 +396,12 @@ function dtoToAttachment(raw: unknown): Attachment | null {
   const entryId = getString(raw, "entryId");
   if (entryId !== undefined) {
     result.path = title ? `${entryId}/${title}` : entryId;
+  }
+  // The message the record is bound to. The engine reads it to tell which
+  // files a replaced reply owns before it re-homes them (`handOffReply`).
+  const messageId = getString(raw, "messageId");
+  if (messageId !== undefined) {
+    result.messageId = messageId;
   }
   // `type` is derived from the title here, NOT taken from the DTO: C#
   // added `AttachmentDto.Type` in Bug 83003, but it carries the DocSpace
@@ -651,6 +658,7 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
           throw new Error("failed to create attachment for the thread artifact");
         }
         record.source = "tool";
+        await this.bindToolImage(record, input.messageId);
         logger.info(
           `uploadToolImage: ok threadId=${input.threadId} artifact entryId=${artifact} ref=${record.id}`,
         );
@@ -734,6 +742,7 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
         throw new Error("failed to create attachment for uploaded tool image");
       }
       attachment.source = "tool";
+      await this.bindToolImage(attachment, input.messageId);
       // The id logged here is the `ref` the engine splices into the tool
       // result and the widget then resolves through `GET /attachments/{id}`
       // — grep the same id in `readById` below to see whether the ref that
@@ -787,6 +796,31 @@ export class HttpAttachmentsStorage implements AttachmentsStorage {
           "kept or asked to be deleted, is in the lines above)",
       );
       return placeholder;
+    }
+  }
+
+  // The record of a generated image is saved as a draft is, bound to no
+  // message, and the AI worker's cleaner (`OrphanAttachmentsCleanerService`)
+  // deletes a record without a message once its lifetime is over (two hours
+  // by default): the reply then keeps a ref nothing answers. The engine
+  // names the reply the image belongs to, and that reply is stored before
+  // its tool runs, so the record is bound to it here, as the engine binds a
+  // user's drafts after the send. Never throws: the image is stored and
+  // shown either way, and a failure is in the log with the ref it costs.
+  private async bindToolImage(record: Attachment, messageId: string | undefined): Promise<void> {
+    if (!messageId) {
+      return;
+    }
+    try {
+      await aiService.put(PATH, { ids: [record.id], messageId });
+      record.messageId = messageId;
+    } catch (err) {
+      logger.error(
+        `uploadToolImage: ref=${record.id} is NOT bound to message ${messageId}, ` +
+          `the orphan cleaner will delete its record: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+      );
     }
   }
 
