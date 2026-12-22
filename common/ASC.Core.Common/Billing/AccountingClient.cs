@@ -816,6 +816,15 @@ public class Balance
     {
         return AccountNumber == 0 && SubAccounts == null;
     }
+
+    /// <summary>
+    /// The amount of the sub-account in <paramref name="currency"/>, or 0 when the account has none in it: a customer who
+    /// has linked a card but never topped up the wallet has no wallet sub-account, also with a bonus credited.
+    /// </summary>
+    public decimal SubAccountAmount(string currency)
+    {
+        return SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount ?? 0;
+    }
 }
 
 /// <summary>
@@ -892,7 +901,7 @@ public class GoodwillBalance : Balance
     /// </summary>
     public decimal SpendableAmount(string currency, DateTime utcNow)
     {
-        var account = Math.Max(SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount ?? 0, 0);
+        var account = Math.Max(SubAccountAmount(currency), 0);
 
         if (Lots == null)
         {
@@ -2245,6 +2254,17 @@ public class AccountingException : Exception
     /// the request as it was sent. False for every other failure, a 408 or a 429 among them.
     /// </summary>
     public bool RequestRefused { get; init; }
+
+    /// <summary>
+    /// Whether this failure is to be logged, with <paramref name="serviceFailures"/> the throttle of the failures of the
+    /// service itself (<see cref="ServiceFailed"/>): those are a failure of the service, not of one request, so the
+    /// throttle lets one through per interval. Any other failure answers one request and is logged every time; it does not
+    /// touch the throttle, so it never hides the start of a failure of the service.
+    /// </summary>
+    public bool ShouldLog(WarningThrottle serviceFailures)
+    {
+        return !ServiceFailed || serviceFailures.ShouldLog();
+    }
 }
 
 public class AccountingNotConfiguredException(string message = "Accounting service is not configured") : AccountingException(message);

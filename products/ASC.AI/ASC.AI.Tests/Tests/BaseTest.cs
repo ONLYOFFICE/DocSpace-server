@@ -259,6 +259,34 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected HttpClient WebApiHttpClient => _clients.WebApiHttpClient;
     protected SettingsQuotaApi SettingsQuotaApi => _clients.SettingsQuotaApi;
     protected CommonSettingsApi CommonSettingsApi => _clients.CommonSettingsApi;
+
+    /// <summary>
+    /// The audit events of the portal carrying <paramref name="action"/> (and, when given, naming <paramref name="targetId"/>
+    /// among their targets), read as the owner and polled until one shows up or 30 s pass: the audit trail is written by
+    /// Web.Studio's consumer after the request has returned. The last list read is returned, so an assertion on it shows
+    /// what the trail held. The <c>action</c> filter is loose, so the list is filtered again here.
+    /// </summary>
+    protected async Task<List<AuditEventDto>> PollAuditAsync(MessageAction action, Guid? targetId = null)
+    {
+        await WebApiHttpClient.Authenticate(Owner);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var events = ((await _clients.AuditTrailDataApi.GetAuditEventsByFilterAsync(action: action, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [])
+                .Where(e => e.ActionId == action
+                    && (targetId == null || (e.Target ?? []).Any(t => t.Contains(targetId.Value.ToString(), StringComparison.OrdinalIgnoreCase))))
+                .ToList();
+
+            if (events.Count > 0 || DateTime.UtcNow >= deadline)
+            {
+                return events;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+    }
     protected DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi => _clients.QuotaApi;
     protected DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi => _clients.AccessToDevToolsApi;
 

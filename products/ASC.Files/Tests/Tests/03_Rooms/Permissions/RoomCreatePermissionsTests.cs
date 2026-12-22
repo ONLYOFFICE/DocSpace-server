@@ -217,22 +217,40 @@ public class RoomCreatePermissionsTests(
     [Fact]
     public async Task CreatePrivateRoom_Guest_Forbidden()
     {
-        // Arrange
+        // Arrange - the positive control: the owner (with keys) does create a private room.
+        await _filesClient.Authenticate(Owner);
+        var control = await CreatePrivateRoom("Autotest Private Room Control", RoomType.CustomRoom);
+        control.Id.Should().BeGreaterThan(0, "the owner creates a private room");
+        var before = await ListRoomIds();
+
         var guest = await InviteMember(EmployeeType.Guest);
         await _filesClient.Authenticate(guest);
 
+        // A Guest cannot even store an encryption key, so the key step is not a precondition here: the room request itself
+        // is what must be refused.
+        var keys = await Record.ExceptionAsync(
+            async () => await _privacyRoomApi.SetKeysAsync(
+                new EncryptionKeyRequestDto(Guid.Empty, "pk-guest", "prv-guest"), TestContext.Current.CancellationToken));
+        (keys as ApiException)?.ErrorCode.Should().BeLessThan(500, "a Guest storing an encryption key");
+
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
-            async () =>
-            {
-                await EnsureEncryptionKeys();
-                await _roomsApi.CreateRoomAsync(
-                    new CreateRoomRequestDto("Autotest Private Room", roomType: RoomType.CustomRoom, @private: true),
-                    TestContext.Current.CancellationToken);
-            });
+            async () => await _roomsApi.CreateRoomAsync(
+                new CreateRoomRequestDto("Autotest Private Room", roomType: RoomType.CustomRoom, @private: true),
+                TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(403);
+
+        await _filesClient.Authenticate(Owner);
+        (await ListRoomIds()).Should().Equal(before, "no room appeared after the refusal");
+    }
+
+    private async Task<List<int>> ListRoomIds()
+    {
+        var rooms = (await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.Any, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        return [.. rooms.Folders.OfType<FolderDto>().Select(f => f.Id).Order()];
     }
 
     [Fact]

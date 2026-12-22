@@ -55,6 +55,53 @@ public class SmtpStoredSettingsTests(
         read.Response.CredentialsUserName.Should().Be("notify@example.com");
     }
 
+    /// <summary>
+    /// A caller without EditPortalSettings learns nothing and changes nothing: both of its calls are refused and the
+    /// owner's settings read back exactly as saved. Every field of the refused save differs from the saved one, so a
+    /// partial change shows. The stored password has no oracle (the read returns it empty by contract), so it is not
+    /// proved unchanged.
+    /// </summary>
+    [Theory]
+    [InlineData(EmployeeType.RoomAdmin)]
+    [InlineData(EmployeeType.User)]
+    public async Task SmtpSettings_MemberWithoutThePermission_IsRefusedAndTheOwnersSettingsStay(EmployeeType employeeType)
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+        var saved = SmtpSettingsTestData.CreateValid(
+            host: "smtp.saved.invalid", port: 587, senderAddress: "saved@example.com", senderDisplayName: "Saved",
+            credentialsUserName: "saved-user", credentialsUserPassword: "Sx-saved-secret", enableSsl: true);
+        await _smtpSettingsApi.SaveSmtpSettingsAsync(saved, TestContext.Current.CancellationToken);
+        var before = (await _smtpSettingsApi.GetSmtpSettingsAsync(TestContext.Current.CancellationToken)).Response;
+        before.Host.Should().Be("smtp.saved.invalid", "the owner reads what was saved");
+
+        var member = await InviteContact(employeeType);
+        await _webApiClient.Authenticate(member);
+
+        // Act
+        var read = await Assert.ThrowsAsync<ApiException>(
+            async () => await _smtpSettingsApi.GetSmtpSettingsAsync(TestContext.Current.CancellationToken));
+        var write = await Assert.ThrowsAsync<ApiException>(
+            async () => await _smtpSettingsApi.SaveSmtpSettingsAsync(
+                SmtpSettingsTestData.CreateValid(
+                    host: "smtp.refused.invalid", port: 2525, senderAddress: "refused@example.com", senderDisplayName: "Refused",
+                    credentialsUserName: "refused-user", credentialsUserPassword: "Sx-refused-secret", enableSsl: false),
+                TestContext.Current.CancellationToken));
+
+        // Assert
+        read.ErrorCode.Should().Be(403);
+        write.ErrorCode.Should().Be(403);
+        foreach (var body in new[] { read.ErrorContent!.ToString(), write.ErrorContent!.ToString() })
+        {
+            body.Should().NotContain("smtp.saved").And.NotContain("saved-user").And.NotContain("Sx-").And.NotContain("smtp.refused");
+        }
+
+        await _webApiClient.Authenticate(Owner);
+        var after = (await _smtpSettingsApi.GetSmtpSettingsAsync(TestContext.Current.CancellationToken)).Response;
+        after.Should().BeEquivalentTo(before);
+        after.CredentialsUserPassword.Should().BeNullOrEmpty();
+    }
+
     [Fact]
     public async Task SaveSmtpSettings_NoPort_StoresPort25()
     {

@@ -94,6 +94,17 @@ public class TfaAuditTrailTests(
         events.Should().Contain(e => e.ActionId == MessageAction.LoginSuccessViaApiTfa);
     }
 
+    [Fact]
+    public async Task LinkTfaApp_Owner_LogsUserConnectedTfaAppAuditEvent()
+    {
+        // Act
+        await LinkOwnerTfaAppAsync();
+
+        // Assert: the link signs the owner in again, so the client holds the owner's new token
+        var events = await SettingsAudit.PollAsync(_auditTrailDataApi, MessageAction.UserConnectedTfaApp);
+        events.Should().NotBeEmpty();
+    }
+
     // TwoFactorAuthenticationEnabledByTfaApp (6038) is published to the event bus, not
     // force-saved — see the class summary. Web.Studio's consumer isn't running in this suite, so
     // the event never reaches the audit log here. Ported for when that gap is closed.

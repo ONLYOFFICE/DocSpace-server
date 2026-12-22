@@ -35,14 +35,15 @@ namespace ASC.AI.Tests.Tests.AgentsTests;
 
 /// <summary>
 /// Who reads and who changes the model of an AI project: a caller outside the project reads it neither by id nor from
-/// the section listing. The member reading, the member writing and a DocSpace admin outside reading are in the Files
-/// suite (<c>AiProjectModelTests</c>, <c>AiRoomOutsiderAccessTests</c>).
+/// the section listing, a DocSpace admin outside the project included (it does not see it). The member reading and the
+/// member writing are in the Files suite (<c>AiProjectModelTests</c>, <c>AiRoomOutsiderAccessTests</c>).
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "AI/Agents")]
 public class AgentModelPermissionsTests(AspireAppFixture fixture) : AgentTestBase(fixture)
 {
     [Theory]
+    [InlineData(EmployeeType.DocSpaceAdmin)]
     [InlineData(EmployeeType.RoomAdmin)]
     [InlineData(EmployeeType.User)]
     [InlineData(EmployeeType.Guest)]
