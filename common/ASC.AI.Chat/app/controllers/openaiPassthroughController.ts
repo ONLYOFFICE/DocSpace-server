@@ -389,15 +389,22 @@ function commitJsonHeaders(res: Response): void {
   res.flushHeaders?.();
 }
 
-// The provider's own OpenAI-shaped error, when the text is one.
-function providerErrorEnvelope(text: string): Record<string, unknown> | undefined {
+// Undefined when the text is not JSON.
+function parsedJson(text: string): unknown {
   try {
-    const parsed: unknown = JSON.parse(text);
-    return isObject(parsed) && isObject(parsed["error"]) ? parsed : undefined;
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
 }
+
+// The provider's own OpenAI-shaped error, when the parsed answer is one.
+function providerErrorEnvelope(answer: unknown): Record<string, unknown> | undefined {
+  return isObject(answer) && isObject(answer["error"]) ? answer : undefined;
+}
+
+// Whether a text starts with a line of an event stream: a field or a comment.
+const SSE_START = /^\s*(?:event|data|id|retry)?:/;
 
 // Report a failure that happened after the keep-alive already committed a 200:
 // the status line is spent, so the SDK has to read the error from inside the
@@ -405,11 +412,11 @@ function providerErrorEnvelope(text: string): Record<string, unknown> | undefine
 // one (compacted to a single line — an SSE frame cannot contain a raw
 // newline); anything else becomes a generic envelope, with the detail left in
 // the server log where it cannot leak the provider URL.
-function writeSseError(res: Response, detail: string, status: number): void {
+function writeSseError(res: Response, answer: unknown, status: number): void {
   // A 5xx envelope is never the provider's own OpenAI-shaped one worth
   // relaying: the AI service's carries a stack trace, the gateway's its
   // internals. Those stay in the log the caller already wrote.
-  const envelope = (status < 500 ? providerErrorEnvelope(detail) : undefined) ?? {
+  const envelope = (status < 500 ? providerErrorEnvelope(answer) : undefined) ?? {
     error: {
       message: `Upstream request failed with status ${status}`,
       type: "server_error",
@@ -423,18 +430,12 @@ function writeSseError(res: Response, detail: string, status: number): void {
 // A provider may answer a streamed edit with plain JSON. The finished and paid
 // pictures go out as the events the client waits for. Undefined when the answer
 // holds no picture.
-function completedEditEvents(answer: string): string | undefined {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(answer);
-  } catch {
+function completedEditEvents(answer: unknown): string | undefined {
+  const images: unknown = isObject(answer) ? answer["data"] : undefined;
+  if (!isObject(answer) || !Array.isArray(images)) {
     return undefined;
   }
-  const images: unknown = isObject(parsed) ? parsed["data"] : undefined;
-  if (!isObject(parsed) || !Array.isArray(images)) {
-    return undefined;
-  }
-  const { created, background, output_format, quality, size, usage } = parsed;
+  const { created, background, output_format, quality, size, usage } = answer;
   const type = "image_edit.completed";
   const events: string[] = [];
   for (const image of images) {
@@ -934,7 +935,7 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       if (earlyHeartbeat) {
         earlyHeartbeat.stop();
         if (earlyKind === "sse") {
-          writeSseError(res, "", 502);
+          writeSseError(res, undefined, 502);
         } else {
           res.write(JSON.stringify(errorEnvelope("Upstream request failed", "server_error")));
         }
@@ -995,28 +996,30 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
       streaming &&
       upstream.ok &&
       !upstreamIsSse &&
-      (earlyHeartbeat || isJsonContentType(contentType ?? undefined))
+      (earlyHeartbeat || isJsonContentType(contentType ?? "application/json"))
     ) {
       // The finished picture of a streamed edit is no failure: it goes out as
       // the event that carries one, whether or not the keep-alive has started.
-      // Before it, an answer that does not say it is JSON is relayed as it came.
+      // Before it, an answer that names another type is relayed as it came. One
+      // that names none is JSON or an event stream, which its text tells.
       if (!earlyHeartbeat) {
         commitSseHeaders(res);
         earlyHeartbeat = startStreamHeartbeat(res, SSE_PING, canPing);
       }
-      let answer = "";
+      let text = "";
       try {
         // The comments go on until the picture, which may be megabytes, is here.
-        answer = await readTextCapped(upstream, MAX_BODY_BYTES);
+        text = await readTextCapped(upstream, MAX_BODY_BYTES);
       } catch (err) {
         logger.warn(`openai passthrough ${subPath}: reading the answer failed: ${String(err)}`);
       }
       earlyHeartbeat.stop();
-      const events = completedEditEvents(answer);
+      const answer = parsedJson(text);
+      const events = !contentType && SSE_START.test(text) ? text : completedEditEvents(answer);
       logger.warn(
         `openai passthrough ${subPath}: provider answered ${upstream.status} ${
           contentType ?? "no content-type"
-        }, ${answer.length} characters, to a streamed edit — ${
+        }, ${text.length} characters, to a streamed edit — ${
           events ? "sent as events" : "no picture in it"
         }`,
       );
@@ -1041,7 +1044,7 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
           contentType ?? "no content-type"
         }, ${detail.length} characters, after the keep-alive was committed`,
       );
-      writeSseError(res, detail, upstream.status);
+      writeSseError(res, parsedJson(detail), upstream.status);
       res.end();
       return;
     }

@@ -116,6 +116,11 @@ after that 200 is reported in the body. In a relayed stream a comment stands onl
 - **THEN** the answer is an event stream where each image of its `data` that has `b64_json` is an `image_edit.completed`
   event; an answer without one is an error event, with the provider's own error when it holds one
 
+#### Scenario: Answer to a streamed edit without a content type
+
+- **WHEN** the provider answers a request with `stream` true with 200 and no `Content-Type`
+- **THEN** a body that starts with a line of an event stream arrives as that stream, and any other one is read as JSON
+
 #### Scenario: Silence inside an event
 
 - **WHEN** a provider sends the `event:` line of an event and is silent for 30 seconds before its `data:`

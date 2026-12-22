@@ -575,16 +575,38 @@ describe("image edit streaming", () => {
     expect(reply.body).toBe(picture);
   });
 
+  // The answer names no type, so its text has to tell JSON from an event stream.
   it.each([
-    ["without a content type", {}],
-    ["of an unknown type", { "Content-Type": "application/octet-stream" }],
-  ])("relays an answer %s as it came before the keep-alive", async (_what, headers) => {
+    ["JSON", '{"data":[{"b64_json":"ONE"}]}', picture],
+    ["an event stream", picture, picture],
+    ["an event stream that starts with a comment", `: hi\n\n${picture}`, `: hi\n\n${picture}`],
+    ["an error", '{"error":{"message":"no"}}', 'data: {"error":{"message":"no"}}\n\n'],
+  ])("reads an answer without a content type by its text: %s", async (_what, text, expected) => {
+    const unlabelled = () => new HttpResponse(encoder.encode(text));
+
+    const { exchange, held } = await editCommitted(true);
+    held.release(unlabelled());
+    expect((await exchange.done).body).toBe(SSE_PING + expected);
+
+    useProfile(upstream);
+    useProvider(upstream, `${PROVIDER}/images/edits`, unlabelled);
+    const reply = await start(
+      EDITS,
+      JSON.stringify({ stream: true, contentType, multipartBase64: "AA==" }),
+    ).done;
+    expect(reply.headers["content-type"]).toBe("text/event-stream; charset=utf-8");
+    expect(reply.body).toBe(expected);
+  });
+
+  it("relays an answer of an unknown type as it came before the keep-alive", async () => {
     useProfile(upstream);
     useProvider(
       upstream,
       `${PROVIDER}/images/edits`,
       () =>
-        new HttpResponse(encoder.encode(picture), { headers: headers as Record<string, string> }),
+        new HttpResponse(encoder.encode(picture), {
+          headers: { "Content-Type": "application/octet-stream" },
+        }),
     );
 
     const reply = await start(
