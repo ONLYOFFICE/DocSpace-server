@@ -754,6 +754,15 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The host of the website could not be checked. Try again later.
+        /// </summary>
+        public static string ErrorMessage_KnowledgeWebsiteHostNotChecked {
+            get {
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteHostNotChecked", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most {0} characters long.
         /// </summary>
         public static string ErrorMessage_KnowledgeWebsiteInvalidUrl {

@@ -334,6 +334,11 @@ public class AiHubService(
             throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteHostNotAllowed, nameof(url));
         }
 
+        if (!hostCheck.IsValid)
+        {
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteHostNotChecked, nameof(url));
+        }
+
         var tenantId = tenantManager.GetCurrentTenantId();
         var userId = authContext.CurrentAccount.ID;
 

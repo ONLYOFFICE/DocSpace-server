@@ -290,7 +290,7 @@ public class AiHubController(
     /// A host that does not exist also returns 400.
     /// A private, loopback, or other blocked host address also returns 400.
     /// This includes a host name that resolves to such an address.
-    /// If DNS fails or takes over 3 seconds, the call still adds the address.
+    /// If DNS fails or takes over 3 seconds, the call returns 400 and adds nothing. Try such an address again later.
     /// If the ID is not a knowledge base, the call returns 404.
     /// It also returns 403 if AI features are turned off on the portal.
     /// </remarks>
@@ -298,7 +298,7 @@ public class AiHubController(
     /// <path>api/2.0/files/rooms/{id}/websites</path>
     [Tags("Rooms / AI")]
     [SwaggerResponse(200, "The website added to the knowledge base", typeof(KnowledgeWebsiteDto))]
-    [SwaggerResponse(400, "The address is missing, empty, longer than 2048 characters without the surrounding spaces, not an absolute http or https URL with a host, or holds a user name, a space or a control character, or its host does not exist or is or resolves to an address the portal blocks")]
+    [SwaggerResponse(400, "The address is missing, empty, longer than 2048 characters without the surrounding spaces, not an absolute http or https URL with a host, or holds a user name, a space or a control character, or its host does not exist, could not be checked in DNS, or is or resolves to an address the portal blocks")]
     [SwaggerResponse(403, "The caller may not create content in the knowledge base, vectorization is turned off, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No knowledge base has this id")]
     [SwaggerResponse(409, "The knowledge base already holds this address")]
