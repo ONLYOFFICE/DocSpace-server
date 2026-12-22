@@ -136,6 +136,7 @@ public class QuotaDefaultSizeValidationTests(
 
     // The stand is a Standalone installation, so the portal-wide quota of the test's own portal can be set.
     [Fact]
+    [Trait("Bug", "85646")]
     public async Task SaveRoomQuotaSettings_AbovePortalQuota_Returns400()
     {
         // Arrange

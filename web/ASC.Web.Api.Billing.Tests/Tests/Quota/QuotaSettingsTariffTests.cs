@@ -170,6 +170,27 @@ public class QuotaSettingsTariffTests(AspireAppFixture fixture) : BaseTest(fixtu
         exception.ErrorContent!.ToString().Should().Contain("The number of admins exceeds the limit: 4/");
     }
 
+    // The refusal names the limit it ran into (bug 83026: it used to answer without a readable message).
+    // A plan paid for one administrator seat leaves no room for a DocSpace admin besides the owner: the run of
+    // 2026-12-21 answered the first invitation with "The number of admins exceeds the limit: 1/0".
+    [Fact]
+    [Trait("Bug", "83026")]
+    public async Task InviteUsers_DocSpaceAdminBeyondThePaidAdminCount_Returns402WithTheLimit()
+    {
+        // Arrange
+        await PayForAdminPlanAsync();
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _profilesApi.InviteUsersAsync(
+                new InviteUsersRequestDto([new UserInvitationRequestDto(EmployeeType.DocSpaceAdmin) { Email = Initializer.FakerMember.Generate().Email }]),
+                TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(402);
+        exception.ErrorContent!.ToString().Should().Contain("The number of admins exceeds the limit");
+    }
+
     private async Task PayForAdminPlanAsync()
     {
         Payments.Paid(Plans.AdminProductId, quantity: 1, DateTime.UtcNow.Date.AddYears(1));

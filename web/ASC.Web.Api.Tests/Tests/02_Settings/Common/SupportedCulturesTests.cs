@@ -75,4 +75,23 @@ public class SupportedCulturesTests(
         cultures.Count.Should().BeGreaterThan(0);
         cultures.Response.Should().Contain("en-US");
     }
+
+    /// <summary>
+    /// Bug 86009: the ETag of an answer must not be the MD5 of empty data; <c>CalculateEtagAsync</c> is reported to hash its stream without rewinding it, so the ETag of every answer is the
+    /// MD5 of empty data (<c>D41D8CD98F00B204E9800998ECF8427E</c>).
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "86009")]
+    public async Task GetSupportedCultures_ETag_IsNotTheMd5OfEmptyData()
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+
+        // Act
+        using var response = await ConditionalGet.GetAsync(_webApiClient, "api/2.0/settings/cultures");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (ConditionalGet.Header(response, "ETag") ?? string.Empty).ToUpperInvariant().Should().NotContain("D41D8CD98F00B204E9800998ECF8427E");
+    }
 }

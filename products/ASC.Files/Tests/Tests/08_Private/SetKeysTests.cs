@@ -228,4 +228,22 @@ public class SetKeysTests(AspireAppFixture fixture) : PrivacyRoomTestBase(fixtur
 
         ((int)response.StatusCode).Should().Be(201);
     }
+
+    [Fact]
+    [Trait("Bug", "85680")]
+    public async Task SetKeys_DataThatIsNotAValidKey_Rejected()
+    {
+        // BUG 85680: key data that is not a valid encryption key is accepted without server-side validation.
+        await _filesClient.Authenticate(Owner);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _privacyRoomApi.SetKeysAsync(
+                new EncryptionKeyRequestDto(publicKey: "FAKE_DATA", privateKeyEnc: "FAKE_DATA"),
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+
+        var after = (await _privacyRoomApi.GetUserKeysAsync(TestContext.Current.CancellationToken)).Response;
+        after.Should().BeNullOrEmpty();
+    }
 }

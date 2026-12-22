@@ -342,11 +342,10 @@ public class PrivateRoomInviteTests(AspireAppFixture fixture) : PrivateRoomMembe
     }
 
     /// <summary>
-    /// Inviting the owner's own id must not add a second record of the owner to the member list. No bug number is
-    /// known for it yet.
+    /// Inviting the owner's own id must not add a second record of the owner to the member list (bug 85912).
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
+    [Trait("Bug", "85912")]
     public async Task InvitingTheOwnersOwnId_DoesNotListTheOwnerTwice()
     {
         var other = await KeyedMember(EmployeeType.User);

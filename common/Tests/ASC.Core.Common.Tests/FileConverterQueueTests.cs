@@ -222,6 +222,47 @@ public class FileConverterQueueTests
     }
 
     [Fact]
+    public async Task GetAllTaskAsync_QueueEmptiedThenARequestFromAHostWhoseClockIsBehind_IsSeenByTheConverter()
+    {
+        // Arrange - the converter keeps the emptied queue in its memory; the notification of the API host, whose
+        // clock is behind, is older than that copy and is ignored (BackplaneClockSkewBehaviourTests)
+        var cluster = new ServiceCacheCluster(CreateDistributedLevel());
+        var api = CreateQueue(cluster.CreateDefaultCache(TimeSpan.FromMinutes(-1)));
+        var converter = CreateQueue(cluster.CreateDefaultCache());
+        await AddAsync(api, 1);
+        var loaded = (await converter.GetAllTaskAsync<int>()).ToList();
+        await converter.SaveChangesAsync<int>(loaded, []);
+
+        // Act
+        await AddAsync(api, 2);
+        var listed = await converter.GetAllTaskAsync<int>();
+
+        // Assert
+        listed.Select(FileId).Should().Equal(2);
+    }
+
+    [Fact]
+    public async Task GetStatusAsync_ConverterHostClockIsBehind_AnswersTheProgressThePassSaved()
+    {
+        // Arrange - the API keeps the request it added in its memory; the notification of the converter host, whose
+        // clock is behind, is older than that copy and is ignored
+        var cluster = new ServiceCacheCluster(CreateDistributedLevel());
+        var api = CreateQueue(cluster.CreateDefaultCache());
+        var converter = CreateQueue(cluster.CreateDefaultCache(TimeSpan.FromMinutes(-1)));
+        await AddAsync(api, 1);
+        var loaded = (await converter.GetAllTaskAsync<int>()).ToList();
+        loaded[0].Progress = 50;
+        await converter.SaveChangesAsync<int>(loaded, loaded);
+
+        // Act
+        var status = await api.GetStatusAsync(new KeyValuePair<File<int>, bool>(CreateFile(1), true), null!);
+
+        // Assert
+        status.Should().NotBeNull();
+        status.Progress.Should().Be(50);
+    }
+
+    [Fact]
     public void Merge_ResultHandedOutDuringThePass_IsNotBroughtBack()
     {
         var entry = CreateEntry(1, DateTime.UtcNow);
@@ -250,8 +291,11 @@ public class FileConverterQueueTests
 
     private FileConverterQueue CreateQueue(IDistributedCache distributed, IDistributedLockProvider? locks = null, ILogger<FileConverterQueue>? logger = null)
     {
-        var cache = ServiceHybridCache.Create(distributed);
+        return CreateQueue(ServiceHybridCache.Create(distributed), locks, logger);
+    }
 
+    private FileConverterQueue CreateQueue(IFusionCache cache, IDistributedLockProvider? locks = null, ILogger<FileConverterQueue>? logger = null)
+    {
         return new FileConverterQueue(cache, locks ?? _locks, logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<FileConverterQueue>.Instance);
     }
 

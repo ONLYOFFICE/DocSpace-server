@@ -144,6 +144,17 @@ public class UserTest(AspireAppFixture fixture) : BaseTest(fixture)
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
+
+        // State after the refusal, read by the owner: the type is what it was. The control after it: the owner may promote
+        // a User to DocSpace admin and the change shows in the profile, so the unchanged profile means "refused".
+        await _peopleClient.Authenticate(Owner);
+        (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response.IsAdmin
+            .Should().BeFalse();
+
+        var control = await InviteContact(EmployeeType.User);
+        await _userTypeApi.UpdateUserTypeAsync(EmployeeType.DocSpaceAdmin, new UpdateMembersRequestDto([control.Id]), TestContext.Current.CancellationToken);
+        (await _profilesApi.GetProfileByUserIdAsync(control.Id.ToString(), TestContext.Current.CancellationToken)).Response.IsAdmin
+            .Should().BeTrue("control: the owner's promotion shows in the profile");
     }
 
     [Fact]

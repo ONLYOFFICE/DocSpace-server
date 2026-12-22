@@ -82,6 +82,7 @@ public class OpenAiImagesValidationTests(AspireAppFixture fixture) : ChatTests.C
     [InlineData("{bad json")]
     [InlineData("[]")]
     [InlineData("")]
+    [InlineData("null")]
     public async Task ImagesGenerations_BodyThatIsNotAJsonObject_Answers400(string body)
     {
         var (provider, profile) = await NewImageProfileAsync();
@@ -91,7 +92,7 @@ public class OpenAiImagesValidationTests(AspireAppFixture fixture) : ChatTests.C
 
         var content = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
         ((int)response.StatusCode).Should().Be(400, content);
-        content.Should().Contain("invalid_request_error");
+        content.Should().Contain("invalid_request_error").And.Contain("The request body must be a JSON object");
         ImageRequestsOf(provider).Should().BeEmpty("the route refused the body before the provider was asked");
     }
 }

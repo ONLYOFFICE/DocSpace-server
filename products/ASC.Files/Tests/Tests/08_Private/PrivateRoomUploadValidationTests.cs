@@ -265,4 +265,33 @@ public class PrivateRoomUploadValidationTests(AspireAppFixture fixture) : Privat
             await ExpectUntouched(roomId, []);
         }
     }
+
+    /// <summary>The declared size is "compared with the parts as they arrive": either the upload is refused, or the file reports the bytes it really holds. No bug number is known yet.</summary>
+    [Fact]
+    [Trait("Category", "Bug")]
+    public async Task APayloadShorterThanTheDeclaredFileSize_IsRefusedOrStoredWithItsRealSize()
+    {
+        var roomId = await OwnerRoom();
+        var payload = Enumerable.Repeat((byte)5, 50).ToArray();
+        var opened = await OpenSession(roomId, 100);
+        opened.Status.Should().Be(200);
+
+        var sent = await SendNext(roomId, opened.Id!, payload);
+
+        var listed = await FileIdsIn(roomId);
+
+        if (sent.Status == 201)
+        {
+            var info = (await _filesApi.GetFileInfoAsync(sent.FileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+            var got = await DownloadVia(sent.FileId);
+            got.Issued.Should().Be(200, "presigneduri");
+            got.Fetched.Should().Be(200, "fetching the bytes");
+            info.PureContentLength.Should().Be(got.Bytes!.Length, "the file is reported with the bytes it holds, not the declared size");
+        }
+        else
+        {
+            sent.Status.Should().Be(400);
+            listed.Should().BeEmpty();
+        }
+    }
 }
