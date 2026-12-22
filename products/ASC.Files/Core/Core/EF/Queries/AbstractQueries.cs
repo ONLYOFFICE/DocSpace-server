@@ -196,18 +196,19 @@ public partial class FilesDbContext
     }
 
     /// <summary>
-    /// Every private room of the portal in Rooms or in the archive, with its encrypted current files at any depth and
-    /// those of them without a key of the recipient. The title is read here, not through the room listing.
+    /// Whether an encrypted current file, at any depth of a private room in Rooms or in the archive, has a key of the
+    /// recipient.
     /// </summary>
     [PreCompileQuery]
-    public IAsyncEnumerable<RecoveryKeyRoomCoverage> PrivateRoomsCoverageAsync(int tenantId, Guid recipientId)
+    public Task<bool> HasFileKeyInPrivateRoomsAsync(int tenantId, Guid recipientId)
     {
-        return AbstractQueries.PrivateRoomsCoverageAsync(this, tenantId, recipientId);
+        return AbstractQueries.HasFileKeyInPrivateRoomsAsync(this, tenantId, recipientId);
     }
 
     /// <summary>
-    /// The private rooms of <see cref="PrivateRoomsCoverageAsync"/> with an id greater than <paramref name="afterRoomId"/>,
-    /// ascending, at most <paramref name="count"/> after the first <paramref name="skip"/>; with
+    /// The private rooms of the portal in Rooms or in the archive, with their encrypted current files at any depth and
+    /// those of them without a key of the recipient. The title is read here, not through the room listing. The rooms have
+    /// an id greater than <paramref name="afterRoomId"/>, ascending, at most <paramref name="count"/> after the first <paramref name="skip"/>; with
     /// <paramref name="uncoveredOnly"/> those that have a file without a key of the recipient. A key stored at
     /// <paramref name="uncheckedFrom"/> (the portal's time) or later counts as unchecked.
     /// </summary>
@@ -227,7 +228,7 @@ public partial class FilesDbContext
         return AbstractQueries.PrivateRoomsCoverageTotalsAsync(this, tenantId, recipientId, uncheckedFrom);
     }
 
-    /// <summary>The number of the private rooms of <see cref="PrivateRoomsCoverageAsync"/>.</summary>
+    /// <summary>The number of the private rooms of the portal in Rooms or in the archive.</summary>
     [PreCompileQuery]
     public Task<int> PrivateRoomsCountAsync(int tenantId)
     {
@@ -354,26 +355,17 @@ static file class AbstractQueries
                     .Select(f => f.Id)
                     .Take(count));
 
-    public static readonly Func<FilesDbContext, int, Guid, IAsyncEnumerable<RecoveryKeyRoomCoverage>> PrivateRoomsCoverageAsync =
+    public static readonly Func<FilesDbContext, int, Guid, Task<bool>> HasFileKeyInPrivateRoomsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, Guid recipientId) =>
-                ctx.Folders
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == r.Id && s.Private))
-                    .Where(r => ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId &&
-                                                     (p.FolderType == FolderType.VirtualRooms || p.FolderType == FolderType.Archive)))
-                    .Select(r => new RecoveryKeyRoomCoverage
-                    {
-                        RoomId = r.Id,
-                        Title = r.Title,
-                        OwnerId = r.CreateBy,
-                        Archived = ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId && p.FolderType == FolderType.Archive),
-                        TotalFiles = ctx.Files.Count(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted &&
-                                                          ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id)),
-                        UncoveredFiles = ctx.Files.Count(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted &&
-                                                              ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id) &&
-                                                              !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == recipientId))
-                    }));
+                ctx.DbFileKeys
+                    .Where(k => k.TenantId == tenantId && k.UserId == recipientId)
+                    .Any(k => ctx.Files.Any(f => f.TenantId == tenantId && f.Id == k.FileId && f.CurrentVersion && f.Encrypted &&
+                                                 ctx.Tree.Any(t => t.FolderId == f.ParentId &&
+                                                                   ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == t.ParentId && s.Private) &&
+                                                                   ctx.Folders.Any(r => r.TenantId == tenantId && r.Id == t.ParentId &&
+                                                                                        ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId &&
+                                                                                                             (p.FolderType == FolderType.VirtualRooms || p.FolderType == FolderType.Archive)))))));
 
     public static readonly Func<FilesDbContext, int, Guid, DateTime, bool, int, int, int, IAsyncEnumerable<RecoveryKeyRoomCoverage>> PrivateRoomsCoveragePageAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

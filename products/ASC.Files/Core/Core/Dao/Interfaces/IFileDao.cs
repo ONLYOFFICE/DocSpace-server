@@ -594,20 +594,20 @@ public interface IFileDao<T>
     Task<List<int>> GetFilesWithoutKeyOfAsync(int roomId, Guid holderId, Guid recipientId, int afterFileId, int count);
 
     /// <summary>
-    /// Every private room of the portal, active or archived, with its encrypted current files at any depth and those of
-    /// them that hold no key for <paramref name="recipientId"/>.
+    /// Whether an encrypted current file of a private room, active or archived, holds a key for
+    /// <paramref name="recipientId"/>: a file <see cref="GetUncoveredRoomsPageAsync"/> counts.
     /// </summary>
-    Task<List<RecoveryKeyRoomCoverage>> GetPrivateRoomsCoverageAsync(Guid recipientId);
+    Task<bool> HasFileKeyInPrivateRoomsAsync(Guid recipientId);
 
     /// <summary>
-    /// The number of the rooms of <see cref="GetPrivateRoomsCoverageAsync"/>, and those of them with an id greater than
+    /// The number of the private rooms of the portal, active or archived, and those of them with an id greater than
     /// <paramref name="afterRoomId"/>, ascending, at most <paramref name="count"/>. A key stored after
     /// <paramref name="verifiedOn"/> (UTC) counts as unchecked, every key when it is null.
     /// </summary>
     Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, DateTime? verifiedOn, int afterRoomId, int count);
 
     /// <summary>
-    /// The counts over all rooms of <see cref="GetPrivateRoomsCoverageAsync"/>, and those of the rooms that have a file
+    /// The counts over all rooms of <see cref="GetPrivateRoomsCoveragePageAsync"/>, and those of the rooms that have a file
     /// without a key for <paramref name="recipientId"/>, ascending by id, at most <paramref name="count"/> after the first
     /// <paramref name="startIndex"/>. <paramref name="verifiedOn"/> as in <see cref="GetPrivateRoomsCoveragePageAsync"/>.
     /// </summary>

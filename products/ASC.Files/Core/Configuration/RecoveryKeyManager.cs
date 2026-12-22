@@ -165,7 +165,7 @@ public class RecoveryKeyManager(
             // Only the files the coverage summary counts stop it; a wrap of a file that left the private rooms goes with
             // the former id.
             var fileDao = daoFactory.GetFileDao<int>();
-            if ((await fileDao.GetPrivateRoomsCoverageAsync(current.Id)).Any(r => r.TotalFiles > r.UncoveredFiles))
+            if (await fileDao.HasFileKeyInPrivateRoomsAsync(current.Id))
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "A file has a wrap for the recovery key");
             }

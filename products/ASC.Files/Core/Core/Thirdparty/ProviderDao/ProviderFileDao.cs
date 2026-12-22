@@ -847,9 +847,9 @@ internal class ProviderFileDao(
         return Task.FromResult(new List<int>());
     }
 
-    public Task<List<RecoveryKeyRoomCoverage>> GetPrivateRoomsCoverageAsync(Guid recipientId)
+    public Task<bool> HasFileKeyInPrivateRoomsAsync(Guid recipientId)
     {
-        return Task.FromResult(new List<RecoveryKeyRoomCoverage>());
+        return Task.FromResult(false);
     }
 
     public Task<(int Total, List<RecoveryKeyRoomCoverage> Rooms)> GetPrivateRoomsCoveragePageAsync(Guid recipientId, DateTime? verifiedOn, int afterRoomId, int count)
