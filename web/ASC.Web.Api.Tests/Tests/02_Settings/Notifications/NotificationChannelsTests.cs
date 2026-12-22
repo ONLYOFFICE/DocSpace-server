@@ -57,4 +57,19 @@ public class NotificationChannelsTests(
         channels.Data.Response.Channels.Should().NotBeNullOrEmpty();
         channels.Data.Response.Channels[0].Name.Should().NotBeNullOrEmpty();
     }
+
+    [Fact]
+    public async Task GetNotificationChannels_Owner_ListsOnlyTheNotifyServiceSenders_NoPush()
+    {
+        // Arrange
+        await AuthenticateAsAsync(NotificationActor.Owner);
+
+        // Act
+        var channels = await _notificationsApi.GetNotificationChannelsAsync(TestContext.Current.CancellationToken);
+
+        // Assert: e-mail always, Telegram when the installation is configured with it, nothing else
+        var names = channels.Response.Channels.Select(c => c.Name).ToList();
+        names.Should().Contain("email.sender");
+        names.Should().OnlyContain(name => name == "email.sender" || name == "telegram.sender");
+    }
 }

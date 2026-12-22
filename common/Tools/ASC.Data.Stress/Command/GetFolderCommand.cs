@@ -66,7 +66,7 @@ public partial class GetFolderCommand : AsyncCommand<GetFolderCommand.Settings>,
         public required FolderType? FolderType { get; set; }
     }
 
-    protected override ValidationResult Validate(CommandContext context, Settings settings)
+    public override ValidationResult Validate(CommandContext context, Settings settings)
     {
         if (settings.FolderType == null)
         {
@@ -107,7 +107,7 @@ public partial class GetFolderCommand : AsyncCommand<GetFolderCommand.Settings>,
         return ValidationResult.Success();
     }
 
-    protected override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         using var foldersApi = new FoldersApi(await ApiHelper.GetConfigurationAsync(settings.Email, settings.Password));
         var token = CancellationToken.None;

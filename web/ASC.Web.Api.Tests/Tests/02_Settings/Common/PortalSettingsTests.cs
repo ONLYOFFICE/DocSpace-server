@@ -58,6 +58,7 @@ public class PortalSettingsTests(
         settings.Response.BaseDomain.Should().NotBeNullOrEmpty();
         settings.Response.DocSpace.Should().BeTrue();
         settings.Response.OwnerId.Should().NotBeEmpty();
+        settings.Response.InvitationLimit.Should().Be(int.MaxValue, "unlimited by default");
         settings.Response.DeepLink.Should().NotBeNull();
         settings.Response.Version.Should().NotBeNullOrEmpty();
     }

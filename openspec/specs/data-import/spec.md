@@ -183,7 +183,7 @@ successful parse keeps the uploaded files ("Uploads left behind"); a failed one 
 #### Scenario: Unknown migrator
 
 - **WHEN** the owner calls `uploadAndInitializeMigration` with `migratorName` `Dropbox`
-- **THEN** the system answers 200 and the job ends with `isCompleted` true and a non-empty `error`
+- **THEN** the system answers 200 and the job ends with `isCompleted` true and `error` "No such migration provider" in the portal language
 
 #### Scenario: Parse without an upload
 
@@ -265,6 +265,11 @@ project files and for groups — queue the import and answer 200 with no body. A
 
 - **WHEN** the owner posts the parse result with two users marked `shouldImport` true and `importPersonalFiles` true
 - **THEN** the system answers 200 and `getMigrationStatus` reports a job with `parseResult.operation` `migration`
+
+#### Scenario: Import without a migrator
+
+- **WHEN** the owner posts `{}`, a parse result that names no `migratorName`
+- **THEN** the system answers 200 and the job ends with `isCompleted` true and `error` "No such migration provider" in the portal language
 
 #### Scenario: Users only
 
