@@ -37,7 +37,8 @@ namespace ASC.Files.Worker.Services;
 public class IndexEventProcessingService(
     IServiceScopeFactory serviceScopeFactory,
     ILogger<IndexEventProcessingService> logger,
-    ChannelReader<IntegrationEvent> channelReader)
+    ChannelReader<IntegrationEvent> channelReader,
+    TooManyRequestsRetry tooManyRequestsRetry)
     : BackgroundService
 {
     // The events are applied in Lanes lanes, one at a time in each, long after the request that raised them has
@@ -54,9 +55,10 @@ public class IndexEventProcessingService(
     internal const int Lanes = 4;
 
     // The lanes together hold what the channel holds, so a full lane stops the reading of the channel as a full
-    // channel stops the event handlers. The events are in memory only: a stop of the host drops what the channel and
-    // the lanes hold, up to twice the capacity of the channel and one more event in work in each lane and in the reading
-    // of the channel, and those entries stay out of the index until it is rebuilt.
+    // channel stops the event handlers. The events are in memory only: a stop of the host loses what the channel
+    // holds and what the lanes have not applied when the host stops waiting for them, up to twice the capacity of the
+    // channel and one more event in work in each lane and in the reading of the channel. The periodic pass
+    // (ElasticSearchIndexService) does not make up for all of it: it misses deletions and later versions of a file.
     private const int LaneCapacity = 250;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -84,7 +86,7 @@ public class IndexEventProcessingService(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // the host stops: what the lanes still hold is dropped with the channel
+            // the host stops: what the channel still holds is dropped, the lanes go on with what they hold
         }
         finally
         {
@@ -191,7 +193,7 @@ public class IndexEventProcessingService(
         }
     }
 
-    private static async Task ProcessAsync(IServiceProvider serviceProvider, FileIndexIntegrationEvent @event)
+    private async Task ProcessAsync(IServiceProvider serviceProvider, FileIndexIntegrationEvent @event)
     {
         var factoryIndexer = serviceProvider.GetRequiredService<FactoryIndexerFile>();
 
@@ -224,19 +226,19 @@ public class IndexEventProcessingService(
         {
             case FileIndexAction.Index:
                 dbFile.Folders = await filesDbContext.DbFolderTreesAsync(dbFile.ParentId).ToListAsync();
-                await factoryIndexer.IndexAsync(dbFile, RefreshImmediately);
+                await factoryIndexer.IndexAsync(dbFile, RefreshImmediately, tooManyRequestsRetry);
                 break;
             case FileIndexAction.UpdateInfo:
-                await factoryIndexer.UpdateAsync(dbFile, RefreshImmediately, r => r.Title, r => r.ModifiedBy, r => r.ModifiedOn);
+                await factoryIndexer.UpdateAsync(dbFile, RefreshImmediately, tooManyRequestsRetry, r => r.Title, r => r.ModifiedBy, r => r.ModifiedOn);
                 break;
             case FileIndexAction.UpdateFolders:
                 dbFile.Folders = await filesDbContext.DbFolderTreesAsync(dbFile.ParentId).ToListAsync();
-                await factoryIndexer.UpdateAsync(dbFile, UpdateAction.Replace, w => w.Folders, RefreshImmediately);
+                await factoryIndexer.UpdateAsync(dbFile, UpdateAction.Replace, w => w.Folders, RefreshImmediately, tooManyRequestsRetry);
                 break;
         }
     }
 
-    private static async Task ProcessAsync(IServiceProvider serviceProvider, FolderIndexIntegrationEvent @event)
+    private async Task ProcessAsync(IServiceProvider serviceProvider, FolderIndexIntegrationEvent @event)
     {
         var factoryIndexer = serviceProvider.GetRequiredService<FactoryIndexerFolder>();
 
@@ -260,7 +262,7 @@ public class IndexEventProcessingService(
         var dbFolder = await filesDbContext.FolderAsync(@event.TenantId, @event.FolderId);
         if (dbFolder != null)
         {
-            await factoryIndexer.IndexAsync(dbFolder, RefreshImmediately);
+            await factoryIndexer.IndexAsync(dbFolder, RefreshImmediately, tooManyRequestsRetry);
         }
     }
 }

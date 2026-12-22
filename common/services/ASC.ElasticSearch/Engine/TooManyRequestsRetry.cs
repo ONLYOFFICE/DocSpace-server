@@ -34,30 +34,59 @@
 namespace ASC.ElasticSearch;
 
 /// <summary>
-/// Asks OpenSearch again about one entry it answered 429: its memory breaker was tripped or its write queue was full,
-/// and the client gives such an answer back after one request (OpenSearchTooManyRequestsTests). A write by a query may
-/// have been applied in part; each of the writes that go through here (index of one entry, update by a script that sets,
-/// adds what is missing or removes, delete by a query) gives the same result when it is applied again.
+/// Asks OpenSearch again about one entry it answered 429: its memory breaker was tripped, its write queue was full or its
+/// disk is full, and the client gives such an answer back after one request (OpenSearchTooManyRequestsTests). It is for
+/// background work alone: a request of a user, or a caller that holds a lock, would make others wait for the pauses, so
+/// a write of one entry in <see cref="FactoryIndexer{T}"/> asks once unless its caller passes this object. The writes by a
+/// query do not take it: with the block of a full disk OpenSearch repeats them itself, and answered 429 after about 60 s
+/// and 11 repeats (3.5.0, measured 2026-12-22). The bulk index of a list keeps longer waits of its own, for every caller.
 /// </summary>
-public static class TooManyRequestsRetry
+[Singleton]
+public class TooManyRequestsRetry
 {
     /// <summary>
-    /// The pauses before the second and the third request, three seconds in all besides the two requests, kept short
-    /// since some of the callers are requests of a user. The bulk index of a list keeps its own longer waits.
+    /// The pauses before the second and the third request.
     /// </summary>
     public static readonly IReadOnlyList<TimeSpan> Pauses = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2)];
 
-    // A 429 lasts for the whole server: one warning per WarningThrottle.DefaultInterval per process; the writes that
-    // still fail are logged by their callers.
-    private static readonly WarningThrottle _throttle = new();
+    /// <summary>
+    /// How long after the first 429 the writes of the process may begin a pause. A 429 is about the whole server and can last
+    /// for hours (a full disk): were each write to wait on its own, the index events would come faster than they are applied,
+    /// their channel would fill up and hold the other events of the worker. The window bounds these pauses alone: a deletion
+    /// holds its lane for as long as OpenSearch repeats it.
+    /// </summary>
+    public static readonly TimeSpan PauseWindow = TimeSpan.FromSeconds(5);
 
-    public static Task RunAsync(Func<Task> write, ILogger logger)
+    /// <summary>
+    /// How long after that first 429 the next one opens the window again. Between the two a refused write is given back at once.
+    /// </summary>
+    public static readonly TimeSpan PauseInterval = TimeSpan.FromSeconds(30);
+
+    private readonly ILogger _logger;
+    private readonly TimeProvider _time;
+    private readonly Func<TimeSpan, Task> _delay;
+
+    // one warning per WarningThrottle.DefaultInterval per process; the writes that still fail are logged by their callers
+    private readonly WarningThrottle _throttle = new();
+
+    private readonly Lock _lock = new();
+    private long? _windowOpened;
+
+    public TooManyRequestsRetry(ILogger<TooManyRequestsRetry> logger) : this(logger, TimeProvider.System, Task.Delay)
     {
-        return RunAsync(write, logger, Pauses, Task.Delay);
     }
 
-    /// <summary>Runs <paramref name="write"/>, and again after each pause while OpenSearch answers 429.</summary>
-    public static async Task RunAsync(Func<Task> write, ILogger logger, IReadOnlyList<TimeSpan> pauses, Func<TimeSpan, Task> delay)
+    internal TooManyRequestsRetry(ILogger<TooManyRequestsRetry> logger, TimeProvider time, Func<TimeSpan, Task> delay)
+    {
+        _logger = logger;
+        _time = time;
+        _delay = delay;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="write"/>, and again after each pause while OpenSearch answers 429 and the window is open.
+    /// </summary>
+    public async Task RunAsync(Func<Task> write)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -67,15 +96,32 @@ public static class TooManyRequestsRetry
 
                 return;
             }
-            catch (OpenSearchClientException e) when (e.Response?.HttpStatusCode == 429 && attempt < pauses.Count)
+            catch (OpenSearchClientException e) when (e.Response?.HttpStatusCode == 429 && attempt < Pauses.Count && MayPause())
             {
                 if (_throttle.ShouldLog())
                 {
-                    logger.WarningTooManyRequests(attempt + 1, pauses.Count + 1, pauses[attempt], e);
+                    _logger.WarningTooManyRequests(attempt + 1, Pauses.Count + 1, Pauses[attempt], e);
                 }
 
-                await delay(pauses[attempt]);
+                await _delay(Pauses[attempt]);
             }
+        }
+    }
+
+    private bool MayPause()
+    {
+        lock (_lock)
+        {
+            var now = _time.GetTimestamp();
+
+            if (_windowOpened is not { } opened || _time.GetElapsedTime(opened, now) >= PauseInterval)
+            {
+                _windowOpened = now;
+
+                return true;
+            }
+
+            return _time.GetElapsedTime(opened, now) < PauseWindow;
         }
     }
 }

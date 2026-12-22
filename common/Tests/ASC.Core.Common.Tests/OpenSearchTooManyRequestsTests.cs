@@ -67,6 +67,69 @@ public class OpenSearchTooManyRequestsTests
         ASC.ElasticSearch.TooManyRequestsRetry.Pauses.Should().Equal(TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
     }
 
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(4_999, true)]
+    [InlineData(5_000, false)]
+    [InlineData(29_999, false)]
+    [InlineData(30_000, true)]
+    public async Task Retry_AfterAnother429_PausesInTheFirstFiveSecondsOfEachThirty(int millisecondsLater, bool pauses)
+    {
+        var time = new ManualTime();
+        var waited = new List<TimeSpan>();
+        var retry = Retry(time, pause =>
+        {
+            waited.Add(pause);
+
+            return Task.CompletedTask;
+        });
+        var first = Client(new ListedConnection(429, 200));
+        await retry.RunAsync(() => IndexAsync(first));
+        waited.Clear();
+        time.Advance(TimeSpan.FromMilliseconds(millisecondsLater));
+        var connection = new ListedConnection(429, 200);
+        var client = Client(connection);
+
+        var write = () => retry.RunAsync(() => IndexAsync(client));
+
+        if (pauses)
+        {
+            await write();
+            waited.Should().Equal(TimeSpan.FromSeconds(1));
+        }
+        else
+        {
+            (await write.Should().ThrowAsync<OpenSearch.Net.OpenSearchClientException>()).Which.Response!.HttpStatusCode.Should().Be(429);
+            connection.Requests.Should().Be(1);
+            waited.Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public async Task Retry_ManyWritesOneAfterAnother_WaitSixSecondsInAll()
+    {
+        // the writes of one lane while OpenSearch refuses all of them: two wait 1 + 2 s each, the others not at all
+        var time = new ManualTime();
+        var waited = TimeSpan.Zero;
+        var retry = Retry(time, pause =>
+        {
+            waited += pause;
+            time.Advance(pause);
+
+            return Task.CompletedTask;
+        });
+        var connection = new ListedConnection(429);
+        var client = Client(connection);
+
+        for (var i = 0; i < 100; i++)
+        {
+            await FluentActions.Awaiting(() => retry.RunAsync(() => IndexAsync(client))).Should().ThrowAsync<OpenSearch.Net.OpenSearchClientException>();
+        }
+
+        waited.Should().Be(TimeSpan.FromSeconds(6));
+        connection.Requests.Should().Be(100 + 4);
+    }
+
     [Fact]
     public async Task Retry_TwoAnswers429ThenSuccess_WritesTheEntryAtTheThirdRequest()
     {
@@ -112,16 +175,19 @@ public class OpenSearchTooManyRequestsTests
 
     private static Task RunAsync(OpenSearch.Client.OpenSearchClient client, List<TimeSpan> waited)
     {
-        return ASC.ElasticSearch.TooManyRequestsRetry.RunAsync(
-            () => IndexAsync(client),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
-            ASC.ElasticSearch.TooManyRequestsRetry.Pauses,
-            pause =>
-            {
-                waited.Add(pause);
+        var retry = Retry(new ManualTime(), pause =>
+        {
+            waited.Add(pause);
 
-                return Task.CompletedTask;
-            });
+            return Task.CompletedTask;
+        });
+
+        return retry.RunAsync(() => IndexAsync(client));
+    }
+
+    private static ASC.ElasticSearch.TooManyRequestsRetry Retry(TimeProvider time, Func<TimeSpan, Task> delay)
+    {
+        return new ASC.ElasticSearch.TooManyRequestsRetry(NullLogger<ASC.ElasticSearch.TooManyRequestsRetry>.Instance, time, delay);
     }
 
     private static Task IndexAsync(OpenSearch.Client.OpenSearchClient client)
@@ -139,6 +205,18 @@ public class OpenSearchTooManyRequestsTests
             .ThrowExceptions();
 
         return new OpenSearch.Client.OpenSearchClient(settings);
+    }
+
+    // A clock that moves only when the test moves it.
+    private sealed class ManualTime : TimeProvider
+    {
+        private long _ticks;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+        public override long GetTimestamp() => _ticks;
+
+        public void Advance(TimeSpan time) => _ticks += time.Ticks;
     }
 
     private sealed class Probe

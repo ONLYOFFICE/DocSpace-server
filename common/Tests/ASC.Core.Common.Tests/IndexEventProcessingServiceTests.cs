@@ -106,7 +106,8 @@ public class IndexEventProcessingServiceTests
     {
         using var scopes = new HeldScopes();
         var channel = Channel.CreateUnbounded<IntegrationEvent>();
-        using var service = new IndexEventProcessingService(scopes, NullLogger<IndexEventProcessingService>.Instance, channel.Reader);
+        using var service = new IndexEventProcessingService(scopes, NullLogger<IndexEventProcessingService>.Instance, channel.Reader,
+            new ASC.ElasticSearch.TooManyRequestsRetry(NullLogger<ASC.ElasticSearch.TooManyRequestsRetry>.Instance));
         await service.StartAsync(TestContext.Current.CancellationToken);
 
         channel.Writer.TryWrite(FileEvent(1, 10, FileIndexAction.Index));
@@ -126,6 +127,31 @@ public class IndexEventProcessingServiceTests
 
         await service.StopAsync(TestContext.Current.CancellationToken);
         service.ExecuteTask!.IsCompletedSuccessfully.Should().BeTrue("the lanes end with the host");
+    }
+
+    [Fact]
+    public async Task Stop_ALaneHoldsMoreEvents_AppliesThemBeforeItEnds()
+    {
+        using var scopes = new HeldScopes();
+        var channel = Channel.CreateUnbounded<IntegrationEvent>();
+        using var service = new IndexEventProcessingService(scopes, NullLogger<IndexEventProcessingService>.Instance, channel.Reader,
+            new ASC.ElasticSearch.TooManyRequestsRetry(NullLogger<ASC.ElasticSearch.TooManyRequestsRetry>.Instance));
+        await service.StartAsync(TestContext.Current.CancellationToken);
+
+        for (var i = 0; i < 3; i++)
+        {
+            channel.Writer.TryWrite(FileEvent(1, 10, FileIndexAction.Index));
+        }
+
+        // raised last: once it is being applied, the three events of the other file are in their lane
+        channel.Writer.TryWrite(FileEvent(1, 11, FileIndexAction.Index));
+        await scopes.WaitForOpened(2);
+
+        var stop = service.StopAsync(TestContext.Current.CancellationToken);
+        scopes.Release();
+        await stop;
+
+        scopes.Opened.Should().Be(4);
     }
 
     private static FileIndexIntegrationEvent FileEvent(int tenantId, int fileId, FileIndexAction action) =>
