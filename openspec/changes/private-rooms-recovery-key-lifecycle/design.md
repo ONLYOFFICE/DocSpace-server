@@ -273,6 +273,76 @@ disabled key.
 parameter or response code is removed. Two operations are gone from it, `files/@private` and `files/settings/external/private`;
 they were renamed before the stage and are the same at `093fbb49b5`. The document is not committed.
 
+### Joint runs (tasks 8.4 and 8.5)
+
+On 2026-12-22 on one self-hosted stand on the developer's machine: the server of this branch at `4eef30462e`, Document
+Server 10.0.5.65 (a test build with the encryption library), Mailpit, `files:recoveryKey:deletionDelay` 10 minutes and
+`files:recoveryKey:deletionPeriod` 30 seconds. Run by the server session in the browser, without the client team, by users
+made for the run: the portal owner, A and B (DocSpace admins), R and S (room admins), M and N (users). Letters were read in
+Mailpit, socket events in the pages of the users, the stored entries in the database. Requests and screenshots of every step
+are kept outside the repository and were given to the client team.
+
+#### The released client (8.4): passed
+
+The client of `release/v4.1.0` at `58803e89d22`. No request of either run names the recovery key.
+
+1. A portal without a key: the owner created a room, uploaded two files, invited M and R and created a link with a
+   password. M downloaded a file with the uploaded text. The owner then made R the owner of the room and left it.
+2. The same portal while its key was disabled: R created a room, uploaded two files, invited N and S and created a link
+   with a password. N downloaded a file with the uploaded text. R made S the owner and left; N opened the second file.
+   No file got a wrap for the recovery key.
+
+The results are those of the actions of the task: upload, invitation, link and owner change. What the new owner can open after
+the former one left the room is not a part of them; it was put to the developer.
+
+#### The acceptance (8.5): passed
+
+The client of the paired branch at `1a420baf174`. The numbers are those of "Приёмка этапа" of the contract page; the order
+of the run was 1–4, 8, 9, 7, 6, 11, 10, 5.
+
+1. A disabled the key with A's password. The owner and B got the letter with the date, the owner alone the one that the
+   deletion is near, as less than a day was left. `s:change-recovery-key` with `disabled` reached all five users whose pages
+   were open. A file R uploaded afterwards got no wrap.
+2. With the key disabled M, to whom A had handed the files before, A and R downloaded them with the uploaded text.
+3. The owner enabled the key. The file of step 1 was counted as not prepared, 3 of 6; after "Prepare all files" and a visit
+   of R it had a wrap, 4 of 6. The other two are files of run 1 of 8.4 and stayed so.
+4. A disabled the key again and the owner deleted it. No wrap was left when the answer (204) had come, the audit event
+   counts the 4 deleted ones, and M and R opened their files. A created a new key; R, M and S were shown both fingerprints,
+   and after they trusted the new one their files got wraps for it.
+5. On the portal restored in step 10 A disabled the key a third time at 13:53:29 (UTC), with the wrap of one file in it. The
+   letter that the deletion is near went to the owner. At 14:03:49, 20 seconds after the date, the pass deleted the key and the
+   wrap, with the system as the author of the event; the open tabs of A and of the owner changed to "no key" by themselves,
+   and S opened the file. A then created a new key and checked its 24 words.
+6. S archived a room. The tab marks it and offers no addition of a member. M started over with a new key pair, A handed M
+   the 3 files, and M opened one. One wrap was spoiled in the database: the check named 1 file and its author, A deleted
+   the wrap with A's password, and the owner got the letter. Back from the archive, the file got a wrap at the next visit of S.
+7. A made S the owner of a room of R. S was no member, which the server refused with 400; the client led A through adding S and
+   handing over 3 files, and back to the assignment. R stayed as a room manager and got both letters, the room called
+   "Encrypted room". After the second room of R went to B the same way, the owner disabled R.
+8. The owner made B a room admin and a DocSpace admin again. B was not on the list, and the coverage and the rooms
+   answered B with 403.
+9. A started over with a new key pair, could not open the files, handed the 3 files to themself and opened one.
+10. A backup was made and restored on the pages of the settings. The key kept its id; the coverage was 0 of 8, and a file
+    uploaded afterwards was prepared. The restore gives the users new ids, so the list of recovery administrators named nobody
+    but the owner, who added A again. Key pairs are not in a backup: no member can prepare a file from before it again.
+    The text of the tab, that access can be returned for the files members prepare again, holds for new files alone.
+11. S opened a document in the editor, changed it and saved. The wrap made before the change (13:37:42) opens the version
+    saved at 13:48:54: the check found all 6 wraps good. The entries of the file were not written again.
+
+Besides the steps, the portal was given to B while the key was disabled: B got the letter to a new owner, with the date of the
+deletion.
+
+For the client team: the dialog of disabling shows a date 7 days ahead whatever `deletionDelay` is, while the tab shows the
+date of the server afterwards; the text of the tab named in step 10; and why the client of S prepared the two files of run 2
+of 8.4 at 13:47:26, at a visit of another room, and not at the visits before.
+
+### Checks of the change (task 8.6)
+
+On 2026-12-22, over the commit that writes this section: `openspec validate --all --strict` of version 2.3.0 passes, 38 of 38.
+`api_test_coverage.py --spec private-rooms`: 66 operations, two not called, `getPrivateRoomsFolder` and `privateRoomLinks`, which are
+not operations of this change. `scan.py --worktree` has one gate line: `release/v4.1.0` changed rules and review tooling after the
+branch left it, so the base is brought in before the hand-over check.
+
 ## Hand-over
 
 Written by task 8.3 from the code at `b7228531ca`. It gives what differs from "Hand-over" of the archived change
