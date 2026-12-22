@@ -103,15 +103,13 @@ public class GetConsentsTests(
         exception.ErrorCode.Should().Be(403);
     }
 
-    // TS ported this as test.fail("BUG 81729"): a guest is refused everywhere else in this suite
-    // with 403, so a guest reading their own (empty) consent list should be refused the same way.
-    // The published contract says the opposite (no role check, guests allowed) and the server answers
-    // 200 with an empty page; the typed call reported that as 500 because the SDK cannot read the null
-    // cursor (see ClientQueryingTestBase), so the status is read raw.
-    [Trait("Category", "Bug")]
+    // Bug 81729: a guest reading their own (empty) consent list was expected to be refused with 403 like everywhere else
+    // in this suite. The published contract allows guests here (no role check), and the TS suite now expects 200 with the
+    // guest's own consents. The typed call reported the answer as 500 because the SDK cannot read the null cursor (see
+    // ClientQueryingTestBase), so the status is read raw.
     [Trait("Bug", "81729")]
     [Fact]
-    public async Task GetConsents_Guest_ThrowsForbidden()
+    public async Task GetConsents_Guest_ReturnsOwnConsents()
     {
         // Arrange
         var guest = await InviteGuest();
@@ -121,6 +119,6 @@ public class GetConsentsTests(
         using var response = await _identityClient.GetAsync("api/2.0/clients/consents?limit=50", TestContext.Current.CancellationToken);
 
         // Assert
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 }
