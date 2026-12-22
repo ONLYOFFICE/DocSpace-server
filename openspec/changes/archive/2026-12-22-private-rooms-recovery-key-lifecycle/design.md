@@ -228,7 +228,9 @@ this design assumed:
 1. A key whose date has come and whose wraps are not deleted yet stays `disabled` with `deletesOn` in the past; there is no
    third state. The client tells it apart by the time.
 2. `DELETE files/{fileId}/access/own` keeps answering 403 in an archived room, and the client offers no request there.
-3. The names `words-checked`, `wordsCheckedOn` and `uncheckedFiles` stay.
+3. The names `words-checked`, `wordsCheckedOn` and `uncheckedFiles` stay. After the archive the developer
+   renamed the route to `recoveryKey/phraseConfirmed`, the field to `phraseConfirmedOn` and the event to
+   `RecoveryKeyPhraseConfirmed`; the texts of this change keep the first names, the spec of private-rooms has the new ones.
 
 ## Closing runs
 

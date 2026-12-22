@@ -58,10 +58,10 @@ public record RecoveryKeySettings : ISettings<RecoveryKeySettings>
     public DateTime? VerifiedOn { get; init; }
 
     /// <summary>
-    /// The server's UTC time a recovery administrator last said the words were checked at, or null. A replacement stores a
-    /// new record without it.
+    /// The server's UTC time a recovery administrator last confirmed the recovery phrase of the key at, or null. A
+    /// replacement stores a new record without it.
     /// </summary>
-    public DateTime? WordsCheckedOn { get; init; }
+    public DateTime? PhraseConfirmedOn { get; init; }
 
     /// <summary>The account that disabled the key, or null while the key is active.</summary>
     public Guid? DisabledBy { get; init; }

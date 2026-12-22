@@ -88,11 +88,11 @@ public class RecoveryKeyDto
     public ApiDateTime DeletesOn { get; set; }
 
     /// <summary>
-    /// When somebody last confirmed that the 24 words of the key are readable. Absent while nobody has, and for a caller
+    /// When somebody last confirmed the recovery phrase of the key, its 24 words. Absent while nobody has, and for a caller
     /// without `isRecoveryAdmin`.
     /// </summary>
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
-    public ApiDateTime WordsCheckedOn { get; set; }
+    public ApiDateTime PhraseConfirmedOn { get; set; }
 }
 
 /// <summary>
@@ -122,7 +122,7 @@ public partial class RecoveryKeyMapper(ApiDateTimeHelper apiDateTimeHelper)
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledBy))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledOn))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletesOn))]
-    [MapperIgnoreTarget(nameof(RecoveryKeyDto.WordsCheckedOn))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.PhraseConfirmedOn))]
     private partial RecoveryKeyDto MapPublicKey(RecoveryKeySettings source);
 
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]

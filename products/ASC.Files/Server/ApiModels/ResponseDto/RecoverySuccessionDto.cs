@@ -91,7 +91,7 @@ public partial class RecoveryKeyVerificationMapper(ApiDateTimeHelper apiDateTime
 
     public partial RecoveryKeyVerifiedDto Map(RecoveryKeySettings source);
 
-    public partial RecoveryKeyWordsCheckedDto MapWordsChecked(RecoveryKeySettings source);
+    public partial RecoveryKeyPhraseConfirmedDto MapPhraseConfirmed(RecoveryKeySettings source);
 
     private ApiDateTime MapDate(DateTime? value)
     {
@@ -314,9 +314,9 @@ public class RecoveryKeyVerifiedDto
 }
 
 /// <summary>
-/// The recovery key whose 24 words were checked, and when.
+/// The recovery key whose recovery phrase was confirmed, and when.
 /// </summary>
-public class RecoveryKeyWordsCheckedDto
+public class RecoveryKeyPhraseConfirmedDto
 {
     /// <summary>
     /// The id of the recovery key.
@@ -325,8 +325,8 @@ public class RecoveryKeyWordsCheckedDto
     public required Guid Id { get; set; }
 
     /// <summary>
-    /// When the check was recorded.
+    /// When the confirmation was recorded.
     /// </summary>
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
-    public required ApiDateTime WordsCheckedOn { get; set; }
+    public required ApiDateTime PhraseConfirmedOn { get; set; }
 }

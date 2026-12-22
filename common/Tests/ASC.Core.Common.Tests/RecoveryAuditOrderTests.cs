@@ -57,7 +57,7 @@ public class RecoveryAuditOrderTests
         MessageAction.RecoveryKeyDisabled,
         MessageAction.RecoveryKeyEnabled,
         MessageAction.RecoveryKeyDeleted,
-        MessageAction.RecoveryKeyWordsChecked
+        MessageAction.RecoveryKeyPhraseConfirmed
     ];
 
     [Fact]

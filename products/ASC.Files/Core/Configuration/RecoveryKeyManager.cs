@@ -527,10 +527,10 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Stores the server's UTC time as the time the words of the active key <paramref name="keyId"/> were checked: for the
-    /// portal owner or a recovery administrator. It is their word: nothing is decided by it.
+    /// Stores the server's UTC time as the time the recovery phrase of the active key <paramref name="keyId"/>, its 24
+    /// words, was confirmed: for the portal owner or a recovery administrator. It is their word: nothing is decided by it.
     /// </summary>
-    public async Task<RecoveryKeySettings> SetWordsCheckedAsync(Guid? keyId)
+    public async Task<RecoveryKeySettings> SetPhraseConfirmedAsync(Guid? keyId)
     {
         await DemandManagerAsync();
 
@@ -539,7 +539,7 @@ public class RecoveryKeyManager(
             throw new ItemNotFoundException("The portal has no active recovery key");
         }
 
-        return await SetTimeAsync(keyId, key => key with { WordsCheckedOn = DateTime.UtcNow }, MessageAction.RecoveryKeyWordsChecked);
+        return await SetTimeAsync(keyId, key => key with { PhraseConfirmedOn = DateTime.UtcNow }, MessageAction.RecoveryKeyPhraseConfirmed);
     }
 
     /// <summary>

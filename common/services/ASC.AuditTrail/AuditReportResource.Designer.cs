@@ -2590,11 +2590,11 @@ namespace ASC.AuditTrail {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Words of the recovery key checked.
+        ///   Looks up a localized string similar to Recovery phrase of the recovery key confirmed.
         /// </summary>
-        public static string RecoveryKeyWordsChecked {
+        public static string RecoveryKeyPhraseConfirmed {
             get {
-                return ResourceManager.GetString("RecoveryKeyWordsChecked", resourceCulture);
+                return ResourceManager.GetString("RecoveryKeyPhraseConfirmed", resourceCulture);
             }
         }
         

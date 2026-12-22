@@ -52,12 +52,12 @@ public class ChangeRecoveryKeyStateRequestDto
 }
 
 /// <summary>
-/// The recovery key whose 24 words were checked.
+/// The recovery key whose recovery phrase was confirmed.
 /// </summary>
-public class SetRecoveryKeyWordsCheckedRequestDto
+public class SetRecoveryKeyPhraseConfirmedRequestDto
 {
     /// <summary>
-    /// The id of the recovery key the checked words belong to: the `id` of `recoveryKey` of
+    /// The id of the recovery key the confirmed phrase belongs to: the `id` of `recoveryKey` of
     /// `GET api/2.0/files/settings`.
     /// </summary>
     /// <example>3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b</example>

@@ -149,8 +149,8 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         ("PUT", "api/2.0/privacyroom/recoveryKey/enable", "{}"),
         ("DELETE", "api/2.0/privacyroom/recoveryKey", $$"""{"id":"{{Guid.NewGuid()}}","passwordHash":"x"}"""),
         ("DELETE", "api/2.0/privacyroom/recoveryKey", "{}"),
-        ("PUT", "api/2.0/privacyroom/recoveryKey/words-checked", $$"""{"id":"{{Guid.NewGuid()}}"}"""),
-        ("PUT", "api/2.0/privacyroom/recoveryKey/words-checked", "{}")
+        ("PUT", "api/2.0/privacyroom/recoveryKey/phraseConfirmed", $$"""{"id":"{{Guid.NewGuid()}}"}"""),
+        ("PUT", "api/2.0/privacyroom/recoveryKey/phraseConfirmed", "{}")
     ];
 
     private static async Task<int> Send(HttpClient files, string method, string path, string? body)

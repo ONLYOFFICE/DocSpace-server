@@ -167,7 +167,7 @@ public class RecoverySessionOnlyTests(AspireAppFixture fixture) : RecoveryKeyTes
             new(HttpMethod.Put, $"{key}/disable", "{}"),
             new(HttpMethod.Put, $"{key}/enable", "{}"),
             new(HttpMethod.Delete, key, "{}"),
-            new(HttpMethod.Put, $"{key}/words-checked", "{}")
+            new(HttpMethod.Put, $"{key}/phraseConfirmed", "{}")
         ];
     }
 

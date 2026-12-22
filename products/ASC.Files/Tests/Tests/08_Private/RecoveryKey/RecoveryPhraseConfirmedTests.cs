@@ -34,28 +34,28 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// <c>setRecoveryKeyWordsChecked</c>, over raw HTTP: the SDK does not have it yet. A recovery administrator says that the
-/// words of the active key were checked; the server stores its own time with the key.
+/// <c>setRecoveryKeyPhraseConfirmed</c>, over raw HTTP: the SDK does not have it yet. A recovery administrator
+/// confirms the recovery phrase of the active key; the server stores its own time with the key.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
-public class RecoveryWordsCheckedTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
+public class RecoveryPhraseConfirmedTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
-    private const int WordsChecked = 5191;
+    private const int PhraseConfirmed = 5191;
 
-    private async Task<(int Status, JsonElement Answer)> Check(object body)
+    private async Task<(int Status, JsonElement Answer)> Confirm(object body)
     {
         var raw = new RawApiClient(_filesClient);
-        using var response = await raw.PutRawAsync("api/2.0/privacyroom/recoveryKey/words-checked", JsonSerializer.Serialize(body), TestContext.Current.CancellationToken);
+        using var response = await raw.PutRawAsync("api/2.0/privacyroom/recoveryKey/phraseConfirmed", JsonSerializer.Serialize(body), TestContext.Current.CancellationToken);
 
         return response.IsSuccessStatusCode
             ? ((int)response.StatusCode, await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken))
             : ((int)response.StatusCode, default);
     }
 
-    /// <summary><c>wordsCheckedOn</c> in the settings of the current caller, or null.</summary>
+    /// <summary><c>phraseConfirmedOn</c> in the settings of the current caller, or null.</summary>
     private async Task<DateTimeOffset?> InSettings() =>
-        (await RecoveryKeyInSettings())!.Value.TryGetProperty("wordsCheckedOn", out var value) && value.ValueKind == JsonValueKind.String ? value.GetDateTimeOffset() : null;
+        (await RecoveryKeyInSettings())!.Value.TryGetProperty("phraseConfirmedOn", out var value) && value.ValueKind == JsonValueKind.String ? value.GetDateTimeOffset() : null;
 
     [Fact]
     public async Task AListedAdministrator_StoresTheTimeOfTheServer_AndRecoveryAdministratorsReadIt()
@@ -67,15 +67,15 @@ public class RecoveryWordsCheckedTests(AspireAppFixture fixture) : RecoveryKeyTe
         await socket.SubscribeAsync(false, TestContext.Current.CancellationToken, "quota");
         var before = DateTimeOffset.UtcNow.AddSeconds(-1);
 
-        var (status, answer) = await Check(new { id = keyId });
+        var (status, answer) = await Confirm(new { id = keyId });
 
         status.Should().Be(200);
         answer.GetProperty("id").GetGuid().Should().Be(keyId);
-        var stored = answer.GetProperty("wordsCheckedOn").GetDateTimeOffset();
+        var stored = answer.GetProperty("phraseConfirmedOn").GetDateTimeOffset();
         stored.Should().BeOnOrAfter(before).And.BeOnOrBefore(DateTimeOffset.UtcNow.AddSeconds(1));
         (await InSettings()).Should().Be(stored);
         await socket.WaitForAsync("s:change-recovery-key", payload => payload.GetProperty("id").GetGuid() == keyId, cancellationToken: TestContext.Current.CancellationToken);
-        var row = (await AuditRows(WordsChecked)).Should().ContainSingle().Which;
+        var row = (await AuditRows(PhraseConfirmed)).Should().ContainSingle().Which;
         row.UserId.Should().Be(admin.Id);
         row.Description.Should().Contain(keyId.ToString());
         await _filesClient.Authenticate(await InviteContact(EmployeeType.User));
@@ -86,31 +86,31 @@ public class RecoveryWordsCheckedTests(AspireAppFixture fixture) : RecoveryKeyTe
     public async Task AnotherId_NoId_AndNoActiveKey_AreRefused_AndTheTimeStays()
     {
         await _filesClient.Authenticate(Owner);
-        (await Check(new { id = Guid.NewGuid() })).Status.Should().Be(404);
+        (await Confirm(new { id = Guid.NewGuid() })).Status.Should().Be(404);
         var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
-        (await Check(new { id = keyId })).Status.Should().Be(200);
+        (await Confirm(new { id = keyId })).Status.Should().Be(200);
         var stored = await InSettings();
 
-        (await Check(new { id = Guid.NewGuid() })).Status.Should().Be(409);
-        (await Check(new { })).Status.Should().Be(400);
+        (await Confirm(new { id = Guid.NewGuid() })).Status.Should().Be(409);
+        (await Confirm(new { })).Status.Should().Be(400);
 
         (await InSettings()).Should().Be(stored);
         (await SetKeyState("disable", keyId)).Status.Should().Be(200);
         (await InSettings()).Should().Be(stored, "a disabled key keeps it");
-        (await Check(new { id = keyId })).Status.Should().Be(404);
-        (await AuditRows(WordsChecked)).Should().ContainSingle();
+        (await Confirm(new { id = keyId })).Status.Should().Be(404);
+        (await AuditRows(PhraseConfirmed)).Should().ContainSingle();
     }
 
     [Fact]
     public async Task AReplacedKey_StartsWithoutTheTime()
     {
         var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
-        (await Check(new { id = keyId })).Status.Should().Be(200);
+        (await Confirm(new { id = keyId })).Status.Should().Be(200);
 
         (await ReplaceRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(200);
 
         (await InSettings()).Should().BeNull();
-        (await Check(new { id = keyId })).Status.Should().Be(409);
+        (await Confirm(new { id = keyId })).Status.Should().Be(409);
     }
 
     [Fact]
@@ -118,10 +118,10 @@ public class RecoveryWordsCheckedTests(AspireAppFixture fixture) : RecoveryKeyTe
     {
         var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
         await _filesClient.Authenticate(await InviteContact(EmployeeType.DocSpaceAdmin));
-        (await Check(new { id = keyId })).Status.Should().Be(403);
+        (await Confirm(new { id = keyId })).Status.Should().Be(403);
         await _filesClient.Authenticate(null);
-        (await Check(new { id = keyId })).Status.Should().Be(401);
+        (await Confirm(new { id = keyId })).Status.Should().Be(401);
 
-        (await AuditRows(WordsChecked)).Should().BeEmpty();
+        (await AuditRows(PhraseConfirmed)).Should().BeEmpty();
     }
 }

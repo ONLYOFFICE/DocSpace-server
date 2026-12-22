@@ -3869,8 +3869,8 @@ fails is logged, and its files stay in the event.
 
 While the recovery key is disabled, `recoveryKey` of `getFilesSettings` SHALL hold `disabledBy`, `disabledOn` and
 `deletesOn`, for the portal owner and the listed recovery administrators, and MUST NOT hold them for
-anybody else or while the key is active. `wordsCheckedOn`, the time the words were last checked, is reported to the
-same callers in either state, and is absent until then.
+anybody else or while the key is active. `phraseConfirmedOn`, the time the recovery phrase was last confirmed, is
+reported to the same callers in either state, and is absent until then.
 
 #### Scenario: Recovery administrator and member
 
@@ -4082,7 +4082,7 @@ enables it before. The letters hold no public key and no word. The answer does n
 
 The `id` of a recovery key that was replaced or deleted SHALL stay reserved for the portal: a link MUST NOT be created
 under it, and revoking a link MUST NOT delete a file key stored under it. The time of a verification, the time the
-words were checked, a new key and a change of the state keep the reserved ids. No route returns them.
+phrase was confirmed, a new key and a change of the state keep the reserved ids. No route returns them.
 
 #### Scenario: Link under a former id
 
@@ -4116,17 +4116,17 @@ shifts it. The summary counts the whole portal at its top.
 - **WHEN** the portal is set to a zone 9 hours ahead of UTC, and a wrap is stored an hour before the verification
 - **THEN** the file is not counted
 
-### Requirement: The time the words were checked is stored
+### Requirement: The time the recovery phrase was confirmed is stored
 
-`PUT privacyroom/recoveryKey/words-checked` SHALL take `id` of the recovery key, store the server's UTC time with it and
-answer 200 with `id` and `wordsCheckedOn`. A recovery administrator may call it; anybody else gets 403, anonymous 401.
-No active key answers 404, a missing `id` 400, an `id` of another key 409. The server gets no words and takes the call
-as a statement of the caller. The call records `RecoveryKeyWordsChecked` with the caller and the `id`.
+`PUT privacyroom/recoveryKey/phraseConfirmed` SHALL take `id` of the recovery key, store the server's UTC time with it and
+answer 200 with `id` and `phraseConfirmedOn`. A recovery administrator may call it; anybody else gets 403, anonymous 401.
+No active key answers 404, a missing `id` 400, an `id` of another key 409. The server gets no phrase and takes the call
+as a statement of the caller. The call records `RecoveryKeyPhraseConfirmed` with the caller and the `id`.
 
 #### Scenario: Stored
 
 - **WHEN** a recovery administrator sends the `id` of the active key
-- **THEN** the answer holds `wordsCheckedOn`, `getFilesSettings` reports it to recovery administrators, and
+- **THEN** the answer holds `phraseConfirmedOn`, `getFilesSettings` reports it to recovery administrators, and
   `s:change-recovery-key` is sent
 
 #### Scenario: Another key, and no id
@@ -4136,8 +4136,8 @@ as a statement of the caller. The call records `RecoveryKeyWordsChecked` with th
 
 #### Scenario: Key replaced
 
-- **WHEN** the key is replaced after its words were checked
-- **THEN** the settings hold no `wordsCheckedOn`
+- **WHEN** the key is replaced after its phrase was confirmed
+- **THEN** the settings hold no `phraseConfirmedOn`
 
 #### Scenario: Somebody else
 
@@ -4180,7 +4180,7 @@ the same file, next to the caller's keys. An item with `error` MUST NOT carry it
 ### Requirement: The routes of the end of a recovery key answer 403 where it does not exist
 
 On an installation that is not self-hosted, `PUT privacyroom/recoveryKey/disable`, `PUT privacyroom/recoveryKey/enable`,
-`DELETE privacyroom/recoveryKey` and `PUT privacyroom/recoveryKey/words-checked` MUST answer 403 to every signed-in
+`DELETE privacyroom/recoveryKey` and `PUT privacyroom/recoveryKey/phraseConfirmed` MUST answer 403 to every signed-in
 caller, whatever the body, and the background pass SHALL do nothing.
 
 #### Scenario: SaaS portal

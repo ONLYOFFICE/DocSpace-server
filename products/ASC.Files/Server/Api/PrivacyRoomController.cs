@@ -204,9 +204,9 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Records that somebody checked the 24 words of the recovery key. The server gets no words and cannot verify the
-    /// check. It stores its own time, and the answer returns it. After this call, `wordsCheckedOn` of the `recoveryKey`
-    /// field of `GET api/2.0/files/settings` shows that time. A replaced key starts without a time. Requires the portal
+    /// Records that somebody confirmed the recovery phrase of the key, its 24 words. The server gets no words and cannot
+    /// verify them. It stores its own time, and the answer returns it. After this call, `phraseConfirmedOn` of the
+    /// `recoveryKey` field of `GET api/2.0/files/settings` shows that time. A replaced key starts without a time. Requires the portal
     /// owner or a recovery administrator. Other callers get 403. A sign-in with an API key, an OAuth token, or basic
     /// authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The call
     /// changes data. You can repeat it, and each call stores a later time. If `id` is not the current recovery key, the
@@ -214,20 +214,20 @@ public class PrivacyRoomControllerCommon(
     /// cannot be saved, the call returns 500.
     /// </remarks>
     /// <summary>
-    /// Record a check of the words
+    /// Confirm the recovery phrase
     /// </summary>
-    /// <path>api/2.0/privacyroom/recoveryKey/words-checked</path>
-    [SwaggerResponse(200, "The time of the check is stored for the key", typeof(RecoveryKeyWordsCheckedDto))]
+    /// <path>api/2.0/privacyroom/recoveryKey/phraseConfirmed</path>
+    [SwaggerResponse(200, "The time of the confirmation is stored for the key", typeof(RecoveryKeyPhraseConfirmedDto))]
     [SwaggerResponse(400, "`id` is missing")]
     [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The portal has no active recovery key")]
     [SwaggerResponse(409, "`id` is not the id of the current recovery key")]
     [SwaggerResponse(500, "The time could not be saved; repeat the call")]
     [SessionOnly]
-    [HttpPut("recoveryKey/words-checked")]
-    public async Task<RecoveryKeyWordsCheckedDto> SetRecoveryKeyWordsChecked([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyWordsCheckedRequestDto inDto)
+    [HttpPut("recoveryKey/phraseConfirmed")]
+    public async Task<RecoveryKeyPhraseConfirmedDto> SetRecoveryKeyPhraseConfirmed([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SetRecoveryKeyPhraseConfirmedRequestDto inDto)
     {
-        return verificationMapper.MapWordsChecked(await recoveryKeyManager.SetWordsCheckedAsync(inDto?.Id));
+        return verificationMapper.MapPhraseConfirmed(await recoveryKeyManager.SetPhraseConfirmedAsync(inDto?.Id));
     }
 
     /// <remarks>

@@ -363,8 +363,8 @@
   <data name="RecoveryKeyDeleted" xml:space="preserve">
     <value>Recovery key {0} deleted with its wraps. Number of wraps: {1}</value>
   </data>
-  <data name="RecoveryKeyWordsChecked" xml:space="preserve">
-    <value>Words of the recovery key checked</value>
+  <data name="RecoveryKeyPhraseConfirmed" xml:space="preserve">
+    <value>Recovery phrase of the recovery key confirmed</value>
   </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>External link {1} of {0} opened</value>
