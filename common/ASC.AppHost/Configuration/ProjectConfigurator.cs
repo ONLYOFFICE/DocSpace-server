@@ -418,7 +418,7 @@ public class ProjectConfigurator(
     /// </summary>
     private void AddAiChatAddress<T>(IResourceBuilder<T> project, Type projectType) where T : IResourceWithEnvironment
     {
-        if (projectType == typeof(ASC_AI) || projectType == typeof(ASC_AI_Worker))
+        if (projectType == typeof(ASC_AI) || projectType == typeof(ASC_AI_Worker) || projectType == typeof(ASC_Monolith))
         {
             project.WithEnvironment("ai:chat:url", () => _aiChatUrl ?? "");
         }
