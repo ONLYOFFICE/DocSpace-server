@@ -99,6 +99,10 @@ const ROOM_TYPE_FORM_ROOM = 1;
 const FOLDER_TYPES_ROOM = new Set<number>([16, 19, 22, 29]);
 const ROOM_TYPES_ROOM = new Set<number>([2, 5, 6, 8]);
 
+// `FolderType.KnowledgeRoom` and `RoomType.KnowledgeRoom` — a knowledge base.
+const FOLDER_TYPE_KNOWLEDGE_ROOM = 39;
+const ROOM_TYPE_KNOWLEDGE_ROOM = 11;
+
 // The roots of the sections that hold rooms (`DocSpaceHelper.IsRoomsSectionRoot`
 // on the C# side). The Files API refuses an upload into one outright,
 // whatever the caller's rights — see `FileUploader.GetFolderIdAsync` in
@@ -485,11 +489,13 @@ export type SourceKind = "folder" | "file";
  * backend classifies it. An AI project is an `Agent` (the backend's name for
  * it, shown as "AI agent"). Rooms split by the section they belong to: a
  * `Form` is a room of the "Forms" section, a `Room` one of the "Rooms"
- * section. Every other folder — a plain folder in any room or in "My
- * documents", the system subfolders of a form room, the section roots — is a
- * `Folder`; every file is a `File`.
+ * section. A Knowledge room is a `KnowledgeBase`, the name the server bills
+ * the indexing of its websites under
+ * (`KnowledgeWebsiteVectorizationTask.SourceType`). Every other folder — a
+ * plain folder in any room or in "My documents", the system subfolders of a
+ * form room, the section roots — is a `Folder`; every file is a `File`.
  */
-export type SourceType = "File" | "Folder" | "Room" | "Form" | "Agent";
+export type SourceType = "File" | "Folder" | "Room" | "Form" | "Agent" | "KnowledgeBase";
 
 /**
  * The resolved source of a round, sent by the ONLYOFFICE provider (and the
@@ -515,6 +521,9 @@ export function folderSourceType(info: DocspaceFolderInfo): SourceType {
   }
   if (folderType === FOLDER_TYPE_FORM_ROOM || roomType === ROOM_TYPE_FORM_ROOM) {
     return "Form";
+  }
+  if (folderType === FOLDER_TYPE_KNOWLEDGE_ROOM || roomType === ROOM_TYPE_KNOWLEDGE_ROOM) {
+    return "KnowledgeBase";
   }
   if (
     (folderType !== undefined && FOLDER_TYPES_ROOM.has(folderType)) ||

@@ -1509,6 +1509,9 @@
   <data name="AccountingCustomerOperationSourceType_Room" xml:space="preserve">
     <value>Soba</value>
   </data>
+  <data name="AccountingCustomerOperationSourceType_KnowledgeBase" xml:space="preserve">
+    <value>Baza znanja</value>
+  </data>
   <data name="AccountingCustomerOperationSourceType_Form" xml:space="preserve">
     <value>Obrazac</value>
   </data>

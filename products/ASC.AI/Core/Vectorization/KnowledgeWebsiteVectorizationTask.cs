@@ -42,7 +42,7 @@ namespace ASC.AI.Core.Vectorization;
 [Transient]
 public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
 {
-    private const string SourceType = "Room";
+    private const string SourceType = "KnowledgeBase";
     private const string PagesSeparator = "\n\n";
 
     private readonly IServiceScopeFactory _serviceScopeFactory = null!;
