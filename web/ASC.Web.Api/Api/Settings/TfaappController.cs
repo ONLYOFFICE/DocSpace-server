@@ -94,6 +94,7 @@ public class TfaappController(
                 Available = smsEnable,
                 MandatoryUsers = tfaSmsSettings.MandatoryUsers,
                 MandatoryGroups = tfaSmsSettings.MandatoryGroups,
+                MandatoryRoles = tfaSmsSettings.MandatoryRoles ?? [],
                 TrustedIps = tfaSmsSettings.TrustedIps
             });
         }
@@ -108,6 +109,7 @@ public class TfaappController(
                 Available = true,
                 MandatoryUsers = tfaAppSettings.MandatoryUsers,
                 MandatoryGroups = tfaAppSettings.MandatoryGroups,
+                MandatoryRoles = tfaAppSettings.MandatoryRoles ?? [],
                 TrustedIps = tfaAppSettings.TrustedIps
             });
         }
@@ -210,20 +212,21 @@ public class TfaappController(
     /// `2`, the authenticator app. With `0`, it turns TFA off. Switching one method on switches the
     /// other off. Requires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other
     /// callers get 403. If `id` or `mandatoryUsers` names the portal owner while `id` is not the caller, the call
-    /// returns 403. The call changes data and replaces the trusted and mandatory lists. Switching a method on signs out
+    /// returns 403. The call changes data and replaces the trusted and mandatory lists. Accounts of the user types in
+    /// `mandatoryRoles` pass the challenge from a trusted address too. Switching a method on signs out
     /// every session on the portal, including the caller's. With `type` `1` or `2`, a repeated call saves the same
     /// policy and signs everyone out again. You can repeat a call that turns TFA off. It returns `true` if it switched
     /// a method on. It returns `false` if it turned TFA off. To also get the caller's own confirmation link, use
     /// `PUT api/2.0/settings/tfaappwithlink`. If the method is unavailable on the portal or SMS has no provider, the
     /// call returns 405. The call returns 400 for a missing, unreadable or unknown `type`, or a malformed ID. It also
-    /// returns 400 if a `trustedIps` entry is not an address, range, or CIDR block. Then the policy stays as it was. It
-    /// works even when the portal payment is overdue.
+    /// returns 400 if a `trustedIps` entry is not an address, range, or CIDR block. A `mandatoryRoles` value that is not
+    /// a user type returns 400 too. Then the policy stays as it was. It works even when the portal payment is overdue.
     /// </remarks>
     /// <summary>Update the TFA settings</summary>
     /// <path>api/2.0/settings/tfaapp</path>
     [Tags("Settings / TFA settings")]
     [SwaggerResponse(200, "`true` when the SMS or the authenticator method was switched on, `false` when TFA was turned off", typeof(bool))]
-    [SwaggerResponse(400, "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block")]
+    [SwaggerResponse(400, "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block, or a `mandatoryRoles` value is not a user type (`All` is none)")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or names the owner's account in `id` or `mandatoryUsers` while `id` is not the caller's own")]
     [SwaggerResponse(405, "The requested method is not enabled on this portal, or the SMS method has no configured provider")]
     [AllowNotPayment]
@@ -237,6 +240,16 @@ public class TfaappController(
             && inDto.Id != authContext.CurrentAccount.ID)
         {
             throw new InvalidOperationException(Resource.ErrorAccessDenied);
+        }
+
+        // a role is one user type: "All" and a number outside the enum, which binds as is, name none
+        var unknownRole = inDto.MandatoryRoles?
+            .Where(r => r == EmployeeType.All || !Enum.IsDefined(r))
+            .Select(r => (int?)r)
+            .FirstOrDefault();
+        if (unknownRole != null)
+        {
+            throw new ArgumentException($"Unknown user type {unknownRole} in mandatoryRoles", nameof(inDto.MandatoryRoles));
         }
 
         var result = false;
@@ -328,6 +341,7 @@ public class TfaappController(
             settings.TrustedIps = inDto.TrustedIps ?? [];
             settings.MandatoryUsers = inDto.MandatoryUsers ?? [];
             settings.MandatoryGroups = inDto.MandatoryGroups ?? [];
+            settings.MandatoryRoles = inDto.MandatoryRoles?.Distinct().ToList() ?? [];
         }
     }
 
@@ -343,12 +357,13 @@ public class TfaappController(
     /// `GET api/2.0/settings/tfaapp/confirm`, which issues a new link. If the method is unavailable on the portal or
     /// SMS has no provider, the call returns 405. A missing, unreadable or unknown `type` returns 400. A malformed
     /// ID returns 400 too. A `trustedIps` entry that is not an address, range, or CIDR block returns 400 as well.
+    /// A `mandatoryRoles` value that is not a user type also returns 400.
     /// </remarks>
     /// <summary>Update TFA settings with a link</summary>
     /// <path>api/2.0/settings/tfaappwithlink</path>
     [Tags("Settings / TFA settings")]
     [SwaggerResponse(200, "The caller's own confirmation link, or an empty string when TFA was turned off or the caller is exempt", typeof(string))]
-    [SwaggerResponse(400, "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block")]
+    [SwaggerResponse(400, "The request body cannot be read, `type` is missing, `null`, an empty string, a string that is neither a number nor names a method (`None`, `Sms`, `App`), or a value other than 0, 1 and 2, or a `trustedIps` entry is not a single address, an inclusive range or a CIDR block, or a `mandatoryRoles` value is not a user type (`All` is none)")]
     [SwaggerResponse(403, "The caller has no portal-settings right, or names the owner's account in `id` or `mandatoryUsers` while `id` is not the caller's own")]
     [SwaggerResponse(405, "The requested method is not enabled on this portal, or the SMS method has no configured provider")]
     [HttpPut("tfaappwithlink")]

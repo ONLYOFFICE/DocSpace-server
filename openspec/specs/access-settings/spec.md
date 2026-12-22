@@ -236,7 +236,7 @@ While `enable` is true and at least one address is stored, the server SHALL answ
 
 ### Requirement: Listing two-factor methods
 
-`getTfaSettings` SHALL answer 200 to the owner with the methods the portal offers, each with `id`, `title`, `enabled`, `available`, `trustedIps`, `mandatoryUsers` and `mandatoryGroups`. An anonymous caller SHALL get 401.
+`getTfaSettings` SHALL answer 200 to the owner with the methods the portal offers, each with `id`, `title`, `enabled`, `available`, `trustedIps`, `mandatoryUsers`, `mandatoryGroups` and `mandatoryRoles`. An anonymous caller SHALL get 401.
 
 #### Scenario: Methods listed
 
@@ -323,6 +323,31 @@ With a method on, `authenticateMe` SHALL ask for the second factor instead of is
 
 - **WHEN** `trustedIps` covers the request and the account belongs to a group in `mandatoryGroups`
 - **THEN** sign-in answers `tfa` true with `tfaKey`
+
+### Requirement: Mandatory roles of the two-factor policy
+
+`updateTfaSettings` SHALL take `mandatoryRoles`, a list of user types (`DocSpaceAdmin`, `RoomAdmin`, `User`, `Guest`) that replaces the stored one. An account whose type is listed SHALL pass the second factor from an address in `trustedIps` too. The type is the account's own: the owner counts as `DocSpaceAdmin`, and a DocSpace administrator is not a `RoomAdmin`. `All`, a number outside the types or an unknown name SHALL answer 400 and store nothing.
+
+#### Scenario: Account of a listed role
+
+- **WHEN** `trustedIps` covers the request and the account's type is in `mandatoryRoles`
+- **THEN** sign-in answers `tfa` true and no token
+- **AND** an account of another type signs in from the same address with a token
+
+#### Scenario: Owner under the DocSpace administrator role
+
+- **WHEN** `trustedIps` covers the request and `mandatoryRoles` holds `DocSpaceAdmin`
+- **THEN** the owner's sign-in answers `tfa` true and no token
+
+#### Scenario: List replaced
+
+- **WHEN** a policy with `mandatoryRoles` is saved and a later request leaves `mandatoryRoles` out
+- **THEN** `getTfaSettings` shows the saved types first and an empty list after the later request
+
+#### Scenario: Not a user type
+
+- **WHEN** `mandatoryRoles` holds `All`, 0, 99 or `Owner`, with `type` App
+- **THEN** the answer is 400 and the method is not switched on
 
 ### Requirement: Policy change with a confirmation link
 

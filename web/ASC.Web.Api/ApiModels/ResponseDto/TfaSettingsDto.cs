@@ -44,7 +44,8 @@ namespace ASC.Web.Api.ApiModels.ResponseDto;
 ///   "available": true,
 ///   "trustedIps": ["192.0.2.0/24"],
 ///   "mandatoryUsers": ["00000000-0000-0000-0000-000000000000"],
-///   "mandatoryGroups": ["00000000-0000-0000-0000-000000000000"]
+///   "mandatoryGroups": ["00000000-0000-0000-0000-000000000000"],
+///   "mandatoryRoles": ["DocSpaceAdmin", "RoomAdmin"]
 /// }
 /// </example>
 public class TfaSettingsDto
@@ -100,6 +101,13 @@ public class TfaSettingsDto
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryGroups { get; set; }
+
+    /// <summary>
+    /// The user types whose accounts are challenged even from a trusted address, with the same reading of an empty
+    /// list as `mandatoryUsers`. The portal owner counts as a DocSpace admin.
+    /// </summary>
+    /// <example>["DocSpaceAdmin", "RoomAdmin"]</example>
+    public List<EmployeeType> MandatoryRoles { get; set; }
 }
 
 /// <summary>

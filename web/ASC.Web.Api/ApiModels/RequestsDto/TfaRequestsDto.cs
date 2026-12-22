@@ -42,7 +42,8 @@ namespace ASC.Web.Api.ApiModel.RequestsDto;
 ///   "id": {},
 ///   "trustedIps": ["192.0.2.1", "203.0.113.0/24"],
 ///   "mandatoryUsers": [],
-///   "mandatoryGroups": []
+///   "mandatoryGroups": [],
+///   "mandatoryRoles": ["DocSpaceAdmin", "RoomAdmin"]
 /// }
 /// </example>
 public class TfaRequestsDto
@@ -86,6 +87,15 @@ public class TfaRequestsDto
     /// </summary>
     /// <example>["00000000-0000-0000-0000-000000000000"]</example>
     public List<Guid> MandatoryGroups { get; set; }
+
+    /// <summary>
+    /// The user types whose accounts must pass the challenge whatever their address. A type is the exact type of
+    /// the account, as `GET api/2.0/people/{userId}` shows it: a room admin is not a DocSpace admin, and the portal
+    /// owner counts as a DocSpace admin. This is the whole list that is to hold afterwards - leaving it out clears
+    /// it rather than keeping it.
+    /// </summary>
+    /// <example>["DocSpaceAdmin", "RoomAdmin"]</example>
+    public List<EmployeeType> MandatoryRoles { get; set; }
 }
 
 /// <summary>
