@@ -101,7 +101,7 @@ public record RecoveryRoomsPage(List<RecoveryRoom> Rooms);
 /// <summary>One page of the ids of the files of a room to recover for a user, and whether more follow.</summary>
 public record RecoveryFilesPage(List<int> FileIds, bool HasMore);
 
-/// <summary>An encrypted current file of a room named in a recovery write, and whether it needs recovery.</summary>
+/// <summary>An encrypted current file of a room with a wrap, named in a recovery write, and whether it needs recovery.</summary>
 public class RecoveryTarget
 {
     public int FileId { get; init; }

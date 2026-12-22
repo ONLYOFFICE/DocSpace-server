@@ -655,7 +655,7 @@ internal class SharePointFileDao(
         return Task.FromResult(new List<RecoveryWrap>());
     }
 
-    public Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<int> fileIds)
+    public Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
         return Task.FromResult(new List<RecoveryTarget>());
     }

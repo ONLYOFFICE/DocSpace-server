@@ -97,6 +97,22 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
     }
 
     [Fact]
+    public async Task AFileWithoutAWrap_Is404_AndTheEventNamesTheOtherFileAlone()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var wrapped = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        var unwrapped = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: false);
+
+        await _filesClient.Authenticate(Owner);
+        var (_, items) = await RecoveryWrite(scene.Member.Id, scene.RoomId, (wrapped, scene.MemberKeyId, "restored"), (unwrapped, scene.MemberKeyId, "x"));
+
+        items.Should().Equal((wrapped, null), (unwrapped, 404));
+        (await AuditRows(5180)).Should().ContainSingle().Which.Description.Should().Contain($"1 ({wrapped})");
+        await _filesClient.Authenticate(scene.Member);
+        (await OwnFileKeyPairs(unwrapped)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task AKeyOf4096Characters_IsStored_And4097Is400()
     {
         var scene = await RecoveryRoomOfAnother();

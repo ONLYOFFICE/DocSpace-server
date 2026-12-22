@@ -36,7 +36,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 - [x] 1.3 Record the read of the wraps of a room and hand the page out after its event (action 5186, every place design.md
   names). Correct the description of the route and add its 500. Verify: `IT RecoveryRoomWrapsTests`,
   `IT RecoveryVerificationAuditTests`, `UT RecoveryAuditOrderTests`. Red: the event that cannot be saved
-- [ ] 1.4 The recovery write takes a file with a wrap only: the query of the targets gets the id of the key, and
+- [x] 1.4 The recovery write takes a file with a wrap only: the query of the targets gets the id of the key, and
   `SetRecoveryAccessAsync` uses the key `DemandRecoveryAsync` returns. The refusal is 404, not 409: the client counts 409 as
   returned. Verify: `IT RecoveryWriteTests`. Red: the file without a wrap
 - [ ] 1.5 Count wrong passwords of the key routes per caller (decision 12) and record a wrong password (action 5187).

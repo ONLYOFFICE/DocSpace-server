@@ -804,8 +804,8 @@ public class RecoveryKeyManager(
     /// Stores each file key as the key of <paramref name="userId"/> of that file, after the checks of
     /// <see cref="DemandRecoveryAsync"/>; one result per item in the order sent. A list <see cref="RecoveryWriteRule"/>
     /// does not take is refused whole before any file is looked up; then a user without a readable key pair is refused
-    /// with 409. An item is refused with 404 when the file is no encrypted file of the room, 409 when it needs no recovery,
-    /// 400 for a key pair the user does not hold now or a key of the wrong size; a failure of the store is 500 for its
+    /// with 409. An item is refused with 404 when the file is no encrypted file of the room with a wrap for the key, 409
+    /// when it needs no recovery, 400 for a key pair the user does not hold now or a key of the wrong size; a failure of the store is 500 for its
     /// item alone. The replacement rule of other writes is not asked: this route has its own caller. A call that stores a
     /// key saves its audit event in the call, also when it stops after some files; an event that could not be saved is
     /// logged, and the stored keys stay. <paramref name="announceStored"/> runs after the event when a key was stored,
@@ -814,7 +814,7 @@ public class RecoveryKeyManager(
     public async Task<List<RecoveryWritten>> SetRecoveryAccessAsync(Guid userId, int roomId, List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items,
         Func<Task> announceStored = null)
     {
-        var (_, _, room) = await DemandRecoveryAsync(userId, roomId);
+        var (_, key, room) = await DemandRecoveryAsync(userId, roomId);
 
         if (!RecoveryWriteRule.IsWellFormed(items?.Select(i => i?.FileId).ToList()))
         {
@@ -829,7 +829,7 @@ public class RecoveryKeyManager(
         }
 
         var fileDao = daoFactory.GetFileDao<int>();
-        var targets = (await fileDao.GetRecoveryTargetsAsync(room.Id, userId, keyIds, items.Select(i => i!.Value.FileId))).ToDictionary(t => t.FileId, t => t.NeedsRecovery);
+        var targets = (await fileDao.GetRecoveryTargetsAsync(room.Id, userId, keyIds, key.Id, items.Select(i => i!.Value.FileId))).ToDictionary(t => t.FileId, t => t.NeedsRecovery);
 
         var result = new List<RecoveryWritten>(items.Count);
         try

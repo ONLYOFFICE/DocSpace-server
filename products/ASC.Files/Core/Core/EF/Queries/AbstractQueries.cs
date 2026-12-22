@@ -282,13 +282,13 @@ public partial class FilesDbContext
     }
 
     /// <summary>
-    /// The named files that are encrypted current files of a room, at any depth, each with whether it needs recovery
-    /// for the user.
+    /// The named files that are encrypted current files of a room, at any depth, and hold a wrap for the recovery key,
+    /// each with whether it needs recovery for the user.
     /// </summary>
     [PreCompileQuery]
-    public IAsyncEnumerable<RecoveryTarget> RecoveryTargetsAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<int> fileIds)
+    public IAsyncEnumerable<RecoveryTarget> RecoveryTargetsAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
-        return AbstractQueries.RecoveryTargetsAsync(this, tenantId, roomId, userId, keyIds, fileIds);
+        return AbstractQueries.RecoveryTargetsAsync(this, tenantId, roomId, userId, keyIds, recoveryKeyId, fileIds);
     }
 }
 
@@ -470,12 +470,13 @@ static file class AbstractQueries
                     .OrderBy(k => k.FileId)
                     .Select(k => k.FileId));
 
-    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, IEnumerable<int>, IAsyncEnumerable<RecoveryTarget>> RecoveryTargetsAsync =
+    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, Guid, IEnumerable<int>, IAsyncEnumerable<RecoveryTarget>> RecoveryTargetsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<int> fileIds) =>
+            (FilesDbContext ctx, int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds) =>
                 ctx.Files
                     .Where(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted && fileIds.Contains(f.Id))
                     .Where(f => ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId))
+                    .Where(f => ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == recoveryKeyId))
                     .Select(f => new RecoveryTarget
                     {
                         FileId = f.Id,
