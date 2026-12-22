@@ -52,6 +52,11 @@ public class DefaultDistributedTaskQueueFactory(IServiceProvider serviceProvider
 
 public static class DefaultDistributedTaskQueueFactoryExtension
 {
+    // The cleaner of the queue cancels a running task that has published nothing for this long, so a configured value
+    // is half a minute at least.
+    public const int MinTimeUntilUnregisterInSeconds = 30;
+    public const int MaxTimeUntilUnregisterInSeconds = 86400;
+
     public static void RegisterQueue<T>(this IServiceCollection services, int? maxThreadsCount = 0, int? timeUntilUnregisterInSeconds = 60) where T : DistributedTask
     {
         services.TryAddSingleton(svc => svc.GetRequiredService<Channel<T>>().Reader);
@@ -74,11 +79,24 @@ public static class DefaultDistributedTaskQueueFactoryExtension
         // How many tasks of the queue run at once is fixed in code; an installation can raise it for one queue with
         // core:queue:<task type name>:maxThreadsCount (e.g. core:queue:AuditReportTask:maxThreadsCount=4).
         services.AddOptions<DistributedTaskQueueFactoryOptions>(typeof(T).FullName ?? typeof(T).Name)
-            .Configure<IConfiguration>((options, configuration) =>
+            .Configure<IConfiguration, ILogger<DistributedTaskQueueFactoryOptions>>((options, configuration, logger) =>
             {
                 if (int.TryParse(configuration[$"core:queue:{typeof(T).Name}:maxThreadsCount"], out var configured) && configured > 0)
                 {
                     options.MaxThreadsCount = configured;
+                }
+
+                // How long a task stays in the queue after its last change, in seconds: 30 to 86400 (a day), e.g. 60. The
+                // queue then drops its record: a finished task is no longer readable; a running task that has published
+                // nothing for that long is cancelled, so the value must outlast the longest step of a job between two
+                // publications; a task still waiting for a thread is not cancelled: it loses its record and runs when it
+                // gets a thread, which writes the record again. Without the key the value of the registration stays as it is.
+                var lifetimeKey = $"core:queue:{typeof(T).Name}:timeUntilUnregisterInSeconds";
+                if (configuration[lifetimeKey] != null)
+                {
+                    options.TimeUntilUnregisterInSeconds = configuration.ReadInt(
+                        lifetimeKey, Math.Clamp(options.TimeUntilUnregisterInSeconds, MinTimeUntilUnregisterInSeconds, MaxTimeUntilUnregisterInSeconds),
+                        MinTimeUntilUnregisterInSeconds, MaxTimeUntilUnregisterInSeconds, logger);
                 }
             });
     }

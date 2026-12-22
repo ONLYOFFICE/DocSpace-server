@@ -40,9 +40,12 @@ namespace ASC.Files.Tests.Tests._01_Files.Create;
 [Trait("Category", "CRUD")]
 [Trait("Feature", "Files")]
 public class HtmlFileCreateTests(
-    AspireAppFixture fixture)
-    : BaseTest(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task CreateHtmlFile_InRoom_CreatesFileWithTitleAndContent()
     {

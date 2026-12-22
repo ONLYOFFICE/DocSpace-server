@@ -42,16 +42,19 @@ namespace ASC.Files.Tests.Tests._01_Files.Create;
 [Trait("Category", "Validation")]
 [Trait("Feature", "Files")]
 public class FileCreateWithoutMyDocumentsTests(
-    AspireAppFixture fixture)
-    : BaseTest(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string FolderNotFound = "The required folder was not found";
 
     [Fact]
     public async Task CreateFileInMyDocuments_Guest_Returns404()
     {
         // Arrange
-        var guest = await InviteGuest();
+        var guest = await SharedMember(EmployeeType.Guest);
         await _filesClient.Authenticate(guest);
 
         // Act
@@ -68,7 +71,7 @@ public class FileCreateWithoutMyDocumentsTests(
     public async Task CreateFile_FolderIdZero_Guest_Returns404()
     {
         // Arrange
-        var guest = await InviteGuest();
+        var guest = await SharedMember(EmployeeType.Guest);
         await _filesClient.Authenticate(guest);
 
         // Act
@@ -89,7 +92,7 @@ public class FileCreateWithoutMyDocumentsTests(
     public async Task CreateFile_FolderIdZero_User_CreatesInMyDocuments()
     {
         // Arrange
-        var user = await InviteContact(EmployeeType.User);
+        var user = await SharedMember(EmployeeType.User);
         await _filesClient.Authenticate(user);
         var my = (await _foldersApi.GetMyFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response.Current;
 

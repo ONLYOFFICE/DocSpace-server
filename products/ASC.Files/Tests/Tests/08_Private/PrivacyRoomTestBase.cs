@@ -221,7 +221,7 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
 
         while (!satisfied && DateTime.UtcNow < deadline)
         {
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
             last = await probe();
             satisfied = until(last);
         }

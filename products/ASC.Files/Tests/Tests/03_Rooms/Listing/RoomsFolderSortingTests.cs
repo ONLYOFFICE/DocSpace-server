@@ -37,6 +37,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.Listing;
 /// GET /files/rooms - pagination (count/startIndex/total) and sortBy/sortOrder.
 /// </summary>
 [Trait("Category", "Rooms")]
+[SlowClass]
 public class RoomsFolderSortingTests(
     AspireAppFixture fixture)
     : RoomsFolderTestBase(fixture)
@@ -138,7 +139,6 @@ public class RoomsFolderSortingTests(
         foreach (var suffix in (string[])["C", "A", "B"])
         {
             await CreateCustomRoom($"{marker} {suffix}");
-            await Task.Delay(1100, TestContext.Current.CancellationToken);
         }
 
         // Act - filterValue is served from the search index, which is written asynchronously, so
@@ -165,7 +165,6 @@ public class RoomsFolderSortingTests(
         foreach (var suffix in (string[])["C", "A", "B"])
         {
             await CreateCustomRoom($"{marker} {suffix}");
-            await Task.Delay(1100, TestContext.Current.CancellationToken);
         }
 
         // Act - filterValue is served from the search index, which is written asynchronously, so
@@ -190,9 +189,14 @@ public class RoomsFolderSortingTests(
 
         foreach (var suffix in (string[])["First", "Second", "Third"])
         {
+            if (createdIds.Count > 0)
+            {
+                // the creation date is stored with a precision of one second
+                await Task.Delay(1100, TestContext.Current.CancellationToken);
+            }
+
             var room = await CreateCustomRoom($"{marker} {suffix}");
             createdIds.Add(room.Id);
-            await Task.Delay(1100, TestContext.Current.CancellationToken);
         }
 
         // Act - filterValue is served from the search index, which is written asynchronously, so
@@ -215,9 +219,14 @@ public class RoomsFolderSortingTests(
 
         foreach (var suffix in (string[])["First", "Second", "Third"])
         {
+            if (createdIds.Count > 0)
+            {
+                // the creation date is stored with a precision of one second
+                await Task.Delay(1100, TestContext.Current.CancellationToken);
+            }
+
             var room = await CreateCustomRoom($"{marker} {suffix}");
             createdIds.Add(room.Id);
-            await Task.Delay(1100, TestContext.Current.CancellationToken);
         }
 
         // Act - filterValue is served from the search index, which is written asynchronously, so

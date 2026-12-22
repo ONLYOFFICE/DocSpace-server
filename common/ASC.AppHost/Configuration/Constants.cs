@@ -95,6 +95,8 @@ public static class Constants
     public const int StudioNotifyPort = 5006;
     public const int OpensearchPort = 9200;
     public const int MySqlPort = 33306;
+    public const int RedisPort = 6379;
+    public const int RabbitMqPort = 5672;
     public const int DocSpaceMcpPort = 8000;
     public const int PlaywrightUiPort = 3333;
     public const int E2ETestsUiPort = 3334;
@@ -198,6 +200,9 @@ public static class Constants
     public const int WebhookTestRetryCount = 3;
     public static TimeSpan WebhookTestRetryInterval { get; } = TimeSpan.FromMilliseconds(500);
     public static TimeSpan WebhookTestRequestTimeout { get; } = TimeSpan.FromSeconds(12);
+
+    // webhooks:pollPeriod of the same profile: the sender looks for due retries this often instead of every 5 seconds.
+    public static TimeSpan WebhookTestPollPeriod { get; } = TimeSpan.FromSeconds(1);
 
     // UrlValidator.DefaultBlacklist with 127.0.0.0/8 narrowed to 127.0.0.1/32: the receiver is reached as
     // WebhookReceiverHost, while localhost stays refused (bug 80980). A non-empty list replaces the default as a

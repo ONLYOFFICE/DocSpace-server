@@ -123,7 +123,7 @@ public class FormFillInRecentAndFavoritesTests(
             }
 
             DateTime.UtcNow.Should().BeBefore(deadline, "the form must appear in Recent within the deadline");
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
@@ -143,7 +143,7 @@ public class FormFillInRecentAndFavoritesTests(
             }
 
             DateTime.UtcNow.Should().BeBefore(deadline, "the form must appear in Favorites within the deadline");
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

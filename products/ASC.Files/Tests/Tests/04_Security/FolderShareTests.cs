@@ -35,6 +35,7 @@ namespace ASC.Files.Tests.Tests._04_Security;
 
 [Trait("Category", "Security")]
 [Trait("Feature", "Sharing")]
+[SlowClass]
 public class FolderShareTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)

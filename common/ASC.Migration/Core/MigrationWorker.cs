@@ -52,6 +52,7 @@ public class MigrationWorker(
         await Start(tenantId, item => item.InitMigrate(tenantId, userId, migrationApiInfo));
     }
 
+    // The record of a job that runs is left to the job: the copy read here can be older than the state it has published.
     private async Task Start(int tenantId, Action<MigrationOperation> init)
     {
         try
@@ -73,8 +74,6 @@ public class MigrationWorker(
 
                 await _queue.EnqueueTask(item);
             }
-
-            await item.PublishChanges();
         }
         finally
         {
