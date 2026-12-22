@@ -54,6 +54,9 @@ public static class ContainerMemoryExtensions
     /// <summary>One Identity JVM, 492 MiB measured idle with <see cref="IdentityJavaOptions"/>.</summary>
     public const string IdentityLimit = "768m";
 
+    /// <summary>DynamoDB local holding the identity client table in memory; the Identity JVM's limit, not measured.</summary>
+    public const string DynamoDbLocalLimit = "768m";
+
     /// <summary>OpenSearch: 512 MiB heap plus Lucene off-heap and the ingest-attachment (Tika) parsers.</summary>
     public const string OpensearchLimit = "1536m";
 

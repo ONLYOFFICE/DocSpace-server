@@ -342,6 +342,46 @@ public class MessageService(
         return await Sender.SendAsync(message);
     }
 
+    /// <summary>
+    /// Sends a message for a caller that is not the request's portal session, e.g. one a signature names:
+    /// the portal and the user are <paramref name="userData"/>; address, user agent and page come from the request.
+    /// </summary>
+    public async Task SendAsync(MessageUserData userData, MessageInitiator initiator, MessageAction action, MessageTarget target, params string[] description)
+    {
+        if (Sender == null)
+        {
+            return;
+        }
+
+        var message = messageFactory.Create(Request, userData, initiator.ToStringFast(), action, target, description);
+        if (!messagePolicy.Check(message))
+        {
+            return;
+        }
+
+        await Sender.SendAsync(message);
+    }
+
+    /// <summary>
+    /// Records a login of a caller that is not the request's portal session: <paramref name="login"/> is the name the
+    /// login history shows. The entry is not an active connection of the user.
+    /// </summary>
+    public async Task SendLoginAsync(MessageUserData userData, string login, MessageAction action)
+    {
+        if (Sender == null)
+        {
+            return;
+        }
+
+        var message = messageFactory.Create(Request, userData, login, action, null);
+        if (!messagePolicy.Check(message))
+        {
+            return;
+        }
+
+        await Sender.SendAsync(message);
+    }
+
     public async Task SendAsync(MessageUserData userData, MessageAction action, string ip, string browser, string platform, params string[] description)
     {
         if (Sender == null)
