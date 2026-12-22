@@ -70,6 +70,12 @@ public class RecoveryKeyManager(
     /// <summary>Where the maker's id starts in a wrap, 16 bytes in the byte order of the UUID's text form.</summary>
     public const int WrapMakerOffset = 38;
 
+    /// <summary>Where the text of <see cref="SenderTextOf"/> starts in the base64 of a file key.</summary>
+    public const int SenderTextStart = 52;
+
+    /// <summary>The length of the text of <see cref="SenderTextOf"/>.</summary>
+    public const int SenderTextLength = 20;
+
     /// <summary>The largest pin record of a user in bytes.</summary>
     public const int PinMaxSize = 1024;
 
@@ -455,7 +461,7 @@ public class RecoveryKeyManager(
         var fileDao = daoFactory.GetFileDao<int>();
         // shortcut: every private room is read with its counts and paged here, as the coverage summary does; move the
         // paging into the query when a portal has far more private rooms than the stand had.
-        var rooms = (await fileDao.GetRecoveryRoomsAsync(userId, await CurrentKeyIdsAsync(userId), key.Id)).Where(r => r.FilesToRecover > 0).ToList();
+        var rooms = (await fileDao.GetRecoveryRoomsAsync(userId, await CurrentKeyIdsAsync(userId), FormerSendersOf(key), key.Id)).Where(r => r.FilesToRecover > 0).ToList();
         if (rooms.Count == 0)
         {
             return new RecoveryRoomsPage([]);
@@ -476,7 +482,7 @@ public class RecoveryKeyManager(
     {
         var (_, key, room) = await DemandRecoveryAsync(userId, roomId);
 
-        var ids = await daoFactory.GetFileDao<int>().GetRecoveryFilesAsync(room.Id, userId, await CurrentKeyIdsAsync(userId), key.Id, afterFileId, count + 1);
+        var ids = await daoFactory.GetFileDao<int>().GetRecoveryFilesAsync(room.Id, userId, await CurrentKeyIdsAsync(userId), FormerSendersOf(key), key.Id, afterFileId, count + 1);
 
         return new RecoveryFilesPage(ids.Count > count ? ids[..count] : ids, ids.Count > count);
     }
@@ -484,11 +490,12 @@ public class RecoveryKeyManager(
     /// <summary>
     /// Whether the room has a file to recover for <paramref name="userId"/> that holds a wrap for the key
     /// <paramref name="keyId"/>: the query of <see cref="GetRecoveryFilesAsync"/>, read for one row, with no check of
-    /// the caller. A user without a key set has every such file to recover; a key set that cannot be read is 409.
+    /// the caller. A key issued with a former recovery key counts here: the user holds it for a current pair. A user without
+    /// a key set has every such file to recover; a key set that cannot be read is 409.
     /// </summary>
     public async Task<bool> HasRecoverableFilesAsync(int roomId, Guid userId, Guid keyId)
     {
-        return (await daoFactory.GetFileDao<int>().GetRecoveryFilesAsync(roomId, userId, await CurrentKeyIdsAsync(userId), keyId, 0, 1)).Count != 0;
+        return (await daoFactory.GetFileDao<int>().GetRecoveryFilesAsync(roomId, userId, await CurrentKeyIdsAsync(userId), [], keyId, 0, 1)).Count != 0;
     }
 
     /// <summary>
@@ -877,7 +884,7 @@ public class RecoveryKeyManager(
     {
         var fileDao = daoFactory.GetFileDao<int>();
         // The current key asked as a user: a file that needs its wrap is a file to recover for it.
-        var uncovered = wraps.Count == 0 ? [] : (await fileDao.GetRecoveryTargetsAsync(roomId, key.Id, [key.Id], FormerIdOf(key), wraps.Select(w => w.FileId)))
+        var uncovered = wraps.Count == 0 ? [] : (await fileDao.GetRecoveryTargetsAsync(roomId, key.Id, [key.Id], [], FormerIdOf(key), wraps.Select(w => w.FileId)))
             .ToDictionary(t => t.FileId, t => t.NeedsRecovery);
 
         var callerId = authContext.CurrentAccount.ID;
@@ -961,17 +968,25 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// One page of the active users who hold file keys issued with a former key, ascending: for the portal owner or a
-    /// recovery administrator.
+    /// One page of the active users who hold file keys issued with a former key, after <paramref name="afterUserId"/>,
+    /// ascending, each with the number of such files, and whether more follow; after the checks of
+    /// <see cref="DemandRecoveryKeyAsync"/>.
     /// </summary>
-    public async Task<(List<(Guid UserId, int Files)> Users, bool HasMore)> GetFormerKeyUsersAsync(Guid? afterUserId, int count)
+    public async Task<(List<IssuedKeysHolder> Users, bool HasMore)> GetFormerKeyUsersAsync(Guid? afterUserId, int count)
     {
-        await DemandManagerAsync();
+        var formerSenders = FormerSendersOf(await DemandRecoveryKeyAsync());
+        if (formerSenders.Count == 0 || daoFactory.GetFileDao<int>() is not FileDao fileDao)
+        {
+            return ([], false);
+        }
 
-        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+        var holders = await fileDao.GetIssuedKeysHoldersAsync(formerSenders);
+        var active = (await userManager.GetUsersAsync(EmployeeStatus.Active)).Select(u => u.Id).ToHashSet();
+        var after = afterUserId ?? Guid.Empty;
+        var users = holders.Where(h => h.UserId.CompareTo(after) > 0 && active.Contains(h.UserId)).OrderBy(h => h.UserId).Take(count + 1).ToList();
+
+        return (users.Count > count ? users[..count] : users, users.Count > count);
     }
-
-    private const string NotAvailableYet = "The operation is not available yet";
 
     /// <summary>The most files one call for headers takes, an id named twice counting once.</summary>
     public const int MaxHeaders = 50;
@@ -1125,7 +1140,7 @@ public class RecoveryKeyManager(
             return [];
         }
 
-        var wraps = await daoFactory.GetFileDao<int>().GetRecoveryWrapsAsync(room.Id, userId, keyIds, key.Id, ids);
+        var wraps = await daoFactory.GetFileDao<int>().GetRecoveryWrapsAsync(room.Id, userId, keyIds, FormerSendersOf(key), key.Id, ids);
 
         return await RecoveryAudit.AfterStoredAsync(() => RecordRecoveryAsync(MessageAction.RecoveryKeyWrapsIssued, userId, room.Id, wraps.Select(w => w.FileId)), wraps);
     }
@@ -1248,12 +1263,13 @@ public class RecoveryKeyManager(
         }
 
         var fileDao = daoFactory.GetFileDao<int>();
-        var targets = (await fileDao.GetRecoveryTargetsAsync(room.Id, userId, keyIds, key.Id, items.Select(i => i!.Value.FileId))).ToDictionary(t => t.FileId, t => t.NeedsRecovery);
+        var formerSenders = FormerSendersOf(key);
+        var targets = (await fileDao.GetRecoveryTargetsAsync(room.Id, userId, keyIds, formerSenders, key.Id, items.Select(i => i!.Value.FileId))).ToDictionary(t => t.FileId, t => t.NeedsRecovery);
 
         var result = new List<RecoveryWritten>(items.Count);
         try
         {
-            await WriteRecoveryItemsAsync(fileDao, userId, keyIds, targets, items, result);
+            await WriteRecoveryItemsAsync(fileDao, userId, keyIds, formerSenders, targets, items, result);
         }
         finally
         {
@@ -1321,7 +1337,7 @@ public class RecoveryKeyManager(
 
     private const string NeedsNoRecovery = "The file needs no recovery for the user";
 
-    private async Task WriteRecoveryItemsAsync(IFileDao<int> fileDao, Guid userId, List<Guid> keyIds, Dictionary<int, bool> targets,
+    private async Task WriteRecoveryItemsAsync(IFileDao<int> fileDao, Guid userId, List<Guid> keyIds, List<string> formerSenders, Dictionary<int, bool> targets,
         List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items, List<RecoveryWritten> result)
     {
         var failureLogged = false;
@@ -1339,8 +1355,9 @@ public class RecoveryKeyManager(
             {
                 try
                 {
-                    // Decided in the store: a key the user got for a current pair since the read is kept, not replaced.
-                    if (!await fileDao.ReplaceFileKeyUnlessCurrentAsync(fileId, new FileKeyData { UserId = userId, PublicKeyId = publicKeyId, PrivateKeyEnc = privateKeyEnc }, keyIds))
+                    // Decided in the store: a key the user got for a current pair since the read is kept, not replaced, unless
+                    // a former recovery key issued it.
+                    if (!await fileDao.ReplaceFileKeyUnlessCurrentAsync(fileId, new FileKeyData { UserId = userId, PublicKeyId = publicKeyId, PrivateKeyEnc = privateKeyEnc }, keyIds, formerSenders))
                     {
                         error = new() { StatusCode = (int)HttpStatusCode.Conflict, Message = NeedsNoRecovery };
                     }
@@ -1745,6 +1762,15 @@ public class RecoveryKeyManager(
             logger.WarningRecoveryKeyCoverageSocketFailed(exception);
         }
     }
+
+    /// <summary>
+    /// The characters the base64 of a file key issued by <paramref name="senderId"/> has from <see cref="SenderTextStart"/>:
+    /// bytes 1 to 15 of the id, which start on a whole group of base64. A query finds the keys of a sender by them.
+    /// </summary>
+    public static string SenderTextOf(Guid senderId) => Convert.ToBase64String(senderId.ToByteArray(bigEndian: true).AsSpan(1));
+
+    /// <summary>The texts of every former key of the portal, by which a file key issued with one is told.</summary>
+    private static List<string> FormerSendersOf(RecoveryKeySettings key) => [.. (key.FormerKeys ?? []).Select(f => SenderTextOf(f.Id))];
 
     /// <summary>
     /// Whether <paramref name="value"/> is a wrap for the key that <paramref name="makerId"/> may store: canonical base64

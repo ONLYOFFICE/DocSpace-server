@@ -90,6 +90,34 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return (scene, [.. fileIds.Order()], current.GetProperty("id").GetGuid());
     }
 
+    /// <summary>
+    /// A private room of another user with <paramref name="files"/> files, ascending, whose keys the member got from the
+    /// key of the scene, which was replaced since: the former key. The files have a wrap for the current key too. The
+    /// client is the portal owner afterwards, who is no member.
+    /// </summary>
+    protected async Task<(RecoveryScene Scene, List<int> FileIds, Guid CurrentId)> RoomIssuedWithTheFormerKey(int files)
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileIds = new List<int>();
+        for (var i = 0; i < files; i++)
+        {
+            fileIds.Add(await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true));
+        }
+
+        fileIds.Sort();
+        await _filesClient.Authenticate(Owner);
+        (await RecoveryWrite(scene.Member.Id, scene.RoomId, fileIds.Select(id => (id, scene.MemberKeyId, Wrap(scene.RecoveryKeyId))))).Items
+            .Should().Equal(fileIds.Select(id => (id, (int?)null)));
+        (await RecoveryRooms(scene.Member.Id)).Rooms.Should().BeEmpty("the key that issued the keys is the current one");
+
+        var (status, current) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        status.Should().Be(200, current.ToString());
+        var currentId = current.GetProperty("id").GetGuid();
+        (await StoreRoomWraps(scene.RoomId, currentId, fileIds.Select(id => (id, Wrap(Owner.Id))))).Items.Should().Equal(fileIds.Select(id => (id, (int?)null)));
+
+        return (scene, fileIds, currentId);
+    }
+
     /// <summary><c>setRecoveryKeyRoomWraps</c> as the current caller with the body as sent: the status and the error code of each item.</summary>
     protected async Task<(int Status, List<(int FileId, int? Error)> Items)> StoreRoomWraps(int roomId, string json)
     {

@@ -615,7 +615,7 @@ internal class SharePointFileDao(
         return Task.FromResult(new List<Guid>());
     }
 
-    public Task<bool> ReplaceFileKeyUnlessCurrentAsync(string fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds)
+    public Task<bool> ReplaceFileKeyUnlessCurrentAsync(string fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders)
     {
         return Task.FromResult(false);
     }
@@ -640,12 +640,12 @@ internal class SharePointFileDao(
         return Task.FromResult((new RecoveryKeyCoverageTotals(0, 0, 0, 0), new List<RecoveryKeyRoomCoverage>()));
     }
 
-    public Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId)
+    public Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId)
     {
         return Task.FromResult(new List<RecoveryRoom>());
     }
 
-    public Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count)
+    public Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId, int afterFileId, int count)
     {
         return Task.FromResult(new List<int>());
     }
@@ -655,12 +655,12 @@ internal class SharePointFileDao(
         return Task.FromResult(new List<int>());
     }
 
-    public Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
+    public Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
         return Task.FromResult(new List<RecoveryWrap>());
     }
 
-    public Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
+    public Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
         return Task.FromResult(new List<RecoveryTarget>());
     }

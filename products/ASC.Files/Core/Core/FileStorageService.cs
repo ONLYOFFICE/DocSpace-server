@@ -6329,7 +6329,7 @@ public class FileStorageService //: IFileStorageService
             // A key over one made for a former pair is replaced only while the stored key is still such a one.
             foreach (var (entry, keyIds) in replacingFormer)
             {
-                if (await FileKeysStoreException.RunAsync(() => fileDao.ReplaceFileKeyUnlessCurrentAsync(file.Id, entry, keyIds)))
+                if (await FileKeysStoreException.RunAsync(() => fileDao.ReplaceFileKeyUnlessCurrentAsync(file.Id, entry, keyIds, [])))
                 {
                     stored.Add(entry.UserId);
                 }

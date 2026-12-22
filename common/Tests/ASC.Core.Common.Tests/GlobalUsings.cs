@@ -331,6 +331,7 @@ global using ProtoContractAttribute = ProtoBuf.ProtoContractAttribute;
 global using QuotaSocketManager = ASC.Core.Common.Quota.QuotaSocketManager;
 global using RecoveryAudit = ASC.Web.Files.Classes.RecoveryAudit;
 global using RecoveryKeyChangeOrder = ASC.Web.Files.Classes.RecoveryKeyChangeOrder;
+global using RecoveryKeyManager = ASC.Web.Files.Classes.RecoveryKeyManager;
 global using RecoveryKeySettings = ASC.Web.Files.Classes.RecoveryKeySettings;
 global using RecoveryKeyState = ASC.Web.Files.Classes.RecoveryKeyState;
 global using RecoveryKeyWraps = ASC.Web.Files.Classes.RecoveryKeyWraps;

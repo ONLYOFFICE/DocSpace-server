@@ -3045,7 +3045,7 @@ internal class FileDao(
         return kept;
     }
 
-    public async Task<bool> ReplaceFileKeyUnlessCurrentAsync(int fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds)
+    public async Task<bool> ReplaceFileKeyUnlessCurrentAsync(int fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         var entity = new DbFileKeys
@@ -3068,7 +3068,7 @@ internal class FileDao(
 
             // A key made for a current pair stays, so the insert below meets it as a duplicate: two writes at once store
             // one key, and the other is told it was kept.
-            await context.DeleteFileKeyUnlessUnderAsync(tenantId, fileId, key.UserId, currentKeyIds);
+            await context.DeleteFileKeyUnlessUnderAsync(tenantId, fileId, key.UserId, currentKeyIds, formerSenders);
             context.DbFileKeys.Add(entity);
             try
             {
@@ -3139,20 +3139,33 @@ internal class FileDao(
         return local.AddTicks(-(local.Ticks % TimeSpan.TicksPerSecond));
     }
 
-    public async Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId)
+    public async Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.RecoveryRoomsAsync(tenantId, userId, keyIds, recoveryKeyId).ToListAsync();
+        return await filesDbContext.RecoveryRoomsAsync(tenantId, userId, keyIds, formerSenders, recoveryKeyId).ToListAsync();
     }
 
-    public async Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count)
+    public async Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId, int afterFileId, int count)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.RecoveryFilesAsync(tenantId, roomId, userId, keyIds, recoveryKeyId, afterFileId, count).ToListAsync();
+        return await filesDbContext.RecoveryFilesAsync(tenantId, roomId, userId, keyIds, formerSenders, recoveryKeyId, afterFileId, count).ToListAsync();
+    }
+
+    /// <summary>
+    /// The users who hold file keys whose text names one of <paramref name="formerSenders"/> (see
+    /// <see cref="RecoveryKeyManager.SenderTextOf"/>), each with the number of such encrypted files of private rooms,
+    /// active or archived; in no order, whatever the state of the account.
+    /// </summary>
+    public async Task<List<IssuedKeysHolder>> GetIssuedKeysHoldersAsync(IReadOnlyCollection<string> formerSenders)
+    {
+        var tenantId = _tenantManager.GetCurrentTenantId();
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.IssuedKeysHoldersAsync(tenantId, formerSenders).ToListAsync();
     }
 
     public async Task<List<int>> GetFilesWithoutCurrentKeyAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, bool anyKey)
@@ -3163,12 +3176,12 @@ internal class FileDao(
         return await filesDbContext.FilesWithoutCurrentKeyAsync(tenantId, roomId, userId, keyIds, anyKey).ToListAsync();
     }
 
-    public async Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
+    public async Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.RecoveryWrapsAsync(tenantId, roomId, userId, keyIds, recoveryKeyId, fileIds).ToListAsync();
+        return await filesDbContext.RecoveryWrapsAsync(tenantId, roomId, userId, keyIds, formerSenders, recoveryKeyId, fileIds).ToListAsync();
     }
 
     /// <summary>
@@ -3195,12 +3208,12 @@ internal class FileDao(
         return await filesDbContext.RoomWrappedFilesAsync(tenantId, roomId, recoveryKeyId, exceptKeyId, fileIds).ToListAsync();
     }
 
-    public async Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
+    public async Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.RecoveryTargetsAsync(tenantId, roomId, userId, keyIds, recoveryKeyId, fileIds).ToListAsync();
+        return await filesDbContext.RecoveryTargetsAsync(tenantId, roomId, userId, keyIds, formerSenders, recoveryKeyId, fileIds).ToListAsync();
     }
 
     public async IAsyncEnumerable<int> GetFileIdsWithKeyAsync(IEnumerable<int> fileIds, Guid userId)

@@ -146,11 +146,14 @@ public partial class FilesDbContext
         return AbstractQueries.DeleteFileKeysOfUsersAsync(this, tenantId, fileIds, userIds);
     }
 
-    /// <summary>Removes the key the file holds for the user unless it was made for one of the key pairs named.</summary>
+    /// <summary>
+    /// Removes the key the file holds for the user unless it was made for one of the key pairs named and holds none of
+    /// <paramref name="formerSenders"/>.
+    /// </summary>
     [PreCompileQuery]
-    public Task<int> DeleteFileKeyUnlessUnderAsync(int tenantId, int fileId, Guid userId, IEnumerable<Guid> keyIds)
+    public Task<int> DeleteFileKeyUnlessUnderAsync(int tenantId, int fileId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders)
     {
-        return AbstractQueries.DeleteFileKeyUnlessUnderAsync(this, tenantId, fileId, userId, keyIds);
+        return AbstractQueries.DeleteFileKeyUnlessUnderAsync(this, tenantId, fileId, userId, keyIds, formerSenders);
     }
 
     [PreCompileQuery]
@@ -235,12 +238,13 @@ public partial class FilesDbContext
 
     /// <summary>
     /// Every private room, active or archived, with its encrypted current files at any depth that need recovery for the
-    /// user (no key of the user under one of <paramref name="keyIds"/>), and those of them with a wrap for the recovery key.
+    /// user (no key of the user under one of <paramref name="keyIds"/> that holds none of <paramref name="formerSenders"/>), and
+    /// those of them with a wrap for the recovery key.
     /// </summary>
     [PreCompileQuery]
-    public IAsyncEnumerable<RecoveryRoom> RecoveryRoomsAsync(int tenantId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId)
+    public IAsyncEnumerable<RecoveryRoom> RecoveryRoomsAsync(int tenantId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders, Guid recoveryKeyId)
     {
-        return AbstractQueries.RecoveryRoomsAsync(this, tenantId, userId, keyIds, recoveryKeyId);
+        return AbstractQueries.RecoveryRoomsAsync(this, tenantId, userId, keyIds, formerSenders, recoveryKeyId);
     }
 
     /// <summary>
@@ -258,9 +262,9 @@ public partial class FilesDbContext
     /// recovery key, after a file id, ascending.
     /// </summary>
     [PreCompileQuery]
-    public IAsyncEnumerable<int> RecoveryFilesAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count)
+    public IAsyncEnumerable<int> RecoveryFilesAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders, Guid recoveryKeyId, int afterFileId, int count)
     {
-        return AbstractQueries.RecoveryFilesAsync(this, tenantId, roomId, userId, keyIds, recoveryKeyId, afterFileId, count);
+        return AbstractQueries.RecoveryFilesAsync(this, tenantId, roomId, userId, keyIds, formerSenders, recoveryKeyId, afterFileId, count);
     }
 
     /// <summary>
@@ -268,9 +272,9 @@ public partial class FilesDbContext
     /// need recovery for the user.
     /// </summary>
     [PreCompileQuery]
-    public IAsyncEnumerable<RecoveryWrap> RecoveryWrapsAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
+    public IAsyncEnumerable<RecoveryWrap> RecoveryWrapsAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
-        return AbstractQueries.RecoveryWrapsAsync(this, tenantId, roomId, userId, keyIds, recoveryKeyId, fileIds);
+        return AbstractQueries.RecoveryWrapsAsync(this, tenantId, roomId, userId, keyIds, formerSenders, recoveryKeyId, fileIds);
     }
 
     /// <summary>
@@ -298,9 +302,19 @@ public partial class FilesDbContext
     /// each with whether it needs recovery for the user.
     /// </summary>
     [PreCompileQuery]
-    public IAsyncEnumerable<RecoveryTarget> RecoveryTargetsAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds)
+    public IAsyncEnumerable<RecoveryTarget> RecoveryTargetsAsync(int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds)
     {
-        return AbstractQueries.RecoveryTargetsAsync(this, tenantId, roomId, userId, keyIds, recoveryKeyId, fileIds);
+        return AbstractQueries.RecoveryTargetsAsync(this, tenantId, roomId, userId, keyIds, formerSenders, recoveryKeyId, fileIds);
+    }
+
+    /// <summary>
+    /// The users who hold keys that hold one of <paramref name="formerSenders"/>, each with the number of such keys of
+    /// encrypted current files of private rooms in Rooms or in the archive.
+    /// </summary>
+    [PreCompileQuery]
+    public IAsyncEnumerable<IssuedKeysHolder> IssuedKeysHoldersAsync(int tenantId, IEnumerable<string> formerSenders)
+    {
+        return AbstractQueries.IssuedKeysHoldersAsync(this, tenantId, formerSenders);
     }
 }
 
@@ -422,9 +436,9 @@ static file class AbstractQueries
                     .Count(r => ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId &&
                                                      (p.FolderType == FolderType.VirtualRooms || p.FolderType == FolderType.Archive))));
 
-    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<Guid>, Guid, IAsyncEnumerable<RecoveryRoom>> RecoveryRoomsAsync =
+    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<Guid>, IEnumerable<string>, Guid, IAsyncEnumerable<RecoveryRoom>> RecoveryRoomsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId) =>
+            (FilesDbContext ctx, int tenantId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders, Guid recoveryKeyId) =>
                 ctx.Folders
                     .Where(r => r.TenantId == tenantId)
                     .Where(r => ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == r.Id && s.Private))
@@ -438,10 +452,12 @@ static file class AbstractQueries
                         Archived = ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId && p.FolderType == FolderType.Archive),
                         FilesToRecover = ctx.Files.Count(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted &&
                                                               ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id) &&
-                                                              !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId))),
+                                                              !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId) &&
+                                                                                       !formerSenders.Contains(k.PrivateKeyEnc.Substring(RecoveryKeyManager.SenderTextStart, RecoveryKeyManager.SenderTextLength)))),
                         RecoverableFiles = ctx.Files.Count(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted &&
                                                                 ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == r.Id) &&
-                                                                !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId)) &&
+                                                                !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId) &&
+                                                                                         !formerSenders.Contains(k.PrivateKeyEnc.Substring(RecoveryKeyManager.SenderTextStart, RecoveryKeyManager.SenderTextLength))) &&
                                                                 ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == recoveryKeyId))
                     }));
 
@@ -455,26 +471,28 @@ static file class AbstractQueries
                     .OrderBy(f => f.Id)
                     .Select(f => f.Id));
 
-    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, Guid, int, int, IAsyncEnumerable<int>> RecoveryFilesAsync =
+    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, IEnumerable<string>, Guid, int, int, IAsyncEnumerable<int>> RecoveryFilesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count) =>
+            (FilesDbContext ctx, int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders, Guid recoveryKeyId, int afterFileId, int count) =>
                 ctx.Files
                     .Where(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted && f.Id > afterFileId)
                     .Where(f => ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId))
-                    .Where(f => !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId)))
+                    .Where(f => !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId) &&
+                                                         !formerSenders.Contains(k.PrivateKeyEnc.Substring(RecoveryKeyManager.SenderTextStart, RecoveryKeyManager.SenderTextLength))))
                     .Where(f => ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == recoveryKeyId))
                     .OrderBy(f => f.Id)
                     .Select(f => f.Id)
                     .Take(count));
 
-    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, Guid, IEnumerable<int>, IAsyncEnumerable<RecoveryWrap>> RecoveryWrapsAsync =
+    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, IEnumerable<string>, Guid, IEnumerable<int>, IAsyncEnumerable<RecoveryWrap>> RecoveryWrapsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds) =>
+            (FilesDbContext ctx, int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds) =>
                 ctx.DbFileKeys
                     .Where(k => k.TenantId == tenantId && k.UserId == recoveryKeyId && fileIds.Contains(k.FileId))
                     .Where(k => ctx.Files.Any(f => f.TenantId == tenantId && f.Id == k.FileId && f.CurrentVersion && f.Encrypted &&
                                                    ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId)))
-                    .Where(k => !ctx.DbFileKeys.Any(u => u.TenantId == tenantId && u.FileId == k.FileId && u.UserId == userId && keyIds.Contains(u.PublicKeyId)))
+                    .Where(k => !ctx.DbFileKeys.Any(u => u.TenantId == tenantId && u.FileId == k.FileId && u.UserId == userId && keyIds.Contains(u.PublicKeyId) &&
+                                                         !formerSenders.Contains(u.PrivateKeyEnc.Substring(RecoveryKeyManager.SenderTextStart, RecoveryKeyManager.SenderTextLength))))
                     .OrderBy(k => k.FileId)
                     .Select(k => new RecoveryWrap { FileId = k.FileId, PrivateKeyEnc = k.PrivateKeyEnc }));
 
@@ -501,9 +519,9 @@ static file class AbstractQueries
                     .OrderBy(k => k.FileId)
                     .Select(k => k.FileId));
 
-    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, Guid, IEnumerable<int>, IAsyncEnumerable<RecoveryTarget>> RecoveryTargetsAsync =
+    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, IEnumerable<string>, Guid, IEnumerable<int>, IAsyncEnumerable<RecoveryTarget>> RecoveryTargetsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds) =>
+            (FilesDbContext ctx, int tenantId, int roomId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds) =>
                 ctx.Files
                     .Where(f => f.TenantId == tenantId && f.CurrentVersion && f.Encrypted && fileIds.Contains(f.Id))
                     .Where(f => ctx.Tree.Any(t => t.FolderId == f.ParentId && t.ParentId == roomId))
@@ -511,14 +529,30 @@ static file class AbstractQueries
                     .Select(f => new RecoveryTarget
                     {
                         FileId = f.Id,
-                        NeedsRecovery = !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId))
+                        NeedsRecovery = !ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.FileId == f.Id && k.UserId == userId && keyIds.Contains(k.PublicKeyId) &&
+                                                                 !formerSenders.Contains(k.PrivateKeyEnc.Substring(RecoveryKeyManager.SenderTextStart, RecoveryKeyManager.SenderTextLength)))
                     }));
 
-    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, Task<int>> DeleteFileKeyUnlessUnderAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, int fileId, Guid userId, IEnumerable<Guid> keyIds) =>
+    public static readonly Func<FilesDbContext, int, IEnumerable<string>, IAsyncEnumerable<IssuedKeysHolder>> IssuedKeysHoldersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<string> formerSenders) =>
+                ctx.DbFileKeys
+                    .Where(k => k.TenantId == tenantId && formerSenders.Contains(k.PrivateKeyEnc.Substring(RecoveryKeyManager.SenderTextStart, RecoveryKeyManager.SenderTextLength)))
+                    .Where(k => ctx.Files.Any(f => f.TenantId == tenantId && f.Id == k.FileId && f.CurrentVersion && f.Encrypted &&
+                                                   ctx.Tree.Any(t => t.FolderId == f.ParentId &&
+                                                                     ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == t.ParentId && s.Private) &&
+                                                                     ctx.Folders.Any(r => r.TenantId == tenantId && r.Id == t.ParentId &&
+                                                                                          ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == r.ParentId &&
+                                                                                                               (p.FolderType == FolderType.VirtualRooms || p.FolderType == FolderType.Archive))))))
+                    .GroupBy(k => k.UserId)
+                    .Select(g => new IssuedKeysHolder { UserId = g.Key, Files = g.Count() }));
+
+    public static readonly Func<FilesDbContext, int, int, Guid, IEnumerable<Guid>, IEnumerable<string>, Task<int>> DeleteFileKeyUnlessUnderAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery((FilesDbContext ctx, int tenantId, int fileId, Guid userId, IEnumerable<Guid> keyIds, IEnumerable<string> formerSenders) =>
             ctx.DbFileKeys
                 .Where(x => x.TenantId == tenantId && x.FileId == fileId && x.UserId == userId)
-                .Where(x => !keyIds.Contains(x.PublicKeyId))
+                .Where(x => !keyIds.Contains(x.PublicKeyId) ||
+                            formerSenders.Contains(x.PrivateKeyEnc.Substring(RecoveryKeyManager.SenderTextStart, RecoveryKeyManager.SenderTextLength)))
                 .ExecuteDelete());
 
     public static readonly Func<FilesDbContext, int, Guid, Task<int>> DeleteAllFileKeysOfUserAsync =

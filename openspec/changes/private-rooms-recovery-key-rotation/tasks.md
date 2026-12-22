@@ -52,10 +52,10 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 ## 4. Issued keys
 
-- [ ] 4.1 The condition of decision 13 in the five queries and in the write. Verify: new `RecoveryIssuedKeysTests`,
+- [x] 4.1 The condition of decision 13 in the five queries and in the write. Verify: new `RecoveryIssuedKeysTests`,
   `IT RecoveryFilesTests`, `IT RecoveryWriteTests`, `IT RecoveryWrapsTests`; `UT` of the text of an id against a key made
   with it
-- [ ] 4.2 `GET privacyroom/recoveryKey/former/users` (decision 12). Verify: new `RecoveryFormerUsersTests`
+- [x] 4.2 `GET privacyroom/recoveryKey/former/users` (decision 12). Verify: new `RecoveryFormerUsersTests`
 - [ ] 4.3 Tell the client team that the logic is complete, with the commit
 
 ## 5. Texts

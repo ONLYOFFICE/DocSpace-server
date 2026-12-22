@@ -70,7 +70,7 @@ trusts which key.
 11. **Issued keys are found by the text of the row.** The condition compares 20 characters of the stored base64, which hold 15
     of the 16 bytes of the sender, with the same characters of the former ids: `SUBSTRING`, which both databases have, with
     no decoding and no new column. Ids are random, so 15 bytes tell them apart; the column compares without case, which
-    leaves more than enough. A row of another length matches nothing.
+    leaves more than enough. A row too short to hold the text matches nothing.
 
     Measured on 2026-12-22 in a MySQL 9.7 of its own with the options of the stand (buffer pool 128 MB): the schema of the
     branch, 50 private rooms, 4 567 and 47 541 rows issued with the former key. Milliseconds, the first run, then the range of
@@ -97,6 +97,11 @@ trusts which key.
     never replaced its key, and into the write: `DeleteFileKeyUnlessUnderAsync` also deletes a row whose sender is in the
     list, in the transaction that inserts the new one. A row the user wrote meanwhile names another sender, is not deleted,
     and the insert meets it: 409.
+
+    Three callers pass an empty list. The assignment of a room owner reads `RecoveryFilesAsync` to ask whether the new owner
+    holds a key for a current pair of every file with a wrap, as its requirement says: an issued key is one, whoever issued
+    it. The members' own write (`StoreAcceptedFileKeysAsync`) keeps its rule of replacement. The
+    write of wraps for the current key asks about wraps, which users make.
 14. **Audit.** 5192 `RecoveryKeyRoomWrapsStored` (room, number, ids) and 5193 `RecoveryKeyFormerWrapsDeleted` (former id, number
     of wraps). `RecoveryKeyReplaced` gets the mark, the two read events the id of the key that was read, the current or the
     former one, as their third value.
@@ -133,8 +138,7 @@ trusts which key.
 
 ## Shapes for the client
 
-Routes start with `/api/2.0/privacyroom/`. Until its logic lands, a new route answers 501 after the checks of the sign-in,
-the installation and the role, and the new fields of answers are left out.
+Routes start with `/api/2.0/privacyroom/`. The logic of every route below is in place since group 4 of the tasks.
 
 | Route | Request | Answer |
 |---|---|---|

@@ -581,10 +581,11 @@ public interface IFileDao<T>
 
     /// <summary>
     /// Stores <paramref name="key"/> in place of the key the file holds for its recipient, unless that key was made for
-    /// one of <paramref name="currentKeyIds"/>; false when such a key is there, which is kept. Decided in the store, so a
-    /// current key written since the caller looked is never replaced.
+    /// one of <paramref name="currentKeyIds"/> and names none of <paramref name="formerSenders"/> as its sender (see
+    /// <see cref="RecoveryKeyManager.SenderTextOf"/>); false when such a key is there, which is kept. Decided in the store,
+    /// so a current key written since the caller looked is never replaced.
     /// </summary>
-    Task<bool> ReplaceFileKeyUnlessCurrentAsync(T fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds);
+    Task<bool> ReplaceFileKeyUnlessCurrentAsync(T fileId, FileKeyData key, IReadOnlyCollection<Guid> currentKeyIds, IReadOnlyCollection<string> formerSenders);
 
     /// <summary>
     /// The encrypted current files of the room, at any depth, that hold a key for <paramref name="holderId"/> and none
@@ -617,16 +618,18 @@ public interface IFileDao<T>
     /// <summary>
     /// Every private room, active or archived, with its encrypted current files at any depth for which
     /// <paramref name="userId"/> holds no key under one of <paramref name="keyIds"/>, and those of them with a key of
-    /// <paramref name="recoveryKeyId"/>; rooms without such files are included with zero.
+    /// <paramref name="recoveryKeyId"/>; rooms without such files are included with zero. A key that names one of
+    /// <paramref name="formerSenders"/> as its sender (see <see cref="RecoveryKeyManager.SenderTextOf"/>) does not count, here
+    /// and in the other queries that take them.
     /// </summary>
-    Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId);
+    Task<List<RecoveryRoom>> GetRecoveryRoomsAsync(Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId);
 
     /// <summary>
     /// The encrypted current files of the room, at any depth, for which <paramref name="userId"/> holds no key under one
     /// of <paramref name="keyIds"/> and that hold a key of <paramref name="recoveryKeyId"/>, with an id greater than
     /// <paramref name="afterFileId"/>, ascending, at most <paramref name="count"/>.
     /// </summary>
-    Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, int afterFileId, int count);
+    Task<List<int>> GetRecoveryFilesAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId, int afterFileId, int count);
 
     /// <summary>
     /// The encrypted current files of the room, at any depth, for which <paramref name="userId"/> holds no key under one of
@@ -639,14 +642,14 @@ public interface IFileDao<T>
     /// files of the room, at any depth, for which <paramref name="userId"/> holds no key under one of
     /// <paramref name="keyIds"/>.
     /// </summary>
-    Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds);
+    Task<List<RecoveryWrap>> GetRecoveryWrapsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds);
 
     /// <summary>
     /// Those of <paramref name="fileIds"/> that are encrypted current files of the room, at any depth, and hold a wrap of
     /// <paramref name="recoveryKeyId"/>, each with whether <paramref name="userId"/> holds no key of it under one of
     /// <paramref name="keyIds"/>.
     /// </summary>
-    Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, Guid recoveryKeyId, IEnumerable<int> fileIds);
+    Task<List<RecoveryTarget>> GetRecoveryTargetsAsync(int roomId, Guid userId, IEnumerable<Guid> keyIds, IReadOnlyCollection<string> formerSenders, Guid recoveryKeyId, IEnumerable<int> fileIds);
 
     #endregion
 }

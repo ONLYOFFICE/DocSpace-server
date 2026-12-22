@@ -117,6 +117,14 @@ public class RecoveryTarget
     public bool NeedsRecovery { get; init; }
 }
 
+/// <summary>A user who holds file keys issued with a former recovery key, and the number of such files.</summary>
+public class IssuedKeysHolder
+{
+    public Guid UserId { get; init; }
+
+    public int Files { get; init; }
+}
+
 /// <summary>One file of a recovery write: why its key was not stored, or no error when it was.</summary>
 public class RecoveryWritten
 {
