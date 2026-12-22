@@ -354,6 +354,9 @@
   <data name="RecoveryKeyPasswordRefused" xml:space="preserve">
     <value>Wrong password for the recovery key sent by {0}</value>
   </data>
+  <data name="RecoveryKeyDisabled" xml:space="preserve">
+    <value>Recovery key {0} disabled</value>
+  </data>
   <data name="PrivateLinkOpened" xml:space="preserve">
     <value>External link {1} of {0} opened</value>
   </data>

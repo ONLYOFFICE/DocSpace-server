@@ -102,6 +102,21 @@ public class RecoveryKeySocketTests(AspireAppFixture fixture) : RecoveryKeyTestB
     }
 
     [Fact]
+    public async Task ADisabledKey_ReachesAMembersClient_WithItsState()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var member = await InviteContact(EmployeeType.User);
+        var id = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        await using var socket = await ConnectSocket(member);
+        await socket.SubscribeAsync(false, cancellationToken, "quota");
+
+        await _filesClient.Authenticate(Owner);
+        (await SetKeyState("disable", id)).Status.Should().Be(200);
+
+        await socket.WaitForAsync(Event, payload => payload.GetProperty("id").GetGuid() == id && payload.GetProperty("state").GetString() == "disabled", cancellationToken: cancellationToken);
+    }
+
+    [Fact]
     public async Task ARefusedReplacement_SendsNoEvent()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

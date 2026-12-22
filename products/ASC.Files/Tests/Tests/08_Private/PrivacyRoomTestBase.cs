@@ -80,9 +80,17 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
     /// <summary>Sends <c>replaceRecoveryKey</c> as the current caller and returns the status and the response.</summary>
     protected Task<(int Status, JsonElement Response)> ReplaceRecoveryKey(object? body) => SendRecoveryKey(HttpMethod.Put, body);
 
-    private async Task<(int Status, JsonElement Response)> SendRecoveryKey(HttpMethod method, object? body)
+    /// <summary>
+    /// A route that changes the state of the key, <c>disable</c> or <c>enable</c>, as the current caller, with the password
+    /// of <see cref="RecoveryCaller"/>: the status and the response.
+    /// </summary>
+    protected Task<(int Status, JsonElement Response)> SetKeyState(string route, Guid keyId) => SetKeyState(route, new { id = keyId });
+
+    protected Task<(int Status, JsonElement Response)> SetKeyState(string route, object body) => SendRecoveryKey(HttpMethod.Put, body, $"{CreatePath}/{route}");
+
+    private async Task<(int Status, JsonElement Response)> SendRecoveryKey(HttpMethod method, object? body, string path = CreatePath)
     {
-        using var request = new HttpRequestMessage(method, CreatePath);
+        using var request = new HttpRequestMessage(method, path);
         if (body != null)
         {
             request.Content = body is string json ? new StringContent(json, Encoding.UTF8, "application/json") : JsonContent.Create(WithCallerPassword(body));

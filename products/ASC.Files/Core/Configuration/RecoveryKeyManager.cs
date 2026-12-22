@@ -542,13 +542,65 @@ public class RecoveryKeyManager(
 
     /// <summary>
     /// Disables the active key <paramref name="keyId"/>: for the portal owner or a recovery administrator with their own
-    /// password.
+    /// password. The key keeps its wraps until <see cref="DeletionDelay"/> has passed. The lock is the one under which
+    /// <see cref="StoreWrapIfCurrentAsync"/> stores a wrap, so none is stored once this returned.
     /// </summary>
     public async Task<RecoveryKeySettings> DisableAsync(Guid? keyId, string passwordHash)
     {
         await DemandManagerAsync();
 
-        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+        return await ChangeKeyAsync(keyId, passwordHash, DemandManagerAsync, current =>
+        {
+            if (current.State != RecoveryKeyState.Active)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The recovery key is already disabled");
+            }
+
+            var now = DateTime.UtcNow;
+
+            return current with { State = RecoveryKeyState.Disabled, DisabledBy = authContext.CurrentAccount.ID, DisabledOn = now, DeletesOn = now + DeletionDelay };
+        }, MessageAction.RecoveryKeyDisabled);
+    }
+
+    /// <summary>How long a disabled key keeps its wraps.</summary>
+    public static readonly TimeSpan DeletionDelay = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// A change of the state of the key <paramref name="keyId"/> after the check of the caller's role: a missing id (400),
+    /// the password (see <see cref="DemandPasswordAsync"/>), then under the lock of the key the role again, no key (404),
+    /// another key (409) and the refusals of <paramref name="change"/>. A stored change is recorded and announced.
+    /// </summary>
+    private async Task<RecoveryKeySettings> ChangeKeyAsync(Guid? keyId, string passwordHash, Func<Task> demandRole, Func<RecoveryKeySettings, RecoveryKeySettings> change, MessageAction action)
+    {
+        if (keyId is not { } id || id == Guid.Empty)
+        {
+            throw new ArgumentException(null, nameof(keyId));
+        }
+
+        await DemandPasswordAsync(passwordHash);
+
+        return await RunLockedAsync(async () =>
+        {
+            await demandRole();
+
+            var current = await ReadAsync() ?? throw new ItemNotFoundException("The portal has no recovery key");
+            if (current.Id != id)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the current recovery key");
+            }
+
+            var changed = change(current);
+            if (!await settingsManager.SaveAsync(changed))
+            {
+                throw new Exception("The state of the recovery key could not be saved.");
+            }
+
+            return (changed, true);
+        }, async key =>
+        {
+            await RecordAsync(action, MessageTarget.Create(key.Id), [key.Id.ToString()]);
+            await AnnounceAsync(key);
+        });
     }
 
     /// <summary>Makes the disabled key <paramref name="keyId"/> active again: for the portal owner with their own password.</summary>

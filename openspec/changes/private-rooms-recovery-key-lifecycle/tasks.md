@@ -58,7 +58,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
   `FileSharing` and in `ShareLinkKeyDao.DeleteAsync`; `ReplaceAsync` adds the former key. Complete the table of readers of the
   state in design.md. Verify: `RecoveryKeyFormerIdsTests` (new), `IT RecoveryKeyWrapLifetimeTests`,
   `IT RecoveryKeyStoreReadTests` with a stored record of the former form. Red: a link under a former id
-- [ ] 3.2 `disable` with its event 5188, the announcement and the refusals in the order of decision 3. Verify: new
+- [x] 3.2 `disable` with its event 5188, the announcement and the refusals in the order of decision 3. Verify: new
   `RecoveryKeyDisableTests`. Red: the role; the batch in progress
 - [ ] 3.3 A disabled key takes and gives nothing: the requirement of this name over every route. Verify: new
   `RecoveryKeyDisabledRoutesTests`, `IT RecoveryKeyReplaceRaceTests`

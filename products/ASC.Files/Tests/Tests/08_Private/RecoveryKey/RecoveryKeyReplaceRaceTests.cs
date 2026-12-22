@@ -41,8 +41,6 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 [Trait("Feature", "PrivacyRoom")]
 public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKeyTestBase(fixture)
 {
-    private const string RecoveryKeySettingsId = "2ce5ddbb-26c8-455b-9af3-d63f26a8e02a";
-
     [Fact]
     public async Task AWriteUnderTheFormerId_AfterTheReplacement_IsSkipped()
     {
@@ -184,39 +182,5 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
             current.Should().Be(former);
             DeletedFiles((await delete).Answer).Should().Equal(fileId);
         }
-    }
-
-    /// <summary>Waits on a deadline until a trigger of the test holds the named lock: the held write has started.</summary>
-    private async Task SaveStarted(string marker)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-
-        while (true)
-        {
-            await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-            await using var command = connection.CreateCommand();
-            command.CommandText = $"SELECT IS_USED_LOCK('{marker}') IS NOT NULL;";
-            var started = Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture) > 0;
-
-            if (started)
-            {
-                return;
-            }
-
-            DateTime.UtcNow.Should().BeBefore(deadline, "the held write starts");
-            await Task.Delay(100, TestContext.Current.CancellationToken);
-        }
-    }
-
-    private async Task<long> RowsUnder(Guid keyId)
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-
-        command.CommandText = "SELECT COUNT(*) FROM files_file_keys WHERE tenant_id = @tenant AND user_id = @user;";
-        command.Parameters.AddWithValue("@tenant", TenantId);
-        command.Parameters.AddWithValue("@user", keyId.ToString());
-
-        return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
     }
 }
