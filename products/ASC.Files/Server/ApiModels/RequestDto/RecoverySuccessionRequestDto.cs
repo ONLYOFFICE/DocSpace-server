@@ -161,6 +161,96 @@ public class GetRecoveryKeyRoomWrapsRequestDto
     [FromQuery(Name = "count")]
     [Range(1, MaxCount)]
     public int Count { get; set; } = MaxCount;
+
+    /// <summary>
+    /// The recovery key whose wraps are asked for: the `id` of `recoveryKey` or of its `formerKey` in
+    /// `GET api/2.0/files/settings`. Leave it out for the current key.
+    /// </summary>
+    /// <example>3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b</example>
+    [FromQuery(Name = "keyId")]
+    public Guid? KeyId { get; set; }
+}
+
+/// <summary>
+/// A wrap for the recovery key of one file of a private room.
+/// </summary>
+public class SetRecoveryKeyWrapRequest
+{
+    /// <summary>
+    /// The file, by its numeric id. Take it from `fileId` of the wraps of
+    /// `GET api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`, asked for with the `id` of the former key as `keyId`.
+    /// </summary>
+    /// <example>12345</example>
+    public int FileId { get; set; }
+
+    /// <summary>
+    /// The key of the file, encrypted by the client for the current recovery key, 102 bytes in base64, with the caller
+    /// named as its maker. The plain key never reaches the portal.
+    /// </summary>
+    /// <example>SFBLRQIB...</example>
+    public string PrivateKeyEnc { get; set; }
+}
+
+/// <summary>
+/// The current recovery key and the wraps for it.
+/// </summary>
+public class SetRecoveryKeyRoomWrapsRequest
+{
+    /// <summary>
+    /// The current recovery key: the `id` of `recoveryKey` of `GET api/2.0/files/settings`.
+    /// </summary>
+    /// <example>3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b</example>
+    public Guid? Id { get; set; }
+
+    /// <summary>
+    /// The wraps, one per file.
+    /// </summary>
+    /// <example>[{"fileId": 12345, "privateKeyEnc": "SFBLRQIB..."}]</example>
+    public List<SetRecoveryKeyWrapRequest> Wraps { get; set; }
+}
+
+/// <summary>
+/// The private room and the wraps for the recovery key to store for its files.
+/// </summary>
+public class SetRecoveryKeyRoomWrapsRequestDto
+{
+    /// <summary>
+    /// The private room. Take it from the `roomId` of a room listed by `GET api/2.0/privacyroom/recoveryKey/rooms`.
+    /// </summary>
+    /// <example>1234</example>
+    [FromRoute(Name = "roomId")]
+    public required int RoomId { get; set; }
+
+    /// <summary>
+    /// The recovery key and the wraps.
+    /// </summary>
+    /// <example>{"id": "3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b", "wraps": [{"fileId": 12345, "privateKeyEnc": "SFBLRQIB..."}]}</example>
+    [FromBody]
+    public SetRecoveryKeyRoomWrapsRequest Wraps { get; set; }
+}
+
+/// <summary>
+/// The page of the users who hold file keys issued with a former recovery key.
+/// </summary>
+public class GetFormerRecoveryKeyUsersRequestDto
+{
+    /// <summary>The most users one page holds.</summary>
+    public const int MaxCount = 100;
+
+    /// <summary>
+    /// The last `userId` of the previous page; the page starts after it. Leave it out for the first page.
+    /// </summary>
+    /// <example>9924256B-447C-4F19-9dbd-8ad8c39e8ff5</example>
+    [FromQuery(Name = "afterUserId")]
+    public Guid? AfterUserId { get; set; }
+
+    /// <summary>
+    /// The most users to return in this page; leave it out for the largest page.
+    /// </summary>
+    /// <example>100</example>
+    [FromQuery(Name = "count")]
+    [Range(1, MaxCount)]
+    public int Count { get; set; } = MaxCount;
 }
 
 /// <summary>
@@ -174,6 +264,13 @@ public class GetRecoveryKeyFileHeadersRequest
     /// </summary>
     /// <example>[12345, 12346]</example>
     public List<int> FileIds { get; set; }
+
+    /// <summary>
+    /// The recovery key the files have a wrap for: the `id` of `recoveryKey` or of its `formerKey` in
+    /// `GET api/2.0/files/settings`. Leave it out for the current key.
+    /// </summary>
+    /// <example>3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b</example>
+    public Guid? KeyId { get; set; }
 }
 
 /// <summary>

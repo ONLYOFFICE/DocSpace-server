@@ -153,6 +153,16 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         ("PUT", "api/2.0/privacyroom/recoveryKey/phraseConfirmed", "{}")
     ];
 
+    /// <summary>The routes of the change of the key, each with a valid body and with an empty one.</summary>
+    private static readonly (string Method, string Path, string? Body)[] _rotationStageRoutes =
+    [
+        ("PUT", "api/2.0/privacyroom/recoveryKey/rooms/1/wraps", $$"""{"id":"{{Guid.NewGuid()}}","wraps":[]}"""),
+        ("PUT", "api/2.0/privacyroom/recoveryKey/rooms/1/wraps", "{}"),
+        ("DELETE", "api/2.0/privacyroom/recoveryKey/former", $$"""{"id":"{{Guid.NewGuid()}}","passwordHash":"x"}"""),
+        ("DELETE", "api/2.0/privacyroom/recoveryKey/former", "{}"),
+        ("GET", "api/2.0/privacyroom/recoveryKey/former/users", null)
+    ];
+
     private static async Task<int> Send(HttpClient files, string method, string path, string? body)
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), path);
@@ -210,6 +220,17 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         }
     }
 
+    [Fact]
+    public async Task TheRoutesOfTheRotationStage_Are403ForThePortalOwner()
+    {
+        var files = await FilesAsOwner();
+
+        foreach (var (method, path, body) in _rotationStageRoutes)
+        {
+            (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
+        }
+    }
+
     /// <summary>A query value out of range is refused by the validation of the request before the route runs.</summary>
     [Fact]
     public async Task AnOutOfRangeCount_Is400BeforeThe403()
@@ -222,6 +243,7 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
         (await Send(files, "GET", $"api/2.0/privacyroom/recoveryKey/users/{Guid.NewGuid()}/rooms/1/files?count=0", null)).Should().Be(400);
         (await Send(files, "GET", "api/2.0/privacyroom/recoveryKey/rooms?count=0", null)).Should().Be(400);
         (await Send(files, "GET", "api/2.0/privacyroom/recoveryKey/rooms/1/wraps?count=0", null)).Should().Be(400);
+        (await Send(files, "GET", "api/2.0/privacyroom/recoveryKey/former/users?count=0", null)).Should().Be(400);
     }
 
     /// <summary>

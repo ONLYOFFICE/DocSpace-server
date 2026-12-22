@@ -616,7 +616,7 @@ public class PrivacyRoomControllerCommon(
     [HttpGet("recoveryKey/rooms/{roomId:int}/wraps")]
     public async Task<RecoveryKeyRoomWrapsDto> GetRecoveryKeyRoomWraps(GetRecoveryKeyRoomWrapsRequestDto inDto)
     {
-        return (await recoveryKeyManager.GetRoomWrapsAsync(inDto.RoomId, inDto.AfterFileId, inDto.Count)).Map();
+        return (await recoveryKeyManager.GetRoomWrapsAsync(inDto.RoomId, inDto.AfterFileId, inDto.Count, inDto.KeyId)).Map();
     }
 
     /// <remarks>
@@ -647,7 +647,7 @@ public class PrivacyRoomControllerCommon(
     [HttpPost("recoveryKey/rooms/{roomId:int}/headers")]
     public async Task<List<RecoveryKeyFileHeaderDto>> GetRecoveryKeyFileHeaders(GetRecoveryKeyFileHeadersRequestDto inDto)
     {
-        return [.. (await recoveryKeyManager.GetRoomHeadersAsync(inDto.RoomId, inDto.Headers?.FileIds)).Select(h => h.Map())];
+        return [.. (await recoveryKeyManager.GetRoomHeadersAsync(inDto.RoomId, inDto.Headers?.FileIds, inDto.Headers?.KeyId)).Select(h => h.Map())];
     }
 
     /// <remarks>
@@ -683,6 +683,98 @@ public class PrivacyRoomControllerCommon(
         }
 
         return new RecoveryKeyWrapsDeletedDto { FileIds = deleted };
+    }
+
+    /// <remarks>
+    /// Stores wraps for the current recovery key of files of a private room. Use it after a change of the key. First read
+    /// the wraps of the former key and open them with that key. Then send new wraps made from what they hold. The wraps of
+    /// the former key stay. The answer has one item per file, in the order sent. An item that was not stored has `error`,
+    /// and its `statusCode` is the HTTP status that says why. It is Not Found when the file is no encrypted file of the
+    /// room. It is also Not Found when the file has no wrap for the former key. It is Conflict when the file has a wrap for the current key already. It is Bad Request when
+    /// `privateKeyEnc` is no wrap made by the caller. It is Internal Server Error when the store failed. The call still
+    /// handles the other items. The list `wraps` holds 0 to 200 items, each with a `fileId` named once. Otherwise the call returns
+    /// 400 and stores nothing. A missing `id` or a room that is not private also returns 400. If `id` is not the current
+    /// recovery key, the call returns 409. Only a recovery administrator can call it, the portal owner included. Other
+    /// callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an
+    /// installation that is not self-hosted, every caller gets 403. The call returns 404 while the private rooms app is
+    /// off. It also returns 404 for an unknown room or a portal without an active recovery key. The call changes data.
+    /// Repeating it stores nothing new.
+    /// </remarks>
+    /// <summary>
+    /// Store room wraps for the recovery key
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps</path>
+    /// <collection>list</collection>
+    [SwaggerResponse(200, "One item per file in the order sent, with `error` for a file whose wrap was not stored", typeof(IEnumerable<RecoveryAccessWrittenDto>))]
+    [SwaggerResponse(400, "`id` or `wraps` is missing, `wraps` has more than 200 items or names a file twice, or the room is not private")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
+    [SwaggerResponse(409, "`id` is not the id of the current recovery key")]
+    [SessionOnly]
+    [HttpPut("recoveryKey/rooms/{roomId:int}/wraps")]
+    public async Task<List<RecoveryAccessWrittenDto>> SetRecoveryKeyRoomWraps(SetRecoveryKeyRoomWrapsRequestDto inDto)
+    {
+        var wraps = inDto.Wraps?.Wraps?.Select(w => w == null ? ((int, string)?)null : (w.FileId, w.PrivateKeyEnc)).ToList();
+
+        return [.. (await recoveryKeyManager.SetRoomWrapsAsync(inDto.RoomId, inDto.Wraps?.Id, wraps)).Select(w => w.Map())];
+    }
+
+    /// <remarks>
+    /// Deletes every wrap of the recovery key that was replaced last. This finishes the change to the current key.
+    /// After it the current key can be disabled or replaced again. A file with a wrap for the former key alone is then covered by
+    /// no recovery key. So first check `formerKeyFiles` and `uncoveredFiles` of
+    /// `GET api/2.0/privacyroom/recoveryKey/coverage`. No other file key is deleted, and users keep the keys they received.
+    /// Only the portal owner can call it. Other callers get 403. A sign-in with an API key, an OAuth token, or basic
+    /// authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The call changes
+    /// data and cannot be undone. A repeated call returns 204 and deletes nothing. If `id` is not the key replaced last, the
+    /// call returns 409. A portal without a recovery key returns 404. The call returns 400 if `id` or `passwordHash` is
+    /// missing. The field `passwordHash` holds the caller's own password, hashed as for the sign-in. A wrong one returns
+    /// 403. While wrong attempts are blocked, the call also returns 403.
+    /// </remarks>
+    /// <summary>
+    /// Delete the wraps of the former recovery key
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/former</path>
+    [SwaggerResponse(204, "No wrap of the former key is stored")]
+    [SwaggerResponse(400, "`id` or `passwordHash` is missing or empty")]
+    [SwaggerResponse(403, "The caller is not the portal owner, the installation is not self-hosted, the password is not the caller's own, or wrong attempts are blocked, which `error.type` tells apart; or the request is signed in with an API key, an OAuth token, or basic authentication")]
+    [SwaggerResponse(404, "The portal has no recovery key")]
+    [SwaggerResponse(409, "`id` is not the id of the recovery key that was replaced last")]
+    [SessionOnly]
+    [HttpDelete("recoveryKey/former")]
+    public async Task<NoContentResult> DeleteFormerRecoveryKeyWraps([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] DeleteFormerRecoveryKeyWrapsRequestDto inDto)
+    {
+        await recoveryKeyManager.DeleteFormerWrapsAsync(inDto?.Id, inDto?.PasswordHash);
+
+        return NoContent();
+    }
+
+    /// <remarks>
+    /// Returns one page of the active users who hold file keys issued with a former recovery key. Each item has the number
+    /// of such files. A recovery administrator issued these keys before the recovery key was replaced. To give a user new
+    /// ones, restore the access of the user again. The rooms with these files are listed by
+    /// `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms`. Users come in ascending order of `userId`. While `hasMore` is true, send the last `userId` as `afterUserId` for
+    /// the next page. On a portal that never replaced its key, the list is empty. Only a recovery administrator can call it, the
+    /// portal owner included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication
+    /// also gets 403. On an installation that is not self-hosted, every caller gets 403. The call is read-only. A `count`
+    /// out of range returns 400. The call returns 404 while the private rooms app is off. A portal without an active
+    /// recovery key also returns 404.
+    /// </remarks>
+    /// <summary>
+    /// Get users with keys of a former recovery key
+    /// </summary>
+    /// <path>api/2.0/privacyroom/recoveryKey/former/users</path>
+    [SwaggerResponse(200, "One page of the users, with the number of files of each", typeof(FormerRecoveryKeyUsersDto))]
+    [SwaggerResponse(400, "`count` is out of range or not a number, or `afterUserId` is not an id")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, or the installation is not self-hosted")]
+    [SwaggerResponse(404, "The private rooms app is off, or the portal has no active recovery key")]
+    [SessionOnly]
+    [HttpGet("recoveryKey/former/users")]
+    public async Task<FormerRecoveryKeyUsersDto> GetFormerRecoveryKeyUsers(GetFormerRecoveryKeyUsersRequestDto inDto)
+    {
+        var (users, hasMore) = await recoveryKeyManager.GetFormerKeyUsersAsync(inDto.AfterUserId, inDto.Count);
+
+        return new FormerRecoveryKeyUsersDto { Users = [.. users.Select(u => new FormerRecoveryKeyUserDto { UserId = u.UserId, Files = u.Files })], HasMore = hasMore };
     }
 
     /// <remarks>

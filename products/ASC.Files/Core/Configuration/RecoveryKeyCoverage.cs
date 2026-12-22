@@ -46,6 +46,9 @@ public class RecoveryKeyCoverage
     /// <summary>The files whose wrap is newer than the last finished verification; every wrapped one while there was none.</summary>
     public required int UncheckedFiles { get; init; }
 
+    /// <summary>The files with a wrap for the former key and none for the current one; null until the query counts them.</summary>
+    public int? FormerKeyFiles { get; init; }
+
     public required List<RecoveryKeyRoomCoverage> Rooms { get; init; }
 
     /// <summary>The time of the last finished verification of the current key, or null while it has none.</summary>
@@ -68,6 +71,9 @@ public class RecoveryKeyRoomCoverage
 
     /// <summary>The files whose wrap is newer than the last finished verification; every wrapped one while there was none.</summary>
     public int UncheckedFiles { get; init; }
+
+    /// <summary>The files with a wrap for the former key and none for the current one; null until the query counts them.</summary>
+    public int? FormerKeyFiles { get; init; }
 
     public bool Archived { get; init; }
 

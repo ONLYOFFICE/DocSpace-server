@@ -489,9 +489,10 @@ public class RecoveryKeyManager(
     /// <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>. A page that holds a wrap is recorded
     /// in the audit trail before the answer.
     /// </summary>
-    public async Task<RecoveryKeyRoomWrapsPage> GetRoomWrapsAsync(int roomId, int afterFileId, int count)
+    public async Task<RecoveryKeyRoomWrapsPage> GetRoomWrapsAsync(int roomId, int afterFileId, int count, Guid? keyId = null)
     {
         var key = await DemandRecoveryKeyAsync();
+        DemandServed(key, keyId);
         var room = await DemandRecoveryRoomAsync(roomId);
 
         var wraps = daoFactory.GetFileDao<int>() is FileDao fileDao
@@ -784,6 +785,47 @@ public class RecoveryKeyManager(
         await AnnounceAsync(deleted.Key);
     }
 
+    /// <summary>The key a read of a room names in <paramref name="keyId"/>: none, or the current one; any other is 404.</summary>
+    private static void DemandServed(RecoveryKeySettings key, Guid? keyId)
+    {
+        if (keyId is { } id && id != key.Id)
+        {
+            throw new ItemNotFoundException("The key has no wraps to read");
+        }
+    }
+
+    /// <summary>
+    /// Stores wraps for the current key <paramref name="keyId"/> of files of the room: for the portal owner or a recovery
+    /// administrator.
+    /// </summary>
+    public async Task<List<RecoveryWritten>> SetRoomWrapsAsync(int roomId, Guid? keyId, List<(int FileId, string PrivateKeyEnc)?> wraps)
+    {
+        await DemandManagerAsync();
+
+        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+    }
+
+    /// <summary>Deletes every wrap of the former key <paramref name="keyId"/>: for the portal owner with their own password.</summary>
+    public Task DeleteFormerWrapsAsync(Guid? keyId, string passwordHash)
+    {
+        DemandOwner();
+
+        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+    }
+
+    /// <summary>
+    /// One page of the active users who hold file keys issued with a former key, ascending: for the portal owner or a
+    /// recovery administrator.
+    /// </summary>
+    public async Task<(List<(Guid UserId, int Files)> Users, bool HasMore)> GetFormerKeyUsersAsync(Guid? afterUserId, int count)
+    {
+        await DemandManagerAsync();
+
+        throw new CustomHttpException(HttpStatusCode.NotImplemented, NotAvailableYet);
+    }
+
+    private const string NotAvailableYet = "The operation is not available yet";
+
     /// <summary>The most files one call for headers takes, an id named twice counting once.</summary>
     public const int MaxHeaders = 50;
 
@@ -797,9 +839,10 @@ public class RecoveryKeyManager(
     /// <see cref="MaxHeaders"/> different ids, is refused before any of them is looked up. A call that serves a file is
     /// recorded in the audit trail before the answer; a storage that does not answer fails the call.
     /// </summary>
-    public async Task<List<RecoveryKeyFileHeader>> GetRoomHeadersAsync(int roomId, List<int> fileIds)
+    public async Task<List<RecoveryKeyFileHeader>> GetRoomHeadersAsync(int roomId, List<int> fileIds, Guid? keyId = null)
     {
         var key = await DemandRecoveryKeyAsync();
+        DemandServed(key, keyId);
         var room = await DemandRecoveryRoomAsync(roomId);
 
         ArgumentNullException.ThrowIfNull(fileIds);

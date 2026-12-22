@@ -45,6 +45,13 @@ public class ReplaceRecoveryKeyRequestDto
     public string PublicKey { get; set; }
 
     /// <summary>
+    /// True when somebody who should not know the recovery phrase of the key being replaced may know it. The mark stays with
+    /// that key in `formerKeys` of `GET api/2.0/files/settings`. Leave it out for false.
+    /// </summary>
+    /// <example>false</example>
+    public bool PhraseMayBeKnown { get; set; }
+
+    /// <summary>
     /// The caller's own password, hashed the way the client hashes it for `POST api/2.0/authentication`, sent as
     /// `passwordHash` there.
     /// </summary>

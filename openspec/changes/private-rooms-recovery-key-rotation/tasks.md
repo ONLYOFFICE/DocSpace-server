@@ -24,7 +24,7 @@ is regenerated. A method of `IFileDao` gets all its implementations; a query is 
 
 - [x] 1.1 Answer the four open questions in the journal of the contract page; measure the search for issued keys on 100 000
   rows first (decision 11). Verify: `VALIDATE`
-- [ ] 1.2 The three routes with their DTOs, `[SwaggerResponse]` for every code and descriptions; each answers 501 after the
+- [x] 1.2 The three routes with their DTOs, `[SwaggerResponse]` for every code and descriptions; each answers 501 after the
   checks of the sign-in, the installation and the role. The new fields of requests and answers of "Shapes for the client",
   left out of an answer until their group fills them. SaaS: 403. Verify: the build; `IT RecoverySessionOnlyTests`,
   `SAAS RecoveryKeySaasTests` with the new routes. Then the log entry with the commit

@@ -52,6 +52,25 @@ public class ChangeRecoveryKeyStateRequestDto
 }
 
 /// <summary>
+/// The former recovery key whose wraps are deleted, and the caller's password.
+/// </summary>
+public class DeleteFormerRecoveryKeyWrapsRequestDto
+{
+    /// <summary>
+    /// The id of the key that was replaced last: the `id` of `formerKey` of `recoveryKey` in `GET api/2.0/files/settings`.
+    /// </summary>
+    /// <example>5b0c7d9e-1f2a-4b3c-8d4e-5f6a7b8c9d0e</example>
+    public Guid? Id { get; set; }
+
+    /// <summary>
+    /// The caller's own password, hashed the way the client hashes it for `POST api/2.0/authentication`, sent as
+    /// `passwordHash` there.
+    /// </summary>
+    /// <example>a7a4a1c2f0e4b9d6c3e8f1a2b5c4d7e6f9a8b1c2d5e4f7a6b9c8d1e2f5a4b7c6</example>
+    public string PasswordHash { get; set; }
+}
+
+/// <summary>
 /// The recovery key whose recovery phrase was confirmed.
 /// </summary>
 public class SetRecoveryKeyPhraseConfirmedRequestDto

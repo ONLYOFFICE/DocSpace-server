@@ -71,7 +71,8 @@ public class RecoveryKeyRoomsDto
     /// "archived": false,
     /// "totalFiles": 3,
     /// "uncoveredFiles": 1,
-    /// "uncheckedFiles": 2
+    /// "uncheckedFiles": 2,
+    /// "formerKeyFiles": 0
     /// }
     /// ]
     /// </example>
@@ -158,6 +159,12 @@ public class RecoveryKeyRoomDto
     /// </summary>
     /// <example>2</example>
     public required int UncheckedFiles { get; set; }
+
+    /// <summary>
+    /// Those of `uncoveredFiles` that still have a wrap for the former recovery key. 0 while no such wrap is stored.
+    /// </summary>
+    /// <example>0</example>
+    public int? FormerKeyFiles { get; set; }
 }
 
 /// <summary>
@@ -329,4 +336,40 @@ public class RecoveryKeyPhraseConfirmedDto
     /// </summary>
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
     public required ApiDateTime PhraseConfirmedOn { get; set; }
+}
+
+/// <summary>
+/// One page of the users who hold file keys issued with a former recovery key.
+/// </summary>
+public class FormerRecoveryKeyUsersDto
+{
+    /// <summary>
+    /// The users of the page, in ascending order of `userId`. Empty when nobody is left after `afterUserId`.
+    /// </summary>
+    /// <example type="array">[{"userId": "9924256B-447C-4F19-9dbd-8ad8c39e8ff5", "files": 3}]</example>
+    public required List<FormerRecoveryKeyUserDto> Users { get; set; }
+
+    /// <summary>
+    /// True when more users follow: ask for the next page with `afterUserId` set to the last `userId` of this one.
+    /// </summary>
+    /// <example>false</example>
+    public required bool HasMore { get; set; }
+}
+
+/// <summary>
+/// A user who holds file keys issued with a former recovery key.
+/// </summary>
+public class FormerRecoveryKeyUserDto
+{
+    /// <summary>
+    /// The account.
+    /// </summary>
+    /// <example>9924256B-447C-4F19-9dbd-8ad8c39e8ff5</example>
+    public required Guid UserId { get; set; }
+
+    /// <summary>
+    /// The files whose key the user got with a former recovery key.
+    /// </summary>
+    /// <example>3</example>
+    public required int Files { get; set; }
 }

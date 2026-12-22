@@ -58,6 +58,13 @@ public class RecoveryKeyCoverageDto
     public required int UncheckedFiles { get; set; }
 
     /// <summary>
+    /// Those of `uncoveredFiles` that still have a wrap for the former recovery key, whatever the page. 0 while no such
+    /// wrap is stored.
+    /// </summary>
+    /// <example>0</example>
+    public int? FormerKeyFiles { get; set; }
+
+    /// <summary>
     /// When the last full verification of the wraps of the current recovery key finished. Absent while it has never
     /// been verified.
     /// </summary>
@@ -76,6 +83,7 @@ public class RecoveryKeyCoverageDto
     /// "totalFiles": 900,
     /// "uncoveredFiles": 340,
     /// "uncheckedFiles": 12,
+    /// "formerKeyFiles": 0,
     /// "archived": false,
     /// "ownerId": "9924256B-447C-4F19-9dbd-8ad8c39e8ff5",
     /// "ownerRemoved": false
@@ -120,6 +128,12 @@ public class RecoveryKeyCoverageRoomDto
     /// </summary>
     /// <example>12</example>
     public required int UncheckedFiles { get; set; }
+
+    /// <summary>
+    /// Those of `uncoveredFiles` that still have a wrap for the former recovery key. 0 while no such wrap is stored.
+    /// </summary>
+    /// <example>0</example>
+    public int? FormerKeyFiles { get; set; }
 
     /// <summary>
     /// True when the room is archived.

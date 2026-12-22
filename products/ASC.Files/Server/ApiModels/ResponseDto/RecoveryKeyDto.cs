@@ -93,6 +93,72 @@ public class RecoveryKeyDto
     /// </summary>
     /// <example>2026-12-18T10:15:00.0000000+03:00</example>
     public ApiDateTime PhraseConfirmedOn { get; set; }
+
+    /// <summary>
+    /// When the key was created. Absent for a key the portal stored without this time.
+    /// </summary>
+    /// <example>2026-12-18T10:15:00.0000000+03:00</example>
+    public ApiDateTime CreatedOn { get; set; }
+
+    /// <summary>
+    /// The recovery keys the portal had before this one, oldest first, the deleted ones included. Absent while there is none.
+    /// </summary>
+    /// <example type="array">[{"id": "5b0c7d9e-1f2a-4b3c-8d4e-5f6a7b8c9d0e", "phraseMayBeKnown": false}]</example>
+    public List<FormerRecoveryKeyDto> FormerKeys { get; set; }
+
+    /// <summary>
+    /// How many seconds after `disable` the key is deleted. Present only for a caller with `isRecoveryAdmin`.
+    /// </summary>
+    /// <example>604800</example>
+    public long? DeletionDelay { get; set; }
+
+    /// <summary>
+    /// The key replaced last, while wraps for it are still stored: the change to the current key is not finished until the
+    /// portal owner deletes them. Absent when no such wrap is left, and for a caller without `isRecoveryAdmin`.
+    /// </summary>
+    public RecoveryKeyChangeDto FormerKey { get; set; }
+}
+
+/// <summary>
+/// A recovery key the portal had before.
+/// </summary>
+public class FormerRecoveryKeyDto
+{
+    /// <summary>
+    /// The id the key had. No other key gets it.
+    /// </summary>
+    /// <example>5b0c7d9e-1f2a-4b3c-8d4e-5f6a7b8c9d0e</example>
+    public required Guid Id { get; set; }
+
+    /// <summary>
+    /// True when the replacement said that somebody who should not know the recovery phrase of the key may know it.
+    /// </summary>
+    /// <example>false</example>
+    public required bool PhraseMayBeKnown { get; set; }
+}
+
+/// <summary>
+/// The former recovery key of a change that is not finished.
+/// </summary>
+public class RecoveryKeyChangeDto
+{
+    /// <summary>
+    /// The id the former key had. Its wraps are read with it as `keyId`.
+    /// </summary>
+    /// <example>5b0c7d9e-1f2a-4b3c-8d4e-5f6a7b8c9d0e</example>
+    public required Guid Id { get; set; }
+
+    /// <summary>
+    /// The public X25519 key of the former key, 32 bytes in base64.
+    /// </summary>
+    /// <example>q83vEjRWeJCrze8SNFZ4kKvN7xI0VniQq83vEjRWeJA=</example>
+    public required string PublicKey { get; set; }
+
+    /// <summary>
+    /// When the current key took its place.
+    /// </summary>
+    /// <example>2026-12-18T10:15:00.0000000+03:00</example>
+    public required ApiDateTime ChangedOn { get; set; }
 }
 
 /// <summary>
@@ -123,9 +189,17 @@ public partial class RecoveryKeyMapper(ApiDateTimeHelper apiDateTimeHelper)
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.DisabledOn))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletesOn))]
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.PhraseConfirmedOn))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.CreatedOn))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.FormerKeys))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletionDelay))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.FormerKey))]
     private partial RecoveryKeyDto MapPublicKey(RecoveryKeySettings source);
 
     [MapperIgnoreTarget(nameof(RecoveryKeyDto.IsRecoveryAdmin))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.CreatedOn))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.FormerKeys))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.DeletionDelay))]
+    [MapperIgnoreTarget(nameof(RecoveryKeyDto.FormerKey))]
     private partial RecoveryKeyDto MapWholeKey(RecoveryKeySettings source);
 
     private ApiDateTime MapDate(DateTime? value)
