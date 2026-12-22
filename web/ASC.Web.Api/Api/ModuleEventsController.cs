@@ -55,7 +55,7 @@ public partial class ModuleEventsController(
     // without a restart.
     private const string ModulesSection = "plugins:socketEvents:modules";
 
-    // the socket service accepts bodies up to 100 KB and drops a larger one with no trace
+    // each event is kept in memory and published to every process that serves sockets, so a module sends a small one
     private const int MaxBodyBytes = 64 * 1024;
 
     /// <remarks>

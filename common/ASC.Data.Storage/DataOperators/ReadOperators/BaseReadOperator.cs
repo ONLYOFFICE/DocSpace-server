@@ -80,4 +80,52 @@ public abstract class BaseReadOperator : IDataReadOperator
             Directory.Delete(_tmpdir, true);
         }
     }
+
+    /// <summary>
+    /// Unpacks a tar archive into the folder of the operator: its files and folders only, a file that is already there
+    /// is replaced. Links, devices and other special entries are left out. An entry whose path leads outside the folder
+    /// fails the extraction; a leading slash of the path is dropped, so <c>/a/b</c> is unpacked as <c>a/b</c>. The
+    /// extraction stops between two entries once the operator's token is cancelled. An archive that ends without an
+    /// empty block after its last entry, also one cut between two entries, fails the extraction with
+    /// <see cref="EndOfStreamException"/>; the first of the two empty blocks that end a tar is enough for the reader.
+    /// </summary>
+    protected void Extract(Stream tarStream)
+    {
+        var root = Path.GetFullPath(_tmpdir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        // TarReader takes the end of a stream that can seek (the file of a plain tar) for the end of the archive, and
+        // refuses an archive without its end only in a stream that cannot: the archive is read through such a view.
+        using var reader = new TarReader(tarStream.CanSeek ? new ForwardReadStream(tarStream) : tarStream, leaveOpen: true);
+        while (!_cancellationToken.IsCancellationRequested && reader.GetNextEntry() is { } entry)
+        {
+            switch (entry.EntryType)
+            {
+                case TarEntryType.Directory:
+                    Directory.CreateDirectory(GetExtractPath(root, entry.Name));
+                    break;
+                // the header that the S3 tar writer built before it moved to TarWriter has no type flag, and such an
+                // entry reads as a V7 file
+                case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
+                    {
+                        var path = GetExtractPath(root, entry.Name);
+                        Directory.CreateDirectory(Path.GetDirectoryName(path));
+                        using var file = File.Create(path);
+                        entry.DataStream?.CopyTo(file);
+                        break;
+                    }
+            }
+        }
+    }
+
+    private static string GetExtractPath(string root, string entryName)
+    {
+        var path = Path.GetFullPath(Path.Combine(root, entryName.TrimStart('/', '\\')));
+
+        if (path != root && !path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"The archive entry '{entryName}' leads outside the extraction folder.");
+        }
+
+        return path;
+    }
 }

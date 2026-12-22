@@ -95,7 +95,9 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             .WithEndpoint("tcp", endpoint => endpoint.Port = Constants.MySqlPort)
             // performance_schema alone holds ~220 MiB of a fresh mysql:9 (433 -> 211 MiB measured); the
             // buffer pool is pinned at the server default so the figure does not drift with the image.
-            .WithArgs("--performance-schema=OFF", "--innodb-buffer-pool-size=128M");
+            // Every service keeps a pool of its own (Maximum Pool Size in MySqlPoolOptions), and together they run past the
+            // server default of 151 connections during a full run of the Files tests; 1000 is what the installers set.
+            .WithArgs("--performance-schema=OFF", "--innodb-buffer-pool-size=128M", "--max_connections=1000");
 
         // The datadir lives in exactly one place: a data volume when asked for, otherwise tmpfs when asked
         // for, otherwise the container's writable layer. The same flag drives the cap below, so a caller
@@ -1094,7 +1096,7 @@ internal static class RedisResourceBuilderExtensions
                                throw new InvalidOperationException(
                                    $"Unable to get the '{context.ResourceName}' connection string.");
 
-        await using var connection = await ConnectionMultiplexer.ConnectAsync(connectionString);
+        await using var connection = await ConnectionMultiplexer.ConnectAsync(connectionString, options => options.AllowAdmin = true);
         var database = connection.GetDatabase();
         await database.ExecuteAsync("FLUSHALL");
 

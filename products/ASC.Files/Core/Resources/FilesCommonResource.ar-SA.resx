@@ -652,6 +652,9 @@
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>يجب أن يتراوح طول اسم المهارة بين 1 و64 حرفًا، وأن يحتوي فقط على أحرف صغيرة وأرقام وشرطات مفردة، وألا يبدأ أو ينتهي بشرطة</value>
   </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>توجد مهارة باسم {0} في هذه الغرفة بالفعل. استخدم اسمًا آخر</value>
+  </data>
   <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
     <value>لا يمكن لخادم المستندات المتصل بهذه البوابة العمل مع الملفات المشفرة</value>
   </data>

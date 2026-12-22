@@ -93,6 +93,34 @@ public class PrivateRoomPlanningAndTypesTests(AspireAppFixture fixture) : Privat
         (await RoomIds(SearchArea.Any)).Should().Equal(before, "a room appeared in the list");
     }
 
+    /// <summary>
+    /// The developers confirmed that only a Custom room can be private. Today the call creates a private Editing and a private
+    /// virtual data room, so the test fails until the product refuses them. No bug number is known for it yet.
+    /// </summary>
+    [Theory]
+    [Trait("Category", "Bug")]
+    [InlineData(RoomType.EditingRoom)]
+    [InlineData(RoomType.VirtualDataRoom)]
+    public async Task APrivateRoomOfATypeOtherThanCustom_IsRefusedAndLeavesNoRoomBehind(RoomType roomType)
+    {
+        await _filesClient.Authenticate(Owner);
+        await EnsureEncryptionKeys();
+
+        // The control: an ordinary room of this type is created by the same account.
+        (await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto($"Types ordinary {roomType}", roomType: roomType), TestContext.Current.CancellationToken))
+            .Response.RoomType.Should().Be(roomType);
+
+        var before = await RoomIds(SearchArea.Any);
+        var privateBefore = await RoomIds(SearchArea.PrivateRooms);
+
+        var status = await StatusOf(() => _roomsApi.CreateRoomWithHttpInfoAsync(
+            new CreateRoomRequestDto($"Types private {roomType}", roomType: roomType, @private: true), TestContext.Current.CancellationToken));
+
+        (await RoomIds(SearchArea.PrivateRooms)).Should().Equal(privateBefore, "a private room appeared in the private rooms list");
+        (await RoomIds(SearchArea.Any)).Should().Equal(before, "a room appeared in the list");
+        status.Should().BeInRange(400, 499);
+    }
+
     private async Task<List<int>> RoomIds(SearchArea area)
     {
         var rooms = (await _roomsApi.GetRoomsFolderAsync(searchArea: area, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response;

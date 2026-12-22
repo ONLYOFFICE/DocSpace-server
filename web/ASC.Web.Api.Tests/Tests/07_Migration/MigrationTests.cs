@@ -58,7 +58,7 @@ public class MigrationTests(
 
         // Assert
         migrations.StatusCode.Should().Be(200);
-        migrations.Response.Should().Contain(["Workspace", "Nextcloud", "GoogleWorkspace"]);
+        migrations.Response.Should().Equal("Workspace", "Nextcloud", "GoogleWorkspace");
         migrations.Count.Should().Be(migrations.Response.Count);
         migrations.Links.Should().NotBeNullOrEmpty();
         migrations.Links![0].Action.Should().Be("GET");
@@ -76,7 +76,7 @@ public class MigrationTests(
 
         // Assert
         migrations.StatusCode.Should().Be(200);
-        migrations.Response.Should().Contain(["Workspace", "Nextcloud", "GoogleWorkspace"]);
+        migrations.Response.Should().Equal("Workspace", "Nextcloud", "GoogleWorkspace");
         migrations.Count.Should().Be(migrations.Response.Count);
         migrations.Links.Should().NotBeNullOrEmpty();
         migrations.Links![0].Action.Should().Be("GET");

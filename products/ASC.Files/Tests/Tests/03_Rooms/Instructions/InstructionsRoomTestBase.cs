@@ -38,9 +38,23 @@ public abstract class InstructionsRoomTestBase(AspireAppFixture fixture) : BaseT
     private const int InstructionsRoomType = 10;
 
     protected const string MarkdownOnlyError = "Only Markdown files (.md) can be added to an instructions room";
-    protected const string FrontmatterMissingError = "The skill file must start with a YAML frontmatter block";
-    protected const string NameInvalidError = "The skill name must be 1 to 64 characters long";
-    protected const string DescriptionInvalidError = "The skill description must be 1 to 1024 characters long";
+    protected const string FrontmatterMissingError = "The skill file must start with a YAML frontmatter block between two --- lines, with the name and description fields";
+    protected const string NameInvalidError = "The skill name must be 1 to 64 characters long, contain only lowercase letters, digits and single hyphens, and must not start or end with a hyphen";
+    protected const string DescriptionInvalidError = "The skill description must be 1 to 1024 characters long and must not contain XML tags";
+
+    protected static string NameTakenError(string name)
+    {
+        return $"A skill named {name} already exists in this room. Use another name";
+    }
+
+    /// <summary>
+    /// The call was refused with exactly this message: a part of it would stay green with the name or a clause gone.
+    /// </summary>
+    protected static void ShouldHaveMessage(ApiException exception, string message)
+    {
+        using var json = JsonDocument.Parse(exception.ErrorContent!.ToString()!);
+        json.RootElement.GetProperty("error").GetProperty("message").GetString().Should().Be(message);
+    }
 
     protected static byte[] Skill(string name, string description = "Reviews documents")
     {

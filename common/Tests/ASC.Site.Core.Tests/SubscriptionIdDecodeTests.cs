@@ -96,9 +96,35 @@ public class SubscriptionIdDecodeTests
     }
 
     [Fact]
+    public async Task DesktopMobileUpdatesRequest_ConfirmsTheDesktopMobileUpdatesList()
+    {
+        // The id the site gets from /key/generateunsubscribeid for the desktop and mobile apps form.
+        var id = await _provider.EncryptAndEncode("""{"email":"apps@example.com","firstname":"Apps","type":5}""");
+
+        var result = await _provider.DecodeSubscriptionIdAsync(id);
+        var type = SubscriptionRules.GetSubscribeType(result!);
+
+        type.Should().Be(SubscribeType.DesktopMobileUpdates);
+        ((sbyte)type!.Value).Should().Be(5);
+    }
+
+    [Fact]
+    public async Task CommunityUpdatesRequest_ConfirmsTheCommunityUpdatesList()
+    {
+        // The id the site gets from /key/generateunsubscribeid for the community news form.
+        var id = await _provider.EncryptAndEncode("""{"email":"community@example.com","firstname":"Community","type":6}""");
+
+        var result = await _provider.DecodeSubscriptionIdAsync(id);
+        var type = SubscriptionRules.GetSubscribeType(result!);
+
+        type.Should().Be(SubscribeType.CommunityUpdates);
+        ((sbyte)type!.Value).Should().Be(6);
+    }
+
+    [Fact]
     public async Task RequestId_IsTheSameStringForTheSameJson()
     {
-        // Characterization of InstanceCrypto (AES with a fixed IV): the same JSON text gives the same id, in this
+        // Characterization of InstanceCrypto.EncryptFormerFormatAsync: the same JSON text gives the same id, in this
         // process and in another one with the same machine key. A JSON that differs in any byte gives another id.
         const string Json = """{"email":"skills@example.com","firstname":"Skills","type":4}""";
         var anotherProcess = new ValidationKeyProvider(null!, CreateCrypto("site-core-tests"), null!);
@@ -119,7 +145,7 @@ public class SubscriptionIdDecodeTests
     {
         // TextileStyler.GetSiteUnsubscribeLinkAsync encodes Base64Url without the padding digit of UrlToken. No letter
         // reaches that fallback today, and its permanent id is not accepted.
-        var id = WebEncoders.Base64UrlEncode(await _crypto.EncryptAsync(Encoding.UTF8.GetBytes("user@example.com")));
+        var id = WebEncoders.Base64UrlEncode(await _crypto.EncryptFormerFormatAsync(Encoding.UTF8.GetBytes("user@example.com")));
 
         var result = await _provider.DecodeSubscriptionIdAsync(id);
 
@@ -225,6 +251,10 @@ public class SubscriptionIdDecodeTests
     [InlineData("""{"email":"a@example.com","firstname":"A","type":"SecurityAlerts"}""", SubscribeType.SecurityAlerts)]
     [InlineData("""{"email":"a@example.com","firstname":"A","type":4}""", SubscribeType.SkillUpdates)]
     [InlineData("""{"email":"a@example.com","firstname":"A","type":"SkillUpdates"}""", SubscribeType.SkillUpdates)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":5}""", SubscribeType.DesktopMobileUpdates)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":"DesktopMobileUpdates"}""", SubscribeType.DesktopMobileUpdates)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":6}""", SubscribeType.CommunityUpdates)]
+    [InlineData("""{"email":"a@example.com","firstname":"A","type":"CommunityUpdates"}""", SubscribeType.CommunityUpdates)]
     public void JsonType_IsReadByNumberOrName(string text, SubscribeType expected)
     {
         ValidationKeyProvider.ParseSubscriptionId(text)!.Type.Should().Be(expected);

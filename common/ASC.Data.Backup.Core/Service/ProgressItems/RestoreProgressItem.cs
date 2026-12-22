@@ -43,7 +43,6 @@ public class RestoreProgressItem : BaseBackupProgressItem
 {
     private readonly IConfiguration _configuration;
     private readonly ILogger<RestoreProgressItem> _logger;
-    private readonly ICache _cache;
     private readonly IEventBus _eventBus;
     private TenantManager _tenantManager;
     private BackupStorageFactory _backupStorageFactory;
@@ -64,7 +63,6 @@ public class RestoreProgressItem : BaseBackupProgressItem
     public RestoreProgressItem(
         IConfiguration configuration,
         ILogger<RestoreProgressItem> logger,
-        ICache cache,
         IEventBus eventBus,
         IServiceScopeFactory serviceScopeFactory,
         NotifyHelper notifyHelper,
@@ -73,7 +71,6 @@ public class RestoreProgressItem : BaseBackupProgressItem
     {
         _configuration = configuration;
         _logger = logger;
-        _cache = cache;
         _eventBus = eventBus;
         _notifyHelper = notifyHelper;
         _coreBaseSettings = coreBaseSettings;
@@ -190,8 +187,8 @@ public class RestoreProgressItem : BaseBackupProgressItem
 
             if (restoreTask.Dump)
             {
-                _cache.Reset();
-
+                // RunJob has cleared the "memory" cache of the processes by now: the portals below are read from the
+                // restored database.
                 var tenants = await _tenantManager.GetTenantsAsync();
                 foreach (var t in tenants)
                 {

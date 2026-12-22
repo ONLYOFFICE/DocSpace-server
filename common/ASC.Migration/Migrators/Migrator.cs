@@ -113,6 +113,17 @@ public abstract class Migrator(
         MigrationLogger.Log(msg, exception);
     }
 
+    /// <summary>
+    /// The files of the upload folder. <paramref name="path"/> comes from the cache and is null when nothing was
+    /// uploaded or the upload has expired; that is the same to the caller as a folder that was deleted.
+    /// </summary>
+    protected static string[] GetUploadedFiles(string path)
+    {
+        return string.IsNullOrEmpty(path)
+            ? throw new DirectoryNotFoundException("The upload folder is not known.")
+            : Directory.GetFiles(path);
+    }
+
     protected static string GetSafeExtractPath(string root, string entryName)
     {
         if (!TryGetSafeExtractPath(root, entryName, out var fullPath))
@@ -451,7 +462,7 @@ public abstract class Migrator(
 
                     if (groupId != Guid.Empty)
                     {
-                        await UserManager.AddUserIntoGroupAsync(saved.Id, groupId, true);
+                        await UserManager.AddUserIntoGroupAsync(saved.Id, groupId);
                     }
                     else if (user.UserType == EmployeeType.RoomAdmin)
                     {

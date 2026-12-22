@@ -164,6 +164,32 @@ public class VdrFormRolesTests(
         exception.ErrorCode.Should().Be(403);
     }
 
+    /// <summary>
+    /// A Content creator who is a room administrator by portal role assigns the roles of a form (which starts the
+    /// filling) and must be able to stop the filling they organized.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "85819")]
+    public async Task StopFormFilling_VdrContentCreatorWhoStartedItByAssigningRoles_Succeeds()
+    {
+        // Arrange
+        var contentCreator = await InviteMember(EmployeeType.RoomAdmin);
+
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateVDRRoom("Autotest VDR CC Stops Organized");
+        await InviteToRoom(room.Id, contentCreator, FileShare.ContentCreator);
+        var form = await CreateFormInRoom(room.Id, "Autotest VDR CC Stops Organized.pdf");
+
+        await _filesClient.Authenticate(contentCreator);
+        await SaveRoleMapping(room.Id, form.Id, contentCreator);
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await StopFormFilling(form.Id));
+
+        // Assert
+        exception.Should().BeNull("the organizer stops the filling");
+    }
+
     private async Task SaveRoleMapping(int roomId, int formId, User participant)
     {
         var roles = new List<FormRoleRequest>

@@ -62,7 +62,7 @@ namespace ASC.Api.Settings
 
             var settings = LdapSettings.Load();
 
-            settings = settings.Clone() as LdapSettings; // clone LdapSettings object for clear password (potencial AscCache.Memory issue)
+            settings = settings.Clone() as LdapSettings; // clone LdapSettings object for clear password
 
             if (settings == null)
                 return new LdapSettings().GetDefault() as LdapSettings;

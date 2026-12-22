@@ -78,6 +78,8 @@ public class BackupCoverageTests
         ["identity_purge_cursors"] = "Where the stale-grant purge event resumes; it starts over on its own.",
         ["identity_shedlock"] = "Distributed lock state.",
         ["dbip_lookup"] = "GeoIP reference data, rebuilt from its own source.",
+        ["core_userdav"] = "Which users had an address book on the Radicale server; nothing reads or writes it " +
+                           "since that integration was removed.",
         ["webstudio_index"] = "Search index bookkeeping, rebuilt on demand.",
         ["files_share_link_keys"] = "Key material of external links of private rooms (sealed private key, proof hash). " +
                                     "Kept out of every backup like the other key material, so a restored link " +
@@ -100,7 +102,6 @@ public class BackupCoverageTests
         ["files_link"] = "T3 — linked files",
         ["files_chat_message_attachment"] = "T4 — AI chat attachments",
         ["ai_providers_default"] = "T5 — AI integration; confirm whether this is seeded data",
-        ["core_userdav"] = "T6 — WebDAV credentials",
         ["telegram_users"] = "T6 — Telegram binding",
         ["invitation_link"] = "T6 — invitation links",
         ["core_user_api_key"] = "T7 — needs a security decision",
