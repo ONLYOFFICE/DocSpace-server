@@ -147,7 +147,7 @@ $__AuthorName "$DocumentTitle":"$DocumentURL" otağında "$RoomTitle":"$RoomURL"
 $Message</value>
   </data>
   <data name="pattern_EditorMentions_push" xml:space="preserve">
-    <value>$ToUserName sizi $DocumentTitle-da qeyd etdi</value>
+    <value>$ToUserName sizi ${DocumentTitle}-da qeyd etdi</value>
   </data>
   <data name="pattern_FolderCreatedInRoom_push" xml:space="preserve">
     <value>"$RoomTitle" otağında yeni "$FolderTitle" qovluğu yaradıldı</value>

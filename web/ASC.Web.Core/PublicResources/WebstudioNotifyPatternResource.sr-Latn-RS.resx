@@ -1108,7 +1108,7 @@ Poruka o izuzetku: $Message</value>
 
 Proces uklanjanja podataka od korisnika "$FromUserName":"$FromUserLink" je uspešno završen.
 
-Brisanje ličnih podataka omogućilo je oslobađanje $DocsSpace-a</value>
+Brisanje ličnih podataka omogućilo je oslobađanje ${DocsSpace}-a</value>
   </data>
   <data name="pattern_remove_user_data_failed" xml:space="preserve">
     <value>Poštovani $UserName,
