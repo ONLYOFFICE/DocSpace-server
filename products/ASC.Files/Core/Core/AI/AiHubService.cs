@@ -53,7 +53,7 @@ public class AiHubService(
     SocketManager socketManager,
     WebhookManager webhookManager,
     IUrlValidator urlValidator,
-    VectorizationHelper vectorizationHelper,
+    KnowledgeWebsiteManager knowledgeWebsiteManager,
     IEventBus eventBus,
     ILogger<AiHubService> logger)
 {
@@ -195,7 +195,7 @@ public class AiHubService(
 
         await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
 
-        await NotifyRoomsUpdatedAsync(added);
+        await socketManager.UpdateRoomsAsync(added, logger);
     }
 
     public async Task UnlinkSourcesAsync(int projectId, IReadOnlySet<int> roomIds)
@@ -228,7 +228,7 @@ public class AiHubService(
 
         await webhookManager.PublishAsync(WebhookTrigger.AgentUpdated, project);
 
-        await NotifyRoomsUpdatedAsync(rooms);
+        await socketManager.UpdateRoomsAsync(rooms, logger);
     }
 
     public async Task<Profile> GetModelAsync(int projectId)
@@ -341,45 +341,7 @@ public class AiHubService(
             throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteHostNotChecked, nameof(url));
         }
 
-        var tenantId = tenantManager.GetCurrentTenantId();
-        var userId = authContext.CurrentAccount.ID;
-
-        var website = await aiProjectRoomDao.AddKnowledgeWebsiteAsync(tenantId, room.Id, address, userId);
-        if (website is null)
-        {
-            return (room, null);
-        }
-
-        if (await daoFactory.GetFolderDao<int>().GetFolderAsync(room.Id) is null)
-        {
-            await aiProjectRoomDao.DeleteKnowledgeWebsiteAsync(tenantId, room.Id, website.Id);
-            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
-        }
-
-        try
-        {
-            await filesMessageService.SendAsync(MessageAction.KnowledgeWebsiteAdded, room, room.Title, website.Id.ToString(CultureInfo.InvariantCulture), website.Url);
-        }
-        catch (Exception e)
-        {
-            logger.WarningKnowledgeWebsiteAuditNotWritten(e, room.Id, website.Id);
-        }
-
-        try
-        {
-            await socketManager.CreateKnowledgeWebsiteAsync(room, website.Id);
-        }
-        catch (Exception e)
-        {
-            logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
-        }
-
-        await NotifyRoomsUpdatedAsync([room]);
-
-        List<KnowledgeWebsite> queued = [website];
-        await QueueKnowledgeWebsitesVectorizationAsync(tenantId, room, queued);
-
-        return (room, queued.FirstOrDefault() ?? website);
+        return (room, await knowledgeWebsiteManager.AddAsync(room, address));
     }
 
     /// <summary>
@@ -405,37 +367,7 @@ public class AiHubService(
             throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteNotFound);
         }
 
-        var toIndex = await vectorizationHelper.GetKnowledgeWebsitesToIndexAgainAsync(websites);
-
-        var moved = new List<KnowledgeWebsite>(toIndex.Count);
-        var unchanged = new List<int>();
-
-        try
-        {
-            foreach (var website in websites.Where(w => toIndex.Contains(w.Id)))
-            {
-                if (await aiProjectRoomDao.RequeueKnowledgeWebsiteAsync(tenantId, room.Id, website.Id, website.VectorizationStatus))
-                {
-                    moved.Add(website with { VectorizationStatus = VectorizationStatus.InProgress });
-                }
-                else
-                {
-                    unchanged.Add(website.Id);
-                }
-            }
-        }
-        finally
-        {
-            await QueueRequeuedKnowledgeWebsitesAsync(tenantId, room, moved);
-        }
-
-        var reread = unchanged.Count == 0
-            ? []
-            : await aiProjectRoomDao.GetKnowledgeWebsitesByIdsAsync(tenantId, room.Id, unchanged);
-
-        var skipped = websites.Where(w => !toIndex.Contains(w.Id));
-
-        return (room, [.. moved.Concat(reread).Concat(skipped).OrderBy(w => w.Id)]);
+        return (room, await knowledgeWebsiteManager.RetryVectorizationAsync(room, websites));
     }
 
     /// <summary>
@@ -487,7 +419,7 @@ public class AiHubService(
             logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
         }
 
-        await NotifyRoomsUpdatedAsync([room]);
+        await socketManager.UpdateRoomsAsync([room], logger);
 
         try
         {
@@ -526,132 +458,6 @@ public class AiHubService(
         var websites = await aiProjectRoomDao.GetKnowledgeWebsitesAsync(tenantId, room.Id, text, null, false, orderBy, startIndex, count);
 
         return (room, websites, total);
-    }
-
-    /// <summary>
-    /// Queues the indexing of each of the websites and leaves <paramref name="websites"/> in the state the call left them
-    /// in, without the ones deleted meanwhile. The clients are told of all the websites that could not be queued at once.
-    /// </summary>
-    private async Task QueueKnowledgeWebsitesVectorizationAsync(int tenantId, Folder<int> room, List<KnowledgeWebsite> websites)
-    {
-        var userId = authContext.CurrentAccount.ID;
-        var failed = new List<KnowledgeWebsite>();
-
-        for (var i = 0; i < websites.Count; i++)
-        {
-            var website = websites[i];
-
-            try
-            {
-                await eventBus.PublishAsync(new KnowledgeWebsiteVectorizationIntegrationEvent(userId, tenantId)
-                {
-                    WebsiteId = website.Id,
-                    RoomId = room.Id
-                });
-            }
-            catch (Exception e)
-            {
-                logger.WarningKnowledgeWebsiteVectorizationNotQueued(e, room.Id, website.Id);
-
-                (websites[i], var changed) = await FailKnowledgeWebsiteVectorizationAsync(tenantId, room, website);
-                if (changed)
-                {
-                    failed.Add(websites[i]);
-                }
-            }
-        }
-
-        websites.RemoveAll(w => w is null);
-
-        await NotifyKnowledgeWebsitesUpdatedAsync(room, failed);
-    }
-
-    private async Task QueueRequeuedKnowledgeWebsitesAsync(int tenantId, Folder<int> room, List<KnowledgeWebsite> websites)
-    {
-        await NotifyKnowledgeWebsitesUpdatedAsync(room, websites);
-
-        await QueueKnowledgeWebsitesVectorizationAsync(tenantId, room, websites);
-    }
-
-    /// <summary>
-    /// Writes that the indexing of the website failed and returns the website in the state it is in, and whether this call
-    /// changed it: a publish that threw may have delivered its event, and the indexing may have ended. The website is null
-    /// when it was deleted meanwhile.
-    /// </summary>
-    private async Task<(KnowledgeWebsite Website, bool Changed)> FailKnowledgeWebsiteVectorizationAsync(int tenantId, Folder<int> room, KnowledgeWebsite website)
-    {
-        try
-        {
-            if (!await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, website.Id, VectorizationStatus.Failed))
-            {
-                return (await aiProjectRoomDao.GetKnowledgeWebsiteAsync(tenantId, room.Id, website.Id), false);
-            }
-        }
-        catch (Exception e)
-        {
-            logger.WarningKnowledgeWebsiteFailedStatusNotWritten(e, room.Id, website.Id);
-            return (website, false);
-        }
-
-        return (website with { VectorizationStatus = VectorizationStatus.Failed }, true);
-    }
-
-    private async Task NotifyKnowledgeWebsitesUpdatedAsync(Folder<int> room, List<KnowledgeWebsite> websites)
-    {
-        if (websites.Count == 0)
-        {
-            return;
-        }
-
-        await SendKnowledgeWebsiteUpdatesAsync(room, websites);
-
-        await NotifyRoomsUpdatedAsync([room]);
-    }
-
-    private async Task SendKnowledgeWebsiteUpdatesAsync(Folder<int> room, List<KnowledgeWebsite> websites)
-    {
-        List<Guid> readers;
-
-        try
-        {
-            readers = await socketManager.GetKnowledgeWebsiteReadersAsync(room);
-        }
-        catch (Exception e)
-        {
-            foreach (var website in websites)
-            {
-                logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
-            }
-
-            return;
-        }
-
-        foreach (var website in websites)
-        {
-            try
-            {
-                await socketManager.UpdateKnowledgeWebsiteAsync(room, website, readers);
-            }
-            catch (Exception e)
-            {
-                logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
-            }
-        }
-    }
-
-    private async Task NotifyRoomsUpdatedAsync(List<Folder<int>> rooms)
-    {
-        foreach (var room in rooms)
-        {
-            try
-            {
-                await socketManager.UpdateFolderAsync(room);
-            }
-            catch (Exception e)
-            {
-                logger.WarningRoomUpdateEventNotSent(e, room.Id);
-            }
-        }
     }
 
     private async Task<List<RoomSkills>> BuildRoomSkillsAsync(int tenantId, List<Folder<int>> rooms)

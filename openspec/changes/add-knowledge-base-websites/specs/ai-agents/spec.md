@@ -402,6 +402,35 @@ their pages, so a restored website SHALL be `Failed`, which allows indexing it a
 - **THEN** `getKnowledgeWebsites` of the restored room lists the same two addresses with the same creators,
   each with `vectorizationStatus` `Failed`
 
+### Requirement: Websites of a duplicated Knowledge room
+
+Duplicating a Knowledge room with `duplicateBatchItems` SHALL add each website of the original to the copy, after its
+files, with the account that duplicates as `createdBy`, and queue its indexing whatever the state of the original. While web search is off the copies SHALL be `Failed` and none is
+queued. When the websites cannot be stored, the copy SHALL hold none of them and the operation ends with an `error`.
+
+#### Scenario: Room with websites in different states
+
+- **WHEN** a Room manager duplicates a Knowledge room with an indexed website titled `Pricing`, one whose indexing failed,
+  one being indexed and a deleted one
+- **THEN** the copy holds the first three in the order they were added, the first with `title` `Pricing`, each with the
+  Room manager as `createdBy`, and each is indexed again
+- **AND** the websites of the original keep their ids and states
+
+#### Scenario: Web search off
+
+- **WHEN** web search is off and the owner duplicates a Knowledge room that holds an indexed website
+- **THEN** the copy holds the website with its `title` and `vectorizationStatus` `Failed`, and no indexing is queued
+
+#### Scenario: Many websites
+
+- **WHEN** the owner duplicates a Knowledge room with 60 websites
+- **THEN** the copy lists the 60 websites in the order the originals were added
+
+#### Scenario: History of the copy
+
+- **WHEN** a Room manager duplicates a Knowledge room with two websites
+- **THEN** the history of the copy holds `KnowledgeWebsiteAdded` of each by the Room manager, with the `id` the website has in the copy
+
 ### Requirement: Vectorization of a website
 
 `addKnowledgeWebsite` SHALL queue the indexing of the page, read through the portal's web-search provider, and answer
@@ -461,7 +490,8 @@ background delete of a deleted website removes them.
 
 `getKnowledgeWebsites`, `addKnowledgeWebsite`, `retryKnowledgeWebsitesVectorization` and the listing of the room SHALL
 carry a `title` of each website: the title of its page as the last indexing that ended `Completed` read it, without
-surrounding spaces and cut to 400 characters. While there is none, `title` SHALL be the website's `url`.
+surrounding spaces and cut to 400 characters. While there is none, `title` SHALL be the website's `url`, or in a
+duplicated room the `title` of the original.
 
 #### Scenario: Page with a title
 

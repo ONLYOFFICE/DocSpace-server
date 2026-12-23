@@ -53,19 +53,20 @@ public class KnowledgeWebsiteDto
 
     /// <summary>
     /// The name to show for the website: the title of the page, up to 400 characters of it, as the last completed
-    /// indexing read it. It is the same as `url` until the page is indexed, and for a page without a title.
+    /// indexing read it. It is the same as `url` until the page is indexed, and for a page without a title. A website
+    /// copied with its knowledge base has the title of the original until its own page is indexed.
     /// </summary>
     /// <example>Help center - Partner portal</example>
     public required string Title { get; set; }
 
     /// <summary>
-    /// The account that added the website; for an account that no longer exists, the placeholder profile of a removed
-    /// user.
+    /// The account that added the website, or copied the knowledge base that held it; for an account that no longer
+    /// exists, the placeholder profile of a removed user.
     /// </summary>
     public EmployeeDto CreatedBy { get; set; }
 
     /// <summary>
-    /// When the website was added, with the offset of the portal's time zone.
+    /// When the website was added, or copied with its knowledge base, with the offset of the portal's time zone.
     /// </summary>
     /// <example>2026-12-14T16:39:57.0000000+03:00</example>
     public ApiDateTime Created { get; set; }
@@ -73,7 +74,8 @@ public class KnowledgeWebsiteDto
     /// <summary>
     /// How far the indexing of the page for AI search has got: `InProgress` from the moment the website is added or its
     /// indexing is queued again, then `Completed` when the page is indexed or `Failed` when it could not be. A website
-    /// whose indexing stopped without finishing stays `InProgress`, and one restored from a backup is `Failed`.
+    /// whose indexing stopped without finishing stays `InProgress`. One restored from a backup, or copied with its
+    /// knowledge base while web search is off, is `Failed`.
     /// </summary>
     /// <example>1</example>
     public required VectorizationStatus VectorizationStatus { get; set; }

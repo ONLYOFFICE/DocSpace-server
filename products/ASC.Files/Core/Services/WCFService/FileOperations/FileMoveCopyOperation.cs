@@ -380,6 +380,13 @@ internal class FileMoveCopyOperation<T> : FileOperation<FileMoveCopyOperationDat
                                 await MoveOrCopyFilesAsync(scope, await FileDao.GetFilesAsync(folder.Id).ToListAsync(), newFolder, copy, toNewFolderParents, checkPermissions);
                                 await MoveOrCopyFoldersAsync(scope, foldersForCopyIds, newFolder, copy, toNewFolderParents, checkPermissions);
 
+                                if (copy && folder is Folder<int> { FolderType: FolderType.KnowledgeRoom } original && newFolder is Folder<int> { FolderType: FolderType.KnowledgeRoom } duplicate)
+                                {
+                                    CancellationToken.ThrowIfCancellationRequested();
+
+                                    await scope.ServiceProvider.GetRequiredService<KnowledgeWebsiteManager>().CopyAsync(original, duplicate, _headers);
+                                }
+
                                 if (!copy)
                                 {
                                     if (checkPermissions && !await FilesSecurity.CanMoveAsync(folder))

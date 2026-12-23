@@ -157,6 +157,35 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     }
 
     /// <summary>
+    /// Copies the websites of a Knowledge room, with their titles, to its duplicate and returns the copies in the order the
+    /// originals were added. They are stored in one transaction: all of them or none.
+    /// </summary>
+    public async Task<List<KnowledgeWebsite>> CopyKnowledgeWebsitesAsync(int tenantId, int fromRoomId, int toRoomId, Guid createBy, VectorizationStatus status)
+    {
+        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
+
+        var originals = await filesDbContext.KnowledgeWebsitesByCreatedAsync(tenantId, fromRoomId, null, false, [], false, 0, int.MaxValue).ToListAsync();
+        var createOn = DateTime.UtcNow;
+
+        var copies = originals.ConvertAll(website => new DbFilesKnowledgeWebsite
+        {
+            TenantId = tenantId,
+            RoomId = toRoomId,
+            Url = website.Url,
+            UrlHash = website.UrlHash,
+            Title = website.Title,
+            CreateBy = createBy,
+            CreateOn = createOn,
+            VectorizationStatus = status
+        });
+
+        filesDbContext.KnowledgeWebsites.AddRange(copies);
+        await filesDbContext.SaveChangesAsync();
+
+        return copies.ConvertAll(website => website.Map());
+    }
+
+    /// <summary>
     /// Returns one page of the websites of the Knowledge room: those whose address or page title holds <paramref name="text"/>, case-insensitive,
     /// and, with <paramref name="creators"/>, those they added (or, with <paramref name="excludeCreators"/>, those they did not add).
     /// <see cref="SortedByType.AZ"/> sorts by title, or by address without its scheme while there is none, <see cref="SortedByType.Author"/> by creator, any other value by creation

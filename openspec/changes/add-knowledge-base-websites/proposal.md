@@ -38,6 +38,8 @@ Knowledge room, a public website, listed above the files, whose page an AI chat 
   for the indexing.
 - On a hosted portal the AI charges of a Knowledge room have a source type of their own, `KnowledgeBase`: a chat opened
   from the room, the embeddings of its files and websites, and the reading of a website's page.
+- A duplicate of a Knowledge room gets the websites of the original, each read and indexed again; while web search is
+  off they are `Failed` in the copy.
 - Adding and deleting a website are recorded in the audit trail (by the website id) and in the room history
   and its report (with the address); the table is part of the portal backup.
 
@@ -90,6 +92,8 @@ refuses a part of. The others need a room that holds websites, or add a field or
   `s:modify-folder` is not
   reused, because the web client treats every entry of a type other than file as a folder and website ids
   would collide with folder ids.
+- `duplicateBatchItems` of a Knowledge room with websites: the copy holds them too, and on a hosted
+  portal their reading and embeddings are charged again, as those of the copied files are.
 - Backup and restore: a new table is backed up and restored with the room; a restored website is `Failed`, since the
   text of its page is not in the backup, and may be indexed again. A backup made before the change restores rooms
   without websites.
