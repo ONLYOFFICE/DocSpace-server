@@ -673,6 +673,9 @@ Najwyższy poziom kompatybilności z docx, xlsx, pptx.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Pokój chroni swoją zawartość, a baza wiedzy nie zachowuje tej ochrony. Potwierdź, aby kontynuować</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Nie udało się dodać strony internetowej. Sprawdź, czy adres jest poprawny, a strona jest publicznie dostępna</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Nie udało się zastosować metadanych do wszystkich wpisów. Spróbuj ponownie później.</value>
   </data>

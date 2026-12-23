@@ -745,20 +745,11 @@ namespace ASC.Files.Core.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The host of the website does not exist or is not allowed.
+        ///   Looks up a localized string similar to Couldn&apos;t add the website. Check that the address is correct and the site is publicly accessible.
         /// </summary>
-        public static string ErrorMessage_KnowledgeWebsiteHostNotAllowed {
+        public static string ErrorMessage_KnowledgeWebsiteHostRefused {
             get {
-                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteHostNotAllowed", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to The host of the website could not be checked. Try again later.
-        /// </summary>
-        public static string ErrorMessage_KnowledgeWebsiteHostNotChecked {
-            get {
-                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteHostNotChecked", resourceCulture);
+                return ResourceManager.GetString("ErrorMessage_KnowledgeWebsiteHostRefused", resourceCulture);
             }
         }
         

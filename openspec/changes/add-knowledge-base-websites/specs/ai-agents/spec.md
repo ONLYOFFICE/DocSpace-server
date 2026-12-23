@@ -131,9 +131,9 @@ fail the call.
 ### Requirement: The host of an added website is checked through DNS
 
 `addKnowledgeWebsite` SHALL resolve the host of a well-formed address after the room and the right are checked
-and before the address is stored, and SHALL NOT request the address itself. A host that does not exist and a
-host that is or resolves to a blocked address (`webhooks:blacklist`) SHALL answer 400 with one text for both.
-When DNS does not answer within 3 s or fails otherwise, the call SHALL answer 400 with a text of its own.
+and before the address is stored, and SHALL NOT request the address itself. A host that does not exist, a
+host that is or resolves to a blocked address (`webhooks:blacklist`) and a host for which DNS does not answer
+within 3 s or fails otherwise SHALL answer 400 with one text for all of them.
 
 #### Scenario: Loopback and private addresses
 
@@ -150,7 +150,7 @@ When DNS does not answer within 3 s or fails otherwise, the call SHALL answer 40
 #### Scenario: DNS without an answer
 
 - **WHEN** the owner adds an address whose host DNS does not resolve within 3 s
-- **THEN** the system answers 400 with the text that the host could not be checked and nothing is added
+- **THEN** the system answers 400 with the text of a blocked address and nothing is added
 
 ### Requirement: Listing the websites of a Knowledge room
 

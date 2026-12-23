@@ -324,11 +324,8 @@
   <data name="ErrorMessage_KnowledgeWebsiteExists" xml:space="preserve">
     <value>The knowledge base already holds this website</value>
   </data>
-  <data name="ErrorMessage_KnowledgeWebsiteHostNotAllowed" xml:space="preserve">
-    <value>The host of the website does not exist or is not allowed</value>
-  </data>
-  <data name="ErrorMessage_KnowledgeWebsiteHostNotChecked" xml:space="preserve">
-    <value>The host of the website could not be checked. Try again later</value>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Couldn't add the website. Check that the address is correct and the site is publicly accessible</value>
   </data>
   <data name="ErrorMessage_KnowledgeWebsiteInvalidUrl" xml:space="preserve">
     <value>The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most {0} characters long</value>

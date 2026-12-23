@@ -331,14 +331,9 @@ public class AiHubService(
             ?? throw new ArgumentException(string.Format(FilesCommonResource.ErrorMessage_KnowledgeWebsiteInvalidUrl, KnowledgeWebsite.MaxUrlLength), nameof(url));
 
         var hostCheck = await urlValidator.ValidateAsync(address, new UrlValidationOptions { RequireHttps = false });
-        if (hostCheck.Blacklisted || hostCheck.HostNotFound)
-        {
-            throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteHostNotAllowed, nameof(url));
-        }
-
         if (!hostCheck.IsValid)
         {
-            throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteHostNotChecked, nameof(url));
+            throw new ArgumentException(FilesCommonResource.ErrorMessage_KnowledgeWebsiteHostRefused, nameof(url));
         }
 
         return (room, await knowledgeWebsiteManager.AddAsync(room, address));

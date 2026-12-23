@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>A sala protege seu conteúdo, e uma base de conhecimento não mantém essa proteção. Confirme para continuar</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Não foi possível adicionar o site. Verifique se o endereço está correto e se o site pode ser acessado publicamente</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Não foi possível aplicar os metadados a todas as entradas. Tente novamente mais tarde.</value>
   </data>

@@ -58,7 +58,7 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
 
     protected const string InvalidUrlMessage = "The website must be an absolute http or https address with a host and without a user name, spaces or control characters, at most 2048 characters long (Parameter 'url')";
 
-    protected const string HostNotAllowedMessage = "The host of the website does not exist or is not allowed (Parameter 'url')";
+    protected const string HostRefusedMessage = "Couldn't add the website. Check that the address is correct and the site is publicly accessible (Parameter 'url')";
 
     /// <summary>
     /// Sets up what a website of a Knowledge room needs: vectorization and web search. Call it before the first request of

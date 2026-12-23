@@ -673,6 +673,9 @@ Compatibilité maximale avec docx, xlsx, pptx.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>La salle protège son contenu, alors qu'une base de connaissances ne conserve pas cette protection. Confirmez pour continuer</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Impossible d'ajouter le site Web. Vérifiez que l'adresse est correcte et que le site est accessible publiquement</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Les métadonnées n'ont pas pu être appliquées à toutes les entrées. Réessayez plus tard.</value>
   </data>

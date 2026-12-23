@@ -128,7 +128,7 @@ Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
   checked through DNS": `http://127.0.0.1/`, `http://10.0.0.1/`, `http://[::1]/` answer 400 and add nothing,
   red without 12.2 (`prove-red.sh`); not `127.0.0.2`, which the Monolith's test blacklist lets through
 - [ ] 12.4 At archive, the `verification.md` rows of the new requirement: the blocked literals by their tests; a
-  host that does not exist, the one text and the 400 with its own text on a DNS failure as CODE-ONLY
+  host that does not exist, the same 400 on a DNS failure as CODE-ONLY
   (`AiHubService.cs::AddKnowledgeWebsiteAsync`); the platform's mapping of NXDOMAIN and NoData checked by hand
   on Windows and in a Linux container and written under Known limitations of the PR. Checked by hand on
   2026-12-20 with .NET 11.0.1: on Windows 11 `nothing.invalid` came as `HostNotFound` and `a.example.com` (a name
@@ -138,6 +138,11 @@ Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
   `ErrorMessage_KnowledgeWebsiteHostNotChecked` and stores nothing (`AiHubService.AddKnowledgeWebsiteAsync`); the
   remarks and the 400 response text of `addKnowledgeWebsite`. `UrlValidator` is unchanged. No automated test: it
   needs a DNS server that does not answer
+- [x] 12.6 Added on 2026-12-23: every refusal of the host answers 400 with one text,
+  `ErrorMessage_KnowledgeWebsiteHostRefused`, in place of the two texts of 12.2 and 12.5, translated in each culture
+  file of `FilesCommonResource`; the flag of 12.1 leaves `UrlValidationResult`, as only the choice between the two texts read it, while
+  `UrlValidator.IsHostNotFound` still picks the log level. `KnowledgeWebsiteAddHostTests` asserts the text for the
+  blocked literals
 
 ## 13. Indexing state and deletion with the room
 

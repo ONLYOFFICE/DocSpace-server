@@ -152,10 +152,10 @@ more.
   People use, with its blacklist (`webhooks:blacklist`) and its 3 s DNS timeout. A host that does not exist and a
   blocked address (an IP literal or any resolved address) answer 400 with one text, so the route does not tell an
   internal name from a missing one. Any other DNS failure, the timeout included, is an unknown answer: it
-  answers 400 too, with a text of its own that asks to try again later, and nothing is stored. The check follows
+  answers 400 with the same text, and nothing is stored. The check follows
   the right, so a caller without it cannot use the route to resolve names. A duplicate is found by the insert, so
   adding a stored address again resolves it again.
-  - `UrlValidator` reports every DNS failure as `Transient` today. It gains a flag for a host that does not
+  - `UrlValidator` reports every DNS failure as `Transient` today. It gains a check for a host that does not
     exist (`SocketError.HostNotFound`, `SocketError.NoData`, an empty answer), decided by a pure function over
     the resolver's exception. `Transient` stays true for it, so webhooks keep retrying such a host and People
     keep refusing it. The validator logs such a host as a warning and other DNS failures as errors, as today;
@@ -163,6 +163,10 @@ more.
   - Why an unknown answer is not stored (decided 2026-12-22, it was stored before): a resolver may need longer than
     3 s to say that a name does not exist, so such names were stored. Measured on a Windows machine with one of its
     DNS servers not answering: about 11 s for each of six missing names, under 0.1 s for two existing ones.
+  - Why one text for all of them (decided 2026-12-23, an unknown answer had a text that asked to try again later): a
+    missing name often ends in the timeout (the measurement above), so that text told the user to repeat an add that
+    cannot succeed. The one text asks to check the address and that the site is publicly accessible; the log still
+    tells the cases apart.
   - The validator resolves the host in its ASCII form (`Uri.IdnHost`, decided 2026-12-20). It passed `Uri.Host`,
     which keeps an internationalized name in Unicode: Windows resolves such a name, Linux answers that it does not
     exist (checked by hand with `пример.рф`), so every such website would have been refused. Webhooks and People

@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Соба штити свој садржај, а база знања не задржава ту заштиту. Потврдите да бисте наставили</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Вебсајт није могао да се дода. Проверите да ли је адреса исправна и да ли је сајт јавно доступан</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Метаподаци нису могли да буду примењени на све ставке. Покушајте поново касније.</value>
   </data>

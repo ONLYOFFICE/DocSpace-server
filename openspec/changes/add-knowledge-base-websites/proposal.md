@@ -15,8 +15,8 @@ Knowledge room, a public website, listed above the files, whose page an AI chat 
   through the portal's web-search provider; the website carries its `vectorizationStatus`, a socket event reports
   when the indexing ends, and the Knowledge room's own `vectorizationStatus` counts its websites. Deleting a
   website or its room deletes the indexed chunks in the background. The knowledge search reads them (below).
-- Adding a website resolves its host through DNS, without a request to the address: a host that does not exist
-  or an internal address answers 400; a DNS failure or timeout answers 400 with a text of its own.
+- Adding a website resolves its host through DNS, without a request to the address: a host that does not exist,
+  an internal address and a DNS failure or timeout answer 400 with one text.
 - New operations, valid for a Knowledge room only: `getKnowledgeWebsites` (`GET files/rooms/{id}/websites`,
   paged and sorted), `addKnowledgeWebsite` (`POST files/rooms/{id}/websites`) and `deleteKnowledgeWebsite`
   (`DELETE files/rooms/{id}/websites/{websiteId}`), and `retryKnowledgeWebsitesVectorization`
