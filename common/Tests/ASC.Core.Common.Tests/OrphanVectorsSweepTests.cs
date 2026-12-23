@@ -34,14 +34,29 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// What the log says of a pass of the sweep over the files and the websites marked deleted that did not reach its end: how
-/// many of them it sent again, and a failure only when there was one.
+/// The sweep over the files and the websites marked deleted: it sends again a website marked longer ago than its period and
+/// leaves a younger mark. What the log says of a pass that did not reach its end: how many of them it sent again, and a
+/// failure only when there was one.
 /// </summary>
 public class OrphanVectorsSweepTests
 {
     private const int BatchSize = 100;
 
     private readonly RecordingLogger<OrphanVectorsCleanerService> _logger = new();
+
+    [Fact]
+    public async Task Sweep_WebsitesMarkedAMinuteEitherSideOfThePeriod_SendsOnlyTheOlderOne()
+    {
+        var now = DateTime.UtcNow;
+        var marked = new StoredKnowledgeWebsites(
+            new StoredKnowledgeWebsite { Id = 1, RoomId = 5, Deleted = true, DeletedOn = now.AddMinutes(-21) },
+            new StoredKnowledgeWebsite { Id = 2, RoomId = 5, Deleted = true, DeletedOn = now.AddMinutes(-19) });
+        var sent = new List<object?>();
+
+        await SweepAsync(marked, sent.Add, TestContext.Current.CancellationToken, period: "0.00:20:00");
+
+        sent.Should().ContainSingle().Which.Should().BeOfType<KnowledgeWebsiteVectorsDeletionIntegrationEvent>().Which.WebsiteId.Should().Be(1);
+    }
 
     [Theory]
     [InlineData(true, "orphan vector")]
@@ -51,7 +66,7 @@ public class OrphanVectorsSweepTests
         var marked = Marked(files);
         var sent = 0;
 
-        await SweepAsync(marked, () =>
+        await SweepAsync(marked, _ =>
         {
             if (++sent == BatchSize)
             {
@@ -77,7 +92,7 @@ public class OrphanVectorsSweepTests
             stop.Token.ThrowIfCancellationRequested();
         };
 
-        await Record.ExceptionAsync(() => SweepAsync(marked, () => { }, stop.Token));
+        await Record.ExceptionAsync(() => SweepAsync(marked, _ => { }, stop.Token));
 
         stop.IsCancellationRequested.Should().BeTrue();
         _logger.Errors.Should().BeEmpty();
@@ -92,25 +107,29 @@ public class OrphanVectorsSweepTests
             : new StoredKnowledgeWebsites([.. ids.Select(id => new StoredKnowledgeWebsite { Id = id, RoomId = 5, Deleted = true })]);
     }
 
-    private async Task SweepAsync(StoredKnowledgeWebsites marked, Action onSent, CancellationToken cancellationToken)
+    private async Task SweepAsync(StoredKnowledgeWebsites marked, Action<object?> onSent, CancellationToken cancellationToken, string? period = null)
     {
         var eventBus = StubProxy<IEventBus>.Create(new Dictionary<string, Func<object?[]?, object?>>
         {
-            [nameof(IEventBus.PublishAsync)] = _ =>
+            [nameof(IEventBus.PublishAsync)] = args =>
             {
-                onSent();
+                onSent(args![0]);
 
                 return Task.CompletedTask;
             }
         });
 
-        using var service = new Sweep(_logger, marked, eventBus);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ai:orphanVectorsCleaner:period"] = period })
+            .Build();
+
+        using var service = new Sweep(_logger, configuration, marked, eventBus);
 
         await service.RunAsync(cancellationToken);
     }
 
-    private sealed class Sweep(ILogger<OrphanVectorsCleanerService> logger, StoredKnowledgeWebsites marked, IEventBus eventBus)
-        : OrphanVectorsCleanerService(logger, null!, new ConfigurationBuilder().Build(), marked, eventBus)
+    private sealed class Sweep(ILogger<OrphanVectorsCleanerService> logger, IConfiguration configuration, StoredKnowledgeWebsites marked, IEventBus eventBus)
+        : OrphanVectorsCleanerService(logger, null!, configuration, marked, eventBus)
     {
         public Task RunAsync(CancellationToken cancellationToken)
         {

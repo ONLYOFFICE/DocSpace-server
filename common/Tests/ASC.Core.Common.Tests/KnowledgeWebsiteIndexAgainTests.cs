@@ -36,7 +36,8 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// <see cref="VectorizationHelper.CanIndexKnowledgeWebsiteAgain"/>: a failed website may be indexed again, one in
-/// progress only while no task holds its heartbeat, a completed one never. The integration suite cannot hold a
+/// progress only while no task holds its heartbeat, a completed one never.
+/// <see cref="VectorizationHelper.GetKnowledgeWebsitesToIndexAgainAsync"/> decides so for each website of a list. The integration suite cannot hold a
 /// heartbeat at the moment of a call, so the held case is decided here.
 /// </summary>
 public class KnowledgeWebsiteIndexAgainTests
@@ -51,5 +52,30 @@ public class KnowledgeWebsiteIndexAgainTests
     public void CanIndexKnowledgeWebsiteAgain_ByStatusAndHeldTask(VectorizationStatus status, bool taskAlive, bool expected)
     {
         VectorizationHelper.CanIndexKnowledgeWebsiteAgain(status, taskAlive).Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task GetKnowledgeWebsitesToIndexAgain_ATaskHoldsOneOfThem_LeavesOutItAndTheCompletedOne()
+    {
+        const int failed = 3_000_001;
+        const int completed = 3_000_002;
+        const int held = 3_000_003;
+        const int stopped = 3_000_004;
+        await using var run = await new InMemoryHeartBeatFactory().CreateAsync(KnowledgeWebsiteVectors.GetHeartBeatKey(held), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+
+        var toIndex = await new VectorizationHelper(new InMemoryHeartBeatMonitor()).GetKnowledgeWebsitesToIndexAgainAsync(
+        [
+            Website(failed, VectorizationStatus.Failed),
+            Website(completed, VectorizationStatus.Completed),
+            Website(held, VectorizationStatus.InProgress),
+            Website(stopped, VectorizationStatus.InProgress)
+        ]);
+
+        toIndex.Should().BeEquivalentTo([failed, stopped]);
+    }
+
+    private static KnowledgeWebsite Website(int id, VectorizationStatus status)
+    {
+        return new KnowledgeWebsite(id, 5, "https://example.com/", "Example", Guid.Empty, DateTime.UnixEpoch, status);
     }
 }

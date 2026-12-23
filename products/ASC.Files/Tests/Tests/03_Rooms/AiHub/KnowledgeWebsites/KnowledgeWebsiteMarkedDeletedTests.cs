@@ -121,17 +121,17 @@ public class KnowledgeWebsiteMarkedDeletedTests(AspireAppFixture fixture) : Know
     }
 
     [Fact]
-    public async Task Sweep_MarkOlderThanThePeriod_RemovesTheRowAndKeepsAYoungerMark()
+    public async Task Sweep_MarkOlderThanThePeriod_RemovesTheRowAndKeepsAMarkInTheFuture()
     {
         await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
         var old = await InsertWebsiteAsync(roomId, "https://203.0.113.1/old", Owner.Id);
-        var young = await InsertWebsiteAsync(roomId, "https://203.0.113.1/young", Owner.Id);
+        var future = await InsertWebsiteAsync(roomId, "https://203.0.113.1/future", Owner.Id);
         await MarkDeletedAsync(old, DateTime.UtcNow.AddHours(-1));
-        await MarkDeletedAsync(young, DateTime.UtcNow.AddDays(1));
+        await MarkDeletedAsync(future, DateTime.UtcNow.AddDays(1));
 
         var stored = await PollStoredUrlsAsync(roomId, urls => !urls.Contains("https://203.0.113.1/old"));
 
-        stored.Should().Equal("https://203.0.113.1/young");
+        stored.Should().Equal("https://203.0.113.1/future");
     }
 }

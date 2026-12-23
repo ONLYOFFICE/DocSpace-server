@@ -51,7 +51,9 @@ global using System.Text.Json.Serialization;
 global using System.Text.RegularExpressions;
 global using System.Web;
 
+global using ASC.ElasticSearch.VectorData;
 global using ASC.Files.Core.Text;
+global using ASC.Files.Core.Vectorization;
 global using ASC.Files.Tests.ApiFactories;
 global using ASC.Files.Tests.Data;
 global using ASC.Files.Tests.Tests._03_Rooms;
@@ -74,6 +76,7 @@ global using FluentAssertions;
 global using Microsoft.EntityFrameworkCore.Migrations.Operations;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Logging.Abstractions;
 
 global using SocketIOClient.Exceptions;
 
@@ -81,7 +84,9 @@ global using SocketIOClient.Exceptions;
 global using Xunit;
 
 global using ApiDateTime = DocSpace.API.SDK.Model.ApiDateTime;
+global using AppHostConstants = ASC.AppHost.Configuration.Constants;
 global using BuiltinFormsDbOptions = ASC.Files.Core.ExternalDatabase.BuiltinFormsDbOptions;
+global using ConfigurationExtension = ASC.Common.Utils.ConfigurationExtension;
 global using CoreConstants = ASC.Core.Users.Constants;
 global using CoreExternalDatabaseType = ASC.FederatedLogin.DatabaseProviders.ExternalDatabaseType;
 global using CoreMetadataFieldType = ASC.Files.Core.MetadataFieldType;
@@ -92,6 +97,8 @@ global using DbColumnType = ASC.Files.Core.ExternalDatabase.DbColumnType;
 global using DbFilesMetadataValue = ASC.Files.Core.EF.DbFilesMetadataValue;
 global using DbFormsMetadataSearch = ASC.Files.Core.DbFormsMetadataSearch;
 global using DistributedLockException = ASC.Common.Threading.DistributedLock.Common.DistributedLockException;
+global using ElasticClient = ASC.ElasticSearch.Client;
+global using ElasticSettings = ASC.ElasticSearch.Service.Settings;
 global using ExternalDatabaseClient = ASC.Files.Core.ExternalDatabase.ExternalDatabaseClient;
 global using ExternalShareRequestParam = DocSpace.API.SDK.Model.ExternalShareRequestParam;
 global using FileLinkRequest = DocSpace.API.SDK.Model.FileLinkRequest;
@@ -107,6 +114,7 @@ global using FormFillingReportCreator = ASC.Files.Core.Helpers.FormFillingReport
 global using FormMetadata = ASC.Files.Core.Services.OFormService.FormMetadata;
 global using FormVersionLink = ASC.Files.Core.FormVersionLink;
 global using HashHelper = ASC.FederatedLogin.Helpers.HashHelper;
+global using HostPorts = ASC.AppHost.Configuration.HostPorts;
 global using InstanceCrypto = ASC.Security.Cryptography.InstanceCrypto;
 global using LinkType = DocSpace.API.SDK.Model.LinkType;
 global using LockStatus = ASC.Common.Threading.DistributedLock.Common.LockStatus;

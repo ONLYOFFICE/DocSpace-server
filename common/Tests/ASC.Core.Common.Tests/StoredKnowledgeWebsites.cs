@@ -36,7 +36,7 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// The rows of <c>files_knowledge_website</c> kept in memory for a <see cref="FilesDbContext"/>: the commands of the
 /// queries are answered from them, no database is asked. A row is matched by its id or room, by its mark and, when the
-/// command asks for it, by its state, so a command that lost one of these conditions changes the row here too. A read of
+/// command asks for it, by the time of the mark and by its state, so a command that lost one of these conditions changes the row here too. A read of
 /// the files whose vectors are to be deleted finds <see cref="MarkedFiles"/>, a read of another table finds nothing.
 /// </summary>
 internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext>
@@ -188,6 +188,7 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
         var ids = Ids(command, where, "id");
         var roomIds = Ids(command, where, "room_id");
         var marked = where.Contains("`deleted_on` IS NOT NULL", StringComparison.Ordinal);
+        var markedUntil = MarkedUntil(command, where);
         var onlyInProgress = where.Contains("`vectorization_status` = 0", StringComparison.Ordinal);
 
         return
@@ -195,6 +196,7 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
             .. Rows.Where(row => (ids is null || ids.Contains(row.Id)) &&
                                  (roomIds is null || roomIds.Contains(row.RoomId)) &&
                                  row.Deleted == marked &&
+                                 (markedUntil is null || row.DeletedOn <= markedUntil) &&
                                  (!onlyInProgress || row.Status == VectorizationStatus.InProgress))
         ];
     }
@@ -202,6 +204,13 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
     private static bool IsOfWebsites(DbCommand command)
     {
         return command.CommandText.Contains("`files_knowledge_website`", StringComparison.Ordinal);
+    }
+
+    private static DateTime? MarkedUntil(DbCommand command, string where)
+    {
+        var condition = Regex.Match(where, @"`\w+`\.`deleted_on` <= (?<value>@\w+)");
+
+        return condition.Success ? Convert.ToDateTime(command.Parameters[condition.Groups["value"].Value].Value, CultureInfo.InvariantCulture) : null;
     }
 
     private static List<int>? Ids(DbCommand command, string where, string column)
@@ -249,6 +258,7 @@ internal sealed class StoredKnowledgeWebsite
     public DateTime CreateOn { get; init; } = DateTime.UnixEpoch;
     public VectorizationStatus Status { get; set; }
     public bool Deleted { get; set; }
+    public DateTime DeletedOn { get; init; } = DateTime.UnixEpoch;
 
     public (Type Type, object? Value) Value(string column)
     {
@@ -262,7 +272,7 @@ internal sealed class StoredKnowledgeWebsite
             "vectorization_status" => (typeof(int), (int)Status),
             "create_by" => (typeof(string), CreateBy.ToString()),
             "create_on" => (typeof(DateTime), CreateOn),
-            "deleted_on" => (typeof(DateTime), Deleted ? DateTime.UnixEpoch : null),
+            "deleted_on" => (typeof(DateTime), Deleted ? DeletedOn : null),
             _ => (typeof(string), column)
         };
     }

@@ -81,6 +81,32 @@ public class UrlValidatorTests
         result.Blacklisted.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task ValidateAsync_LoopbackInFullWidthDigits_ShouldBlock()
+    {
+        var url = "http://１２７.０.０.１/test";
+        var options = new UrlValidationOptions
+        {
+            RequireHttps = false
+        };
+
+        var result = await _urlValidator.ValidateAsync(url, options);
+
+        result.IsValid.Should().BeFalse();
+        result.Blacklisted.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("https://пример.рф/", "пример.рф", "xn--e1afmkfd.xn--p1ai")]
+    [InlineData("http://１２７.０.０.１/", "１２７.０.０.１", "127.0.0.1")]
+    public void Uri_NonLatinHost_HostKeepsItAndIdnHostIsItsAsciiForm(string url, string host, string idnHost)
+    {
+        var uri = new Uri(url);
+
+        uri.Host.Should().Be(host);
+        uri.IdnHost.Should().Be(idnHost);
+    }
+
     [Theory]
     [InlineData("10.0.0.1")]
     [InlineData("10.255.255.255")]
