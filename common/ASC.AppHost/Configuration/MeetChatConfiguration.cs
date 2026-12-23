@@ -31,6 +31,7 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.NetworkInformation;
 using System.Text.Json.Nodes;
@@ -38,12 +39,13 @@ using System.Text.Json.Nodes;
 namespace ASC.AppHost.Configuration;
 
 /// <summary>
-/// Meetings (MEET=true) and the team chat (CHAT=true) next to the portals of a development stack, each from its
-/// sibling repository: ONLYOFFICE Meet (`onlyoffice-meet`, its one image and its portal gate) and ONLYOFFICE Chat
-/// (`onlyoffice-chat/rust`). One service of each serves every portal of the stack, a portal's meetings and
+/// Meetings (MEET=true) and the team chat (CHAT=true) next to the portals of a development stack: ONLYOFFICE Meet (its
+/// one image and its portal gate) and ONLYOFFICE Chat. Both run the published images the Docker installation uses
+/// (buildtools/install/docker/.env), so no other repository is needed; MEET_PATH and CHAT_PATH build them from a
+/// checkout of `onlyoffice-meet` and `onlyoffice-chat` instead. One service of each serves every portal of the stack, a portal's meetings and
 /// chat are its own, and a portal registers itself in both on its first use. The router sends the services' routes
 /// on every portal host to them, and the sidebar pages are the system plugins `meet` and `chat` of the
-/// `docspace-plugins` repository, unpacked from their built archives. For a computer of one's own only: the
+/// `docspace-plugins` repository, unpacked from their built archives or built from GitHub. For a computer of one's own only: the
 /// passwords are fixed.
 /// </summary>
 public class MeetChatConfiguration(IDistributedApplicationBuilder builder, string basePath)
@@ -53,6 +55,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     /// <summary>The media port of the meetings: neither the meeting stand's (10100) nor another stack's (10000).</summary>
     public const int MeetMediaPort = 10200;
+
+    /// <summary>The branch of docspace-plugins with the plugins `meet` and `chat`, until they are in its develop.</summary>
+    private const string DefaultPluginsRef = "feature/meet-chat";
 
     private const string MeetContainer = "onlyoffice-meet";
     private const string GateContainer = "onlyoffice-meet-gate";
@@ -75,8 +80,44 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// <summary>Where the generated configuration of the services is written; mounted read-only into their containers.</summary>
     private string GeneratedDir => Directory.CreateDirectory(Path.Combine(basePath, "Data", "apphost", "meet-chat")).FullName;
 
-    private string RepositoryPath(string key, string folder) =>
-        builder.Configuration[key] ?? Path.GetFullPath(Path.Combine(basePath, "..", folder));
+    /// <summary>
+    /// The image of a service, or null when it is built from the checkout <paramref name="pathKey"/> names:
+    /// <paramref name="imageKey"/> first, then the checkout, then the tag buildtools/install/docker/.env pins.
+    /// </summary>
+    private string? ServiceImage(string service, string imageKey, string pathKey, string dockerfile)
+    {
+        if (builder.Configuration[imageKey] is { Length: > 0 } image)
+        {
+            Console.WriteLine($"{service}: image {image} ({imageKey})");
+            return image;
+        }
+
+        if (builder.Configuration[pathKey] is { Length: > 0 } path)
+        {
+            if (!File.Exists(Path.Combine(path, dockerfile)))
+            {
+                throw new InvalidOperationException($"{service}: {pathKey} is {path}, but there is no {dockerfile} in it.");
+            }
+
+            Console.WriteLine($"{service}: built from the sources at {path} ({pathKey})");
+            return null;
+        }
+
+        var env = Path.Combine(basePath, "buildtools", "install", "docker", ".env");
+        var prefix = $"{imageKey}_NAME=";
+        var pinned = File.Exists(env)
+            ? File.ReadLines(env).Select(line => line.Trim()).FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]
+            : null;
+
+        if (string.IsNullOrEmpty(pinned))
+        {
+            throw new InvalidOperationException(
+                $"{service}: no {prefix} in {env}. Switch buildtools to a branch that has it, or set {imageKey} or {pathKey}.");
+        }
+
+        Console.WriteLine($"{service}: image {pinned} ({env})");
+        return pinned;
+    }
 
     /// <summary>
     /// The services' signing keys, made once into a volume: the gate's meeting and system keys (RSA) and the chat's
@@ -103,20 +144,14 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     /// <summary>
     /// The meeting service: one container of the Meet image runs the interface, the signalling server, the focus and
-    /// the bridge (MEET_SERVICE=all), a second one the portal gate with its PostgreSQL. MEET_PATH names another
-    /// checkout; MEET_IMAGE a built image (compose.yml of the repository builds meetings-web:local) in place of a
-    /// build here, which compiles the whole interface and the Rust services and takes a while the first time.
+    /// the bridge (MEET_SERVICE=all), a second one the portal gate with its PostgreSQL. The published image is the
+    /// default; MEET_IMAGE names another one (compose.yml of the repository builds meetings-web:local), MEET_PATH a
+    /// checkout to build, which compiles the whole interface and the Rust services and takes a while the first time.
     /// </summary>
     public MeetChatConfiguration AddMeet()
     {
-        var path = RepositoryPath("MEET_PATH", "onlyoffice-meet");
-        var image = builder.Configuration["MEET_IMAGE"];
-
-        if (image is null && !File.Exists(Path.Combine(path, "resources", "web-image", "Containerfile")))
-        {
-            Console.WriteLine($"meet: no sources at {path}, not started (set MEET_PATH or MEET_IMAGE)");
-            return this;
-        }
+        var containerfile = Path.Combine("resources", "web-image", "Containerfile");
+        var image = ServiceImage("meet", "MEET_IMAGE", "MEET_PATH", containerfile);
 
         var password = builder.AddParameter("onlyoffice-meet-postgres-password", "dev-only-meet-postgres", secret: true);
         // kept between runs, as the portals are: a portal keeps its tenant and its meetings
@@ -125,8 +160,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("POSTGRES_DB", "gate");
         var owner = $"postgresql://postgres:dev-only-meet-postgres@{GatePostgresContainer}:5432/gate";
 
-        // the gate builds the image (or takes MEET_IMAGE), the meeting container then runs the same one
-        var gate = Image(GateContainer, image, () => builder.AddDockerfile(GateContainer, path, Path.Combine("resources", "web-image", "Containerfile"))
+        // the gate builds the image (or takes the ready one), the meeting container then runs the same one
+        var gate = Image(GateContainer, image, () => builder.AddDockerfile(GateContainer, builder.Configuration["MEET_PATH"]!, containerfile)
                 .WithImage(MeetContainer).WithImageTag("dev"))
             .WaitFor(postgres)
             .WaitForCompletion(Keys())
@@ -331,19 +366,13 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     /// <summary>
     /// The team chat: the Chat image (its server and web client) under /chat/ of every portal host, with its
-    /// PostgreSQL; the schema is applied by a run of the same image. CHAT_PATH names another checkout of the
-    /// repository; CHAT_IMAGE a built image (`docker build -t onlyoffice-chat rust`) in place of a build here.
+    /// PostgreSQL; the schema is applied by a run of the same image. The published image is the
+    /// default; CHAT_IMAGE names another one (`docker build -t onlyoffice-chat rust`), CHAT_PATH a checkout of the
+    /// repository to build.
     /// </summary>
     public MeetChatConfiguration AddChat()
     {
-        var path = Path.Combine(RepositoryPath("CHAT_PATH", "onlyoffice-chat"), "rust");
-        var image = builder.Configuration["CHAT_IMAGE"];
-
-        if (image is null && !File.Exists(Path.Combine(path, "Dockerfile")))
-        {
-            Console.WriteLine($"chat: no sources at {path}, not started (set CHAT_PATH or CHAT_IMAGE)");
-            return this;
-        }
+        var image = ServiceImage("chat", "CHAT_IMAGE", "CHAT_PATH", Path.Combine("rust", "Dockerfile"));
 
         var password = builder.AddParameter("onlyoffice-chat-postgres-password", "dev-only-chat-postgres", secret: true);
         // kept between runs, as the portals are: a portal keeps its tenant, its members and their messages
@@ -351,8 +380,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithDataVolume("onlyoffice-chat-postgres-data")
             .WithEnvironment("POSTGRES_DB", "chat");
 
-        // the migration builds the image (or takes CHAT_IMAGE), the chat then runs the same one
-        var migrate = Image(ChatMigrateContainer, image, () => builder.AddDockerfile(ChatMigrateContainer, path)
+        // the migration builds the image (or takes the ready one), the chat then runs the same one
+        var migrate = Image(ChatMigrateContainer, image, () => builder.AddDockerfile(ChatMigrateContainer, Path.Combine(builder.Configuration["CHAT_PATH"]!, "rust"))
                 .WithImage(ChatContainer).WithImageTag("dev"))
             .WaitFor(postgres)
             .WithArgs("migrate")
@@ -499,22 +528,32 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     }
 
     /// <summary>
-    /// The sidebar pages: the plugins `meet` and `chat` of the docspace-plugins repository (PLUGINS_PATH names another
-    /// checkout), unpacked from their built archives (`yarn install && yarn build` in each folder) into the system
-    /// plugins of the stack and switched on there. A plugin not built yet is named, not unpacked.
+    /// The sidebar pages: the plugins `meet` and `chat` of the docspace-plugins repository, unpacked into the system
+    /// plugins of the stack and switched on there, before the services start: they keep the list of plugins they read.
+    /// The archive a checkout has built (`yarn install && yarn build` in the plugin's folder; PLUGINS_PATH, or the
+    /// folder next to the stack's) goes first; without one the plugin is built in Docker from GitHub, at PLUGINS_REF.
     /// </summary>
     public void InstallPlugins(params string[] names)
     {
-        var plugins = RepositoryPath("PLUGINS_PATH", "docspace-plugins");
+        var plugins = builder.Configuration["PLUGINS_PATH"] ?? Path.GetFullPath(Path.Combine(basePath, "..", "docspace-plugins"));
         var target = Path.Combine(basePath, "Data", "Studio", "webplugins");
 
         foreach (var name in names)
         {
             var archive = Path.Combine(plugins, name, "dist", "plugin.zip");
 
-            if (!File.Exists(archive))
+            if (File.Exists(archive))
             {
-                Console.WriteLine($"{name}: no plugin at {archive}, the sidebar has no page for it (yarn install && yarn build there)");
+                Console.WriteLine($"{name}: plugin {archive}");
+            }
+            else if (BuildPlugin(name) is { } built)
+            {
+                archive = built;
+            }
+            else
+            {
+                Console.Error.WriteLine(
+                    $"{name}: THE PLUGIN IS NOT INSTALLED, see the docker build above. Restart, or build it in {Path.Combine(plugins, name)} (yarn install && yarn build)");
                 continue;
             }
 
@@ -531,6 +570,40 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             var manifest = JsonNode.Parse(File.ReadAllText(manifestPath))!.AsObject();
             manifest["enabled"] = true;
             File.WriteAllText(manifestPath, manifest.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        }
+    }
+
+    /// <summary>The archive of a plugin built in Docker from GitHub, or null when the build failed.</summary>
+    private string? BuildPlugin(string name)
+    {
+        var reference = builder.Configuration["PLUGINS_REF"] is { Length: > 0 } set ? set : DefaultPluginsRef;
+        var output = Path.Combine(GeneratedDir, "plugins", name);
+        var archive = Path.Combine(output, "plugin.zip");
+
+        // an archive of an earlier run must not pass for this one's
+        Directory.CreateDirectory(output);
+        File.Delete(archive);
+        Console.WriteLine($"{name}: building the plugin from GitHub, docspace-plugins {reference} (about a minute the first time)");
+
+        var start = new ProcessStartInfo("docker") { UseShellExecute = false };
+
+        foreach (var argument in (string[])["buildx", "build", "--build-arg", $"PLUGINS_REF={reference}", "--build-arg", $"PLUGIN={name}",
+            "--output", $"type=local,dest={output}", Path.Combine(builder.AppHostDirectory, "Dockerfiles", "plugins")])
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        try
+        {
+            using var process = Process.Start(start)!;
+            process.WaitForExit();
+
+            return process.ExitCode == 0 && File.Exists(archive) ? archive : null;
+        }
+        catch (System.ComponentModel.Win32Exception e)
+        {
+            Console.Error.WriteLine($"{name}: docker did not start: {e.Message}");
+            return null;
         }
     }
 }

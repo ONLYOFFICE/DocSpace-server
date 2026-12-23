@@ -39,7 +39,7 @@ var basePath = AppPaths.GetBasePath(builder.AppHostDirectory);
 var isDocker = string.Compare(builder.Configuration["Docker"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 var skipClient = string.Compare(builder.Configuration["SKIP_CLIENT"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 var storybook = string.Compare(builder.Configuration["STORYBOOK"], "true", StringComparison.OrdinalIgnoreCase) == 0;
-// Meetings and the team chat of the portals, from their sibling repositories (MeetChatConfiguration).
+// Meetings and the team chat of the portals, from their published images (MeetChatConfiguration).
 var meet = string.Compare(builder.Configuration["MEET"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 var chat = string.Compare(builder.Configuration["CHAT"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 
