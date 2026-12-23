@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 // 
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -31,64 +31,43 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Files.Core.Services.OFormService;
+namespace ASC.AnyDoc;
 
-/// <summary>
-/// The form data attributes.
-/// </summary>
-public class OFormDataAttributes
+internal static class AnyDocLibrary
 {
-    /// <summary>
-    /// The form file.
-    /// </summary>
-    [JsonPropertyName("file_oform")]
-    public OFromFile File { get; set; }
-}
+    internal const uint AbiVersion = 1;
 
-/// <summary>
-/// The form file.
-/// </summary>
-public class OFromFile
-{
-    /// <summary>
-    /// The form file data.
-    /// </summary>
-    public IEnumerable<OFromFileData> Data { get; set; }
-}
+    private static readonly Lazy<bool> _initialization = new(Initialize, LazyThreadSafetyMode.ExecutionAndPublication);
 
-/// <summary>
-/// The form file data.
-/// </summary>
-public class OFromFileData
-{
-    /// <summary>
-    /// The form file ID.
-    /// </summary>
-    public int Id { get; set; }
+    internal static void EnsureInitialized()
+    {
+        _ = _initialization.Value;
+    }
 
-    /// <summary>
-    /// The form file attributes.
-    /// </summary>
-    public OFromFileAttribute Attributes { get; set; }
-}
+    internal static void CheckAbiVersion(uint libraryVersion)
+    {
+        if (libraryVersion != AbiVersion)
+        {
+            throw new InvalidOperationException(
+                $"ASC.AnyDoc expects ABI version {AbiVersion} of the native library anydoc_host, which implements version {libraryVersion}. The package carries a native library of another build.");
+        }
+    }
 
-/// <summary>
-/// The form file attributes.
-/// </summary>
-public class OFromFileAttribute
-{
-    /// <summary>
-    /// The form file name.
-    /// </summary>
-    public string Name { get; set; }
+    internal static void CheckInit(int status, string message)
+    {
+        if (status != (int)AnyDocErrorCode.Ok)
+        {
+            throw new AnyDocException((AnyDocErrorCode)status, message);
+        }
+    }
 
-    /// <summary>
-    /// The form file URL.
-    /// </summary>
-    public string Url { get; set; }
+    private static bool Initialize()
+    {
+        CheckAbiVersion(NativeMethods.AbiVersion());
 
-    /// <summary>
-    /// The form file extension.
-    /// </summary>
-    public string Ext { get; set; }
+        var status = NativeMethods.Init(out var message, out var messageLength);
+        CheckInit(status, NativeMethods.ReadUtf8(message, messageLength));
+
+        return true;
+    }
 }

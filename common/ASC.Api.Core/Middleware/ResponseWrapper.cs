@@ -181,6 +181,14 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
                 withStackTrace = false;
                 context.Response.Headers.RetryAfter = LockRetryAfterSeconds;
                 break;
+            // The server cannot extract text from any file (the built-in extractor's sandbox cannot be created in this
+            // process): not the caller's file and not a refusal, so 503 with a fixed text. The extractor logs the cause,
+            // throttled, so it is not logged here as critical on every request.
+            case ASC.Core.Common.AI.TextExtractionUnavailableException e:
+                status = HttpStatusCode.ServiceUnavailable;
+                message = e.Message;
+                withStackTrace = false;
+                break;
             // The request itself is malformed or over a limit ([RequestSizeLimit] gives 413): the exception
             // already carries the status the client must see, it is not a server fault.
             case Microsoft.AspNetCore.Http.BadHttpRequestException e:

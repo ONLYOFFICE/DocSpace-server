@@ -2093,9 +2093,9 @@ public class FileStorageService //: IFileStorageService
             file.Title = FileUtility.ReplaceFileExtension(title, fileExt);
         }
 
-        if (fileWrapper.FormId != 0)
+        if (!string.IsNullOrEmpty(fileWrapper.FormUrl))
         {
-            await using var stream = await oFormRequestManager.Get(fileWrapper.FormId, fileExt);
+            await using var stream = await oFormRequestManager.Get(fileWrapper.FormUrl, fileExt);
             file.ContentLength = stream.Length;
 
             if (FileUtility.GetFileTypeByExtention(fileExt) == FileType.Pdf)
@@ -7327,5 +7327,5 @@ public class FileModel<T, TTempate>
     public T ParentId { get; init; }
     public string Title { get; set; }
     public TTempate TemplateId { get; init; }
-    public int FormId { get; init; }
+    public string FormUrl { get; init; }
 }

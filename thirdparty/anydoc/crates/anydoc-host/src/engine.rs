@@ -1,56 +1,48 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
-// 
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
 // version 3 as published by the Free Software Foundation, together with the
 // additional terms provided in the LICENSE file.
-// 
+//
 // This program is distributed WITHOUT ANY WARRANTY, without even the implied
 // warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
 // details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
-// 
+//
 // You can contact Ascensio System SIA by email at info@onlyoffice.com
 // or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
 // LV-1050, Latvia, European Union.
-// 
+//
 // The interactive user interfaces in modified versions of the Program
 // are required to display Appropriate Legal Notices in accordance with
 // Section 5 of the GNU AGPL version 3.
-// 
+//
 // No trademark rights are granted under this License.
-// 
+//
 // All non-code elements of the Product, including illustrations,
 // icon sets, and technical writing content, are licensed under the
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
-// 
+//
 // This license applies only to such non-code elements and does not
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
-// 
+//
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.Files.Core.Services.OFormService;
+use wasmtime::Config;
 
-/// <summary>
-/// The form data.
-/// </summary>
-public class OFromData
-{
-    /// <summary>
-    /// The form ID.
-    /// </summary>
-    public int Id { get; set; }
+/// On Windows traps are checked in code: .NET's CET shadow stack kills the process on a hardware trap of the guest.
+pub fn config(windows: bool) -> Config {
+    let mut config = Config::new();
 
-    /// <summary>
-    /// The form data attributes. Strapi v4 only: v5 returns a flat entity.
-    /// </summary>
-    public OFormDataAttributes Attributes { get; set; }
+    config
+        .epoch_interruption(true)
+        .signals_based_traps(!windows)
+        .memory_may_move(false)
+        .wasm_simd(true)
+        .wasm_relaxed_simd(false);
 
-    /// <summary>
-    /// The form files. Strapi v5 only: v4 nests them into the attributes.
-    /// </summary>
-    [JsonPropertyName("file_oform")]
-    public IEnumerable<OFromFileAttribute> Files { get; set; }
+    config
 }
