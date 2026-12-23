@@ -141,7 +141,7 @@ $TrulyYours</value>
 
 Tietojen siirtäminen käyttäjältä "$FromUserName":"$FromUserLink" on onnistunut.
 
-Henkilötietojen poistaminen salli $DocsSpace-n vapauttamisen</value>
+Henkilötietojen poistaminen salli ${DocsSpace}-n vapauttamisen</value>
   </data>
   <data name="pattern_saas_custom_mode_reg_data" xml:space="preserve">
     <value>h3.Uusi portaali on rekisteröity
