@@ -275,7 +275,7 @@ public abstract class AttachmentTestBase(AspireAppFixture fixture) : ChatTests.C
 
     /// <summary>
     /// The drafts a composer holds while a message is written: <paramref name="files"/> file drafts followed by
-    /// <paramref name="images"/> image drafts, as the records that ride on a message's <c>attachments</c>. <paramref name="tag"/>
+    /// <paramref name="images"/> image drafts, as the records <see cref="AsContentParts"/> turns into content parts. <paramref name="tag"/>
     /// must differ between calls within one test: two inputs that resolve to the same file collapse to one draft.
     /// </summary>
     protected async Task<List<(string Id, string Kind, string Title)>> StageComposerDraftsAsync(int files, int images, string tag)
@@ -297,9 +297,34 @@ public abstract class AttachmentTestBase(AspireAppFixture fixture) : ChatTests.C
         return drafts;
     }
 
-    /// <summary>The records of <see cref="StageComposerDraftsAsync"/> as the message attachments a client sends.</summary>
-    protected static List<object> AsMessageAttachments(IEnumerable<(string Id, string Kind, string Title)> drafts) =>
-        [.. drafts.Select(draft => (object)new Dictionary<string, object> { ["id"] = draft.Id, ["kind"] = draft.Kind, ["title"] = draft.Title })];
+    /// <summary>
+    /// A file draft as the part a client puts into a message's <c>content</c>: the chat library's reference block, with the
+    /// draft id in <c>mimeType</c> and no data. The service counts and resolves these parts; a record in the message's
+    /// <c>attachments</c> property is stored verbatim and used for nothing.
+    /// </summary>
+    protected static AiMessageContentBlock FileRefPart(string id, string title, string? path = null)
+    {
+        var meta = new Dictionary<string, object> { ["ref"] = id, ["title"] = title, ["kind"] = "file" };
+
+        if (path != null)
+        {
+            meta["path"] = path;
+        }
+
+        return new AiMessageContentBlock(type: "file", mimeType: JsonSerializer.Serialize(meta), data: "");
+    }
+
+    /// <summary>An image draft as the part a client puts into a message's <c>content</c>: the reference rides in <c>image</c>.</summary>
+    protected static AiMessageContentBlock ImageRefPart(string id, string title)
+    {
+        var meta = new Dictionary<string, object> { ["ref"] = id, ["title"] = title, ["kind"] = "image" };
+
+        return new AiMessageContentBlock(type: "image", image: JsonSerializer.Serialize(meta), name: title);
+    }
+
+    /// <summary>The records of <see cref="StageComposerDraftsAsync"/> as the content parts a client sends.</summary>
+    protected static List<AiMessageContentBlock> AsContentParts(IEnumerable<(string Id, string Kind, string Title)> drafts) =>
+        [.. drafts.Select(draft => draft.Kind == "image" ? ImageRefPart(draft.Id, draft.Title) : FileRefPart(draft.Id, draft.Title))];
 
     /// <summary>The draft with that id as <paramref name="id"/>'s owner sees it, or null; polled until it is readable.</summary>
     protected async Task<AiAttachment?> FindAsync(string id)
@@ -417,6 +442,45 @@ public abstract class AttachmentTestBase(AspireAppFixture fixture) : ChatTests.C
         }
     }
 
+    /// <summary>
+    /// Stores a user message whose <c>content</c> carries <paramref name="parts"/> before its text, as the composer builds
+    /// it, without running the model; returns the status.
+    /// </summary>
+    protected async Task<HttpStatusCode> AppendWithPartsAsync(string threadId, string profileId, string text, List<AiMessageContentBlock> parts)
+    {
+        var message = new AiThreadMessageLike(
+            role: AiThreadMessageLike.RoleEnum.User,
+            content: new AiMessageContent([.. parts, new AiMessageContentBlock(type: "text", text: text)]));
+        var request = new AiThreadsAppendUserMessageRequest(threadId: threadId, message: message, profileId: profileId);
+
+        try
+        {
+            var response = await _aiThreads.AiThreadsAppendUserMessageWithHttpInfoAsync(request, TestContext.Current.CancellationToken);
+
+            return response.StatusCode;
+        }
+        catch (ApiException exception)
+        {
+            return (HttpStatusCode)exception.ErrorCode;
+        }
+    }
+
+    /// <summary>The file and image parts in the <c>content</c> of the first stored user message of the thread; empty when none is stored.</summary>
+    protected async Task<List<JsonElement>> StoredUserAttachmentPartsAsync(string threadId)
+    {
+        var user = UserMessages(await ReadStoredMessagesAsync(threadId)).FirstOrDefault();
+
+        if (user.ValueKind != JsonValueKind.Object || !user.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return [.. content.EnumerateArray().Where(part =>
+            part.ValueKind == JsonValueKind.Object &&
+            part.TryGetProperty("type", out var type) &&
+            type.GetString() is "file" or "image")];
+    }
+
     /// <summary>The attachments the first stored user message of the thread carries, as JSON.</summary>
     protected async Task<JsonElement?> StoredUserAttachmentsAsync(string threadId)
     {
@@ -426,15 +490,15 @@ public abstract class AttachmentTestBase(AspireAppFixture fixture) : ChatTests.C
     }
 
     /// <summary>
-    /// Runs one round through <c>ai/send-with-stream</c> whose user message carries <paramref name="attachments"/>, as whoever
-    /// the chat client is signed in as. Raw for the same reason as <see cref="BaseTest.SendWithStreamAsync"/>.
+    /// Runs one round through <c>ai/send-with-stream</c> whose user message carries <paramref name="parts"/> in its
+    /// <c>content</c>, before the text, as whoever the chat client is signed in as. Raw for the same reason as
+    /// <see cref="BaseTest.SendWithStreamAsync"/>.
     /// </summary>
-    protected async Task<ChatRound> SendWithAttachmentsAsync(string threadId, string profileId, string text, List<object> attachments, string? entityId = null)
+    protected async Task<ChatRound> SendWithPartsAsync(string threadId, string profileId, string text, List<AiMessageContentBlock> parts, string? entityId = null)
     {
         var message = new AiThreadMessageLike(
             role: AiThreadMessageLike.RoleEnum.User,
-            content: new AiMessageContent([new AiMessageContentBlock(type: "text", text: text)]),
-            attachments: attachments);
+            content: new AiMessageContent([.. parts, new AiMessageContentBlock(type: "text", text: text)]));
         var body = new AiSendStreamBody(threadId: threadId, userMessage: message, entityId: entityId!, profileId: profileId);
 
         using var response = await new RawApiClient(_aiChatClient).PostRawAsync(

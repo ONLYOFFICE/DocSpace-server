@@ -86,7 +86,9 @@ made unique the answer SHALL be 400 "portalNameNotAvailable".
 
 `validateportalname` and every registration SHALL trim and lower-case the name and refuse a name that
 breaks one of the naming rules with 400 and the rule's code in `error`. A free name answers 200
-"portalNameReadyToRegister".
+"portalNameReadyToRegister". The one exception is `register` of the system API on a server installation, which
+does not apply the naming rules and registers the name as given; a taken name is still refused with
+"portalNameExist".
 
 #### Scenario: Rule codes
 

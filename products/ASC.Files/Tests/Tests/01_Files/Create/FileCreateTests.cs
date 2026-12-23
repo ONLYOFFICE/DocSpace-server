@@ -101,8 +101,13 @@ public class FileCreateTests(
         file.Title.Should().Be(fileName);
     }
 
+    /// <summary>
+    /// Bug 86391: a folder that does not exist should be answered with 404, as the text file creation does. The
+    /// create right is checked on the missing folder first, so the call answers 403 "Access denied".
+    /// </summary>
     [Fact]
-    public async Task CreateFile_FolderDoesNotExist_ReturnsFileInMy()
+    [Trait("Bug", "86391")]
+    public async Task CreateFile_FolderDoesNotExist_ReturnsNotFound()
     {
         await _filesClient.Authenticate(Owner);
 
@@ -111,7 +116,7 @@ public class FileCreateTests(
 
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.CreateFileAsync(Random.Shared.Next(10000, 20000), file, cancellationToken: TestContext.Current.CancellationToken));
 
-        exception.ErrorCode.Should().Be(403);
+        exception.ErrorCode.Should().Be(404);
     }
 
     [Theory]

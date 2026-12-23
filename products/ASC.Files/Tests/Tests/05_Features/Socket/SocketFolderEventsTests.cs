@@ -109,6 +109,8 @@ public class SocketFolderEventsTests(AspireAppFixture fixture) : SocketTestBase(
     /// takes a folder that still exists off the open list. Red while it does: what to do about it is not decided yet.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86021")]
     public async Task DeleteRecent_WithAFolderId_DoesNotTakeTheFolderOffItsParentList()
     {
         await _filesClient.Authenticate(Owner);

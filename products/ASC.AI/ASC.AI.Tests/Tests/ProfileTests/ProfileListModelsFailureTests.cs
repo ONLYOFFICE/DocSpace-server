@@ -58,26 +58,52 @@ public class ProfileListModelsFailureTests(AspireAppFixture fixture) : ProfileTe
     }
 
     /// <summary>
-    /// Open, no bug number: a provider that accepts the connection and closes it without an answer is reported as a
-    /// provider with no models (200 and an empty list) instead of 502, so the profile form shows an empty model list
-    /// rather than the failure (the same class as Bug 83118, fixed for an unreachable local server).
+    /// A provider that accepts the connection and closes it without an answer is reported as a failed provider (502),
+    /// not as a provider with no models. The provider's port is taken over by a raw socket that reads the request and
+    /// closes: a WireMock <c>EMPTY_RESPONSE</c> fault answers 200 with an empty body instead, which is a provider
+    /// with no models and is listed as such.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
     public async Task ListModels_ProviderDropsTheConnection_Returns502()
     {
         using var provider = new StubModelProvider();
         var profile = await CreateProfileOnAsync(provider);
+        var port = provider.Server.Port;
 
-        // The connection is accepted and closed without an answer, so the port stays the provider's own.
-        provider.Server
-            .Given(Request.Create().WithPath("/*"))
-            .AtPriority(-10)
-            .RespondWith(Response.Create().WithFault(FaultType.EMPTY_RESPONSE));
+        provider.Server.Stop();
+
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, port);
+        listener.Server.SetSocketOption(System.Net.Sockets.SocketOptionLevel.Socket, System.Net.Sockets.SocketOptionName.ReuseAddress, true);
+        listener.Start();
+        var dropping = DropConnectionsAsync(listener, cancellation.Token);
 
         List<AiModel>? listed = null;
         var outcome = await OutcomeOfAsync(async () => listed = await _aiProfiles.AiProfilesListModelsAsync(profile.Id, TestContext.Current.CancellationToken));
 
-        outcome.Status.Should().Be(502, $"listed {JsonSerializer.Serialize(listed)} {outcome.Body}\n{provider.Describe()}");
+        await cancellation.CancelAsync();
+        listener.Stop();
+        await dropping;
+
+        outcome.Status.Should().Be(502, $"listed {JsonSerializer.Serialize(listed)} {outcome.Body}");
+    }
+
+    // Accepts every connection, reads what the caller sent and closes the socket without writing anything.
+    private static async Task DropConnectionsAsync(System.Net.Sockets.TcpListener listener, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[4096];
+
+        try
+        {
+            while (true)
+            {
+                using var client = await listener.AcceptTcpClientAsync(cancellationToken);
+                _ = await client.GetStream().ReadAsync(buffer, cancellationToken);
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or System.Net.Sockets.SocketException or ObjectDisposedException or IOException)
+        {
+            // The listener was stopped: the test is over.
+        }
     }
 }

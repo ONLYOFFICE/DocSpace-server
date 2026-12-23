@@ -83,18 +83,18 @@ public class TfaOwnerGuardTests(
         exception.ErrorCode.Should().Be(403);
     }
 
-    // AC-8: the guard compares `id` with the caller, so even the owner is refused for listing themselves
-    // without sending their own `id`.
+    // Bug 79262: the owner listing themselves is accepted without sending their own `id`.
     [Fact]
-    public async Task UpdateTfaSettings_OwnerNamesThemselvesWithoutId_ThrowsForbidden()
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "79262")]
+    public async Task UpdateTfaSettings_OwnerNamesThemselvesWithoutId_IsAccepted()
     {
         // Act
-        var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _tfaSettingsApi.UpdateTfaSettingsAsync(
-                new TfaRequestDto(TfaType.None, mandatoryUsers: [Owner.Id]), TestContext.Current.CancellationToken));
+        var result = await _tfaSettingsApi.UpdateTfaSettingsAsync(
+            new TfaRequestDto(TfaType.None, mandatoryUsers: [Owner.Id]), TestContext.Current.CancellationToken);
 
         // Assert
-        exception.ErrorCode.Should().Be(403);
+        result.Response.Should().BeFalse();
     }
 
     [Fact]

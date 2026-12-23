@@ -45,8 +45,8 @@ public class GetOperationStatusesByTypeTests(
     /// Every readable operation type except <c>Move</c>: the generated client puts the enum name on
     /// the route, and <c>GET fileops/move</c> is shadowed by the literal
     /// <c>checkMoveOrCopyBatchItems</c> route, so the Move statuses can never be read by name — the
-    /// request lands on the check endpoint and dies on its missing <c>destFolderId</c>. An
-    /// API-design quirk worth knowing, not a test defect.
+    /// request lands on the check endpoint and dies on its missing <c>destFolderId</c> (bug 86394,
+    /// covered by <see cref="GetOperationStatusesByType_Move_ReturnsEmptyArray"/>).
     /// </summary>
     public static TheoryData<FileOperationType> WorkingOperationTypes =>
     [
@@ -117,18 +117,18 @@ public class GetOperationStatusesByTypeTests(
     }
 
     /// <summary>
-    /// <c>GET fileops/move</c> is the literal route of <c>checkMoveOrCopyBatchItems</c>, which wins over the
-    /// <c>{operationType}</c> template: the Move statuses cannot be read by name, and the request is answered by the
-    /// check endpoint, which refuses it for the missing <c>destFolderId</c>.
+    /// Bug 86394: <c>GET fileops/move</c> is answered by the literal route of <c>checkMoveOrCopyBatchItems</c>, which
+    /// wins over the <c>{operationType}</c> template and refuses the request for the missing <c>destFolderId</c> (400).
+    /// Every other operation type, Copy included, returns its list; Move should too.
     /// </summary>
     [Fact]
-    public async Task GetOperationStatusesByType_Move_IsAnsweredByTheCheckEndpointWithBadRequest()
+    [Trait("Bug", "86394")]
+    public async Task GetOperationStatusesByType_Move_ReturnsEmptyArray()
     {
         // Act
-        var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await GetStatusesByType(FileOperationType.Move));
+        var statuses = await GetStatusesByType(FileOperationType.Move);
 
         // Assert
-        exception.ErrorCode.Should().Be(400);
+        statuses.Should().BeEmpty();
     }
 }

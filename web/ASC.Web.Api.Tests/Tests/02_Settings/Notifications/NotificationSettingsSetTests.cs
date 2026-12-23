@@ -58,4 +58,23 @@ public class NotificationSettingsSetTests(
         settings.Data.Response.Type.Should().Be(type);
         settings.Data.Response.IsEnabled.Should().BeTrue();
     }
+
+    /// <summary>
+    /// Bug 86370: a <c>type</c> outside 0-3 answers 200 and stores nothing; the GET with it answers 400.
+    /// </summary>
+    [Trait("Bug", "86370")]
+    [Fact]
+    public async Task SetNotificationSettings_UndefinedType_ThrowsBadRequest()
+    {
+        // Arrange
+        await AuthenticateAsAsync(NotificationActor.Owner);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _notificationsApi.SetNotificationSettingsAsync(
+                new NotificationSettingsRequestDto((NotificationType)7, true), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+    }
 }

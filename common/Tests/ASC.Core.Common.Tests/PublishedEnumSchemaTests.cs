@@ -57,6 +57,25 @@ public class PublishedEnumSchemaTests
             "[Completed - The bonus is on the bonus balance already, Pending - The code is accepted, and the bonus is credited later]");
     }
 
+    /// <summary>
+    /// Bug 86407: <see cref="WebhookTrigger"/> holds values up to 2^30 and beyond it (agent, skill set, knowledge base,
+    /// download triggers); the integer variant took only the values that fit an <c>int</c> and dropped the others from
+    /// its enum and its description, while <c>x-enum-varnames</c> kept every name, so the SDKs have no such members.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "86407")]
+    public void WebhookTrigger_IntegerVariantPublishesEveryTrigger()
+    {
+        var schema = Publish(typeof(WebhookTrigger));
+
+        var integer = schema.OneOf!.OfType<OpenApiSchema>().Single(s => s.Type == JsonSchemaType.Integer);
+        var values = integer.Enum!.Select(v => long.Parse(v!.ToJsonString(), CultureInfo.InvariantCulture)).ToList();
+
+        values.Should().HaveCount(Enum.GetValues<WebhookTrigger>().Length);
+        values.Should().Contain([(long)WebhookTrigger.AgentCreated, (long)WebhookTrigger.KnowledgeBaseCopied]);
+        integer.Description.Should().Contain("2147483648 - agent.created").And.Contain("folder.downloaded");
+    }
+
     private static OpenApiSchema Publish(Type enumType)
     {
         var schema = new OpenApiSchema { Enum = [JsonValue.Create(0)] };

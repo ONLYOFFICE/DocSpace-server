@@ -41,7 +41,10 @@ namespace ASC.Data.Backup.Tests.Tests.Restore;
 /// history and queued, and so is one whose <c>storageParams</c> carry a <c>filePath</c>: even an
 /// all-zero GUID was seen to be accepted with 200 and to queue a restore. Every request this suite
 /// sends is therefore built so that it cannot reach the queue, and the guard throws before anything is
-/// sent when a body is not provably of that kind.
+/// sent when a body is not provably of that kind. The one deliberate bypass is
+/// <see cref="SendAllZeroBackupIdAsync{T}"/>: the test of bug 86372 sends that all-zero GUID on purpose.
+/// The restore it queues has no source and fails on the archive download before the portal is put into the
+/// restoring state, so no data is replaced.
 /// </summary>
 /// <remarks>
 /// It is an allow-list over the JSON of the body, not a list of known bad shapes, so a form of the GUID
@@ -118,6 +121,20 @@ public static class RestoreGuard
 
         return await send();
     }
+
+    /// <summary>
+    /// The one body this suite sends that the server is known to queue: <c>backupId</c> is the all-zero
+    /// GUID, with no <c>storageParams</c> and no <c>dump</c>. It is the subject of bug 86372: the server
+    /// answers 200 and queues a restore with no source, which fails when the worker tries to download the
+    /// archive, before the portal is put into the restoring state. After the fix it is refused with 404 and
+    /// queues nothing. No other body may be sent this way: <paramref name="send"/> gets only this text.
+    /// </summary>
+    public static async Task<T> SendAllZeroBackupIdAsync<T>(Func<string, Task<T>> send)
+    {
+        return await send(AllZeroBackupIdBody);
+    }
+
+    private const string AllZeroBackupIdBody = """{"backupId":"00000000-0000-0000-0000-000000000000"}""";
 
     /// <summary>Runs the check over a typed DTO and only then <paramref name="send"/>.</summary>
     public static async Task<T> SendAsync<T>(StartBackupRestoreRequestDto? dto, Func<Task<T>> send)

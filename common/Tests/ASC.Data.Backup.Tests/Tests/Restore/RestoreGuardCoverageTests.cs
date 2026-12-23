@@ -36,7 +36,8 @@ namespace ASC.Data.Backup.Tests.Tests.Restore;
 
 /// <summary>
 /// Nothing goes around the restore guard: the SDK restore call and the raw restore route appear in the
-/// suite's sources only in <c>BackupTestBase</c>, once each, and each inside the delegate handed to
+/// suite's sources only in <c>BackupTestBase</c> - the SDK call once, the raw route twice (the guarded
+/// call and the fixed all-zero body of bug 86372) - and each inside the delegate handed to
 /// <see cref="RestoreGuard"/>. The sources are scanned as text with their comments blanked out, so a
 /// comment that names the endpoint is not taken for a call. It needs no portal and sends nothing.
 /// </summary>
@@ -85,7 +86,7 @@ public class RestoreGuardCoverageTests
     }
 
     [Fact]
-    public void GuardedHelper_MakesExactlyOneSdkCallAndOneRawCall_EachInsideTheGuard()
+    public void GuardedHelper_MakesOneSdkCallAndTwoRawCalls_EachInsideTheGuard()
     {
         // Arrange
         var helper = ReadSuiteSources().Single(source => source.Name == HelperFile).Code;
@@ -96,11 +97,11 @@ public class RestoreGuardCoverageTests
 
         // Assert
         sdkCalls.Should().HaveCount(1);
-        routes.Should().HaveCount(1);
+        routes.Should().HaveCount(2, "one guarded raw call, and the fixed all-zero body of bug 86372");
 
         foreach (var index in sdkCalls.Select(match => match.Index).Concat(routes.Select(match => match.Index)))
         {
-            var guard = helper.LastIndexOf("RestoreGuard.SendAsync(", index, StringComparison.Ordinal);
+            var guard = helper.LastIndexOf("RestoreGuard.Send", index, StringComparison.Ordinal);
 
             guard.Should().BeGreaterThanOrEqualTo(0);
             (index - guard).Should().BeLessThan(400, "the call has to sit inside the delegate passed to the guard");

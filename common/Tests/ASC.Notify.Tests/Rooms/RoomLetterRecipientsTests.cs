@@ -98,6 +98,7 @@ public class RoomLetterRecipientsTests
     /// <summary>N1: the subscription is checked for the deleter, not for the manager the letter goes to.</summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "85927")]
     public async Task RoomRemoved_ManagerWithRoomsActivityOff_GetsNoLetter()
     {
         using var scope = await OpenScopeAsync();
@@ -115,6 +116,7 @@ public class RoomLetterRecipientsTests
     /// <summary>N1: the mute list is read for the deleter, not for the manager the letter goes to.</summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "85927")]
     public async Task RoomRemoved_ManagerWhoMutedTheRoom_GetsNoLetter()
     {
         using var scope = await OpenScopeAsync();
@@ -132,6 +134,7 @@ public class RoomLetterRecipientsTests
     /// <summary>N1: a deleter who switched room activity off silences the letter for every manager.</summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "85927")]
     public async Task RoomRemoved_DeleterWithRoomsActivityOff_StillReachesSubscribedManager()
     {
         using var scope = await OpenScopeAsync();
@@ -204,6 +207,7 @@ public class RoomLetterRecipientsTests
     /// <summary>N2: the form letters skip the rooms-activity and mute checks every other room letter makes.</summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86143")]
     public async Task FormSubmitted_RecipientsWithRoomsActivityOffOrMuted_GetNoLetter()
     {
         using var scope = await OpenScopeAsync();
@@ -223,6 +227,7 @@ public class RoomLetterRecipientsTests
     /// <summary>N8: the submitted push goes to both parties as direct recipients, past the filter of every other room push.</summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86143")]
     public async Task FormSubmitted_Push_SkipsRecipientsWithRoomsActivityOffOrMuted()
     {
         using var scope = await OpenScopeAsync();
@@ -265,10 +270,18 @@ public class RoomLetterRecipientsTests
         });
     }
 
-    /// <summary>N2: the form filling letters skip the rooms-activity and mute checks.</summary>
-    [Fact]
+    /// <summary>
+    /// N2, bug 86143: the form filling letters skip the rooms-activity and mute checks. The bug names the letters about a
+    /// filling started and stopped; "your turn" goes out through the same <c>SendFormFillingEvent</c> and is asked about
+    /// in the bug: if it has to reach the recipient always, its case is rewritten to expect the letter.
+    /// </summary>
+    [Theory]
     [Trait("Category", "Bug")]
-    public async Task FormFilling_RecipientsWithRoomsActivityOffOrMuted_GetNoLetter()
+    [Trait("Bug", "86143")]
+    [InlineData(typeof(FormStartedFillingNotifyAction))]
+    [InlineData(typeof(StoppedFormFillingNotifyAction))]
+    [InlineData(typeof(YourTurnFormFillingNotifyAction))]
+    public async Task FormFilling_RecipientsWithRoomsActivityOffOrMuted_GetNoLetter(Type actionType)
     {
         using var scope = await OpenScopeAsync();
 
@@ -279,7 +292,7 @@ public class RoomLetterRecipientsTests
         await SwitchRoomsActivityOffAsync(scope, unsubscribed);
         await MuteAsync(scope, muting, room);
 
-        await Client(scope).SendFormFillingEvent(room, original, [unsubscribed.Id, muting.Id], typeof(YourTurnFormFillingNotifyAction), actor.Id);
+        await Client(scope).SendFormFillingEvent(room, original, [unsubscribed.Id, muting.Id], actionType, actor.Id);
 
         (await DeliveredAsync(scope, room.UniqID)).Should().BeEmpty("one recipient switched room activity off, the other muted the room");
     }

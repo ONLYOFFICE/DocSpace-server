@@ -35,8 +35,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.UploadSession;
 
 /// <summary>
 /// Defects found in the upload-session endpoints while probing them; each test asserts what the contract
-/// says and is red while the defect is open. The defects have no bug number yet, so they carry the
-/// <c>pending</c> trait value - replace it with the number once the bug is filed.
+/// says and is red while the defect is open. The open ones are bug 86157.
 /// A root cause behind several of them: a small session (payload under <c>chunkUploadSize</c>) STORES the
 /// file on the first <c>uploadAsyncSession</c> call, before finalize, although the contract says that call
 /// "never completes the upload".

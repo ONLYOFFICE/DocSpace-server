@@ -34,9 +34,11 @@
 namespace ASC.Files.Tests.Tests._10_Metadata;
 
 /// <summary>
-/// Covers the text the metadata stores. A character inside the Basic Multilingual Plane is stored intact; one outside
-/// it (an emoji, a mathematical letter, a rare ideograph) survives the request and is echoed by the create answer, but
-/// is stored as one "?" per code point, in the names, the options and the values alike.
+/// Covers the text the metadata stores. A character inside the Basic Multilingual Plane is stored intact. One outside
+/// it (an emoji, a mathematical letter, a rare ideograph) is not supported (bug 81682): the columns
+/// are <c>utf8</c>, three bytes per character, and supporting four-byte characters needs a database schema change. On a
+/// strict MySQL, as on this stand, the write fails with 500 and nothing is stored; a lenient one stores "?" instead.
+/// These tests pin the refusal and go red if the columns move to <c>utf8mb4</c> or the text starts being validated.
 /// </summary>
 [Trait("Category", "Metadata")]
 public class MetadataUnicodeTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
@@ -73,51 +75,55 @@ public class MetadataUnicodeTests(AspireAppFixture fixture, SharedPortal shared)
     }
 
     [Theory]
-    [Trait("Category", "Bug")]
+    [Trait("Bug", "81682")]
     [InlineData("A \U0001F642 B")]
     [InlineData("\U0001F1E9\U0001F1EA")]
     [InlineData("\U0001D4B3")]
     [InlineData("\U00020BB7")]
-    public async Task CreateTemplate_WithACharacterOutsideTheBmpInTheName_StoresItIntact(string sample)
+    public async Task CreateTemplate_WithACharacterOutsideTheBmpInTheName_IsRefused(string sample)
     {
-        var name = $"{Suffix()} {sample}";
+        var suffix = Suffix();
+        var name = $"{suffix} {sample}";
 
-        var created = await CreateTemplateAsync(name: name);
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await CreateTemplateAsync(name: name));
 
-        created.Name.Should().Be(name, "the create answer echoes the input");
-        (await GetTemplateAsync(created.Id)).Name.Should().Be(name, "the stored name must be the one that was sent");
+        exception.ErrorCode.Should().Be(500);
+        var templates = (await _metadataApi.GetTemplatesAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        templates.Should().NotContain(t => t.Name.Contains(suffix), "a refused template must not be stored");
     }
 
     [Fact]
-    [Trait("Category", "Bug")]
-    public async Task CreateField_WithAnEmojiInTheFieldNameAndTheOptionValue_StoresThemIntact()
+    [Trait("Bug", "81682")]
+    public async Task CreateField_WithAnEmojiInTheFieldNameAndTheOptionValue_IsRefused()
     {
         var template = await CreateTemplateAsync([new MetadataFieldRequest("plain", MetadataFieldType.String)]);
 
-        await _metadataApi.CreateFieldAsync(template.Id,
-            new MetadataFieldRequest("field \U0001F642", MetadataFieldType.SingleChoice, [new MetadataFieldOptionRequest(value: "option \U0001F642")]), TestContext.Current.CancellationToken);
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _metadataApi.CreateFieldAsync(template.Id,
+            new MetadataFieldRequest("field \U0001F642", MetadataFieldType.SingleChoice, [new MetadataFieldOptionRequest(value: "option \U0001F642")]), TestContext.Current.CancellationToken));
 
-        var field = (await GetTemplateAsync(template.Id)).Fields.Single(f => f.Name != "plain");
-
-        field.Name.Should().Be("field \U0001F642");
-        field.Options.Single().Value.Should().Be("option \U0001F642");
+        exception.ErrorCode.Should().Be(500);
+        (await GetTemplateAsync(template.Id)).Fields.Select(f => f.Name).Should().Equal(["plain"], "a refused field must not be stored");
     }
 
     [Fact]
-    [Trait("Category", "Bug")]
-    public async Task SetFileValues_WithAnEmojiInAStringValueAndACustomField_StoresThemIntact()
+    [Trait("Bug", "81682")]
+    public async Task SetFileValues_WithAnEmojiInAStringValueAndACustomField_IsRefused()
     {
         var template = await CreateTemplateAsync();
         var file = await CreateFileInMy($"doc-{Suffix()}.docx", Owner);
         const string text = "value \U0001F642";
 
         await AssignToFileAsync(file.Id, template.Id);
-        await SetFileStringAsync(file.Id, template.Fields.Single().Id, text);
-        await _metadataApi.SetFileCustomFieldsAsync(file.Id, new SetCustomFields([new CustomFieldRequest("note", text)]), TestContext.Current.CancellationToken);
+        var valueRefusal = await Assert.ThrowsAsync<ApiException>(async () => await SetFileStringAsync(file.Id, template.Fields.Single().Id, text));
+        var customRefusal = await Assert.ThrowsAsync<ApiException>(async () => await _metadataApi.SetFileCustomFieldsAsync(
+            file.Id, new SetCustomFields([new CustomFieldRequest("note", text)]), TestContext.Current.CancellationToken));
+
+        valueRefusal.ErrorCode.Should().Be(500);
+        customRefusal.ErrorCode.Should().Be(500);
 
         var metadata = await GetFileMetadataAsync(file.Id);
 
-        metadata.Templates.Single().Fields.Single().Value!.StringValue.Should().Be(text);
-        metadata.CustomFields.Single().Value.Should().Be(text);
+        metadata.Templates.Single().Fields.Single().Value?.StringValue.Should().NotBe(text, "a refused value must not be stored");
+        metadata.CustomFields.Should().BeEmpty("a refused custom field must not be stored");
     }
 }

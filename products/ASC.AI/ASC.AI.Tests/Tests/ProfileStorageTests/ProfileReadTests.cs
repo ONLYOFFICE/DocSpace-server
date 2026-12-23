@@ -38,12 +38,12 @@ namespace ASC.AI.Tests.Tests.ProfileStorageTests;
 public class ProfileReadTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     /// <summary>
-    /// Open: the create answer carries a <c>createdAt</c> no later read reproduces. The ASC.AI storage returns the
-    /// in-memory timestamp (milliseconds) from the insert but stores it without them, so the same profile reads
-    /// back with <c>createdAt</c> truncated to the second.
+    /// Open (bug 86383): the create answer carries a <c>createdAt</c> no later read reproduces. The ASC.AI storage
+    /// returns the in-memory timestamp (milliseconds) from the insert but stores it without them, so the same profile
+    /// reads back with <c>createdAt</c> truncated to the second.
     /// </summary>
     [Fact]
-    [Trait("Bug", "public-api")]
+    [Trait("Bug", "86383")]
     public async Task ReadById_Existing_ReturnsProfile()
     {
         var created = await CreateProfileAsync();

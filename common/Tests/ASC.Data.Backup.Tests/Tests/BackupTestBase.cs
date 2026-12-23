@@ -314,13 +314,23 @@ public abstract class BackupTestBase(AspireAppFixture fixture) : BaseTest(fixtur
     }
 
     /// <summary>
-    /// The only raw request to the restore route in the suite, for the bodies a typed DTO cannot carry
+    /// The raw request to the restore route for the bodies a typed DTO cannot carry
     /// (no body, a missing or wrong-typed <c>backupId</c>). It goes through <see cref="RestoreGuard"/> first.
     /// The caller disposes the response.
     /// </summary>
     protected Task<HttpResponseMessage> StartRawRestoreThatCannotQueueAsync(string? rawJson)
     {
         return RestoreGuard.SendAsync(rawJson, () => _backup.PostRawAsync("api/2.0/backup/startrestore", rawJson ?? "", TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// The raw request with the all-zero <c>backupId</c> of bug 86372, the one body the server is known to
+    /// queue. <see cref="RestoreGuard.SendAllZeroBackupIdAsync{T}"/> fixes the body, so nothing else can be
+    /// sent here. The caller disposes the response.
+    /// </summary>
+    protected Task<HttpResponseMessage> StartAllZeroBackupIdRestoreAsync()
+    {
+        return RestoreGuard.SendAllZeroBackupIdAsync(body => _backup.PostRawAsync("api/2.0/backup/startrestore", body, TestContext.Current.CancellationToken));
     }
 
     // The queue holds no job of this task that is still going. A queue without any job counts as quiet.

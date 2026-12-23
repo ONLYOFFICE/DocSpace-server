@@ -35,13 +35,10 @@ namespace ASC.Web.Api.Tests.Tests._05_Security.ActiveConnections;
 
 /// <summary>
 /// PUT /api/2.0/security/activeconnections/logout/{loginEventId} — access control. An anonymous
-/// caller is rejected outright. A non-DocSpaceAdmin trying to log out someone else's connection
-/// should be rejected too (<c>ConnectionsController.LogOutActiveConnection</c> throws
-/// <c>SecurityException</c> for exactly that case) — but the Owner's very first connection is
-/// reported before it is ever persisted to the login-events table
-/// (<c>ConnectionsController.GetAllActiveConnections</c>'s synthetic fallback entry has no
-/// <c>UserId</c>), which makes the controller skip the ownership check entirely and log it out
-/// for anyone. Bug 81824.
+/// caller is rejected outright, and so is a non-DocSpaceAdmin trying to log out someone else's
+/// connection. Bug 81824: a member logged out the Owner's connection and got <c>true</c>. Fixed by
+/// making <c>ConnectionsController.LogOutActiveConnection</c> rethrow the <c>SecurityException</c>
+/// of its ownership check instead of handling it in its own catch.
 /// </summary>
 [Trait("Category", "Security")]
 public class LogOutActiveConnectionPermissionsTests(

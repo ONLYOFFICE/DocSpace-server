@@ -83,6 +83,28 @@ public class TfaAppCodesTests(
         exception.ErrorCode.Should().Be(405);
     }
 
+    /// <summary>
+    /// Bug 86398: once TFA App is switched off on the portal, an account that still has its app linked
+    /// is refused its codes by <c>GET tfaappcodes</c> (405), while <c>PUT tfaappnewcodes</c> skips the
+    /// portal-level check and hands out a new set (200).
+    /// </summary>
+    [Trait("Bug", "86398")]
+    [Fact]
+    public async Task UpdateTfaAppCodes_AppLinkedThenTfaAppDisabled_ShouldReturn405()
+    {
+        // Arrange
+        await LinkOwnerTfaAppAsync();
+        await _tfaSettingsApi.UpdateTfaSettingsAsync(
+            new TfaRequestDto(TfaType.None), TestContext.Current.CancellationToken);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _tfaSettingsApi.UpdateTfaAppCodesAsync(TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(405);
+    }
+
     [Fact]
     public async Task UpdateTfaAppCodes_Owner_RegeneratesCodes()
     {

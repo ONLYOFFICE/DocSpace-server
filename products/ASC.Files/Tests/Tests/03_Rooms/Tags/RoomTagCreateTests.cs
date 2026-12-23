@@ -82,7 +82,7 @@ public class RoomTagCreateTests(
     }
 
     /// <remarks>
-    /// Bug 81682, closed as by-design: a tag name carrying a character outside the Basic Multilingual
+    /// Bug 81682 (characters outside the BMP are not supported, support needs a database schema change): a tag name carrying a character outside the Basic Multilingual
     /// Plane is refused. <c>files_tag.name</c> is declared <c>utf8</c> / <c>utf8_general_ci</c>
     /// (<c>products/ASC.Files/Core/Core/EF/DbFilesTag.cs</c>), and MySQL's <c>utf8</c> holds three
     /// bytes per character, so a four-byte one cannot be stored — the same decision that was taken for

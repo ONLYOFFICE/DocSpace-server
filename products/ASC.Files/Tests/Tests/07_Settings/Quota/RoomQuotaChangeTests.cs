@@ -120,6 +120,105 @@ public class RoomQuotaChangeTests(
         exception.ErrorCode.Should().Be(403);
     }
 
+    public enum NotARoomTarget
+    {
+        FolderInMyDocuments,
+        FolderInsideRoom,
+        MyDocumentsRoot
+    }
+
+    /// <summary>
+    /// While the user quota is off, the room-quota endpoint refuses the id of a folder that is not a room
+    /// with 403, whether the folder lies in My documents, inside a room, or is the My documents root itself.
+    /// The refusal comes from the user quota being off (see the test below, bug 86342).
+    /// </summary>
+    [Theory]
+    [InlineData(NotARoomTarget.FolderInMyDocuments)]
+    [InlineData(NotARoomTarget.FolderInsideRoom)]
+    [InlineData(NotARoomTarget.MyDocumentsRoot)]
+    public async Task UpdateRoomsQuota_FolderThatIsNotRoom_ReturnsForbidden(NotARoomTarget target)
+    {
+        await _filesClient.Authenticate(Owner);
+        await _webApiClient.Authenticate(Owner);
+        await EnableRoomQuota();
+
+        var suffix = Guid.NewGuid().ToString()[..8];
+        int folderId;
+        switch (target)
+        {
+            case NotARoomTarget.FolderInMyDocuments:
+                folderId = (await CreateFolderInMy("Autotest Quota Plain Folder " + suffix, Owner)).Id;
+                break;
+            case NotARoomTarget.FolderInsideRoom:
+                var room = await CreateCustomRoom("Autotest Quota Folder Parent Room " + suffix);
+                folderId = (await CreateFolder("Autotest Quota Room Subfolder " + suffix, room.Id)).Id;
+                break;
+            default:
+                folderId = await GetUserFolderIdAsync(Owner);
+                break;
+        }
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _quotaApi.UpdateRoomsQuotaAsync(
+                new UpdateRoomsQuotaRequestDto([new(folderId)], QuotaMinimalBytes),
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+    }
+
+    /// <summary>
+    /// The 403 of the test above comes from the user quota being off, not from a check that the id is a room.
+    /// With the user quota on, the call for a folder of My documents answers 200 and returns the folder, stores
+    /// no quota and leaves the audit event of a room quota with the folder's name; the reset call does the same.
+    /// </summary>
+    [Trait("Bug", "86342")]
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateRoomsQuota_FolderThatIsNotRoomWithUserQuotaOn_ReturnsForbidden(bool reset)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        await _webApiClient.Authenticate(Owner);
+        await EnableRoomQuota();
+        await EnableUserQuota(DefaultQuotaRoomBytes);
+
+        var folderId = (await CreateFolderInMy("Autotest Quota Plain Folder " + Guid.NewGuid().ToString()[..8], Owner)).Id;
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+        {
+            if (reset)
+            {
+                await _quotaApi.ResetRoomQuotaAsync(
+                    new UpdateRoomsRoomIdsRequestDto([new(folderId)]),
+                    TestContext.Current.CancellationToken);
+            }
+            else
+            {
+                await _quotaApi.UpdateRoomsQuotaAsync(
+                    new UpdateRoomsQuotaRequestDto([new(folderId)], QuotaMinimalBytes),
+                    TestContext.Current.CancellationToken);
+            }
+        });
+
+        // Assert
+        exception.ErrorCode.Should().Be(403);
+    }
+
+    /// <summary>
+    /// Enables the portal's default user quota. <c>POST settings/userquotasettings</c> is hidden from the SDK
+    /// (<c>IgnoreApi</c>), so it goes over raw HTTP.
+    /// </summary>
+    private async Task EnableUserQuota(long defaultQuota)
+    {
+        var json = JsonSerializer.Serialize(new { enableQuota = true, defaultQuota });
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        using var response = await _webApiClient.PostAsync("api/2.0/settings/userquotasettings", content, TestContext.Current.CancellationToken);
+
+        response.EnsureSuccessStatusCode();
+    }
+
     [Theory]
     [InlineData(RoomType.PublicRoom)]
     [InlineData(RoomType.FillingFormsRoom)]

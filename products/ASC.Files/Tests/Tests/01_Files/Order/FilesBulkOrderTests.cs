@@ -85,6 +85,54 @@ public class FilesBulkOrderTests(
     }
 
     /// <summary>
+    /// A request whose later item fails should change nothing: the call answers 404 for the deleted file, so the
+    /// earlier item must keep its old position. The items are applied one by one with no transaction, so the
+    /// first item is already moved when the second one fails.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "86385")]
+    public async Task SetFilesOrder_LaterItemNotFound_LeavesEarlierItemsInPlace()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateVirtualRoom("Autotest BulkOrder Partial Room");
+        var fileA = await CreateFile("Autotest BulkOrder Partial A", room.Id);
+        var fileB = await CreateFile("Autotest BulkOrder Partial B", room.Id);
+        var fileC = await CreateFile("Autotest BulkOrder Partial C", room.Id);
+        var fileD = await CreateFile("Autotest BulkOrder Partial D", room.Id);
+
+        await _filesApi.DeleteFileAsync(fileC.Id, new DeleteFileRequest { Immediately = true }, true, TestContext.Current.CancellationToken);
+        await WaitLongOperation();
+
+        var before = await OrdersOf(fileA.Id, fileB.Id, fileD.Id);
+
+        var request = new OrdersRequestDto([
+            new OrdersItemRequestDto(fileD.Id, FileEntryType.File, 1),
+            new OrdersItemRequestDto(fileC.Id, FileEntryType.File, 2)
+        ]);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _filesApi.SetFilesOrderAsync(request, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+        (await OrdersOf(fileA.Id, fileB.Id, fileD.Id)).Should().Equal(before);
+    }
+
+    private async Task<List<string>> OrdersOf(params int[] fileIds)
+    {
+        var orders = new List<string>();
+
+        foreach (var fileId in fileIds)
+        {
+            orders.Add((await _filesApi.GetFileInfoAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response.Order);
+        }
+
+        return orders;
+    }
+
+    /// <summary>
     /// Verified against the room's actual folder content, not just the echoed response, so a batch
     /// that silently drops or misorders an item is caught here too.
     /// </summary>

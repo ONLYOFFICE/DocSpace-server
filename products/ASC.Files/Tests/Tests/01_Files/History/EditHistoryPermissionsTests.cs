@@ -142,7 +142,7 @@ public class EditHistoryPermissionsTests(
     /// raised as <c>InvalidOperationException</c> inside <c>FileStorageService.GetEditHistoryAsync</c>.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
+    [Trait("Bug", "86409")]
     public async Task GetEditHistory_Unauthenticated_Returns401()
     {
         // Arrange

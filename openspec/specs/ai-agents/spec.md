@@ -1820,8 +1820,8 @@ background pass and be gone after it; a linked attachment SHALL stay.
 
 #### Scenario: Draft reaches the model
 
-- **WHEN** the owner sends a message carrying a draft by id only, and then one carrying the whole record inline
-- **THEN** the round ends healthy but no streamed request to the model carries the draft's text, either time (bug 82773)
+- **WHEN** the owner sends a message whose `content` carries the draft as a file part
+- **THEN** the streamed request to the model carries the draft's text; a draft named only in the message's `attachments` property is stored but not read
 
 #### Scenario: Unpaid portal
 

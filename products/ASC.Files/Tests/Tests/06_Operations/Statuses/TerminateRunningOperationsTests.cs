@@ -193,11 +193,14 @@ public class TerminateRunningOperationsTests(
     /// operation with an empty error, as if it had finished; it now reports the cancellation the way a half-way cancel
     /// does. Still open: a cancel that arrives while the copy waits for a free worker thread is dropped
     /// (<c>DistributedTaskQueueService</c> cancels only a task one of its threads has taken), so the test goes red when
-    /// the copy queue is busy; remembering such a cancel by id is not safe, since report tasks reuse their id. No bug
-    /// number yet.
+    /// the copy queue is busy; remembering such a cancel by id is not safe, since report tasks reuse their id (bug
+    /// 86174).
+    /// The operation record is not asserted: a cancel usually drops it at once, and the test used to go red on a
+    /// record that was already gone, which is not the defect. What the cancel has to leave behind is asserted
+    /// instead: the copy stopped short, the source is whole and nothing keeps running.
     /// </remarks>
     [Fact]
-    [Trait("Category", "Bug")]
+    [Trait("Bug", "86174")]
     public async Task TerminateTasks_RightAfterStart_StopsTheCopyBeforeItCompletes()
     {
         // Arrange
@@ -210,12 +213,79 @@ public class TerminateRunningOperationsTests(
         await Terminate(op.Id);
 
         // Assert
-        var record = await FinishedRecord(op.Id);
-        record.Error.Should().NotBeNullOrEmpty();
         (await Settled(() => CountFiles(room.Id))).Should().BeLessThan(40);
         (await CountFiles(folderId)).Should().Be(40);
         await ExpectNothingRunning();
     }
+
+    /// <remarks>
+    /// F16: a cancel that arrives while the copy still waits for a free worker thread is dropped
+    /// (<c>DistributedTaskQueueService</c> cancels only a task one of its threads has taken), so the copy runs to its
+    /// end once a thread frees up. The test makes that wait certain instead of hoping for a busy queue: every thread of
+    /// the copy queue is first taken by a long copy of the test's own, the copy under test is started and cancelled
+    /// behind them, and only then are the long copies cancelled to free the threads.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86174")]
+    public async Task TerminateTasks_CopyWaitingForAFreeThread_DoesNotRunAfterTheCancel()
+    {
+        // Arrange
+        var myDocs = await GetUserFolderIdAsync(Owner);
+        var (folderId, _) = await Seed(myDocs, "Autotest Terminate Queued", 40);
+        var room = await CreateCustomRoom("Autotest Terminate Queued Room");
+        var (blockerSource, _) = await Seed(myDocs, "Autotest Terminate Blocker", BlockerFiles);
+        var blockers = new List<string>();
+
+        for (var i = 0; i < CopyQueueThreads; i++)
+        {
+            var dest = await CreateFolder($"Autotest Terminate Blocker Dest {i}", myDocs);
+            var blocker = Started(await StartCopyOfFolder(blockerSource, dest.Id), FileOperationType.Copy);
+            var taken = await PollOperation(blocker.Id, o => o.Progress > 0);
+            taken.Should().NotBeNull();
+            taken!.Finished.Should().BeFalse("a long copy holds its thread while the next one is started");
+            blockers.Add(blocker.Id);
+        }
+
+        var op = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy);
+
+        // Act
+        await Terminate(op.Id);
+
+        // premise: every thread was still taken when the cancel arrived, so the copy was waiting in the queue
+        var running = (await GetStatuses()).FindAll(o => blockers.Contains(o.Id) && !o.Finished);
+        running.Should().HaveCount(CopyQueueThreads, "the cancel has to reach a copy that no thread has taken yet");
+
+        foreach (var blocker in blockers)
+        {
+            await Terminate(blocker);
+        }
+
+        // Assert: give the freed threads time to take the cancelled copy, then it must not have run to its end
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        int copied;
+
+        while (true)
+        {
+            copied = await CountFiles(room.Id);
+
+            if (copied >= 40 || DateTime.UtcNow >= deadline)
+            {
+                break;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+
+        copied.Should().BeLessThan(40, "the copy was cancelled before any thread took it");
+        (await CountFiles(folderId)).Should().Be(40);
+    }
+
+    /// <summary>The threads of the copy queue in the test stack: <c>core:queue:FileMoveCopyOperation:maxThreadsCount</c> in <c>ProjectConfigurator</c>.</summary>
+    private const int CopyQueueThreads = 20;
+
+    /// <summary>Enough files for a copy to hold its thread while the other long copies are started one by one.</summary>
+    private const int BlockerFiles = 200;
 
     [Fact]
     public async Task TerminateTasks_DeleteOrArchivingThatFinishesTooFast_LeavesAConsistentStateEitherWay()

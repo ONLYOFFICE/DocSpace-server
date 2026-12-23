@@ -183,6 +183,7 @@ public class WebPluginReadTests(
     // P8 of the plugins spec: the published WebPluginDto lists image, cssUrl, settings and the other optional
     // fields as required, the server omits them when null, so the generated client cannot read such a plugin.
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86024")]
     [Fact]
     public async Task GetWebPlugin_GeneratedClient_ReadsAPluginWithoutOptionalFields()
     {

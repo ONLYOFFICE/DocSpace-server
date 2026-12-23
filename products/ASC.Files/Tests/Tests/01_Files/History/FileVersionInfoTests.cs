@@ -100,11 +100,11 @@ public class FileVersionInfoTests(
     }
 
     /// <summary>
-    /// H2: the version list of a file that does not exist answers 403 (<c>CanReadHistoryAsync(null)</c>),
-    /// while the revisions of the same id answer 404.
+    /// Bug 86390: the version list of a file that does not exist answers 403 (<c>CanReadHistoryAsync(null)</c>),
+    /// while the revisions of the same id answer 404 since bug 80962.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
+    [Trait("Bug", "86390")]
     public async Task GetFileVersionInfo_NonExistentFile_Returns404()
     {
         // Arrange

@@ -45,6 +45,7 @@ public class MigrationImportTests(
     : MigrationTestBase(fixture)
 {
     private const string GroupName = "importteam";
+    private const string SkippedGroupName = "skippedteam";
 
     private User _bob = null!;
     private string _aliceEmail = null!;
@@ -115,6 +116,37 @@ public class MigrationImportTests(
             .Should().ContainSingle(g => g.Name == GroupName).Subject;
         var members = (await _groupApi.GetGroupAsync(group.Id, true, TestContext.Current.CancellationToken)).Response.Members;
         members.Select(m => m.Email).Should().BeEquivalentTo(_aliceEmail, _bob.Email);
+    }
+
+    /// <summary>
+    /// A group the caller marks with <c>shouldImport</c> false is left out, and the groups after it are still
+    /// imported. The server sets every group from <c>importGroups</c> alone and never reads the flag of a
+    /// group; the loop over the groups also returns at the first one not to import, so the skipped group is
+    /// listed first to catch that as well.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "86374")]
+    public async Task StartMigration_GroupNotSelected_SkipsOnlyThatGroup()
+    {
+        // Arrange
+        await UploadAndParse(SkippedGroupName);
+        var info = Info(true, false, Select("alice", _aliceEmail), Select("bob", _bob.Email));
+        info.Groups =
+        [
+            new MigratingApiGroup(groupName: SkippedGroupName, userUidList: ["alice"]) { ShouldImport = false },
+            new MigratingApiGroup(groupName: GroupName, userUidList: ["alice", "bob", "erin"]) { ShouldImport = true }
+        ];
+
+        // Act
+        var status = await Import(info);
+
+        // Assert
+        status!.Error.Should().BeEmpty();
+        await _peopleClient.Authenticate(Owner);
+        var names = (await _groupApi.GetGroupsAsync(cancellationToken: TestContext.Current.CancellationToken)).Response
+            .Select(g => g.Name).ToList();
+        names.Should().Contain(GroupName);
+        names.Should().NotContain(SkippedGroupName);
     }
 
     [Fact]
@@ -193,19 +225,25 @@ public class MigrationImportTests(
         (await WaitForStatus(s => s == null)).Should().BeNull();
     }
 
-    private async Task UploadAndParse()
+    // A group given in skippedGroup is put into the backup before the usual one, with alice as its member.
+    private async Task UploadAndParse(string? skippedGroup = null)
     {
         _bob = await InviteContact(EmployeeType.User);
         _aliceEmail = NewEmail();
         _erinEmail = NewEmail();
 
-        var zip = new NextcloudBackup()
+        var backup = new NextcloudBackup()
             .Account("alice", "Alice Import", _aliceEmail, "readme.txt")
             .Account("bob", "Bob Existing", _bob.Email, "bob.txt", "Docs/note.txt")
             .Account("carol", "Carol", null)
-            .Account("erin", "Erin Skipped", _erinEmail)
-            .Group(GroupName, "alice", "bob", "erin")
-            .ToZip();
+            .Account("erin", "Erin Skipped", _erinEmail);
+
+        if (skippedGroup is not null)
+        {
+            backup = backup.Group(skippedGroup, "alice");
+        }
+
+        var zip = backup.Group(GroupName, "alice", "bob", "erin").ToZip();
 
         await UploadBackup("nc.zip", zip);
         var parsed = await Parse("Nextcloud");

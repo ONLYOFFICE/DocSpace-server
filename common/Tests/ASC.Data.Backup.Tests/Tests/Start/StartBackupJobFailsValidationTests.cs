@@ -74,4 +74,24 @@ public class StartBackupJobFailsValidationTests(
 
         (await ListHistoryIdsAsync()).Should().BeEmpty();
     }
+
+    /// <summary>
+    /// <c>createBackupSchedule</c> refuses a storage no backup can be written to with 400, and <c>startBackup</c>
+    /// should refuse the same body the same way. It answers 200 and lets the job fail instead: with "Unknown
+    /// storage type." for CustomCloud, and with a null-reference message for a ThirdPartyConsumer whose module
+    /// is unknown.
+    /// </summary>
+    [Trait("Bug", "86344")]
+    [Theory]
+    [InlineData("the unsupported CustomCloud storage")]
+    [InlineData("a ThirdPartyConsumer request with an unknown module")]
+    public async Task StartBackup_StorageTheScheduleRefuses_ThrowsBadRequest(string name)
+    {
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _backupApi.StartBackupAsync(_failsInTheJob[name](), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+    }
 }

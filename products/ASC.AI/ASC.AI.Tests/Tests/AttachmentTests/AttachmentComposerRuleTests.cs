@@ -90,36 +90,35 @@ public class AttachmentComposerRuleTests(AspireAppFixture fixture) : AttachmentT
     [Fact]
     public async Task AppendUserMessage_MessageAtTheCap_CarriesAllFiveFilesAndAllFiveImages()
     {
-        // The contract half of the cap, and the control the over-limit tests need: ten is stored verbatim and in order,
-        // so the list is not truncated, reordered or split by kind on the way in.
+        // The contract half of the cap, and the control the over-limit tests need: ten parts in the content are accepted
+        // and all ten are stored, so the refusal of eleven is about the count and not about the parts themselves.
         var (_, profile, threadId) = await ArrangeChatAsync();
         var drafts = await StageComposerDraftsAsync(files: 5, images: 5, tag: "at-cap");
         drafts.Should().HaveCount(AtLimitAttachments);
-        var attachments = AsMessageAttachments(drafts);
 
-        var status = await AppendWithAttachmentsAsync(threadId, profile.Id, "Autotest attachments at the cap", attachments);
+        var status = await AppendWithPartsAsync(threadId, profile.Id, "Autotest attachments at the cap", AsContentParts(drafts));
 
         status.Should().Be(HttpStatusCode.OK);
-        ExpectSameJson(await StoredUserAttachmentsAsync(threadId), attachments, "all ten, in order");
+        (await StoredUserAttachmentPartsAsync(threadId)).Should().HaveCount(AtLimitAttachments, "all ten are stored");
     }
 
     [Fact]
     [Trait("Bug", "82894")]
     public async Task AppendUserMessage_MoreAttachmentsThanTheClientAllows_IsNotStoredWhole()
     {
-        // The 5-files-and-5-images cap is a property of the composer. One request puts eleven real drafts on a single
-        // message and nothing objects: six files and five images, over the cap on both halves and in total.
+        // The 5-files-and-5-images cap was a property of the composer only; fixed in 4.0.0 by counting the file and image
+        // parts of the content on the server. One request puts eleven real drafts on a single message: six files and
+        // five images, over the cap on the file half and in total. The drafts ride in the content, where the service
+        // counts them; records in the attachments property are stored verbatim and not counted.
         var (_, profile, threadId) = await ArrangeChatAsync();
         var drafts = await StageComposerDraftsAsync(files: 6, images: 5, tag: "over-limit");
 
-        var status = await AppendWithAttachmentsAsync(threadId, profile.Id, "Autotest over-limit attachments", AsMessageAttachments(drafts));
+        var status = await AppendWithPartsAsync(threadId, profile.Id, "Autotest over-limit attachments", AsContentParts(drafts));
 
         // A refusal is as good as a trimmed list; what must not happen is an eleven-attachment message in the store.
         // A server error is neither: it leaves the store empty without the route having decided anything.
         ((int)status).Should().BeLessThan(500, "the route has to accept or refuse the message, not fail");
-        var stored = await StoredUserAttachmentsAsync(threadId);
-        var storedCount = stored is { ValueKind: JsonValueKind.Array } list ? list.GetArrayLength() : 0;
-        storedCount.Should().BeLessThanOrEqualTo(
+        (await StoredUserAttachmentPartsAsync(threadId)).Count.Should().BeLessThanOrEqualTo(
             AtLimitAttachments,
             $"a message must not carry more than the five files and five images the composer allows (the route answered {(int)status})");
     }
@@ -135,7 +134,7 @@ public class AttachmentComposerRuleTests(AspireAppFixture fixture) : AttachmentT
         var (provider, profile, threadId) = await ArrangeChatAsync();
         var drafts = await StageComposerDraftsAsync(files: 6, images: 5, tag: "over-limit-send");
 
-        var round = await SendWithAttachmentsAsync(threadId, profile.Id, "Reply with OK and nothing else.", AsMessageAttachments(drafts));
+        var round = await SendWithPartsAsync(threadId, profile.Id, "Reply with OK and nothing else.", AsContentParts(drafts));
 
         // As above, a refusal counts and a failure does not: a 5xx or a stream that broke stores nothing either.
         ((int)round.StatusCode).Should().BeLessThan(500, "the send has to be accepted or refused, not fail");
@@ -145,9 +144,7 @@ public class AttachmentComposerRuleTests(AspireAppFixture fixture) : AttachmentT
             round.StreamError.Should().BeNull("an accepted send has to run to the end");
         }
 
-        var stored = await StoredUserAttachmentsAsync(threadId);
-        var storedCount = stored is { ValueKind: JsonValueKind.Array } list ? list.GetArrayLength() : 0;
-        storedCount.Should().BeLessThanOrEqualTo(
+        (await StoredUserAttachmentPartsAsync(threadId)).Count.Should().BeLessThanOrEqualTo(
             AtLimitAttachments,
             $"a sent message must not carry more than the five files and five images the composer allows (the route answered {(int)round.StatusCode})\n{provider.Describe()}");
     }
@@ -186,18 +183,17 @@ public class AttachmentComposerRuleTests(AspireAppFixture fixture) : AttachmentT
         var abandoned = await CreateThreadAsync("Autotest thread the attachments were staged in", profile.Id);
         var other = await CreateThreadAsync("Autotest thread switched to", profile.Id);
         var drafts = await StageComposerDraftsAsync(files: 1, images: 1, tag: "switch");
-        var attachments = AsMessageAttachments(drafts);
 
         foreach (var draft in drafts)
         {
             await ExpectStoredAsync(draft.Id, "staged draft");
         }
 
-        var status = await AppendWithAttachmentsAsync(other.ThreadId, profile.Id, "Autotest message in a new thread", attachments);
+        var status = await AppendWithPartsAsync(other.ThreadId, profile.Id, "Autotest message in a new thread", AsContentParts(drafts));
         status.Should().Be(HttpStatusCode.OK);
 
         // First half: the drafts were accepted by a thread they were not staged for.
-        ExpectSameJson(await StoredUserAttachmentsAsync(other.ThreadId), attachments, "the drafts moved to the other thread");
+        (await StoredUserAttachmentPartsAsync(other.ThreadId)).Should().HaveCount(drafts.Count, "the drafts went with the message of the other thread");
         // The thread they were staged in stayed empty.
         (await ReadStoredMessagesAsync(abandoned.ThreadId)).Should().BeEmpty();
 

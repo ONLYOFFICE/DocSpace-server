@@ -42,7 +42,9 @@ namespace ASC.Data.Backup.Tests.Tests.Restore;
 /// never carries a path. None of the bodies below can be written as a typed DTO (no body, a missing or
 /// wrong-typed <c>backupId</c>, wrong-typed members), so each is a verbatim JSON body. The answer has to be
 /// a 400 that names the field the framework could not read, no restore may be running, and a room created
-/// before the request has to be intact afterwards.
+/// before the request has to be intact afterwards. The one exception is the all-zero GUID (bug 86372), which
+/// still queues a restore: it is sent only through <see cref="BackupTestBase.StartAllZeroBackupIdRestoreAsync"/>,
+/// whose body is fixed.
 /// </summary>
 public class StartRestoreValidationTests(
     AspireAppFixture fixture)
@@ -98,5 +100,24 @@ public class StartRestoreValidationTests(
 
         var witness = await _roomsApi.GetRoomInfoAsync(room.Response.Id, TestContext.Current.CancellationToken);
         witness.Response.Title.Should().Be(WitnessTitle);
+    }
+
+    /// <summary>
+    /// Bug 86372: any other GUID that names no backup is refused with 404; the all-zero one is taken for "no
+    /// backupId given", answered with 200 and queued with no source, which then fails with "Selector '' not found".
+    /// </summary>
+    [Trait("Bug", "86372")]
+    [Fact]
+    public async Task StartRestore_AllZeroBackupId_ReturnsNotFoundAndStartsNoRestore()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+
+        // Act
+        using var response = await StartAllZeroBackupIdRestoreAsync();
+
+        // Assert
+        ((int)response.StatusCode).Should().Be(404, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        await ExpectRestoreNotStartedAsync();
     }
 }

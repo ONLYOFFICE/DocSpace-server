@@ -139,6 +139,7 @@ public class AuditSettingsValidationTests(
     /// </summary>
     [Fact]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86426")]
     public async Task SetAuditSettings_NoSettings_Returns400NamingTheMissingBody()
     {
         // Arrange

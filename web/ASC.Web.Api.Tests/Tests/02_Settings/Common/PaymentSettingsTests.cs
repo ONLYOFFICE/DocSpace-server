@@ -60,6 +60,24 @@ public class PaymentSettingsTests(
         payment.Response.Max.Should().Be(999, "the default quantity cap, unless core:payment:max-quantity overrides it");
     }
 
+    /// <summary>
+    /// Bug 86371: <c>feedbackAndSupportUrl</c> is declared in the response but nothing fills it, so it is always
+    /// null. The support address is published only in <c>externalResources</c> of <c>GET api/2.0/settings</c>.
+    /// </summary>
+    [Trait("Bug", "86371")]
+    [Fact]
+    public async Task GetPaymentSettings_Owner_ReturnsFeedbackAndSupportUrl()
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+
+        // Act
+        var payment = await _commonSettingsApi.GetPaymentSettingsAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        payment.Response.FeedbackAndSupportUrl.Should().NotBeNullOrEmpty();
+    }
+
     [Fact]
     public async Task GetPaymentSettings_DocSpaceAdmin_ReturnsSettings()
     {

@@ -93,7 +93,7 @@ requirements, 24 scenarios (before the reshaping: 5 requirements, 19 scenarios; 
 | Claim | Source | Status |
 |---|---|---|
 | Upload, create and session routes refuse a non-PDF with 403 (Uploading a non-PDF file) | same tests as D8 | TEST-CONFIRMED [run: NO-LINK] |
-| D13 (PDF by extension only) | `1a1d539775` changed the exception type only | STILL OPEN |
+| D13 (PDF by extension only) | `1a1d539775` changed the exception type only | NOT A DEFECT (accepted behaviour, the released product works this way; third-party PDF forms are allowed in the room; the matrix row is outdated) |
 
 ## Where the server differs from the product matrix (spec follows the server)
 
@@ -101,7 +101,7 @@ requirements, 24 scenarios (before the reshaping: 5 requirements, 19 scenarios; 
 |---|---|---|
 | Only ONLYOFFICE PDF forms enter the room | Any PDF (D13) | `deviations.md`, matrix table |
 | A Form Filler does not copy or move forms; does not delete "Complete" forms | Copies forms out; deletes own results in both folders (delete: code only) | same |
-| Results sync by a Content creator "only own / organized" (resolved comment) | Any Content creator, any form | same; `FormXlsxPermissionsTests.cs::GenerateXlsx_MemberWhoCanManageTheForm_Succeeds` |
+| Results sync by a Content creator "only own / organized" (resolved comment) | Any Content creator, any form | same; `FormXlsxPermissionsTests.cs::GenerateXlsx_MemberWhoCanManageTheForm_Succeeds`; intended (bug 81970) |
 | Rename: Owner and Room manager only | A Content creator renames own entries | same |
 | Copy of other members' files: Owner and Room manager | Copy does not depend on authorship | same |
 | Test `FileCopyTests.cs::CopyFile_FormToFillingFormsRoom_ReturnsError` (`CopyFile_FormToFillingFormsRoom_ReturnsError`) sets `IsForm = true` on the local DTO | No server effect; the case is a docx copied into an FFR subfolder | `FileCopyTests.cs::CopyFile_FormToFillingFormsRoom_ReturnsError` |
@@ -128,4 +128,4 @@ D-numbers are the ones of `openspec/deviations.md`; no new ones.
 | # | Where | What the server does | Evidence | Status |
 |---|-------|----------------------|----------|--------|
 | D8 | Only PDF files enter | A docx uploaded or created in an FFR used to answer 500; it now answers 403, the same as the copy of that docx. | `file-operations/verification.md` F19; `FileDao.cs::SaveFileAsync`; `FormsRoomNonPdfUploadTests.cs::UploadFile_NonPdf_FormFillingRoom_Returns403AndStoresNothing, InsertFile_NonPdf_FormFillingRoom_Returns403AndStoresNothing`; `UploadSessionFormsRoomTests.cs::UploadSession_SmallNonPdf_FormFillingRoom_Returns403AndStoresNothing, UploadAsyncSession_SmallNonPdf_FormFillingRoom_Returns403AndStoresNothing, FinalizeSession_LargeNonPdf_FormFillingRoom_Returns403AndStoresNothing`; the `SwaggerResponse` of the upload routes moved from 500 to 403 | FIXED (`1a1d539775`); `openspec/deviations.md` D8 still has the old text |
-| D13 | Only PDF files enter | The rule is enforced by extension only, so an ordinary PDF enters the room; the form-signature check exists only in the advisory destination check. Since 2026-11-29 such a PDF is no longer started on move (`form-filling-workflow` F5). | `deviations.md` D13 (live run); `FileDao.cs::SaveFileAsync` (`file.IsPdf`) | STILL OPEN |
+| D13 | Only PDF files enter | The rule is enforced by extension only, so an ordinary PDF enters the room; the form-signature check exists only in the advisory destination check. Since 2026-11-29 such a PDF is no longer started on move (`form-filling-workflow` F5). | `deviations.md` D13 (live run); `FileDao.cs::SaveFileAsync` (`file.IsPdf`) | NOT A DEFECT (accepted behaviour, the released product works this way; third-party PDF forms are allowed in the room; the matrix row "Only ONLYOFFICE PDF forms enter the room" is outdated) |

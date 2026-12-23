@@ -59,9 +59,12 @@ public class QuotaSettingsTariffTests(AspireAppFixture fixture) : BaseTest(fixtu
         status.Should().Be(HttpStatusCode.PaymentRequired, "the Startup plan has no statistic feature");
     }
 
+    /// <summary>
+    /// Q3: the portal-wide quota exists on a Standalone installation only, so a hosted portal is refused with 415
+    /// "Not available.", as the DNS settings and the admin helper are; a non-administrator is refused with 403 before that.
+    /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
-    public async Task SetTenantQuotaSettings_HostedPortal_Returns403()
+    public async Task SetTenantQuotaSettings_HostedPortal_Returns415()
     {
         // Arrange
         await PayForAdminPlanAsync();
@@ -72,9 +75,9 @@ public class QuotaSettingsTariffTests(AspireAppFixture fixture) : BaseTest(fixtu
                 new TenantQuotaSettingsRequestDto(TenantId, 1_048_576),
                 TestContext.Current.CancellationToken));
 
-        // Assert: the portal-wide quota exists on a Standalone installation only; a hosted portal is refused with
-        // a NotSupportedException, which answers 415 Unsupported Media Type instead of a refusal status (Q3).
-        exception.ErrorCode.Should().Be(403);
+        // Assert
+        exception.ErrorCode.Should().Be(415);
+        exception.ErrorContent!.ToString().Should().Contain("Not available.");
     }
 
     [Theory]

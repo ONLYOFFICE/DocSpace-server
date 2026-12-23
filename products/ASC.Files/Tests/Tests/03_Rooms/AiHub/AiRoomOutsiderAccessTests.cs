@@ -156,13 +156,12 @@ public class AiRoomOutsiderAccessTests(AspireAppFixture fixture) : AiHubTestBase
     }
 
     /// <summary>
-    /// Open, no bug number: the operation's own description says the rooms that provide skills are listed with
-    /// <c>GET api/2.0/files/rooms?withAiFolder=true</c>, but without <c>searchArea=AiHub</c> the flag filters the Rooms
-    /// section, where no Instructions room lives, and the answer is empty.
+    /// Without <c>searchArea=AiHub</c> the flag filters the Rooms section, where no Instructions room lives, so the room
+    /// is not listed; it is listed with <c>searchArea=AiHub</c> (the test above). The description of getRoomAiFolder
+    /// that sent callers to <c>withAiFolder=true</c> alone is bug 86104.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
-    public async Task GetRoomsFolder_WithAiFolderAlone_ListsTheInstructionsRoom()
+    public async Task GetRoomsFolder_WithAiFolderAlone_DoesNotListTheInstructionsRoom()
     {
         // Arrange
         var title = $"Autotest Instructions {Guid.NewGuid():N}";
@@ -172,6 +171,6 @@ public class AiRoomOutsiderAccessTests(AspireAppFixture fixture) : AiHubTestBase
         var listed = (await _roomsApi.GetRoomsFolderAsync(withAiFolder: true, cancellationToken: TestContext.Current.CancellationToken)).Response;
 
         // Assert
-        listed.Folders.Should().Contain(f => f.Title == title, "the description of getRoomAiFolder sends callers here");
+        listed.Folders.Should().NotContain(f => f.Title == title, "the Rooms section holds no Instructions room");
     }
 }

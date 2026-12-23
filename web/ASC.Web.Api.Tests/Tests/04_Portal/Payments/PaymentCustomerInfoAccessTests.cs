@@ -39,8 +39,9 @@ namespace ASC.Web.Api.Tests.Tests._04_Portal.Payments;
 /// <c>CustomerPermissionsTests</c>), so they get it here too.
 /// </summary>
 /// <remarks>
-/// Suspected defect W2 of the billing spec: without billing the action answers an empty result before any role check,
-/// so every signed-in member, a guest included, gets 200.
+/// Bug 86419: without billing the action answers an empty result before any role check, so every signed-in member,
+/// a guest included, gets 200. The other reads of the customer's data refuse every caller with 403 when billing is
+/// not configured, and check the role after that.
 /// </remarks>
 [Trait("Category", "Portal")]
 public class PaymentCustomerInfoAccessTests(
@@ -63,6 +64,7 @@ public class PaymentCustomerInfoAccessTests(
 
     [Theory]
     [Trait("Category", "Bug")]
+    [Trait("Bug", "86419")]
     [InlineData(EmployeeType.RoomAdmin)]
     [InlineData(EmployeeType.User)]
     [InlineData(EmployeeType.Guest)]
