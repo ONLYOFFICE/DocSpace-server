@@ -168,21 +168,4 @@ public class WatermarkManager(
 
         return imageUrl;
     }
-
-    public async Task<WatermarkSettings> GetWatermarkAsync<T>(Folder<T> room)
-    {
-        if (room is not { IsRoom: true } ||
-            room.ProviderEntry ||
-            room.RootFolderType == FolderType.Archive ||
-            !await fileSecurity.CanEditRoomAsync(room))
-        {
-            return null;
-        }
-
-        var folderDao = daoFactory.GetFolderDao<T>();
-
-        var watermarkSettings = await folderDao.GetWatermarkSettings(room);
-
-        return watermarkSettings;
-    }
 }

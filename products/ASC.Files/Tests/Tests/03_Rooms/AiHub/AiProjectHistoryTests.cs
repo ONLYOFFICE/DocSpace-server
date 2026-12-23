@@ -216,7 +216,7 @@ public class AiProjectHistoryTests(AspireAppFixture fixture) : AiHubTestBase(fix
                 return count;
             }
 
-            await Task.Delay(1_000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

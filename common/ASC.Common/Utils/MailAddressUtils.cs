@@ -66,11 +66,6 @@ public static class MailAddressUtils
         return Create(ToSmtpAddress(address, displayName));
     }
 
-    public static string ToEncodedString(this MailAddress m)
-    {
-        return ToSmtpAddress(m.Address, MimeHeaderUtils.EncodeMime(m.DisplayName));
-    }
-
     private static string ToSmtpAddress(string address, string displayName)
     {
         return $"\"{displayName}\" <{address}>";

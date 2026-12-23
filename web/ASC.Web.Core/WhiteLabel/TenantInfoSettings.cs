@@ -92,12 +92,6 @@ public class TenantInfoSettingsHelper(WebImageSupplier webImageSupplier,
     TenantManager tenantManager,
     IConfiguration configuration)
 {
-    public async Task RestoreDefaultAsync(TenantInfoSettings tenantInfoSettings, TenantLogoManager tenantLogoManager)
-    {
-        await RestoreDefaultTenantNameAsync();
-        await RestoreDefaultLogoAsync(tenantInfoSettings, tenantLogoManager);
-    }
-
     public async Task RestoreDefaultTenantNameAsync()
     {
         var currentTenant = tenantManager.GetCurrentTenant();
@@ -118,34 +112,6 @@ public class TenantInfoSettingsHelper(WebImageSupplier webImageSupplier,
         {
         }
         tenantInfoSettings.CompanyLogoSize = null;
-
-        await tenantLogoManager.RemoveMailLogoDataFromCacheAsync();
-    }
-
-    public async Task SetCompanyLogoAsync(string companyLogoFileName, byte[] data, TenantInfoSettings tenantInfoSettings, TenantLogoManager tenantLogoManager)
-    {
-        var store = await storageFactory.GetStorageAsync(tenantManager.GetCurrentTenantId(), "logo");
-
-        if (!tenantInfoSettings.IsDefault)
-        {
-            try
-            {
-                await store.DeleteFilesAsync("", "*", false);
-            }
-            catch
-            {
-            }
-        }
-        using (var memory = new MemoryStream(data))
-        using (var image = new MagickImage(memory))
-        {
-            tenantInfoSettings.CompanyLogoSize = new MagickGeometry(image.Width, image.Height);
-
-            memory.Seek(0, SeekOrigin.Begin);
-            await store.SaveAsync(companyLogoFileName, memory);
-            tenantInfoSettings.CompanyLogoFileName = companyLogoFileName;
-        }
-        tenantInfoSettings.IsDefault = false;
 
         await tenantLogoManager.RemoveMailLogoDataFromCacheAsync();
     }

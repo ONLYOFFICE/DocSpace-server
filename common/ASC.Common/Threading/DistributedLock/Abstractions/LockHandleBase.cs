@@ -42,11 +42,6 @@ public abstract class LockHandleBase : IDistributedLockHandle
         await DisposeAsync();
     }
 
-    public void Release()
-    {
-        Dispose();
-    }
-
     public abstract void Dispose();
     public abstract ValueTask DisposeAsync();
 

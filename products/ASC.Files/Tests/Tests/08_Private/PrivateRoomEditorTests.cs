@@ -41,6 +41,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Editing")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomEditorTests(AspireAppFixture fixture) : PrivacyRoomTestBase(fixture)
 {
     private const string Refusal = "permissions to edit";
@@ -152,9 +153,11 @@ public class PrivateRoomEditorTests(AspireAppFixture fixture) : PrivacyRoomTestB
     {
         var (_, fileId) = await CreateRoomWithEncryptedFile();
 
-        // A refusal answers at once. This save has passed the checks and is busy retrying an address that leads nowhere,
-        // so the answer is not waited for: the stack cannot complete a save without a converter behind it.
-        using var giveUp = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        // A refusal answers at once: within 100 ms in a full run of the suite (the refused saves of this class, measured
+        // 2026-12-19). This save has passed the checks and is busy retrying an address that leads nowhere, so the
+        // answer is not waited for: the stack cannot complete a save without a converter behind it. Nothing shows that
+        // the save got past the checks, so the wait has to outlast a refusal on a slow stand, fifty times the one measured.
+        using var giveUp = new CancellationTokenSource(TimeSpan.FromSeconds(5));
 
         var answered = () => SendSaveCallback(fileId, Owner.Id, encrypted: true, cancellationToken: giveUp.Token);
 

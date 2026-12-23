@@ -422,18 +422,6 @@ public sealed class UserManagerWrapper(
         return Guid.NewGuid().ToString();
     }
 
-    internal static string GeneratePassword(int minLength, int maxLength, string noise)
-    {
-        var length = RandomNumberGenerator.GetInt32(minLength, maxLength + 1);
-
-        var sb = new StringBuilder();
-        while (length-- > 0)
-        {
-            sb.Append(noise[RandomNumberGenerator.GetInt32(noise.Length - 1)]);
-        }
-        return sb.ToString();
-    }
-
     private async Task<(bool Linked, Guid UserId)> IsEmailLinkedAsync(string email)
     {
         var profiles = await accountLinker.GetLinkedProfilesAsync();

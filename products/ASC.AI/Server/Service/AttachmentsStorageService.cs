@@ -58,7 +58,7 @@ public class AttachmentsStorageService(
     AiProjectThreadsService projectThreadsService,
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
-    ITextExtractor textExtractor,
+    [FromKeyedServices(ExtractionPriority.Interactive)] DocumentTextExtractor textExtractor,
     VectorizationGlobalSettings vectorizationGlobalSettings,
     FormSchemaProvider formSchemaProvider,
     FormAnalyzeIntent formAnalyzeIntent,
@@ -78,7 +78,7 @@ public class AttachmentsStorageService(
 
     private static readonly EmployeeType[] _allowedTypes = [EmployeeType.DocSpaceAdmin, EmployeeType.RoomAdmin, EmployeeType.User];
 
-    public async IAsyncEnumerable<AttachmentResult> CreateManyAsync(HashSet<string> entryIds, HashSet<string> analyzeEntryIds)
+    public async IAsyncEnumerable<AttachmentResult> CreateManyAsync(HashSet<string> entryIds, HashSet<string> analyzeEntryIds, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await AssertUserHasAccessAsync(_allowedTypes);
 
@@ -134,7 +134,7 @@ public class AttachmentsStorageService(
         {
             if (!uploaded.TryGetValue(file.Id, out var attachment))
             {
-                createParams.Add(await BuildParamAsync(intDao, file));
+                createParams.Add(await BuildParamAsync(intDao, file, cancellationToken));
                 continue;
             }
 
@@ -143,7 +143,7 @@ public class AttachmentsStorageService(
                 continue;
             }
 
-            var content = (await BuildParamAsync(intDao, file)).Content!;
+            var content = (await BuildParamAsync(intDao, file, cancellationToken)).Content!;
 
             await storage.SetContentAsync(tenantId, CurrentUserId, attachment.Id, content);
 
@@ -160,7 +160,7 @@ public class AttachmentsStorageService(
 
         foreach (var file in thirdpartyFiles)
         {
-            createParams.Add(await BuildParamAsync(strDao, file));
+            createParams.Add(await BuildParamAsync(strDao, file, cancellationToken));
         }
 
         var created = await storage.CreateManyAsync(tenantId, CurrentUserId, createParams);
@@ -485,7 +485,7 @@ public class AttachmentsStorageService(
         return files;
     }
 
-    private async Task<CreateAttachmentParams> BuildParamAsync<T>(IFileDao<T> fileDao, File<T> file)
+    private async Task<CreateAttachmentParams> BuildParamAsync<T>(IFileDao<T> fileDao, File<T> file, CancellationToken cancellationToken)
     {
         var extension = FileUtility.GetFileExtension(file.Title);
         var fileType = FileUtility.GetFileTypeByExtention(extension);
@@ -520,9 +520,16 @@ public class AttachmentsStorageService(
             throw new ArgumentException($"File '{file.Title}' has an unsupported format");
         }
 
-        await using var stream = await fileDao.GetFileStreamAsync(file);
+        string? content;
+        try
+        {
+            content = await textExtractor.ExtractAsync(new DocumentContent(_ => fileDao.GetFileStreamAsync(file), file.ContentLength, extension), cancellationToken);
+        }
+        catch (TimeoutException e)
+        {
+            throw StorageDidNotSend(file, e);
+        }
 
-        var content = await textExtractor.ExtractAsync(stream, file.ContentLength);
         if (string.IsNullOrEmpty(content))
         {
             throw new ArgumentException($"Failed to extract content from file '{file.Title}'");
@@ -536,6 +543,18 @@ public class AttachmentsStorageService(
             EntryId = internalEntryId,
             ThirdpartyEntryId = thirdpartyEntryId
         };
+    }
+
+    /// <summary>
+    /// The storage did not send the file within the read deadline of the extraction: not an answer about the file, so
+    /// 502, never a refusal of it. A third-party storage is an account a user connected, so its failure is not logged as
+    /// critical (<see cref="UserAddressFailedException"/>); the portal's own storage is ours to look into, so it is.
+    /// </summary>
+    internal static CustomHttpException StorageDidNotSend<T>(File<T> file, TimeoutException e)
+    {
+        return file is File<string>
+            ? new UserAddressFailedException($"The connected storage did not send the file '{file.Title}' in time", e)
+            : new CustomHttpException(HttpStatusCode.BadGateway, $"The storage of the portal did not send the file '{file.Title}' in time", e);
     }
 
     private static async Task<AttachmentResult> ToResultAsync<T>(IFileDao<T> fileDao, Attachment attachment, File<T> file, FormAnalysis? analysis = null)

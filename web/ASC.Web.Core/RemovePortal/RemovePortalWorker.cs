@@ -41,6 +41,7 @@ public class RemovePortalWorker(
 {
     private readonly DistributedTaskQueue<RemovePortalOperation> _queue = queueFactory.CreateQueue<RemovePortalOperation>();
 
+    // The record of a job that runs is left to the job: the copy read here can be older than the state it has published.
     public async Task StartAsync(int tenantId)
     {
         await using (await distributedLockProvider.TryAcquireLockAsync($"lock_removePortal_{tenantId}"))
@@ -60,18 +61,6 @@ public class RemovePortalWorker(
 
                 await _queue.EnqueueTask(item);
             }
-
-            await item.PublishChanges();
-        }
-    }
-
-    public async Task Stop()
-    {
-        var tasks = await _queue.GetAllTasks(DistributedTaskQueue<RemovePortalOperation>.INSTANCE_ID);
-
-        foreach (var t in tasks)
-        {
-            await _queue.DequeueTask(t.Id);
         }
     }
 }

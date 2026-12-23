@@ -32,14 +32,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 global using System.ComponentModel.DataAnnotations;
-global using System.ComponentModel.DataAnnotations.Schema;
-global using System.Reflection;
-global using System.Text.Json;
 
 global using ASC.Core.Common.EF;
 global using ASC.Core.Common.EF.Model;
-global using ASC.EventBus.Events;
 global using ASC.EventBus.Extensions.Logger.Extensions;
 
 global using Microsoft.EntityFrameworkCore;
-global using Microsoft.EntityFrameworkCore.Storage;

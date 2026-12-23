@@ -35,6 +35,7 @@ using ASC.Data.Backup.Extensions;
 using ASC.Data.Backup.Worker.Extensions;
 using ASC.Files.Extensions;
 using ASC.Files.Worker.Extensions;
+using ASC.Identity.Extensions;
 using ASC.Notify.Extensions;
 using ASC.People.Extensions;
 using ASC.Studio.Notify.Extensions;
@@ -89,6 +90,9 @@ public class Startup : BaseStartup
         // === ASC.ApiSystem authentication schemes ===
         services.AddApiSystemAuthServices();
 
+        // === ASC.Identity: OAuth2 server and the application API ===
+        services.AddIdentityServices(_configuration);
+
         // === Controllers: add application parts from all API service assemblies ===
         services.AddControllers()
             .AddApplicationPart(typeof(ASC.Web.Api.Startup).Assembly)
@@ -99,13 +103,19 @@ public class Startup : BaseStartup
             .AddApplicationPart(typeof(ASC.Data.Backup.Startup).Assembly)
             .AddApplicationPart(typeof(ASC.Data.Backup.Worker.Startup).Assembly)
             .AddApplicationPart(typeof(ASC.TelegramService.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.ApiSystem.Startup).Assembly);
+            .AddApplicationPart(typeof(ASC.ApiSystem.Startup).Assembly)
+            .AddApplicationPart(typeof(ASC.Identity.Startup).Assembly);
     }
 
     public override void Configure(IApplicationBuilder app, IWebHostEnvironment env)
     {
         // Before every other step: a socket runs here once they have all let its request through and returned.
         app.UseSocketIoSessions();
+
+        // The controllers of ASC.ApiSystem run here too, and their published paths and the SDKs carry the prefix that
+        // the router strips. A client that calls this host directly may keep it; a path without it works as before.
+        // The other places that hold the prefix are listed at JoinSettings.PathPrefixes in ASC.Api.Documentation.
+        app.UsePathBase("/apisystem");
 
         base.Configure(app, env);
 

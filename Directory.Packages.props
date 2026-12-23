@@ -28,6 +28,7 @@
     <PackageVersion Include="AnyAscii" Version="0.3.3" />
     <PackageVersion Include="Apache.NMS.AMQP" Version="2.4.0" />
     <PackageVersion Include="ARSoft.Tools.NetStandard.DXSdata" Version="1.0.0" />
+    <PackageVersion Include="ASC.AnyDoc" Version="1.0.0" />
     <PackageVersion Include="Asp.Versioning.Http" Version="10.2.3" />
     <PackageVersion Include="Asp.Versioning.Mvc" Version="10.2.1" />
     <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
@@ -36,7 +37,6 @@
     <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />
     <PackageVersion Include="Aspire.Hosting.RabbitMQ" Version="13.6.5" />
     <PackageVersion Include="Aspire.Hosting.Redis" Version="13.6.5" />
-    <PackageVersion Include="AspNetCore.HealthChecks.Kafka" Version="9.0.0" />
     <!-- AspNetCore.HealthChecks.MySql and NpgSql 9.0.0 are built against MySqlConnector 2.3.1 and Npgsql 8.0.3. They run in
          the /health check of every service host (AddCustomHealthCheck from BaseStartup, BaseWorkerStartup and ApiSystem:
          mysqldb or postgredb, and formsdb), where they get MySqlConnector 3.0.0 and Npgsql 11.0.0, the versions the EF Core
@@ -47,7 +47,6 @@
          Unhealthy; whether it answered Healthy was not looked at. -->
     <PackageVersion Include="AspNetCore.HealthChecks.MySql" Version="9.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
-    <PackageVersion Include="AspNetCore.HealthChecks.Rabbitmq" Version="9.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.Redis" Version="9.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.UI" Version="9.0.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.UI.Client" Version="9.0.0" />
@@ -170,6 +169,8 @@
     <PackageVersion Include="Novell.Directory.Ldap.NETStandard" Version="3.6.0" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
     <PackageVersion Include="NVelocity" Version="1.2.0" />
+    <PackageVersion Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
+    <PackageVersion Include="OpenIddict.Server.AspNetCore" Version="7.10.1" />
     <!-- Pre-release: consider upgrading when stable -->
     <PackageVersion Include="OpenTelemetry" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Api" Version="1.22.0" />
@@ -221,7 +222,8 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
-    <PackageVersion Include="YamlDotNet" Version="18.1.1" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache.Backplane.StackExchangeRedis" Version="2.10.0" />
     <PackageVersion Include="ZiggyCreatures.FusionCache.OpenTelemetry" Version="2.10.0" />

@@ -54,11 +54,6 @@ internal abstract class ThirdPartyProviderDao
         return AsyncEnumerable.Empty<File<string>>();
     }
 
-    public IAsyncEnumerable<File<string>> SearchAsync(string text, bool bunch)
-    {
-        return null;
-    }
-
     public Task<bool> IsExistOnStorageAsync(File<string> file)
     {
         return Task.FromResult(true);
@@ -144,23 +139,8 @@ internal abstract class ThirdPartyProviderDao
         return Task.CompletedTask;
     }
 
-    public IAsyncEnumerable<Folder<string>> SearchFoldersAsync(string text, bool bunch)
-    {
-        return null;
-    }
-
 
     public Task<string> GetFolderIDAsync(string module, string bunch, string data, bool createIfNotExists)
-    {
-        return Task.FromResult<string>(null);
-    }
-
-    public IAsyncEnumerable<string> GetFolderIDsAsync(string module, string bunch, IEnumerable<string> data, bool createIfNotExists)
-    {
-        return AsyncEnumerable.Empty<string>();
-    }
-
-    public Task<string> GetFolderIDCommonAsync(bool createIfNotExists)
     {
         return Task.FromResult<string>(null);
     }
@@ -351,19 +331,6 @@ internal abstract class ThirdPartyProviderDao
         throw new NotImplementedException();
     }
 
-    protected static IAsyncEnumerable<Folder<string>> FilterRoomsAsync(IAsyncEnumerable<Folder<string>> rooms, ProviderFilter provider, IEnumerable<FilterType> filterTypes, Guid subjectId,
-        bool excludeSubject, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, string searchText, bool withoutTags, IEnumerable<string> tags,
-        FilesDbContext filesDbContext)
-    {
-        rooms = FilterByProvidersAsync(rooms, provider);
-        rooms = FilterByRoomType(rooms, filterTypes);
-        rooms = FilterBySubject(rooms, subjectId, excludeSubject, subjectOwnerId, subjectEntriesIds);
-        rooms = FilterByTitle(rooms, searchText);
-        rooms = FilterByTags(rooms, withoutTags, tags, filesDbContext);
-
-        return rooms;
-    }
-
     protected static IAsyncEnumerable<Folder<string>> FilterByTags(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext filesDbContext,
         bool matchAllTags = false)
     {
@@ -397,18 +364,6 @@ internal abstract class ThirdPartyProviderDao
             .Select(g => g.First().folder);
     }
 
-    private static IAsyncEnumerable<Folder<string>> FilterByProvidersAsync(IAsyncEnumerable<Folder<string>> rooms, ProviderFilter providerFilter)
-    {
-        if (providerFilter == ProviderFilter.None)
-        {
-            return rooms;
-        }
-
-        var providerType = GetProviderType(providerFilter);
-
-        return rooms.Where(f => f.ProviderKey == providerType);
-    }
-
     protected static IAsyncEnumerable<Folder<string>> FilterByRoomType(IAsyncEnumerable<Folder<string>> rooms, IEnumerable<FilterType> filterTypes)
     {
         if (filterTypes == null || !filterTypes.Any() || filterTypes.Contains(FilterType.None) || filterTypes.Contains(FilterType.FoldersOnly))
@@ -436,16 +391,6 @@ internal abstract class ThirdPartyProviderDao
         }
 
         return rooms;
-    }
-
-    protected static IAsyncEnumerable<Folder<string>> FilterByTitle(IAsyncEnumerable<Folder<string>> rooms, string text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return rooms;
-        }
-
-        return rooms.Where(x => x.Title.Contains(text, StringComparison.OrdinalIgnoreCase));
     }
 
     internal static string GetProviderType(ProviderFilter providerFilter)

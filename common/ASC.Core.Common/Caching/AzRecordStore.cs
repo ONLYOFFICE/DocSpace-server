@@ -70,20 +70,6 @@ internal class AzRecordStore : IEnumerable<AzRecord>
         _byObjectId[id].Add(r);
     }
 
-    public void Remove(AzRecord r)
-    {
-        if (r == null)
-        {
-            return;
-        }
-
-        var id = r.Object ?? string.Empty;
-        if (_byObjectId.TryGetValue(id, out var list))
-        {
-            list.RemoveAll(a => a.Subject == r.Subject && a.Action == r.Action && a.AceType == r.AceType);
-        }
-    }
-
     public IEnumerator<AzRecord> GetEnumerator()
     {
         return _byObjectId.Values.SelectMany(v => v).GetEnumerator();

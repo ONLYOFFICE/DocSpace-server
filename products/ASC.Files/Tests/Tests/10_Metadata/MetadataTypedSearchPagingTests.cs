@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// the filtered result as asked, cut the page from it and count the whole filtered result in <c>total</c>.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataTypedSearchPagingTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataTypedSearchPagingTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task SearchFolder_SortsByTitleDescending_AndCutsThePage()
     {

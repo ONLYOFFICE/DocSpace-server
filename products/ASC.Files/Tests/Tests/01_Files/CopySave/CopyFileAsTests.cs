@@ -49,9 +49,12 @@ namespace ASC.Files.Tests.Tests._01_Files.CopySave;
 [Trait("Category", "CRUD")]
 [Trait("Feature", "Files")]
 public class CopyFileAsTests(
-    AspireAppFixture fixture)
-    : BaseTest(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task CopyFileAs_SameExtension_CopiesToSpecifiedTitleAndDestination()
     {
@@ -86,6 +89,7 @@ public class CopyFileAsTests(
     public async Task CopyFileAs_NonStandardExtensionWithEnableExternalExt_CopiesUnderTheGivenTitle()
     {
         // Arrange
+        await Fixture.WaitForDocumentServerAsync().WaitAsync(TestContext.Current.CancellationToken);
         await _filesClient.Authenticate(Owner);
         var sourceFile = await CreateFileInMy("Autotest Source File For Ext.docx", Owner);
         var destRoom = await CreateCustomRoom("Autotest Room For External Ext");

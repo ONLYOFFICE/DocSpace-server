@@ -52,18 +52,21 @@ namespace ASC.Files.Tests.Tests._03_Rooms;
 /// in about a second per request, so a test never works in the account root: it takes a room that
 /// is a fresh subfolder of its own, and its own uniquely named folder inside that, from
 /// <see cref="CreateWorkFolder"/>. The base class deletes the folder through the room after the
-/// test, and the room's folder through a second connection, since the room's own connection cannot
-/// delete the folder it is rooted in.
+/// test, and the room's folder in Nextcloud itself, since the room's own connection cannot delete the
+/// folder it is rooted in.
 /// </para>
 /// <para>
-/// The suites that actually write to the storage share the <c>Nextcloud</c> test collection and so
-/// run one after another: the account is a single external host with a 10-second request timeout
-/// on the portal side, and three classes creating and deleting folders in it at once trip that
-/// timeout on plain folder creation.
+/// The classes run in parallel like any other: the stack's Nextcloud is a local container, and every
+/// test keeps to folders of its own. Against a slow external host set by the variables above, run them
+/// with <c>--max-threads 1</c>: the portal side gives a request 10 seconds, and several classes creating and
+/// deleting folders at once can exceed that there.
 /// </para>
 /// </remarks>
 public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fixture)
 {
+    // Nextcloud is up later than the rest of the stack
+    protected override bool NeedsLazyResources => true;
+
     /// <summary>
     /// A password that is never correct, used to assert that credentials are actually verified.
     /// </summary>
@@ -107,6 +110,62 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
         client.DefaultRequestHeaders.Add("OCS-APIRequest", "true");
 
         return client;
+    }
+
+    /// <summary>
+    /// Sends a request of the test's own preparation to Nextcloud again when it is refused for no reason of the request.
+    /// </summary>
+    /// <remarks>
+    /// The Nextcloud of the stack keeps its data in SQLite, which refuses a write while another one runs: the
+    /// provisioning API then answers 400 with "database is locked" in its log, seen for one to three of twelve users
+    /// created at once (2026-12-18). A refusal of the account itself (401, 403, 404) is returned at once.
+    /// </remarks>
+    protected static async Task<HttpResponseMessage> SendToNextcloudAgainWhenBusy(Func<Task<HttpResponseMessage>> send)
+    {
+        const int attempts = 6;
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var response = await send();
+
+            if (response.IsSuccessStatusCode
+                || response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+                || attempt == attempts)
+            {
+                return response;
+            }
+
+            response.Dispose();
+            await Task.Delay(150 * attempt, TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Creates a Nextcloud user as the given admin, under a new login when Nextcloud refuses for no reason of the request.
+    /// </summary>
+    /// <remarks>
+    /// A creation refused because the database was locked can leave the user behind: the same login then answers
+    /// "User already exists" (seen 2026-12-18), so each attempt takes a new one. Every login tried is added to
+    /// <paramref name="logins"/>, for the caller to delete afterwards.
+    /// </remarks>
+    protected static async Task<(HttpResponseMessage Response, string Login, string Password)> CreateNextcloudUserAgainWhenBusy(
+        HttpClient admin, string loginPrefix, ICollection<string> logins)
+    {
+        var password = $"Qx!{Guid.NewGuid():N}";
+        var login = "";
+
+        var response = await SendToNextcloudAgainWhenBusy(() =>
+        {
+            login = $"{loginPrefix}{Guid.NewGuid():N}"[..20];
+            logins.Add(login);
+
+            return admin.PostAsync(
+                "ocs/v2.php/cloud/users?format=json",
+                new FormUrlEncodedContent(new Dictionary<string, string> { ["userid"] = login, ["password"] = password }),
+                TestContext.Current.CancellationToken);
+        });
+
+        return (response, login, password);
     }
 
     private readonly List<string> _foldersToDelete = [];
@@ -195,7 +254,7 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
     /// the subfolder stays in the storage once the room is gone, so use it only where the room root
     /// itself is what the test acts on. With <paramref name="account"/> the room is on that account
     /// instead of the configured one; such a room cannot be a new subfolder, because the subfolder is
-    /// removed after the test through a connection to the configured account.
+    /// removed after the test from the configured account.
     /// </remarks>
     protected async Task<(int ProviderId, string FolderId, string RoomId)> CreateNextcloudRoom(
         string title, RoomType roomType = RoomType.CustomRoom, bool createAsNewFolder = false, bool denyDownload = false,
@@ -340,22 +399,25 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
                 return titles;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
     /// <summary>
-    /// Deletes a third-party folder from the storage and waits for the operation to finish. A
-    /// folder that is already gone is not an error.
+    /// Deletes a third-party folder from the storage and, unless <paramref name="wait"/> is false, waits for the
+    /// operation to finish. A folder that is already gone is not an error.
     /// </summary>
-    protected async Task DeleteThirdPartyFolder(string folderId)
+    protected async Task DeleteThirdPartyFolder(string folderId, bool wait = true)
     {
         try
         {
             var results = (await _foldersApi.DeleteFolderAsync(
                 folderId, new DeleteFolderRequest(false, true), TestContext.Current.CancellationToken)).Response;
 
-            await WaitLongOperation(results.FirstOrDefault()?.Id);
+            if (wait)
+            {
+                await WaitLongOperation(results.FirstOrDefault()?.Id);
+            }
         }
         catch (ApiException e) when (e.ErrorCode == 404)
         {
@@ -389,19 +451,21 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
                 return 200;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
     public override async ValueTask DisposeAsync()
     {
         // The remote account outlives the portal, so the working folders are removed while the
-        // clients are still bound to it. A failure here must not mask the test's own outcome.
+        // clients are still bound to it. A failure here must not mask the test's own outcome. The deletions are
+        // started and not waited for: the worker carries them out whatever becomes of the test, and the wait was
+        // over a second of every test of these classes (measured in a full run of the suite, 2026-12-19).
         foreach (var folderId in _foldersToDelete)
         {
             try
             {
-                await DeleteThirdPartyFolder(folderId);
+                await DeleteThirdPartyFolder(folderId, wait: false);
             }
             catch (ApiException)
             {
@@ -414,16 +478,17 @@ public abstract class ThirdPartyTestBase(AspireAppFixture fixture) : BaseTest(fi
             try
             {
                 // A room cannot delete the folder it is rooted in, and its connection may already be
-                // gone, so the room folders are removed through one more connection to the account.
-                await _filesClient.Authenticate(Owner);
-                var cleanup = await ConnectNextcloud(UniqueTitle("Cleanup"));
+                // gone, so the room folders are removed in Nextcloud itself: one request each, where one
+                // more connection of the portal took two of its own before the deletion.
+                using var nextcloud = CreateNextcloudClient(NextcloudLogin, NextcloudPassword);
 
                 foreach (var title in _roomFolderTitlesToDelete)
                 {
-                    await DeleteThirdPartyFolder(WebDavFolderId(cleanup.Id, $"/{title}"));
+                    using var deleted = await SendToNextcloudAgainWhenBusy(() => nextcloud.DeleteAsync(
+                        $"{NextcloudUrl.TrimEnd('/')}/{Uri.EscapeDataString(title)}", TestContext.Current.CancellationToken));
                 }
             }
-            catch (ApiException)
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
             {
                 // Best effort as above.
             }

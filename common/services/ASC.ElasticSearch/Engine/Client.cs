@@ -55,7 +55,7 @@ public class Client(ILogger<Client> logger, Settings settings)
                     return _client;
                 }
 
-                if (string.IsNullOrEmpty(settings.Scheme) || string.IsNullOrEmpty(settings.Host) || !settings.Port.HasValue)
+                if (!settings.IsConfigured)
                 {
                     return null;
                 }
@@ -122,11 +122,6 @@ public class Client(ILogger<Client> logger, Settings settings)
                 return null;
             }
         }
-    }
-
-    public bool Ping()
-    {
-        return Ping(Instance);
     }
 
     private bool Ping(OpenSearchClient elasticClient)

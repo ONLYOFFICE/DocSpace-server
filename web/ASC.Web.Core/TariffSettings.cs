@@ -60,30 +60,6 @@ public class TariffSettings : ISettings<TariffSettings>
 
     public static Guid ID => new("{07956D46-86F7-433b-A657-226768EF9B0D}");
 
-    public static async Task<bool> GetHideNotifyAsync(SettingsManager settingsManager)
-    {
-        return (await settingsManager.LoadForCurrentUserAsync<TariffSettings>()).HideNotifySetting;
-    }
-
-    public static async Task SetHideNotifyAsync(SettingsManager settingsManager, bool newVal)
-    {
-        var tariffSettings = await settingsManager.LoadForCurrentUserAsync<TariffSettings>();
-        tariffSettings.HideNotifySetting = newVal;
-        await settingsManager.SaveForCurrentUserAsync(tariffSettings);
-    }
-
-    public static async Task<bool> GetHidePricingPageAsync(SettingsManager settingsManager)
-    {
-        return (await settingsManager.LoadAsync<TariffSettings>()).HidePricingPageForUsers;
-    }
-
-    public static async Task SetHidePricingPageAsync(SettingsManager settingsManager, bool newVal)
-    {
-        var tariffSettings = await settingsManager.LoadAsync<TariffSettings>();
-        tariffSettings.HidePricingPageForUsers = newVal;
-        await settingsManager.SaveAsync(tariffSettings);
-    }
-
     public static async Task<bool> GetLicenseAcceptAsync(SettingsManager settingsManager)
     {
         return !DateTime.MinValue.ToString(_cultureInfo).Equals((await settingsManager.LoadForDefaultTenantAsync<TariffSettings>()).LicenseAcceptSetting);

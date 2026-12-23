@@ -156,12 +156,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> DeleteTagLinksAsync(int tenantId, string fileId)
-    {
-        return FileQueries.DeleteTagLinksAsync(this, tenantId, fileId);
-    }
-
-    [PreCompileQuery]
     public Task<int> DeleteTagLinksByTypeAsync(int tenantId, string entryId, FileEntryType entryType, TagType type, string name = null)
     {
         return FileQueries.DeleteTagLinksByTypeAsync(this, tenantId, entryId, entryType, type, name);
@@ -282,12 +276,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> UpdateDbFilesVersionGroupAsync(int tenantId, int fileId, int fileVersion)
-    {
-        return FileQueries.UpdateDbFilesVersionGroupAsync(this, tenantId, fileId, fileVersion);
-    }
-
-    [PreCompileQuery]
     public Task<int> VersionGroupAsync(int tenantId, int fileId, int fileVersion)
     {
         return FileQueries.VersionGroupAsync(this, tenantId, fileId, fileVersion);
@@ -330,12 +318,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFileQuery> DbFileQueriesByTextAsync(int tenantId, string text)
-    {
-        return FileQueries.DbFileQueriesByTextAsync(this, tenantId, text);
-    }
-
-    [PreCompileQuery]
     public Task<int> UpdateChangesAsync(int tenantId, int fileId, int version, string changes)
     {
         return FileQueries.UpdateChangesAsync(this, tenantId, fileId, version, changes);
@@ -351,30 +333,6 @@ public partial class FilesDbContext
     public Task<bool> DbFileAnyAsync(int tenantId, int fileId, int version)
     {
         return FileQueries.DbFileAnyAsync(this, tenantId, fileId, version);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<DbFileQueryWithSecurity> DbFileQueryWithSecurityByPeriodAsync(int tenantId, DateTime from, DateTime to)
-    {
-        return FileQueries.DbFileQueryWithSecurityByPeriodAsync(this, tenantId, from, to);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<DbFileQueryWithSecurity> DbFileQueryWithSecurityAsync(int tenantId)
-    {
-        return FileQueries.DbFileQueryWithSecurityAsync(this, tenantId);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<int> TenantIdsByFilesAsync(DateTime fromTime)
-    {
-        return FileQueries.TenantIdsByFilesAsync(this, fromTime);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<int> TenantIdsBySecurityAsync(DateTime fromTime)
-    {
-        return FileQueries.TenantIdsBySecurityAsync(this, fromTime);
     }
 
     [PreCompileQuery]
@@ -450,12 +408,6 @@ public partial class FilesDbContext
     public Task<int> UpdateVectorizationStatusAsync(int tenantId, int fileId, VectorizationStatus status)
     {
         return FileQueries.UpdateVectorizationStatusAsync(this, tenantId, fileId, status, DateTime.UtcNow);
-    }
-
-    [PreCompileQuery]
-    public Task<int> UpdateVectorizationStatusesAsync(int tenantId, IEnumerable<int> fileIds, VectorizationStatus status)
-    {
-        return FileQueries.UpdateVectorizationStatusesAsync(this, tenantId, fileIds, status, DateTime.UtcNow);
     }
 
     [PreCompileQuery]
@@ -826,14 +778,6 @@ static file class FileQueries
                     .Select(a => a.ParentId)
                     .Distinct());
 
-    public static readonly Func<FilesDbContext, int, string, Task<int>> DeleteTagLinksAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, string fileId) =>
-                ctx.TagLink
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => r.EntryId == fileId && r.EntryType == FileEntryType.File)
-                    .ExecuteDelete());
-
     public static readonly Func<FilesDbContext, int, string, FileEntryType, TagType, string, Task<int>> DeleteTagLinksByTypeAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, string entryId, FileEntryType entryType, TagType type, string name) =>
@@ -995,14 +939,6 @@ static file class FileQueries
                 .Where(r => r.Version == fileVersion)
                 .ExecuteUpdateAsync(f => f.SetProperty(p => p.Comment, comment));
 
-    public static readonly Func<FilesDbContext, int, int, int, Task<int>> UpdateDbFilesVersionGroupAsync =
-        (FilesDbContext ctx, int tenantId, int fileId, int fileVersion) =>
-            ctx.Files
-                .Where(r => r.TenantId == tenantId)
-                .Where(r => r.Id == fileId)
-                .Where(r => r.Version > fileVersion)
-                .ExecuteUpdateAsync(f => f.SetProperty(p => p.VersionGroup, p => p.VersionGroup + 1));
-
     public static readonly Func<FilesDbContext, int, int, int, Task<int>> VersionGroupAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int fileId, int fileVersion) =>
@@ -1073,29 +1009,6 @@ static file class FileQueries
                             roomTypes.Contains(f1.FolderType)).CreateBy
                     }));
 
-    public static readonly Func<FilesDbContext, int, string, IAsyncEnumerable<DbFileQuery>> DbFileQueriesByTextAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, string text) =>
-                ctx.Files
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => r.CurrentVersion)
-                    .Where(r => r.Title.ToLower().Contains(text))
-
-                    .Select(r => new DbFileQuery
-                    {
-                        File = r,
-                        Root = (from f in ctx.Folders
-                                where f.Id ==
-                                      (from t in ctx.Tree
-                                       where t.FolderId == r.ParentId
-                                       orderby t.Level descending
-                                       select t.ParentId
-                                      ).FirstOrDefault()
-                                where f.TenantId == tenantId
-                                select f
-                            ).FirstOrDefault()
-                    }));
-
     public static readonly Func<FilesDbContext, int, int, int, string, Task<int>> UpdateChangesAsync =
         (FilesDbContext ctx, int tenantId, int fileId, int version, string changes) =>
             ctx.Files
@@ -1123,70 +1036,6 @@ static file class FileQueries
                     .Any(r => r.Id == fileId &&
                               r.Version == version &&
                               r.Changes != null));
-
-    public static readonly Func<FilesDbContext, int, DateTime, DateTime, IAsyncEnumerable<DbFileQueryWithSecurity>> DbFileQueryWithSecurityByPeriodAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, DateTime from, DateTime to) =>
-                ctx.Files
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => r.CurrentVersion)
-                    .Where(r => r.ModifiedOn >= from && r.ModifiedOn <= to)
-                    .Select(r => new DbFileQuery
-                    {
-                        File = r,
-                        Root = (from f in ctx.Folders
-                                where f.Id ==
-                                      (from t in ctx.Tree
-                                       where t.FolderId == r.ParentId
-                                       orderby t.Level descending
-                                       select t.ParentId
-                                      ).FirstOrDefault()
-                                where f.TenantId == tenantId
-                                select f
-                            ).FirstOrDefault()
-                    })
-                    .Select(r => new DbFileQueryWithSecurity { DbFileQuery = r, Security = null }));
-
-    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<DbFileQueryWithSecurity>> DbFileQueryWithSecurityAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId) =>
-                ctx.Files
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => r.CurrentVersion)
-                    .Select(r => new DbFileQuery
-                    {
-                        File = r,
-                        Root = (from f in ctx.Folders
-                                where f.Id ==
-                                      (from t in ctx.Tree
-                                       where t.FolderId == r.ParentId
-                                       orderby t.Level descending
-                                       select t.ParentId
-                                      ).FirstOrDefault()
-                                where f.TenantId == tenantId
-                                select f
-                            ).FirstOrDefault()
-                    })
-                    .Join(ctx.Security.DefaultIfEmpty(), r => r.File.Id, s => s.InternalEntryId, (f, s) => new DbFileQueryWithSecurity { DbFileQuery = f, Security = s })
-                    .Where(r => r.Security.TenantId == tenantId)
-                    .Where(r => r.Security.EntryType == FileEntryType.File)
-                    .Where(r => r.Security.Share == FileShare.Restrict));
-
-    public static readonly Func<FilesDbContext, DateTime, IAsyncEnumerable<int>> TenantIdsByFilesAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, DateTime fromTime) =>
-                ctx.Files
-                    .Where(r => r.ModifiedOn > fromTime)
-                    .Select(r => r.TenantId)
-                    .Distinct());
-
-    public static readonly Func<FilesDbContext, DateTime, IAsyncEnumerable<int>> TenantIdsBySecurityAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, DateTime fromTime) =>
-                ctx.Security
-                    .Where(r => r.TimeStamp > fromTime)
-                    .Select(r => r.TenantId)
-                    .Distinct());
 
     public static readonly Func<FilesDbContext, int, int, int, Thumbnail, Task<int>> UpdateThumbnailStatusAsync =
         (FilesDbContext ctx, int tenantId, int fileId, int version, Thumbnail status) =>
@@ -1324,14 +1173,6 @@ static file class FileQueries
             ctx.FileVectorization
                 .Where(r => r.TenantId == tenantId)
                 .Where(r => r.FileId == fileId)
-                .ExecuteUpdateAsync(f => f
-                    .SetProperty(x => x.Status, status)
-                    .SetProperty(x => x.UpdatedOn, date));
-
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, VectorizationStatus, DateTime, Task<int>> UpdateVectorizationStatusesAsync =
-        (FilesDbContext ctx, int tenantId, IEnumerable<int> filesIds, VectorizationStatus status, DateTime date) =>
-            ctx.FileVectorization
-                .Where(r => r.TenantId == tenantId && filesIds.Contains(r.FileId))
                 .ExecuteUpdateAsync(f => f
                     .SetProperty(x => x.Status, status)
                     .SetProperty(x => x.UpdatedOn, date));

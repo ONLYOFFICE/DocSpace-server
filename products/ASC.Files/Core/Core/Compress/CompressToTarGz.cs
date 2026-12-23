@@ -112,11 +112,6 @@ public class CompressToTarGz(TempStream tempStream) : ICompress
     }
 
     /// <summary>
-    /// Returns the resource title (does not affect the work of the class).
-    /// </summary>
-    public Task<string> GetTitle() => Task.FromResult(FilesUCResource.FilesWillBeCompressedTarGz);
-
-    /// <summary>
     /// Returns the archive extension (does not affect the work of the class).
     /// </summary>
     public Task<string> GetArchiveExtension() => Task.FromResult(CompressToArchive.TarExt);

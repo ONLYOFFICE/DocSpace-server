@@ -531,15 +531,6 @@ public class FilesSettingsHelper(
         return value;
     }
 
-    public async Task<bool> GetConvertNotify() => (await LoadForCurrentUser()).ConvertNotifySetting;
-
-    public async Task SetConvertNotify(bool value)
-    {
-        var setting = await LoadForCurrentUser();
-        setting.ConvertNotifySetting = value;
-        await SaveForCurrentUser(setting);
-    }
-
     public async Task<bool> GetHideConfirmCancelOperation() => (await LoadForCurrentUser()).HideConfirmCancelOperationSetting;
 
     public async Task<bool> SetHideConfirmCancelOperation(bool value)
@@ -713,27 +704,7 @@ public class FilesSettingsHelper(
 
     public bool GetForcesave() => true;
 
-    public void SetForcesave(bool value)
-    {
-        //var setting = await LoadForCurrentUser();
-        //setting.ForcesaveSetting = value;
-        //await SaveForCurrentUser(setting);
-        //messageService.SendHeadersMessageAsync(MessageAction.DocumentsForcesave);
-    }
-
     public bool GetStoreForcesave() => false;
-
-    public void SetStoreForcesave(bool value)
-    {
-        //     if (!await global.IsDocSpaceAdministratorAsync)
-        //     {
-        //         throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
-        //     }
-        //var setting = _settingsManager.Load<FilesSettings>();
-        //setting.StoreForcesaveSetting = value;
-        //_settingsManager.Save(setting);
-        //messageService.SendHeadersMessageAsync(MessageAction.DocumentsStoreForcesave);
-    }
 
     public async Task<bool> GetRecentSection() => !(await LoadForCurrentUser()).HideRecentSetting;
 

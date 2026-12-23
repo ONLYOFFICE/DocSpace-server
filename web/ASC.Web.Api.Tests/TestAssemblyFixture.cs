@@ -35,3 +35,6 @@
 // (instead of a collection fixture). This lets test classes run in parallel — each test still
 // registers and runs inside its own portal — while the expensive Aspire host starts only once.
 [assembly: AssemblyFixture(typeof(AspireAppFixture))]
+
+// A slow class that starts last holds the whole run on one thread.
+[assembly: TestCollectionOrderer(typeof(SlowClassesFirstOrderer))]

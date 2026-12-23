@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// a date, and the members of another type.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataDateRefusedValueTests(AspireAppFixture fixture) : MetadataFieldTypeTestBase(fixture)
+public class MetadataDateRefusedValueTests(AspireAppFixture fixture, SharedPortal shared) : MetadataFieldTypeTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     public static TheoryData<MetadataEntryKind, string> NotADate => MetadataKindData.Both("0000-01-01", "10000-01-01", "2026-13-01", "not a date");
 
     public static TheoryData<MetadataEntryKind, string> OtherMember => MetadataKindData.Both("string member", "number member");

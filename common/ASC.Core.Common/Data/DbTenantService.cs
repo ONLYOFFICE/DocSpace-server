@@ -192,34 +192,6 @@ public class DbTenantService(
         return (await tenantDbContext.TenantByDomainAsync(domain)).Map();
     }
 
-    public Tenant GetTenant(string domain)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(domain);
-
-        domain = domain.ToLowerInvariant();
-
-        using var tenantDbContext = dbContextFactory.CreateDbContext();
-
-        return tenantDbContext.Tenants
-            .Where(r => r.Alias == domain || r.MappedDomain == domain)
-            .OrderBy(a => a.Status == TenantStatus.Restoring ? TenantStatus.Active : a.Status)
-            .ThenByDescending(a => a.Status == TenantStatus.Restoring ? 0 : a.Id)
-            .Project()
-            .FirstOrDefault();
-    }
-
-    public Tenant GetTenantForStandaloneWithoutAlias(string ip)
-    {
-        using var tenantDbContext = dbContextFactory.CreateDbContext();
-
-        return tenantDbContext.Tenants
-             .Where(t => t.Id != -1)
-            .OrderBy(a => a.Status)
-            .ThenBy(a => a.Id)
-            .Project()
-            .FirstOrDefault();
-    }
-
     public async Task<Tenant> GetTenantForStandaloneWithoutAliasAsync(string ip)
     {
         await using var tenantDbContext = await dbContextFactory.CreateDbContextAsync();

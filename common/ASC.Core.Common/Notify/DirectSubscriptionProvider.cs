@@ -57,14 +57,6 @@ internal class DirectSubscriptionProvider : ISubscriptionProvider
         return await _subscriptionManager.GetSubscriptionRecordAsync(_sourceId, action.ID, recipient.ID, objectID);
     }
 
-    public async Task<string[]> GetSubscriptionsAsync(INotifyAction action, IRecipient recipient, bool checkSubscribe = true)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        ArgumentNullException.ThrowIfNull(recipient);
-
-        return await _subscriptionManager.GetSubscriptionsAsync(_sourceId, action.ID, recipient.ID, checkSubscribe);
-    }
-
     public async Task<IRecipient[]> GetRecipientsAsync(INotifyAction action, string objectID)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -86,14 +78,6 @@ internal class DirectSubscriptionProvider : ISubscriptionProvider
         ArgumentNullException.ThrowIfNull(recipient);
 
         return await _subscriptionManager.GetSubscriptionMethodAsync(_sourceId, action.ID, recipient.ID);
-    }
-
-    public async Task UpdateSubscriptionMethodAsync(INotifyAction action, IRecipient recipient, params string[] senderNames)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        ArgumentNullException.ThrowIfNull(recipient);
-
-        await _subscriptionManager.UpdateSubscriptionMethodAsync(_sourceId, action.ID, recipient.ID, senderNames);
     }
 
     public async Task<bool> IsUnsubscribeAsync(IDirectRecipient recipient, INotifyAction action, string objectID)
@@ -118,25 +102,5 @@ internal class DirectSubscriptionProvider : ISubscriptionProvider
         ArgumentNullException.ThrowIfNull(recipient);
 
         await _subscriptionManager.UnsubscribeAsync(_sourceId, action.ID, objectID, recipient.ID);
-    }
-
-    public async Task UnSubscribeAsync(INotifyAction action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-
-        await _subscriptionManager.UnsubscribeAllAsync(_sourceId, action.ID);
-    }
-
-    public async Task UnSubscribeAsync(INotifyAction action, string objectID)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-
-        await _subscriptionManager.UnsubscribeAllAsync(_sourceId, action.ID, objectID);
-    }
-
-    [Obsolete("Use UnSubscribe(INotifyAction, string, IRecipient)", true)]
-    public Task UnSubscribeAsync(INotifyAction action, IRecipient recipient)
-    {
-        throw new NotSupportedException("use UnSubscribe(INotifyAction, string, IRecipient )");
     }
 }

@@ -157,12 +157,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<bool> AnyTagLinkByIdAsync(int tenantId, int id)
-    {
-        return TagQueries.AnyTagLinkByIdAsync(this, tenantId, id);
-    }
-
-    [PreCompileQuery]
     public Task<int> DeleteTagAsync()
     {
         return TagQueries.DeleteTagAsync(this);
@@ -209,12 +203,6 @@ public partial class FilesDbContext
     public IAsyncEnumerable<TagLinkData> TagLinkDataAsync(int tenantId, IEnumerable<string> entryIds, IEnumerable<int> entryTypes, Guid subject)
     {
         return TagQueries.TagLinkDataAsync(this, tenantId, entryIds, entryTypes, subject);
-    }
-
-    [PreCompileQuery]
-    public Task<int> DeleteTagsByIdsAsync(int tenantId, IEnumerable<int> tagsIds)
-    {
-        return TagQueries.DeleteTagsByIdsAsync(this, tenantId, tagsIds);
     }
 
     [PreCompileQuery]
@@ -549,11 +537,6 @@ static file class TagQueries
                     .Select(r => r.Id)
                     .FirstOrDefault());
 
-    public static readonly Func<FilesDbContext, int, int, Task<bool>> AnyTagLinkByIdAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int id) =>
-                ctx.TagLink.Any(r => r.TenantId == tenantId && r.TagId == id));
-
     public static readonly Func<FilesDbContext, Task<int>> DeleteTagAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx) =>
@@ -638,14 +621,6 @@ static file class TagQueries
                     //.Where(r => tags.Any(t => t.TenantId == r.Link.TenantId && t.EntryId == r.Link.EntryId && t.EntryType == (int)r.Link.EntryType)); ;
                     .Where(r => entryIds.Contains(r.Link.EntryId) && entryTypes.Contains((int)r.Link.EntryType))
                     .Where(r => subject == Guid.Empty || r.Tag.Owner == subject));
-
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> DeleteTagsByIdsAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, IEnumerable<int> tagsIds) =>
-                ctx.Tag
-                    .Where(r => r.TenantId == tenantId)
-                    .Where(r => tagsIds.Contains(r.Id))
-                    .ExecuteDelete());
 
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, FileEntryType, string, Guid, DateTime, Task<int>>
         IncrementNewTagsAsync = (FilesDbContext ctx, int tenantId, IEnumerable<int> tagsIds, FileEntryType tagEntryType, string mappedId, Guid createdBy, DateTime createOn) =>

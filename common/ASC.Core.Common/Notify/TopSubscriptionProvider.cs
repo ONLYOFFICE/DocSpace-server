@@ -105,38 +105,6 @@ public class TopSubscriptionProvider(IRecipientProvider recipientProvider, ISubs
         await _subscriptionProvider.UnSubscribeAsync(action, objectID, recipient);
     }
 
-    public async Task UnSubscribeAsync(INotifyAction action, string objectID)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-
-        await _subscriptionProvider.UnSubscribeAsync(action, objectID);
-    }
-
-    public async Task UnSubscribeAsync(INotifyAction action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-
-        await _subscriptionProvider.UnSubscribeAsync(action);
-    }
-
-    public async Task UnSubscribeAsync(INotifyAction action, IRecipient recipient)
-    {
-        var objects = await GetSubscriptionsAsync(action, recipient);
-        foreach (var objectID in objects)
-        {
-            await _subscriptionProvider.UnSubscribeAsync(action, objectID, recipient);
-        }
-    }
-
-    public async Task UpdateSubscriptionMethodAsync(INotifyAction action, IRecipient recipient, params string[] senderNames)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        ArgumentNullException.ThrowIfNull(recipient);
-        ArgumentNullException.ThrowIfNull(senderNames);
-
-        await _subscriptionProvider.UpdateSubscriptionMethodAsync(action, recipient, senderNames);
-    }
-
     public async Task<object> GetSubscriptionRecordAsync(INotifyAction action, IRecipient recipient, string objectID)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -164,37 +132,6 @@ public class TopSubscriptionProvider(IRecipientProvider recipientProvider, ISubs
         return subscriptionRecord;
     }
 
-    public async Task<string[]> GetSubscriptionsAsync(INotifyAction action, IRecipient recipient, bool checkSubscribe = true)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        ArgumentNullException.ThrowIfNull(recipient);
-
-        var objects = new List<string>();
-        var direct = await _subscriptionProvider.GetSubscriptionsAsync(action, recipient, checkSubscribe) ?? [];
-        MergeObjects(objects, direct);
-        var parents = await WalkUpAsync(recipient);
-        foreach (var parent in parents)
-        {
-            direct = await _subscriptionProvider.GetSubscriptionsAsync(action, parent, checkSubscribe) ?? [];
-            if (recipient is IDirectRecipient directRecipient)
-            {
-                foreach (var groupsubscr in direct)
-                {
-                    if (!objects.Contains(groupsubscr) && !await _subscriptionProvider.IsUnsubscribeAsync(directRecipient, action, groupsubscr))
-                    {
-                        objects.Add(groupsubscr);
-                    }
-                }
-            }
-            else
-            {
-                MergeObjects(objects, direct);
-            }
-        }
-
-        return objects.ToArray();
-    }
-
 
     private async Task<List<IRecipient>> WalkUpAsync(IRecipient recipient)
     {
@@ -207,16 +144,5 @@ public class TopSubscriptionProvider(IRecipientProvider recipientProvider, ISubs
         }
 
         return parents;
-    }
-
-    private void MergeObjects(List<string> result, IEnumerable<string> additions)
-    {
-        foreach (var addition in additions)
-        {
-            if (!result.Contains(addition))
-            {
-                result.Add(addition);
-            }
-        }
     }
 }

@@ -37,6 +37,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.Listing;
 /// GET /files/rooms - basic response shape, and the type / filterValue / tags / subject filters.
 /// </summary>
 [Trait("Category", "Rooms")]
+[SlowClass]
 public class RoomsFolderFilterTests(
     AspireAppFixture fixture)
     : RoomsFolderTestBase(fixture)

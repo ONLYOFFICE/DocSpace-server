@@ -59,6 +59,27 @@ public static class Constants
     public const int WebDavPort = 1900;
     public const int IdentityRegistrationPort = 9090;
     public const int IdentityAuthorizationPort = 8080;
+
+    /// <summary>The .NET identity service (common/services/ASC.Identity), see <see cref="IsDotNetIdentity(IConfiguration)"/>.</summary>
+    public const int IdentityPort = 5028;
+
+    /// <summary>
+    /// Whether the identity service is the .NET one, started under the name of the Java registration container so
+    /// the tests and the router reach it where they reached the container. IDENTITY_DYNAMODB=true adds a DynamoDB local
+    /// for its client table on a SaaS stack (ProjectConfigurator.AddIdentityDynamoDb). IDENTITY_JAVA=true starts the two Java
+    /// containers instead, for a run to compare with. Both flags are read from the AppHost's configuration, so an
+    /// environment variable and an appsettings value of the AppHost set them alike.
+    /// </summary>
+    public static bool IsDotNetIdentity(IConfiguration configuration) => !IsOn(configuration, "IDENTITY_JAVA");
+
+    /// <summary>
+    /// Whether a flag of the AppHost is on. The AppHost does not reference ASC.Common, so the flag takes the values of
+    /// <c>ConfigurationValueExtensions.ReadBool</c> here; any other value is off, with no warning, since the graph is
+    /// built before the AppHost has a logger.
+    /// </summary>
+    public static bool IsOn(IConfiguration configuration, string key) =>
+        configuration[key]?.Trim().ToLowerInvariant() is "true" or "1" or "yes" or "on";
+
     public const int PeoplePort = 5004;
     public const int FilesPort = 5007;
     public const int WebApiPort = 5000;
@@ -74,6 +95,8 @@ public static class Constants
     public const int StudioNotifyPort = 5006;
     public const int OpensearchPort = 9200;
     public const int MySqlPort = 33306;
+    public const int RedisPort = 6379;
+    public const int RabbitMqPort = 5672;
     public const int DocSpaceMcpPort = 8000;
     public const int PlaywrightUiPort = 3333;
     public const int E2ETestsUiPort = 3334;
@@ -108,6 +131,11 @@ public static class Constants
 
     public const string IdentityRegistrationContainer = "onlyoffice-identity-registration";
     public const string IdentityAuthorizationContainer = "onlyoffice-identity-authorization";
+
+    // The DynamoDB local of the .NET identity service's client table (IDENTITY_DYNAMODB=true on a SaaS stack).
+    public const string IdentityDynamoDbContainer = "onlyoffice-identity-dynamodb";
+    public const string DynamoDbLocalVersion = "3.0.0";
+    public const int DynamoDbLocalPort = 8000;
 
     // The Nextcloud the integration tests connect as third-party storage. The account is created by
     // the image on first start (SQLite, no volume), so every run begins with an empty one.
@@ -159,6 +187,11 @@ public static class Constants
     // MigrationSizeLimitTests reach it with an archive of a few kilobytes.
     public const long MigrationTestMaxExtractedEntries = 1000;
 
+    // files:oform:trustedUrl of the integration-test profiles (set in ProjectConfigurator), whatever buildtools/config
+    // says: the template gallery tests of Files (FileCreateFromGalleryTests) check the file addresses against it, and
+    // a buildtools/config without the key would switch the gallery off and answer them 404.
+    public const string TemplateGalleryTrustedUrl = "https://static-oforms.onlyoffice.com/files/";
+
     // core:accounting:renewperiod of that profile: how often RenewSubscriptionService looks for wallet subscriptions
     // that are due, and - as core:accounting:renewadvance is not set - how long before its due date one is renewed.
     // The renewal tests (WalletRenewalTests) give a subscription a due date a few such periods ahead and wait for it.
@@ -172,6 +205,9 @@ public static class Constants
     public const int WebhookTestRetryCount = 3;
     public static TimeSpan WebhookTestRetryInterval { get; } = TimeSpan.FromMilliseconds(500);
     public static TimeSpan WebhookTestRequestTimeout { get; } = TimeSpan.FromSeconds(12);
+
+    // webhooks:pollPeriod of the same profile: the sender looks for due retries this often instead of every 5 seconds.
+    public static TimeSpan WebhookTestPollPeriod { get; } = TimeSpan.FromSeconds(1);
 
     // UrlValidator.DefaultBlacklist with 127.0.0.0/8 narrowed to 127.0.0.1/32: the receiver is reached as
     // WebhookReceiverHost, while localhost stays refused (bug 80980). A non-empty list replaces the default as a

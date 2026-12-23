@@ -199,6 +199,19 @@ public interface IFileDao<T>
     /// </remarks>
     Task<File<T>> SaveFileAsync(File<T> file, Stream fileStream, bool allowQuotaGrace = false);
 
+    /// <summary>
+    /// Saves the file into the folder the caller has just read. The database DAO takes that folder instead of reading it
+    /// again; the others save as <see cref="SaveFileAsync(File{T}, Stream, bool)"/> does and read it themselves.
+    /// </summary>
+    /// <param name="file"></param>
+    /// <param name="fileStream"> </param>
+    /// <param name="parentFolder">The folder of the file as it is stored now; a folder with another id is not used</param>
+    /// <returns></returns>
+    Task<File<T>> SaveFileAsync(File<T> file, Stream fileStream, Folder<T> parentFolder)
+    {
+        return SaveFileAsync(file, fileStream);
+    }
+
     Task<File<T>> SaveThreadFileAsync(File<T> file, Stream fileStream, Guid threadId);
 
     /// <summary>
@@ -377,12 +390,6 @@ public interface IFileDao<T>
     /// <param name="comment">new comment</param>
     Task<string> UpdateCommentAsync(T fileId, int fileVersion, string comment);
     /// <summary>
-    ///   Complete file version
-    /// </summary>
-    /// <param name="fileId">file id</param>
-    /// <param name="fileVersion">file version</param>
-    Task CompleteVersionAsync(T fileId, int fileVersion);
-    /// <summary>
     ///   Continue file version
     /// </summary>
     /// <param name="fileId">file id</param>
@@ -489,14 +496,6 @@ public interface IFileDao<T>
     /// <returns></returns>
     IAsyncEnumerable<File<T>> GetFilesAsync(IEnumerable<T> parentIds, FilterType filterType, bool subjectGroup, Guid subjectID, string searchText, string[] extension,
         bool searchInContent);
-    /// <summary>
-    /// Search the list of files containing text
-    /// Only in TMFileDao
-    /// </summary>
-    /// <param name="text">search text</param>
-    /// <param name="bunch"></param>
-    /// <returns>list of files</returns>
-    IAsyncEnumerable<File<T>> SearchAsync(string text, bool bunch = false);
     /// <summary>
     ///   Checks whether file exists on storage
     /// </summary>

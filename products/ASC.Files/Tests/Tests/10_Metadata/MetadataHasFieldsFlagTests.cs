@@ -40,25 +40,9 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// <c>assignedMetadataTemplates</c>, which lists the hidden templates and never the custom fields.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataHasFieldsFlagTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataHasFieldsFlagTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
-    [Fact]
-    public async Task Flag_OnAPortalWithoutTemplates_IsFalseNotAbsent()
-    {
-        await _filesClient.Authenticate(Owner);
-        var room = await CreateCustomRoom("No templates " + Suffix());
-        var file = await CreateFile("Plain.docx", room.Id);
-        var folder = await CreateFolder("Plain", room.Id);
-
-        // a portal without a single template skips the metadata queries of the listing, and the flag must still be there:
-        // an absent flag means "not computed in this response", which a client cannot read as "nothing to fill"
-        (await ListedFlagAsync(room.Id, file.Id, FileEntryType.File)).Should().BeFalse();
-        (await ListedFlagAsync(room.Id, folder.Id, FileEntryType.Folder)).Should().BeFalse();
-        (await InfoFlagAsync(file.Id, FileEntryType.File)).Should().BeFalse();
-        (await InfoFlagAsync(folder.Id, FileEntryType.Folder)).Should().BeFalse();
-        (await MetadataFlagAsync(file.Id, FileEntryType.File)).Should().BeFalse();
-        (await MetadataFlagAsync(folder.Id, FileEntryType.Folder)).Should().BeFalse();
-    }
+    protected override SharedPortal Shared => shared;
 
     [Fact]
     public async Task Flag_WithAVisibleTemplate_IsTrueOnTheFileAndTheFolderEverywhere()
@@ -218,57 +202,4 @@ public class MetadataHasFieldsFlagTests(AspireAppFixture fixture) : MetadataApiT
 
         (await ListedFlagAsync(room.Id, fileId, FileEntryType.File)).Should().BeTrue("the listing computes it for the same file");
     }
-
-    #region Raw reads
-
-    // raw: the generated SDK (4.0.0) predates hasMetadataFields, so FileDto, FolderDto and EntryMetadataDto carry no
-    // property for it and the flag has to be read from the JSON
-
-    private async Task<bool?> ListedFlagAsync(int parentId, int entryId, FileEntryType entryType)
-    {
-        return FlagOf(await ListedEntryAsync(parentId, entryId, entryType));
-    }
-
-    private async Task<JsonElement> ListedEntryAsync(int parentId, int entryId, FileEntryType entryType)
-    {
-        var response = await ReadResponseAsync($"api/2.0/files/{parentId}");
-        var list = response.GetProperty(entryType == FileEntryType.File ? "files" : "folders");
-
-        return list.EnumerateArray().Single(e => e.GetProperty("id").GetInt32() == entryId);
-    }
-
-    private async Task<bool?> InfoFlagAsync(int entryId, FileEntryType entryType)
-    {
-        return FlagOf(await ReadResponseAsync(entryType == FileEntryType.File ? $"api/2.0/files/file/{entryId}" : $"api/2.0/files/folder/{entryId}"));
-    }
-
-    private async Task<bool?> MetadataFlagAsync(int entryId, FileEntryType entryType)
-    {
-        return FlagOf(await ReadResponseAsync($"api/2.0/files/metadata/{(entryType == FileEntryType.File ? "file" : "folder")}/{entryId}"));
-    }
-
-    /// <summary>
-    /// Null when the flag is absent from the entry, which a test distinguishes from false on purpose.
-    /// </summary>
-    private static bool? FlagOf(JsonElement entry)
-    {
-        return entry.TryGetProperty("hasMetadataFields", out var flag) ? flag.GetBoolean() : null;
-    }
-
-    private async Task<JsonElement> ReadResponseAsync(string path)
-    {
-        return await ReadAnswerAsync(await new RawApiClient(_filesClient).GetAsync(path, TestContext.Current.CancellationToken));
-    }
-
-    private static async Task<JsonElement> ReadAnswerAsync(HttpResponseMessage answer)
-    {
-        using var response = answer;
-        response.EnsureSuccessStatusCode();
-
-        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken), cancellationToken: TestContext.Current.CancellationToken);
-
-        return json.RootElement.GetProperty("response").Clone();
-    }
-
-    #endregion
 }

@@ -244,26 +244,40 @@ public class MetadataTemplateManagementTests(AspireAppFixture fixture) : BaseTes
         reloaded.Field("Status").Options.Select(o => o.Value).Should().BeEquivalentTo(["Draft", "Signed"]);
     }
 
-    [Fact]
-    public async Task ChangingAField_MovesTheModifiedDateOfTheTemplate()
+    /// <remarks>One change a case: each needs a second of its own, see <see cref="NextSecondAsync"/>.</remarks>
+    [Theory]
+    [InlineData("added")]
+    [InlineData("renamed")]
+    [InlineData("removed")]
+    public async Task ChangingAField_MovesTheModifiedDateOfTheTemplate(string change)
     {
         await _filesClient.Authenticate(Owner);
         var template = await CreateTemplateAsync("Touched " + Suffix(), [new MetadataFieldRequest("Client", MetadataFieldType.String)]);
-        var modifiedOn = template.ModifiedOn.UtcTime;
+        var amount = change == "added"
+            ? null
+            : (await _metadataApi.CreateFieldAsync(template.Id, new MetadataFieldRequest("Amount", MetadataFieldType.Number), TestContext.Current.CancellationToken)).Response;
+
+        // read back rather than taken from a response: the stored date has a precision of one second
+        var modifiedOn = (await GetTemplateAsync(template.Id)).ModifiedOn.UtcTime;
 
         // the fields are part of the template, so a field added, changed or removed used to leave the template's
         // "last modified" where the last rename had put it
         await NextSecondAsync();
-        var created = (await _metadataApi.CreateFieldAsync(template.Id, new MetadataFieldRequest("Amount", MetadataFieldType.Number), TestContext.Current.CancellationToken)).Response;
-        modifiedOn = await AssertTemplateModifiedAfterAsync(template.Id, modifiedOn, "a field was added");
 
-        await NextSecondAsync();
-        await _metadataApi.UpdateFieldAsync(template.Id, created.Id, new UpdateMetadataFieldRequest(name: "Amount USD"), TestContext.Current.CancellationToken);
-        modifiedOn = await AssertTemplateModifiedAfterAsync(template.Id, modifiedOn, "a field was renamed");
+        switch (change)
+        {
+            case "added":
+                await _metadataApi.CreateFieldAsync(template.Id, new MetadataFieldRequest("Amount", MetadataFieldType.Number), TestContext.Current.CancellationToken);
+                break;
+            case "renamed":
+                await _metadataApi.UpdateFieldAsync(template.Id, amount!.Id, new UpdateMetadataFieldRequest(name: "Amount USD"), TestContext.Current.CancellationToken);
+                break;
+            default:
+                await _metadataApi.DeleteFieldAsync(template.Id, amount!.Id, TestContext.Current.CancellationToken);
+                break;
+        }
 
-        await NextSecondAsync();
-        await _metadataApi.DeleteFieldAsync(template.Id, created.Id, TestContext.Current.CancellationToken);
-        await AssertTemplateModifiedAfterAsync(template.Id, modifiedOn, "a field was removed");
+        await AssertTemplateModifiedAfterAsync(template.Id, modifiedOn, $"a field was {change}");
     }
 
     [Fact]

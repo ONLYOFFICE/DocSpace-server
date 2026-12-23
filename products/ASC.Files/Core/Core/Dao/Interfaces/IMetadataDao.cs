@@ -67,10 +67,7 @@ public interface IMetadataDao<T>
 
     Task SaveLinksAsync(IEnumerable<MetadataTemplateLink> links);
     IAsyncEnumerable<MetadataTemplateLink> GetLinksAsync(T entryId, FileEntryType entryType);
-    IAsyncEnumerable<MetadataTemplateLink> GetLinksAsync(IEnumerable<T> entryIds, FileEntryType entryType);
     IAsyncEnumerable<MetadataTemplateLink> GetLinksAsync(IEnumerable<T> fileIds, IEnumerable<T> folderIds);
-    IAsyncEnumerable<int> GetCascadeTemplateIdsForAncestorsAsync(T folderId);
-    Task DeleteLinksAsync(T entryId, FileEntryType entryType, int? templateId = null);
 
     /// <summary>
     /// Removes the template from the entry together with the values of the template's fields, in one transaction.
@@ -103,7 +100,6 @@ public interface IMetadataDao<T>
     /// assigned template with at least one field, or a custom field. The fields of a hidden template do not count.
     /// </summary>
     Task<List<MetadataEntryRef>> GetEntriesWithFieldsAsync(IEnumerable<T> fileIds, IEnumerable<T> folderIds);
-    Task DeleteValuesAsync(T entryId, FileEntryType entryType, IEnumerable<int> fieldIds = null);
 
     /// <summary>
     /// Copies the directly assigned templates and the values of the source entry onto its copy in a transaction of its own.

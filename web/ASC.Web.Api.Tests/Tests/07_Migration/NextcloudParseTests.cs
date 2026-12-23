@@ -39,6 +39,7 @@ namespace ASC.Web.Api.Tests.Tests._07_Migration;
 /// entries of a broken or hostile archive is in <see cref="NextcloudUnpackTests"/>.
 /// </summary>
 [Trait("Category", "Migration")]
+[SlowClass]
 public class NextcloudParseTests(
     AspireAppFixture fixture)
     : NextcloudParseTestBase(fixture)

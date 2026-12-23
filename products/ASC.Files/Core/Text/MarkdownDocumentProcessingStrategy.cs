@@ -38,18 +38,16 @@ using Microsoft.SemanticKernel.Text;
 namespace ASC.Files.Core.Text;
 
 [Singleton]
-public class MarkdownDocumentProcessingStrategy(DocumentTextExtractor documentTextExtractor) : IDocumentProcessingStrategy
+public class MarkdownDocumentProcessingStrategy([FromKeyedServices(ExtractionPriority.Background)] DocumentTextExtractor documentTextExtractor) : IDocumentProcessingStrategy
 {
     public async IAsyncEnumerable<string> ProcessAsync(
-        Stream content,
-        long contentLength,
-        string fileExtension,
+        DocumentContent document,
         ChunkerSettings settings,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var text = await documentTextExtractor.ExtractAsync(content, contentLength, fileExtension);
+        var text = await documentTextExtractor.ExtractOrThrowAsync(document, cancellationToken);
 
-        if (string.IsNullOrEmpty(text))
+        if (string.IsNullOrWhiteSpace(text))
         {
             yield break;
         }

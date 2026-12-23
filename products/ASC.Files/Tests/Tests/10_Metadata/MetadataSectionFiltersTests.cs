@@ -40,6 +40,7 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// aliases. The "Templates" section still refuses it.
 /// </summary>
 [Trait("Category", "Metadata")]
+[SlowClass]
 public class MetadataSectionFiltersTests(AspireAppFixture fixture) : BaseTest(fixture)
 {
     private const string ClientField = "Client";

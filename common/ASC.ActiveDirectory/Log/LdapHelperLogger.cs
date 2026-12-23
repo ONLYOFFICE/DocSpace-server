@@ -49,9 +49,6 @@ internal static partial class LdapHelperLogger
     [LoggerMessage(LogLevel.Error, "NovellLdapHelper->GetUsers(filter: '{filter}' limit: {limit}) failed")]
     public static partial void ErrorGetUsersFailed(this ILogger<LdapHelper> logger, string filter, int limit, Exception exception);
 
-    [LoggerMessage(LogLevel.Error, "NovellLdapHelper->GetUserBySid(sid: '{sid}') failed")]
-    public static partial void ErrorGetUserBySidFailed(this ILogger<LdapHelper> logger, string sid, Exception exception);
-
     [LoggerMessage(LogLevel.Error, "NovellLdapHelper->GetGroups(criteria: '{criteria}') failed")]
     public static partial void ErrorGetGroupsFailed(this ILogger<LdapHelper> logger, Criteria criteria, Exception exception);
 }

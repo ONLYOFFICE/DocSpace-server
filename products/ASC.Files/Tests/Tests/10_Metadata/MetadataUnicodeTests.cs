@@ -39,8 +39,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// is stored as one "?" per code point, in the names, the options and the values alike.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataUnicodeTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataUnicodeTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task BasicMultilingualPlaneText_SurvivesARoundTripInNamesOptionsAndValues()
     {

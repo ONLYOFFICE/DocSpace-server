@@ -330,15 +330,6 @@ public interface IFolderDao<T>
     Task ReassignFoldersAsync(Guid newOwnerId, IEnumerable<T> folderIds);
 
     /// <summary>
-    /// Search the list of folders containing text in title
-    /// Only in TMFolderDao
-    /// </summary>
-    /// <param name="text"></param>
-    /// <param name="bunch"></param>
-    /// <returns></returns>
-    IAsyncEnumerable<Folder<T>> SearchFoldersAsync(string text, bool bunch = false);
-
-    /// <summary>
     /// Only in TMFolderDao
     /// </summary>
     /// <param name="module"></param>
@@ -363,15 +354,6 @@ public interface IFolderDao<T>
     /// <param name="size">folder size</param>
     /// <returns></returns>
     Task<T> ChangeTreeFolderSizeAsync(T folderId, long size);
-
-    IAsyncEnumerable<T> GetFolderIDsAsync(string module, string bunch, IEnumerable<string> data, bool createIfNotExists);
-
-    /// <summary>
-    ///  Returns id folder "Shared Documents"
-    /// Only in TMFolderDao
-    /// </summary>
-    /// <returns></returns>
-    Task<T> GetFolderIDCommonAsync(bool createIfNotExists);
 
     /// <summary>
     ///  Returns id folder "My Documents"
@@ -524,8 +506,6 @@ public interface IFolderDao<T>
 
     Task InitCustomOrder(Dictionary<T, int> folderIds, T parentFolderId);
     Task<T> SetWatermarkSettings(WatermarkSettings waterMarks, Folder<T> folder);
-    Task<WatermarkSettings> GetWatermarkSettings(Folder<T> room);
-    Task<Folder<T>> DeleteWatermarkSettings(Folder<T> room);
     Task<Folder<T>> DeleteLifetimeSettings(Folder<T> room);
 
     /// <summary>

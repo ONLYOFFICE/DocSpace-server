@@ -39,8 +39,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// cascade's and a copy of it carries nothing. Room entries are deleted for good, so the folders are in My documents.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataTrashMoveTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataTrashMoveTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string Inherited = "Inherited value";
 
     [Fact]

@@ -730,16 +730,6 @@ public class FileUtility(
 
     public string MasterFormExtension => fileUtilityConfiguration.MasterFormExtension;
 
-    public enum CsvDelimiter
-    {
-        None = 0,
-        Tab = 1,
-        Semicolon = 2,
-        Colon = 3,
-        Comma = 4,
-        Space = 5
-    }
-
     public bool GetCanForcesave() => fileUtilityConfiguration.GetCanForcesave();
 
     #endregion
