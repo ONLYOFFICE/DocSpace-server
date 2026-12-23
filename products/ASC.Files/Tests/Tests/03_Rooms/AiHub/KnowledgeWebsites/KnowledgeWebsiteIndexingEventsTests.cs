@@ -36,7 +36,8 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 /// <summary>
 /// What the end of a website's indexing pushes to clients: <c>s:modify-knowledge-website</c> with <c>cmd</c> update, the
 /// ids of the website and the room, its <c>vectorizationStatus</c> and its <c>title</c>, to every account that may read the room, and
-/// <c>update-folder</c> of the room to the AI rooms section. The portal of a test cannot index a page (see
+/// <c>update-folder</c> of the room to the AI rooms section, which an add and a delete of a website send too. The event
+/// of the room carries no state: a client reads the room again. The portal of a test cannot index a page (see
 /// <see cref="KnowledgeWebsiteVectorizationTests"/>), so the indexing ends <c>Failed</c>; the AI worker runs it after the
 /// add returns, so the waits are long.
 /// </summary>
@@ -75,14 +76,41 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
     {
         await SetUpWebsitesAsync();
         var roomId = await CreateKnowledgeRoomAsync();
-        var sectionId = (await GetAiHubSectionAsync()).GetProperty("current").GetProperty("id").GetInt32();
-        await using var socket = await ConnectSocket(Owner);
-        await socket.SubscribeAsync(true, TestContext.Current.CancellationToken, $"DIR-{sectionId}");
+        await using var socket = await ConnectAndWatchSectionAsync();
 
         await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
 
-        var act = () => socket.WaitForAsync("s:modify-folder", RoomUpdated(roomId), _indexingTimeout, TestContext.Current.CancellationToken);
-        await act.Should().NotThrowAsync("the end of the indexing changes the state of the room");
+        var act = () => socket.WaitForCountAsync("s:modify-folder", RoomUpdated(roomId), 2, _indexingTimeout, TestContext.Current.CancellationToken);
+        await act.Should().NotThrowAsync("the add sends the first event of the room and the end of the indexing the second");
+        var room = (await GetAiHubSectionAsync()).GetProperty("folders").EnumerateArray().Single(f => f.GetProperty("id").GetInt32() == roomId);
+        room.GetProperty("vectorizationStatus").GetInt32().Should().Be(Failed);
+    }
+
+    [Fact]
+    public async Task Add_Website_SendsUpdateFolderOfTheRoomToTheSection()
+    {
+        await SetUpWebsitesAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        await using var socket = await ConnectAndWatchSectionAsync();
+
+        await AddWebsiteAsync(roomId, "https://203.0.113.1/pricing");
+
+        var act = () => socket.WaitForAsync("s:modify-folder", RoomUpdated(roomId), cancellationToken: TestContext.Current.CancellationToken);
+        await act.Should().NotThrowAsync("the room counts the added website");
+    }
+
+    [Fact]
+    public async Task Delete_FailedWebsite_SendsUpdateFolderOfTheRoomToTheSection()
+    {
+        await SetUpWebsitesAsync();
+        var roomId = await CreateKnowledgeRoomAsync();
+        var websiteId = await InsertWebsiteAsync(roomId, "https://203.0.113.1/pricing", Owner.Id, Failed);
+        await using var socket = await ConnectAndWatchSectionAsync();
+
+        await DeleteWebsiteAsync(roomId, websiteId);
+
+        var act = () => socket.WaitForAsync("s:modify-folder", RoomUpdated(roomId), cancellationToken: TestContext.Current.CancellationToken);
+        await act.Should().NotThrowAsync("the room no longer counts the deleted website");
     }
 
     [Fact]
@@ -108,6 +136,16 @@ public class KnowledgeWebsiteIndexingEventsTests(AspireAppFixture fixture) : Kno
             updated.Payload.GetProperty("vectorizationStatus").GetInt32().Should().Be(InProgress);
             updated.Payload.GetProperty("title").GetString().Should().Be(title);
         }
+    }
+
+    private async Task<PortalSocket> ConnectAndWatchSectionAsync()
+    {
+        var sectionId = (await GetAiHubSectionAsync()).GetProperty("current").GetProperty("id").GetInt32();
+        var socket = await ConnectSocket(Owner);
+
+        await socket.SubscribeAsync(true, TestContext.Current.CancellationToken, $"DIR-{sectionId}");
+
+        return socket;
     }
 
     private static Func<JsonElement, bool> Updated(int websiteId)

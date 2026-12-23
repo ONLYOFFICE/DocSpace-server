@@ -103,9 +103,23 @@ public class SocketManager(
         await MakeKnowledgeWebsiteRequest("delete-knowledge-website", room, websiteId);
     }
 
-    public async Task UpdateKnowledgeWebsiteAsync(Folder<int> room, KnowledgeWebsite website)
+    /// <summary>
+    /// Sends the state of the website's indexing and its title to <paramref name="users"/>, or to the accounts
+    /// <see cref="GetKnowledgeWebsiteReadersAsync"/> finds when none are given.
+    /// </summary>
+    public async Task UpdateKnowledgeWebsiteAsync(Folder<int> room, KnowledgeWebsite website, IEnumerable<Guid> users = null)
     {
-        await MakeKnowledgeWebsiteRequest("update-knowledge-website", room, website.Id, website.VectorizationStatus, website.Title);
+        await MakeKnowledgeWebsiteRequest("update-knowledge-website", room, website.Id, website.VectorizationStatus, website.Title, users);
+    }
+
+    /// <summary>
+    /// Returns the accounts that get the events of the room's websites, to be computed once for several events.
+    /// </summary>
+    public async Task<List<Guid>> GetKnowledgeWebsiteReadersAsync(Folder<int> room)
+    {
+        var (users, sharedUsers) = await WhoCanRead(room, room.Id);
+
+        return [.. users, .. sharedUsers];
     }
 
     public async Task UpdateFileAsync<T>(File<T> file, IEnumerable<Guid> users = null)
@@ -394,12 +408,12 @@ public class SocketManager(
         entry.ParentId = parentId;
     }
 
-    private async Task MakeKnowledgeWebsiteRequest(string method, Folder<int> room, int websiteId, VectorizationStatus? vectorizationStatus = null, string title = null)
+    private async Task MakeKnowledgeWebsiteRequest(string method, Folder<int> room, int websiteId, VectorizationStatus? vectorizationStatus = null, string title = null, IEnumerable<Guid> users = null)
     {
-        var (users, sharedUsers) = await WhoCanRead(room, room.Id);
+        users ??= await GetKnowledgeWebsiteReadersAsync(room);
         var socketRoom = FolderRoom(room.Id);
 
-        foreach (var userIds in users.Concat(sharedUsers).Chunk(1000))
+        foreach (var userIds in users.Chunk(1000))
         {
             await base.MakeRequest(method, new
             {

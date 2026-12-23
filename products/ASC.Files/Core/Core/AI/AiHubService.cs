@@ -366,7 +366,12 @@ public class AiHubService(
             logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
         }
 
-        return (room, await QueueKnowledgeWebsiteVectorizationAsync(tenantId, userId, room, website) ?? website);
+        await NotifyRoomsUpdatedAsync([room]);
+
+        List<KnowledgeWebsite> queued = [website];
+        await QueueKnowledgeWebsitesVectorizationAsync(tenantId, room, queued);
+
+        return (room, queued.FirstOrDefault() ?? website);
     }
 
     /// <summary>
@@ -474,6 +479,8 @@ public class AiHubService(
             logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
         }
 
+        await NotifyRoomsUpdatedAsync([room]);
+
         try
         {
             await eventBus.PublishAsync(new KnowledgeWebsiteVectorsDeletionIntegrationEvent(authContext.CurrentAccount.ID, tenantId)
@@ -513,30 +520,101 @@ public class AiHubService(
         return (room, websites, total);
     }
 
-    private async Task<KnowledgeWebsite> QueueKnowledgeWebsiteVectorizationAsync(int tenantId, Guid userId, Folder<int> room, KnowledgeWebsite website)
+    /// <summary>
+    /// Queues the indexing of each of the websites and leaves <paramref name="websites"/> in the state the call left them
+    /// in, without the ones deleted meanwhile. The clients are told of all the websites that could not be queued at once.
+    /// </summary>
+    private async Task QueueKnowledgeWebsitesVectorizationAsync(int tenantId, Folder<int> room, List<KnowledgeWebsite> websites)
     {
-        try
+        var userId = authContext.CurrentAccount.ID;
+        var failed = new List<KnowledgeWebsite>();
+
+        for (var i = 0; i < websites.Count; i++)
         {
-            await eventBus.PublishAsync(new KnowledgeWebsiteVectorizationIntegrationEvent(userId, tenantId)
+            var website = websites[i];
+
+            try
             {
-                WebsiteId = website.Id,
-                RoomId = room.Id
-            });
-        }
-        catch (Exception e)
-        {
-            logger.WarningKnowledgeWebsiteVectorizationNotQueued(e, room.Id, website.Id);
+                await eventBus.PublishAsync(new KnowledgeWebsiteVectorizationIntegrationEvent(userId, tenantId)
+                {
+                    WebsiteId = website.Id,
+                    RoomId = room.Id
+                });
+            }
+            catch (Exception e)
+            {
+                logger.WarningKnowledgeWebsiteVectorizationNotQueued(e, room.Id, website.Id);
 
-            return await FailKnowledgeWebsiteVectorizationAsync(tenantId, room, website);
+                (websites[i], var changed) = await FailKnowledgeWebsiteVectorizationAsync(tenantId, room, website);
+                if (changed)
+                {
+                    failed.Add(websites[i]);
+                }
+            }
         }
 
-        return website;
+        websites.RemoveAll(w => w is null);
+
+        await NotifyKnowledgeWebsitesUpdatedAsync(room, failed);
     }
 
     private async Task QueueRequeuedKnowledgeWebsitesAsync(int tenantId, Folder<int> room, List<KnowledgeWebsite> websites)
     {
+        await NotifyKnowledgeWebsitesUpdatedAsync(room, websites);
+
+        await QueueKnowledgeWebsitesVectorizationAsync(tenantId, room, websites);
+    }
+
+    /// <summary>
+    /// Writes that the indexing of the website failed and returns the website in the state it is in, and whether this call
+    /// changed it: a publish that threw may have delivered its event, and the indexing may have ended. The website is null
+    /// when it was deleted meanwhile.
+    /// </summary>
+    private async Task<(KnowledgeWebsite Website, bool Changed)> FailKnowledgeWebsiteVectorizationAsync(int tenantId, Folder<int> room, KnowledgeWebsite website)
+    {
+        try
+        {
+            if (!await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, website.Id, VectorizationStatus.Failed))
+            {
+                return (await aiProjectRoomDao.GetKnowledgeWebsiteAsync(tenantId, room.Id, website.Id), false);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteFailedStatusNotWritten(e, room.Id, website.Id);
+            return (website, false);
+        }
+
+        return (website with { VectorizationStatus = VectorizationStatus.Failed }, true);
+    }
+
+    private async Task NotifyKnowledgeWebsitesUpdatedAsync(Folder<int> room, List<KnowledgeWebsite> websites)
+    {
         if (websites.Count == 0)
         {
+            return;
+        }
+
+        await SendKnowledgeWebsiteUpdatesAsync(room, websites);
+
+        await NotifyRoomsUpdatedAsync([room]);
+    }
+
+    private async Task SendKnowledgeWebsiteUpdatesAsync(Folder<int> room, List<KnowledgeWebsite> websites)
+    {
+        List<Guid> readers;
+
+        try
+        {
+            readers = await socketManager.GetKnowledgeWebsiteReadersAsync(room);
+        }
+        catch (Exception e)
+        {
+            foreach (var website in websites)
+            {
+                logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
+            }
+
             return;
         }
 
@@ -544,59 +622,13 @@ public class AiHubService(
         {
             try
             {
-                await socketManager.UpdateKnowledgeWebsiteAsync(room, website);
+                await socketManager.UpdateKnowledgeWebsiteAsync(room, website, readers);
             }
             catch (Exception e)
             {
                 logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
             }
         }
-
-        await NotifyRoomsUpdatedAsync([room]);
-
-        var userId = authContext.CurrentAccount.ID;
-
-        for (var i = 0; i < websites.Count; i++)
-        {
-            websites[i] = await QueueKnowledgeWebsiteVectorizationAsync(tenantId, userId, room, websites[i]);
-        }
-
-        websites.RemoveAll(w => w is null);
-    }
-
-    /// <summary>
-    /// Writes that the indexing of the website failed and returns the website in the state it is in: a publish that threw
-    /// may have delivered its event, and the indexing may have ended. Null when the website was deleted meanwhile.
-    /// </summary>
-    private async Task<KnowledgeWebsite> FailKnowledgeWebsiteVectorizationAsync(int tenantId, Folder<int> room, KnowledgeWebsite website)
-    {
-        try
-        {
-            if (!await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, website.Id, VectorizationStatus.Failed))
-            {
-                return await aiProjectRoomDao.GetKnowledgeWebsiteAsync(tenantId, room.Id, website.Id);
-            }
-        }
-        catch (Exception e)
-        {
-            logger.WarningKnowledgeWebsiteFailedStatusNotWritten(e, room.Id, website.Id);
-            return website;
-        }
-
-        website = website with { VectorizationStatus = VectorizationStatus.Failed };
-
-        try
-        {
-            await socketManager.UpdateKnowledgeWebsiteAsync(room, website);
-        }
-        catch (Exception e)
-        {
-            logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
-        }
-
-        await NotifyRoomsUpdatedAsync([room]);
-
-        return website;
     }
 
     private async Task NotifyRoomsUpdatedAsync(List<Folder<int>> rooms)
