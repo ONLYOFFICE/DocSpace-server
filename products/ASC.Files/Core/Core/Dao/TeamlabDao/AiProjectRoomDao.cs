@@ -152,7 +152,7 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
             return null;
         }
 
-        return ToKnowledgeWebsite(row);
+        return row.Map();
     }
 
     /// <summary>
@@ -174,7 +174,7 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
 
         return await filesDbContext
             .KnowledgeWebsitesAsync(tenantId, roomId, ToLowerText(text), creators != null, creators ?? [], excludeCreators, orderBy, offset, count < 0 ? int.MaxValue : count)
-            .Select(ToKnowledgeWebsite)
+            .Select(row => row.Map())
             .ToListAsync();
     }
 
@@ -197,7 +197,7 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
 
         var row = await filesDbContext.KnowledgeWebsiteAsync(tenantId, roomId, id);
 
-        return row is null ? null : ToKnowledgeWebsite(row);
+        return row?.Map();
     }
 
     /// <summary>
@@ -207,7 +207,7 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.KnowledgeWebsitesByIdsAsync(tenantId, roomId, ids).Select(ToKnowledgeWebsite).ToListAsync();
+        return await filesDbContext.KnowledgeWebsitesByIdsAsync(tenantId, roomId, ids).Select(row => row.Map()).ToListAsync();
     }
 
     /// <summary>
@@ -267,10 +267,5 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     private static string KnowledgeWebsiteUrlHash(string url)
     {
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url)));
-    }
-
-    private static KnowledgeWebsite ToKnowledgeWebsite(DbFilesKnowledgeWebsite row)
-    {
-        return new KnowledgeWebsite(row.Id, row.RoomId, row.Url, row.Title ?? row.Url, row.CreateBy, DateTime.SpecifyKind(row.CreateOn, DateTimeKind.Utc), row.VectorizationStatus);
     }
 }

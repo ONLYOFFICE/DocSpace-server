@@ -369,7 +369,7 @@ public class AiHubController(
     [SwaggerResponse(200, "The website is deleted; the body is empty")]
     [SwaggerResponse(403, "The caller does not manage the knowledge base and either did not add the website or may no longer create content in it, may not read the knowledge base, or the AI features are turned off on the portal")]
     [SwaggerResponse(404, "No knowledge base has this id, or it holds no website with this id")]
-    [HttpDelete("{id}/websites/{websiteId}")]
+    [HttpDelete("{id}/websites/{websiteId:int}")]
     public async Task DeleteKnowledgeWebsite(DeleteKnowledgeWebsiteRequestDto inDto)
     {
         await aiHubService.DeleteKnowledgeWebsiteAsync(inDto.Id, inDto.WebsiteId);

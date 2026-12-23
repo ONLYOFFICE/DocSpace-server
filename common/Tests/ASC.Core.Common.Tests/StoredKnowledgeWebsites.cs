@@ -182,6 +182,10 @@ internal sealed class StoredKnowledgeWebsite
 {
     public int Id { get; init; }
     public int RoomId { get; init; }
+    public string Url { get; init; } = "url";
+    public string? Title { get; init; } = "title";
+    public Guid CreateBy { get; init; }
+    public DateTime CreateOn { get; init; } = DateTime.UnixEpoch;
     public VectorizationStatus Status { get; set; }
     public bool Deleted { get; set; }
 
@@ -192,9 +196,11 @@ internal sealed class StoredKnowledgeWebsite
             "id" => (typeof(int), Id),
             "tenant_id" => (typeof(int), StoredKnowledgeWebsites.TenantId),
             "room_id" => (typeof(int), RoomId),
+            "url" => (typeof(string), Url),
+            "title" => (typeof(string), Title),
             "vectorization_status" => (typeof(int), (int)Status),
-            "create_by" => (typeof(string), Guid.Empty.ToString()),
-            "create_on" => (typeof(DateTime), DateTime.UnixEpoch),
+            "create_by" => (typeof(string), CreateBy.ToString()),
+            "create_on" => (typeof(DateTime), CreateOn),
             "deleted_on" => (typeof(DateTime), Deleted ? DateTime.UnixEpoch : null),
             _ => (typeof(string), column)
         };

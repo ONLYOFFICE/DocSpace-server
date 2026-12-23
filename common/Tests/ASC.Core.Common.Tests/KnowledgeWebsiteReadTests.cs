@@ -1,4 +1,4 @@
-﻿// Copyright (C) Ascensio System SIA, 2009-2026
+// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -31,28 +31,36 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.AI.Tools.Core;
+namespace ASC.Core.Common.Tests;
 
-[Scope]
-public class KnowledgeRoundRooms(FileSecurity fileSecurity)
+public class KnowledgeWebsiteReadTests
 {
-    /// <summary>
-    /// The Knowledge rooms a round works with: the connected ones the caller can read, or, when none is connected and the
-    /// chat is in a Knowledge room, that room if the caller can read it. Null when nothing is connected and the chat is not
-    /// in a Knowledge room.
-    /// </summary>
-    public async Task<List<Folder<int>>?> GetAsync(ResolvedToolContext context)
+    private const int WebsiteId = 42;
+    private const int RoomId = 7;
+    private const string Url = "https://example.com/pricing";
+
+    private static readonly Guid _createBy = new("5f0c3a52-7c1e-4a7b-9a53-0d6f1b8f2c11");
+    private static readonly DateTime _createOn = new(2026, 11, 5, 10, 20, 30, DateTimeKind.Unspecified);
+
+    [Theory]
+    [InlineData("Pricing", "Pricing")]
+    [InlineData(null, Url)]
+    public async Task GetKnowledgeWebsite_StoredRow_ReturnsAllItsFields(string? storedTitle, string expectedTitle)
     {
-        if (context.KnowledgeRooms.Count > 0)
+        var websites = new StoredKnowledgeWebsites(new StoredKnowledgeWebsite
         {
-            return await fileSecurity.FilterReadAsync(context.KnowledgeRooms.ToAsyncEnumerable()).Cast<Folder<int>>().ToListAsync();
-        }
+            Id = WebsiteId,
+            RoomId = RoomId,
+            Url = Url,
+            Title = storedTitle,
+            CreateBy = _createBy,
+            CreateOn = _createOn,
+            Status = VectorizationStatus.Failed
+        });
 
-        if (context.Folder is Folder<int> { FolderType: FolderType.KnowledgeRoom } room)
-        {
-            return await fileSecurity.CanReadAsync(room) ? [room] : [];
-        }
+        var website = await new AiProjectRoomDao(websites, null!).GetKnowledgeWebsiteAsync(StoredKnowledgeWebsites.TenantId, RoomId, WebsiteId);
 
-        return null;
+        website.Should().Be(new KnowledgeWebsite(WebsiteId, RoomId, Url, expectedTitle, _createBy, _createOn, VectorizationStatus.Failed));
+        website.CreateOn.Kind.Should().Be(DateTimeKind.Utc);
     }
 }

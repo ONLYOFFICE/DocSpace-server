@@ -277,12 +277,14 @@ static file class KnowledgeWebsiteQueries
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && r.RoomId == roomId && ids.Contains(r.Id) && r.DeletedOn == null));
 
+    // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
     public static readonly Func<FilesDbContext, int, int, int, DateTime, Task<int>> MarkKnowledgeWebsiteDeletedAsync =
         (FilesDbContext ctx, int tenantId, int roomId, int id, DateTime deletedOn) =>
             ctx.KnowledgeWebsites
                 .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null)
                 .ExecuteUpdateAsync(r => r.SetProperty(p => p.DeletedOn, deletedOn));
 
+    // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, DateTime, Task<int>> MarkKnowledgeWebsitesDeletedByRoomsAsync =
         (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds, DateTime deletedOn) =>
             ctx.KnowledgeWebsites
@@ -316,6 +318,7 @@ static file class KnowledgeWebsiteQueries
                     .OrderBy(r => r.DeletedOn)
                     .Take(take));
 
+    // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, DateTime, Task<int>> UpdateKnowledgeWebsitesDeletedOnAsync =
         (FilesDbContext ctx, int tenantId, IEnumerable<int> ids, DateTime deletedOn) =>
             ctx.KnowledgeWebsites

@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.AI.Core.Knowledge;
-
 namespace ASC.AI.Tools;
 
 [Scope(typeof(IAiToolFactory))]
@@ -40,7 +38,6 @@ public class KnowledgeSearchToolFactory(
     KnowledgeSearchEngine searchEngine,
     IDaoFactory daoFactory,
     FileSecurity fileSecurity,
-    KnowledgeRoundRooms knowledgeRoundRooms,
     AiAccessibility aiAccessibility) : IAiToolFactory
 {
     private const string Name = "onlyoffice_knowledge_search";
@@ -126,7 +123,7 @@ public class KnowledgeSearchToolFactory(
             return ToolBundle.Empty;
         }
 
-        var rooms = await knowledgeRoundRooms.GetAsync(context)
+        var rooms = await GetKnowledgeRoomsAsync(context)
             ?? (context.Folder is Folder<int> { IsAgent: true } agent && await fileSecurity.CanUseAiAsync(agent) && await HasKnowledgeAsync(agent)
                 ? [agent]
                 : []);
@@ -139,6 +136,26 @@ public class KnowledgeSearchToolFactory(
         var chatFolder = context.Folder as Folder<int> ?? rooms[0];
 
         return new ToolBundle(Prompt, [new AiTool(Name, MakeFunction(chatFolder, rooms.Select(room => room.Id).ToList()))]);
+    }
+
+    /// <summary>
+    /// The Knowledge rooms a round works with: the connected ones the caller can read, or, when none is connected and the
+    /// chat is in a Knowledge room, that room if the caller can read it. Null when nothing is connected and the chat is not
+    /// in a Knowledge room.
+    /// </summary>
+    private async Task<List<Folder<int>>?> GetKnowledgeRoomsAsync(ResolvedToolContext context)
+    {
+        if (context.KnowledgeRooms.Count > 0)
+        {
+            return await fileSecurity.FilterReadAsync(context.KnowledgeRooms.ToAsyncEnumerable()).Cast<Folder<int>>().ToListAsync();
+        }
+
+        if (context.Folder is Folder<int> { FolderType: FolderType.KnowledgeRoom } room)
+        {
+            return await fileSecurity.CanReadAsync(room) ? [room] : [];
+        }
+
+        return null;
     }
 
     private async Task<bool> HasKnowledgeAsync(Folder<int> agent)

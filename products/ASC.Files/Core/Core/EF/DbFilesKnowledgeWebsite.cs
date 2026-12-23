@@ -55,6 +55,24 @@ public class DbFilesKnowledgeWebsite : BaseEntity
     }
 }
 
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class DbFilesKnowledgeWebsiteMapper
+{
+    [MapPropertyFromSource(nameof(KnowledgeWebsite.Title), Use = nameof(MapTitle))]
+    [MapProperty(nameof(DbFilesKnowledgeWebsite.CreateOn), nameof(KnowledgeWebsite.CreateOn), Use = nameof(MapCreateOn))]
+    public static partial KnowledgeWebsite Map(this DbFilesKnowledgeWebsite source);
+
+    private static string MapTitle(DbFilesKnowledgeWebsite source)
+    {
+        return source.Title ?? source.Url;
+    }
+
+    private static DateTime MapCreateOn(DateTime createOn)
+    {
+        return DateTime.SpecifyKind(createOn, DateTimeKind.Utc);
+    }
+}
+
 public static class DbFilesKnowledgeWebsiteExtension
 {
     public const int UrlMaxLength = 2048;

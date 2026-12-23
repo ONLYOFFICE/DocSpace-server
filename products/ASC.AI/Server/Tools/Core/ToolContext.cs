@@ -47,7 +47,6 @@ public class ToolContext
 
     [MaxLength(AiHubService.MaxRoomsPerType)]
     public HashSet<int> KnowledgeRoomIds { get; init; } = [];
-
 }
 
 public class ResolvedToolContext
@@ -65,5 +64,4 @@ public class ResolvedToolContext
     /// <summary>True when the request comes from the form-analysis sub-agent (which runs the form-data
     /// tools on the FormAnalysis model), so the tools are withheld from the main chat agent.</summary>
     public bool FormSubAgent { get; init; }
-
 }
