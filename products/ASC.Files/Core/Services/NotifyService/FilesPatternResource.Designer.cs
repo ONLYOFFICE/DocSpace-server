@@ -288,17 +288,6 @@ namespace ASC.Files.Core.Services.NotifyService {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to h1. The recovery key was disabled
-        ///
-        ///$AdministratorName disabled the recovery key of your portal. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. Until then the portal owner can enable the key again in the settings of the portal..
-        /// </summary>
-        public static string pattern_RecoveryKeyDisabled {
-            get {
-                return ResourceManager.GetString("pattern_RecoveryKeyDisabled", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to h1. The recovery key will be deleted soon
         ///
         ///The recovery key of your portal is disabled. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. To keep the key, enable it before that in the settings of the portal..
@@ -306,6 +295,17 @@ namespace ASC.Files.Core.Services.NotifyService {
         public static string pattern_RecoveryKeyDeletionNear {
             get {
                 return ResourceManager.GetString("pattern_RecoveryKeyDeletionNear", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to h1. The recovery key was disabled
+        ///
+        ///$AdministratorName disabled the recovery key of your portal. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. Until then the portal owner can enable the key again in the settings of the portal..
+        /// </summary>
+        public static string pattern_RecoveryKeyDisabled {
+            get {
+                return ResourceManager.GetString("pattern_RecoveryKeyDisabled", resourceCulture);
             }
         }
         
@@ -599,20 +599,20 @@ namespace ASC.Files.Core.Services.NotifyService {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to ${LetterLogoText} notification. The recovery key was disabled.
-        /// </summary>
-        public static string subject_RecoveryKeyDisabled {
-            get {
-                return ResourceManager.GetString("subject_RecoveryKeyDisabled", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to ${LetterLogoText} notification. The recovery key will be deleted soon.
         /// </summary>
         public static string subject_RecoveryKeyDeletionNear {
             get {
                 return ResourceManager.GetString("subject_RecoveryKeyDeletionNear", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ${LetterLogoText} notification. The recovery key was disabled.
+        /// </summary>
+        public static string subject_RecoveryKeyDisabled {
+            get {
+                return ResourceManager.GetString("subject_RecoveryKeyDisabled", resourceCulture);
             }
         }
         

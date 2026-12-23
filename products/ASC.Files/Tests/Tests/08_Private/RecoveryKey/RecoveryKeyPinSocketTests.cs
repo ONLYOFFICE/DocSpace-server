@@ -89,6 +89,7 @@ public class RecoveryKeyPinSocketTests(AspireAppFixture fixture) : RecoveryKeyTe
         (await StorePinValue("AQID")).Status.Should().Be(200);
         await socket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
 
-        socket.CountOf(Event, _ => true).Should().Be(1);
+        var second = () => socket.WaitForCountAsync(Event, _ => true, 2, _noDeliveryWindow, TestContext.Current.CancellationToken);
+        await second.Should().ThrowAsync<TimeoutException>("the refused call sends none");
     }
 }

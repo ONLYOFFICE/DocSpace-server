@@ -58,7 +58,9 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
     {
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(admin);
+        RecoveryCaller = admin;
         (await CreateRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(403);
+        RecoveryCaller = null;
 
         var first = await CreateRecoveryKeyAsOwner();
         (await CreateRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
@@ -202,7 +204,7 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
 
         var descriptions = await PollUntil(WrapsStoredDescriptions, d => d.Count > 0);
-        Values(descriptions.Should().ContainSingle().Which).Should().Equal(scene.KeyId.ToString(), "1", Text(scene.FileId));
+        Values(descriptions.Should().ContainSingle().Which).Should().Equal(scene.KeyId.ToString(), $"1 ({scene.FileId})");
         (await AuditRecordsOf(RecoveryKeyWrapsStoredAction, scene.Creator.Id)).Should().Be(1);
         await _filesClient.Authenticate(Owner);
         var history = (await _filesApi.GetFileHistoryAsync(scene.FileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
@@ -257,7 +259,7 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         status.Should().Be(200);
         var descriptions = await PollUntil(WrapsStoredDescriptions, d => d.Count > 0);
         Values(descriptions.Should().ContainSingle().Which).Should()
-            .Equal(scene.KeyId.ToString(), "3", string.Join(",", Text(scene.FileId), Text(second), Text(third)));
+            .Equal(scene.KeyId.ToString(), $"3 ({scene.FileId}, {second}, {third})");
     }
 
     [Fact]
@@ -278,12 +280,10 @@ public class RecoveryKeyAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         status.Should().Be(200);
         Ids(items[1], "alreadyWrittenUserIds").Should().Equal(scene.KeyId);
         var descriptions = await PollUntil(WrapsStoredDescriptions, d => d.Count > 1);
-        descriptions.Select(Values).Should().ContainEquivalentOf(new[] { scene.KeyId.ToString(), "1", Text(scene.FileId) });
+        descriptions.Select(Values).Should().ContainEquivalentOf(new[] { scene.KeyId.ToString(), $"1 ({scene.FileId})" });
         descriptions.Should().HaveCount(2);
     }
 
     /// <summary>The values of a stored audit description, a JSON array of strings.</summary>
     private static List<string> Values(string description) => JsonSerializer.Deserialize<List<string>>(description)!;
-
-    private static string Text(int fileId) => fileId.ToString(CultureInfo.InvariantCulture);
 }

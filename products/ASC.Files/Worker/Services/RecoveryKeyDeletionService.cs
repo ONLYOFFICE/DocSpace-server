@@ -36,7 +36,7 @@ namespace ASC.Files.Worker.Services;
 /// <summary>
 /// Deletes the disabled recovery keys whose date has come and tells the portal owner a day before
 /// (<see cref="RecoveryKeyManager.RunDeletionPassAsync"/>). An error of one portal, a record that
-/// cannot be read included, is logged and does not stop the others; the next pass tries again. Does nothing on an
+/// cannot be read included, does not stop the others and is logged once an hour for the portal; the next pass tries again. Does nothing on an
 /// installation that is not self-hosted, and leaves a portal that is not active until it is.
 /// </summary>
 [Singleton]
@@ -44,6 +44,7 @@ public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogg
     : ActivePassiveBackgroundService<RecoveryKeyDeletionService>(logger, scopeFactory)
 {
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
+    private readonly ConcurrentDictionary<int, WarningThrottle> _failures = new();
 
     // d.hh:mm:ss, from 5 seconds to 1 hour; one minute is "0.00:01:00"
     protected override TimeSpan ExecuteTaskPeriod { get; set; } =
@@ -58,7 +59,7 @@ public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogg
         }
 
         var now = DateTime.UtcNow;
-        var keys = await scope.ServiceProvider.GetRequiredService<SettingsManager>().LoadOfAllTenantsAsync<RecoveryKeySettings>(logger.ErrorRecoveryKeyDeletion);
+        var keys = await scope.ServiceProvider.GetRequiredService<SettingsManager>().LoadOfAllTenantsAsync<RecoveryKeySettings>(LogFailure);
 
         foreach (var tenantId in keys.Where(k => k.Value.IsDeletionDue(now) || k.Value.IsDeletionNoticeDue(now)).Select(k => k.Key))
         {
@@ -70,8 +71,16 @@ public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogg
             }
             catch (Exception exception)
             {
-                logger.ErrorRecoveryKeyDeletion(tenantId, exception);
+                LogFailure(tenantId, exception);
             }
+        }
+    }
+
+    private void LogFailure(int tenantId, Exception exception)
+    {
+        if (_failures.GetOrAdd(tenantId, _ => new WarningThrottle(TimeSpan.FromHours(1))).ShouldLog())
+        {
+            logger.ErrorRecoveryKeyDeletion(tenantId, exception);
         }
     }
 

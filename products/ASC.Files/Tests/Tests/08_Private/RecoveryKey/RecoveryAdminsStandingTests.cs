@@ -130,6 +130,25 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
     }
 
     [Fact]
+    public async Task ADisabledAdministrator_LeavesTheStoredList_AlsoWhenTheirFileKeysCannotBeDeleted()
+    {
+        var scene = await SceneWithRecoveryKey();
+        var (disabled, kept) = await TwoListedAdmins(createKey: false);
+        await _filesClient.Authenticate(disabled);
+        await SetFakeKeys(publicKeyPrefix: "admin");
+        await _filesClient.Authenticate(Owner);
+        await InviteToRoom(scene.RoomId, disabled, FileShare.Read);
+        (await WriteFileKeys(scene.FileId, (disabled.Id, "admin-key"))).Status.Should().Be(200);
+
+        await WhileWrapsCannotBeDeleted(disabled.Id, async () =>
+        {
+            await ChangeStatus(disabled, EmployeeStatus.Terminated);
+            (await StoredAdminsUntil(ids => !ids.Contains(disabled.Id))).Should().Equal(kept.Id);
+            (await RowsUnder(disabled.Id)).Should().Be(1, "the deletion of the keys did fail");
+        });
+    }
+
+    [Fact]
     public async Task ADisabledAdministrator_LeavesTheStoredList_AndStaysOutWhenEnabledAgain()
     {
         var (disabled, kept) = await TwoListedAdmins();
@@ -169,10 +188,15 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
     }
 
     /// <summary>Two DocSpace admins listed by the owner, with the owner signed in to the files and people clients.</summary>
-    private async Task<(User First, User Second)> TwoListedAdmins()
+    private async Task<(User First, User Second)> TwoListedAdmins(bool createKey = true)
     {
         var (first, second) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
-        await CreateRecoveryKeyAsOwner();
+        if (createKey)
+        {
+            await CreateRecoveryKeyAsOwner();
+        }
+
+        await _filesClient.Authenticate(Owner);
         (await SetAdmins(first.Id, second.Id)).Status.Should().Be(200);
         (await StoredAdmins()).Should().BeEquivalentTo([first.Id, second.Id]);
         await _peopleClient.Authenticate(Owner);

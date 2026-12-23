@@ -459,19 +459,6 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return fileId;
     }
 
-    /// <summary>
-    /// Archives the room as the current caller and waits until it is in the archive: a background operation that can
-    /// outlast the wait of <c>ArchiveRoom</c> on a busy stand.
-    /// </summary>
-    protected async Task ArchiveRoomAndWait(int roomId)
-    {
-        await ArchiveRoom(roomId);
-        (await PollUntil(
-            async () => (await _roomsApi.GetRoomInfoAsync(roomId, TestContext.Current.CancellationToken)).Response.RootFolderType,
-            type => type == FolderType.Archive,
-            TimeSpan.FromSeconds(90))).Should().Be(FolderType.Archive);
-    }
-
     /// <summary>A recovery route as the current caller: the status and, on success, the answer.</summary>
     protected Task<(int Status, JsonElement Answer)> RecoveryRoute(string path) => RecoveryRouteOf($"api/2.0/privacyroom/recoveryKey/{path}");
 
@@ -748,6 +735,8 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     protected Task SetDeletesOn(DateTime utc) => ExecuteSql(
         $"UPDATE webstudio_settings SET Data = JSON_SET(Data, '$.DeletesOn', '{utc.ToString("O", CultureInfo.InvariantCulture)}') WHERE TenantID = {TenantId} AND ID = '{RecoveryKeySettingsId}';");
 
+    private string DeletionTriedMarker => $"test_wraps_deletion_tried_{TenantId}";
+
     /// <summary>
     /// Runs <paramref name="act"/> while the store refuses to delete a wrap of the key: no route makes it fail. The trigger
     /// names one key, so parallel tests are not touched.
@@ -759,6 +748,9 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
             CREATE TRIGGER {trigger} BEFORE DELETE ON files_file_keys FOR EACH ROW
             BEGIN
                 IF OLD.user_id = '{keyId}' THEN
+                    DO GET_LOCK('{DeletionTriedMarker}', 0);
+                    DO SLEEP(1);
+                    DO RELEASE_LOCK('{DeletionTriedMarker}');
                     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
                 END IF;
             END
@@ -832,6 +824,9 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
             await Task.Delay(100, TestContext.Current.CancellationToken);
         }
     }
+
+    /// <summary>Waits until a deletion that <see cref="WhileWrapsCannotBeDeleted"/> makes fail has reached the store.</summary>
+    protected Task DeletionTried() => SaveStarted(DeletionTriedMarker);
 
     /// <summary>How many file keys of the portal are stored under this id.</summary>
     protected async Task<long> RowsUnder(Guid keyId)

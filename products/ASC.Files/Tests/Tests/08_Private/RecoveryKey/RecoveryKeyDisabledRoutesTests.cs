@@ -97,7 +97,8 @@ public class RecoveryKeyDisabledRoutesTests(AspireAppFixture fixture) : Recovery
             (HttpMethod.Delete, $"{room}/wraps", new { fileIds = new[] { fileId }, passwordHash = password }),
             (HttpMethod.Put, $"{room}/wraps", new { id = scene.RecoveryKeyId, wraps = new[] { new { fileId, privateKeyEnc = Wrap(Owner.Id) } } }),
             (HttpMethod.Get, $"{key}/former/users", null),
-            (HttpMethod.Put, $"{key}/verified", new { id = scene.RecoveryKeyId })
+            (HttpMethod.Put, $"{key}/verified", new { id = scene.RecoveryKeyId }),
+            (HttpMethod.Put, $"{key}/phraseConfirmed", new { id = scene.RecoveryKeyId })
         ];
         await Disable(scene.RecoveryKeyId);
 

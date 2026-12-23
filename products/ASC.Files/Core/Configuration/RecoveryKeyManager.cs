@@ -451,8 +451,8 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// One page of the private rooms in Rooms that <paramref name="userId"/> reads and that have files to recover for the
-    /// user, in ascending order of the room id; after the checks of <see cref="DemandRecoveryAsync"/>.
+    /// One page of the private rooms, archived ones included, that <paramref name="userId"/> reads and that have files to
+    /// recover for the user, in ascending order of the room id; after the checks of <see cref="DemandRecoveryAsync"/>.
     /// </summary>
     public async Task<RecoveryRoomsPage> GetRecoveryRoomsAsync(Guid userId, int startIndex, int count)
     {
@@ -631,13 +631,14 @@ public class RecoveryKeyManager(
             return current with { State = RecoveryKeyState.Disabled, DisabledBy = authContext.CurrentAccount.ID, DisabledOn = now, DeletesOn = now + deletionDelay.Value, DeletionNoticeOn = null };
         }, MessageAction.RecoveryKeyDisabled, async (key, callerId) =>
         {
+            // Each in its own catch: one that cannot be queued does not take the letters of the others. The owner's goes before
+            // the list is read, so a list that cannot be read costs the letters of the administrators alone.
             var ownerId = tenantManager.GetCurrentTenant().OwnerId;
-            var admins = RecoveryAdmins.Current(await ReadAdminsAsync(), ownerId, (await ActiveAdminsAsync()).Contains);
+            await QueueLetterAsync(_ => notifyClient.SendRecoveryKeyDisabledAsync(ownerId, key.DeletesOn.Value, callerId));
 
-            foreach (var recipientId in (Guid[])[ownerId, .. admins])
+            foreach (var adminId in RecoveryAdmins.Current(await ReadAdminsAsync(), ownerId, (await ActiveAdminsAsync()).Contains))
             {
-                // Each in its own catch: one that cannot be queued does not take the letters of the others.
-                await QueueLetterAsync(_ => notifyClient.SendRecoveryKeyDisabledAsync(recipientId, key.DeletesOn.Value, callerId));
+                await QueueLetterAsync(_ => notifyClient.SendRecoveryKeyDisabledAsync(adminId, key.DeletesOn.Value, callerId));
             }
         });
     }
@@ -654,6 +655,31 @@ public class RecoveryKeyManager(
         {
             await notifyClient.SendRecoveryKeyExistsAsync(userId, key.DeletesOn);
         }
+    }
+
+    /// <summary>
+    /// Tells the clients of the former and the new owner of the portal, and of the users on the stored list, that who may use
+    /// the recovery key changed; a failure is logged. Does nothing on an installation that is not self-hosted.
+    /// </summary>
+    public async Task AnnounceOwnerChangedAsync(Guid formerOwnerId, Guid ownerId)
+    {
+        if (!coreBaseSettings.Standalone)
+        {
+            return;
+        }
+
+        List<Guid> admins = [];
+        try
+        {
+            admins = await ReadAdminsAsync();
+        }
+        catch (Exception exception)
+        {
+            logger.WarningRecoveryKeyAdminsSocketFailed(exception);
+        }
+
+        // A message of the version before names no former owner.
+        await AnnounceAdminsAsync([.. new[] { formerOwnerId, ownerId }.Where(id => id != Guid.Empty), .. admins]);
     }
 
     /// <summary>
@@ -1185,9 +1211,9 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>The files of an audit description: their number, then their ids.</summary>
-    private static string FilesText(List<int> ids)
+    private static string FilesText<T>(IReadOnlyCollection<T> ids)
     {
-        return $"{ids.Count.ToString(CultureInfo.InvariantCulture)} ({string.Join(", ", ids.Select(id => id.ToString(CultureInfo.InvariantCulture)))})";
+        return $"{ids.Count.ToString(CultureInfo.InvariantCulture)} ({string.Join(", ", ids.Select(id => Convert.ToString(id, CultureInfo.InvariantCulture)))})";
     }
 
     /// <summary>
@@ -1223,20 +1249,9 @@ public class RecoveryKeyManager(
     {
         await DemandRecoveryAsync(userId);
 
-        var keys = await encryptionLoginProvider.GetKeysAsync(userId);
-        if (string.IsNullOrEmpty(keys))
-        {
-            return [];
-        }
+        var (keys, _) = await ReadKeySetAsync(userId);
 
-        try
-        {
-            return [.. EncryptionKeyPairDtoHelper.ParseKeys(keys, userId).Where(k => !string.IsNullOrEmpty(k.PublicKey))];
-        }
-        catch (JsonException)
-        {
-            throw new CustomHttpException(HttpStatusCode.Conflict, UnreadableKeySet);
-        }
+        return string.IsNullOrEmpty(keys) ? [] : [.. EncryptionKeyPairDtoHelper.ParseKeys(keys, userId).Where(k => !string.IsNullOrEmpty(k.PublicKey))];
     }
 
     /// <summary>
@@ -1248,9 +1263,10 @@ public class RecoveryKeyManager(
     /// issued with a former recovery key, as the call read them at its start; a failure of the store is 500 for its
     /// item alone. The replacement rule of other writes is not asked: this route has its own caller. A call that stores a
     /// key saves its audit event in the call, also when it stops after some files; an event that could not be saved is
-    /// logged, and the stored keys stay. Before the event the room is checked again: for a user who does not read it any
-    /// more, the keys the call stored are deleted and their items are 403 (<see cref="DropUnlessReadAsync"/>).
-    /// <paramref name="announceStored"/> runs after the event when a key stayed, also then.
+    /// logged, and the stored keys stay. Before the event the user is checked again: for one whose account is not active or
+    /// who does not read the room any more, the keys the call stored are deleted and their items are 403
+    /// (<see cref="DropUnlessReadAsync"/>). <paramref name="announceStored"/> runs after that when the call stored a key,
+    /// also one it deleted again.
     /// </summary>
     public async Task<List<RecoveryWritten>> SetRecoveryAccessAsync(Guid userId, int roomId, List<(int FileId, Guid PublicKeyId, string PrivateKeyEnc)?> items,
         Func<Task> announceStored = null)
@@ -1280,6 +1296,7 @@ public class RecoveryKeyManager(
         }
         finally
         {
+            var stored = result.Any(r => r.Error == null);
             var kept = await DropUnlessReadAsync(fileDao, userId, room.Id, result);
 
             if (await RecordRecoveryAsync(MessageAction.RecoveryKeyAccessRestored, userId, room.Id, kept) == null)
@@ -1287,7 +1304,7 @@ public class RecoveryKeyManager(
                 logger.ErrorRecoveryAuditNotStored(MessageAction.RecoveryKeyAccessRestored);
             }
 
-            if (announceStored != null && kept.Count != 0)
+            if (announceStored != null && stored)
             {
                 await announceStored();
             }
@@ -1297,9 +1314,10 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Checks after a write that the user still reads the room, and returns the files that keep the key the call stored.
-    /// For a user who left, the keys are deleted and the items get 403. A failure is logged and its files are returned:
-    /// a check that did not answer is no refusal, and a key that was not deleted stays on record.
+    /// Checks after a write that the account of the user is active, as stored, and still reads the room, and returns the
+    /// files that keep the key the call stored. For another user the keys are deleted and the items get 403. A failure is
+    /// logged and its files are returned: a check that did not answer is no refusal, and a key that was not deleted stays
+    /// on record.
     /// </summary>
     private async Task<List<int>> DropUnlessReadAsync(IFileDao<int> fileDao, Guid userId, int roomId, List<RecoveryWritten> result)
     {
@@ -1311,12 +1329,18 @@ public class RecoveryKeyManager(
 
         try
         {
-            // A new object: the check of rights keeps the shares it read on the one it was given.
-            var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
-            if (room != null && await fileSecurity.CanReadAsync(room, userId))
+            if (await storedUserService.GetUserAsync(tenantManager.GetCurrentTenantId(), userId) is { Removed: false, Status: EmployeeStatus.Active })
             {
-                return stored;
+                // A new object: the check of rights keeps the shares it read on the one it was given.
+                var room = await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId);
+                if (room != null && await fileSecurity.CanReadAsync(room, userId))
+                {
+                    return stored;
+                }
             }
+
+            // The deletion first: an item says 403 only once its key is gone.
+            await fileDao.DeleteFileKeysAsync(stored, [userId]);
 
             for (var i = 0; i < result.Count; i++)
             {
@@ -1329,8 +1353,6 @@ public class RecoveryKeyManager(
                     };
                 }
             }
-
-            await fileDao.DeleteFileKeysAsync(stored, [userId]);
 
             return [];
         }
@@ -1402,13 +1424,23 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// The ids of the key pairs the user holds now; none without a key set. A stored set that cannot be parsed is 409, as
-    /// <see cref="HeldKeyIdsAsync"/> answers it, on every route of the user.
+    /// The ids of the key pairs the user holds now; none without a key set. A stored set that cannot be decrypted or parsed
+    /// is 409, as <see cref="HeldKeyIdsAsync"/> answers it, on every route of the user.
     /// </summary>
-    private async Task<List<Guid>> CurrentKeyIdsAsync(Guid userId)
+    private async Task<List<Guid>> CurrentKeyIdsAsync(Guid userId) => (await ReadKeySetAsync(userId)).Ids;
+
+    /// <summary>The stored key set of the user, null without one, and the ids in it; one that cannot be read is 409.</summary>
+    private async Task<(string Set, List<Guid> Ids)> ReadKeySetAsync(Guid userId)
     {
-        return EncryptionKeyPairDtoHelper.TryParseKeyIds(await encryptionLoginProvider.GetKeysAsync(userId), userId)
-            ?? throw new CustomHttpException(HttpStatusCode.Conflict, UnreadableKeySet);
+        // This read tells a set that cannot be decrypted, null here, from no set, which is not in the answer.
+        if (!(await encryptionLoginProvider.GetKeysAsync([userId])).TryGetValue(userId, out var set))
+        {
+            return (null, []);
+        }
+
+        return set != null && EncryptionKeyPairDtoHelper.TryParseKeyIds(set, userId) is { } ids
+            ? (set, ids)
+            : throw new CustomHttpException(HttpStatusCode.Conflict, UnreadableKeySet);
     }
 
     private const string UnreadableKeySet = "The key set of the user cannot be read";
@@ -1743,11 +1775,7 @@ public class RecoveryKeyManager(
         if (fileIds.Count > 0)
         {
             messageService.Send(MessageAction.RecoveryKeyWrapsStored, MessageTarget.Create(keyId),
-            [
-                keyId.ToString(),
-                fileIds.Count.ToString(CultureInfo.InvariantCulture),
-                string.Join(",", fileIds.Select(id => Convert.ToString(id, CultureInfo.InvariantCulture)))
-            ]);
+                [keyId.ToString(), FilesText(fileIds)]);
 
             await AnnounceCoverageAsync();
         }

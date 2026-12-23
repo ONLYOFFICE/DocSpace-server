@@ -35,7 +35,7 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// The wraps of one call for the recovery key are stored under one lock and one read of the key, taken with the first
-/// wrap; a failure of the lock or of the read costs its wrap alone, and a release that fails is reported. The
+/// wrap; a failed read costs its wrap alone, a lock that is not taken every wrap of the call, and a release that fails is reported. The
 /// integration stack can make neither fail, so they are tested here.
 /// </summary>
 public class RecoveryKeyWrapsTests
@@ -80,16 +80,27 @@ public class RecoveryKeyWrapsTests
     }
 
     [Fact]
-    public async Task ALockAndAReadThatFail_CostTheirWrapAlone()
+    public async Task AReadThatFails_CostsItsWrapAlone()
     {
-        await using (var wraps = Wraps(failures: ["lock", "read"]))
+        await using (var wraps = Wraps(failures: ["read"]))
         {
-            await wraps.Awaiting(w => w.StoreAsync(_key.Id, Store(true))).Should().ThrowAsync<InvalidOperationException>().WithMessage("lock");
             await wraps.Awaiting(w => w.StoreAsync(_key.Id, Store(true))).Should().ThrowAsync<InvalidOperationException>().WithMessage("read");
             (await wraps.StoreAsync(_key.Id, Store(true))).Should().BeTrue();
         }
 
-        _steps.Should().Equal("lock", "lock", "read", "read", "store", "release");
+        _steps.Should().Equal("lock", "read", "read", "store", "release");
+    }
+
+    [Fact]
+    public async Task ALockThatIsNotTaken_IsWaitedForOnce_AndFailsEveryWrapOfTheCall()
+    {
+        await using (var wraps = Wraps(failures: ["lock"]))
+        {
+            await wraps.Awaiting(w => w.StoreAsync(_key.Id, Store(true))).Should().ThrowAsync<InvalidOperationException>().WithMessage("lock");
+            await wraps.Awaiting(w => w.StoreAsync(_key.Id, Store(true))).Should().ThrowAsync<InvalidOperationException>().WithMessage("lock");
+        }
+
+        _steps.Should().Equal("lock");
     }
 
     [Fact]

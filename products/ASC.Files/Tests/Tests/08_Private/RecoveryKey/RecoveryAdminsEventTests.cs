@@ -122,6 +122,50 @@ public class RecoveryAdminsEventTests(AspireAppFixture fixture) : RecoveryKeyTes
     }
 
     [Fact]
+    public async Task AnotherPortalOwner_ReachesTheFormerOwner_TheNewOne_AndTheList()
+    {
+        var (next, listed) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
+        await CreateRecoveryKeyAsOwner();
+        (await SetAdmins(listed.Id)).Status.Should().Be(200);
+        await using var formerSocket = await ConnectSocket(Owner);
+        await using var nextSocket = await ConnectSocket(next);
+        await using var listedSocket = await ConnectSocket(listed);
+
+        await MakeOwner(next);
+
+        await formerSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+        await nextSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+        await listedSocket.WaitForAsync(Event, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// <c>PUT settings/owner</c> with the link <c>POST settings/owner</c> would mail, computed from the machine key of the
+    /// stack: the link reaches nobody in a test.
+    /// </summary>
+    private async Task MakeOwner(User next)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["core:machinekey"] = Fixture.GetAppHostSetting("core:machinekey") })
+            .Build();
+        var machineKeys = new MachinePseudoKeys(configuration);
+        var provider = new EmailValidationKeyProvider(machineKeys, null!, configuration, Microsoft.Extensions.Logging.Abstractions.NullLogger<EmailValidationKeyProvider>.Instance);
+        var key = provider.GetEmailKey(Owner.Email + "PortalOwnerChange" + next.Id, TenantId);
+        var encryptedEmail = await new InstanceCrypto(machineKeys).EncryptAsync(Owner.Email);
+        var confirm = $"type=PortalOwnerChange&key={Uri.EscapeDataString(key)}&uid={next.Id}&email={Uri.EscapeDataString(Owner.Email)}&encemail={Uri.EscapeDataString(encryptedEmail)}";
+
+        await _webApiClient.Authenticate(null);
+        _webApiClient.DefaultRequestHeaders.Add("confirm", confirm);
+        try
+        {
+            await _ownerApi.UpdatePortalOwnerAsync(new OwnerIdSettingsRequestDto(next.Id), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            _webApiClient.DefaultRequestHeaders.Remove("confirm");
+        }
+    }
+
+    [Fact]
     public async Task TheSameListAgain_OrARefusedCall_RecordsAndSendsNothing()
     {
         var (first, second) = (await InviteMember(EmployeeType.DocSpaceAdmin), await InviteMember(EmployeeType.DocSpaceAdmin));
@@ -136,9 +180,10 @@ public class RecoveryAdminsEventTests(AspireAppFixture fixture) : RecoveryKeyTes
         // The last change is the marker: once its event and record are in, those of the calls before would be too.
         (await SetAdmins(second.Id)).Status.Should().Be(200);
         await ownerSocket.WaitForCountAsync(Event, _ => true, 2, cancellationToken: TestContext.Current.CancellationToken);
-        await PollUntil(() => AuditRecords(RecoveryKeyAdminsChangedAction, second.Id), count => count > 0);
+        (await PollUntil(() => AuditRecords(RecoveryKeyAdminsChangedAction, second.Id), count => count > 0)).Should().Be(1);
 
-        ownerSocket.CountOf(Event, _ => true).Should().Be(2);
+        var third = () => ownerSocket.WaitForCountAsync(Event, _ => true, 3, _noDeliveryWindow, TestContext.Current.CancellationToken);
+        await third.Should().ThrowAsync<TimeoutException>("the same list and the refused call send none");
         (await AuditRecordsOf(RecoveryKeyAdminsChangedAction)).Should().Be(2);
     }
 }

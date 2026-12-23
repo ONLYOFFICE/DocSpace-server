@@ -210,16 +210,16 @@ public class OwnerController(
 
         if (newOwner.Id != currentOwner.Id)
         {
-            await PublishOwnerChangedAsync(curTenant.Id, newOwner.Id);
+            await PublishOwnerChangedAsync(curTenant.Id, newOwner.Id, currentOwner.Id);
         }
     }
 
     // Best effort: the change is already saved, and a failed publish must not fail the call.
-    private async Task PublishOwnerChangedAsync(int tenantId, Guid userId)
+    private async Task PublishOwnerChangedAsync(int tenantId, Guid userId, Guid formerUserId)
     {
         try
         {
-            await eventBus.PublishAsync(new PortalOwnerChangedIntegrationEvent(ASC.Core.Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId });
+            await eventBus.PublishAsync(new PortalOwnerChangedIntegrationEvent(ASC.Core.Configuration.Constants.CoreSystem.ID, tenantId) { UserId = userId, FormerUserId = formerUserId });
         }
         catch (Exception exception)
         {

@@ -53,7 +53,7 @@ public class RecoveryKeyEventTests(AspireAppFixture fixture) : RecoveryKeyTestBa
         (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(scene.Creator.Id)))).Status.Should().Be(200);
 
         // The event of the write itself is the marker that a FileKeysSet of the same request would be in by now.
-        await PollUntil(() => AuditRecords(RecoveryKeyWrapsStoredAction, scene.KeyId), count => count > 0);
+        (await PollUntil(() => AuditRecords(RecoveryKeyWrapsStoredAction, scene.KeyId), count => count > 0)).Should().Be(1);
         (await AuditRecordsOf(FileKeysSet)).Should().Be(0);
         await _filesClient.Authenticate(Owner);
         var history = (await _filesApi.GetFileHistoryAsync(scene.FileId, cancellationToken: TestContext.Current.CancellationToken)).Response;

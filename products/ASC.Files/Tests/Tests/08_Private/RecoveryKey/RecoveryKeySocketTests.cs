@@ -71,7 +71,9 @@ public class RecoveryKeySocketTests(AspireAppFixture fixture) : RecoveryKeyTestB
         await socket.SubscribeAsync(false, cancellationToken, "quota");
 
         await _filesClient.Authenticate(admin);
+        RecoveryCaller = admin;
         (await CreateRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(403);
+        RecoveryCaller = null;
 
         // The owner's creation is the marker: once its event is in, an event of the refused call would be too.
         var key = await CreateRecoveryKeyAsOwner();

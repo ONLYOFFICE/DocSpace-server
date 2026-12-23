@@ -36,6 +36,7 @@ namespace ASC.Core.Common.Tests;
 /// <summary>The counter of the attempts of a login alone, next to the counter of a login and an address.</summary>
 public class BruteForceCounterKeysTests
 {
+    private const int Tenant = 1;
     private const string Login = "Owner@example.com";
 
     [Theory]
@@ -44,8 +45,8 @@ public class BruteForceCounterKeysTests
     [InlineData("127.0.0.1")]
     public void TheCounterOfALoginAlone_SharesNoKey_WithTheCounterOfAnyAddress(string address)
     {
-        var alone = BruteForceLoginManager.GetCounterKeys(Login, address, anyAddress: true);
-        var perAddress = BruteForceLoginManager.GetCounterKeys(Login, address, anyAddress: false);
+        var alone = BruteForceLoginManager.GetCounterKeys(Tenant, Login, address, anyAddress: true);
+        var perAddress = BruteForceLoginManager.GetCounterKeys(Tenant, Login, address, anyAddress: false);
 
         new[] { alone.Block, alone.History, alone.Lock }.Should().NotIntersectWith([perAddress.Block, perAddress.History, perAddress.Lock]);
     }
@@ -53,14 +54,23 @@ public class BruteForceCounterKeysTests
     [Fact]
     public void TheCounterOfALoginAlone_IsTheSameFromEveryAddress()
     {
-        BruteForceLoginManager.GetCounterKeys(Login, "127.0.0.1", anyAddress: true)
-            .Should().Be(BruteForceLoginManager.GetCounterKeys(Login, "127.0.0.2", anyAddress: true));
+        BruteForceLoginManager.GetCounterKeys(Tenant, Login, "127.0.0.1", anyAddress: true)
+            .Should().Be(BruteForceLoginManager.GetCounterKeys(Tenant, Login, "127.0.0.2", anyAddress: true));
+    }
+
+    [Fact]
+    public void TheCounterOfALoginAlone_IsAnotherInEveryPortal()
+    {
+        var here = BruteForceLoginManager.GetCounterKeys(Tenant, Login, "127.0.0.1", anyAddress: true);
+        var there = BruteForceLoginManager.GetCounterKeys(Tenant + 1, Login, "127.0.0.1", anyAddress: true);
+
+        new[] { here.Block, here.History, here.Lock }.Should().NotIntersectWith([there.Block, there.History, there.Lock]);
     }
 
     [Fact]
     public void TheCounterOfTheSignIn_KeepsItsKeys()
     {
-        BruteForceLoginManager.GetCounterKeys(Login, "127.0.0.1", anyAddress: false)
+        BruteForceLoginManager.GetCounterKeys(Tenant, Login, "127.0.0.1", anyAddress: false)
             .Should().Be(("loginblock/owner@example.com/127.0.0.1", "loginsec/owner@example.com/127.0.0.1", "brut_force_127.0.0.1_Owner@example.com"));
     }
 }

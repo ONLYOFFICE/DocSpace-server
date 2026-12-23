@@ -35,7 +35,7 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// <c>POST privacyroom/recoveryKey</c> (createRecoveryKey): only the portal owner creates the key, once per portal.
+/// <c>POST privacyroom/recoveryKey</c> (createRecoveryKey): the portal owner or a listed recovery administrator creates the key, once per portal.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
@@ -61,10 +61,12 @@ public class RecoveryKeyCreateTests(AspireAppFixture fixture) : RecoveryKeyTestB
     {
         var caller = await InviteMember(employeeType);
         await _filesClient.Authenticate(caller);
+        RecoveryCaller = caller;
 
-        var (status, _) = await CreateRecoveryKey(new { publicKey = NewPublicKey() });
+        var (status, answer) = await CreateRecoveryKey(new { publicKey = NewPublicKey() });
 
         status.Should().Be(403);
+        answer.GetRawText().Should().NotContain("RecoveryKeyPassword", "the role is refused, not the password");
         (await RecoveryKeyInSettings()).Should().BeNull();
     }
 

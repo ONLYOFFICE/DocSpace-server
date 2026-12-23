@@ -75,6 +75,22 @@ public class RecoveryUncheckedFilesTests(AspireAppFixture fixture) : RecoveryKey
     }
 
     [Fact]
+    public async Task AWrapOfTheSecondOfTheVerification_Counts_AndOneOfTheSecondBeforeDoesNot()
+    {
+        var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
+        var (_, _, files) = await OwnerRoomWithFiles(keyId, files: 2, covered: 2);
+        var (status, answer) = await Verified(keyId);
+        status.Should().Be(200);
+        var second = answer.GetProperty("verifiedOn").GetDateTime().ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+        // The portal of a test keeps its dates in UTC.
+        await ExecuteSql($"UPDATE files_file_keys SET create_on = '{second}' WHERE user_id = '{keyId}' AND file_id = {files[0]};");
+        await ExecuteSql($"UPDATE files_file_keys SET create_on = '{second}' - INTERVAL 1 SECOND WHERE user_id = '{keyId}' AND file_id = {files[1]};");
+
+        (await Unchecked()).Should().Be((1, 1));
+    }
+
+    [Fact]
     public async Task APortalNineHoursAheadOfUtc_ComparesTheMoments()
     {
         await _webApiClient.Authenticate(Owner);

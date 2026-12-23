@@ -117,13 +117,13 @@ public class FileKeysBatchReadTests(AspireAppFixture fixture) : RecoveryKeyTestB
     {
         var scene = await SceneWithRecoveryKey();
         await _filesClient.Authenticate(scene.Creator);
-        using var single = await _filesClient.GetAsync($"api/2.0/files/{int.MaxValue}/access", TestContext.Current.CancellationToken);
+        var single = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.GetEncryptionInfoAsync(int.MaxValue, TestContext.Current.CancellationToken));
 
         var (status, items) = await ReadBatch(scene.FileId, int.MaxValue);
 
         status.Should().Be(200);
         ErrorStatus(items[0]).Should().BeNull();
-        ((int)single.StatusCode).Should().Be(403);
+        single.ErrorCode.Should().Be(403);
         ErrorStatus(items[1]).Should().Be(403, "an item answers as the call for this file alone");
         items[1].TryGetProperty("fileKeys", out _).Should().BeFalse();
     }

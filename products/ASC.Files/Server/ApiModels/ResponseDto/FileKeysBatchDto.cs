@@ -65,8 +65,8 @@ public class FileKeysBatchWrittenDto
     public required int FileId { get; set; }
 
     /// <summary>
-    /// The recipients whose key was not stored: they cannot read the file, or the id is no longer the recovery key of
-    /// the portal. Empty when the file was refused.
+    /// The recipients whose key was not stored: they cannot read the file, the id is no longer the recovery key of
+    /// the portal, or that key is disabled. Empty when the file was refused.
     /// </summary>
     /// <example>["9924256B-447C-4F19-9dbd-8ad8c39e8ff5"]</example>
     public required List<Guid> SkippedUserIds { get; set; }

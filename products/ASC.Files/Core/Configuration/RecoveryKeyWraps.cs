@@ -36,9 +36,9 @@ namespace ASC.Web.Files.Classes;
 /// <summary>
 /// The wraps one call stores for the recovery key. The lock of the key is taken and the key is read with the first wrap,
 /// and the lock is held until the call is done with its wraps, so a call that stores many takes it once. A change of the
-/// key waits for the call, and no wrap is stored under a key that was changed before it. A lock that was not taken or a
-/// key that was not read fails its wrap alone: the next one tries again. A release that fails is reported and not thrown,
-/// as in <see cref="RecoveryKeyChangeOrder"/>.
+/// key waits for the call, and no wrap is stored under a key that was changed before it. A lock that was not taken fails
+/// every wrap of the call, which waits for it once. A key that was not read fails its wrap alone: the next one tries again.
+/// A release that fails is reported and not thrown, as in <see cref="RecoveryKeyChangeOrder"/>.
 /// </summary>
 /// <param name="takeLock">Takes the lock of the key.</param>
 /// <param name="readKey">Reads the key as stored.</param>
@@ -46,6 +46,7 @@ namespace ASC.Web.Files.Classes;
 public sealed class RecoveryKeyWraps(Func<Task<IDistributedLockHandle>> takeLock, Func<Task<RecoveryKeySettings>> readKey, Action<Exception> releaseFailed) : IAsyncDisposable
 {
     private IDistributedLockHandle _handle;
+    private ExceptionDispatchInfo _lockFailure;
     private RecoveryKeySettings _key;
     private bool _keyRead;
 
@@ -55,7 +56,17 @@ public sealed class RecoveryKeyWraps(Func<Task<IDistributedLockHandle>> takeLock
     /// </summary>
     public async Task<bool?> StoreAsync(Guid keyId, Func<Task<bool>> store)
     {
-        _handle ??= await takeLock();
+        _lockFailure?.Throw();
+        try
+        {
+            _handle ??= await takeLock();
+        }
+        catch (Exception exception)
+        {
+            _lockFailure = ExceptionDispatchInfo.Capture(exception);
+            throw;
+        }
+
         if (!_keyRead)
         {
             _key = await readKey();

@@ -95,6 +95,7 @@ global using ASC.Security.Cryptography;
 global using ASC.Web.Core.PublicResources;
 global using ASC.Web.Core.Users;
 global using ASC.Web.Core.WhiteLabel;
+global using ASC.Web.Files.Classes;
 global using ASC.Web.Files.Utils;
 global using ASC.Web.Studio.Core;
 global using ASC.Web.Studio.Core.Notify;

@@ -93,7 +93,7 @@ public class RecoveryKeySaasTests(AspireAppFixture fixture) : BaseTest(fixture)
             ((int)created.StatusCode).Should().Be(403);
         }
 
-        foreach (var (method, path, body) in new (string Method, string Path, string? Body)[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") }.Concat(_coverageStageRoutes).Concat(_restoreStageRoutes).Concat(_successionStageRoutes).Concat(_lifecycleStageRoutes))
+        foreach (var (method, path, body) in new (string Method, string Path, string? Body)[] { ("PUT", "api/2.0/files/access", "[]"), ("POST", "api/2.0/files/access/own", "{\"fileIds\":[]}") }.Concat(_coverageStageRoutes).Concat(_restoreStageRoutes).Concat(_successionStageRoutes).Concat(_lifecycleStageRoutes).Concat(_rotationStageRoutes))
         {
             (await Send(files, method, path, body)).Should().Be(403, $"{method} {path}");
         }

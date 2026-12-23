@@ -135,7 +135,7 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
         status.Should().Be(200);
         response.GetProperty("id").GetGuid().Should().Be(scene.KeyId);
         // The creation's record is the marker that a record of the replacement would be in by now.
-        await PollUntil(() => AuditRecords(RecoveryKeyCreatedAction, scene.KeyId), count => count > 0);
+        (await PollUntil(() => AuditRecords(RecoveryKeyCreatedAction, scene.KeyId), count => count > 0)).Should().Be(1);
         (await AuditRecordsOf(RecoveryKeyReplacedAction)).Should().Be(0);
     }
 
@@ -155,7 +155,8 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
     {
         var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
 
-        var (status, _) = await ReplaceRecoveryKey(body);
+        // as an object, so that the owner's password goes with it and the key alone is what is refused
+        var (status, _) = await ReplaceRecoveryKey(JsonNode.Parse(body)!);
 
         status.Should().Be(400);
         (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().Be(former);
@@ -170,10 +171,12 @@ public class RecoveryKeyReplaceTests(AspireAppFixture fixture) : RecoveryKeyTest
         var caller = await InviteMember(employeeType);
         var former = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
         await _filesClient.Authenticate(caller);
+        RecoveryCaller = caller;
 
-        var (status, _) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
+        var (status, answer) = await ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
 
         status.Should().Be(403);
+        answer.GetRawText().Should().NotContain("RecoveryKeyPassword", "the role is refused, not the password");
         (await RecoveryKeyInSettings())!.Value.GetProperty("id").GetGuid().Should().Be(former);
     }
 

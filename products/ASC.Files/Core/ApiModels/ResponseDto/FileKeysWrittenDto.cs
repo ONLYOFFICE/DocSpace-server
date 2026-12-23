@@ -39,8 +39,8 @@ namespace ASC.Files.Core.ApiModels.ResponseDto;
 public class FileKeysWrittenDto
 {
     /// <summary>
-    /// The recipients whose key was not stored: they can no longer read the file, or the id is no longer the recovery
-    /// key of the portal. Empty when every key was stored.
+    /// The recipients whose key was not stored: they can no longer read the file, the id is no longer the recovery
+    /// key of the portal, or that key is disabled. Empty when every key was stored.
     /// </summary>
     /// <example>["9924256B-447C-4F19-9dbd-8ad8c39e8ff5"]</example>
     public required List<Guid> SkippedUserIds { get; set; }

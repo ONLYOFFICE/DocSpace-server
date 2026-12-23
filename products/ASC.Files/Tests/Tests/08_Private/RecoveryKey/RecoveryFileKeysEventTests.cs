@@ -44,6 +44,7 @@ public class RecoveryFileKeysEventTests(AspireAppFixture fixture) : RecoveryKeyT
 {
     private const string CoverageEvent = "s:change-recovery-key-coverage";
     private const string RoomEvent = "s:change-room-file-keys";
+    private static readonly TimeSpan _noDeliveryWindow = TimeSpan.FromSeconds(2);
 
     private async Task<PortalSocket> RoomSocket(User user, int roomId)
     {
@@ -100,7 +101,8 @@ public class RecoveryFileKeysEventTests(AspireAppFixture fixture) : RecoveryKeyT
         // One write of one file after the batch: its event comes after every event of the batch.
         (await WriteFileKeys(marker, (scene.Member.Id, scene.MemberKeyId, "member-key"))).Status.Should().Be(200);
         await memberSocket.WaitForCountAsync(RoomEvent, OfRoom(scene.RoomId), 2, cancellationToken: TestContext.Current.CancellationToken);
-        memberSocket.CountOf(RoomEvent, OfRoom(scene.RoomId)).Should().Be(2, "the batch announces the room once after both files");
+        var third = () => memberSocket.WaitForCountAsync(RoomEvent, OfRoom(scene.RoomId), 3, _noDeliveryWindow, TestContext.Current.CancellationToken);
+        await third.Should().ThrowAsync<TimeoutException>("the batch announces the room once after both files");
     }
 
     [Fact]

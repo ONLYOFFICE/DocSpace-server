@@ -128,7 +128,7 @@ public class RecoveryKeyRecipientTests(AspireAppFixture fixture) : RecoveryKeyTe
     {
         var scene = await SceneWithRecoveryKey();
         await _filesClient.Authenticate(Owner);
-        await ArchiveRoom(scene.RoomId);
+        await ArchiveRoomAndWait(scene.RoomId);
 
         (await WriteFileKeys(scene.FileId, (scene.KeyId, Wrap(Owner.Id)))).Status.Should().Be(403);
 

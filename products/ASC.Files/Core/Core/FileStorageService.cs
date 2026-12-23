@@ -4120,7 +4120,14 @@ public class FileStorageService //: IFileStorageService
 
         // Last, so that a failure of the pin or the list of recovery administrators does not keep the personal data.
         await recoveryKeyManager.DeletePinAsync(userFromId);
-        await recoveryKeyManager.DropAdminAsync(userFromId);
+        try
+        {
+            await recoveryKeyManager.DropAdminAsync(userFromId);
+        }
+        catch (Exception e)
+        {
+            _logger.WarningRecoveryAdminNotDropped(userFromId, e);
+        }
     }
 
     public async Task UpdatePersonalFolderModified(Guid userId, bool checkPermission = false)
@@ -5732,7 +5739,7 @@ public class FileStorageService //: IFileStorageService
             throw new ArgumentException(FilesCommonResource.ErrorMessage_PrivateRoomOnly);
         }
 
-        // In an archived room no key can be issued again, so the caller's own one stays.
+        // In an archived room a member cannot issue the key again, so the caller's own one stays.
         if (room.RootFolderType == FolderType.Archive)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
@@ -5786,12 +5793,26 @@ public class FileStorageService //: IFileStorageService
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
             }
 
-            var result = await fileSharingAceHelper.SetAceObjectAsync(
-                [new AceWrapper { Id = userId, SubjectType = SubjectType.User, Access = access }],
-                room, notify: false, message: null, waiveCallerRight: true);
+            bool changed;
+            try
+            {
+                changed = (await fileSharingAceHelper.SetAceObjectAsync(
+                    [new AceWrapper { Id = userId, SubjectType = SubjectType.User, Access = access }],
+                    room, notify: false, message: null, waiveCallerRight: true)).Changed;
+            }
+            catch (Exception e)
+            {
+                if (!await IsStoredAsync(async () => await fileSecurity.GetPureSharesAsync(await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId), [userId]).AnyAsync(r => r.Share == access)))
+                {
+                    throw;
+                }
+
+                _logger.WarningOrganizationChangeStored(roomId, e);
+                changed = true;
+            }
 
             // A record that appeared through another route in the meantime is no addition by the organization.
-            if (!result.Changed)
+            if (!changed)
             {
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The user is the owner of the room or already has a role in it");
             }
@@ -5799,9 +5820,16 @@ public class FileStorageService //: IFileStorageService
             return true;
         }, async () =>
         {
-            if (await filesMessageService.SendStoredAsync(MessageAction.RoomUserAddedByOrganization, room, userId, access, user.DisplayUserName(false, displayUserSettingsHelper)) == null)
+            try
             {
-                _logger.ErrorOrganizationMemberNotRecorded(room.Id);
+                if (await filesMessageService.SendStoredAsync(MessageAction.RoomUserAddedByOrganization, room, userId, access, user.DisplayUserName(false, displayUserSettingsHelper)) == null)
+                {
+                    _logger.ErrorOrganizationMemberNotRecorded(room.Id, null);
+                }
+            }
+            catch (Exception e)
+            {
+                _logger.ErrorOrganizationMemberNotRecorded(room.Id, e);
             }
 
             try
@@ -5816,6 +5844,22 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
+    /// Whether a change of a room that failed is in the store all the same, since a step after the write can fail it. A read
+    /// that fails too answers no, so the caller keeps the first failure.
+    /// </summary>
+    private static async Task<bool> IsStoredAsync(Func<Task<bool>> read)
+    {
+        try
+        {
+            return await read();
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Makes <paramref name="userId"/> the owner of a private room for a recovery administrator, whatever the state of the
     /// present owner's account, after the checks of <see cref="RecoveryKeyManager.DemandRecoveryKeyAsync"/> and
     /// <see cref="RecoveryKeyManager.DemandRecoveryRoomAsync"/>, in this order: a user with no
@@ -5823,8 +5867,8 @@ public class FileStorageService //: IFileStorageService
     /// with a wrap whose key the user holds for no current key pair (409). The present owner is taken again, and nothing
     /// is changed, recorded or sent. The change is <see cref="ChangeOwnerAsync{T}"/>
     /// without its checks of the caller, which records <see cref="MessageAction.RoomChangeOwner"/>; the former owner,
-    /// read before it, is named in <see cref="MessageAction.RecoveryKeyRoomOwnerAssigned"/> and gets a letter. One call per
-    /// room at a time.
+    /// read before it, is named in <see cref="MessageAction.RecoveryKeyRoomOwnerAssigned"/> and gets a letter, and the
+    /// clients that show the room are told. One call per room at a time.
     /// </summary>
     public async Task AssignRecoveryRoomOwnerAsync(int roomId, Guid userId)
     {
@@ -5864,7 +5908,19 @@ public class FileStorageService //: IFileStorageService
                 throw new CustomHttpException(HttpStatusCode.Conflict, "The user holds no key of a file of the room that has a wrap");
             }
 
-            await ChangeOwnerAsync([room.Id], [], userId, checkAccess: false, allowArchived: true).ToListAsync();
+            try
+            {
+                await ChangeOwnerAsync([room.Id], [], userId, checkAccess: false, allowArchived: true).ToListAsync();
+            }
+            catch (Exception e)
+            {
+                if (!await IsStoredAsync(async () => (await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId)).CreateBy == userId))
+                {
+                    throw;
+                }
+
+                _logger.WarningOrganizationChangeStored(roomId, e);
+            }
 
             return true;
         }, async () =>
@@ -5878,6 +5934,16 @@ public class FileStorageService //: IFileStorageService
             catch (Exception e)
             {
                 _logger.WarningOrganizationOwnerLetterNotQueued(room.Id, e);
+            }
+
+            try
+            {
+                // read again: the room above is the one from before the change
+                await socketManager.UpdateFolderAsync(await daoFactory.GetFolderDao<int>().GetFolderAsync(room.Id));
+            }
+            catch (Exception e)
+            {
+                _logger.WarningOrganizationOwnerNotAnnounced(room.Id, e);
             }
         });
     }
@@ -5941,6 +6007,13 @@ public class FileStorageService //: IFileStorageService
     /// </summary>
     public async Task<FileKeysWriteResult> SetEncryptionInfoAsync<T>(T fileId, IEnumerable<FileKeyData> keys, RecoveryKeySettings recoveryKey)
     {
+        // An id of a connected storage is read here first: a wrong one is the caller's mistake, and in the plan it would pass
+        // for a failure of the store.
+        if (fileId is not int)
+        {
+            await daoFactory.GetFileDao<T>().GetFileAsync(fileId);
+        }
+
         var entries = keys.ToList();
         var plan = await PlanFileKeysWriteAsync([(fileId, PlannedRecipients(entries))], recoveryKey);
 

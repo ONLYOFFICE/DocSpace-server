@@ -83,6 +83,30 @@ public class FileKeysRecipientOnceTests(AspireAppFixture fixture) : RecoveryKeyT
     }
 
     [Fact]
+    public async Task AnEntryThatIsNull_Is400_InOneFileAndInABatch_AndNothingIsStored()
+    {
+        var scene = await SceneWithRecoveryKey();
+        var entry = JsonSerializer.Serialize(new { userId = scene.Creator.Id, publicKeyId = scene.Creator.Id, privateKeyEnc = "creator" });
+
+        await _filesClient.Authenticate(scene.Creator);
+        (await SendBatch(HttpMethod.Put, $"api/2.0/files/{scene.FileId}/access", $"[{entry},null]")).Status.Should().Be(400);
+        (await SendBatch(HttpMethod.Put, "api/2.0/files/access", $$"""[{"fileId":{{scene.FileId}},"keys":[{{entry}},null]}]""")).Status.Should().Be(400);
+
+        (await StoredKeys(scene.FileId, scene.Creator.Id)).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("abc", 404)]
+    [InlineData("sbox-99999999", 400)]
+    public async Task AnIdOfNoFileOfAConnectedStorage_IsTheCallersMistake(string fileId, int expected)
+    {
+        await _filesClient.Authenticate(Owner);
+        var entry = JsonSerializer.Serialize(new { userId = Owner.Id, publicKeyId = Owner.Id, privateKeyEnc = "owner" });
+
+        (await SendBatch(HttpMethod.Put, $"api/2.0/files/{fileId}/access", $"[{entry}]")).Status.Should().Be(expected);
+    }
+
+    [Fact]
     public async Task InABatch_OnlyTheItemThatNamesARecipientTwice_IsRefused()
     {
         var scene = await SceneWithRecoveryKey();

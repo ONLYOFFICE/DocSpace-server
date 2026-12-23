@@ -283,7 +283,7 @@ anonymous 401.
 `setEncryptionInfo` SHALL store the key of each named recipient who can read the file, a working link that covers the
 file being one, and return the others in `skippedUserIds`, whatever their order in the request, instead of refusing the
 whole call. An entry that would replace a stored key the caller may not replace is returned in `refusedUserIds`. A
-write that stores a key of a user or a link is recorded in the file's history; any other records nothing.
+write that stores a key of a user or a link is recorded in the file's history; any other leaves no entry there.
 
 #### Scenario: Recipient who lost access
 
@@ -2137,7 +2137,7 @@ answers the former `id` in `skippedUserIds`. No wrap is ever moved to the new `i
 After the key is replaced, the portal's clients SHALL get `s:change-recovery-key` with the new `id` and `state`, and
 without `publicKey`, and the audit event `RecoveryKeyReplaced` SHALL be recorded with the caller, both ids and
 `phraseMayBeKnown`. While the socket service does not answer, the call still answers 200 and no event arrives. A refused
-replacement sends no event and records nothing.
+replacement sends no event and records nothing but a wrong password.
 
 #### Scenario: Key replaced
 
@@ -2209,8 +2209,8 @@ checked this way.
 ### Requirement: An item of the batch write holds at most 500 keys
 
 `keys` of one item of `PUT files/access` SHALL hold from 0 to 500 entries. An item with more MUST carry `error` with
-`statusCode` 400 and store nothing for its file; the other items are handled as they are. An item with no entry is
-answered without `error` and stores nothing. `setEncryptionInfo` keeps its own handling of `keys`.
+`statusCode` 400 and store nothing for its file; the other items are handled as they are. An item with no entry, for a
+file the caller may issue keys for, is answered without `error` and stores nothing. `setEncryptionInfo` keeps its own handling of `keys`.
 
 #### Scenario: At and over the limit
 
@@ -2220,7 +2220,7 @@ answered without `error` and stores nothing. `setEncryptionInfo` keeps its own h
 
 #### Scenario: Item without entries
 
-- **WHEN** an item holds an empty `keys`, or no `keys`
+- **WHEN** an item for a file the caller may issue keys for holds an empty `keys`, or no `keys`
 - **THEN** the item is answered with empty lists and without `error`
 
 ### Requirement: A batch item that fails outside its checks carries error 500
@@ -2234,6 +2234,12 @@ the caller may not issue keys for that file, never that the store failed.
 - **WHEN** the store fails while the keys of the second of three files are written
 - **THEN** the answer is 200, the second item carries `error` with `statusCode` 500, and the keys of the first and the
   third file are stored
+
+#### Scenario: Lock of the recovery key not taken
+
+- **WHEN** the lock of the recovery key cannot be taken for the first item that holds a wrap for the key
+- **THEN** that item and each later one with such a wrap carry `error` with `statusCode` 500, and the call waits for the
+  lock once
 
 #### Scenario: Refused file
 
@@ -2526,7 +2532,8 @@ nothing.
 
 `keys` of `setEncryptionInfo` SHALL name each `userId` at most once. A request that names a recipient twice, a user, a
 link or the recovery key, MUST be refused with 400, storing nothing for any recipient; in `PUT files/access` the item
-of that file carries `error` with `statusCode` 400 and the other items are handled as they are.
+of that file carries `error` with `statusCode` 400 and the other items are handled as they are. An entry of `keys` that
+is null MUST answer 400 for the whole call on both routes.
 
 #### Scenario: Member named twice
 
@@ -2537,6 +2544,11 @@ of that file carries `error` with `statusCode` 400 and the other items are handl
 
 - **WHEN** one item of `PUT files/access` names a recipient twice and another item is valid
 - **THEN** the first item carries `error` with `statusCode` 400 and the keys of the second file are stored
+
+#### Scenario: An entry that is null
+
+- **WHEN** `keys` of a file holds a valid entry and null, in the call for one file and in an item of `PUT files/access`
+- **THEN** both answers are 400 and no key is stored
 
 ### Requirement: Replacing the stored file key of another recipient
 
@@ -2758,7 +2770,8 @@ background, or at the next read of the list. A promotion after that does not bri
 A `PUT privacyroom/recoveryKey/admins` that changes the list SHALL record the audit event `RecoveryKeyAdminsChanged`
 with the caller, the ids of the new list and the removed ids, and send `s:change-recovery-key-admins` without a
 payload to the portal owner and to each user of the former or the new list. While the socket service does not
-answer, the call still answers 200. A refused call and one that changes nothing record and send nothing.
+answer, the call still answers 200. A refused call and one that changes nothing send nothing, and record nothing but a
+wrong password.
 
 #### Scenario: User added
 
@@ -2789,6 +2802,30 @@ logged, and the read still answers 200.
 - **WHEN** a listed DocSpace admin is made a room admin and nobody reads the list
 - **THEN** the id leaves the stored list in the background, and the portal owner's client gets
   `s:change-recovery-key-admins`
+
+### Requirement: A change of the portal owner is announced to recovery administrators
+
+When the portal of a self-hosted installation gets another owner, the server SHALL send `s:change-recovery-key-admins`
+without a payload to the former owner, to the new one and to each user of the stored list, with or without a recovery
+key. The change of the owner does not depend on it: a failed send is logged.
+
+#### Scenario: Portal handed over
+
+- **WHEN** the portal owner hands the portal over while the clients of both owners and of a listed recovery
+  administrator listen
+- **THEN** each of the three gets `s:change-recovery-key-admins`
+
+### Requirement: A restored portal names its own users in the settings of the recovery key
+
+A restore of a portal SHALL store the list of recovery administrators and the user who disabled the recovery key with
+the ids the accounts have in the restored portal. An id without an account there MUST be left out.
+
+#### Scenario: Accounts with new ids
+
+- **WHEN** a backup with a listed recovery administrator, a listed id without an account and a disabled key is restored
+  and the accounts get new ids
+- **THEN** the stored list holds the new id of the administrator alone, and the key names the new id of the user who
+  disabled it
 
 ### Requirement: The recovery routes admit recovery administrators only
 
@@ -3221,7 +3258,8 @@ read; for no key pair, `keys` answers the empty list as before.
 
 ### Requirement: The events of the recovery key are saved before the answer
 
-Every audit event a route under `privacyroom/recoveryKey` records SHALL be saved before the call answers. A read of
+Every audit event of the recovery key a route under `privacyroom/recoveryKey` records SHALL be saved before the call
+answers; the `RoomChangeOwner` entry of an assigned owner is written later. A read of
 wraps, of one user's files or of a room, and a read of header bytes MUST answer 500 and hand out nothing without its
 event. A change stays when its event cannot be saved, and a refusal stays a refusal; the failure is logged. With the
 audit trail off, nothing is saved or refused.
@@ -3533,13 +3571,19 @@ a current key pair of every file of the room with a wrap for the current or the 
 
 A call of `PUT privacyroom/recoveryKey/rooms/{roomId}/owner` that changed the owner SHALL record the audit event
 `RecoveryKeyRoomOwnerAssigned` with the caller, the `roomId`, the former owner and the new one, next to the
-`RoomChangeOwner` entry of the room's history. A refused call MUST record neither.
+`RoomChangeOwner` entry of the room's history. It SHALL also send `s:modify-folder` of the room to the clients that show
+it. A refused call MUST record neither and send nothing.
 
 #### Scenario: Owner assigned
 
 - **WHEN** a recovery administrator assigns an owner
 - **THEN** `getLastAuditEvents` holds one `RecoveryKeyRoomOwnerAssigned` event with the room, both users and the
   administrator
+
+#### Scenario: Clients told
+
+- **WHEN** a recovery administrator assigns an owner while the client of a member shows the room
+- **THEN** that client gets `s:modify-folder` for the room
 
 #### Scenario: Former owner removed
 
@@ -3590,9 +3634,9 @@ former key serves its files.
 
 `POST privacyroom/recoveryKey/rooms/{roomId}/headers` SHALL take `fileIds` and answer 200 with a list, one item
 per encrypted file of the room that holds a wrap for the current recovery key: `fileId` and `header`, the first
-4096 bytes of the stored file in base64, or the whole file when it is shorter, for at most 50 files a call. Any
-other id MUST be left out: a file without a wrap, a file of another room, a file stored without encryption. The
-`keyId` of the former key serves its files.
+4096 bytes of the stored file in base64, or the whole shorter file, for at most 50 files a call. Any other id MUST be
+left out: a file without a wrap, of another room, stored without encryption, or whose content is gone. The `keyId` of
+the former key serves its files.
 
 #### Scenario: File with a wrap
 
@@ -3669,7 +3713,7 @@ ids, an id that is not a number, or no `fileIds` MUST answer 400 and delete noth
 `DELETE privacyroom/recoveryKey/rooms/{roomId}/wraps` SHALL take `passwordHash` in its body next to `fileIds`, the
 caller's password hashed as for the sign-in, and check it as `POST privacyroom/recoveryKey` does, after the checks
 of the caller, the room and the list and before anything is deleted. A missing or empty value MUST answer 400, a
-wrong one and a blocked caller 403. A refused call deletes and records nothing.
+wrong one and a blocked caller 403. A refused call deletes nothing and records nothing but a wrong password.
 
 #### Scenario: Right, wrong and missing password
 
@@ -3883,7 +3927,7 @@ nothing MUST queue none. The answer does not depend on the letter.
 ### Requirement: Recovered access follows the membership of the room
 
 After `PUT privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/access` stored file keys, the server SHALL check again
-that the user reads the room. When the user does not, the keys stored by the call are deleted, each of their items
+that the account of the user is active and reads the room. When it is not or does not, the keys stored by the call are deleted, each of their items
 carries `error` with `statusCode` 403, and the audit event names the files that kept a key, if any. A deletion that
 fails is logged, and its files stay in the event.
 
@@ -3892,6 +3936,11 @@ fails is logged, and its files stay in the event.
 - **WHEN** the user is removed from the room after the items were checked and before the answer
 - **THEN** the items carry `error` with `statusCode` 403, the user holds no key stored by the call, and no
   `RecoveryKeyAccessRestored` event is recorded
+
+#### Scenario: Disabled during the call
+
+- **WHEN** the account of the user is disabled after the items were checked and before the answer
+- **THEN** the answer, the stored keys and the audit trail are as for a user removed from the room
 
 #### Scenario: Member throughout
 
@@ -4136,7 +4185,7 @@ the answers that describe the key return them.
 ### Requirement: Files not checked since the last verification are counted
 
 The coverage summary and each room of `GET privacyroom/recoveryKey/rooms` SHALL report `uncheckedFiles`: the files that
-hold a wrap stored after `verifiedOn`, or every file with a wrap while the current key was never verified. The time
+hold a wrap stored in the second of `verifiedOn` or later, or every file with a wrap while the current key was never verified. The time
 of a wrap is read in the time zone the portal is set to at the call: a change of the zone after the wrap was stored
 shifts it. The summary counts the whole portal at its top.
 

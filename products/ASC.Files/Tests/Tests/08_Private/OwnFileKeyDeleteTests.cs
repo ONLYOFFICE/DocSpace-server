@@ -114,7 +114,7 @@ public class OwnFileKeyDeleteTests(AspireAppFixture fixture) : PrivacyRoomTestBa
     public async Task ArchivedRoom_Is403_AndTheKeyStays()
     {
         var (roomId, fileIds, member) = await RoomWithKeyedMemberAndOwner(1);
-        await ArchiveRoom(roomId);
+        await ArchiveRoomAndWait(roomId);
 
         await _filesClient.Authenticate(Owner);
         (await DeleteOwn(fileIds[0])).Should().Be(403);

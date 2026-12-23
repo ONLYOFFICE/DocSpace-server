@@ -45,7 +45,7 @@ public class RoomMissingFileKeysDto
     public required Guid UserId { get; set; }
 
     /// <summary>
-    /// The encrypted files that hold no key for this user, anywhere in the room. Never empty: a user who has every key
+    /// The encrypted files that hold no key for a key pair this user has now, anywhere in the room. Never empty: a user who has every key
     /// is not listed at all.
     /// </summary>
     /// <example>[1234, 1235]</example>

@@ -106,8 +106,8 @@ public class RecoveryKeyDeletionPassTests(AspireAppFixture fixture) : RecoveryKe
         {
             await SetDeletesOn(DateTime.UtcNow.AddSeconds(-1));
 
-            // Two periods of the pass and a margin: nothing outside the worker shows that a pass has failed.
-            await Task.Delay(TimeSpan.FromSeconds(12), TestContext.Current.CancellationToken);
+            // A pass holds the lock of the key until it has failed, and the creation waits for that lock.
+            await DeletionTried();
 
             (await CreateRecoveryKey(new { publicKey = NewPublicKey() })).Status.Should().Be(409);
             (await RecoveryKeyInSettings())!.Value.GetProperty("state").GetString().Should().Be("disabled");

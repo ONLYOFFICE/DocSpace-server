@@ -218,15 +218,15 @@ $AdministratorName, a recovery administrator of your organization, changed the l
 
 $AdministratorName, a recovery administrator of your organization, created a recovery key for the private rooms of your portal. With this key, recovery administrators can give users back their access to encrypted files.</value>
   </data>
-  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
-    <value>h1. The recovery key was disabled
-
-$AdministratorName disabled the recovery key of your portal. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. Until then the portal owner can enable the key again in the settings of the portal.</value>
-  </data>
   <data name="pattern_RecoveryKeyDeletionNear" xml:space="preserve">
     <value>h1. The recovery key will be deleted soon
 
 The recovery key of your portal is disabled. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. To keep the key, enable it before that in the settings of the portal.</value>
+  </data>
+  <data name="pattern_RecoveryKeyDisabled" xml:space="preserve">
+    <value>h1. The recovery key was disabled
+
+$AdministratorName disabled the recovery key of your portal. On $DeletesOn the key and all recovery data made for it are deleted, and files can no longer be recovered with it. Until then the portal owner can enable the key again in the settings of the portal.</value>
   </data>
   <data name="pattern_RecoveryKeyExists" xml:space="preserve">
     <value>h1. Your portal has a recovery key
@@ -343,11 +343,11 @@ $Message</value>
   <data name="subject_RecoveryKeyCreated" xml:space="preserve">
     <value>${LetterLogoText} notification. A recovery key was created</value>
   </data>
-  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
-    <value>${LetterLogoText} notification. The recovery key was disabled</value>
-  </data>
   <data name="subject_RecoveryKeyDeletionNear" xml:space="preserve">
     <value>${LetterLogoText} notification. The recovery key will be deleted soon</value>
+  </data>
+  <data name="subject_RecoveryKeyDisabled" xml:space="preserve">
+    <value>${LetterLogoText} notification. The recovery key was disabled</value>
   </data>
   <data name="subject_RecoveryKeyExists" xml:space="preserve">
     <value>${LetterLogoText} notification. Your portal has a recovery key</value>

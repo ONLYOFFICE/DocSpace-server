@@ -110,7 +110,7 @@ public class RecoveryMemberAddRefusalsTests(AspireAppFixture fixture) : Recovery
         var scene = await RecoveryRoomOfAnother();
         await _filesClient.Authenticate(scene.RoomOwner);
         var archivedRoomId = (await CreatePrivateRoom("Autotest Recovery archived", RoomType.CustomRoom)).Id;
-        await ArchiveRoom(archivedRoomId);
+        await ArchiveRoomAndWait(archivedRoomId);
         var withKeys = await InviteWithKeys(EmployeeType.RoomAdmin);
         var keyless = await InviteContact(EmployeeType.RoomAdmin);
         var guest = await InviteGuest(scene.RoomOwner);

@@ -59,7 +59,8 @@ public class RecoveryKeyValidationTests(AspireAppFixture fixture) : RecoveryKeyT
     {
         await _filesClient.Authenticate(Owner);
 
-        var (status, _) = await CreateRecoveryKey(body);
+        // as an object, so that the owner's password goes with it and the key alone is what is refused
+        var (status, _) = await CreateRecoveryKey(JsonNode.Parse(body)!);
 
         status.Should().Be(400);
         (await RecoveryKeyInSettings()).Should().BeNull();

@@ -38,6 +38,13 @@ public class WebStudioModuleSpecifics(ILogger<ModuleProvider> logger, Helpers he
     private const string EncryptedKeyProperty = "EncryptedKey";
     private const string TaskLogFolderIdProperty = "TaskLogFolderId";
 
+    // The settings of the portal that name users, with the property that does.
+    private static readonly Dictionary<Guid, string> _userProperties = new()
+    {
+        [RecoveryKeySettings.ID] = nameof(RecoveryKeySettings.DisabledBy),
+        [RecoveryKeyAdminsSettings.ID] = nameof(RecoveryKeyAdminsSettings.UserIds)
+    };
+
     public override ModuleName ModuleName => ModuleName.WebStudio;
     public override IEnumerable<TableInfo> Tables => _tables;
     public override IEnumerable<RelationInfo> TableRelations => _relations;
@@ -118,7 +125,7 @@ public class WebStudioModuleSpecifics(ILogger<ModuleProvider> logger, Helpers he
         }
 
         if (!prepared || table.Name != "webstudio_settings" || !Guid.TryParse(Convert.ToString(row["ID"]), out var settingsId)
-            || (settingsId != WebSearchSettings.ID && settingsId != DocumentAgentSettings.ID))
+            || (settingsId != WebSearchSettings.ID && settingsId != DocumentAgentSettings.ID && !_userProperties.ContainsKey(settingsId)))
         {
             return (prepared, preparedRow);
         }
@@ -126,12 +133,48 @@ public class WebStudioModuleSpecifics(ILogger<ModuleProvider> logger, Helpers he
         var dataColumn = preparedRow.Keys.FirstOrDefault(x => x.Equals("data", StringComparison.OrdinalIgnoreCase));
         if (dataColumn != null)
         {
-            preparedRow[dataColumn] = settingsId == WebSearchSettings.ID
-                ? ConvertEncryptedKey(preparedRow[dataColumn] as string, Helpers.CreateHash)
-                : MapTaskLogFolder(preparedRow[dataColumn] as string, columnMapper);
+            var data = preparedRow[dataColumn] as string;
+            preparedRow[dataColumn] = _userProperties.TryGetValue(settingsId, out var userProperty) ? MapUsers(data, settingsId, userProperty, columnMapper)
+                : settingsId == WebSearchSettings.ID ? ConvertEncryptedKey(data, Helpers.CreateHash)
+                : MapTaskLogFolder(data, columnMapper);
         }
 
         return (true, preparedRow);
+    }
+
+    /// <summary>The users the property names, one or a list, as the target has them; one without a mapping is left out.</summary>
+    private string MapUsers(string data, Guid settingsId, string propertyName, ColumnMapper columnMapper)
+    {
+        if (string.IsNullOrEmpty(data))
+        {
+            return data;
+        }
+
+        try
+        {
+            if (JsonNode.Parse(data) is not JsonObject settings)
+            {
+                return data;
+            }
+
+            var property = settings.FirstOrDefault(x => x.Key.Equals(propertyName, StringComparison.OrdinalIgnoreCase));
+            if (property.Value == null)
+            {
+                return data;
+            }
+
+            settings[property.Key] = property.Value is JsonArray users ? new JsonArray([.. users.Select(Map).Where(user => user != null)]) : Map(property.Value);
+
+            return settings.ToJsonString();
+        }
+        catch (Exception ex)
+        {
+            logger.ErrorCanNotPrepareSettings(settingsId, ex);
+
+            return data;
+        }
+
+        JsonNode Map(JsonNode user) => columnMapper.GetUserMapping(user.GetValue<string>());
     }
 
     private string MapTaskLogFolder(string data, ColumnMapper columnMapper)

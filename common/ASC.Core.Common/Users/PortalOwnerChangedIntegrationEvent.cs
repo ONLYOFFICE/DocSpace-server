@@ -35,7 +35,7 @@ namespace ASC.Core.Users;
 
 /// <summary>
 /// The portal got another owner. Published after the change is saved, so that the Files worker tells the new owner about the
-/// recovery key of the portal.
+/// recovery key of the portal, and the clients of both owners that who may use the key changed.
 /// </summary>
 [ProtoContract]
 public record PortalOwnerChangedIntegrationEvent : IntegrationEvent
@@ -49,4 +49,8 @@ public record PortalOwnerChangedIntegrationEvent : IntegrationEvent
     /// <summary>The new owner.</summary>
     [ProtoMember(1)]
     public Guid UserId { get; init; }
+
+    /// <summary>The owner before the change; empty in a message of the version before this field.</summary>
+    [ProtoMember(2)]
+    public Guid FormerUserId { get; init; }
 }

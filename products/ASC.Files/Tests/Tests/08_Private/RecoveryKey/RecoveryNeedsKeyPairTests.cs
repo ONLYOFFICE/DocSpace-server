@@ -63,9 +63,10 @@ public class RecoveryNeedsKeyPairTests(AspireAppFixture fixture) : RecoveryKeyTe
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AKeySetThatCannotBeRead_Is409(bool decrypts)
+    [InlineData(null)]
+    [InlineData("not a key set")]
+    [InlineData("[null]")]
+    public async Task AKeySetThatCannotBeRead_Is409(string? decrypted)
     {
         var (scene, fileId) = await SceneWithAFileToRecover();
         await _filesClient.Authenticate(scene.Member);
@@ -73,9 +74,12 @@ public class RecoveryNeedsKeyPairTests(AspireAppFixture fixture) : RecoveryKeyTe
         await SetFakeKeys(spare, "spare");
         // Deleting a key saves the set and clears the cached copies; nothing reads it again before the row is changed.
         await _privacyRoomApi.DeleteKeysAsync(spare, TestContext.Current.CancellationToken);
-        await MakeKeySetUnreadable(scene.Member.Id, decrypts);
+        await MakeKeySetUnreadable(scene.Member.Id, decrypted);
 
         await AssertRefused(scene, fileId);
+        (await RecoveryRooms(scene.Member.Id)).Status.Should().Be(409);
+        (await RecoveryFiles(scene.Member.Id, scene.RoomId)).Status.Should().Be(409);
+        (await RecoveryRoute($"users/{scene.Member.Id}/keys")).Status.Should().Be(409);
     }
 
     private async Task<(RecoveryScene Scene, int FileId)> SceneWithAFileToRecover()
@@ -100,18 +104,18 @@ public class RecoveryNeedsKeyPairTests(AspireAppFixture fixture) : RecoveryKeyTe
     }
 
     /// <summary>
-    /// Replaces the stored key set of the user in the database: with a value the server cannot decrypt, or with an
-    /// encrypted text that is no JSON.
+    /// Replaces the stored key set of the user in the database: with <paramref name="decrypted"/> encrypted, or without
+    /// it with a value the server cannot decrypt.
     /// </summary>
-    private async Task MakeKeySetUnreadable(Guid userId, bool decrypts)
+    private async Task MakeKeySetUnreadable(Guid userId, string? decrypted)
     {
         var value = "not a key set";
-        if (decrypts)
+        if (decrypted != null)
         {
             var configuration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["core:machinekey"] = Fixture.GetAppHostSetting("core:machinekey") })
                 .Build();
-            value = await new InstanceCrypto(new MachinePseudoKeys(configuration)).EncryptAsync(value);
+            value = await new InstanceCrypto(new MachinePseudoKeys(configuration)).EncryptAsync(decrypted);
         }
 
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);

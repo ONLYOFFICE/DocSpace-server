@@ -80,7 +80,7 @@ public class PrivacyRoomControllerCommon(
     {
         var key = await recoveryKeyManager.CreateAsync(inDto?.PublicKey, inDto?.PasswordHash);
 
-        return Created(Request.Path.Value, await recoveryKeyMapper.MapKeyAsync(key, isRecoveryAdmin: true));
+        return Created(Request.Path.Value, recoveryKeyMapper.MapKeyWithoutChange(key));
     }
 
     /// <remarks>
@@ -147,7 +147,7 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey/disable")]
     public async Task<RecoveryKeyDto> DisableRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
     {
-        return await recoveryKeyMapper.MapKeyAsync(await recoveryKeyManager.DisableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
+        return recoveryKeyMapper.MapKeyWithoutChange(await recoveryKeyManager.DisableAsync(inDto?.Id, inDto?.PasswordHash));
     }
 
     /// <remarks>
@@ -176,7 +176,7 @@ public class PrivacyRoomControllerCommon(
     [HttpPut("recoveryKey/enable")]
     public async Task<RecoveryKeyDto> EnableRecoveryKey([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] ChangeRecoveryKeyStateRequestDto inDto)
     {
-        return await recoveryKeyMapper.MapKeyAsync(await recoveryKeyManager.EnableAsync(inDto?.Id, inDto?.PasswordHash), isRecoveryAdmin: true);
+        return recoveryKeyMapper.MapKeyWithoutChange(await recoveryKeyManager.EnableAsync(inDto?.Id, inDto?.PasswordHash));
     }
 
     /// <remarks>
@@ -533,7 +533,7 @@ public class PrivacyRoomControllerCommon(
 
     /// <remarks>
     /// Adds a user to a private room with a role, on behalf of the organization. The caller need not be a member, and
-    /// the room may have an active owner. The history of the room shows the addition, and its owner gets an email. The
+    /// the room may have an active owner. The history of the room shows the addition. An active owner who did not make the call gets an email. The
     /// user must be an active user with a personal key, and not a guest. The role in `access` can be any role the room
     /// offers the type of the user, except the owner. After this call, the encrypted files of the room need recovery
     /// for the user. To give the user the keys, use `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms`. Only a

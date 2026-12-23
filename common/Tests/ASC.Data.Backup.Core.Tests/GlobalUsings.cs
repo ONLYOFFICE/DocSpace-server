@@ -34,6 +34,7 @@
 global using System.Data;
 global using System.Data.Common;
 global using System.Text;
+global using System.Text.Json;
 
 global using ASC.Core.Billing;
 global using ASC.Core.Tenants;
@@ -46,6 +47,7 @@ global using ASC.Data.Backup.Tasks.Modules;
 global using ASC.EventBus.Serializers;
 global using ASC.Migrations.Core;
 global using ASC.Security.Cryptography;
+global using ASC.Web.Files.Classes;
 global using ASC.Webhooks.Core;
 
 global using FluentAssertions;

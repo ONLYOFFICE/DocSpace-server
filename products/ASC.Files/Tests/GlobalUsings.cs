@@ -81,6 +81,7 @@ global using SocketIOClient.Exceptions;
 
 global using Xunit;
 
+global using AdminDemotedIntegrationEvent = ASC.Core.Users.AdminDemotedIntegrationEvent;
 global using ApiDateTime = DocSpace.API.SDK.Model.ApiDateTime;
 global using BuiltinFormsDbOptions = ASC.Files.Core.ExternalDatabase.BuiltinFormsDbOptions;
 global using CoreConstants = ASC.Core.Users.Constants;
@@ -93,6 +94,7 @@ global using DbColumnType = ASC.Files.Core.ExternalDatabase.DbColumnType;
 global using DbFilesMetadataValue = ASC.Files.Core.EF.DbFilesMetadataValue;
 global using DbFormsMetadataSearch = ASC.Files.Core.DbFormsMetadataSearch;
 global using DistributedLockException = ASC.Common.Threading.DistributedLock.Common.DistributedLockException;
+global using EmailValidationKeyProvider = ASC.Security.Cryptography.EmailValidationKeyProvider;
 global using ExternalDatabaseClient = ASC.Files.Core.ExternalDatabase.ExternalDatabaseClient;
 global using ExternalShareRequestParam = DocSpace.API.SDK.Model.ExternalShareRequestParam;
 global using FileLinkRequest = DocSpace.API.SDK.Model.FileLinkRequest;
@@ -128,5 +130,4 @@ global using SkillFrontmatter = ASC.Files.Core.Core.AI.SkillFrontmatter;
 global using SkillFrontmatterError = ASC.Files.Core.Core.AI.SkillFrontmatterError;
 global using Task = System.Threading.Tasks.Task;
 global using User = ASC.Tests.Common.Data.User;
-global using AdminDemotedIntegrationEvent = ASC.Core.Users.AdminDemotedIntegrationEvent;
 global using UserDisabledIntegrationEvent = ASC.Core.Users.UserDisabledIntegrationEvent;

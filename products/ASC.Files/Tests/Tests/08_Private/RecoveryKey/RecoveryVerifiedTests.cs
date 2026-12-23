@@ -73,7 +73,7 @@ public class RecoveryVerifiedTests(AspireAppFixture fixture) : RecoveryKeyTestBa
     {
         var keyId = (await CreateRecoveryKeyAsOwner()).GetProperty("id").GetGuid();
         var roomId = (await CreatePrivateRoom("Autotest Recovery archived", RoomType.CustomRoom)).Id;
-        await ArchiveRoom(roomId);
+        await ArchiveRoomAndWait(roomId);
         await _filesClient.Authenticate(Owner);
 
         var (status, answer) = await Verified(keyId);

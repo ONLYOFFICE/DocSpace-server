@@ -40,7 +40,7 @@ public class RecoveryKeyMissingFilesDto
 {
     /// <summary>
     /// The file ids of the page, in ascending order. Empty when no such file is left after `afterFileId`, or when the
-    /// portal has no recovery key.
+    /// portal has no active recovery key.
     /// </summary>
     /// <example>[12, 15, 40]</example>
     public required List<int> FileIds { get; set; }

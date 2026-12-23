@@ -372,6 +372,53 @@ public class WebStudioModuleSpecificsTests
         table.DateColumns.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TryPrepareRow_RecoveryAdministrators_AreTheUsersOfTheNewPortal(bool withARemovedUser)
+    {
+        // Arrange — a listed administrator, and one who was removed before the backup and has no mapping
+        var specifics = CreateSpecifics();
+        var settings = new RecoveryKeyAdminsSettings { UserIds = withARemovedUser ? [Guid.NewGuid(), Guid.Parse(_oldUser)] : [Guid.Parse(_oldUser)] };
+
+        // Act
+        var restored = await RestoreSettingsAsync(specifics, RecoveryKeyAdminsSettings.ID, settings);
+
+        // Assert
+        restored.UserIds.Should().Equal(Guid.Parse(_newUser));
+    }
+
+    [Fact]
+    public async Task TryPrepareRow_RecoveryKey_NamesTheUserOfTheNewPortalWhoDisabledIt_AndKeepsTheRest()
+    {
+        // Arrange
+        var specifics = CreateSpecifics();
+        var key = new RecoveryKeySettings { Id = Guid.NewGuid(), PublicKey = "public-key", State = RecoveryKeyState.Disabled, DeletesOn = new DateTime(2030, 3, 5, 14, 7, 0, DateTimeKind.Utc) };
+
+        // Act
+        var restored = await RestoreSettingsAsync(specifics, RecoveryKeySettings.ID, key with { DisabledBy = Guid.Parse(_oldUser) });
+        var ofARemovedUser = await RestoreSettingsAsync(specifics, RecoveryKeySettings.ID, key with { DisabledBy = Guid.NewGuid() });
+
+        // Assert
+        restored.Should().BeEquivalentTo(key with { DisabledBy = Guid.Parse(_newUser) });
+        ofARemovedUser.Should().BeEquivalentTo(key with { DisabledBy = null });
+    }
+
+    private static async Task<T> RestoreSettingsAsync<T>(TestableWebStudioModuleSpecifics specifics, Guid settingsId, T settings)
+    {
+        var row = new DataRowInfo("webstudio_settings");
+        row.SetValue("TenantID", OldTenantId);
+        row.SetValue("ID", settingsId.ToString());
+        row.SetValue("UserID", Guid.Empty.ToString());
+        row.SetValue("Data", JsonSerializer.Serialize(settings));
+
+        var (prepared, preparedRow) = await specifics.PrepareRowAsync(CreateColumnMapper(), DeclaredTable(specifics, "webstudio_settings"), row);
+
+        prepared.Should().BeTrue();
+
+        return JsonSerializer.Deserialize<T>((string)preparedRow["Data"])!;
+    }
+
     private static TableInfo DeclaredTable(TestableWebStudioModuleSpecifics specifics, string name)
     {
         var table = specifics.Tables.SingleOrDefault(t => t.Name == name);

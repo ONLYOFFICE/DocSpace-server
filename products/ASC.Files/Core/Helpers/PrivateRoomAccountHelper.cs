@@ -233,14 +233,26 @@ public class PrivateRoomAccountHelper(
     /// </summary>
     public async Task RevokeFileKeysOfDisabledAsync(Guid userId)
     {
-        if (daoFactory.GetFolderDao<int>() is FolderDao folderDao)
+        try
         {
-            await RevokeFileKeysAsync(folderDao, userId);
+            if (daoFactory.GetFolderDao<int>() is FolderDao folderDao)
+            {
+                await RevokeFileKeysAsync(folderDao, userId);
+            }
         }
-
-        // Last, so that a failure of the list does not keep the keys: a disabled account stops being a recovery
-        // administrator for good, also when it is enabled again.
-        await recoveryKeyManager.DropAdminAsync(userId);
+        finally
+        {
+            // A failure of the keys does not keep the user on the list, nor one of the list the keys: a disabled account
+            // stops being a recovery administrator for good, also when it is enabled again.
+            try
+            {
+                await recoveryKeyManager.DropAdminAsync(userId);
+            }
+            catch (Exception exception)
+            {
+                logger.WarningRecoveryAdminNotDropped(userId, exception);
+            }
+        }
     }
 
     private async Task RevokeFileKeysAsync(FolderDao folderDao, Guid userId)

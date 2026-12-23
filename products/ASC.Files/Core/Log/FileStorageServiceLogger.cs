@@ -44,10 +44,19 @@ internal static partial class FileStorageServiceLogger
     public static partial void ErrorFileStorageService(this ILogger logger, Exception exception);
 
     [LoggerMessage(LogLevel.Error, "The audit event of a member added by the organization to the room {roomId} was not stored")]
-    public static partial void ErrorOrganizationMemberNotRecorded(this ILogger logger, int roomId);
+    public static partial void ErrorOrganizationMemberNotRecorded(this ILogger logger, int roomId, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "The letter about a member added by the organization to the room {roomId} was not queued")]
     public static partial void WarningOrganizationMemberLetterNotQueued(this ILogger logger, int roomId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "A step after the change of the members of the room {roomId} by the organization failed; the change is stored")]
+    public static partial void WarningOrganizationChangeStored(this ILogger logger, int roomId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Could not tell the clients that the organization assigned an owner to the room {roomId}")]
+    public static partial void WarningOrganizationOwnerNotAnnounced(this ILogger logger, int roomId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "Could not take user {userId}, whose personal data was deleted, out of the list of recovery administrators; the next read of the list does")]
+    public static partial void WarningRecoveryAdminNotDropped(this ILogger logger, Guid userId, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "The letter about an owner assigned by the organization to the room {roomId} was not queued")]
     public static partial void WarningOrganizationOwnerLetterNotQueued(this ILogger logger, int roomId, Exception exception);

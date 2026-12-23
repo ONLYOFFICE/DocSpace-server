@@ -157,8 +157,10 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
     /// the test owns, so the member leaves the room after the item was checked and before its key is stored. The trigger
     /// and the locks name one portal; the trigger is dropped after the test.
     /// </summary>
-    [Fact]
-    public async Task AUserRemovedDuringTheCall_KeepsNoKey_AndNothingIsRecorded()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AUserRemovedOrDisabledDuringTheCall_KeepsNoKey_AndNothingIsRecorded(bool disabled)
     {
         const int accessRestored = 5180;
         var scene = await RecoveryRoomOfAnother();
@@ -166,6 +168,8 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         var trigger = $"test_hold_recovered_key_{TenantId}";
         var marker = $"test_recovered_key_started_{TenantId}";
         var gate = $"test_recovered_key_gate_{TenantId}";
+        await using var socket = await ConnectSocket(scene.RoomOwner);
+        await socket.SubscribeAsync(true, TestContext.Current.CancellationToken, $"DIR-{scene.RoomId}");
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = $"SELECT GET_LOCK('{gate}', 0);";
@@ -187,8 +191,16 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
             var write = RecoveryWrite(scene.Member.Id, scene.RoomId, (fileId, scene.MemberKeyId, "restored"));
             await SaveStarted(marker);
 
-            await _filesClient.Authenticate(scene.RoomOwner);
-            await InviteToRoom(scene.RoomId, scene.Member, FileShare.None);
+            if (disabled)
+            {
+                await TerminateUser(scene.Member);
+            }
+            else
+            {
+                await _filesClient.Authenticate(scene.RoomOwner);
+                await InviteToRoom(scene.RoomId, scene.Member, FileShare.None);
+            }
+
             command.CommandText = $"SELECT RELEASE_LOCK('{gate}');";
             await command.ExecuteScalarAsync(TestContext.Current.CancellationToken);
 
@@ -197,6 +209,7 @@ public class RecoveryWriteTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
             items.Should().Equal((fileId, 403));
             (await StoredKeys(fileId, scene.Member.Id)).Should().BeEmpty();
             (await AuditRecordsOf(accessRestored)).Should().Be(0);
+            await socket.WaitForAsync("s:change-room-file-keys", p => p.GetProperty("id").GetInt32() == scene.RoomId, cancellationToken: TestContext.Current.CancellationToken);
         }
         finally
         {

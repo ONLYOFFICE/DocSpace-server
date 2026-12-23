@@ -81,6 +81,7 @@ public class RecoveryAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         var scene = await RecoveryRoomOfAnother();
         var first = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
         var second = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        var marker = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: false);
         var fileKeysSetBefore = await AuditRecordsOf(FileKeysSet);
 
         await _filesClient.Authenticate(Owner);
@@ -91,7 +92,11 @@ public class RecoveryAuditTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
         row.UserId.Should().Be(Owner.Id);
         row.Target.Should().Contain(scene.Member.Id.ToString());
         row.Description.Should().Contain(scene.Member.Id.ToString()).And.Contain(scene.RoomId.ToString()).And.Contain($"2 ({first}, {second})");
-        (await AuditRecordsOf(FileKeysSet)).Should().Be(fileKeysSetBefore);
+
+        // A write of a member's key is the marker: once its FileKeysSet is in, one of the calls above would be too.
+        await _filesClient.Authenticate(scene.RoomOwner);
+        (await WriteFileKeys(marker, (scene.RoomOwner.Id, "owner-key"))).Status.Should().Be(200);
+        (await PollUntil(() => AuditRecordsOf(FileKeysSet), count => count > fileKeysSetBefore)).Should().Be(fileKeysSetBefore + 1);
 
         await _filesClient.Authenticate(scene.RoomOwner);
         foreach (var fileId in new[] { first, second })

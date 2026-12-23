@@ -33,7 +33,10 @@
 
 namespace ASC.Files.Worker.IntegrationEvents.EventHandling;
 
-/// <summary>Tells the new owner of a portal about its recovery key; a portal without one gets no letter.</summary>
+/// <summary>
+/// Tells the clients of the former and the new owner of a portal that who may use its recovery key changed, and the new
+/// owner about the key; a portal without one gets no letter.
+/// </summary>
 [Scope]
 public class PortalOwnerChangedIntegrationEventHandler(
     ILogger<PortalOwnerChangedIntegrationEventHandler> logger,
@@ -52,6 +55,7 @@ public class PortalOwnerChangedIntegrationEventHandler(
             await tenantManager.SetCurrentTenantAsync(@event.TenantId);
             await securityContext.AuthenticateMeWithoutCookieAsync(ASC.Core.Configuration.Constants.CoreSystem);
 
+            await recoveryKeyManager.AnnounceOwnerChangedAsync(@event.FormerUserId, @event.UserId);
             await recoveryKeyManager.TellNewOwnerAsync(@event.UserId);
         }
     }

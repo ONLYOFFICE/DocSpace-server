@@ -38,6 +38,7 @@ public class BruteForceLoginManager(
     IHttpContextAccessor httpContextAccessor,
     SettingsManager settingsManager,
     UserManager userManager,
+    TenantManager tenantManager,
     IFusionCache hybridCache,
     SetupInfo setupInfo,
     Recaptcha recaptcha,
@@ -123,7 +124,7 @@ public class BruteForceLoginManager(
 
         var recaptchaPassed = secretEmail || await CheckRecaptchaAsync(recaptchaType, recaptchaResponse, requestIp);
 
-        var (blockCacheKey, historyCacheKey, lockKey) = GetCounterKeys(login, requestIp, anyAddress);
+        var (blockCacheKey, historyCacheKey, lockKey) = GetCounterKeys(tenantManager.GetCurrentTenantId(), login, requestIp, anyAddress);
 
         if (!recaptchaPassed && await GetFromCache<string>(blockCacheKey) != null)
         {
@@ -212,11 +213,11 @@ public class BruteForceLoginManager(
     }
 
     /// <summary>
-    /// The cache keys of the counter of an attempt and its lock. The counter of a login alone has prefixes of its own, so it
-    /// shares no key with the counter of a login and an address, whatever the address is.
+    /// The cache keys of the counter of an attempt and its lock. The counter of a login alone is one per portal and has
+    /// prefixes of its own, so it shares no key with the counter of a login and an address, whatever the address is.
     /// </summary>
-    internal static (string Block, string History, string Lock) GetCounterKeys(string login, string requestIp, bool anyAddress) => anyAddress
-        ? ($"accountblock/{login.ToLowerInvariant()}", $"accountsec/{login.ToLowerInvariant()}", $"account_attempts_{login}")
+    internal static (string Block, string History, string Lock) GetCounterKeys(int tenantId, string login, string requestIp, bool anyAddress) => anyAddress
+        ? ($"accountblock/{tenantId}/{login.ToLowerInvariant()}", $"accountsec/{tenantId}/{login.ToLowerInvariant()}", $"account_attempts_{tenantId}_{login}")
         : (GetBlockCacheKey(login, requestIp), GetHistoryCacheKey(login, requestIp), GetLockKey(requestIp, login));
 
     private static string GetBlockCacheKey(string login, string requestIp) => $"loginblock/{login.ToLowerInvariant()}/{requestIp}";

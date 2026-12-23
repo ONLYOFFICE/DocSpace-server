@@ -51,7 +51,7 @@ public class RecoveryRoomsListTests(AspireAppFixture fixture) : RecoveryKeyTestB
         var (withFiles, withFilesTitle, _) = await OwnerRoomWithFiles(keyId, files: 3, covered: 1);
         var (empty, _, _) = await OwnerRoomWithFiles(keyId, files: 0, covered: 0);
         var (archived, _, _) = await OwnerRoomWithFiles(keyId, files: 1, covered: 1);
-        await ArchiveRoom(archived);
+        await ArchiveRoomAndWait(archived);
         await CreateCustomRoom("Autotest plain room");
 
         var (status, answer) = await RecoveryRoute("rooms");

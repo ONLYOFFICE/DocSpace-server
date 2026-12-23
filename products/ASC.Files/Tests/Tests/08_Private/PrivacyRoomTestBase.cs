@@ -127,6 +127,19 @@ public abstract class PrivacyRoomTestBase(AspireAppFixture fixture) : RoomsPermi
         return json;
     }
 
+    /// <summary>
+    /// Archives the room as the current caller and waits until it is in the archive: a background operation that can
+    /// outlast the wait of <c>ArchiveRoom</c> on a busy stand.
+    /// </summary>
+    protected async Task ArchiveRoomAndWait(int roomId)
+    {
+        await ArchiveRoom(roomId);
+        (await PollUntil(
+            async () => (await _roomsApi.GetRoomInfoAsync(roomId, TestContext.Current.CancellationToken)).Response.RootFolderType,
+            type => type == FolderType.Archive,
+            TimeSpan.FromSeconds(90))).Should().Be(FolderType.Archive);
+    }
+
     /// <summary>The portal owner creates a key and the answer is returned.</summary>
     protected async Task<JsonElement> CreateRecoveryKeyAsOwner(string? publicKey = null)
     {

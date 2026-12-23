@@ -179,10 +179,21 @@ public partial class RecoveryKeyMapper(ApiDateTimeHelper apiDateTimeHelper, Reco
             return MapPublicKey(source);
         }
 
+        var key = MapKeyWithoutChange(source);
+        key.FormerKey = await recoveryKeyManager.GetOpenChangeAsync(source) is { } former ? MapChange(former) : null;
+
+        return key;
+    }
+
+    /// <summary>
+    /// The key for a recovery administrator after a call that no change of the key can be open after: its creation, and its
+    /// disabling and enabling, which wait for the end of the change. The store is not asked for one.
+    /// </summary>
+    public RecoveryKeyDto MapKeyWithoutChange(RecoveryKeySettings source)
+    {
         var key = MapWholeKey(source);
         key.IsRecoveryAdmin = true;
         key.DeletionDelay = (long)deletionDelay.Value.TotalSeconds;
-        key.FormerKey = await recoveryKeyManager.GetOpenChangeAsync(source) is { } former ? MapChange(former) : null;
 
         return key;
     }

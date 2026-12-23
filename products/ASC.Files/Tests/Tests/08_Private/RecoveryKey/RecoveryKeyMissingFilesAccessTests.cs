@@ -77,7 +77,7 @@ public class RecoveryKeyMissingFilesAccessTests(AspireAppFixture fixture) : Reco
     {
         var (roomId, _, _, _) = await RoomWithKeyedFiles(1);
         await _filesClient.Authenticate(Owner);
-        await ArchiveRoom(roomId);
+        await ArchiveRoomAndWait(roomId);
 
         (await Missing(roomId)).Status.Should().Be(403);
     }

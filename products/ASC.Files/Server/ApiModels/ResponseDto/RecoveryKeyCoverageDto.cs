@@ -52,7 +52,7 @@ public class RecoveryKeyCoverageDto
 
     /// <summary>
     /// The files of all private rooms with a wrap that no verification has checked, whatever the page: the
-    /// wrap is newer than `verifiedOn`, or the current key was never verified.
+    /// wrap was stored in the second of `verifiedOn` or later, or the current key was never verified.
     /// </summary>
     /// <example>12</example>
     public required int UncheckedFiles { get; set; }
@@ -123,8 +123,8 @@ public class RecoveryKeyCoverageRoomDto
     public required int UncoveredFiles { get; set; }
 
     /// <summary>
-    /// Those with a wrap that no verification has checked: the wrap is newer than `verifiedOn`, or the current key was
-    /// never verified.
+    /// Those with a wrap that no verification has checked: the wrap was stored in the second of `verifiedOn` or later, or
+    /// the current key was never verified.
     /// </summary>
     /// <example>12</example>
     public required int UncheckedFiles { get; set; }

@@ -1355,7 +1355,8 @@ public abstract class FilesController<T>(
     /// stored once per file. If the file already has one, the call keeps it and returns the `id` in
     /// `alreadyWrittenUserIds`. A disabled key takes nothing, and its `id` is in `skippedUserIds`. If
     /// the key is replaced during the call, its former `id` is there too. A body
-    /// that names one recipient twice, the recovery key included, returns 400. An empty `privateKeyEnc` or one longer than 4096 characters also returns 400. A key of the recovery key
+    /// that names one recipient twice, the recovery key included, returns 400. An entry that is null also returns 400. An
+    /// empty `privateKeyEnc` or one longer than 4096 characters also returns 400. A key of the recovery key
     /// of the wrong size, version, maker, or `publicKeyId` also returns 400. Then nothing is stored for any recipient. If the
     /// data store fails, the call returns 500. Some keys may then be stored. To read the keys, use
     /// `GET api/2.0/files/{fileId}/access`.
@@ -1366,13 +1367,18 @@ public abstract class FilesController<T>(
     /// <path>api/2.0/files/{fileId}/access</path>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "The file keys of the recipients who can read the file were stored; the others are listed in `skippedUserIds`, a recovery key whose key the file already holds in `alreadyWrittenUserIds`, and a recipient whose key was kept in `refusedUserIds`", typeof(FileKeysWrittenDto))]
-    [SwaggerResponse(400, "The body names a recipient twice, or has a `privateKeyEnc` that is empty or longer than 4096 characters; or the key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller, or its `publicKeyId` is not the id of the recovery key")]
+    [SwaggerResponse(400, "The body names a recipient twice, holds an entry that is null, or has a `privateKeyEnc` that is empty or longer than 4096 characters; or the key for the recovery key is not canonical base64 of 102 bytes of format version 3 whose maker is the caller, or its `publicKeyId` is not the id of the recovery key")]
     [SwaggerResponse(403, "The file does not exist, the caller may not issue keys for it, or the file is not in a private room")]
     [SwaggerResponse(404, "The file id is neither a number nor the id of a file in a known third-party storage")]
     [SwaggerResponse(500, "The data store failed while the keys were checked or stored; some keys may be stored, so repeat the call")]
     [HttpPut("{fileId}/access")]
     public async Task<FileKeysWrittenDto> SetEncryptionInfoAsync(AccessRequestDto<T> inDto)
     {
+        if (inDto.Keys?.Contains(null) == true)
+        {
+            throw new ArgumentException(null, nameof(inDto.Keys));
+        }
+
         var result = await fileStorageService.SetEncryptionInfoAsync(inDto.FileId, inDto.Keys.Project());
 
         if (result.StoredRecoveryKeyId is { } keyId)
@@ -1413,8 +1419,8 @@ public class FilesControllerCommon(
     /// Each file requires read access and the right to create content in its room. The call exists on a self-hosted
     /// installation only. On other installations, every caller gets 403. The call changes data, and you can repeat it
     /// with the same body. The call returns 400 if the list has more than 200 items or names a file twice. A file id
-    /// that is not a number also returns 400. An empty list returns an empty list. To read your own keys of several
-    /// files, use `POST api/2.0/files/access/own`.
+    /// that is not a number also returns 400. An entry of `keys` that is null returns 400 too. An empty list returns an
+    /// empty list. To read your own keys of several files, use `POST api/2.0/files/access/own`.
     /// </remarks>
     /// <summary>
     /// Set encryption information of several files
@@ -1423,7 +1429,7 @@ public class FilesControllerCommon(
     /// <collection>list</collection>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "One item per file in the order sent: the recipients skipped, already written or refused, or the refusal or failure of that file in `error`", typeof(IEnumerable<FileKeysBatchWrittenDto>))]
-    [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice, or has a file id that is not a number")]
+    [SwaggerResponse(400, "The body cannot be read, has more than 200 items, names a file twice, has a file id that is not a number, or has an entry of `keys` that is null")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
     [SwaggerResponse(500, "The recovery key of the portal could not be read before the first file; a failure while a file is stored is its item's `error`")]
     [HttpPut("access")]
@@ -1432,7 +1438,7 @@ public class FilesControllerCommon(
         DemandStandalone();
 
         // The shape of the whole call is decided before the first file is touched.
-        if (inDto == null || inDto.Count > BatchLimit || inDto.Any(item => item == null) ||
+        if (inDto == null || inDto.Count > BatchLimit || inDto.Any(item => item == null || item.Keys?.Contains(null) == true) ||
             inDto.Select(item => item.FileId).Distinct().Count() != inDto.Count)
         {
             throw new ArgumentException(null, nameof(inDto));
@@ -1540,7 +1546,7 @@ public class FilesControllerCommon(
     /// files are not affected. The field `viewUrl` is the address of the stored, encrypted content, as in
     /// `GET api/2.0/files/file/{fileId}`. Any signed-in user can call it. The call exists on a self-hosted installation
     /// only. On other installations, every caller gets 403. The call is read-only, although it uses POST. The call
-    /// returns 400 if `fileIds` is missing or has more than 200 ids. An id that is not a number also returns 400. An
+    /// returns 400 if `fileIds` is missing or has more than 200 different ids. An id that is not a number also returns 400. An
     /// empty list returns an empty list. To read your key pairs, use `GET api/2.0/privacyroom/keys`.
     /// </remarks>
     /// <summary>
@@ -1550,7 +1556,7 @@ public class FilesControllerCommon(
     /// <collection>list</collection>
     [Tags("Files / Files")]
     [SwaggerResponse(200, "One item per file: the caller's own file keys, or the refusal of that file in `error`", typeof(IEnumerable<OwnFileKeysBatchDto>))]
-    [SwaggerResponse(400, "The body cannot be read, has no `fileIds`, has more than 200 ids, or has an id that is not a number")]
+    [SwaggerResponse(400, "The body cannot be read, has no `fileIds`, has more than 200 different ids, or has an id that is not a number")]
     [SwaggerResponse(403, "The installation is not self-hosted")]
     [HttpPost("access/own")]
     public async Task<List<OwnFileKeysBatchDto>> GetOwnEncryptionInfoBatch(GetOwnEncryptionInfoBatchRequestDto inDto)

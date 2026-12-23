@@ -105,18 +105,11 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     /// <summary>The removal of an account, polled until it completes, so that it no longer reassigns anything.</summary>
     private async Task RemoveProgress(Guid userId)
     {
-        await PollUntil(
-            async () =>
-            {
-                await _peopleClient.Authenticate(Owner);
-                using var response = await _peopleClient.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"api/2.0/people/remove/progress/{userId}"), TestContext.Current.CancellationToken);
-                response.EnsureSuccessStatusCode();
-                using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-
-                return body.RootElement.GetProperty("response").Clone();
-            },
-            state => state.ValueKind == JsonValueKind.Object && state.GetProperty("isCompleted").GetBoolean(),
-            TimeSpan.FromSeconds(60));
+        await _peopleClient.Authenticate(Owner);
+        (await PollUntil(
+            async () => (await _userDataApi.GetRemoveProgressAsync(userId, TestContext.Current.CancellationToken)).Response,
+            progress => progress?.IsCompleted == true,
+            TimeSpan.FromSeconds(60)))!.IsCompleted.Should().BeTrue();
     }
 
     /// <summary><c>setRecoveryRoomOwner</c> as the current caller: the status and the answer, the refusal's body included.</summary>
@@ -174,6 +167,24 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         target.Should().Contain(s.Room.RoomId.ToString(CultureInfo.InvariantCulture));
         description.Should().Contain(s.Former.Id.ToString()).And.Contain(s.Successor.Id.ToString())
             .And.NotContain(ASC.Core.Users.Constants.LostUser.Id.ToString());
+    }
+
+    [Fact]
+    public async Task ANewOwner_IsToldToTheClientsThatShowTheRoom()
+    {
+        var s = await SceneWithoutOwner(successorHoldsTheKey: true);
+        await _filesClient.Authenticate(s.Successor);
+        var roomsId = await GetFolderIdAsync(FolderType.VirtualRooms, s.Successor);
+        await using var socket = await ConnectSocket(s.Successor);
+        await socket.SubscribeAsync(true, TestContext.Current.CancellationToken, $"DIR-{roomsId}");
+        await _filesClient.Authenticate(Owner);
+
+        (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
+
+        await socket.WaitForAsync(
+            "s:modify-folder",
+            p => p.GetProperty("cmd").GetString() == "update" && p.GetProperty("type").GetString() == "folder" && p.GetProperty("id").GetInt32() == s.Room.RoomId,
+            cancellationToken: TestContext.Current.CancellationToken);
     }
 
     [Fact]
