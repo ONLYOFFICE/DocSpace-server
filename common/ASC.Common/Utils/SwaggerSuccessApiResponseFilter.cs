@@ -36,8 +36,27 @@ using Microsoft.OpenApi;
 using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace ASC.Api.Core.Extensions;
-public class SwaggerSuccessApiResponseFilter : IDocumentFilter
+
+/// <summary>
+/// Documents the envelope that the runtime puts around the success responses. Registered twice: as an operation filter it
+/// marks the operations of <see cref="DisableResponseWrapperAttribute"/>, which answer without it, and as a document filter
+/// it wraps the responses of the rest.
+/// </summary>
+public class SwaggerSuccessApiResponseFilter : IOperationFilter, IDocumentFilter
 {
+    // Metadata of the operation model is never written to the document.
+    private const string UnwrappedKey = "x-unwrapped-response";
+
+    public void Apply(OpenApiOperation operation, OperationFilterContext context)
+    {
+        // The same test as in the runtime CustomResponseFilterAttribute.
+        if (context.ApiDescription.ActionDescriptor.EndpointMetadata.Any(m => m is DisableResponseWrapperAttribute))
+        {
+            operation.Metadata ??= new Dictionary<string, object>();
+            operation.Metadata[UnwrappedKey] = true;
+        }
+    }
+
     public void Apply(OpenApiDocument swaggerDoc, DocumentFilterContext context)
     {
         var schemas = swaggerDoc.Components.Schemas;
@@ -50,6 +69,11 @@ public class SwaggerSuccessApiResponseFilter : IDocumentFilter
         {
             foreach (var operation in path.Value.Operations)
             {
+                if (operation.Value.Metadata?.ContainsKey(UnwrappedKey) == true)
+                {
+                    continue;
+                }
+
                 var responses = operation.Value.Responses;
                 foreach (var response in responses)
                 {

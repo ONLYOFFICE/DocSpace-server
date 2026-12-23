@@ -220,14 +220,6 @@ public class CustomExceptionHandler(ILogger<CustomExceptionHandler> logger) : IE
     }
 }
 
-/// <summary>
-/// Marks a controller or action whose responses must not be wrapped into <see cref="SuccessApiResponse"/>
-/// by <see cref="CustomResponseFilterAttribute"/>. Used by services (e.g. ASC.ApiSystem) that expose a flat
-/// response shape when their controllers are hosted inside the common (monolith) pipeline.
-/// </summary>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
-public sealed class DisableResponseWrapperAttribute : Attribute;
-
 public class CustomResponseFilterAttribute : ResultFilterAttribute
 {
     public override async Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next)
