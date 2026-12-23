@@ -451,8 +451,8 @@ describe("applyAiProjectChatContext", () => {
     expect(body).toEqual({
       entityId: "42",
       profileId: PROFILE,
-      contextEntityId: "300",
-      actionArgs: { folderContexts: [{ id: 300 }] },
+      contextEntityId: "1001",
+      actionArgs: {},
     });
     expect(upstream.seen.map((r) => r.path)).not.toContain("/api/2.0/files/rooms/42/skills");
   });

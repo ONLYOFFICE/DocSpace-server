@@ -396,8 +396,8 @@ describe("create_skill", () => {
     expect(inserts).toEqual([]);
   });
 
-  // The folder of a project round is a context folder picked in the project, not a room the
-  // user has open: an Instructions room there gets no skill.
+  // The folder of a project round is the project's choice, not a room the user has open: an
+  // Instructions room there gets no skill.
   it("is not offered and writes nothing in a round of an AI project, asking the portal for nothing", async () => {
     const [groups, answer] = await inRequestContext({ authorization: "Bearer user" }, async () => {
       markAiProjectRound();

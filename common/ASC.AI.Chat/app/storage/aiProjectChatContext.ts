@@ -43,7 +43,6 @@
 // rooms as knowledge bases. Every room the server lists is active and
 // readable by the caller.
 
-import { contextFolderIdsOf } from "./contextFolders.js";
 import { storage } from "./index.js";
 import {
   filesApiGet,
@@ -253,11 +252,9 @@ async function linkedSkillRooms(projectId: number, roomIds: number[]): Promise<J
  * `profileId` becomes the project's effective model, `actionArgs.contextRooms`
  * the linked Instructions rooms with their skills and
  * `actionArgs.knowledgeRooms` the linked Knowledge rooms (each limited to the
- * rooms the caller can read, in linked order). The context folders are the
- * ones the caller picked in the project (`actionArgs.folderContexts`, up to
- * `CONTEXT_FOLDERS_LIMIT`); the first of them becomes `contextEntityId` (the
- * scope of the file tools). With none picked that scope is the caller's My
- * documents, which a project has no location of its own to offer.
+ * rooms the caller can read, in linked order). `contextEntityId` (the scope
+ * of the file tools) becomes the caller's My documents, as a project has no
+ * location of its own to offer.
  * Returns the refusal to answer instead of the round — 403 when the caller
  * may not chat in the project, 400 `unknown profileId` when the model the
  * round would run on names no profile any more, 409 `projectModelUnavailable`
@@ -336,23 +333,19 @@ export async function applyAiProjectChatContext(
     delete nextArgs["knowledgeRooms"];
   }
   delete nextArgs["knowledgeRoom"];
-  const [pickedFolderId] = contextFolderIdsOf(nextArgs);
-  if (pickedFolderId) {
-    body["contextEntityId"] = pickedFolderId;
+  // The folders an older client still sends as the chat's context are not
+  // read any more; a project round does not carry them on.
+  delete nextArgs["folderContext"];
+  delete nextArgs["folderContexts"];
+  // My documents is where the round works: it is the location.
+  const myDocumentsId = await getMyDocumentsFolderId();
+  if (myDocumentsId) {
+    body["contextEntityId"] = myDocumentsId;
   } else {
-    // My documents is where the round works, not a folder the user selected:
-    // it is the location, and the list of context folders stays empty.
-    delete nextArgs["folderContext"];
-    delete nextArgs["folderContexts"];
-    const myDocumentsId = await getMyDocumentsFolderId();
-    if (myDocumentsId) {
-      body["contextEntityId"] = myDocumentsId;
-    } else {
-      logger.warn(
-        `AI project ${context.projectId}: My documents not resolved, the round has no folder context`,
-      );
-      delete body["contextEntityId"];
-    }
+    logger.warn(
+      `AI project ${context.projectId}: My documents not resolved, the round has no folder context`,
+    );
+    delete body["contextEntityId"];
   }
   body["actionArgs"] = nextArgs;
 

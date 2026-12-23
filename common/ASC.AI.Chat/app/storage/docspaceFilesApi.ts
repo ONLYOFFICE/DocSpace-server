@@ -473,8 +473,8 @@ function getFolderInfoOnce(folderId: string): Promise<DocspaceFolderInfo | undef
 }
 
 /**
- * A folder's info for a reader that asks about several folders of one
- * round (the context folders): memoized per request, served from the
+ * A folder's info for a reader that may ask about a folder of the round
+ * more than once (the chat's location): memoized per request, served from the
  * primed chat context when it carries the folder.
  */
 export function getFolderInfoCached(folderId: string): Promise<DocspaceFolderInfo | undefined> {

@@ -305,18 +305,6 @@ const SCHEMA_DOCS: Readonly<Record<string, SchemaDoc>> = {
     examples: { cloud: "docspace", id: EXAMPLE_IDS.room },
   },
 
-  AiFolderContextRef: {
-    replaceDescription: {
-      replacing: "A folder connected as the round's context",
-      text: "A folder connected as the round's context - any folder of the portal, not only a room - named by its account and ID.",
-    },
-    properties: {
-      cloud: "The account the folder belongs to; `docspace` for a folder of this portal.",
-      id: "The folder ID.",
-    },
-    examples: { cloud: "docspace", id: EXAMPLE_IDS.room },
-  },
-
   AiRoomSkill: {
     replaceDescription: {
       replacing: "A skill configured inside a room",

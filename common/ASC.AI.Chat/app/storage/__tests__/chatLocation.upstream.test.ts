@@ -35,12 +35,7 @@ import { describe, expect, it, vi } from "vitest";
 import { inRequestContext } from "../../__tests__/helpers/http.js";
 import { http, HttpResponse, useUpstream } from "../../__tests__/helpers/upstream.js";
 import logger from "../../log.js";
-import {
-  buildLocationLines,
-  CONTEXT_FOLDERS_LIMIT,
-  resolveContextFolders,
-  resolveLocation,
-} from "../contextFolders.js";
+import { buildLocationLines, resolveLocation } from "../chatLocation.js";
 import { inRound, scopeOf, snapshotOf } from "../../__tests__/fixtures/chatContext.js";
 
 // GET api/2.0/files/folder/{id}: FoldersController.GetFolderInfo (products/ASC.Files), answering
@@ -68,93 +63,6 @@ function folders(answers: Record<string, () => Response>) {
 const ok = (dto: unknown) => () => HttpResponse.json({ response: dto });
 const status = (code: number) => () => new HttpResponse(null, { status: code });
 
-describe("resolveContextFolders over the Files API", () => {
-  it("describes each folder from its FolderDto, in the order asked", async () => {
-    folders({
-      "12": ok(folderDto(12, { title: "Contracts", roomType: 2, security: { create: false } })),
-      "45": ok(folderDto(45, { security: undefined })),
-    });
-
-    await expect(resolveContextFolders(["12", "45"])).resolves.toEqual([
-      { id: "12", title: "Contracts", kind: "room", canCreate: false },
-      { id: "45", title: "Folder 45", kind: "folder" },
-    ]);
-    expect(upstream.seen.map((r) => r.path).sort()).toEqual([
-      "/api/2.0/files/folder/12",
-      "/api/2.0/files/folder/45",
-    ]);
-  });
-
-  it("leaves out a folder that does not exist without a warning", async () => {
-    folders({ "1": ok(folderDto(1)) });
-    await expect(resolveContextFolders(["404", "1"])).resolves.toEqual([
-      { id: "1", title: "Folder 1", kind: "folder", canCreate: true },
-    ]);
-    expect(logger.warn).not.toHaveBeenCalled();
-  });
-
-  it("leaves out a folder the caller cannot read, with a warning", async () => {
-    folders({ "2": status(403) });
-    await expect(resolveContextFolders(["2"])).resolves.toEqual([]);
-    expect(vi.mocked(logger.warn).mock.calls).toEqual([
-      [
-        expect.stringMatching(
-          /^context folders: folder 2 not readable by the caller, left out: DocSpace API 403 /,
-        ),
-      ],
-    ]);
-  });
-
-  it("rejects when a folder's read fails with a 500, instead of leaving it out", async () => {
-    folders({ "3": status(500), "1": ok(folderDto(1)) });
-    await expect(resolveContextFolders(["3", "1"])).rejects.toMatchObject({ status: 500 });
-    expect(logger.warn).not.toHaveBeenCalled();
-  });
-
-  it("rejects when a folder's read times out, instead of leaving it out", async () => {
-    vi.useFakeTimers();
-    try {
-      upstream.use(
-        // The Files service never answers: only the client's own timeout ends the read.
-        http.get("*/api/2.0/files/folder/:id", () => new Promise<Response>(() => undefined)),
-      );
-      const read = resolveContextFolders(["3"]);
-      const outcome = expect(read).rejects.toThrow(/upstream timeout/);
-      await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
-      await outcome;
-      expect(logger.warn).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("reads at most the limit of folders", async () => {
-    folders({});
-    const ids = Array.from({ length: CONTEXT_FOLDERS_LIMIT + 3 }, (_, i) => String(i + 1));
-    await resolveContextFolders(ids);
-    expect(upstream.seen).toHaveLength(CONTEXT_FOLDERS_LIMIT);
-  });
-
-  it("serves the round's folders from the snapshot without a request", async () => {
-    const snapshot = snapshotOf({
-      entity: scopeOf({ entityId: "42", folder: { title: "Launch plan", folderType: 40 } }),
-    });
-    await expect(inRound(snapshot, () => resolveContextFolders(["42"]))).resolves.toEqual([
-      { id: "42", title: "Launch plan", kind: "room" },
-    ]);
-    expect(upstream.seen).toEqual([]);
-  });
-
-  it("reads a folder asked twice in one request once", async () => {
-    folders({ "7": ok(folderDto(7)) });
-    await inRequestContext({}, async () => {
-      await resolveContextFolders(["7"]);
-      await resolveContextFolders(["7"]);
-    });
-    expect(upstream.seen).toHaveLength(1);
-  });
-});
-
 describe("resolveLocation over the Files API", () => {
   it("names the location from its FolderDto", async () => {
     folders({ "9": ok(folderDto(9, { title: "Reports", roomType: 6 })) });
@@ -164,6 +72,45 @@ describe("resolveLocation over the Files API", () => {
       kind: "room",
       canCreate: true,
     });
+  });
+
+  it("reads the rights and leaves them out when the answer has none", async () => {
+    folders({
+      "12": ok(folderDto(12, { title: "Contracts", roomType: 2, security: { create: false } })),
+      "45": ok(folderDto(45, { security: undefined })),
+    });
+    await expect(resolveLocation("12")).resolves.toEqual({
+      id: "12",
+      title: "Contracts",
+      kind: "room",
+      canCreate: false,
+    });
+    await expect(resolveLocation("45")).resolves.toEqual({
+      id: "45",
+      title: "Folder 45",
+      kind: "folder",
+    });
+  });
+
+  it("serves the round's folder from the snapshot without a request", async () => {
+    const snapshot = snapshotOf({
+      entity: scopeOf({ entityId: "42", folder: { title: "Launch plan", folderType: 40 } }),
+    });
+    await expect(inRound(snapshot, () => resolveLocation("42"))).resolves.toEqual({
+      id: "42",
+      title: "Launch plan",
+      kind: "room",
+    });
+    expect(upstream.seen).toEqual([]);
+  });
+
+  it("reads a folder asked twice in one request once", async () => {
+    folders({ "7": ok(folderDto(7)) });
+    await inRequestContext({}, async () => {
+      await resolveLocation("7");
+      await resolveLocation("7");
+    });
+    expect(upstream.seen).toHaveLength(1);
   });
 
   it.each([
