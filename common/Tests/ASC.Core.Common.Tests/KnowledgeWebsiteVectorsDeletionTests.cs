@@ -35,7 +35,7 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// The delete of websites marked deleted: a row goes only after its chunks, and stays for the sweep while a task holds the
-/// heartbeat of the website or OpenSearch cannot be reached.
+/// heartbeat of the website or OpenSearch cannot be reached. What the log says of a delete that failed, and of one that did not.
 /// </summary>
 public class KnowledgeWebsiteVectorsDeletionTests
 {
@@ -107,6 +107,42 @@ public class KnowledgeWebsiteVectorsDeletionTests
         Ids(websites).Should().Equal(_first);
     }
 
+    [Fact]
+    public async Task Delete_OpenSearchCannotBeReached_SeveralWebsitesAreOneWarning()
+    {
+        var logger = new RecordingLogger<KnowledgeWebsiteVectorsDeletionProcessingService>();
+
+        await ProcessAsync(Marked(), WebsiteChunksStub.Unreachable(), logger, new InMemoryHeartBeatFactory(), _first, _second);
+
+        logger.Warnings.Should().ContainSingle().Which.Should().Contain($"website {_first} ").And.Contain("were not deleted");
+    }
+
+    [Fact]
+    public async Task Delete_TheHeartBeatIsNotReleased_IsNotLoggedAsAFailedDelete()
+    {
+        using var openSearch = new WebsiteChunksStub();
+        var websites = Marked();
+        var logger = new RecordingLogger<KnowledgeWebsiteVectorsDeletionProcessingService>();
+
+        await ProcessAsync(websites, openSearch.Vectors, logger, HeartBeatsThatAreNotReleased(), _first);
+
+        Ids(websites).Should().Equal(_second);
+        logger.Warnings.Should().ContainSingle().Which.Should().Contain("heartbeat").And.Contain($"website {_first} ").And.NotContain("were not deleted");
+    }
+
+    private static IHeartBeatFactory HeartBeatsThatAreNotReleased()
+    {
+        var heartBeat = StubProxy<IHeartBeat>.Create(new Dictionary<string, Func<object?[]?, object?>>
+        {
+            [nameof(IHeartBeat.StopAsync)] = _ => ValueTask.FromException(new TimeoutException("redis"))
+        });
+
+        return StubProxy<IHeartBeatFactory>.Create(new Dictionary<string, Func<object?[]?, object?>>
+        {
+            [nameof(IHeartBeatFactory.CreateAsync)] = _ => ValueTask.FromResult(heartBeat)
+        });
+    }
+
     private StoredKnowledgeWebsites Marked()
     {
         return new StoredKnowledgeWebsites(
@@ -114,7 +150,13 @@ public class KnowledgeWebsiteVectorsDeletionTests
             new StoredKnowledgeWebsite { Id = _second, RoomId = RoomId, Deleted = true });
     }
 
-    private static async Task ProcessAsync(StoredKnowledgeWebsites websites, KnowledgeWebsiteVectors vectors, params int[] websiteIds)
+    private static Task ProcessAsync(StoredKnowledgeWebsites websites, KnowledgeWebsiteVectors vectors, params int[] websiteIds)
+    {
+        return ProcessAsync(websites, vectors, NullLogger<KnowledgeWebsiteVectorsDeletionProcessingService>.Instance, new InMemoryHeartBeatFactory(), websiteIds);
+    }
+
+    private static async Task ProcessAsync(StoredKnowledgeWebsites websites, KnowledgeWebsiteVectors vectors,
+        ILogger<KnowledgeWebsiteVectorsDeletionProcessingService> logger, IHeartBeatFactory heartBeats, params int[] websiteIds)
     {
         var channel = Channel.CreateUnbounded<KnowledgeWebsiteVectorsDeletionIntegrationEvent>();
         foreach (var websiteId in websiteIds)
@@ -125,7 +167,7 @@ public class KnowledgeWebsiteVectorsDeletionTests
         channel.Writer.Complete();
 
         using var service = new KnowledgeWebsiteVectorsDeletionProcessingService(
-            NullLogger<KnowledgeWebsiteVectorsDeletionProcessingService>.Instance, channel.Reader, websites, new InMemoryHeartBeatFactory(), vectors);
+            logger, channel.Reader, websites, heartBeats, vectors);
 
         await service.StartAsync(TestContext.Current.CancellationToken);
         await service.ExecuteTask!;

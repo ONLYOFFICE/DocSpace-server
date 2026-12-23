@@ -36,7 +36,8 @@ namespace ASC.Core.Common.Tests;
 /// <summary>
 /// The rows of <c>files_knowledge_website</c> kept in memory for a <see cref="FilesDbContext"/>: the commands of the
 /// queries are answered from them, no database is asked. A row is matched by its id or room, by its mark and, when the
-/// command asks for it, by its state, so a command that lost one of these conditions changes the row here too.
+/// command asks for it, by its state, so a command that lost one of these conditions changes the row here too. A read of
+/// another table finds nothing.
 /// </summary>
 internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext>
 {
@@ -63,6 +64,9 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
     /// <summary>Runs before a write is applied: what the rest of the system looks like at that moment.</summary>
     public Action? BeforeWrite { get; set; }
 
+    /// <summary>Runs before a read of the websites is answered.</summary>
+    public Action? BeforeRead { get; set; }
+
     /// <summary>Thrown by every read while it is set.</summary>
     public Exception? ReadFailure { get; set; }
 
@@ -80,6 +84,13 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
         {
             throw ReadFailure;
         }
+
+        if (!IsOfWebsites(command))
+        {
+            return new DataTable { Locale = CultureInfo.InvariantCulture }.CreateDataReader();
+        }
+
+        BeforeRead?.Invoke();
 
         if (command.CommandText.StartsWith("SELECT EXISTS", StringComparison.Ordinal))
         {
@@ -141,6 +152,11 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
                                  row.Deleted == marked &&
                                  (!onlyInProgress || row.Status == VectorizationStatus.InProgress))
         ];
+    }
+
+    private static bool IsOfWebsites(DbCommand command)
+    {
+        return command.CommandText.Contains("`files_knowledge_website`", StringComparison.Ordinal);
     }
 
     private static List<int>? Ids(DbCommand command, string where, string column)

@@ -35,6 +35,9 @@ namespace ASC.AI.Worker.Log;
 
 internal static partial class KnowledgeWebsiteVectorsDeletionProcessingServiceLogger
 {
-    [LoggerMessage(LogLevel.Warning, "The chunks of deleted knowledge website {websiteId} of tenant {tenantId} were not deleted, the sweep of marked websites retries")]
+    [LoggerMessage(LogLevel.Warning, "The chunks of deleted knowledge website {websiteId} of tenant {tenantId} were not deleted, the sweep of marked websites retries; the same warning for other websites is not repeated within a minute")]
     public static partial void WarningKnowledgeWebsiteVectorsNotDeleted(this ILogger logger, int websiteId, int tenantId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The heartbeat of the deletion of knowledge website {websiteId} of tenant {tenantId} was not released")]
+    public static partial void WarningKnowledgeWebsiteDeletionHeartBeatNotReleased(this ILogger logger, int websiteId, int tenantId, Exception exception);
 }

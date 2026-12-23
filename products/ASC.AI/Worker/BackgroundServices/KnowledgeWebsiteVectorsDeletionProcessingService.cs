@@ -51,6 +51,8 @@ public class KnowledgeWebsiteVectorsDeletionProcessingService(
     private static readonly TimeSpan _heartBeatTimeout = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan _heartBeatPulse = _heartBeatTimeout / 3;
 
+    private readonly WarningThrottle _notDeletedThrottle = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var @event in channelReader.ReadAllAsync(stoppingToken))
@@ -65,7 +67,10 @@ public class KnowledgeWebsiteVectorsDeletionProcessingService(
             }
             catch (Exception e)
             {
-                logger.WarningKnowledgeWebsiteVectorsNotDeleted(@event.WebsiteId, @event.TenantId, e);
+                if (_notDeletedThrottle.ShouldLog())
+                {
+                    logger.WarningKnowledgeWebsiteVectorsNotDeleted(@event.WebsiteId, @event.TenantId, e);
+                }
             }
         }
     }
@@ -96,7 +101,19 @@ public class KnowledgeWebsiteVectorsDeletionProcessingService(
         }
         finally
         {
+            await ReleaseAsync(heartBeat, @event);
+        }
+    }
+
+    private async Task ReleaseAsync(IHeartBeat heartBeat, KnowledgeWebsiteVectorsDeletionIntegrationEvent @event)
+    {
+        try
+        {
             await heartBeat.StopAsync();
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteDeletionHeartBeatNotReleased(@event.WebsiteId, @event.TenantId, e);
         }
     }
 }
