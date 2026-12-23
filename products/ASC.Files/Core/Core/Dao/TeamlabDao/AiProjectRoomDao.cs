@@ -235,14 +235,15 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
 
     /// <summary>
     /// Moves the website from <see cref="VectorizationStatus.InProgress"/> to <see cref="VectorizationStatus.Completed"/>
-    /// together with the title of the page that was indexed, and answers whether it found it there. A blank title clears
-    /// the stored one. A website in another state, or deleted, is left as it is.
+    /// together with the title of the page that was indexed, and answers whether it found it there. The title is stored as
+    /// given, so the caller passes the result of <see cref="KnowledgeWebsite.NormalizeTitle"/>; null clears the stored one.
+    /// A website in another state, or deleted, is left as it is.
     /// </summary>
     public async Task<bool> CompleteKnowledgeWebsiteVectorizationAsync(int tenantId, int roomId, int id, string title)
     {
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
-        return await filesDbContext.CompleteKnowledgeWebsiteVectorizationAsync(tenantId, roomId, id, KnowledgeWebsite.NormalizeTitle(title)) > 0;
+        return await filesDbContext.CompleteKnowledgeWebsiteVectorizationAsync(tenantId, roomId, id, title) > 0;
     }
 
     /// <summary>

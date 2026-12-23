@@ -201,7 +201,7 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
             return Outcome.Failed;
         }
 
-        _pageTitle = ok.Pages.Select(p => p.Title).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));
+        _pageTitle = KnowledgeWebsite.NormalizeTitle(ok.Pages.Select(p => p.Title).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)));
         var title = _pageTitle ?? website.Url;
 
         var chunkerSettings = new ChunkerSettings
