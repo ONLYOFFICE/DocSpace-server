@@ -13,8 +13,8 @@ trap 'rm -rf "$work"' EXIT
 problems=0
 
 # The stand-in: `build` copies the product to the "binary" and fails when it holds BROKEN; `test` reads the
-# binary, so a missing rebuild shows: it passes when that holds "Limit = 5" and fails otherwise. Each call
-# is logged, which is how the runs and builds are counted.
+# binary, so a missing rebuild shows: it passes when that holds "Limit = 5" and fails otherwise, and then keeps
+# the text it failed on in $SEEN. Each call is logged, which is how the runs and builds are counted.
 mkdir -p "$work/bin"
 cat > "$work/bin/dotnet" <<'EOF'
 #!/usr/bin/env bash
@@ -33,6 +33,7 @@ case "$1" in
         if grep -q "Limit = 5;" "$BINARY"; then
             printf 'Test run summary: Passed!\n  total: 3\n  failed: 0\n'
         else
+            cp "$BINARY" "$SEEN"
             printf 'failed N.LimitTests.AtTheLimit(value: 5) (1ms)\n    from T.dll (net11.0|x64)\n  from 5 to 4\n  at LimitTests\n'
             printf 'failed N.LimitTests.NoMessage (1ms)\n    from T.dll (net11.0|x64)\n'
             printf 'Test run summary: Failed!\n  total: 3\n  failed: 2\n'
@@ -41,7 +42,7 @@ case "$1" in
 esac
 EOF
 chmod +x "$work/bin/dotnet"
-export PATH="$work/bin:$PATH" CALLS="$work/calls" BINARY="$work/binary"
+export PATH="$work/bin:$PATH" CALLS="$work/calls" BINARY="$work/binary" SEEN="$work/seen"
 
 mkdir -p "$work/repo/common/Lib" "$work/repo/common/Tests/T"
 cd "$work/repo" || exit 1
@@ -60,9 +61,9 @@ C=common/Lib/Code.cs
 # product file is as it was, and the binary is the one of that file, unless $stale says it may not be.
 stale=0
 expect() {
-    local name=$1 code=$2 runs=$3 text=$4 out got n was why=""
+    local name=$1 code=$2 runs=$3 text=$4 out got n why=""
     shift 4
-    was=$(cat "$C")
+    cp "$C" "$work/was"
     cp "$C" "$BINARY"
     : > "$CALLS"
     out=$("$BASH" "$script" "$@" 2>&1)
@@ -71,7 +72,7 @@ expect() {
     [ "$got" -eq "$code" ] || why="$why; exit $got, expected $code"
     [ "$n" -eq "$runs" ] || why="$why; $n test run(s), expected $runs"
     [ "${out#*"$text"}" != "$out" ] || why="$why; expected text: $text"
-    [ "$(cat "$C")" = "$was" ] || why="$why; the product file is changed"
+    cmp -s "$C" "$work/was" || why="$why; the product file is changed"
     [ "$stale" = 1 ] || cmp -s "$C" "$BINARY" || why="$why; the binary is not the one of the product file"
     if [ -n "$why" ]; then
         echo "FAILED: $name: ${why#; }"
@@ -79,6 +80,18 @@ expect() {
         problems=$((problems + 1))
     else
         echo "ok: $name"
+    fi
+}
+
+# seen NAME: the text the last red run was given is, byte for byte, the one on stdin.
+seen() {
+    cat > "$work/expected"
+    if cmp -s "$SEEN" "$work/expected"; then
+        echo "ok: $1"
+    else
+        echo "FAILED: $1: the red run saw another text:"
+        diff "$work/expected" "$SEEN" | sed 's/^/    /'
+        problems=$((problems + 1))
     fi
 }
 
@@ -110,6 +123,44 @@ git diff HEAD^ HEAD > "$work/fix.patch"
 expect "patch: red, then green" 0 2 "RED as expected: 2 of 3 failed" --patch "$work/fix.patch" --test $T
 expect "mutate: a mutation that does not build" 3 0 "Nothing builds with the mutation" --mutate "$C:Other = 1=>BROKEN" --test $T
 expect "mutate: red, then green" 0 2 "RED as expected: 2 of 3 failed" --mutate "$C:Limit = 5=>Limit = 6" --test $T
+seen "mutate: the test runs on the mutated text" <<< $'Limit = 6;\nOther = 1;'
+expect "mutate: two mutations of one file in one run" 0 2 "RED as expected: 2 of 3 failed" \
+    --mutate "$C:Limit = 5=>Limit = 6" --mutate "$C:Other = 1=>Other = 2" --test $T
+seen "mutate: both are in the text" <<< $'Limit = 6;\nOther = 2;'
+expect "mutate: the second text overlaps the first" 2 0 "overlaps the OLD text of an earlier mutation" \
+    --mutate "$C:Limit = 5=>Limit = 6" --mutate $C --old $'5;\nOther' --new $'5;\nAnother' --test $T
+expect "mutate: the first mutation makes the second text ambiguous" 2 0 "occurs 2 times in $C once the mutations before it" \
+    --mutate "$C:Limit = 5=>Other = 1" --mutate "$C:Other = 1=>Other = 2" --test $T
+expect "mutate: refuses the control character it marks with" 2 0 "control character" \
+    --mutate $C --old $'Limit\001' --new X --test $T
+
+# Characters a pattern, a replacement or an escape would take for its own, CRLF, UTF-8, no newline at the end.
+printf 'Limit = 5;\r\nA = "[a-z]*\\d?" + \xc3\xa9;\r\nEnd' > $C
+expect "mutate: special characters in OLD and NEW" 0 2 "RED as expected: 2 of 3 failed" \
+    --mutate "$C:Limit = 5=>Limit = 6" --mutate $C --old '"[a-z]*\d?" + ' --new '"&\1\n$x'"'"'" * ' --test $T
+seen "mutate: they are in the text as they were given" < <(printf 'Limit = 6;\r\nA = "&\\1\\n$x'"'"'" * \xc3\xa9;\r\nEnd')
+
+# A large service, and an OLD that begins with a character the file is full of: a search with the replacement of
+# bash 3.2 does not end in it within the 30 s given here, and it is deaf to a TERM. The file is not mutated yet then, so the kill leaves nothing behind.
+awk 'BEGIN { for (i = 0; i < 2000; i++) print "        var value" i " = await ComputeAsync(" i ", cancellationToken);"; print "Limit = 5;" }' > $C
+cp "$C" "$BINARY"
+"$BASH" "$script" --mutate "$C: = 5;=> = 6;" --test $T > "$work/large" 2>&1 &
+pid=$!
+waited=0
+while kill -0 $pid 2>/dev/null && [ $waited -lt 30 ]; do sleep 1; waited=$((waited + 1)); done
+if kill -9 $pid 2>/dev/null; then
+    echo "FAILED: mutate: a file of $(($(wc -c < $C) / 1024)) KB takes more than 30 s"
+    problems=$((problems + 1))
+elif grep -q "RED as expected" "$work/large"; then
+    echo "ok: mutate: a file of $(($(wc -c < $C) / 1024)) KB"
+else
+    echo "FAILED: mutate: a large file:"
+    sed 's/^/    /' "$work/large"
+    problems=$((problems + 1))
+fi
+wait $pid 2>/dev/null
+git checkout -q -- $C
+
 expect "each: both sides of one value, three runs" 0 3 "RED as expected: each of 2 mutation(s)" \
     --each --mutate "$C:Limit = 5=>Limit = 4" --mutate "$C:Limit = 5=>Limit = 6" --test $T
 expect "each: the --old/--new form" 0 2 "RED as expected: each of 1 mutation(s)" \
