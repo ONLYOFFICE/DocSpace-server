@@ -73,7 +73,7 @@ public abstract class RecentTestBase(AspireAppFixture fixture) : RoomsPermission
                 return recent;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 

@@ -128,8 +128,14 @@ public class BaseTest(
     {
         var setupSw = Stopwatch.StartNew();
 
-        // Register a brand-new portal for this test and bind a fresh set of clients to it.
-        _clients = await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        if (NeedsLazyResources)
+        {
+            await WaitForLazyResourcesAsync();
+        }
+
+        // Register a brand-new portal for this test and bind a fresh set of clients to it, unless the class shares one.
+        _clients = Shared?.Clients ?? await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        Shared?.ResetClients();
 
         _filesClient = _clients.FilesHttpClient;
         _peopleClient = _clients.PeopleHttpClient;
@@ -178,6 +184,20 @@ public class BaseTest(
     }
 
     /// <summary>
+    /// True for a test class that needs the services of <see cref="AspireAppFixture"/> the run does not wait for.
+    /// </summary>
+    protected virtual bool NeedsLazyResources => false;
+
+    /// <summary>
+    /// Waits for the services the run does not wait for, for a single test of a class the others do not need them in. The
+    /// wait is shared by every test that needs them, so it is not cancelled itself: this test just stops waiting.
+    /// </summary>
+    protected Task WaitForLazyResourcesAsync()
+    {
+        return fixture.WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
     /// Whether the portal gets an AI model profile before the test runs. The integration-test stack has neither an AI
     /// gateway nor the AI service, and without a profile the portal refuses to create an AI project.
     /// </summary>
@@ -190,9 +210,47 @@ public class BaseTest(
 
     public virtual ValueTask DisposeAsync()
     {
-        // Each test owns its portal and clients; nothing is shared, so just dispose the clients.
-        _clients.Dispose();
+        // A test owns its portal and clients and disposes them; the portal of a class is disposed by its fixture.
+        if (Shared == null)
+        {
+            _clients.Dispose();
+        }
+
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// The portal the tests of this class share, or null when every test registers its own, which is the default.
+    /// See <see cref="SharedPortal"/> for the tests that may share one.
+    /// </summary>
+    protected virtual SharedPortal? Shared => null;
+
+    /// <summary>
+    /// A member of the given type that the test only acts as: one for the class when it shares its portal, a new one
+    /// otherwise. A test that changes the member itself (type, status, profile) invites its own.
+    /// </summary>
+    protected Task<User> SharedMember(EmployeeType employeeType)
+    {
+        return Shared == null
+            ? InviteMember(employeeType)
+            : Shared.OnceAsync($"member:{employeeType}", () => InviteMember(employeeType));
+    }
+
+    /// <summary>
+    /// Moves the expiration date of an external link of this portal into the past, so a test of an expired link does not
+    /// wait for one to expire. Written to the database, since the API takes no past date. That a link does
+    /// expire by the server's clock is <c>FileShareTests.PrimaryExternalLink_WithDateExpired_ReturnsFileData</c>.
+    /// </summary>
+    protected async Task ExpireLinkAsync(Guid linkId)
+    {
+        await using var db = await fixture.CreateDbContextAsync<FilesDbContext>(TestContext.Current.CancellationToken);
+
+        var record = db.Security.Where(row => row.TenantId == TenantId && row.Subject == linkId);
+        var options = await record.Select(row => row.Options).SingleAsync(TestContext.Current.CancellationToken);
+        options.ExpirationDate = DateTime.UtcNow.AddMinutes(-1);
+
+        (await record.ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Options, options), TestContext.Current.CancellationToken))
+            .Should().Be(1, "the link has one record");
     }
 
     /// <summary>
@@ -430,7 +488,7 @@ public class BaseTest(
                     "the room template must be created within 30 seconds (progress {0}, error '{1}')", status.Progress, status.Error);
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 

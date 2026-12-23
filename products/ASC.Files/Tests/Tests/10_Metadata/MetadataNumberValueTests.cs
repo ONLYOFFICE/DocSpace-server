@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// the clearing one, and what lies beyond the range or in another member.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataNumberValueTests(AspireAppFixture fixture) : MetadataFieldTypeTestBase(fixture)
+public class MetadataNumberValueTests(AspireAppFixture fixture, SharedPortal shared) : MetadataFieldTypeTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     public static TheoryData<MetadataEntryKind, long?> Accepted => MetadataKindData.Both<long?>(
         0, -7, MetadataService.MaxNumberValue, -MetadataService.MaxNumberValue, null);
 

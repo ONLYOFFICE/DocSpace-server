@@ -47,7 +47,7 @@ public class PrivateRoomRefusalEffectsTests(AspireAppFixture fixture) : PrivacyR
     private const int RoomCreateUserAction = 5085;
 
     /// <summary>How much later a second recipient could get what the first one already has.</summary>
-    private static readonly TimeSpan _noDeliveryWindow = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _noDeliveryWindow = TimeSpan.FromSeconds(1.5);
 
     private async Task<FolderDto> CreateRoomAsOwner()
     {

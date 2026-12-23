@@ -39,8 +39,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// taking the template off the folder.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataCascadeAssignmentTests(AspireAppFixture fixture) : BaseTest(fixture)
+public class MetadataCascadeAssignmentTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string ClientField = "Client";
     private const MetadataConflictResolveType Overwrite = MetadataConflictResolveType.Overwrite;
 

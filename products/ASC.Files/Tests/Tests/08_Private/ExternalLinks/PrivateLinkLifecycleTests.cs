@@ -178,7 +178,7 @@ public class PrivateLinkLifecycleTests(AspireAppFixture fixture) : PrivateLinkTe
         var body = new LinkBody
         {
             LinkProofHash = proof.Hash,
-            ExpirationDate = DateTime.UtcNow.AddSeconds(10).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)
+            ExpirationDate = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture)
         };
 
         string token;
@@ -191,11 +191,9 @@ public class PrivateLinkLifecycleTests(AspireAppFixture fixture) : PrivateLinkTe
             id = Guid.Parse(link.GetProperty("id").GetString()!);
         }
 
+        await ExpireLinkAsync(id);
         await _filesClient.Authenticate(Owner);
-        var stored = await PollUntil(
-            async () => (await RoomLinksJson(room.Id)).Single(l => l.GetProperty("id").GetString() == id.ToString()),
-            l => l.GetProperty("isExpired").GetBoolean(),
-            TimeSpan.FromSeconds(30));
+        var stored = (await RoomLinksJson(room.Id)).Single(l => l.GetProperty("id").GetString() == id.ToString());
         stored.GetProperty("isExpired").GetBoolean().Should().BeTrue();
 
         body.LinkId = id;

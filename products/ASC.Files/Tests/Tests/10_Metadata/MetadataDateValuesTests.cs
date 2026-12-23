@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// i.e. the write and the filter must agree on the time zone of an offset-less value.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataDateValuesTests(AspireAppFixture fixture) : BaseTest(fixture)
+public class MetadataDateValuesTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string SignedField = "Signed";
 
     [Fact]

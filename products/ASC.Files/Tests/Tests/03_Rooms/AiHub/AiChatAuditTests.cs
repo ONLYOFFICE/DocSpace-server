@@ -198,7 +198,7 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
                 return events;
             }
 
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
@@ -216,7 +216,7 @@ public class AiChatAuditTests(AspireAppFixture fixture) : AiHubTestBase(fixture)
                 return ids;
             }
 
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

@@ -45,6 +45,7 @@ global using ASC.AI.Tests.ApiFactories;
 global using ASC.Core.Common.EF.Model.Ai.Legacy;
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
+global using ASC.Tests.Common.Ordering;
 
 global using DocSpace.API.SDK.Api.People;
 global using DocSpace.API.SDK.Client;

@@ -41,6 +41,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomLeaveAndClearTests(AspireAppFixture fixture) : PrivateRoomMembersTestBase(fixture)
 {
     private sealed record People(User Reader, User Author, User Editor, User Manager, User OtherManager);

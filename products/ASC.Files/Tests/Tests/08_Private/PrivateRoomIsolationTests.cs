@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMembersTestBase(fixture)
 {
     private const string KeyMarker = "ISOLATION-FILEKEY-";
@@ -71,8 +72,8 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
         var innerTitle = "P3INNER" + Guid.NewGuid().ToString("N")[..6];
         var outer = await CreateSubfolder(room.Id, outerTitle);
         var inner = await CreateSubfolder(outer.Id, innerTitle);
-        var rootFile = await UploadBytes(room.Id, MarkedBytes("ISO-ROOT"));
-        var deepFile = await UploadBytes(inner.Id, MarkedBytes("ISO-DEEP"));
+        var files = await Task.WhenAll(UploadBytes(room.Id, MarkedBytes("ISO-ROOT")), UploadBytes(inner.Id, MarkedBytes("ISO-DEEP")));
+        var (rootFile, deepFile) = (files[0], files[1]);
 
         return new Scene(room.Id, title, outer.Id, outerTitle, inner.Id, innerTitle, rootFile, deepFile);
     }
@@ -120,6 +121,33 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
         ("files.getPresignedUri", () => Attempt(() => _filesApi.GetPresignedUriWithHttpInfoAsync(s.RootFile.Id, Ct))),
         ("sharing.getFileSecurityInfo", () => Attempt(() => _sharingApi.GetFileSecurityInfoWithHttpInfoAsync(s.RootFile.Id, cancellationToken: Ct)))
     ];
+
+    /// <summary>
+    /// Every read of the scene answers the member with 200 and the outsider with 403 that names nothing of the scene.
+    /// The reads of one caller run at once: the client carries one caller at a time, so the two sets follow each other,
+    /// and it stays signed in as the outsider.
+    /// </summary>
+    private async Task AssertReadByTheMemberOnly(Scene scene, User member, User outsider)
+    {
+        var readers = Readers(scene);
+
+        await _filesClient.Authenticate(member);
+        var controls = await Task.WhenAll(readers.Select(reader => reader.Call()));
+
+        await _filesClient.Authenticate(outsider);
+        var refusals = await Task.WhenAll(readers.Select(reader => reader.Call()));
+
+        for (var i = 0; i < readers.Count; i++)
+        {
+            var name = readers[i].Name;
+            controls[i].Status.Should().Be(200, $"{name}: control");
+            refusals[i].Status.Should().Be(403, $"{name}: refused caller");
+            foreach (var secret in scene.Secrets)
+            {
+                refusals[i].Text.Should().NotContain(secret, $"{name}: protected data in the refusal");
+            }
+        }
+    }
 
     private async Task<User> Outsider(string kind, Scene scene)
     {
@@ -178,23 +206,8 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
         await IssueFileKey(scene.RootFile.Id, manager.Id, KeyMarker + "manager");
         var filesBefore = await FileIdsIn(scene.RoomId);
 
-        foreach (var reader in Readers(scene))
-        {
-            await _filesClient.Authenticate(manager);
-            var control = await reader.Call();
-            control.Status.Should().Be(200, $"{reader.Name}: control");
+        await AssertReadByTheMemberOnly(scene, manager, subject);
 
-            await _filesClient.Authenticate(subject);
-            var refused = await reader.Call();
-
-            refused.Status.Should().Be(403, $"{reader.Name}: refused caller");
-            foreach (var secret in scene.Secrets)
-            {
-                refused.Text.Should().NotContain(secret, $"{reader.Name}: protected data in the refusal");
-            }
-        }
-
-        await _filesClient.Authenticate(subject);
         foreach (var folderId in new[] { scene.RoomId, scene.InnerId })
         {
             (await StatusOf(() => _foldersApi.CreateFolderWithHttpInfoAsync(folderId, new CreateFolder("p3-planted"), Ct))).Should().Be(403, $"createFolder in {folderId}");
@@ -227,20 +240,7 @@ public class PrivateRoomIsolationTests(AspireAppFixture fixture) : PrivateRoomMe
         var scene = new Scene(room.Id, title, outer.Id, outerTitle, inner.Id, innerTitle, await UploadBytes(room.Id, MarkedBytes("ISO-ROOT")), await UploadBytes(inner.Id, MarkedBytes("ISO-DEEP")));
         (await Accesses(room.Id)).Should().NotContainKey(Owner.Id);
 
-        foreach (var reader in Readers(scene))
-        {
-            await _filesClient.Authenticate(admin);
-            (await reader.Call()).Status.Should().Be(200, $"{reader.Name}: control");
-
-            await _filesClient.Authenticate(Owner);
-            var refused = await reader.Call();
-
-            refused.Status.Should().Be(403, reader.Name);
-            foreach (var secret in scene.Secrets)
-            {
-                refused.Text.Should().NotContain(secret, reader.Name);
-            }
-        }
+        await AssertReadByTheMemberOnly(scene, admin, Owner);
 
         foreach (var folderId in new[] { scene.RoomId, scene.InnerId })
         {

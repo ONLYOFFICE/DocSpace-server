@@ -290,7 +290,7 @@ Navigate to `server/common/ASC.AppHost` and choose a profile:
 
 > **Note:** Aspire launches multiple services — some run directly, others in Docker containers. Press `Ctrl+C` to stop all services.
 
-> **Memory:** the containers are sized to fit the 8 GB Docker Desktop default. In every launch profile: OpenSearch gets a 512 MiB heap (with a matching smaller indexer bulk portion), Identity a 384 MiB heap, MySQL runs without `performance_schema`, each of them under a `--memory` cap, and the Document Server uses the AppHost's MySQL, RabbitMQ and Redis instead of its bundled ones (its schema lands in the `onlyoffice` database) with its editing state on the `docspace-editors-state` volume. Only in Docker mode (`Docker=true`), where the .NET services run in containers too, those containers run Workstation GC under a `--memory` cap. DBGate, RedisInsight, the OpenSearch dashboard and the RabbitMQ management UI (~450 MiB together) can be left out with `DEV_TOOLS=false`. The sizing lives in `common/ASC.AppHost/Configuration/ContainerMemoryExtensions.cs`.
+> **Memory:** the containers are sized to fit the 8 GB Docker Desktop default. In every launch profile: OpenSearch gets a 512 MiB heap (with a matching smaller indexer bulk portion), the Java Identity containers (with `IDENTITY_JAVA=true`) a 384 MiB heap, MySQL runs without `performance_schema`, each of them under a `--memory` cap, and the Document Server uses the AppHost's MySQL, RabbitMQ and Redis instead of its bundled ones (its schema lands in the `onlyoffice` database) with its editing state on the `docspace-editors-state` volume. Only in Docker mode (`Docker=true`), where the .NET services run in containers too, those containers run Workstation GC under a `--memory` cap. DBGate, RedisInsight, the OpenSearch dashboard and the RabbitMQ management UI (~450 MiB together) can be left out with `DEV_TOOLS=false`. The sizing lives in `common/ASC.AppHost/Configuration/ContainerMemoryExtensions.cs`.
 
 ### Development with VSCode
 
@@ -354,8 +354,9 @@ $c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|
 | Telegram | 5050 | Telegram integration |
 | AI | 5157 | AI service |
 | AI Worker | 5154 | AI processing |
-| Identity Authorization | 8080 | Auth service |
-| Identity Registration | 9090 | Identity service |
+| Identity | 5028 | OAuth2 server and the applications API (`common/services/ASC.Identity`) |
+| Identity Authorization (Java) | 8080 | Auth service, only with `IDENTITY_JAVA=true` |
+| Identity Registration (Java) | 9090 | Identity service, only with `IDENTITY_JAVA=true` |
 | SSO Auth | 9834 | SSO authentication |
 | WebDAV | 1900 | WebDAV protocol |
 | MySQL | 3306 | Database server |
@@ -364,6 +365,10 @@ $c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|
 | Redis | 6379 | Cache server |
 | RabbitMQ | 5672, 15672 | Message broker + Management UI |
 | OpenSearch | 9200, 9600 | Search engine |
+
+The identity service is the .NET one by default. `IDENTITY_JAVA=true` starts the two Java containers in its place, for
+a run to compare with; `IDENTITY_DYNAMODB=true` adds a DynamoDB local for its client table on a SaaS stack. Both are read
+from the AppHost's configuration, as an environment variable or an appsettings value.
 
 ## Testing
 
