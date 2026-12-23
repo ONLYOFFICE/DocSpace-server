@@ -1817,10 +1817,10 @@ $TrulyYours</value>
     <value>保留您的 ${LetterLogoText} 空间的最后机会（删除日期： $DeleteDateShort）</value>
   </data>
   <data name="subject_saas_owner_retention_inactivity_warning" xml:space="preserve">
-    <value>${LetterLogoText} のスペースがお待ちしています（$BlockDateShort までに対応が必要です）</value>
+    <value>您的 ${LetterLogoText} 空间想念您（请在 $BlockDateShort 前采取行动）</value>
   </data>
   <data name="subject_saas_owner_retention_unpaid_warning" xml:space="preserve">
-    <value>${LetterLogoText} のスペースがお待ちしています（$BlockDateShort までに対応が必要です）</value>
+    <value>您的 ${LetterLogoText} 空间想念您（请在 $BlockDateShort 前采取行动）</value>
   </data>
   <data name="subject_saas_owner_retention_wallet_warning" xml:space="preserve">
     <value>您的 ${LetterLogoText} 空间中仍有资金（请在 $BlockDate 前采取行动）</value>
