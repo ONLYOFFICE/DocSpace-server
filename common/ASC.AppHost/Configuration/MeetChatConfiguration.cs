@@ -148,7 +148,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// default; MEET_IMAGE names another one (compose.yml of the repository builds meetings-web:local), MEET_PATH a
     /// checkout to build, which compiles the whole interface and the Rust services and takes a while the first time.
     /// </summary>
-    public MeetChatConfiguration AddMeet()
+    public MeetChatConfiguration AddMeet(bool chat)
     {
         var containerfile = Path.Combine("resources", "web-image", "Containerfile");
         var image = ServiceImage("meet", "MEET_IMAGE", "MEET_PATH", containerfile);
@@ -195,12 +195,18 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("MEET_GATE_PORTAL_PATH", "true")
             // a room's meeting may let guests start it before the host: the meeting service below lets guests in
             .WithEnvironment("MEET_GATE_GUEST_START", "true")
-            .WithEnvironment("MEET_GATE_ROOM_NAME_KEY_FILE", "/keys/meet/room-names.key")
-            .WithEnvironment("MEET_GATE_CHAT_ADMIN_URL", $"http://{ChatContainer}:8081")
-            .WithEnvironment("MEET_GATE_CHAT_ADMIN_TOKEN_FILE", "/keys/shared/chat-admin.token")
-            .WithEnvironment("MEET_GATE_CHAT_BOT_ID", "5f1e7d2a-6c3b-4e8a-9d0f-1b2c3d4e5f60")
-            .WithEnvironment("MEET_GATE_CHAT_BOT_USERNAME", "meetings")
-            .WithEnvironment("MEET_GATE_CHAT_BOT_NAME", "Meetings");
+            .WithEnvironment("MEET_GATE_ROOM_NAME_KEY_FILE", "/keys/meet/room-names.key");
+
+        // the invitations go through the chat's bot: only when there is a chat
+        if (chat)
+        {
+            gate
+                .WithEnvironment("MEET_GATE_CHAT_ADMIN_URL", $"http://{ChatContainer}:8081")
+                .WithEnvironment("MEET_GATE_CHAT_ADMIN_TOKEN_FILE", "/keys/shared/chat-admin.token")
+                .WithEnvironment("MEET_GATE_CHAT_BOT_ID", "5f1e7d2a-6c3b-4e8a-9d0f-1b2c3d4e5f60")
+                .WithEnvironment("MEET_GATE_CHAT_BOT_USERNAME", "meetings")
+                .WithEnvironment("MEET_GATE_CHAT_BOT_NAME", "Meetings");
+        }
 
         // The meeting host's part of the gate: the redirect to a portal's host and the token exchange of the sign-in
         // page (the gate's README, "A deployment that runs the gate").
@@ -468,6 +474,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 }
                 # the portal's meetings on its own host: the meeting web server asks the gate which portal the host is
                 location = /meet {
+                    # relative: a scheme or a port in front of the router stays the browser's
+                    absolute_redirect off;
                     return 301 /meet/;
                 }
                 location ^~ /meet/ {
@@ -486,6 +494,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 $$"""
                 # the team chat: its web client, API and socket under /chat/
                 location = /chat {
+                    # relative: a scheme or a port in front of the router stays the browser's
+                    absolute_redirect off;
                     return 301 /chat/;
                 }
                 location ^~ /chat/ {

@@ -289,7 +289,7 @@ var meetChat = meet || chat ? new MeetChatConfiguration(builder, basePath) : nul
 
 if (meet)
 {
-    meetChat!.AddMeet();
+    meetChat!.AddMeet(chat);
 }
 
 if (chat)
