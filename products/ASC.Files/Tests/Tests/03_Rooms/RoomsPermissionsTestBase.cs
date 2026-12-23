@@ -89,7 +89,7 @@ public abstract class RoomsPermissionsTestBase(
                     "the room must be created from the template within 30 seconds (progress {0}, error '{1}')", status.Progress, status.Error);
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
         }
     }
 

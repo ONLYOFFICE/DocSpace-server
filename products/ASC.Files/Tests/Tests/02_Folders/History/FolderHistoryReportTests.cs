@@ -231,7 +231,7 @@ public class FolderHistoryReportTests(
                 return report;
             }
 
-            await Task.Delay(1_000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 

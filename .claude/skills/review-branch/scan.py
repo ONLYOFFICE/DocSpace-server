@@ -906,7 +906,7 @@ NUMBER_CLAIM = re.compile(
     r"|\b(?:at most|at least|up to|no more than|no fewer than|maximum of|limit of)\s+\d+"
     r"|\b(?:yesterday|today|tomorrow)\b", re.I)
 # The result lines prove-red.sh writes, pasted into a commit message, are measurements, not claims about the code.
-PROVE_RED_LINE = re.compile(r"^\s*(?:prove-red\b|RED as expected|STILL GREEN)")
+PROVE_RED_LINE = re.compile(r"^\s*(?:prove-red\b|RED as expected|RED before the fix|STILL GREEN)")
 
 
 def comment_spans(s: str, backtick: bool = False) -> list[tuple[int, int]]:
@@ -2120,9 +2120,9 @@ def main() -> None:
         print(f"  new [Trait(\"Bug\")]: {', '.join(bugs)}")
     for p in test_files[:20]:
         print(f"    {p}")
-    # fixing-findings.md §6, the batch check, point 4: a behavioural fix is proven red, or its commit says it is not
-    # proven and why. A fix commit is told by its subject (`fix:`, `fix(area):`, "Fix ..."); a fix committed under
-    # another subject is not seen.
+    # fixing-findings.md §6, the batch check, point 4: the test of a behavioural fix was seen red, before the fix or
+    # by prove-red.sh taking it away, or the commit says it is not proven and why. A fix commit is told by its
+    # subject (`fix:`, `fix(area):`, "Fix ..."); a fix committed under another subject is not seen.
     unproven = []
     files_of: dict[str, list[str]] = {}
     for block in git("log", "--no-merges", "--name-only", "--format=%x1e%h", f"{merge_base}..{a.head}").split("\x1e"):
@@ -2132,11 +2132,11 @@ def main() -> None:
     for sha, body in commit_bodies:
         if not re.match(r"\s*fix\b", body, re.I):
             continue
-        if re.search(r"\bRED as expected\b", body) or re.search(r"\bnot proven\b", body, re.I):
+        if re.search(r"\bRED (?:as expected|before the fix)\b", body) or re.search(r"\bnot proven\b", body, re.I):
             continue
         if any(is_cs(p) and not is_test(p) for p in files_of.get(sha, [])):
             unproven.append(f"    {sha} {body.strip().splitlines()[0][:100]}")
-    print("  fix commits that change product .cs with no prove-red result and no \"not proven\" line:")
+    print("  fix commits that change product .cs with no red result (RED before the fix, RED as expected) and no \"not proven\" line:")
     print_capped(unproven, 20, a.full, "    none")
     print()
 

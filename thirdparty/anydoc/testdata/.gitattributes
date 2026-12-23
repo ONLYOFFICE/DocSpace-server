@@ -1,0 +1,15 @@
+*.docx binary
+*.docm binary
+*.dotx binary
+*.dotm binary
+*.xlsx binary
+*.xlsm binary
+*.xltx binary
+*.xltm binary
+*.xlam binary
+*.ppt binary
+*.pptx binary
+*.pptm binary
+*.ppsx binary
+*.ppsm binary
+*.pdf binary

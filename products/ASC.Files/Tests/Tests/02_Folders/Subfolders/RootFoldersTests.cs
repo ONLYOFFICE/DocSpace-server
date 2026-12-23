@@ -214,7 +214,7 @@ public class RootFoldersTests(
                 break;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
 
         matchingFiles.Should().NotBeEmpty();

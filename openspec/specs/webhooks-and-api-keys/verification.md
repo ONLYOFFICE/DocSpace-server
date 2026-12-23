@@ -226,7 +226,7 @@ scenarios (was 22 / 86). The API-key part of the spec and its tests were not tou
   (`PinnedHttpClientSslIgnore`, `WebhookHttpClientSslIgnore`); mentioned in the URL-validation requirement, no
   test. The `https` half of "SSL left out follows the scheme" needs a public https host and is untested.
 - **Thread count of the sender** (`webhooks:threadCount`, default 10, cut to 100), the claim lease (10 minutes
-  or the attempt lease), the upkeep period (10 minutes) and the sender's poll period (5 seconds): operational.
+  or the attempt lease), the upkeep period (10 minutes) and the sender's poll period (5 seconds by default, `webhooks:pollPeriod`): operational.
 - **Row bookkeeping of a backup restore or a region move** (`RestoredFromBackupNote`, `MovedInFlightNote`):
   the backup capability.
 - **TS scenario "API key with accounts:read scope cannot access rooms"**: not ported (the Web.Api test project

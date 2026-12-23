@@ -63,7 +63,8 @@ public class TariffService(
     DocsCloudClient docsCloudClient,
     IServiceProvider serviceProvider,
     ResiliencePipelineProvider<string> resiliencePipelineProvider,
-    TenantExtraConfig tenantExtraConfig)
+    TenantExtraConfig tenantExtraConfig,
+    TimeProvider timeProvider = null)
     : ITariffService
 {
     private static readonly TimeSpan _defaultCacheExpiration = TimeSpan.FromMinutes(5);
@@ -1809,8 +1810,8 @@ public class TariffService(
         }
         else if (!cancellationToken.IsCancellationRequested)
         {
-            using var pollDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            pollDeadline.CancelAfter(_balancePollDeadline);
+            using var deadline = new CancellationTokenSource(_balancePollDeadline, timeProvider ?? TimeProvider.System);
+            using var pollDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
 
             var pipeline = resiliencePipelineProvider.GetPipeline<bool>(AccountingHttpClientExtension.BalanceResiliencePipelineName);
 

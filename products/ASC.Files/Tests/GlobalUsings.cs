@@ -58,6 +58,7 @@ global using ASC.Files.Tests.Tests._03_Rooms;
 global using ASC.Files.Tests.Tests._06_Operations.Statuses;
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
+global using ASC.Tests.Common.Ordering;
 
 global using DocSpace.API.SDK.Api.Authentication;
 global using DocSpace.API.SDK.Api.Files;
@@ -73,6 +74,7 @@ global using FluentAssertions;
 global using Microsoft.EntityFrameworkCore.Migrations.Operations;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Logging.Abstractions;
 
 global using SocketIOClient.Exceptions;
 

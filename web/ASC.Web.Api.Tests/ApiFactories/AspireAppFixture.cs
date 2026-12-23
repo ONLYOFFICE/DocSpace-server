@@ -35,21 +35,24 @@ namespace ASC.Web.Api.Tests.ApiFactories;
 
 /// <summary>
 /// The Web.Api suite's Aspire host: Web.Api itself is always started by the base fixture, plus
-/// People (members and guests a test invites) and the two identity containers the OAuth2 suites
-/// talk to; Web.Studio and Files only for the webhook tests, which wait for them themselves.
+/// People (members and guests a test invites) and the identity service the OAuth2 suites talk to;
+/// Web.Studio and Files only for the webhook tests, which wait for them themselves.
 /// </summary>
 public class AspireAppFixture : AspireHostFixture<PortalClients>
 {
     // Web.Studio hosts the only subscriber that persists audit events published to the event bus,
     // which the Apps audit trail suite reads back.
     protected override IEnumerable<string> Resources =>
-        [ResourceNames.People, ResourceNames.WebStudio, ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization];
+        [ResourceNames.People, ResourceNames.WebStudio, .. IdentityResources];
 
     // the webhook tests (NeedsLazyResources) wait for these themselves. Web.Studio runs the sender, and Files publishes
     // the file events of the payload tests; Files is the slowest service to come up, and the rest of the suite does
     // not need it
     protected override IEnumerable<string> LazyResources =>
         [ResourceNames.WebStudio, ResourceNames.Files];
+
+    // A member is deleted at the identity service through the router.
+    protected override bool NeedsRouter => true;
 
     protected override PortalClients CreateClients(PortalContext context)
     {
@@ -70,5 +73,31 @@ public class AspireAppFixture : AspireHostFixture<PortalClients>
 
         // Touch the settings path — the one every test hits right after signing in.
         await clients.CommonSettingsApi.GetPortalSettingsAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        await WarmUpWebhookAsync(clients);
+    }
+
+    /// <summary>
+    /// Subscribes the warm-up portal to a webhook, so the receiver inside this process answers its first request here and
+    /// not under the first burst of tests: there it took 15 s, and every subscription asked for meanwhile was refused,
+    /// since the portal waits 10 s for its probe (measured 2026-12-20). Best effort: a failure is written to the timing
+    /// log and leaves the tests as they were.
+    /// </summary>
+    private static async Task WarmUpWebhookAsync(PortalClients clients)
+    {
+        try
+        {
+            await Timing.Measure("warmup.webhook", async () =>
+            {
+                var subscription = Tests._02_Settings.Webhooks.WebhooksTestData.CreateWebhookDto(enabled: true);
+                subscription.Uri = Tests._02_Settings.Webhooks.WebhookReceiver.Create().TargetUri;
+
+                await clients.WebhooksApi.CreateWebhookAsync(subscription, TestContext.Current.CancellationToken);
+            });
+        }
+        catch (Exception e)
+        {
+            Timing.Write($"warmup.webhook.failed({e.GetType().Name}: {e.Message})", 0);
+        }
     }
 }

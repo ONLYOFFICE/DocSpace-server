@@ -36,6 +36,7 @@
          the template gallery client that OFormRequestManagerTests runs against a stub gallery. None of them start the
          Aspire host the ASC.Files.Tests assembly needs. -->
     <ProjectReference Include="..\..\..\products\ASC.Files\Core\ASC.Files.Core.csproj" />
+    <ProjectReference Include="..\..\..\products\ASC.Files\TextExtraction\ASC.Files.TextExtraction.csproj" />
     <!-- ASC.Webhooks.Contract generates docspace-webhooks.yaml: WebhookContractTests fails when the committed contract
          no longer matches the payload DTOs. -->
     <ProjectReference Include="..\..\Tools\ASC.Webhooks.Contract\ASC.Webhooks.Contract.csproj" />
@@ -55,6 +56,11 @@
     <ProjectReference Include="..\..\..\products\ASC.People\Server\ASC.People.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.AI\Worker\ASC.AI.Worker.csproj" />
     <ProjectReference Include="..\..\..\products\ASC.Files\Server\ASC.Files.csproj" />
+    <!-- ASC.AI (AI.Server) carries AttachmentsStorageService: TextExtractorRegistrationTests checks the extraction
+         priority it takes. -->
+    <ProjectReference Include="..\..\..\products\ASC.AI\Server\ASC.AI.csproj" />
+    <!-- ASC.Files.Worker carries IndexEventProcessingService: IndexEventProcessingServiceTests runs it on a channel of its own. -->
+    <ProjectReference Include="..\..\..\products\ASC.Files\Worker\ASC.Files.Worker.csproj" />
     <ProjectReference Include="..\..\ASC.Socket.Server\ASC.Socket.Server.csproj" />
     <!-- ASC.Web.Studio carries SocketHost, the hub of each Web.Studio process: SocketMultiNodeTests runs two of them on one
          transport. -->
@@ -71,6 +77,11 @@
     <!-- SocketHubRefusalsTests checks this reader of the integration suites against the real log message. The file alone:
          ASC.Tests.Common would bring the Aspire AppHost. -->
     <Compile Include="..\ASC.Tests.Common\ApiFactories\SocketHubRefusals.cs" Link="SocketHubRefusals.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The corpus of the anydoc converter: BuiltinTextExtractorTests run the built-in extractor over it. -->
+    <None Include="..\..\..\thirdparty\anydoc\testdata\*" Exclude="..\..\..\thirdparty\anydoc\testdata\.gitattributes" CopyToOutputDirectory="PreserveNewest" LinkBase="anydoc-testdata" />
   </ItemGroup>
 
   <ItemGroup>

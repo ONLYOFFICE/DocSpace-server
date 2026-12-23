@@ -447,7 +447,7 @@ $OrangeButton
 
 Հարգելի $OwnerName,
 
-"${__VirtualRootPath}":"${__VirtualRootPath}" պորտալի սեփականատիրոջը փոխելու հարցում է եղել $UserName-ի:
+"${__VirtualRootPath}":"${__VirtualRootPath}" պորտալի սեփականատիրոջը փոխելու հարցում է եղել ${UserName}-ի:
 
 Գործողությունը հաստատելու համար խնդրում ենք հետևել ստորև նշված հղմանը.
 
@@ -1527,7 +1527,7 @@ ${LetterLogoText} Աջակցության թիմ
 [$__AuthorName]($__AuthorUrl) փոխել է իր պրոֆիլի տվյալները [${__VirtualRootPath}](${__VirtualRootPath}) պորտալում.</value>
   </data>
   <data name="pattern_send_whats_new" xml:space="preserve">
-    <value>h1.Ահա, թե ինչ նորություն կա ձեր "${__VirtualRootPath}":"${__VirtualRootPath}" $Date-ին
+    <value>h1.Ահա, թե ինչ նորություն կա ձեր "${__VirtualRootPath}":"${__VirtualRootPath}" ${Date}-ին
 
 #foreach($activity in $Activities)
 $activity

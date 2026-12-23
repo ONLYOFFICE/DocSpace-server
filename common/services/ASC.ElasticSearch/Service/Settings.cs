@@ -46,15 +46,34 @@ public class Settings
         set;
     }
 
+    /// <summary>
+    /// The default of <see cref="MaxContentLength"/>, in bytes. Its half, the bulk portion, holds the base64 content of the
+    /// largest file indexed by content (<see cref="DefaultMaxFileSize"/>, 13.3 MB as base64) with room for the JSON around it,
+    /// and stays within the 5-15 MiB bulk size OpenSearch recommends to start from. A reindex of 802 files (210 MB as base64)
+    /// raised the working set of the indexing process by 260-355 MB with 100 MB, the earlier default, and by 125-185 MB with
+    /// 30 MB, in the same 12.5-13.9 s; OpenSearch reserved 15 MB per request instead of 50 MB (measured 2026-12-21).
+    /// </summary>
+    public const long DefaultMaxContentLength = 30 * 1024 * 1024L;
+
+    /// <summary>
+    /// The default of <see cref="MaxFileSize"/>, in bytes: the content of a larger file is not indexed, only its metadata.
+    /// </summary>
+    public const long DefaultMaxFileSize = 10 * 1024 * 1024L;
+
+    /// <summary>
+    /// The size limit of a request to OpenSearch the indexer goes by, in bytes (elastic:MaxContentLength). BaseIndexer fills
+    /// a bulk request with base64 file content up to half of it, so with the JSON around the content the request stays under
+    /// OpenSearch's http.max_content_length (100 MB by default); a document at least as long as the half goes alone.
+    /// </summary>
     public long? MaxContentLength
     {
-        get => field ?? 100 * 1024 * 1024L;
+        get => field ?? DefaultMaxContentLength;
         set;
     }
 
     public long? MaxFileSize
     {
-        get => field ?? 10 * 1024 * 1024L;
+        get => field ?? DefaultMaxFileSize;
         set;
     }
 
@@ -71,6 +90,11 @@ public class Settings
     }
 
     public Authentication Authentication { get; set; }
+
+    /// <summary>
+    /// Whether an OpenSearch connection is configured: <see cref="Scheme"/>, <see cref="Host"/> and <see cref="Port"/> are set.
+    /// </summary>
+    public bool IsConfigured => !string.IsNullOrEmpty(Scheme) && !string.IsNullOrEmpty(Host) && Port.HasValue;
 
     public ApiKey ApiKey { get; set; }
 

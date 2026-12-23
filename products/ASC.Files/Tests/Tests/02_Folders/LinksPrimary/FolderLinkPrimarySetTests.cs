@@ -38,6 +38,7 @@ namespace ASC.Files.Tests.Tests._02_Folders.LinksPrimary;
 /// targets the existing primary link's id) — setting a folder's primary external link.
 /// </summary>
 [Trait("Category", "Folders")]
+[SlowClass]
 public class FolderLinkPrimarySetTests(
     AspireAppFixture fixture)
     : FolderLinkPrimaryTestBase(fixture)
@@ -396,22 +397,12 @@ public class FolderLinkPrimarySetTests(
             new FolderLinkRequest(
                 linkId: linkId,
                 access: FileShare.Read,
-                expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddSeconds(10) }),
+                expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddDays(1) }),
             TestContext.Current.CancellationToken);
 
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        FileShareDto expired;
-        while (true)
-        {
-            expired = (await _foldersApi.GetFolderLinksAsync(room.Id, TestContext.Current.CancellationToken)).Response
-                .Single(l => l.SharedLink.Id == linkId);
-            if (expired.SharedLink.IsExpired == true || DateTime.UtcNow > deadline)
-            {
-                break;
-            }
-
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-        }
+        await ExpireLinkAsync(linkId);
+        var expired = (await _foldersApi.GetFolderLinksAsync(room.Id, TestContext.Current.CancellationToken)).Response
+            .Single(l => l.SharedLink.Id == linkId);
 
         expired.SharedLink.IsExpired.Should().BeTrue();
 

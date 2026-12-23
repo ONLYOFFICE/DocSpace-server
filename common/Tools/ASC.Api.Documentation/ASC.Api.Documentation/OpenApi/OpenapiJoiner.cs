@@ -853,6 +853,7 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
                 NormalizeNullableType(obj, unionMember);
                 RemoveClosedObjectMarker(obj);
                 DowngradeSchemaExamples(obj);
+                RemoveBooleanConst(obj);
 
                 foreach (var property in obj.ToArray())
                 {
@@ -906,7 +907,7 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
     /// <summary>
     /// Openapi 3.1 keeps the examples of a schema in the JSON Schema <c>examples</c> array, which openapi-generator
     /// does not read - it still looks for the deprecated singular <c>example</c>, and without it the generated SDKs
-    /// carry no examples at all. The other 3.1 keywords need no help: <c>const</c> becomes an enum and
+    /// carry no examples at all. Two other 3.1 keywords need no help: a string <c>const</c> becomes an enum and
     /// <c>contentMediaType</c> becomes a file parameter on their own.
     /// </summary>
     private static void DowngradeSchemaExamples(JsonObject schema)
@@ -921,6 +922,17 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
         var first = examples[0]?.DeepClone();
         schema.Remove("examples");
         schema["example"] = first;
+    }
+
+    /// <summary>
+    /// openapi-generator turns a boolean <c>const</c> of a property into an enum with the member <c>True = true</c>, which the C# SDK does not compile (CS0029). Without the keyword the property is a plain boolean.
+    /// </summary>
+    private static void RemoveBooleanConst(JsonObject schema)
+    {
+        if (schema["const"] is JsonValue value && value.TryGetValue<bool>(out _))
+        {
+            schema.Remove("const");
+        }
     }
 
     private static void NormalizeNullableType(JsonObject schema, bool unionMember)

@@ -35,6 +35,7 @@ using ASC.Data.Backup.Extensions;
 using ASC.Data.Backup.Worker.Extensions;
 using ASC.Files.Extensions;
 using ASC.Files.Worker.Extensions;
+using ASC.Identity.Extensions;
 using ASC.Notify.Extensions;
 using ASC.People.Extensions;
 using ASC.Studio.Notify.Extensions;
@@ -89,6 +90,9 @@ public class Startup : BaseStartup
         // === ASC.ApiSystem authentication schemes ===
         services.AddApiSystemAuthServices();
 
+        // === ASC.Identity: OAuth2 server and the application API ===
+        services.AddIdentityServices(_configuration);
+
         // === Controllers: add application parts from all API service assemblies ===
         services.AddControllers()
             .AddApplicationPart(typeof(ASC.Web.Api.Startup).Assembly)
@@ -99,7 +103,8 @@ public class Startup : BaseStartup
             .AddApplicationPart(typeof(ASC.Data.Backup.Startup).Assembly)
             .AddApplicationPart(typeof(ASC.Data.Backup.Worker.Startup).Assembly)
             .AddApplicationPart(typeof(ASC.TelegramService.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.ApiSystem.Startup).Assembly);
+            .AddApplicationPart(typeof(ASC.ApiSystem.Startup).Assembly)
+            .AddApplicationPart(typeof(ASC.Identity.Startup).Assembly);
     }
 
     public override void Configure(IApplicationBuilder app, IWebHostEnvironment env)

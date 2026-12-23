@@ -158,13 +158,9 @@ public class VectorizationTask : DistributedTaskProgress
 
             var embeddingGenerator = await generatorFactory.CreateAsync(agent);
 
-            await using var stream = await fileDao.GetFileStreamAsync(file);
-
             var fileExtension = FileUtility.GetFileExtension(file.Title);
             var textChunks = textProcessor.ProcessAsync(
-                stream,
-                file.ContentLength,
-                fileExtension,
+                new DocumentContent(_ => fileDao.GetFileStreamAsync(file), file.ContentLength, fileExtension),
                 chunkerSettings,
                 CancellationToken);
 
@@ -212,7 +208,11 @@ public class VectorizationTask : DistributedTaskProgress
         }
         catch (Exception e)
         {
-            logger.ErrorWithException(e);
+            if (e is not TextExtractionUnavailableException)
+            {
+                logger.ErrorWithException(e);
+            }
+
             Exception = e;
             Status = DistributedTaskStatus.Failted;
 
