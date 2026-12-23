@@ -365,6 +365,54 @@ public class FilesModuleSpecificsTests
     }
 
     [Theory]
+    [InlineData(VectorizationStatus.Completed)]
+    [InlineData(VectorizationStatus.InProgress)]
+    public async Task TryPrepareRow_FilesKnowledgeWebsite_BecomesFailed(VectorizationStatus archivedStatus)
+    {
+        // Arrange
+        var specifics = CreateSpecifics();
+        var row = CreateKnowledgeWebsiteRow(archivedStatus, deletedOn: null);
+
+        // Act
+        var (prepared, preparedRow) = await specifics.PrepareRowAsync(CreateColumnMapper(), DeclaredTable(specifics, "files_knowledge_website"), row);
+
+        // Assert
+        prepared.Should().BeTrue();
+        preparedRow.Should().NotBeNull();
+        Convert.ToInt32(preparedRow!["vectorization_status"]).Should().Be((int)VectorizationStatus.Failed);
+    }
+
+    [Fact]
+    public async Task TryPrepareRow_FilesKnowledgeWebsite_MarkedDeleted_IsNotRestored()
+    {
+        // Arrange
+        var specifics = CreateSpecifics();
+        var row = CreateKnowledgeWebsiteRow(VectorizationStatus.Completed, deletedOn: new DateTime(2026, 12, 15, 10, 0, 0, DateTimeKind.Utc));
+
+        // Act
+        var (prepared, preparedRow) = await specifics.PrepareRowAsync(CreateColumnMapper(), DeclaredTable(specifics, "files_knowledge_website"), row);
+
+        // Assert
+        prepared.Should().BeFalse();
+        preparedRow.Should().BeNull();
+    }
+
+    private static DataRowInfo CreateKnowledgeWebsiteRow(VectorizationStatus status, DateTime? deletedOn)
+    {
+        var row = new DataRowInfo("files_knowledge_website");
+        row.SetValue("id", 5);
+        row.SetValue("tenant_id", OldTenantId);
+        row.SetValue("room_id", OldFolderId);
+        row.SetValue("url", "https://help.example.com/Pricing");
+        row.SetValue("vectorization_status", (int)status);
+        row.SetValue("create_by", _oldOwner);
+        row.SetValue("create_on", new DateTime(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc));
+        row.SetValue("deleted_on", deletedOn);
+
+        return row;
+    }
+
+    [Theory]
     [InlineData(1, true)]
     [InlineData(2, true)]
     [InlineData(1, false)]

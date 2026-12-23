@@ -257,6 +257,7 @@ public class RestorePortalTask(DbFactory dbFactory,
         // the journal was loaded with its schedule cleared statement by statement (RestoreWebhooksLogsFromDumpFileAsync);
         // this pass takes the leases left on rows that were not due, and anything an upgrade script above scheduled
         await ClearWebhookScheduleAsync();
+        await FailKnowledgeWebsitesAsync();
     }
 
     private const string WebhooksLogsTable = "webhooks_logs";
@@ -430,6 +431,25 @@ public class RestorePortalTask(DbFactory dbFactory,
             // a dump of a version without the delivery schedule has nothing to clear. Any other fault (a timeout, a
             // deadlock) fails the restore: left as it is, the whole schedule of every restored portal would go out again
             options.WarningCantClearWebhookSchedule(ex);
+        }
+    }
+
+    private async Task FailKnowledgeWebsitesAsync()
+    {
+        try
+        {
+            await using var connection = DbFactory.OpenConnection();
+
+            // the page text is not in a dump, and only a failed website can be indexed again
+            var command = connection.CreateCommand().WithTimeout(120);
+            command.CommandText = $"update files_knowledge_website set vectorization_status = {(int)VectorizationStatus.Failed} where deleted_on is null";
+
+            var count = await command.ExecuteNonQueryAsync(_cancellationToken);
+            options.DebugFailKnowledgeWebsites(count);
+        }
+        catch (DbException ex) when (IsMissingSchemaObject(ex))
+        {
+            options.WarningCantFailKnowledgeWebsites(ex);
         }
     }
 

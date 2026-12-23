@@ -44,6 +44,7 @@ global using ASC.Data.Backup.Tasks;
 global using ASC.Data.Backup.Tasks.Data;
 global using ASC.Data.Backup.Tasks.Modules;
 global using ASC.EventBus.Serializers;
+global using ASC.Files.Core.EF;
 global using ASC.Migrations.Core;
 global using ASC.Security.Cryptography;
 global using ASC.Webhooks.Core;

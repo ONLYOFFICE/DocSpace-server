@@ -328,9 +328,23 @@ public class FilesModuleSpecifics(ILogger<ModuleProvider> logger, Helpers helper
     protected override async Task<(bool, Dictionary<string, object>)> TryPrepareRow(bool dump, DbConnection connection, ColumnMapper columnMapper,
         TableInfo table, DataRowInfo row)
     {
-        if (row.TableName == "files_knowledge_website" && row.HasColumn("deleted_on") && row["deleted_on"] is not (null or DBNull))
+        if (row.TableName == "files_knowledge_website")
         {
-            return (false, null);
+            if (row.HasColumn("deleted_on") && row["deleted_on"] is not (null or DBNull))
+            {
+                return (false, null);
+            }
+
+            var (prepared, preparedRow) = await base.TryPrepareRow(dump, connection, columnMapper, table, row);
+            if (!prepared)
+            {
+                return (false, null);
+            }
+
+            // the page text is not in a backup, and only a failed website can be indexed again
+            preparedRow["vectorization_status"] = (int)VectorizationStatus.Failed;
+
+            return (true, preparedRow);
         }
 
         if (row.TableName == "files_thirdparty_id_mapping")

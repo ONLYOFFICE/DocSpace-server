@@ -86,6 +86,7 @@ global using ASC.Data.Storage.DiscStorage;
 global using ASC.Data.Storage.S3;
 global using ASC.EventBus.Events;
 global using ASC.Files.Core;
+global using ASC.Files.Core.EF;
 global using ASC.Files.Core.Resources;
 global using ASC.MessagingSystem.Core;
 global using ASC.Notify.Cron;
