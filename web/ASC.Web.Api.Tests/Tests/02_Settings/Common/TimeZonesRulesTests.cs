@@ -111,7 +111,7 @@ public class TimeZonesRulesTests(
     public async Task GetPortalHostname_SetupWizardLink_ReturnsTheRequestHost()
     {
         // Arrange: a portal registered without a password hands its Wizard link to an anonymous caller
-        using var portal = await Fixture.CreatePortalAsync(model => model.Password = null, TestContext.Current.CancellationToken);
+        using var portal = await Fixture.CreatePortalAsync(model => model.Password = null!, TestContext.Current.CancellationToken);
         var token = (await portal.CommonSettingsApi.GetPortalSettingsAsync(cancellationToken: TestContext.Current.CancellationToken)).Response.WizardToken;
         token.Should().NotBeNullOrEmpty();
         portal.WebApiHttpClient.DefaultRequestHeaders.Add("confirm", token);
@@ -128,7 +128,7 @@ public class TimeZonesRulesTests(
     public async Task GetTimeZones_SetupWizardLinkWithoutSession_ReturnsList()
     {
         // Arrange
-        using var portal = await Fixture.CreatePortalAsync(model => model.Password = null, TestContext.Current.CancellationToken);
+        using var portal = await Fixture.CreatePortalAsync(model => model.Password = null!, TestContext.Current.CancellationToken);
         var token = (await portal.CommonSettingsApi.GetPortalSettingsAsync(cancellationToken: TestContext.Current.CancellationToken)).Response.WizardToken;
         token.Should().NotBeNullOrEmpty();
         portal.WebApiHttpClient.DefaultRequestHeaders.Add("confirm", token);

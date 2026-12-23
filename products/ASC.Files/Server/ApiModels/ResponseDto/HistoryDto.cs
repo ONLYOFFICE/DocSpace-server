@@ -31,10 +31,8 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.AuditTrail.Models;
 using ASC.Core.Common.EF.Model;
 using ASC.Files.Core.Core.History;
-using ASC.MessagingSystem.EF.Model;
 
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
@@ -116,22 +114,6 @@ public class HistoryDtoHelper(EmployeeFullDtoHelper employeeFullDtoHelper, UserM
             Data = entry.Data
         };
     }
-
-    public async Task<UserData> GetAsync(Guid? userId)
-    {
-        if (userId.HasValue)
-        {
-            var user = await userManager.GetUsersAsync(userId.Value);
-
-            return new UserData
-            {
-                FirstName = user.FirstName,
-                LastName = user.LastName
-            };
-        }
-
-        return new UserData();
-    }
 }
 
 [Scope]
@@ -143,7 +125,6 @@ public class HistoryApiHelper(
     FileSecurity fileSecurity,
     TenantUtil tenantUtil,
     AuditInterpreter interpreter,
-    AuditEventMapper mapper,
     CoreBaseSettings coreBaseSettings)
 {
     public IAsyncEnumerable<HistoryDto> GetFileHistoryAsync(int fileId, ApiDateTime fromDate, ApiDateTime toDate, int offset, int count)
@@ -245,21 +226,6 @@ public class HistoryApiHelper(
         await foreach (var history in histories)
         {
             yield return history;
-        }
-    }
-
-    public async IAsyncEnumerable<AuditEvent> ToEventsAsync(IAsyncEnumerable<Tuple<DbAuditEvent, DbFilesAuditReference>> events)
-    {
-        await foreach (var e in events)
-        {
-            var description = JsonSerializer.Deserialize<List<string>>(e.Item1.DescriptionRaw);
-            var query = new AuditEventQuery
-            {
-                Event = e.Item1,
-                UserData = await historyDtoHelper.GetAsync(e.Item1.UserId)
-            };
-
-            yield return mapper.ToAuditEvent(query);
         }
     }
 

@@ -480,11 +480,6 @@ internal class SharePointFileDao(
         return Task.FromResult(string.Empty);
     }
 
-    public Task CompleteVersionAsync(string fileId, int fileVersion)
-    {
-        return Task.CompletedTask;
-    }
-
     public Task ContinueVersionAsync(string fileId, int fileVersion)
     {
         return Task.FromResult(0);

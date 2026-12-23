@@ -35,30 +35,9 @@ namespace ASC.EventBus.Extensions.Logger;
 public class IntegrationEventLogEntry
 {
     private IntegrationEventLogEntry() { }
-    public IntegrationEventLogEntry(IntegrationEvent @event, Guid transactionId)
-    {
-        EventId = @event.Id;
-        CreateOn = @event.CreateOn;
-        CreateBy = @event.CreateBy;
-        TenantId = @event.TenantId;
-        EventTypeName = @event.GetType().FullName;
-        Content = JsonSerializer.Serialize(@event, @event.GetType(), new JsonSerializerOptions
-        {
-            WriteIndented = true
-        });
-        State = EventState.NotPublished;
-        TimesSent = 0;
-        TransactionId = transactionId.ToString();
-    }
     public Guid EventId { get; private set; }
     [MaxLength(255)]
     public string EventTypeName { get; private set; }
-
-    [NotMapped]
-    public string EventTypeShortName => EventTypeName.Split('.').Last();
-
-    [NotMapped]
-    public IntegrationEvent IntegrationEvent { get; private set; }
     public EventState State { get; set; }
     public int TimesSent { get; set; }
     public DateTime CreateOn { get; private set; }
@@ -68,10 +47,4 @@ public class IntegrationEventLogEntry
     public int TenantId { get; private set; }
 
     public DbTenant Tenant { get; private set; }
-
-    public IntegrationEventLogEntry DeserializeJsonContent(Type type)
-    {
-        IntegrationEvent = JsonSerializer.Deserialize(Content, type, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) as IntegrationEvent;
-        return this;
-    }
 }

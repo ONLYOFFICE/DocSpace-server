@@ -73,24 +73,6 @@ public class RedisPersistentConnection : IDisposable
         return _connection;
     }
 
-    // public async Task<T> BasicRetryAsync<T>(Func<IDatabase, Task<T>> func)
-    // {
-    //     var policy = Policy.Handle<RedisConnectionException>()
-    //       .Or<SocketException>()
-    //       .Or<ObjectDisposedException>()
-    //       .WaitAndRetry(RetryMaxAttempts, retryAttempt => TimeSpan.FromSeconds(Math.Pow(2, retryAttempt)),
-    //       onRetry: async (exception, sleepDuration, attemptNumber, context) =>
-    //       {
-    //           try
-    //           {
-    //               await ForceReconnectAsync();
-    //           }
-    //           catch (ObjectDisposedException) { }
-    //       });
-    //
-    //      return await policy.Execute(async () => await func(_database));
-    // }
-
     /// <summary>
     /// Force a new ConnectionMultiplexer to be created.
     /// NOTES:

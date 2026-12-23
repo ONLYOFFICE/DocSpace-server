@@ -36,7 +36,7 @@ namespace ASC.Data.Backup.Tests.Tests.Restore;
 
 /// <summary>
 /// Routes of the backup controller that are not in the published contract: the hidden
-/// <c>GET backup/backuptmp</c>, and <c>cancelrestore</c>, whose action is commented out, so a restore
+/// <c>GET backup/backuptmp</c>, and <c>cancelrestore</c>, which has no action, so a restore
 /// cannot be cancelled through the API.
 /// </summary>
 public class BackupUnpublishedRoutesTests(

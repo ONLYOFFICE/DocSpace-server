@@ -46,9 +46,6 @@ internal static partial class FileStorageServiceLogger
     [LoggerMessage(LogLevel.Information, "Reassign provider {providerId} from {fromUser} to {toUser}")]
     public static partial void InformationReassignProvider(this ILogger logger, int providerId, Guid fromUser, Guid toUser);
 
-    [LoggerMessage(LogLevel.Information, "Delete provider {providerId} for {userId}")]
-    public static partial void InformationDeleteProvider(this ILogger logger, int providerId, Guid userId);
-
     [LoggerMessage(LogLevel.Information, "Reassign folders from {fromUser} to {toUser}")]
     public static partial void InformationReassignFolders(this ILogger logger, Guid fromUser, Guid toUser);
 

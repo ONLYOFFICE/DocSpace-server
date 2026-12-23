@@ -144,8 +144,6 @@ public class FactoryIndexerFileMetadata(
     IDbContextFactory<FilesDbContext> dbContextFactory)
     : FactoryIndexer<DbFileMetadataSearch>(loggerFactory, tenantManager, searchSettingsHelper, factoryIndexer, baseIndexer, serviceProvider)
 {
-    public override string SettingsTitle => FilesCommonResource.IndexTitleFileMetadata;
-
     public override async Task IndexAllAsync()
     {
         await MetadataSearchHelper.IndexAllAsync<DbFileMetadataSearch>(_indexer, dbContextFactory, FileEntryType.File, Index, Logger);
@@ -163,8 +161,6 @@ public class FactoryIndexerFolderMetadata(
     IDbContextFactory<FilesDbContext> dbContextFactory)
     : FactoryIndexer<DbFolderMetadataSearch>(loggerFactory, tenantManager, searchSettingsHelper, factoryIndexer, baseIndexer, serviceProvider)
 {
-    public override string SettingsTitle => FilesCommonResource.IndexTitleFolderMetadata;
-
     public override async Task IndexAllAsync()
     {
         await MetadataSearchHelper.IndexAllAsync<DbFolderMetadataSearch>(_indexer, dbContextFactory, FileEntryType.Folder, Index, Logger);

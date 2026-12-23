@@ -76,7 +76,7 @@ public class CommonMethods(
                 ? tenantQuotaSettings.Quota
                 : tariffMaxTotalSize == long.MaxValue ? -1 : tariffMaxTotalSize,
             Owner = owner,
-            WizardSettings = wizardSettings
+            WizardSettings = wizardSettings?.Map()
         };
     }
 
@@ -395,12 +395,4 @@ public class CommonMethods(
         }
         return false;
     }
-}
-
-public class RecaptchData
-{
-    public bool? Success { get; set; }
-
-    [JsonPropertyName("error-codes")]
-    public List<string> ErrorCodes { get; set; }
 }

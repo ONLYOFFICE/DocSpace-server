@@ -42,9 +42,7 @@ public class JsonDocumentProcessingStrategyTests
         await using var stream = CreateStream("""{"a":"1111","b":"2222","c":"3333"}""");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".json",
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".json"),
             CreateSettings(maxTokensPerChunk: 20),
             TestContext.Current.CancellationToken));
 
@@ -61,9 +59,7 @@ public class JsonDocumentProcessingStrategyTests
         await using var stream = CreateStream("""{"outer":{"a":"1111","b":"2222"}}""");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".json",
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".json"),
             CreateSettings(maxTokensPerChunk: 25),
             TestContext.Current.CancellationToken));
 
@@ -79,9 +75,7 @@ public class JsonDocumentProcessingStrategyTests
         await using var stream = CreateStream("""["1111","2222"]""");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".json",
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".json"),
             CreateSettings(maxTokensPerChunk: 20),
             TestContext.Current.CancellationToken));
 
@@ -97,9 +91,7 @@ public class JsonDocumentProcessingStrategyTests
         await using var stream = CreateStream("""{"a":"1111"}""");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".json",
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".json"),
             CreateSettings(maxTokensPerChunk: 50),
             TestContext.Current.CancellationToken));
 
@@ -114,9 +106,7 @@ public class JsonDocumentProcessingStrategyTests
 
         var chunks = await ToListAsync(
             strategy.ProcessAsync(
-                stream,
-                stream.Length,
-                ".json",
+                new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".json"),
                 CreateSettings(maxTokensPerChunk: 10),
                 TestContext.Current.CancellationToken));
 
@@ -132,9 +122,7 @@ public class JsonDocumentProcessingStrategyTests
         await using var stream = CreateStream(invalidJson);
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".json",
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".json"),
             CreateSettings(maxTokensPerChunk: 50),
             TestContext.Current.CancellationToken));
 
@@ -145,8 +133,7 @@ public class JsonDocumentProcessingStrategyTests
     public async Task TextProcessor_ShouldRouteJsonToJsonStrategy()
     {
         var services = new ServiceCollection()
-            .AddSingleton<ITextExtractor, FakeTextExtractor>()
-            .AddSingleton<DocumentTextExtractor>()
+            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, TimeSpan.FromMinutes(5), 3, NullLogger<DocumentTextExtractor>.Instance))
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<CsvDocumentProcessingStrategy>()
             .AddSingleton<JsonDocumentProcessingStrategy>()
@@ -158,9 +145,7 @@ public class JsonDocumentProcessingStrategyTests
 
         await using var jsonStream = CreateStream("""{"a":"1111","b":"2222"}""");
         var jsonChunks = await ToListAsync(processor.ProcessAsync(
-            jsonStream,
-            jsonStream.Length,
-            ".json",
+            new DocumentContent(_ => Task.FromResult<Stream>(jsonStream), jsonStream.Length, ".json"),
             CreateSettings(maxTokensPerChunk: 20),
             TestContext.Current.CancellationToken));
 
@@ -203,7 +188,7 @@ public class JsonDocumentProcessingStrategyTests
 
     private sealed class FakeTextExtractor : ITextExtractor
     {
-        public Task<string?> ExtractAsync(Stream content, long contentLength)
+        public Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
         {
             return Task.FromResult<string?>(null);
         }

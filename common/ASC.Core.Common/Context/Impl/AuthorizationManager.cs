@@ -36,15 +36,6 @@ namespace ASC.Core;
 [Scope]
 public class AuthorizationManager(IAzService service, TenantManager tenantManager)
 {
-    public async Task<IEnumerable<AzRecord>> GetAcesAsync(Guid subjectId, Guid actionId)
-    {
-        var aces = await service.GetAcesAsync(tenantManager.GetCurrentTenantId(), default);
-
-        return aces
-            .Where(a => a.Action == actionId && (a.Subject == subjectId || subjectId == Guid.Empty))
-            .ToList();
-    }
-
     public async Task<IEnumerable<AzRecord>> GetAcesAsync(Guid subjectId, Guid actionId, ISecurityObjectId objectId)
     {
         var aces = await service.GetAcesAsync(tenantManager.GetCurrentTenantId(), default);

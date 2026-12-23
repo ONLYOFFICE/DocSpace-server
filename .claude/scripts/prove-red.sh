@@ -171,8 +171,9 @@ if [ "$before" = 1 ] && { [ "$modes" -gt 0 ] || [ $(( each + red_only + ${#mut_f
     exit 2
 fi
 [ $(( each + red_only )) -eq 0 ] || [ ${#mut_files[@]} -gt 0 ] || { echo "--each needs --mutate (and so does --red-only, which --each passes to its runs)." >&2; exit 2; }
-# Written for the bash 3.2 that macOS ships: no mapfile, and an empty array is expanded as
-# ${a[@]+"${a[@]}"}, because "${a[@]}" of an empty array fails under `set -u` before bash 4.4.
+# Written for the bash 3.2 that macOS ships: no mapfile, no ${text/old/new} on the text of a file (see
+# with_text), and an empty array is expanded as ${a[@]+"${a[@]}"}, because "${a[@]}" of an empty array fails
+# under `set -u` before bash 4.4.
 for p in ${extra_builds[@]+"${extra_builds[@]}"}; do
     [ -f "$p" ] || { echo "Project not found: $p" >&2; exit 2; }
 done
@@ -289,12 +290,30 @@ green_label="green with it"
 # The folder that the restore hint of a mutation names; see the EXIT trap.
 mutation_copy=""
 
-# Sets count to the number of times the non-empty text $1 occurs in the text $2, without overlaps.
-# Counted from what a global replace removes: a loop of ${s#*"$1"} takes time quadratic in the
-# length of the text.
+# Runs the awk statements $1 on the text of the file $2, byte for byte in `text`, with the texts $3 and $4 in
+# `old` and `new`. awk, not ${text/"$old"/"$new"}: in the bash 3.2 of macOS that ran for more than 90 s in a
+# file of 113 KB, deaf to a TERM meanwhile, and it writes the quotes around $new into the result. The texts go
+# through the environment because awk reads escapes in a -v value. The file is read as one record, or as
+# several when it holds the \001 of the masks below; the x keeps its last newline. BINMODE keeps the CR of a
+# CRLF file in the awk of Git Bash; to another awk it is a variable like any other.
+with_text() {
+    { cat -- "$2" && printf x; } | LC_ALL=C PROVE_RED_OLD=$3 PROVE_RED_NEW=${4:-} awk -v BINMODE=3 '
+        BEGIN { RS = "\001"; ORS = ""; old = ENVIRON["PROVE_RED_OLD"]; new = ENVIRON["PROVE_RED_NEW"] }
+        { text = NR > 1 ? text "\001" $0 : $0 }
+        END { text = substr(text, 1, length(text) - 1); '"$1"' }'
+}
+
+# Sets count to the number of times the non-empty text $1 occurs in the file $2, without overlaps.
 count_of() {
-    local rest=${2//"$1"/}
-    count=$(( (${#2} - ${#rest}) / ${#1} ))
+    count=$(with_text 'n = 0
+        while ((at = index(text, old)) > 0) { n++; text = substr(text, at + length(old)) }
+        print n' "$2" "$1") && [ -n "$count" ] || { echo "Could not search $2." >&2; exit 2; }
+}
+
+# Writes the text of the file $1 to the file $2 with its first $3 replaced by $4.
+replace_in() {
+    with_text 'at = index(text, old); print substr(text, 1, at - 1) new substr(text, at + length(old))' "$1" "$3" "$4" > "$2" \
+        || { echo "Could not write the mutated text of $1." >&2; exit 2; }
 }
 
 if [ ${#mut_files[@]} -gt 0 ] && [ "$each" = 0 ]; then
@@ -303,9 +322,8 @@ if [ ${#mut_files[@]} -gt 0 ] && [ "$each" = 0 ]; then
     # lines hold another mutation does not apply after that one.
     mark=$'\001'
     m_paths=()  # the files, in the order they are first named
-    m_origs=()  # the text of each as it is in the working tree
-    m_texts=()  # the text of each with its mutations so far
-    m_masks=()  # the text of each with the OLD of each of its mutations so far replaced by $mark
+    # and per file, by its number in m_paths: $tmp/original.N, the file as it is in the working tree;
+    # $tmp/mutated.N, with its mutations so far; $tmp/mask.N, with the OLD of each of them replaced by $mark
     described=()
     i=0
     while [ $i -lt ${#mut_files[@]} ]; do
@@ -326,46 +344,42 @@ if [ ${#mut_files[@]} -gt 0 ] && [ "$each" = 0 ]; then
         if [ $k -eq ${#m_paths[@]} ]; then
             # The text is read from a copy, so the bytes put back are the bytes the mutation was made of.
             cp -- "$f" "$tmp/original.$k" || exit 2
-            # Read byte for byte: $(cat) would drop the trailing newlines.
-            content=$(cat -- "$tmp/original.$k"; printf x)
-            content=${content%x}
+            cp -- "$tmp/original.$k" "$tmp/mutated.$k" && cp -- "$tmp/original.$k" "$tmp/mask.$k" || exit 2
             m_paths+=("$f")
-            m_origs+=("$content")
-            m_texts+=("$content")
-            m_masks+=("$content")
         fi
         f=${m_paths[$k]}
-        count_of "$old" "${m_origs[$k]}"
+        count_of "$old" "$tmp/original.$k"
         if [ "$count" -ne 1 ]; then
             echo "--mutate: \"$old\" occurs $count times in $f; give text that occurs exactly once." >&2; exit 2
         fi
         # OLD holds no $mark, so an occurrence of it in the mask lies between marks, in text of the
         # original: it is the one occurrence there, which is gone if an earlier OLD overlapped it.
-        count_of "$old" "${m_masks[$k]}"
+        count_of "$old" "$tmp/mask.$k"
         if [ "$count" -ne 1 ]; then
             echo "--mutate: \"$old\" overlaps the OLD text of an earlier mutation of $f; make them one mutation." >&2
             exit 2
         fi
         # That occurrence is still in the mutated text too, but the NEW of an earlier mutation, alone
         # or with the text next to it, can make a second one.
-        count_of "$old" "${m_texts[$k]}"
+        count_of "$old" "$tmp/mutated.$k"
         if [ "$count" -ne 1 ]; then
             echo "--mutate: \"$old\" occurs $count times in $f once the mutations before it are applied; give text that stays unique." >&2
             exit 2
         fi
-        m_texts[$k]="${m_texts[$k]/"$old"/"$new"}"
-        m_masks[$k]="${m_masks[$k]/"$old"/"$mark"}"
         described+=("$f: \"$old\" => \"$new\"")
+        for copy in mutated mask; do
+            [ "$copy" = mutated ] || new=$mark
+            replace_in "$tmp/$copy.$k" "$tmp/replaced" "$old" "$new" && mv -f -- "$tmp/replaced" "$tmp/$copy.$k" || exit 2
+        done
     done
     # The patch from the mutated text back to the original, per file and whole: the restore uses it
     # for a file changed meanwhile, the restore hint for the user.
     : > "$tmp/mutation.patch"
     k=0
     while [ $k -lt ${#m_paths[@]} ]; do
-        if [ "${m_texts[$k]}" = "${m_origs[$k]}" ]; then
+        if cmp -s -- "$tmp/mutated.$k" "$tmp/original.$k"; then
             echo "--mutate: the mutations of ${m_paths[$k]} leave its text as it is." >&2; exit 2
         fi
-        printf '%s' "${m_texts[$k]}" > "$tmp/mutated.$k"
         diff -u --label "a/${m_paths[$k]}" --label "b/${m_paths[$k]}" "$tmp/mutated.$k" "$tmp/original.$k" > "$tmp/mutation.$k.patch"
         cat -- "$tmp/mutation.$k.patch" >> "$tmp/mutation.patch"
         k=$((k + 1))
@@ -494,16 +508,13 @@ if [ "$each" = 1 ]; then
     while [ $i -lt ${#mut_files[@]} ]; do
         f=$(repo_path "${mut_files[$i]}") && [ -f "$f" ] || { echo "--mutate: no such file in the repo: ${mut_files[$i]}" >&2; exit 2; }
         [ -n "${mut_olds[$i]}" ] || { echo "--mutate: OLD is empty for $f." >&2; exit 2; }
-        # Byte for byte, as the run of the mutation reads it: $(cat) alone would drop the trailing newlines.
-        content=$(cat -- "$f"; printf x)
-        content=${content%x}
         if [ "$(kind_of "$(git_spelling "$f")")" != product ]; then
             echo "A mutation must change product code only; this file is not: $f" >&2; exit 2
         fi
         if [ "${mut_olds[$i]}" = "${mut_news[$i]}" ]; then
             echo "--mutate: a mutation of $f leaves its text as it is." >&2; exit 2
         fi
-        count_of "${mut_olds[$i]}" "$content"
+        count_of "${mut_olds[$i]}" "$f"
         if [ "$count" -ne 1 ]; then
             echo "--mutate: \"${mut_olds[$i]}\" occurs $count times in $f; give text that occurs exactly once." >&2; exit 2
         fi

@@ -136,9 +136,4 @@ public abstract class FormatterState
     public virtual Type FallbackFormattingState => typeof(ParagraphFormatterState);
 
     protected FormatterState CurrentFormatterState => Formatter.CurrentState;
-
-    protected void ChangeFormatterState(FormatterState formatterState)
-    {
-        Formatter.ChangeState(formatterState);
-    }
 }

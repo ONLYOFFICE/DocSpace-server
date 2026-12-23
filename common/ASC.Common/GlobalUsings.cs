@@ -52,6 +52,7 @@ global using System.Threading.Channels;
 global using System.Web;
 
 global using ASC.Api.Core.Extensions;
+global using ASC.Api.Core.Middleware;
 global using ASC.Common;
 global using ASC.Common.Caching;
 global using ASC.Common.Log;

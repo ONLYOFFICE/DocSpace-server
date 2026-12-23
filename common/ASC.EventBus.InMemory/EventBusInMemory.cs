@@ -59,11 +59,11 @@ public class EventBusInMemory(
         {
             try
             {
-                await Deliver(subscription.HandlerType, subscription.IsDynamic, @event);
+                await ProcessTypedHandler(subscription.HandlerType, @event);
             }
             catch (IntegrationEventRejectExeption)
             {
-                await Redeliver(subscription.HandlerType, subscription.IsDynamic, @event, eventName);
+                await Redeliver(subscription.HandlerType, @event, eventName);
             }
             catch (Exception ex)
             {
@@ -78,7 +78,7 @@ public class EventBusInMemory(
     /// so the rejected event is delivered to the same handler again at once, marked as redelivered: dropped here,
     /// the operation it starts would never run. An event rejected again is dropped, as a broker drops it.
     /// </summary>
-    private async Task Redeliver(Type handlerType, bool isDynamic, IntegrationEvent @event, string eventName)
+    private async Task Redeliver(Type handlerType, IntegrationEvent @event, string eventName)
     {
         logger.DebugRedelivering(eventName, handlerType.Name);
 
@@ -88,7 +88,7 @@ public class EventBusInMemory(
 
         try
         {
-            await Deliver(handlerType, isDynamic, @event);
+            await ProcessTypedHandler(handlerType, @event);
         }
         catch (Exception ex)
         {
@@ -98,11 +98,6 @@ public class EventBusInMemory(
         {
             @event.Redelivered = redelivered;
         }
-    }
-
-    private Task Deliver(Type handlerType, bool isDynamic, IntegrationEvent @event)
-    {
-        return isDynamic ? ProcessDynamicHandler(handlerType, @event) : ProcessTypedHandler(handlerType, @event);
     }
 
     public Task SubscribeAsync<T, TH>()
@@ -117,27 +112,11 @@ public class EventBusInMemory(
         return Task.CompletedTask;
     }
 
-    public Task SubscribeDynamicAsync<TH>(string eventName)
-        where TH : IDynamicIntegrationEventHandler
-    {
-        logger.InformationSubscribingDynamic(eventName, typeof(TH).Name);
-
-        subsManager.AddDynamicSubscription<TH>(eventName);
-
-        return Task.CompletedTask;
-    }
-
     public void Unsubscribe<T, TH>()
         where TH : IIntegrationEventHandler<T>
         where T : IntegrationEvent
     {
         subsManager.RemoveSubscription<T, TH>();
-    }
-
-    public void UnsubscribeDynamic<TH>(string eventName)
-        where TH : IDynamicIntegrationEventHandler
-    {
-        subsManager.RemoveDynamicSubscription<TH>(eventName);
     }
 
     private async Task ProcessTypedHandler(Type handlerType, IntegrationEvent @event)
@@ -158,20 +137,5 @@ public class EventBusInMemory(
 
         // not wrapped: a handler that throws before its first await would hide a rejection in a TargetInvocationException
         await (Task)method!.Invoke(handler, BindingFlags.DoNotWrapExceptions, null, [@event], null)!;
-    }
-
-    private async Task ProcessDynamicHandler(Type handlerType, IntegrationEvent @event)
-    {
-        // asynchronously: the built-in container throws on a plain dispose of a scope that holds a service with DisposeAsync alone
-        await using var scope = serviceProvider.CreateAsyncScope();
-
-        if (scope.ServiceProvider.GetService(handlerType) is IDynamicIntegrationEventHandler handler)
-        {
-            await handler.Handle(@event);
-        }
-        else
-        {
-            logger.WarningNoDynamicHandler(handlerType.Name);
-        }
     }
 }

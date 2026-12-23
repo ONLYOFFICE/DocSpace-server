@@ -213,15 +213,6 @@ public static class StringExtension
             return !string.IsNullOrEmpty(str) ? HttpUtility.HtmlEncode(str) : str;
         }
 
-        /// <summary>
-        /// Replace ' on ′
-        /// </summary>
-        /// <returns></returns>
-        public string ReplaceSingleQuote()
-        {
-            return str?.Replace('\'', '′');
-        }
-
         public bool TestEmailRegex()
         {
             str = (str ?? "").Trim();

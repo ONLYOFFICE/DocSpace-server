@@ -321,7 +321,7 @@ replaces the file's content with the posted binary as a new version — a save, 
 #### Scenario: Anonymous submission
 
 - **WHEN** a visitor through the room's link submits a filled copy
-- **THEN** the copy is stored the same way under the original form's creator, with the room's links re-applied to it
+- **THEN** the copy is stored the same way under the original form's creator
 
 #### Scenario: Complete subfolder missing
 

@@ -36,12 +36,6 @@ namespace ASC.AI.Integration.Database;
 public partial class AiIntegrationContext
 {
     [PreCompileQuery]
-    public Task<DbMessage?> GetMessageAsync(int tenantId, Guid id)
-    {
-        return MessageQueriesContainer.GetMessageAsync(this, tenantId, id);
-    }
-
-    [PreCompileQuery]
     public Task<DbMessage?> GetMessageWithThreadAsync(int tenantId, Guid id)
     {
         return MessageQueriesContainer.GetMessageWithThreadAsync(this, tenantId, id);
@@ -92,11 +86,6 @@ public partial class AiIntegrationContext
 
 static file class MessageQueriesContainer
 {
-    public static readonly Func<AiIntegrationContext, int, Guid, Task<DbMessage?>> GetMessageAsync =
-        EF.CompileAsyncQuery(
-            (AiIntegrationContext ctx, int tenantId, Guid id) =>
-                ctx.Messages.FirstOrDefault(x => x.TenantId == tenantId && x.Id == id));
-
     public static readonly Func<AiIntegrationContext, int, Guid, Task<DbMessage?>> GetMessageWithThreadAsync =
         EF.CompileAsyncQuery(
             (AiIntegrationContext ctx, int tenantId, Guid id) =>

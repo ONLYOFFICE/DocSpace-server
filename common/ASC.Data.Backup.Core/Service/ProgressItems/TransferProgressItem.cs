@@ -140,9 +140,4 @@ public class TransferProgressItem : BaseBackupProgressItem
         var domain = isErrorLink ? "core:base-domain" : $"{TargetRegion}:core:base-domain";
         return "https://" + alias + "." + _configuration[domain];
     }
-
-    public override object Clone()
-    {
-        return MemberwiseClone();
-    }
 }

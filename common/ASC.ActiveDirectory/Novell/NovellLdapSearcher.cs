@@ -205,12 +205,6 @@ public class NovellLdapSearcher(IConfiguration configuration,
         Sub = LdapConnection.ScopeSub
     }
 
-    public List<LdapObject> Search(LdapScope scope, string searchFilter,
-        string[] attributes = null, int limit = -1, LdapSearchConstraints searchConstraints = null)
-    {
-        return Search("", scope, searchFilter, attributes, limit, searchConstraints);
-    }
-
     public List<LdapObject> Search(string searchBase, LdapScope scope, string searchFilter,
         string[] attributes = null, int limit = -1, LdapSearchConstraints searchConstraints = null)
     {

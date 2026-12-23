@@ -34,21 +34,6 @@
 namespace ASC.EventBus.ActiveMQ.Log;
 internal static partial class EventBusActiveMQLogger
 {
-    [LoggerMessage(LogLevel.Warning, "Could not publish event: {eventId} after {timeout}s")]
-    public static partial void WarningCouldNotPublishEvent(this ILogger<EventBusActiveMQ> logger, Guid eventId, double timeout, Exception exception);
-
-    [LoggerMessage(LogLevel.Trace, "Creating ActiveMQ session to publish event: {eventId} ({eventName})")]
-    public static partial void TraceCreatingActiveMQSession(this ILogger<EventBusActiveMQ> logger, Guid eventId, string eventName);
-
-    [LoggerMessage(LogLevel.Trace, "Declaring ActiveMQ exchange to publish event: {eventId}")]
-    public static partial void TraceDeclaringActiveMQSession(this ILogger<EventBusActiveMQ> logger, Guid eventId);
-
-    [LoggerMessage(LogLevel.Trace, "Publishing event to ActiveMQ: {eventId}")]
-    public static partial void TracePublishingEvent(this ILogger<EventBusActiveMQ> logger, Guid eventId);
-
-    [LoggerMessage(LogLevel.Information, "Subscribing to dynamic event {eventName} with {eventHandler}")]
-    public static partial void InformationSubscribingDynamic(this ILogger<EventBusActiveMQ> logger, string eventName, string eventHandler);
-
     [LoggerMessage(LogLevel.Information, "Subscribing to event {eventName} with {eventHandler}")]
     public static partial void InformationSubscribing(this ILogger<EventBusActiveMQ> logger, string eventName, string eventHandler);
 
@@ -58,20 +43,11 @@ internal static partial class EventBusActiveMQLogger
     [LoggerMessage(LogLevel.Trace, "Starting ActiveMQ basic consume")]
     public static partial void TraceStartingBasicConsume(this ILogger<EventBusActiveMQ> logger);
 
-    [LoggerMessage(LogLevel.Trace, "Consumer tag {consumerTag} already exist. Cancelled BasicConsume again")]
-    public static partial void TraceConsumerTagExist(this ILogger<EventBusActiveMQ> logger, string consumerTag);
-
-    [LoggerMessage(LogLevel.Error, "StartBasicConsume can't call on _consumerSession == null")]
-    public static partial void ErrorStartBasicConsumeCantCall(this ILogger<EventBusActiveMQ> logger);
-
     [LoggerMessage(LogLevel.Warning, "----- ERROR Processing message \"{message}\"")]
     public static partial void WarningProcessingMessage(this ILogger<EventBusActiveMQ> logger, string message, Exception exception);
 
     [LoggerMessage(LogLevel.Trace, "Creating ActiveMQ consumer session")]
     public static partial void TraceCreatingConsumerSession(this ILogger<EventBusActiveMQ> logger);
-
-    [LoggerMessage(LogLevel.Warning, "Recreating ActiveMQ consumer session")]
-    public static partial void WarningRecreatingConsumerSession(this ILogger<EventBusActiveMQ> logger, Exception exception);
 
     [LoggerMessage(LogLevel.Trace, "Processing ActiveMQ event: {eventName}")]
     public static partial void TraceProcessingEvent(this ILogger<EventBusActiveMQ> logger, string eventName);

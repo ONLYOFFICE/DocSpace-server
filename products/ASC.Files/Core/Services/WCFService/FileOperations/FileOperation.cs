@@ -492,15 +492,3 @@ public record FileOperationScope(
     IDaoFactory DaoFactory,
     FileSecurity FileSecurity,
     ILogger<FileOperationScope> Options);
-
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "operationType")]
-[JsonDerivedType(typeof(VectorizationSpawnedOperation), "vectorization")]
-public class SpawnedOperation
-{
-    public string Id { get; init; }
-}
-
-public class VectorizationSpawnedOperation : SpawnedOperation
-{
-    public int FileId { get; init; }
-}

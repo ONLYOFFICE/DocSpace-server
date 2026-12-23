@@ -37,9 +37,8 @@ namespace ASC.Files.Thirdparty.ProviderDao;
 internal class ProviderTagDao(IServiceProvider serviceProvider,
         TenantManager tenantManager,
         CrossDao crossDao,
-        SelectorFactory selectorFactory,
-        ISecurityDao<string> securityDao)
-    : ProviderDaoBase(serviceProvider, tenantManager, crossDao, selectorFactory, securityDao), IThirdPartyTagDao
+        SelectorFactory selectorFactory)
+    : ProviderDaoBase(serviceProvider, tenantManager, crossDao, selectorFactory), IThirdPartyTagDao
 {
     public IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<string> parentFolder, bool deepSearch)
     {

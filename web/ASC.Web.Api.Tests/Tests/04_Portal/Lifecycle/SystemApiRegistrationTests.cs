@@ -41,19 +41,29 @@ namespace ASC.Web.Api.Tests.Tests._04_Portal.Lifecycle;
 [Trait("Category", "Portal")]
 public class SystemApiRegistrationTests(AspireAppFixture fixture) : PortalLifecycleTestBase(fixture)
 {
-    private static object Registration(string? portalName, string? password = null, string firstName = "Portal", string lastName = "Owner")
+    private static TenantModel Registration(string? portalName, string? password = null, string firstName = "Portal", string lastName = "Owner")
     {
-        return new
+        return new TenantModel
         {
-            portalName,
-            firstName,
-            lastName,
-            email = Initializer.OwnerEmail,
-            password = password ?? Initializer.OwnerPassword,
-            language = "en-US",
-            timeZoneName = "UTC",
-            skipWelcome = true
+            PortalName = portalName!,
+            FirstName = firstName,
+            LastName = lastName,
+            Email = Initializer.OwnerEmail,
+            Password = password ?? Initializer.OwnerPassword,
+            Language = "en-US",
+            TimeZoneName = "UTC",
+            SkipWelcome = true
         };
+    }
+
+    private Task<PortalRegistrationResponseDto> RegisterAsync(TenantModel registration)
+    {
+        return ApiSystemAsync(api => api.RegisterAsync(registration, TestContext.Current.CancellationToken));
+    }
+
+    private Task<JsonElement> RefusedRegistrationAsync(TenantModel registration)
+    {
+        return ApiSystemRefusalAsync(HttpStatusCode.BadRequest, api => api.RegisterAsync(registration, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -61,62 +71,56 @@ public class SystemApiRegistrationTests(AspireAppFixture fixture) : PortalLifecy
     {
         var portalName = FreePortalName();
 
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/register", Registration(portalName));
+        var answer = await RegisterAsync(Registration(portalName));
 
-        status.Should().Be(HttpStatusCode.OK);
-        body.GetProperty("reference").GetString().Should().NotBeNullOrEmpty();
+        answer.Reference.Should().NotBeNullOrEmpty();
 
-        var tenant = body.GetProperty("tenant");
-        tenant.GetProperty("tenantId").GetInt32().Should().BePositive();
-        tenant.GetProperty("portalName").GetString().Should().Be(portalName, "a server installation keeps the requested name");
-        tenant.GetProperty("domain").GetString().Should().StartWith(portalName);
-        tenant.GetProperty("status").GetString().Should().Be("Active");
-        tenant.GetProperty("ownerId").GetGuid().Should().NotBeEmpty();
-        tenant.GetProperty("language").GetString().Should().Be("en-US");
+        var tenant = answer.Tenant;
+        tenant.TenantId.Should().BePositive();
+        tenant.PortalName.Should().Be(portalName, "a server installation keeps the requested name");
+        tenant.Domain.Should().StartWith(portalName);
+        tenant.Status.Should().Be("Active");
+        tenant.OwnerId.Should().NotBeEmpty();
+        tenant.Language.Should().Be("en-US");
     }
 
     [Fact]
     public async Task Register_SkipWelcome_ReturnsTheWelcomeAddressSeparately()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/register", Registration(FreePortalName()));
+        var answer = await RegisterAsync(Registration(FreePortalName()));
 
-        status.Should().Be(HttpStatusCode.OK);
-        body.GetProperty("referenceWelcome").GetString().Should().NotBeNullOrEmpty("a skipped welcome is handed back to the caller");
+        answer.ReferenceWelcome.Should().NotBeNullOrEmpty("a skipped welcome is handed back to the caller");
     }
 
     [Fact]
     public async Task Register_NoName_GeneratesOneWithThePrefixAndSixCharacters()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/register", Registration(null));
+        var answer = await RegisterAsync(Registration(null));
 
-        status.Should().Be(HttpStatusCode.OK);
-        body.GetProperty("tenant").GetProperty("portalName").GetString().Should().MatchRegex("^docspace-[a-z0-9]{6}$");
+        answer.Tenant.PortalName.Should().MatchRegex("^docspace-[a-z0-9]{6}$");
     }
 
     [Fact]
     public async Task Register_WeakPassword_ReturnsPasswordPolicyError()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/register", Registration(FreePortalName(), password: "1"));
+        var body = await RefusedRegistrationAsync(Registration(FreePortalName(), password: "1"));
 
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("error").GetString().Should().Be("passPolicyError");
     }
 
     [Fact]
     public async Task Register_EmptyNames_ReturnsNameIsRequired()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/register", Registration(FreePortalName(), firstName: "", lastName: ""));
+        var body = await RefusedRegistrationAsync(Registration(FreePortalName(), firstName: "", lastName: ""));
 
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("message").GetString().Should().Be("name is required");
     }
 
     [Fact]
     public async Task Register_InvalidName_ReturnsNameIsIncorrect()
     {
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/register", Registration(FreePortalName(), firstName: "<script>", lastName: "!!!"));
+        var body = await RefusedRegistrationAsync(Registration(FreePortalName(), firstName: "<script>", lastName: "!!!"));
 
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("message").GetString().Should().Be("name is incorrect");
     }
 
@@ -126,9 +130,8 @@ public class SystemApiRegistrationTests(AspireAppFixture fixture) : PortalLifecy
         // A server installation checks the requested name before it creates the tenant and refuses a taken one with
         // the 400 of validateportalname; before that check the insert failed on the unique alias with a 500. A name
         // taken between the check and the insert is a race the stand cannot produce: that decision has a unit test.
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/register", Registration(Clients.PortalName));
+        var body = await RefusedRegistrationAsync(Registration(Clients.PortalName));
 
-        status.Should().Be(HttpStatusCode.BadRequest);
         body.GetProperty("error").GetString().Should().Be("portalNameExist");
         body.GetProperty("message").GetString().Should().Be("Portal already exists");
     }

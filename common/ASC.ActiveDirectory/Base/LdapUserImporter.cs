@@ -809,42 +809,6 @@ public class LdapUserImporter(
         return listResults;
     }
 
-    public List<LdapObject> FindUsersByAttribute(string key, string value, StringComparison comparison = StringComparison.InvariantCultureIgnoreCase)
-    {
-        var users = new List<LdapObject>();
-
-        if (AllDomainUsers.Count == 0 && !TryLoadLDAPUsers())
-        {
-            return users;
-        }
-
-        return users.Where(us => !us.IsDisabled && string.Equals((string)us.GetValue(key), value, comparison)).ToList();
-    }
-
-    public List<LdapObject> FindUsersByAttribute(string key, IEnumerable<string> value, StringComparison comparison = StringComparison.InvariantCultureIgnoreCase)
-    {
-        var users = new List<LdapObject>();
-
-        if (AllDomainUsers.Count == 0 && !TryLoadLDAPUsers())
-        {
-            return users;
-        }
-
-        return AllDomainUsers.Where(us => !us.IsDisabled && value.Any(val => string.Equals(val, (string)us.GetValue(key), comparison))).ToList();
-    }
-
-    public List<LdapObject> FindGroupsByAttribute(string key, string value, StringComparison comparison = StringComparison.InvariantCultureIgnoreCase)
-    {
-        var gr = new List<LdapObject>();
-
-        if (AllDomainGroups.Count == 0 && !TryLoadLDAPGroups())
-        {
-            return gr;
-        }
-
-        return gr.Where(g => !g.IsDisabled && string.Equals((string)g.GetValue(key), value, comparison)).ToList();
-    }
-
     public List<LdapObject> FindGroupsByAttribute(string key, IEnumerable<string> value, StringComparison comparison = StringComparison.InvariantCultureIgnoreCase)
     {
         var gr = new List<LdapObject>();

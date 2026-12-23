@@ -14,8 +14,7 @@ Every requirement of `spec.md` with where it was checked. Paths are relative to 
 `Ip` = `web/ASC.Web.Api/Api/Settings/IpRestrictionsController.cs`, `Tfa` = `web/ASC.Web.Api/Api/Settings/TfaappController.cs`,
 `Sso` = `web/ASC.Web.Api/Api/Settings/SsoController.cs`, `Set` = `web/ASC.Web.Api/Api/Settings/SettingsController.cs`,
 `Auth` = `web/ASC.Web.Api/Api/AuthenticationController.cs`, `User` = `products/ASC.People/Server/Api/UserController.cs`,
-`Wrap` = `common/ASC.Api.Core/Middleware/ResponseWrapper.cs`. (`web/ASC.Web.Api/Api/SsoSettingsV2Controller.cs` is excluded
-from compilation by the csproj and was ignored.) Tests: `S/` = `web/ASC.Web.Api.Tests/Tests/02_Settings/`,
+`Wrap` = `common/ASC.Api.Core/Middleware/ResponseWrapper.cs`. Tests: `S/` = `web/ASC.Web.Api.Tests/Tests/02_Settings/`,
 `A/` = `web/ASC.Web.Api.Tests/Tests/03_Authentication/`, `P/` = `products/ASC.People/Tests/Tests/05_Password/`,
 `B/` = `web/ASC.Web.Api.Billing.Tests/Tests/` (SaaS stack, profile `integration-test-billing`, portal on the free plan).
 
