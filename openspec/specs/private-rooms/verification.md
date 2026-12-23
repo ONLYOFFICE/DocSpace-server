@@ -2,7 +2,7 @@
 
 > **Test run 80268dcdbe** (`dotnet test ASC.Tests.slnx --max-parallel-test-modules 1`, 2026-11-14), written by script. After TEST-CONFIRMED: `[run: PASS]` the cited tests passed; `[run: PASS-ON-RERUN]` failed in the full run and passed alone; `[run: FAIL-BUG]` a cited test failed and carries a bug mark, so the row may describe a defect; `[run: FAIL]` failed without a bug mark, repeated alone; `[run: SKIP]` only skipped; `[run: NOT-IN-RUN]` cited test not in the results; `[run: NO-LINK]` no test citation the script could resolve. PASS means the cited test passed, not that it proves the claim. Line ranges map to test methods approximately.
 
-Revision 2026-12-22 (change `private-rooms-recovery-key-rotation`, not archived yet): the rows of the requirements it adds and modifies are written with its tasks, before spec.md takes them over; the row of the wraps deleted with a replacement went with its requirement.
+Revision 2026-12-23 (change `private-rooms-recovery-key-rotation` archived into spec.md): the rows of the requirements it added and modified were written with its tasks; the row of the wraps deleted with a replacement went with its requirement.
 
 Revision 2026-12-22 (change `private-rooms-recovery-key-lifecycle` archived into spec.md): the rows of the requirements it modified were written with its tasks; 18 rows added after the archive, one for each requirement it added. The route, the field and the event of the confirmed recovery phrase have the names given to them after the archive.
 

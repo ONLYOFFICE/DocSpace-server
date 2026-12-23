@@ -359,6 +359,8 @@ What the run showed besides the steps:
 - The entry a user makes for themself in place of an issued one is stored only for a user who may store keys in the room. R, the
   owner of the room, got own entries and left the list at the first visit. For M, a viewer, the client sends the entry at every
   visit and the item is answered with 403; M stays on the list until an administrator returns the files again.
+  Decided by the developer: the rule of the server stays, and the contract page says who gets an own entry: the users who may
+  create files in the room. Nobody may in an archived one.
 - For the client team: the list says that the files are closed whenever any former key has the mark, also for a user whose files
   were issued with a key without it and do open; the editor answers a closed file with "Something went wrong." and no reason; the
   current words entered as the former ones get the text that they do not belong to the key of this portal; a user who refused
