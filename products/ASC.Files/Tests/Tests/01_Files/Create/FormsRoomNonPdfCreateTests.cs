@@ -40,13 +40,17 @@ namespace ASC.Files.Tests.Tests._01_Files.Create;
 [Trait("Category", "Validation")]
 [Trait("Feature", "Files")]
 public class FormsRoomNonPdfCreateTests(
-    AspireAppFixture fixture)
-    : BaseTest(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private async Task<int> StatusOfCreate(Func<int, Task> create)
     {
         await _filesClient.Authenticate(Owner);
-        var room = await CreateFillingFormsRoom("Autotest Non-PDF Forms " + Guid.NewGuid().ToString()[..8]);
+        // one room for the class: every creation here is refused, so the room stays as it was made
+        var room = await shared.OnceAsync("room", () => CreateFillingFormsRoom("Autotest Non-PDF Forms " + Guid.NewGuid().ToString()[..8]));
 
         try
         {

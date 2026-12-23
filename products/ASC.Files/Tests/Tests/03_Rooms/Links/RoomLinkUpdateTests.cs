@@ -186,8 +186,9 @@ public class RoomLinkUpdateTests(
                 expirationDate: new ApiDateTime { UtcTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc) }),
             TestContext.Current.CancellationToken)).Response;
 
-        // Assert — past date silently ignored
-        updated.SharedLink.ExpirationDate.Should().BeNull();
+        // Assert — a past date leaves the stored date of the link as it is
+        updated.SharedLink.ExpirationDate.UtcTime.Should().Be(new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        updated.SharedLink.IsExpired.Should().BeFalse();
     }
 
     [Fact]

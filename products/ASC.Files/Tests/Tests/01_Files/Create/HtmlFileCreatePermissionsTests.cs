@@ -40,9 +40,12 @@ namespace ASC.Files.Tests.Tests._01_Files.Create;
 [Trait("Category", "Permissions")]
 [Trait("Feature", "Files")]
 public class HtmlFileCreatePermissionsTests(
-    AspireAppFixture fixture)
-    : BaseTest(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task CreateHtmlFileInMyDocuments_Owner_ReturnsOk()
     {
@@ -59,7 +62,7 @@ public class HtmlFileCreatePermissionsTests(
     [Fact]
     public async Task CreateHtmlFileInMyDocuments_DocSpaceAdmin_ReturnsOk()
     {
-        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+        var admin = await SharedMember(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(admin);
 
         var result = (await _filesApi.CreateHtmlFileInMyDocumentsAsync(
@@ -73,7 +76,7 @@ public class HtmlFileCreatePermissionsTests(
     [Fact]
     public async Task CreateHtmlFileInMyDocuments_RoomAdmin_ReturnsOk()
     {
-        var roomAdmin = await InviteContact(EmployeeType.RoomAdmin);
+        var roomAdmin = await SharedMember(EmployeeType.RoomAdmin);
         await _filesClient.Authenticate(roomAdmin);
 
         var result = (await _filesApi.CreateHtmlFileInMyDocumentsAsync(
@@ -87,7 +90,7 @@ public class HtmlFileCreatePermissionsTests(
     [Fact]
     public async Task CreateHtmlFileInMyDocuments_User_ReturnsOk()
     {
-        var user = await InviteContact(EmployeeType.User);
+        var user = await SharedMember(EmployeeType.User);
         await _filesClient.Authenticate(user);
 
         var result = (await _filesApi.CreateHtmlFileInMyDocumentsAsync(
@@ -101,7 +104,7 @@ public class HtmlFileCreatePermissionsTests(
     [Fact]
     public async Task CreateHtmlFileInMyDocuments_Guest_Returns404()
     {
-        var guest = await InviteGuest();
+        var guest = await SharedMember(EmployeeType.Guest);
         await _filesClient.Authenticate(guest);
 
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.CreateHtmlFileInMyDocumentsAsync(

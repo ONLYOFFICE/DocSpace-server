@@ -40,6 +40,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomMemberChangesTests(AspireAppFixture fixture) : PrivateRoomMembersTestBase(fixture)
 {
     private async Task<T> As<T>(User user, Func<Task<T>> read)

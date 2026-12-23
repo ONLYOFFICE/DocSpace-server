@@ -87,7 +87,8 @@ internal static class PaymentStubs
         HttpStub? docsCloud = null,
         string billingPath = "",
         bool billingTest = false,
-        string accountingPath = AccountingPath)
+        string accountingPath = AccountingPath,
+        TimeProvider? timeProvider = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -128,6 +129,12 @@ internal static class PaymentStubs
         services.AddScoped<DocsCloudClient>();
         services.AddFusionCache();
 
+        if (timeProvider is not null)
+        {
+            // the pauses of the retry pipelines go by it
+            services.AddSingleton(timeProvider);
+        }
+
         services.AddBillingHttpClient(configuration);
         services.AddAccountingHttpClient(configuration);
         services.AddDocsCloudHttpClient(configuration);
@@ -152,7 +159,9 @@ internal static class PaymentStubs
         IDistributedLockProvider? distributedLockProvider = null,
         DocsCloudClient? docsCloudClient = null,
         ResiliencePipelineProvider<string>? resiliencePipelineProvider = null,
-        CoreBaseSettings? coreBaseSettings = null)
+        CoreBaseSettings? coreBaseSettings = null,
+        ILogger<TariffService>? logger = null,
+        TimeProvider? timeProvider = null)
     {
         return new TariffService(
             quotaService: null!,
@@ -166,13 +175,14 @@ internal static class PaymentStubs
             cacheProvider: cacheProvider!,
             hybridCache: hybridCache!,
             distributedLockProvider: distributedLockProvider!,
-            logger: NullLogger<TariffService>.Instance,
+            logger: logger ?? NullLogger<TariffService>.Instance,
             billingClient: billingClient!,
             accountingClient: accountingClient!,
             docsCloudClient: docsCloudClient!,
             serviceProvider: serviceProvider!,
             resiliencePipelineProvider: resiliencePipelineProvider!,
-            tenantExtraConfig: null!);
+            tenantExtraConfig: null!,
+            timeProvider: timeProvider);
     }
 
     /// <summary>

@@ -184,7 +184,8 @@ decision from a test:
   The integration test stays for the wiring; the unit test covers the decision with its boundaries:
   the end yesterday, today and later (§9), an unknown answer next to a refusal (§4), each cell of a
   multi-step table the stand cannot reach (§10).
-- Prove that unit test red with `prove-red.sh` like any other.
+- See that unit test red like any other (`tests.md`, "A test has to be able to fail"); it is the cheap place
+  for the mutations of the decision's boundaries.
 - "Not proven" is left for what remains after that — the wiring itself — and the commit names it.
 
 ## Before handing the change back

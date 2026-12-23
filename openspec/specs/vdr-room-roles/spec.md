@@ -186,13 +186,19 @@ part in; a Viewer sees forms but does not fill them. A "configured" form has par
 
 #### Scenario: Content creator cannot stop the owner's form
 
-- **WHEN** a Content creator attempts to stop the filling of a form created by the owner, even one whose filling the Content creator configured
-- **THEN** the system rejects the request (403); configuring someone else's form does not grant the right to stop it
+- **WHEN** a Content creator attempts to stop the filling of a form created by the owner, whose filling the owner started
+- **THEN** the system rejects the request (403)
 
 #### Scenario: Content creator stops own form
 
 - **WHEN** a Content creator stops the filling of a form they created
 - **THEN** the filling is stopped
+
+#### Scenario: Content creator stops and resets the filling they started on the owner's form
+
+- **WHEN** a Content creator assigns participants to a form created by the owner and then stops the filling
+- **THEN** the filling is stopped (200)
+- **AND** the same Content creator may reset the stopped filling by saving an empty list of participants
 
 #### Scenario: Viewer sees forms they do not take part in
 

@@ -35,6 +35,7 @@ extern alias ASCPeople;
 extern alias ASCWebApi;
 
 global using System.Collections.Concurrent;
+global using System.Collections.Specialized;
 global using System.Diagnostics;
 global using System.Formats.Tar;
 global using System.Globalization;
@@ -50,6 +51,7 @@ global using System.Web;
 
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
+global using ASC.Tests.Common.Ordering;
 global using ASC.Web.Api.Tests.ApiFactories;
 
 global using DocSpace.API.SDK.Api.Authentication;

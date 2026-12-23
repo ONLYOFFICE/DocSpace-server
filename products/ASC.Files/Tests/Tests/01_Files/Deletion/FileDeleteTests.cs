@@ -40,6 +40,7 @@ namespace ASC.Files.Tests.Tests._01_Files.Deletion;
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "Files")]
+[SlowClass]
 public class FileDeleteTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)

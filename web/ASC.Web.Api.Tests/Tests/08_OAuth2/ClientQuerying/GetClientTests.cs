@@ -119,6 +119,21 @@ public class GetClientTests(
         exception.ErrorCode.Should().Be(403);
     }
 
+    // From the Java AbstractRegistrationServiceIT: an id that is not a UUID is a client that is not there.
+    [Fact]
+    public async Task GetClient_ClientIdNotAUuid_ThrowsNotFound()
+    {
+        // Arrange
+        await ApplySignatureAsync(Owner);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _clientQueryingApi.GetClientAsync("not-a-valid-uuid", TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+    }
+
     [Fact]
     public async Task GetClient_NonExistentClientId_ThrowsNotFound()
     {

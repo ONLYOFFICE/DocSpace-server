@@ -21,6 +21,9 @@
     <None Remove="Properties\**" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="OpenSearch.Client" />
     <PackageReference Include="OpenSearch.Net" />
   </ItemGroup>

@@ -20,9 +20,11 @@ paths around it. Before a fix is handed back:
    the lookup the old behaviour served, rows and backup archives written before the change, the
    other database in the code (the PostgreSQL branch of a model builder or of raw SQL), the success
    path and the opposite failure. If the fix adds a retry, requeue or fallback, show where it ends.
-3. **Prove it with a test** that fails without the fix — for every behavioural finding — and prove
-   that it fails: run `.claude/scripts/prove-red.sh` (`tests.md`, "A test has to be able to fail") and
-   put its result line in the commit message. A finding that cannot be tested or proven here
+3. **Prove it with a test** that fails without the fix — for every behavioural finding. Write it
+   before the fix and see it fail once, `.claude/scripts/prove-red.sh --before`, with the result line
+   in the commit message. The fix is taken away again only in the cases `tests.md` lists ("A test has to
+   be able to fail"): code older than its test, a test changed after its red run, a blocker, an access
+   or visibility decision, a reviewer's doubt. A finding that cannot be tested or proven here
    (environment, timing, cost) says so in the commit message — after the decision behind it has been
    moved where a unit test reaches it (`failure-paths.md` §11).
 4. **Close the class where it can be enumerated.** When the finding's `guard` names a test that
@@ -31,7 +33,9 @@ paths around it. Before a fix is handed back:
    that test instead of — or beside — the one for the cited place. A class closed by a guard does
    not come back in the next review; a class fixed by hand does, from the next new instance.
 5. **Fix a review in one batch.** Take all findings of one review (one sha) in one round and only
-   then ask for the next review. Fixing between review runs moves the sha under the review, and
+   then ask for the next review. The batch goes test first as a whole: the tests of all its behavioural
+   findings, one red run per test project, all the fixes, one green run per test project (`tests.md`,
+   "When to run what"). Fixing between review runs moves the sha under the review, and
    each run then finds the bugs of the previous round's fixes mixed with what it missed before.
 6. **Check your own work; a review round ends at its fixes.** This item is the one schedule of
    self-reviews, hand-over checks and re-checks, for every branch, whatever files it changes;
@@ -56,9 +60,14 @@ paths around it. Before a fix is handed back:
         batch adds walked through `failure-paths.md`. A rule's checklist is to have an item for each
         of its sections that asks something of a change; a section without one is read whole until
         its item is written.
-     4. A behavioural fix proven red (`prove-red.sh`; a pinned value with `--mutate` one step on each
-        side), or its commit says "not proven" and why; the reported case and the nearest case that
-        must keep working are both exercised.
+     4. The test of each behavioural fix was seen red: "RED before the fix" from the start of the batch,
+        naming that test; in the cases of point 3 `prove-red.sh` with the final code ("RED as expected"),
+        for a blocker or an access decision also when the first line is there; or the commit says "not
+        proven" and why. A value a
+        caller depends on has its mutations (`--each --mutate`, one step on each side). The reported case
+        and the nearest case that must keep working are both exercised. This step checks that the
+        results are there; it runs again only what is missing or what a later edit of the batch made
+        stale.
    - **Before the first hand-over:** offer the hand-over check (`review-branch` §0 "Hand-over"). The
      light one is the default: the whole first review once, the fixes in one batch, the batch check,
      the gate, the Hand-over block (in the PR description and the body of the last commit,
@@ -129,7 +138,8 @@ paths around it. Before a fix is handed back:
      uncommitted batch, `--worktree`) as the list; add each absolute word and each sentence about a
      library's behaviour the round wrote in a remark, a comment, a spec text, a `verification.md` row
      or the commit message;
-   - per line: the test that pins it with its one-step mutation, or CODE-ONLY in `verification.md`
+   - per line: the test that pins it, with its one-step mutation when a caller depends on the value,
+     or CODE-ONLY in `verification.md`
      (`claims.md` §6); for a library's behaviour, its characterization test (`dependency-behaviour.md`),
      which CODE-ONLY does not replace; a line with none is rewritten or proven before the branch goes
      back;
@@ -172,12 +182,12 @@ effects after the primary action, external calls, background loops, queues, retr
 
 - The class is fixed, not the cited line; an enumerable class is closed by a guard test (§1, §4)
 - The other paths are walked: create and update, the old lookup, old rows and archives, the other DB (§2)
-- Each behavioural fix has a test proven red, or its commit says why it cannot be proven here (§3)
-- All findings of one review are fixed in one batch, and the batch check ran on it (§5, §6)
-- The batch check: scan gate exit 0, hints answered, texts re-read, checklists walked, prove-red (§6)
+- Each behavioural fix has a test seen red before it, or proven with `prove-red.sh` in the listed cases, or its commit says why not (§3)
+- All findings of one review are fixed in one batch, with one red and one green run per test project, and the batch check ran on it (§5, §6)
+- The batch check: scan gate exit 0, hints answered, texts re-read, checklists walked, red results present (§6)
 - Each ID of the reviewer's report has its change and evidence, or the reason for another disposition (§6)
 - A rejected finding has the evidence a fix needs, for every caller and entry kind it names (§7)
 - A suggested fix was derived from its class and walked through `failure-paths.md` before it was taken (§8)
-- Each number and absolute word the round wrote has its test with a mutation or CODE-ONLY; a library's behaviour, its characterization test (§9)
+- Each number and absolute word the round wrote has its test (with a mutation when a caller depends on the value) or CODE-ONLY; a library's behaviour, its characterization test (§9)
 - A remark or question not fixed is under Known limitations, with the decision, the reason and who decided (§11)
 - A row the round touches cites by name; a moved line citation is taken again from the code and read at its target; the citation check is clean (§12)

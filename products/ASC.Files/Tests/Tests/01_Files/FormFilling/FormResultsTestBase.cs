@@ -73,7 +73,7 @@ public abstract class FormResultsTestBase(AspireAppFixture fixture) : FormFillin
                 break;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
 
         task.Should().NotBeNull("a run was queued for the form");

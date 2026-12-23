@@ -41,6 +41,7 @@ namespace ASC.AI.Tests.Tests.MessageStorageTests;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "AI/Messages")]
+[SlowClass]
 public class MessagesAiDisabledTests(AspireAppFixture fixture) : MessagesPart3TestBase(fixture)
 {
     // Waits for the export it accepts to land as a .docx, so the document server has to be up.

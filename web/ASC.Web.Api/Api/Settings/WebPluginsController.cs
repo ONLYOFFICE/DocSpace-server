@@ -55,8 +55,11 @@ public class WebPluginsController(
     /// a guest. A guest gets 403. The call also returns 403 while the installation turns off web plugins or their
     /// upload. With `personal`, it also returns 403 while the installation turns off personal plugins. While the portal
     /// limits developer tools to DocSpace admins, a personal upload by any other caller returns 403 too. The personal
-    /// plugins installed before keep working. Their owner can only switch them off or delete them. With `system` set to true, a
-    /// standalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. With both `system`
+    /// plugins installed before keep working, and their owner can only switch them off or delete them. With `system` set to true, a
+    /// standalone installation installs an installation-wide plugin. Elsewhere `system` returns 403. An installation-wide
+    /// upload returns 400 while a portal plugin of any portal has its `name` or `pluginName`. A package that keeps
+    /// the `name` and `pluginName` of an installed installation-wide plugin is accepted. The check skips a portal whose
+    /// plugins cannot be read. It also misses a portal plugin uploaded at the same time. With both `system`
     /// and `personal`, the call returns 400. The call changes data and can be repeated. A package with an installed
     /// name replaces its files and keeps its settings. A portal plugin's domains go into the portal Content Security
     /// Policy. A personal plugin's domains apply to the caller's pages only. Domains that would make the header too large
@@ -77,8 +80,8 @@ public class WebPluginsController(
     /// <path>api/2.0/settings/webplugins</path>
     [Tags("Settings / Webplugins")]
     [SwaggerResponse(200, "The installed web plugin, enabled, with the `url` its script is served from", typeof(WebPluginDto))]
-    [SwaggerResponse(400, "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, or the archive or its manifest is rejected. Another portal or installation-wide plugin uses its `pluginName`; for a personal upload, so does another personal plugin of the caller. A personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin, or its `cspDomains` lists an invalid address or is too long. `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins")]
-    [SwaggerResponse(403, "The caller has no portal-settings right. For a personal plugin, the caller is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and the caller is not a DocSpace admin. The request is not a form, or it carries the session cookie or Basic credentials and does not come from a portal page. Web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit")]
+    [SwaggerResponse(400, "The uploaded package is missing, more than one file was sent, the package is of the wrong type, empty or too large, the archive or its manifest is rejected, another portal or installation-wide plugin, or another personal plugin of the caller for a personal upload, uses its `pluginName`, an installation-wide upload takes the `name` or `pluginName` of a portal plugin of any portal, a personal plugin takes the `name` or `pluginName` of a portal or installation-wide plugin or its `cspDomains` lists an invalid address or is too long, `personal` is combined with `system`, or the portal or the caller already holds the maximum number of plugins")]
+    [SwaggerResponse(403, "The caller has no portal-settings right, or for a personal plugin is a guest, personal plugins are switched off for the installation, or the portal limits developer tools to administrators and the caller is not a DocSpace admin; the request is not a form, the request carries the session cookie or Basic credentials and does not come from a portal page, web plugins or plugin uploads are switched off for the installation, `system` was requested outside a standalone installation, or the domains the plugin declares would push the Content Security Policy header over its size limit")]
     [SwaggerResponse(409, "Another change of the personal web plugins of the same member is still in progress; nothing was changed, and the call can be repeated")]
     [SwaggerResponse(500, "The upload failed after it started to store the package; the plugin may or may not be installed, and the call can be repeated")]
     [HttpPost("")]

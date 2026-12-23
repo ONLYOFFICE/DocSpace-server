@@ -158,4 +158,27 @@ public class PrivateRoomBulkDownloadTests(AspireAppFixture fixture) : PrivateRoo
 
         (bulk.Entries is { Count: > 0 } archive ? archive[0].Bytes : bulk.Bytes).Should().Equal(file.Bytes);
     }
+
+    /// <summary>The documentation says an item the caller may not read fails the whole call with 403; ordinary rooms answer 200 and pack only the readable file. No bug number is known yet.</summary>
+    [Fact]
+    [Trait("Category", "Bug")]
+    public async Task ARequestMixingAReadableAndAnUnreadableFile_FailsWith403()
+    {
+        var member = await InviteMember(EmployeeType.User);
+        await _filesClient.Authenticate(Owner);
+        var openRoom = (await CreateCustomRoom("Autotest Ordinary Mixed")).Id;
+        var hiddenRoom = (await CreateCustomRoom("Autotest Ordinary Hidden")).Id;
+        var readable = (await CreateFile("readable.docx", openRoom)).Id;
+        var unreadable = (await CreateFile("unreadable.docx", hiddenRoom)).Id;
+        await InviteToRoom(openRoom, member, FileShare.Read);
+
+        await _filesClient.Authenticate(member);
+        (await StatusOf(() => _filesApi.GetFileInfoWithHttpInfoAsync(readable, cancellationToken: TestContext.Current.CancellationToken))).Should().Be(200, "the member reads the readable file");
+        (await StatusOf(() => _filesApi.GetFileInfoWithHttpInfoAsync(unreadable, cancellationToken: TestContext.Current.CancellationToken))).Should().Be(403, "the member is refused the unreadable file");
+        (await BulkDownload([readable], [])).Status.Should().Be(200, "control: the readable file alone");
+
+        var mixed = await BulkDownload([readable, unreadable], []);
+
+        mixed.Status.Should().Be(403);
+    }
 }

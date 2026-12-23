@@ -46,6 +46,7 @@ namespace ASC.AI.Tests.Tests.MessageStorageTests.QueuedMessages;
 /// </remarks>
 [Trait("Category", "Chat")]
 [Trait("Feature", "AI/QueuedMessages")]
+[SlowClass]
 public class QueuedMessageDeliveryTests(AspireAppFixture fixture) : QueuedMessageTestBase(fixture)
 {
     private const string QueuedText = "Also list the files changed this week.";

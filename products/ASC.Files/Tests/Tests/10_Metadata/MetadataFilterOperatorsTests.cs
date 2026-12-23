@@ -38,8 +38,11 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// as a whole. The listing takes the conditions as a JSON string, the typed search as a body; both roads are checked.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataFilterOperatorsTests(AspireAppFixture fixture) : BaseTest(fixture)
+[SlowClass]
+public class MetadataFilterOperatorsTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string ClientField = "Client";
     private const string AmountField = "Amount";
     private const string SignedField = "Signed";

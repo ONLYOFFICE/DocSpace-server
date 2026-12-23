@@ -37,32 +37,129 @@ namespace ASC.Files.Worker.Services;
 public class IndexEventProcessingService(
     IServiceScopeFactory serviceScopeFactory,
     ILogger<IndexEventProcessingService> logger,
-    ChannelReader<IntegrationEvent> channelReader)
+    ChannelReader<IntegrationEvent> channelReader,
+    TooManyRequestsRetry tooManyRequestsRetry)
     : BackgroundService
 {
-    // The events are applied one at a time for the whole server, long after the request that raised them has
+    // The events are applied in Lanes lanes, one at a time in each, long after the request that raised them has
     // answered, so nobody waits for a write here to become searchable. A forced refresh per write took about half
     // of the time of an event and let the channel fill up under load - a new entry then waited ~25 s for the ones
     // ahead of it. Without it the index shows the write at its next periodic refresh (index.refresh_interval, 1 s).
     private const bool RefreshImmediately = false;
 
+    // One reader applied about 80 events a second, and a server that raised more let the channel fill up: an entry
+    // then became searchable some 15 s after it was written (measured 2026-12-19). The events of one file or folder
+    // stay in one lane, so they are applied in the order they were raised; the others do not wait for them. An event
+    // of another entry needs no order: apart from a deletion, an event writes what the database holds when it is
+    // applied, and a deletion is raised after the row is gone.
+    internal const int Lanes = 4;
+
+    // The lanes together hold what the channel holds, so a full lane stops the reading of the channel as a full
+    // channel stops the event handlers. The events are in memory only: a stop of the host loses what the channel
+    // holds and what the lanes have not applied when the host stops waiting for them, up to twice the capacity of the
+    // channel and one more event in work in each lane and in the reading of the channel. The periodic pass
+    // (ElasticSearchIndexService) does not make up for all of it: it misses deletions and later versions of a file.
+    private const int LaneCapacity = 250;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var @event in channelReader.ReadAllAsync(stoppingToken))
+        var lanes = Enumerable.Range(0, Lanes)
+            .Select(_ => Channel.CreateBounded<IntegrationEvent>(new BoundedChannelOptions(LaneCapacity)
+            {
+                FullMode = BoundedChannelFullMode.Wait,
+                SingleReader = true,
+                SingleWriter = true
+            }))
+            .ToArray();
+
+        var readers = lanes.Select(lane => ProcessLaneAsync(lane.Reader, stoppingToken)).ToArray();
+
+        try
         {
-            try
+            await foreach (var @event in channelReader.ReadAllAsync(stoppingToken))
             {
-                await ProcessEventAsync(@event);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                return;
-            }
-            catch (Exception e)
-            {
-                logger.ErrorWithException(e);
+                foreach (var (lane, laneEvent) in Route(@event, Lanes))
+                {
+                    await lanes[lane].Writer.WriteAsync(laneEvent, stoppingToken);
+                }
             }
         }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // the host stops: what the channel still holds is dropped, the lanes go on with what they hold
+        }
+        finally
+        {
+            foreach (var lane in lanes)
+            {
+                lane.Writer.TryComplete();
+            }
+
+            await Task.WhenAll(readers);
+        }
+    }
+
+    private async Task ProcessLaneAsync(ChannelReader<IntegrationEvent> lane, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await foreach (var @event in lane.ReadAllAsync(stoppingToken))
+            {
+                try
+                {
+                    await ProcessEventAsync(@event);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception e)
+                {
+                    logger.ErrorWithException(e);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // the host stops
+        }
+    }
+
+    /// <summary>
+    /// The lane of each entry an event is about. A deletion of several folders is split by lane, one event per lane with
+    /// the folders of that lane: each folder is deleted after the events raised for it before, and a deletion of a large
+    /// tree stays one event per lane at most, not one per folder.
+    /// </summary>
+    internal static IEnumerable<(int Lane, IntegrationEvent Event)> Route(IntegrationEvent @event, int lanes)
+    {
+        switch (@event)
+        {
+            case FileIndexIntegrationEvent fileEvent:
+                yield return (LaneOf(fileEvent.TenantId, FileEntryType.File, fileEvent.FileId, lanes), fileEvent);
+                break;
+            case FolderIndexIntegrationEvent { Action: FolderIndexAction.Delete, FolderIds.Count: > 1 } folderEvent:
+                foreach (var lane in folderEvent.FolderIds.GroupBy(folderId => LaneOf(folderEvent.TenantId, FileEntryType.Folder, folderId, lanes)))
+                {
+                    yield return (lane.Key, folderEvent with { FolderIds = [.. lane] });
+                }
+
+                break;
+            case FolderIndexIntegrationEvent { Action: FolderIndexAction.Delete, FolderIds.Count: 1 } folderEvent:
+                yield return (LaneOf(folderEvent.TenantId, FileEntryType.Folder, folderEvent.FolderIds[0], lanes), folderEvent);
+                break;
+            case FolderIndexIntegrationEvent folderEvent:
+                yield return (LaneOf(folderEvent.TenantId, FileEntryType.Folder, folderEvent.FolderId, lanes), folderEvent);
+                break;
+            default:
+                yield return (0, @event);
+                break;
+        }
+    }
+
+    private static int LaneOf(int tenantId, FileEntryType entryType, int entryId, int lanes)
+    {
+        // a plain sum: the ids of a portal's new files follow each other, so they spread over the lanes evenly
+        return (int)((uint)(tenantId * 31 + entryId + (int)entryType) % (uint)lanes);
     }
 
     private async Task ProcessEventAsync(IntegrationEvent @event)
@@ -96,7 +193,7 @@ public class IndexEventProcessingService(
         }
     }
 
-    private static async Task ProcessAsync(IServiceProvider serviceProvider, FileIndexIntegrationEvent @event)
+    private async Task ProcessAsync(IServiceProvider serviceProvider, FileIndexIntegrationEvent @event)
     {
         var factoryIndexer = serviceProvider.GetRequiredService<FactoryIndexerFile>();
 
@@ -129,19 +226,19 @@ public class IndexEventProcessingService(
         {
             case FileIndexAction.Index:
                 dbFile.Folders = await filesDbContext.DbFolderTreesAsync(dbFile.ParentId).ToListAsync();
-                await factoryIndexer.IndexAsync(dbFile, RefreshImmediately);
+                await factoryIndexer.IndexAsync(dbFile, RefreshImmediately, tooManyRequestsRetry);
                 break;
             case FileIndexAction.UpdateInfo:
-                await factoryIndexer.UpdateAsync(dbFile, RefreshImmediately, r => r.Title, r => r.ModifiedBy, r => r.ModifiedOn);
+                await factoryIndexer.UpdateAsync(dbFile, RefreshImmediately, tooManyRequestsRetry, r => r.Title, r => r.ModifiedBy, r => r.ModifiedOn);
                 break;
             case FileIndexAction.UpdateFolders:
                 dbFile.Folders = await filesDbContext.DbFolderTreesAsync(dbFile.ParentId).ToListAsync();
-                await factoryIndexer.UpdateAsync(dbFile, UpdateAction.Replace, w => w.Folders, RefreshImmediately);
+                await factoryIndexer.UpdateAsync(dbFile, UpdateAction.Replace, w => w.Folders, RefreshImmediately, tooManyRequestsRetry);
                 break;
         }
     }
 
-    private static async Task ProcessAsync(IServiceProvider serviceProvider, FolderIndexIntegrationEvent @event)
+    private async Task ProcessAsync(IServiceProvider serviceProvider, FolderIndexIntegrationEvent @event)
     {
         var factoryIndexer = serviceProvider.GetRequiredService<FactoryIndexerFolder>();
 
@@ -165,7 +262,7 @@ public class IndexEventProcessingService(
         var dbFolder = await filesDbContext.FolderAsync(@event.TenantId, @event.FolderId);
         if (dbFolder != null)
         {
-            await factoryIndexer.IndexAsync(dbFolder, RefreshImmediately);
+            await factoryIndexer.IndexAsync(dbFolder, RefreshImmediately, tooManyRequestsRetry);
         }
     }
 }
