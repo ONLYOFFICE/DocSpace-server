@@ -89,7 +89,7 @@ public class RecoveryVerificationAuditTests(AspireAppFixture fixture) : Recovery
         var second = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
         await _filesClient.Authenticate(Owner);
 
-        DeletedFiles((await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(Owner.Password), first, second)).Answer).Should().HaveCount(2);
+        DeletedFiles((await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(Owner.Password), first, second)).Answer).Should().HaveCount(2);
 
         var row = (await AuditRows(WrapsDeleted)).Should().ContainSingle().Subject;
         row.UserId.Should().Be(Owner.Id);
@@ -121,13 +121,13 @@ public class RecoveryVerificationAuditTests(AspireAppFixture fixture) : Recovery
         (await RoomHeaders(scene.RoomId, "{\"fileIds\":[]}")).Headers.Should().BeEmpty();
         await _filesClient.Authenticate(Owner);
         (await RecoveryRoute($"rooms/{scene.RoomId}/wraps?afterFileId={wrapped}")).Status.Should().Be(200);
-        DeletedFiles((await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(Owner.Password), unwrapped)).Answer).Should().BeEmpty();
+        DeletedFiles((await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(Owner.Password), unwrapped)).Answer).Should().BeEmpty();
         (await Verified(Guid.NewGuid())).Status.Should().Be(409);
 
         var outsider = await InviteContact(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(outsider);
         (await RecoveryRoute($"rooms/{scene.RoomId}/wraps")).Status.Should().Be(403);
-        (await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(outsider.Password), wrapped)).Status.Should().Be(403);
+        (await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(outsider.Password), wrapped)).Status.Should().Be(403);
         (await Verified(scene.RecoveryKeyId)).Status.Should().Be(403);
 
         (await AuditRows(HeadersRead)).Should().BeEmpty();

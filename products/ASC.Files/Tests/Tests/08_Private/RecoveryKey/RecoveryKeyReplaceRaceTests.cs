@@ -141,10 +141,10 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
     /// <summary>
     /// The deletion of a room's wraps comes while the replacement saves the new key (see
     /// <see cref="AWriteWhileTheKeyIsReplaced_WaitsForIt_AndSkipsTheFormerId"/>). It passes its checks with the former key,
-    /// waits, and then asks for the wraps of the new one: it names no file, and the wrap of the former key stays.
+    /// waits, and is then refused, since the key it names is the former one: the wrap of that key stays.
     /// </summary>
     [Fact]
-    public async Task ADeletionWhileTheKeyIsReplaced_WaitsForIt_AndTheFormerWrapStays()
+    public async Task ADeletionWhileTheKeyIsReplaced_WaitsForIt_AndIs409_AndTheFormerWrapStays()
     {
         var roomId = await OwnerRoom();
         var fileId = await UploadEncryptedFile(roomId, "raced.docx");
@@ -156,11 +156,10 @@ public class RecoveryKeyReplaceRaceTests(AspireAppFixture fixture) : RecoveryKey
             var replace = ReplaceRecoveryKey(new { publicKey = NewPublicKey() });
             await saveStarted();
 
-            var (status, answer) = await DeleteRoomWraps(roomId, Initializer.GetClientPassword(Owner.Password), fileId);
+            var (status, _) = await DeleteRoomWraps(roomId, former, Initializer.GetClientPassword(Owner.Password), fileId);
 
             (await replace).Status.Should().Be(200);
-            status.Should().Be(200);
-            DeletedFiles(answer).Should().BeEmpty();
+            status.Should().Be(409);
         });
 
         (await RowsUnder(former)).Should().Be(1);

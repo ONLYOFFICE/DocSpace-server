@@ -34,9 +34,9 @@ namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
 /// <c>DELETE privacyroom/recoveryKey/rooms/{roomId}/wraps</c> deletes, for a recovery administrator with their own
-/// password, the wraps for the current recovery key of the named encrypted files of the room and names those files. No
-/// other file key is deleted; a file without a wrap and a file of another room are left as they are. A deletion is
-/// recorded once.
+/// password, the wraps for the current recovery key, which the call names, of the named encrypted files of the room and
+/// names those files. The id of another key is refused. No other file key is deleted; a file without a wrap and a file of
+/// another room are left as they are. A deletion is recorded once.
 /// </summary>
 [Trait("Category", "CRUD")]
 [Trait("Feature", "PrivacyRoom")]
@@ -46,12 +46,14 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
 
     private string OwnerPassword => Initializer.GetClientPassword(Owner.Password);
 
-    /// <summary>The deletion as the portal owner with the owner's password.</summary>
-    private async Task<(int Status, JsonElement Answer)> Delete(int roomId, params IEnumerable<int> fileIds)
+    /// <summary>The deletion of wraps of the scene's key as the portal owner with the owner's password.</summary>
+    private Task<(int Status, JsonElement Answer)> Delete(RecoveryScene scene, params IEnumerable<int> fileIds) => Delete(scene.RoomId, scene.RecoveryKeyId, fileIds);
+
+    private async Task<(int Status, JsonElement Answer)> Delete(int roomId, Guid keyId, params IEnumerable<int> fileIds)
     {
         await _filesClient.Authenticate(Owner);
 
-        return await DeleteRoomWraps(roomId, OwnerPassword, fileIds);
+        return await DeleteRoomWraps(roomId, keyId, OwnerPassword, fileIds);
     }
 
     [Fact]
@@ -62,7 +64,7 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         await _filesClient.Authenticate(scene.Member);
         (await Missing(scene.RoomId)).FileIds.Should().NotContain(fileId);
 
-        var (status, answer) = await Delete(scene.RoomId, fileId);
+        var (status, answer) = await Delete(scene, fileId);
 
         status.Should().Be(200);
         DeletedFiles(answer).Should().Equal(fileId);
@@ -80,12 +82,37 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         var (scene, files, currentId) = await RoomToCarryOver(files: 2);
         (await StoreRoomWraps(scene.RoomId, currentId, (files[0], Wrap(Owner.Id)))).Items.Should().Equal((files[0], null));
 
-        var (status, answer) = await Delete(scene.RoomId, files);
+        var (status, answer) = await Delete(scene.RoomId, currentId, files);
 
         status.Should().Be(200);
         DeletedFiles(answer).Should().Equal(files[0]);
         (await RowsUnder(currentId)).Should().Be(0);
         (await RowsUnder(scene.RecoveryKeyId)).Should().Be(2, "the wraps of the former key are the owner's to delete");
+    }
+
+    [Fact]
+    public async Task TheIdOfTheFormerKey_Is409_AndEveryWrapStays()
+    {
+        var (scene, files, currentId) = await RoomToCarryOver(files: 1);
+        (await StoreRoomWraps(scene.RoomId, currentId, (files[0], Wrap(Owner.Id)))).Items.Should().Equal((files[0], null));
+
+        (await Delete(scene, files)).Status.Should().Be(409);
+
+        (await RowsUnder(currentId)).Should().Be(1);
+        (await RowsUnder(scene.RecoveryKeyId)).Should().Be(1);
+        (await AuditRecordsOf(WrapsDeleted)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task NoId_OrOneOfZeros_Is400_AndTheWrapStays()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+
+        (await Delete(scene.RoomId, Guid.Empty, fileId)).Status.Should().Be(400);
+        (await DeleteRoomWraps(scene.RoomId, JsonSerializer.Serialize(new { fileIds = new[] { fileId }, passwordHash = OwnerPassword }))).Status.Should().Be(400);
+
+        (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle();
     }
 
     /// <summary>The deletion passes its checks while the key is still active, and waits for the disabling.</summary>
@@ -101,7 +128,7 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
             var disable = SetKeyState("disable", scene.RecoveryKeyId);
             await saveStarted();
 
-            (await DeleteRoomWraps(scene.RoomId, OwnerPassword, fileId)).Status.Should().Be(404);
+            (await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, OwnerPassword, fileId)).Status.Should().Be(404);
 
             (await disable).Status.Should().Be(200);
         });
@@ -116,7 +143,7 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         var scene = await RecoveryRoomOfAnother();
         var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
 
-        DeletedFiles((await Delete(scene.RoomId, fileId)).Answer).Should().Equal(fileId);
+        DeletedFiles((await Delete(scene, fileId)).Answer).Should().Equal(fileId);
 
         (await StoredKeys(fileId, scene.Member.Id)).Should().Equal("member-key");
         (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().BeEmpty();
@@ -131,7 +158,7 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         var otherRoomId = (await CreatePrivateRoom("Autotest Recovery other", RoomType.CustomRoom)).Id;
         var otherFile = await FileWithWrap(scene with { RoomId = otherRoomId }, otherRoomId, Wrap(scene.RoomOwner.Id));
 
-        var (status, answer) = await Delete(scene.RoomId, unwrapped, otherFile);
+        var (status, answer) = await Delete(scene, unwrapped, otherFile);
 
         status.Should().Be(200);
         DeletedFiles(answer).Should().BeEmpty();
@@ -146,8 +173,8 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         var first = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
         var second = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
 
-        DeletedFiles((await Delete(scene.RoomId, second, first, first)).Answer).Should().Equal(first, second);
-        var (repeatStatus, repeat) = await Delete(scene.RoomId, first, second);
+        DeletedFiles((await Delete(scene, second, first, first)).Answer).Should().Equal(first, second);
+        var (repeatStatus, repeat) = await Delete(scene, first, second);
 
         repeatStatus.Should().Be(200);
         DeletedFiles(repeat).Should().BeEmpty();
@@ -164,10 +191,10 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
         List<int> IdsWith(int count) => [fileId, .. Enumerable.Range(int.MaxValue - count + 2, count - 1)];
 
-        (await Delete(scene.RoomId, IdsWith(201))).Status.Should().Be(400);
+        (await Delete(scene, IdsWith(201))).Status.Should().Be(400);
         (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle();
 
-        var (status, answer) = await Delete(scene.RoomId, IdsWith(200));
+        var (status, answer) = await Delete(scene, IdsWith(200));
         status.Should().Be(200);
         DeletedFiles(answer).Should().Equal(fileId);
     }
@@ -178,12 +205,12 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         var scene = await RecoveryRoomOfAnother();
         var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
 
-        var (status, answer) = await Delete(scene.RoomId);
+        var (status, answer) = await Delete(scene);
         status.Should().Be(200);
         DeletedFiles(answer).Should().BeEmpty();
 
-        (await DeleteRoomWraps(scene.RoomId, JsonSerializer.Serialize(new { passwordHash = OwnerPassword }))).Status.Should().Be(400);
-        (await DeleteRoomWraps(scene.RoomId, $"{{\"fileIds\":[{fileId},\"abc\"],\"passwordHash\":\"{OwnerPassword}\"}}")).Status.Should().Be(400);
+        (await DeleteRoomWraps(scene.RoomId, JsonSerializer.Serialize(new { id = scene.RecoveryKeyId, passwordHash = OwnerPassword }))).Status.Should().Be(400);
+        (await DeleteRoomWraps(scene.RoomId, $"{{\"id\":\"{scene.RecoveryKeyId}\",\"fileIds\":[{fileId},\"abc\"],\"passwordHash\":\"{OwnerPassword}\"}}")).Status.Should().Be(400);
         (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle();
     }
 
@@ -195,11 +222,11 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         await _filesClient.Authenticate(scene.RoomOwner);
         var ordinaryRoomId = (await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest ordinary", roomType: RoomType.CustomRoom), TestContext.Current.CancellationToken)).Response.Id;
 
-        (await Delete(ordinaryRoomId, fileId)).Status.Should().Be(400);
+        (await Delete(ordinaryRoomId, scene.RecoveryKeyId, fileId)).Status.Should().Be(400);
 
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(admin);
-        (await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(admin.Password), fileId)).Status.Should().Be(403);
+        (await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(admin.Password), fileId)).Status.Should().Be(403);
         (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle();
         (await AuditRows(WrapsDeleted)).Should().BeEmpty();
     }

@@ -580,6 +580,12 @@ public interface IFileDao<T>
     /// <summary>Stores <paramref name="key"/> unless the file already holds a key for its recipient; false when it does.</summary>
     Task<bool> AddFileKeyIfAbsentAsync(T fileId, FileKeyData key);
 
+    /// <summary>
+    /// Every recipient the file holds a key for, a user, a link or a recovery key, with the key pair it was made for; the
+    /// key itself is not read.
+    /// </summary>
+    Task<List<FileKeys>> GetFileKeyRecipientsAsync(T fileId);
+
     /// <summary>The keys the file holds for any of <paramref name="userIds"/>, in one query.</summary>
     Task<List<FileKeys>> GetFileKeysOfRecipientsAsync(T fileId, IEnumerable<Guid> userIds);
 

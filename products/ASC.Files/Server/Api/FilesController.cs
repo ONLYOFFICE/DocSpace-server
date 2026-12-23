@@ -1580,11 +1580,14 @@ public class FilesControllerCommon(
     /// <remarks>
     /// Deletes the caller's own file key of a file of an end-to-end encrypted private room. Use it when that key no
     /// longer opens the file. After this call, `GET api/2.0/privacyroom/{roomId}/access/missing` names the file for the
-    /// caller. So a member of the room can issue the key again. No other key of the file is deleted. Requires read
-    /// access to the file. Other callers get 403. On an installation that is not self-hosted, every caller gets 403.
-    /// The call changes data. You can repeat it, and it returns 204 also when no key is stored. If no file has this
-    /// id, the call returns 404. The call returns 400 for a file that is not an encrypted file of a private room. It
-    /// returns 403 for a file of an archived room.
+    /// caller. So a member of the room can issue the key again. No other key of the file is deleted. The call returns
+    /// 409 and deletes nothing when nobody else could issue the key again. Somebody can when another user holds a key of
+    /// the file for a key pair they have now. A wrap for the active recovery key also counts. During a change of the
+    /// recovery key, a wrap for the former key counts too. The key of an external link does not count. After a 409,
+    /// repeat the call once the file has such a key or wrap. Requires read access to the file. Other callers get 403. On
+    /// an installation that is not self-hosted, every caller gets 403. The call changes data. You can repeat it, and it
+    /// returns 204 also when no key is stored. If no file has this id, the call returns 404. The call returns 400 for a
+    /// file that is not an encrypted file of a private room. It returns 403 for a file of an archived room.
     /// </remarks>
     /// <summary>
     /// Delete own file key
@@ -1595,6 +1598,7 @@ public class FilesControllerCommon(
     [SwaggerResponse(400, "The file is not an encrypted file of a private room")]
     [SwaggerResponse(403, "The caller cannot read the file, the room is archived, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The file is not found")]
+    [SwaggerResponse(409, "Nobody else could issue the key again, so it stays")]
     [HttpDelete("{fileId:int}/access/own")]
     public async Task<NoContentResult> DeleteOwnEncryptionInfo(FileIdRequestDto<int> inDto)
     {

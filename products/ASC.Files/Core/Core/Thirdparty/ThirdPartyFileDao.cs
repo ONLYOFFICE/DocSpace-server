@@ -924,6 +924,11 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         return Task.FromResult(false);
     }
 
+    public Task<List<FileKeys>> GetFileKeyRecipientsAsync(string fileId)
+    {
+        return Task.FromResult<List<FileKeys>>([]);
+    }
+
     public Task<List<FileKeys>> GetFileKeysOfRecipientsAsync(string fileId, IEnumerable<Guid> userIds)
     {
         return Task.FromResult<List<FileKeys>>([]);

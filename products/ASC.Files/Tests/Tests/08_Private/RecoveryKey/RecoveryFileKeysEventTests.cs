@@ -73,7 +73,7 @@ public class RecoveryFileKeysEventTests(AspireAppFixture fixture) : RecoveryKeyT
     public async Task AnOwnKeyDeleted_TellsAnotherReaderOfTheRoom()
     {
         var scene = await RecoveryRoomOfAnother();
-        var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: false);
+        var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
         await using var ownerSocket = await RoomSocket(scene.RoomOwner, scene.RoomId);
 
         await _filesClient.Authenticate(scene.Member);
@@ -113,7 +113,7 @@ public class RecoveryFileKeysEventTests(AspireAppFixture fixture) : RecoveryKeyT
         await using var memberSocket = await RoomSocket(scene.Member, scene.RoomId);
 
         await _filesClient.Authenticate(Owner);
-        var (status, answer) = await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(Owner.Password), fileId);
+        var (status, answer) = await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(Owner.Password), fileId);
 
         status.Should().Be(200);
         DeletedFiles(answer).Should().Equal(fileId);

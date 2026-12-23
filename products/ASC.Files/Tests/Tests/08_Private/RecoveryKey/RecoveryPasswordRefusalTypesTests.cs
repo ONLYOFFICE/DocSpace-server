@@ -85,22 +85,22 @@ public class RecoveryPasswordRefusalTypesTests(AspireAppFixture fixture) : Recov
         var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
         var unlisted = await InviteContact(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(unlisted);
-        var (unlistedStatus, refused) = await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(unlisted.Password), fileId);
+        var (unlistedStatus, refused) = await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(unlisted.Password), fileId);
         unlistedStatus.Should().Be(403);
         ErrorType(refused).Should().NotBe(RefusedType).And.NotBe(BlockedType);
 
         await _filesClient.Authenticate(Owner);
-        var (status, answer) = await DeleteRoomWraps(scene.RoomId, WrongPassword, fileId);
+        var (status, answer) = await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, WrongPassword, fileId);
         status.Should().Be(403);
         ErrorType(answer).Should().Be(RefusedType);
 
         var attempts = await AttemptCount();
         for (var i = 1; i < attempts; i++)
         {
-            ErrorType((await DeleteRoomWraps(scene.RoomId, WrongPassword, fileId)).Answer).Should().Be(RefusedType);
+            ErrorType((await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, WrongPassword, fileId)).Answer).Should().Be(RefusedType);
         }
 
-        var (blockedStatus, blocked) = await DeleteRoomWraps(scene.RoomId, WrongPassword, fileId);
+        var (blockedStatus, blocked) = await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, WrongPassword, fileId);
         blockedStatus.Should().Be(403);
         ErrorType(blocked).Should().Be(BlockedType);
         (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle();

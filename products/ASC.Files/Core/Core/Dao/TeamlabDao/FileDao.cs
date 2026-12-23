@@ -2987,6 +2987,13 @@ internal class FileDao(
         }
     }
 
+    public async Task<List<FileKeys>> GetFileKeyRecipientsAsync(int fileId)
+    {
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        return await filesDbContext.FileKeyRecipientsAsync(_tenantManager.GetCurrentTenantId(), fileId).ToListAsync();
+    }
+
     public async Task<List<FileKeys>> GetFileKeysOfRecipientsAsync(int fileId, IEnumerable<Guid> userIds)
     {
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();

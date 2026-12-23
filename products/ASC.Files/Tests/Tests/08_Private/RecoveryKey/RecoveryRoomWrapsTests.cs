@@ -98,28 +98,15 @@ public class RecoveryRoomWrapsTests(AspireAppFixture fixture) : RecoveryKeyTestB
     {
         var scene = await RecoveryRoomOfAnother();
         var (fileId, _) = await WrappedFile(scene);
-        var trigger = $"test_fail_wraps_read_{scene.RoomId}";
 
-        await ExecuteSql($"""
-            CREATE TRIGGER {trigger} BEFORE INSERT ON audit_events FOR EACH ROW
-            BEGIN
-                IF NEW.tenant_id = {TenantId} AND NEW.action = 5186 THEN
-                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
-                END IF;
-            END
-            """);
-        try
+        await WhileEventsCannotBeSaved(5186, async () =>
         {
             var (status, wraps, _) = await RoomWraps(scene.RoomId);
 
             status.Should().Be(500);
             wraps.Should().BeEmpty();
             (await RoomWraps(scene.RoomId, $"?afterFileId={fileId}")).Status.Should().Be(200);
-        }
-        finally
-        {
-            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
-        }
+        });
 
         (await RoomWraps(scene.RoomId)).Wraps.Should().ContainSingle();
     }

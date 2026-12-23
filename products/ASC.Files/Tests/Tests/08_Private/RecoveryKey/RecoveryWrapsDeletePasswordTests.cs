@@ -33,9 +33,9 @@
 namespace ASC.Files.Tests.Tests._08_Privacy.RecoveryKey;
 
 /// <summary>
-/// The deletion of wraps of the recovery key takes the caller's own password, checked after the caller, the room and the
-/// list and before anything is deleted: a missing one is 400, a wrong one 403, and a refused call deletes and records
-/// nothing.
+/// The deletion of wraps of the recovery key takes the caller's own password, checked after the caller, the room, the
+/// presence of <c>id</c> and the list, and before the key is compared or anything is deleted: a missing one is 400, a
+/// wrong one 403, and a refused call deletes and records nothing.
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
@@ -54,14 +54,14 @@ public class RecoveryWrapsDeletePasswordTests(AspireAppFixture fixture) : Recove
         var fileId = await FileToRecover(scene, scene.RoomId, scene.MemberKeyId, wrapped: true);
         await _filesClient.Authenticate(Owner);
 
-        var (wrongStatus, wrong) = await DeleteRoomWraps(scene.RoomId, WrongPassword, fileId);
+        var (wrongStatus, wrong) = await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, WrongPassword, fileId);
         wrongStatus.Should().Be(403);
         ErrorType(wrong).Should().Be(RefusedType);
-        (await DeleteRoomWraps(scene.RoomId, JsonSerializer.Serialize(new { fileIds = new[] { fileId } }))).Status.Should().Be(400);
+        (await DeleteRoomWraps(scene.RoomId, JsonSerializer.Serialize(new { id = scene.RecoveryKeyId, fileIds = new[] { fileId } }))).Status.Should().Be(400);
         (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle();
         (await AuditRows(WrapsDeleted)).Should().BeEmpty();
 
-        var (status, answer) = await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(Owner.Password), fileId);
+        var (status, answer) = await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(Owner.Password), fileId);
 
         status.Should().Be(200);
         DeletedFiles(answer).Should().Equal(fileId);
@@ -76,21 +76,36 @@ public class RecoveryWrapsDeletePasswordTests(AspireAppFixture fixture) : Recove
 
         var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
         await _filesClient.Authenticate(admin);
-        var (adminStatus, adminAnswer) = await DeleteRoomWraps(scene.RoomId, Initializer.GetClientPassword(admin.Password), fileId);
+        var (adminStatus, adminAnswer) = await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(admin.Password), fileId);
         adminStatus.Should().Be(403);
         ErrorType(adminAnswer).Should().NotBe(RefusedType).And.NotBe(BlockedType);
 
         await _filesClient.Authenticate(Owner);
         List<int> tooMany = [fileId, .. Enumerable.Range(int.MaxValue - 199, 200)];
-        (await DeleteRoomWraps(scene.RoomId, WrongPassword, tooMany)).Status.Should().Be(400);
+        (await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, WrongPassword, tooMany)).Status.Should().Be(400);
 
-        // Were the refused list a wrong attempt, the last of these would be blocked.
+        (await DeleteRoomWraps(scene.RoomId, JsonSerializer.Serialize(new { fileIds = new[] { fileId }, passwordHash = WrongPassword }))).Status.Should().Be(400);
+
+        // Were the refused list or the missing id a wrong attempt, the last of these would be blocked.
         var attempts = await AttemptCount();
         for (var i = 0; i < attempts; i++)
         {
-            ErrorType((await DeleteRoomWraps(scene.RoomId, WrongPassword, fileId)).Answer).Should().Be(RefusedType);
+            ErrorType((await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, WrongPassword, fileId)).Answer).Should().Be(RefusedType);
         }
 
         (await StoredKeys(fileId, scene.RecoveryKeyId)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task TheIdOfAFormerKey_IsRefusedAfterThePassword()
+    {
+        var (scene, files, _) = await RoomToCarryOver(files: 1);
+
+        var (wrongStatus, wrong) = await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, WrongPassword, files);
+        wrongStatus.Should().Be(403);
+        ErrorType(wrong).Should().Be(RefusedType);
+        (await DeleteRoomWraps(scene.RoomId, scene.RecoveryKeyId, Initializer.GetClientPassword(Owner.Password), files)).Status.Should().Be(409);
+
+        (await RowsUnder(scene.RecoveryKeyId)).Should().Be(1);
     }
 }

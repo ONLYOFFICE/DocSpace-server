@@ -86,6 +86,23 @@ public class RecoveryHeadersTests(AspireAppFixture fixture) : RecoveryKeyTestBas
     }
 
     [Fact]
+    public async Task AnEventThatCannotBeSaved_Is500_AndHandsNoHeaderOut()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileWithContent(scene, scene.RoomId, Content(100));
+
+        await WhileEventsCannotBeSaved(HeadersRead, async () =>
+        {
+            var (status, headers) = await RoomHeaders(scene.RoomId, fileId);
+
+            status.Should().Be(500);
+            headers.Should().BeEmpty();
+        });
+
+        (await RoomHeaders(scene.RoomId, fileId)).Headers.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task AFileWithoutAWrap_IsNotServed()
     {
         var scene = await RecoveryRoomOfAnother();

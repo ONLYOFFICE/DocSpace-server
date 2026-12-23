@@ -5714,9 +5714,9 @@ public class FileStorageService //: IFileStorageService
 
     /// <summary>
     /// Deletes the file key the caller holds for an encrypted file of a private room; nobody else's. 404 for no such file,
-    /// 403 when the caller cannot read it, then 400 for a file that is not an encrypted file of a private room and 403
-    /// when its room is archived: what kind of file it is is told only to a caller who reads it. Nothing is recorded:
-    /// the row is the caller's own.
+    /// 403 when the caller cannot read it, then 400 for a file that is not an encrypted file of a private room, 403
+    /// when its room is archived and the refusal of <see cref="RecoveryKeyManager.DeleteOwnFileKeyAsync"/>: what kind of
+    /// file it is is told only to a caller who reads it. Nothing is recorded: the row is the caller's own.
     /// </summary>
     public async Task DeleteOwnFileKeyAsync(int fileId)
     {
@@ -5745,7 +5745,7 @@ public class FileStorageService //: IFileStorageService
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException);
         }
 
-        if ((await fileDao.DeleteFileKeysAsync([fileId], [authContext.CurrentAccount.ID])).Count != 0)
+        if (await recoveryKeyManager.DeleteOwnFileKeyAsync(fileId))
         {
             await AnnounceRoomFileKeysAsync(room.Id);
         }

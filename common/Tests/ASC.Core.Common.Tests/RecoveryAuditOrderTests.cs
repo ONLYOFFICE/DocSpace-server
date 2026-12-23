@@ -94,20 +94,69 @@ public class RecoveryAuditOrderTests
     [InlineData(null)]
     public async Task OutsideARequest_AnEventIsSentOnlyWithAnInitiator(MessageInitiator? initiator)
     {
-        var bus = new EventBusStub();
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["messaging:enabled"] = "true" }).Build();
-        var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, null!);
-        tenantManager.SetCurrentTenant(new Tenant(7, "autotest"));
-        var accessor = new HttpContextAccessor();
-        var service = new MessageService(configuration, accessor,
-            new MessageFactory(new AuthContext(accessor), tenantManager, NullLogger<MessageFactory>.Instance, accessor),
-            new DbMessageSender(configuration, new MessagesRepository(null!, NullLogger<MessagesRepository>.Instance, null!, null!, bus, null!),
-                new AuditLogSender(NullLoggerFactory.Instance, NullLogger<AuditLogSender>.Instance), NullLoggerFactory.Instance),
-            new MessagePolicy(configuration), NullLogger<MessageService>.Instance);
+        var (service, bus) = Service();
 
         await service.SendStoredAsync(MessageAction.RecoveryKeyWrapsStored, MessageTarget.Create(Guid.NewGuid()), ["autotest"], initiator: initiator);
 
         bus.Sent.Select(m => (m.TenantId, m.Initiator)).Should().Equal(initiator == null ? [] : [(7, nameof(MessageInitiator.AutoCleanUp))]);
+    }
+
+    /// <summary>0 lets a read hand out its answer (<see cref="AStoredEvent_OrNothingToStore_GivesTheAnswer"/>).</summary>
+    [Fact]
+    public async Task WithTheAuditTrailOff_TheAnswerIsZero_AndNothingIsSent()
+    {
+        var (service, bus) = Service(enabled: false);
+
+        (await service.SendStoredAsync(MessageAction.RecoveryKeyWrapsStored, MessageTarget.Create(Guid.NewGuid()), ["autotest"], initiator: MessageInitiator.AutoCleanUp)).Should().Be(0);
+
+        bus.Sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AnEventThatCannotBeMade_IsNotStored()
+    {
+        // An event names its portal, so none can be made without one.
+        var (service, bus) = Service(withPortal: false);
+
+        (await service.SendStoredAsync(MessageAction.RecoveryKeyWrapsIssued, MessageTarget.Create(Guid.NewGuid()), ["autotest"], initiator: MessageInitiator.AutoCleanUp)).Should().BeNull();
+
+        bus.Sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task AnEvent_IsSentFromEveryAddress()
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.7");
+        var (service, bus) = Service(context);
+
+        (await service.SendStoredAsync(MessageAction.RecoveryKeyWrapsStored, MessageTarget.Create(Guid.NewGuid()), ["autotest"])).Should().BeNull("the id of a queued event is not known");
+
+        bus.Sent.Should().ContainSingle().Which.Ip.Should().Be("203.0.113.7");
+    }
+
+    /// <summary>The service with <c>messaging:secret-ips</c> set to 203.0.113.7, and the bus its queued events go to.</summary>
+    private static (MessageService Service, EventBusStub Bus) Service(HttpContext? context = null, bool enabled = true, bool withPortal = true)
+    {
+        var bus = new EventBusStub();
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["messaging:enabled"] = enabled ? "true" : "false",
+            ["messaging:secret-ips"] = "203.0.113.7"
+        }).Build();
+        var tenantManager = new TenantManager(null!, null!, null!, null!, null!, null!, null!);
+        if (withPortal)
+        {
+            tenantManager.SetCurrentTenant(new Tenant(7, "autotest"));
+        }
+
+        var accessor = new HttpContextAccessor { HttpContext = context };
+
+        return (new MessageService(configuration, accessor,
+            new MessageFactory(new AuthContext(accessor), tenantManager, NullLogger<MessageFactory>.Instance, accessor),
+            new DbMessageSender(configuration, new MessagesRepository(null!, NullLogger<MessagesRepository>.Instance, null!, null!, bus, null!),
+                new AuditLogSender(NullLoggerFactory.Instance, NullLogger<AuditLogSender>.Instance), NullLoggerFactory.Instance),
+            new MessagePolicy(configuration), NullLogger<MessageService>.Instance), bus);
     }
 
     private sealed class EventBusStub : IEventBus

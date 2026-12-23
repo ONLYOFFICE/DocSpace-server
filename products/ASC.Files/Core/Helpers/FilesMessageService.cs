@@ -104,8 +104,8 @@ public class FilesMessageService(
 
     /// <summary>
     /// An event of a role given in a room to <paramref name="userId"/>, stored in the call with the references of the
-    /// room's history: the id of the stored record, 0 when nothing is to be stored, and null when the event was to be
-    /// stored and was not (<see cref="MessageService.SendStoredAsync"/>).
+    /// room's history: the id of the stored record, 0 while the audit trail is off, and null when the event was
+    /// not stored (<see cref="MessageService.SendStoredAsync"/>).
     /// </summary>
     public async Task<int?> SendStoredAsync<T>(MessageAction action, Folder<T> room, Guid userId, FileShare role, params string[] description)
     {

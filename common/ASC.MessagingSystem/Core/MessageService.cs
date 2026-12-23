@@ -155,9 +155,9 @@ public class MessageService(
 
     /// <summary>
     /// Sends an event of an action that is stored in the call and waits for the store. Returns the id of the stored
-    /// record; 0 while the audit trail is off or the message policy keeps the event out, when nothing is to be stored;
-    /// and null when the event was to be stored and was not: neither an HTTP request nor an <paramref name="initiator"/>,
-    /// or the store failed. A background job names itself as the initiator.
+    /// record, 0 only while the audit trail is off, and null when the event was not stored: neither an HTTP request nor an
+    /// <paramref name="initiator"/>, no event could be made, or the store failed. The message policy is not asked: such an
+    /// event is stored whatever address the call came from. A background job names itself as the initiator.
     /// </summary>
     public async Task<int?> SendStoredAsync(MessageAction action, MessageTarget target, string[] description, IEnumerable<FilesAuditReference> references = null, MessageInitiator? initiator = null)
     {
@@ -173,13 +173,8 @@ public class MessageService(
             return null;
         }
 
-        var message = messageFactory.Create(Request, initiator?.ToStringFast(), null, action, target, references, description);
-        if (!messagePolicy.Check(message))
-        {
-            return 0;
-        }
-
-        var id = await Sender.SendAsync(message);
+        // The sender answers 0 for no message, as for a store that failed.
+        var id = await Sender.SendAsync(messageFactory.Create(Request, initiator?.ToStringFast(), null, action, target, references, description));
 
         return id > 0 ? id : null;
     }

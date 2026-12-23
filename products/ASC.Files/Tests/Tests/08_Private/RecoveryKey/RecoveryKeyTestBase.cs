@@ -580,9 +580,31 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
         return ((int)response.StatusCode, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone());
     }
 
-    /// <summary><c>deleteRecoveryKeyWraps</c> for these ids with this password hash.</summary>
-    protected Task<(int Status, JsonElement Answer)> DeleteRoomWraps(int roomId, string passwordHash, params IEnumerable<int> fileIds) =>
-        DeleteRoomWraps(roomId, JsonSerializer.Serialize(new { fileIds, passwordHash }));
+    /// <summary><c>deleteRecoveryKeyWraps</c> for the wraps of the key <paramref name="keyId"/> of these files with this password hash.</summary>
+    protected Task<(int Status, JsonElement Answer)> DeleteRoomWraps(int roomId, Guid keyId, string passwordHash, params IEnumerable<int> fileIds) =>
+        DeleteRoomWraps(roomId, JsonSerializer.Serialize(new { id = keyId, fileIds, passwordHash }));
+
+    /// <summary>Runs <paramref name="act"/> while the store refuses the audit events of the portal with the action: no route makes it fail.</summary>
+    protected async Task WhileEventsCannotBeSaved(int action, Func<Task> act)
+    {
+        var trigger = $"test_fail_event_{action}_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE INSERT ON audit_events FOR EACH ROW
+            BEGIN
+                IF NEW.tenant_id = {TenantId} AND NEW.action = {action} THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            await act();
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+    }
 
     /// <summary>The files a deletion of wraps names: <c>fileIds</c> of the answer, unwrapped from the envelope when there is one.</summary>
     protected static List<int> DeletedFiles(JsonElement answer)

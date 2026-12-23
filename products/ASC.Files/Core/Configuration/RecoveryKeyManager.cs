@@ -1076,16 +1076,22 @@ public class RecoveryKeyManager(
     /// <summary>
     /// Deletes the wraps under the current id of the key of those of <paramref name="fileIds"/> that are encrypted current
     /// files of the room, at any depth, and returns those files, ascending; no other file key is deleted. In this order:
-    /// the checks of <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>, the list (no list,
-    /// or more than <see cref="MaxWraps"/> different ids, is 400), then the caller's password (see
-    /// <see cref="DemandPasswordAsync"/>). The files are looked up and deleted under the lock under which
-    /// <see cref="ReplaceAsync"/> saves and <see cref="StoreWrapIfCurrentAsync"/> stores, by the id the key has then.
-    /// A key that was disabled or deleted meanwhile is 404. A deletion is recorded once, with the room and the files.
+    /// the checks of <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>, no
+    /// <paramref name="keyId"/> and the list (no list, or more than <see cref="MaxWraps"/> different ids) are 400, then the
+    /// caller's password (see <see cref="DemandPasswordAsync"/>). The files are looked up and deleted under the lock under
+    /// which <see cref="ReplaceAsync"/> saves and <see cref="StoreWrapIfCurrentAsync"/> stores. There a key that was
+    /// disabled or deleted meanwhile is 404, and a <paramref name="keyId"/> that is not the current key 409. A deletion is
+    /// recorded once, with the room and the files.
     /// </summary>
-    public async Task<List<int>> DeleteRoomWrapsAsync(int roomId, List<int> fileIds, string passwordHash)
+    public async Task<List<int>> DeleteRoomWrapsAsync(int roomId, Guid? keyId, List<int> fileIds, string passwordHash)
     {
         await DemandRecoveryKeyAsync();
         var room = await DemandRecoveryRoomAsync(roomId);
+
+        if (keyId is not { } id || id == Guid.Empty)
+        {
+            throw new ArgumentException(null, nameof(keyId));
+        }
 
         ArgumentNullException.ThrowIfNull(fileIds);
         var ids = fileIds.Distinct().ToList();
@@ -1110,6 +1116,11 @@ public class RecoveryKeyManager(
                 throw new ItemNotFoundException("The portal has no active recovery key");
             }
 
+            if (key.Id != id)
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "The id is not the id of the current recovery key");
+            }
+
             var wrapped = await fileDao.GetRoomWrappedFilesAsync(room.Id, key.Id, ids);
             if (wrapped.Count == 0)
             {
@@ -1129,6 +1140,52 @@ public class RecoveryKeyManager(
             await QueueLetterAsync(callerId => notifyClient.SendRecoveryKeyWrapsDeletedAsync(room, callerId));
             await AnnounceCoverageAsync();
         });
+    }
+
+    /// <summary>
+    /// Deletes the key the caller holds for the file and tells whether there was one. 409 when nobody else could issue it
+    /// again (see <see cref="CanBeIssuedAgainAsync"/>). Under the lock of the key, so of two holders who call at the same
+    /// time one keeps the key, and no wrap is deleted between the check and the deletion.
+    /// </summary>
+    public Task<bool> DeleteOwnFileKeyAsync(int fileId)
+    {
+        return RunLockedAsync(async () =>
+        {
+            var callerId = authContext.CurrentAccount.ID;
+            var fileDao = daoFactory.GetFileDao<int>();
+            var recipients = await fileDao.GetFileKeyRecipientsAsync(fileId);
+            if (recipients.RemoveAll(r => r.UserId == callerId) == 0)
+            {
+                return (false, false);
+            }
+
+            if (!await CanBeIssuedAgainAsync(recipients))
+            {
+                throw new CustomHttpException(HttpStatusCode.Conflict, "Nobody else could issue this file key again");
+            }
+
+            await fileDao.DeleteFileKeysAsync([fileId], [callerId]);
+
+            return (true, true);
+        }, null);
+    }
+
+    /// <summary>
+    /// Whether one of <paramref name="recipients"/> of a file can issue its key: the active recovery key, the former one of
+    /// an open change, or a user who holds the key pair now. A link does not count, nor a key set that cannot be read.
+    /// </summary>
+    private async Task<bool> CanBeIssuedAgainAsync(List<FileKeys> recipients)
+    {
+        if (await ReadAsync() is { State: RecoveryKeyState.Active } key && recipients.Exists(r => r.UserId == key.Id || r.UserId == FormerIdOf(key)))
+        {
+            return true;
+        }
+
+        // A link or a recovery key has no key set, so it is not in the answer.
+        var sets = await encryptionLoginProvider.GetKeysAsync([.. recipients.Select(r => r.UserId)]);
+
+        return recipients.Exists(r => sets.GetValueOrDefault(r.UserId) is { } set
+                                      && EncryptionKeyPairDtoHelper.TryParseKeyIds(set, r.UserId)?.Contains(r.PublicKeyId) == true);
     }
 
     /// <summary>At most <see cref="HeaderSize"/> bytes from the start of the stream: a storage may give it to the end of the file.</summary>

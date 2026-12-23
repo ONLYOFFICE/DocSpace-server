@@ -102,6 +102,24 @@ public class RecoveryWrapsTests(AspireAppFixture fixture) : RecoveryKeyTestBase(
     }
 
     [Fact]
+    public async Task AnEventThatCannotBeSaved_Is500_AndHandsNoWrapOut()
+    {
+        var scene = await RecoveryRoomOfAnother();
+        var fileId = await FileToRecover(scene, scene.RoomId, memberKeyId: null, wrapped: true);
+        await _filesClient.Authenticate(Owner);
+
+        await WhileEventsCannotBeSaved(5179, async () =>
+        {
+            var (status, wraps) = await RecoveryWraps(scene.Member.Id, scene.RoomId, fileId);
+
+            status.Should().Be(500);
+            wraps.Should().BeEmpty();
+        });
+
+        (await RecoveryWraps(scene.Member.Id, scene.RoomId, fileId)).Wraps.Should().ContainSingle();
+    }
+
+    [Fact]
     public async Task Anonymous_Gets401()
     {
         var scene = await RecoveryRoomOfAnother();

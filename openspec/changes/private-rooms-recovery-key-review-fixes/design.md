@@ -39,8 +39,9 @@ goes (leaving a room, disabling an account, deleting a key pair), which have rul
    wraps, the state and the id of the key do not change in between. One lock of the portal is enough: the call is a rare,
    manual step. Rejected: a lock per file, which would not cover the deletion of wraps. A key pair deleted by its owner at the
    same moment is not covered; the file is then in the state of any file whose holders deleted their pairs.
-7. **One query** returns the other rows of the file, the recipient and `PublicKeyId`, without the caller's; links and pairs
-   are told apart in the code by the key sets of the recipients. A file has as many rows as the room has members and links.
+7. **One query** returns the rows of the file, the recipient and `PublicKeyId`, the caller's own included, which tells
+   whether there is anything to delete; links and pairs are told apart in the code by the key sets of the recipients, read in
+   one more query when no wrap decides. A file has as many rows as the room has members and links.
 8. **`id` of the deletion of wraps** has the name, the checks and the order it has in the two neighbours: missing or zeros 400
    with the checks of the list, before the password; another key 409 under the lock, after the password and after 404 for no
    active key. The `id` of the former key is another key too: its wraps go with `DELETE privacyroom/recoveryKey/former`. An empty
@@ -56,3 +57,35 @@ goes (leaving a room, disabling an account, deleting a key pair), which have rul
   other calls under it; nothing is deleted.
 - [The client of the branch sends no `id` until its half lands] → its deletion of broken wraps answers 400 in between; the
   commits of both halves are named to each other, and no stand run of the verification falls in between.
+
+## Closing runs
+
+On 2026-12-23, on `e52e7390c5` with this change. "Base" is the list of "Tests failing on the base" of the archived change
+`2026-12-23-private-rooms-recovery-key-rotation`, compared by name.
+
+| Run | Tests | Failed | Against the base |
+|---|---|---|---|
+| the 12 classes of tasks 2 to 4 without the product change | 79 | 12 | the new behaviour |
+| the same with it | 79 | 0 | none |
+| `RecoveryAuditOrderTests` without the product change, and with it | 9 | 2, then 0 | the new behaviour, none |
+| `_08_Privacy`, whole | 1363 | 23 | the same, none new |
+| `ASC.Core.Common.Tests`, whole | 3752 | 2 | the same one, and one named below |
+
+The one is `OFormRequestManagerTests::Get_FileHostKeepsFailing_LeavesTheCircuitOfTheListHostClosed`, which passed two runs of
+its class afterwards; the change does not touch what it tests.
+
+Each decision taken away, with the test that failed. The mutations ran in three groups, those of a group guarded by
+different tests:
+
+| What was taken away | Test |
+|---|---|
+| the pair the other holder has now | `OwnFileKeyStaysTests::AnotherHolderWithANewKeyPair_Is409_UntilAKeyForThatPairIsStored` |
+| a link does not count | `OwnFileKeyStaysTests::ALinkAlone_Is409_AndTheKeyStays` |
+| a set that cannot be read does not count | `OwnFileKeyStaysTests::AnotherHolderWhoseKeySetCannotBeRead_Is409_AndTheKeyStays` |
+| the state of the key | `OwnFileKeyStaysTests::AWrapForADisabledKey_Is409_AndTheKeyStays` |
+| the former key | `OwnFileKeyStaysTests::AWrapForTheFormerKey_Is204_AndAFileWithoutAWrap409` |
+| no key of the caller, no refusal | `OwnFileKeyStaysTests::WithoutAKeyOfTheCaller_NothingIsRefused` |
+| the lock | `OwnFileKeyStaysTests::TwoHoldersAtOnce_OneIs204_TheOther409_AndOneKeyStays` |
+| the comparison of `id` | `RecoveryWrapsDeleteTests::TheIdOfTheFormerKey_Is409_AndEveryWrapStays`, `RecoveryWrapsDeletePasswordTests::TheIdOfAFormerKey_IsRefusedAfterThePassword`, `RecoveryKeyReplaceRaceTests::ADeletionWhileTheKeyIsReplaced_WaitsForIt_AndIs409_AndTheFormerWrapStays` |
+| the refusal of a missing `id` | `RecoveryWrapsDeleteTests::NoId_OrOneOfZeros_Is400_AndTheWrapStays`, `RecoveryWrapsDeletePasswordTests::TheCallerAndTheList_AreCheckedBeforeThePassword_AndARefusedListIsNoWrongAttempt` |
+| the answer of `SendStoredAsync` | `RecoveryAuditOrderTests::AnEventThatCannotBeMade_IsNotStored` |

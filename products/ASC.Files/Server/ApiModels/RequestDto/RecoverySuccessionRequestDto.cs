@@ -297,10 +297,16 @@ public class GetRecoveryKeyFileHeadersRequestDto
 }
 
 /// <summary>
-/// The files of a private room whose wraps for the recovery key are deleted, and the caller's password.
+/// The recovery key, the files of a private room whose wraps for it are deleted, and the caller's password.
 /// </summary>
 public class DeleteRecoveryKeyWrapsRequest
 {
+    /// <summary>
+    /// The current recovery key: the `id` of `recoveryKey` of `GET api/2.0/files/settings`.
+    /// </summary>
+    /// <example>3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b</example>
+    public Guid? Id { get; set; }
+
     /// <summary>
     /// The files, by their numeric ids. Take them from `fileId` of the wraps of
     /// `GET api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`.
@@ -332,9 +338,9 @@ public class DeleteRecoveryKeyWrapsRequestDto
     public required int RoomId { get; set; }
 
     /// <summary>
-    /// The files and the password.
+    /// The recovery key, the files and the password.
     /// </summary>
-    /// <example>{"fileIds": [12345], "passwordHash": "a7a4a1c2f0e4b9d6c3e8f1a2b5c4d7e6f9a8b1c2d5e4f7a6b9c8d1e2f5a4b7c6"}</example>
+    /// <example>{"id": "3f6e2b1a-8c4d-4e5f-9a7b-1c2d3e4f5a6b", "fileIds": [12345], "passwordHash": "a7a4a1c2f0e4b9d6c3e8f1a2b5c4d7e6f9a8b1c2d5e4f7a6b9c8d1e2f5a4b7c6"}</example>
     [FromBody]
     public DeleteRecoveryKeyWrapsRequest Wraps { get; set; }
 }
