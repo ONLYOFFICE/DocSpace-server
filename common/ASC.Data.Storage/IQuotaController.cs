@@ -40,13 +40,8 @@ public interface IQuotaController
     // editor file-save path only. Off by default so every other quota-checked write keeps the strict limit.
     Task QuotaUserUsedAddAsync(string module, string domain, string dataTag, long size, Guid ownerID, bool quotaCheckFileSize = true, bool allowQuotaGrace = false);
     Task QuotaUsedAddAsync(string module, string domain, string dataTag, long size, Guid ownerID, bool quotaCheckFileSize = true, bool allowQuotaGrace = false);
-    Task QuotaUsedAddAsync(string module, string domain, string dataTag, long size, bool quotaCheckFileSize = true);
-
-    Task QuotaUsedDeleteAsync(string module, string domain, string dataTag, long size);
     Task QuotaUsedDeleteAsync(string module, string domain, string dataTag, long size, Guid ownerId);
     Task QuotaUserUsedDeleteAsync(string module, string domain, string dataTag, long size, Guid ownerId);
-
-    Task QuotaUsedSetAsync(string module, string domain, string dataTag, long size);
 
     Task QuotaUsedCheckAsync(long size, Guid ownerId, bool allowQuotaGrace = false);
 

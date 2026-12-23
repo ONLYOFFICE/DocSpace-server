@@ -66,41 +66,6 @@ public class Selector<T>(IServiceProvider serviceProvider)
         return this;
     }
 
-    public Selector<T> Lt(Expression<Func<T, object>> selector, double? value)
-    {
-        _queryContainer = _queryContainer && +Wrap(selector, (w, r) => r.Range(a => a.Field(w).LessThan(value)));
-
-        return this;
-    }
-
-    public Selector<T> Gt(Expression<Func<T, object>> selector, DateTime? value)
-    {
-        _queryContainer = _queryContainer && +Wrap(selector, (w, r) => r.DateRange(a => a.Field(w).GreaterThan(value)));
-
-        return this;
-    }
-
-    public Selector<T> Ge(Expression<Func<T, object>> selector, DateTime? value)
-    {
-        _queryContainer = _queryContainer && +Wrap(selector, (w, r) => r.DateRange(a => a.Field(w).GreaterThanOrEquals(value)));
-
-        return this;
-    }
-
-    public Selector<T> Lt(Expression<Func<T, object>> selector, DateTime? value)
-    {
-        _queryContainer = _queryContainer && +Wrap(selector, (w, r) => r.DateRange(a => a.Field(w).LessThan(value)));
-
-        return this;
-    }
-
-    public Selector<T> Le(Expression<Func<T, object>> selector, DateTime? value)
-    {
-        _queryContainer = _queryContainer && +Wrap(selector, (w, r) => r.DateRange(a => a.Field(w).LessThanOrEquals(value)));
-
-        return this;
-    }
-
     public Selector<T> In<TValue>(Expression<Func<T, object>> selector, TValue[] values)
     {
         _queryContainer = _queryContainer && +Wrap(selector, (w, r) => r.Terms(a => a.Field(w).Terms(values)));
@@ -173,13 +138,6 @@ public class Selector<T>(IServiceProvider serviceProvider)
         {
             _queryContainer &= orQuery;
         }
-
-        return this;
-    }
-
-    public Selector<T> Match(Expression<Func<T, object[]>> selector, string value)
-    {
-        Match(() => ((NewArrayExpression)selector.Body).Expressions.ToArray(), value);
 
         return this;
     }
@@ -264,14 +222,6 @@ public class Selector<T>(IServiceProvider serviceProvider)
         _queryContainer = _queryContainer && !_queryContainerDescriptor.Exists(e => e.Field(new Field(selector)));
 
         return this;
-    }
-
-    public Selector<T> Not(Expression<Func<Selector<T>, Selector<T>>> selector)
-    {
-        return new Selector<T>(_serviceProvider)
-        {
-            _queryContainer = _queryContainer & !selector.Compile()(new Selector<T>(_serviceProvider))._queryContainer
-        };
     }
 
     public static Selector<T> Not(Selector<T> selector)

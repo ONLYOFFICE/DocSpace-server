@@ -166,12 +166,12 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             ? SchemaSnapshot.Find(basePath, new ASC_Migration_Runner().ProjectPath, mysqlImage, isStandalone)
             : null;
         // asked once: another run can write or remove the file while this one builds its graph
-        var snapshotExists = snapshot is { Exists: true };
+        var existingSnapshot = snapshot is { Exists: true } ? snapshot : null;
 
-        if (snapshotExists)
+        if (existingSnapshot != null)
         {
             // the image loads it while it initializes the server, before the server is reachable
-            mysqlResourceBuilder = mysqlResourceBuilder.WithInitFiles(snapshot.FilePath);
+            mysqlResourceBuilder = mysqlResourceBuilder.WithInitFiles(existingSnapshot.FilePath);
         }
 
         MySqlDatabaseResource = mysqlResourceBuilder.AddDatabase("docspace");
@@ -193,7 +193,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
             .WithoutCliTelemetry()
             .WithReference(MySqlDatabaseResource);
 
-        if (snapshotExists)
+        if (existingSnapshot != null)
         {
             // the database is in the dump, so the runner does not wait for the health check of it, seconds after the server's
             MigrateResource.WaitFor(mysqlResourceBuilder);
@@ -205,7 +205,7 @@ public class ConnectionStringManager(IDistributedApplicationBuilder builder, str
 
         MigrateResource.WithEnvironment("standalone", isStandalone ? "true" : "");
 
-        if (snapshot != null && !snapshotExists)
+        if (snapshot != null && existingSnapshot == null)
         {
             AddSchemaDump(snapshot, mysqlImage!, mysqlRootPassword);
         }

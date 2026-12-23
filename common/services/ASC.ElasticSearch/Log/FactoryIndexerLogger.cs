@@ -55,9 +55,6 @@ internal static partial class FactoryIndexerLogger
     [LoggerMessage(LogLevel.Error, "Delete")]
     public static partial void ErrorDelete(this ILogger logger, Exception exception);
 
-    [LoggerMessage(LogLevel.Error, "FactoryIndexer CheckState")]
-    public static partial void ErrorFactoryIndexerCheckState(this ILogger logger, Exception exception);
-
     [LoggerMessage(LogLevel.Warning, "OpenSearch answered 429 to request {attempt} of {attempts} for one entry, asking again in {pause}")]
     public static partial void WarningTooManyRequests(this ILogger logger, int attempt, int attempts, TimeSpan pause, Exception exception);
 

@@ -74,19 +74,6 @@ internal class DbQuotaService(IDbContextFactory<CoreDbContext> dbContextManager,
         return quota;
     }
 
-    public async Task RemoveTenantQuotaAsync(int id)
-    {
-        await using var coreDbContext = await dbContextManager.CreateDbContextAsync();
-
-        var quota = await coreDbContext.QuotaAsync(id);
-
-        if (quota != null)
-        {
-            coreDbContext.Quotas.Remove(quota);
-            await coreDbContext.SaveChangesAsync();
-        }
-    }
-
 
     public async Task SetTenantQuotaRowAsync(TenantQuotaRow row, bool exchange)
     {

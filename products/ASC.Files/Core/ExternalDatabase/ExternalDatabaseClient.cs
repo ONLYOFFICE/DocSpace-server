@@ -266,27 +266,6 @@ public class ExternalDatabaseClient(ConsumerFactory consumerFactory, ILogger<Ext
 
     protected virtual Task<DbConnection> CreateConnectionAsync(ExternalDatabaseType dbType) => Provider.CreateConnectionAsync(dbType);
 
-    public async Task CreateTableIfNotExistsAsync(string tableName, IEnumerable<DbColumnDefinition> columns)
-    {
-        ValidateTableName(tableName);
-        var dbType = DatabaseType;
-        columns = ToStoredColumns(tableName, columns, dbType, new HashSet<string>());
-        await using var connection = await CreateConnectionAsync(dbType);
-        await connection.OpenAsync();
-        await SetupSqliteAsync(connection, dbType);
-        var optionComparer = await GetOptionComparerAsync(connection, dbType, null);
-
-        await using var cmd = connection.CreateCommand();
-        cmd.CommandText = dbType switch
-        {
-            ExternalDatabaseType.MySql => BuildMySqlCreateTable(tableName, columns, optionComparer),
-            ExternalDatabaseType.Sqlite => BuildSqliteCreateTable(tableName, columns),
-            ExternalDatabaseType.PostgreSql => BuildPgCreateTable(tableName, columns),
-            _ => throw new NotSupportedException($"Database type '{dbType.ToStringFast()}' is not supported yet.")
-        };
-        await cmd.ExecuteNonQueryAsync();
-    }
-
     private static string BuildMySqlCreateTable(string tableName, IEnumerable<DbColumnDefinition> columns, IEqualityComparer<string> optionComparer)
     {
         var colDefs = columns.Select(c =>

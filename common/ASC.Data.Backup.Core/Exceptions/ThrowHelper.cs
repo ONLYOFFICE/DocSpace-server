@@ -45,11 +45,6 @@ public static class ThrowHelper
         return new DbBackupException($"Can't order tables [\"{string.Join("\", \"", conflictingTables.ToArray())}\"].");
     }
 
-    public static DbBackupException CantOrderModules(IEnumerable<Type> conflictingTypes)
-    {
-        return new DbBackupException($"Can't order modules [\"{string.Join("\", \"", conflictingTypes.Select(x => x.Name).ToArray())}\"].");
-    }
-
     public static DbBackupException CantRestoreTable(string tableName, Exception reason)
     {
         return new DbBackupException($"Can't restore table {tableName}.", reason);
@@ -58,10 +53,5 @@ public static class ThrowHelper
     public static DbBackupException CantBackupTable(string tableName, Exception reason)
     {
         return new DbBackupException($"Can't backup table {tableName}.", reason);
-    }
-
-    public static DbBackupException CantDeleteTable(string tableName, Exception reason)
-    {
-        return new DbBackupException($"Can't delete table {tableName}.", reason);
     }
 }

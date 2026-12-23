@@ -45,8 +45,6 @@ public interface ITenantService
     Task<Tenant> GetTenantAsync(int id);
     Task<Tenant> RestoreTenantAsync(Tenant oldTenant, Tenant newTenant, CoreSettings coreSettings);
     Task<Tenant> GetTenantAsync(string domain);
-    Tenant GetTenant(string domain);
-    Tenant GetTenantForStandaloneWithoutAlias(string ip);
     Task<Tenant> GetTenantForStandaloneWithoutAliasAsync(string ip);
     Task<Tenant> SaveTenantAsync(CoreSettings coreSettings, Tenant tenant);
     Task<Tenant> RegisterTenantAsync(CoreSettings coreSettings, Tenant tenant, UserInfo owner, string ownerPasswordHash);

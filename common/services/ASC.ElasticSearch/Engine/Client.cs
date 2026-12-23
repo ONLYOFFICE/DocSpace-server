@@ -124,11 +124,6 @@ public class Client(ILogger<Client> logger, Settings settings)
         }
     }
 
-    public bool Ping()
-    {
-        return Ping(Instance);
-    }
-
     private bool Ping(OpenSearchClient elasticClient)
     {
         if (elasticClient == null)

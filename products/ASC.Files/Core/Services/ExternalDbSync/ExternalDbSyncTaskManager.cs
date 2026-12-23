@@ -66,11 +66,7 @@ public class ExternalDbSyncTaskManager(IDistributedTaskQueueFactory queueFactory
         }
     }
 
-    public Task<ExternalDbSyncTask> PublishTaskAsync(ExternalDbSyncTask task) => StartTaskCoreAsync(task, enqueue: false);
-
-    public Task<ExternalDbSyncTask> EnqueueTaskAsync(ExternalDbSyncTask task) => StartTaskCoreAsync(task, enqueue: true);
-
-    private async Task<ExternalDbSyncTask> StartTaskCoreAsync(ExternalDbSyncTask newTask, bool enqueue)
+    public async Task<ExternalDbSyncTask> EnqueueTaskAsync(ExternalDbSyncTask newTask)
     {
         try
         {
@@ -84,18 +80,11 @@ public class ExternalDbSyncTaskManager(IDistributedTaskQueueFactory queueFactory
                 task = null;
             }
 
-            if (task == null || (enqueue && task.Status == DistributedTaskStatus.Created))
+            if (task == null || task.Status == DistributedTaskStatus.Created)
             {
                 task = newTask;
 
-                if (enqueue)
-                {
-                    await _queue.EnqueueTask(task);
-                }
-                else
-                {
-                    await _queue.PublishTask(task);
-                }
+                await _queue.EnqueueTask(task);
             }
 
             return task;

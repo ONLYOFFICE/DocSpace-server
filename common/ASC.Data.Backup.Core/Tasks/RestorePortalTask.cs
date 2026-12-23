@@ -460,26 +460,6 @@ public class RestorePortalTask(DbFactory dbFactory,
         }
     }
 
-    public List<object[]> ExecuteList(DbCommand command)
-    {
-        var list = new List<object[]>();
-        using var result = command.ExecuteReader();
-        while (result.Read())
-        {
-            var objects = new object[result.FieldCount];
-            result.GetValues(objects);
-            list.Add(objects);
-        }
-
-        return list;
-    }
-
-    private ConnectionStringSettings GetConnectionString(int id, string connectionString)
-    {
-        connectionString += ";convert zero datetime=True";
-        return new ConnectionStringSettings("mailservice-" + id, connectionString, "MySql.Data.MySqlClient");
-    }
-
     private class SqlComparer : IComparer<string>
     {
         public int Compare(string x, string y)

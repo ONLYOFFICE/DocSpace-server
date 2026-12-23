@@ -43,13 +43,6 @@ public class WordpressToken(TokenHelper tokenHelper, OAuth20TokenHelper oAuth20T
         return await tokenHelper.GetTokenAsync(AppAttr);
     }
 
-    public async Task SaveTokenAsync(OAuth20Token token)
-    {
-        ArgumentNullException.ThrowIfNull(token);
-
-        await tokenHelper.SaveTokenAsync(new Token(token, AppAttr));
-    }
-
     public async Task<OAuth20Token> SaveTokenFromCodeAsync(string code)
     {
         var token = oAuth20TokenHelper.GetAccessToken<WordpressLoginProvider>(code);

@@ -36,7 +36,4 @@ internal static partial class DbSettingsManagerLogger
 {
     [LoggerMessage(LogLevel.Error, "SaveSettingsFor")]
     public static partial void ErrorSaveSettingsFor(this ILogger<SettingsManager> logger, Exception exception);
-
-    [LoggerMessage(LogLevel.Error, "LoadSettingsFor")]
-    public static partial void ErrorLoadSettingsFor(this ILogger<SettingsManager> logger, Exception exception);
 }

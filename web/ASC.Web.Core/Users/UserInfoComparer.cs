@@ -36,8 +36,6 @@ namespace ASC.Web.Core.Users;
 public class UserInfoComparer(UserSortOrder sortOrder, bool descending = false) : IComparer<UserInfo>
 {
     public static readonly IComparer<UserInfo> Default = new UserInfoComparer(UserSortOrder.DisplayName);
-    public static readonly IComparer<UserInfo> FirstName = new UserInfoComparer(UserSortOrder.FirstName);
-    public static readonly IComparer<UserInfo> LastName = new UserInfoComparer(UserSortOrder.LastName);
 
 
     public UserSortOrder SortOrder { get; set; } = sortOrder;

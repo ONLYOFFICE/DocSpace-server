@@ -43,12 +43,6 @@ internal static partial class TariffServiceLogger
     [LoggerMessage(LogLevel.Debug, "Billing tenant {tenantId} not configured: {message}")]
     public static partial void DebugBillingTenant(this ILogger<TariffService> logger, string tenantId, string message);
 
-    [LoggerMessage(LogLevel.Error, "GetShoppingUri")]
-    public static partial void ErrorGetShoppingUri(this ILogger<TariffService> logger, Exception exception);
-
-    [LoggerMessage(LogLevel.Error, "LoaderExceptions: {text}")]
-    public static partial void ErrorLoaderExceptions(this ILogger<TariffService> logger, string text, Exception exception);
-
     [LoggerMessage(LogLevel.Error, "Billing tenant {tenantId}")]
     public static partial void ErrorBillingWithException(this ILogger<TariffService> logger, string tenantId, Exception exception);
 

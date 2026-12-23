@@ -38,7 +38,6 @@ public static class ProviderConstants
     public const string Twitter = "twitter";
     public const string Facebook = "facebook";
     public const string LinkedIn = "linkedin";
-    public const string Box = "box";
     public const string Google = "google";
     public const string Yandex = "yandex";
     public const string MailRu = "mailru";
@@ -49,6 +48,5 @@ public static class ProviderConstants
     public const string Microsoft = "microsoft";
     public const string Zoom = "zoom";
     public const string Weixin = "weixin";
-    public const string ExternalDB = "externaldb";
     public const string Nextcloud = "nextcloud";
 }

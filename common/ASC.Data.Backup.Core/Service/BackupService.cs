@@ -338,13 +338,6 @@ public class BackupService(
         return await backupWorker.CancelBackupAsync(tenantId);
     }
 
-    public async Task<bool> CancelRestoreAsync(int tenantId)
-    {
-        await DemandPermissionsBackupAsync();
-
-        return await backupWorker.CancelRestoreAsync(tenantId);
-    }
-
     public async Task<BackupProgress> GetDumpBackupProgress()
     {
         return await backupWorker.GetDumpBackupProgressAsync();
