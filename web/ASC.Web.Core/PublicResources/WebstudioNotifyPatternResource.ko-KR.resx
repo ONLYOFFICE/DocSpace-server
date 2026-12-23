@@ -1835,7 +1835,7 @@ $TrulyYours</value>
     <value>${LetterLogoText} 공간이 회원님을 기다리고 있습니다 ($BlockDateShort 까지 조치 필요)</value>
   </data>
   <data name="subject_saas_owner_retention_wallet_warning" xml:space="preserve">
-    <value>${LetterLogoText} 공간에 아직 잔액이 남아 있습니다($BlockDate까지 조치 필요)</value>
+    <value>${LetterLogoText} 공간에 아직 잔액이 남아 있습니다 ($BlockDate까지 조치 필요)</value>
   </data>
   <data name="subject_portal_deactivate" xml:space="preserve">
     <value>${__VirtualRootHost} 포털 비활성화</value>
