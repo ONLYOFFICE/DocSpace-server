@@ -37,7 +37,7 @@ namespace ASC.Core.Common.Tests;
 /// The rows of <c>files_knowledge_website</c> kept in memory for a <see cref="FilesDbContext"/>: the commands of the
 /// queries are answered from them, no database is asked. A row is matched by its id or room, by its mark and, when the
 /// command asks for it, by its state, so a command that lost one of these conditions changes the row here too. A read of
-/// another table finds nothing.
+/// the files whose vectors are to be deleted finds <see cref="MarkedFiles"/>, a read of another table finds nothing.
 /// </summary>
 internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext>
 {
@@ -58,13 +58,16 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
 
     public List<StoredKnowledgeWebsite> Rows { get; }
 
-    /// <summary>The updates and the deletes sent, in order.</summary>
+    /// <summary>The files marked in <c>files_file_vectorization</c>.</summary>
+    public List<int> MarkedFiles { get; init; } = [];
+
+    /// <summary>The updates and the deletes of the websites sent, in order.</summary>
     public List<string> Writes { get; } = [];
 
     /// <summary>Runs before a write is applied: what the rest of the system looks like at that moment.</summary>
     public Action? BeforeWrite { get; set; }
 
-    /// <summary>Runs before a read of the websites is answered.</summary>
+    /// <summary>Runs before a read of the websites, or of the marked files when there are some, is answered.</summary>
     public Action? BeforeRead { get; set; }
 
     /// <summary>Thrown by every read while it is set.</summary>
@@ -85,6 +88,13 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
             throw ReadFailure;
         }
 
+        if (MarkedFiles.Count > 0 && command.CommandText.Contains("`files_file_vectorization`", StringComparison.Ordinal))
+        {
+            BeforeRead?.Invoke();
+
+            return ReadMarkedFiles(command);
+        }
+
         if (!IsOfWebsites(command))
         {
             return new DataTable { Locale = CultureInfo.InvariantCulture }.CreateDataReader();
@@ -101,7 +111,7 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
             return exists.CreateDataReader();
         }
 
-        var columns = Regex.Matches(command.CommandText[..command.CommandText.IndexOf("FROM", StringComparison.Ordinal)], @"`\w+`\.`(\w+)`").Select(m => m.Groups[1].Value).ToList();
+        var columns = Columns(command);
         var table = new DataTable { Locale = CultureInfo.InvariantCulture };
 
         foreach (var column in columns)
@@ -117,8 +127,43 @@ internal sealed class StoredKnowledgeWebsites : IDbContextFactory<FilesDbContext
         return table.CreateDataReader();
     }
 
+    private DataTableReader ReadMarkedFiles(DbCommand command)
+    {
+        var columns = Columns(command);
+        var table = new DataTable { Locale = CultureInfo.InvariantCulture };
+
+        foreach (var column in columns)
+        {
+            table.Columns.Add(column, column.EndsWith("_on", StringComparison.Ordinal) ? typeof(DateTime) : typeof(int));
+        }
+
+        foreach (var file in MarkedFiles)
+        {
+            table.Rows.Add([.. columns.Select(column => column switch
+            {
+                "tenant_id" => TenantId,
+                "file_id" => file,
+                _ => column.EndsWith("_on", StringComparison.Ordinal) ? DateTime.UnixEpoch : (object)0
+            })]);
+        }
+
+        return table.CreateDataReader();
+    }
+
+    private static List<string> Columns(DbCommand command)
+    {
+        var select = command.CommandText[..command.CommandText.IndexOf("FROM", StringComparison.Ordinal)];
+
+        return [.. Regex.Matches(select, @"`\w+`\.`(\w+)`").Select(m => m.Groups[1].Value)];
+    }
+
     private int Write(DbCommand command)
     {
+        if (!IsOfWebsites(command))
+        {
+            return 0;
+        }
+
         BeforeWrite?.Invoke();
         Writes.Add(command.CommandText);
 

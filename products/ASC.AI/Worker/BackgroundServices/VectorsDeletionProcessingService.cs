@@ -45,6 +45,8 @@ public class VectorsDeletionProcessingService(
     private static TimeSpan Timeout => TimeSpan.FromMinutes(1);
     private static TimeSpan PulseInterval => Timeout / 3;
 
+    private readonly WarningThrottle _notDeletedThrottle = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var @event in channelReader.ReadAllAsync(stoppingToken))
@@ -59,7 +61,10 @@ public class VectorsDeletionProcessingService(
             }
             catch (Exception e)
             {
-                logger.ErrorWithException(e);
+                if (_notDeletedThrottle.ShouldLog())
+                {
+                    logger.ErrorVectorsNotDeleted(@event.FileId, @event.TenantId, e);
+                }
             }
         }
     }
@@ -115,7 +120,19 @@ public class VectorsDeletionProcessingService(
         }
         finally
         {
+            await ReleaseAsync(heartBeat, @event);
+        }
+    }
+
+    private async Task ReleaseAsync(IHeartBeat heartBeat, VectorsDeletionIntegrationEvent @event)
+    {
+        try
+        {
             await heartBeat.StopAsync();
+        }
+        catch (Exception e)
+        {
+            logger.WarningVectorsDeletionHeartBeatNotReleased(@event.FileId, @event.TenantId, e);
         }
     }
 }

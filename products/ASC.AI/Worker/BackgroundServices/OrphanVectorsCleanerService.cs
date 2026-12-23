@@ -61,10 +61,10 @@ public class OrphanVectorsCleanerService(
 
     private async Task RequeueFileVectorsAsync(DateTime cutoffDate, CancellationToken stoppingToken)
     {
+        var totalCount = 0;
+
         try
         {
-            var totalCount = 0;
-
             while (!stoppingToken.IsCancellationRequested)
             {
                 await using var filesDbContext = await dbContextFactory.CreateDbContextAsync(stoppingToken);
@@ -104,15 +104,17 @@ public class OrphanVectorsCleanerService(
                     break;
                 }
             }
-
+        }
+        catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+            logger.ErrorCleanUpOrphanVectors(e);
+        }
+        finally
+        {
             if (totalCount > 0)
             {
                 logger.InformationRequeuedOrphanVectors(totalCount);
             }
-        }
-        catch (Exception e)
-        {
-            logger.ErrorCleanUpOrphanVectors(e);
         }
     }
 

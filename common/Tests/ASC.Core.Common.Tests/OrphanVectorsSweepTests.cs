@@ -34,57 +34,65 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// What the log says of a pass of the sweep over the websites marked deleted that did not reach its end: how many websites
-/// it sent again, and a failure only when there was one.
+/// What the log says of a pass of the sweep over the files and the websites marked deleted that did not reach its end: how
+/// many of them it sent again, and a failure only when there was one.
 /// </summary>
-public class KnowledgeWebsiteVectorsSweepTests
+public class OrphanVectorsSweepTests
 {
     private const int BatchSize = 100;
 
     private readonly RecordingLogger<OrphanVectorsCleanerService> _logger = new();
 
-    [Fact]
-    public async Task Sweep_TheSecondBatchIsNotRead_TheWebsitesOfTheFirstAreCounted()
+    [Theory]
+    [InlineData(true, "orphan vector")]
+    [InlineData(false, "websites")]
+    public async Task Sweep_TheSecondBatchIsNotRead_TheFirstIsCounted(bool files, string logged)
     {
-        var websites = Marked();
+        var marked = Marked(files);
         var sent = 0;
 
-        await SweepAsync(websites, () =>
+        await SweepAsync(marked, () =>
         {
             if (++sent == BatchSize)
             {
-                websites.ReadFailure = new TimeoutException("database");
+                marked.ReadFailure = new TimeoutException("database");
             }
         }, TestContext.Current.CancellationToken);
 
         sent.Should().Be(BatchSize);
-        _logger.Information.Should().ContainSingle().Which.Should().Contain($"Requeued {BatchSize} ").And.Contain("websites");
-        _logger.Errors.Should().ContainSingle().Which.Should().Contain("websites");
+        _logger.Information.Should().ContainSingle().Which.Should().Contain($"Requeued {BatchSize} ").And.Contain(logged);
+        _logger.Errors.Should().ContainSingle(error => error.Contains(logged));
     }
 
-    [Fact]
-    public async Task Sweep_TheWorkerStopsDuringARead_IsNotAnError()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Sweep_TheWorkerStopsDuringARead_IsNotAnError(bool files)
     {
         using var stop = new CancellationTokenSource();
-        var websites = Marked();
-        websites.BeforeRead = () =>
+        var marked = Marked(files);
+        marked.BeforeRead = () =>
         {
             stop.Cancel();
             stop.Token.ThrowIfCancellationRequested();
         };
 
-        await Record.ExceptionAsync(() => SweepAsync(websites, () => { }, stop.Token));
+        await Record.ExceptionAsync(() => SweepAsync(marked, () => { }, stop.Token));
 
         stop.IsCancellationRequested.Should().BeTrue();
         _logger.Errors.Should().BeEmpty();
     }
 
-    private static StoredKnowledgeWebsites Marked()
+    private static StoredKnowledgeWebsites Marked(bool files)
     {
-        return new StoredKnowledgeWebsites([.. Enumerable.Range(1, BatchSize).Select(id => new StoredKnowledgeWebsite { Id = id, RoomId = 5, Deleted = true })]);
+        var ids = Enumerable.Range(1, BatchSize);
+
+        return files
+            ? new StoredKnowledgeWebsites { MarkedFiles = [.. ids] }
+            : new StoredKnowledgeWebsites([.. ids.Select(id => new StoredKnowledgeWebsite { Id = id, RoomId = 5, Deleted = true })]);
     }
 
-    private async Task SweepAsync(StoredKnowledgeWebsites websites, Action onSent, CancellationToken cancellationToken)
+    private async Task SweepAsync(StoredKnowledgeWebsites marked, Action onSent, CancellationToken cancellationToken)
     {
         var eventBus = StubProxy<IEventBus>.Create(new Dictionary<string, Func<object?[]?, object?>>
         {
@@ -96,13 +104,13 @@ public class KnowledgeWebsiteVectorsSweepTests
             }
         });
 
-        using var service = new Sweep(_logger, websites, eventBus);
+        using var service = new Sweep(_logger, marked, eventBus);
 
         await service.RunAsync(cancellationToken);
     }
 
-    private sealed class Sweep(ILogger<OrphanVectorsCleanerService> logger, StoredKnowledgeWebsites websites, IEventBus eventBus)
-        : OrphanVectorsCleanerService(logger, null!, new ConfigurationBuilder().Build(), websites, eventBus)
+    private sealed class Sweep(ILogger<OrphanVectorsCleanerService> logger, StoredKnowledgeWebsites marked, IEventBus eventBus)
+        : OrphanVectorsCleanerService(logger, null!, new ConfigurationBuilder().Build(), marked, eventBus)
     {
         public Task RunAsync(CancellationToken cancellationToken)
         {
