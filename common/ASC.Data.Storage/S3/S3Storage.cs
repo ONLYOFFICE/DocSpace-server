@@ -1067,7 +1067,7 @@ public class S3Storage(TempStream tempStream,
         await CopyFileAsync(client, key, GetRecyclePath(key), domain, S3MetadataDirective.REPLACE, S3StorageClass.Glacier);
     }
 
-    private async Task CopyFileAsync(IAmazonS3 client, string sourceKey, string destinationKey, string newdomain, S3MetadataDirective metadataDirective = S3MetadataDirective.COPY, S3StorageClass storageClass = null)
+    private async Task CopyFileAsync(IAmazonS3 client, string sourceKey, string destinationKey, string newdomain, S3MetadataDirective metadataDirective, S3StorageClass storageClass = null)
     {
         var metadataRequest = new GetObjectMetadataRequest
         {

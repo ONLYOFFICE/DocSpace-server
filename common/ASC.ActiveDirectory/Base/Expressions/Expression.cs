@@ -63,7 +63,7 @@ public class Expression : ICloneable
     /// <param name="attrbuteValue">Attribute value</param>
     public Expression(string attrbuteName, Op op, string attrbuteValue)
     {
-        if (op is Op.Exists or Op.NotExists)
+        if (op is Op.Exists)
         {
             throw new ArgumentException("op");
         }
@@ -86,7 +86,7 @@ public class Expression : ICloneable
     {
         var sop = _op switch
         {
-            Op.NotExists or Op.Exists or Op.Equal or Op.NotEqual => EQUIAL,
+            Op.Exists or Op.Equal => EQUIAL,
             Op.Greater => GREATER,
             Op.GreaterOrEqual => GREATER_OR_EQUAL,
             Op.Less => LESS,
@@ -94,13 +94,7 @@ public class Expression : ICloneable
             _ => throw new ArgumentOutOfRangeException()
         };
 
-        var expressionString = "({0}{1}{2}{3})";
-        expressionString = string.Format(expressionString,
-            //positive or negative
-            ((int)_op & 0x010000) == 0x010000 ? "!" : "", _attributeName, sop,
-            EscapeLdapSearchFilter(_attributeValue));
-
-        return expressionString;
+        return $"({_attributeName}{sop}{EscapeLdapSearchFilter(_attributeValue)})";
     }
 
     /// <summary>
