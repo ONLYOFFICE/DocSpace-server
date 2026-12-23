@@ -54,7 +54,7 @@ public sealed class PostgreSqlModelCustomizer(ModelCustomizerDependencies depend
 {
     /// <summary>
     /// The columns whose MySQL type keeps a fraction of a second (datetime(6)), as table and column, besides the tables of
-    /// ASC.Identity: every date column there keeps one (datetime(6), timestamp(3)), and the Java service writes them.
+    /// the identity service (<see cref="IdentityTablePrefix"/>), whose date columns keep one but for <see cref="_identityWholeSecond"/>.
     /// </summary>
     private static readonly FrozenSet<(string Table, string Column)> _withFraction = new[]
     {
@@ -63,10 +63,19 @@ public sealed class PostgreSqlModelCustomizer(ModelCustomizerDependencies depend
 
     private const string IdentityTablePrefix = "identity_";
 
+    /// <summary>The identity tables whose date columns have no fraction on MySQL (datetime).</summary>
+    private static readonly FrozenSet<string> _identityWholeSecond = new[]
+    {
+        "identity_oauth_java_moves",
+        "identity_oauth_keys",
+        "identity_oauth_tokens"
+    }.ToFrozenSet();
+
     /// <summary>The text columns whose MySQL collation tells the case apart (a _bin one), as table and column.</summary>
     private static readonly FrozenSet<(string Table, string Column)> _caseSensitive = new[]
     {
-        ("short_links", "link")
+        ("short_links", "link"),
+        ("identity_oauth_tokens", "reference_id")
     }.ToFrozenSet();
 
     /// <summary>The PostgreSQL type of a text column that ignores the case, from the citext extension.</summary>
@@ -146,7 +155,8 @@ public sealed class PostgreSqlModelCustomizer(ModelCustomizerDependencies depend
     /// <summary>Whether the MySQL column of that table keeps a fraction of a second; every other DateTime column has none.</summary>
     public static bool KeepsFraction(string table, string column)
     {
-        return table.StartsWith(IdentityTablePrefix, StringComparison.Ordinal) || _withFraction.Contains((table, column));
+        return table.StartsWith(IdentityTablePrefix, StringComparison.Ordinal) && !_identityWholeSecond.Contains(table)
+            || _withFraction.Contains((table, column));
     }
 
     /// <summary>Whether the column type is a timestamp of either kind; no type means timestamptz, Npgsql's default.</summary>

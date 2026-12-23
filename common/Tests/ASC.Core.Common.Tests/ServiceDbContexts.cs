@@ -43,7 +43,7 @@ internal static class ServiceDbContexts
 
     public const string MySql = "MySql.Data.MySqlClient";
 
-    public static TContext Create<TContext>(string providerName) where TContext : DbContext
+    public static TContext Create<TContext>(string providerName, string? migrationsAssembly = null) where TContext : DbContext
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -54,7 +54,9 @@ internal static class ServiceDbContexts
                     : "Server=localhost;Database=docspace",
                 ["ConnectionStrings:default:providerName"] = providerName,
                 // The MySQL provider asks the server for its version unless the configuration names one.
-                ["mysqlServerVersion"] = "8.4.0"
+                ["mysqlServerVersion"] = "8.4.0",
+                // Read by InstallerOptionsAction; the migration runner sets it the same way.
+                ["testAssembly"] = migrationsAssembly
             })
             .Build();
 

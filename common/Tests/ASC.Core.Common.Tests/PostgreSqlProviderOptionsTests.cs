@@ -54,6 +54,20 @@ public class PostgreSqlProviderOptionsTests
     }
 
     /// <summary>
+    /// The PostgreSQL migrations cover the model: a table, column or seed that got only a MySQL migration makes Migrate()
+    /// refuse to run on PostgreSQL. A statement written by hand in a MySQL migration is not in the model and is not seen here.
+    /// </summary>
+    [Theory]
+    [InlineData("ASC.Migrations.PostgreSql.SaaS")]
+    [InlineData("ASC.Migrations.PostgreSql.Standalone")]
+    public void Migrations_CoverTheWholeModel(string migrationsAssembly)
+    {
+        using var context = ServiceDbContexts.Create<ASC.Migrations.Core.MigrationContext>(ServiceDbContexts.PostgreSql, migrationsAssembly);
+
+        context.Database.HasPendingModelChanges().Should().BeFalse("the model has changes with no migration in migrations/postgre");
+    }
+
+    /// <summary>
     /// The PostgreSQL Standalone snapshot is the SaaS one with the namespace changed: the Standalone context has the
     /// whole model, and Migrate() refuses to run while its snapshot differs from it (PendingModelChangesWarning), which
     /// only a Standalone stack on PostgreSQL would show. The db-migrations skill has the copy made after every PostgreSQL

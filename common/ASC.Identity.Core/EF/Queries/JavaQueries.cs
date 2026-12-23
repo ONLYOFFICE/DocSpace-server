@@ -43,11 +43,18 @@ public partial class IdentityDbContext
     // Not precompiled on purpose: SQL over the database's catalogue, which is not in the model.
     public IQueryable<string> JavaTablesPresent()
     {
-        return Database.SqlQueryRaw<string>(
-            """
-            SELECT table_name AS Value FROM information_schema.tables
-            WHERE table_schema = DATABASE() AND table_name IN ('identity_clients', 'identity_consents')
-            """);
+        // MySQL has no current_schema(), PostgreSQL no DATABASE()
+        return Database.IsNpgsql()
+            ? Database.SqlQueryRaw<string>(
+                """
+                SELECT table_name AS "Value" FROM information_schema.tables
+                WHERE table_schema = current_schema() AND table_name IN ('identity_clients', 'identity_consents')
+                """)
+            : Database.SqlQueryRaw<string>(
+                """
+                SELECT table_name AS Value FROM information_schema.tables
+                WHERE table_schema = DATABASE() AND table_name IN ('identity_clients', 'identity_consents')
+                """);
     }
 
     [PreCompileQuery]

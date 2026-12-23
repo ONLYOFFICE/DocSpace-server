@@ -44,6 +44,9 @@
          (BackupsContext in ASC.Data.Backup.Core, LegacyAiDbContext in the AI service), so PersistedEnumValuesTests
          sees every stored enum. -->
     <ProjectReference Include="..\..\Tools\ASC.Migrations.Core\ASC.Migrations.Core.csproj" />
+    <!-- The PostgreSQL migrations: PostgreSqlProviderOptionsTests compares their snapshots with the model. -->
+    <ProjectReference Include="..\..\..\migrations\postgre\SaaS\ASC.Migrations.PostgreSql.SaaS.csproj" />
+    <ProjectReference Include="..\..\..\migrations\postgre\Standalone\ASC.Migrations.PostgreSql.Standalone.csproj" />
     <!-- ASC.Api.Documentation puts the call and webhook examples on the API reference pages: ExampleTabsTests and
          WebhookExamplesTests check how it reads the snippet files and the webhook templates. -->
     <ProjectReference Include="..\..\Tools\ASC.Api.Documentation\ASC.Api.Documentation\ASC.Api.Documentation.csproj" />

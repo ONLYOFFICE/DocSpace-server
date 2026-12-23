@@ -129,6 +129,17 @@ public partial class IdentityDbContextModelTests
             .And.Contain("identity_oauth_keys");
     }
 
+    /// <summary>The lookup of the Java tables is raw SQL, and each database has its own function for the current schema.</summary>
+    [Theory]
+    [InlineData(Provider.MySql, "DATABASE()", "current_schema()")]
+    [InlineData(Provider.PostgreSql, "current_schema()", "DATABASE()")]
+    public void JavaTablesPresent_AsksWithTheFunctionOfItsDatabase(Provider provider, string expected, string other)
+    {
+        using var context = Create(provider);
+
+        context.JavaTablesPresent().ToQueryString().Should().Contain(expected).And.NotContain(other);
+    }
+
     /// <summary>
     /// A compiled query is bound to the first model it runs against, so one test process translates the queries
     /// for one provider: MySQL, or PostgreSQL when IDENTITY_TESTS_QUERY_PROVIDER=PostgreSql.
