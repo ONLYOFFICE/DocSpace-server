@@ -94,10 +94,21 @@ public class VectorStoreCollection<TRecord>(
             return;
         }
 
-        await OperationHandler.RunAsync<BulkResponse, OpenSearchClientException>(
+        var response = await OperationHandler.RunAsync<BulkResponse, OpenSearchClientException>(
             name,
             "bulk_upsert",
             async () => await openSearchClient.IndexManyAsync(records, name, cancellationToken));
+
+        if (!response.IsValid)
+        {
+            var refused = response.ItemsWithErrors.ToList();
+
+            throw new VectorStoreException($"The bulk write refused {refused.Count} of {records.Count} items, the first one because: {refused.FirstOrDefault()?.Error?.Reason}.")
+            {
+                OperationName = "bulk_upsert",
+                CollectionName = name
+            };
+        }
     }
 
     public async Task DeleteAsync(VectorSearchOptions<TRecord>? searchOptions = null,

@@ -25,12 +25,6 @@
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
 // 
 
-using ASC.ElasticSearch.VectorData;
-using ASC.Files.Core.Vectorization;
-
-using OpenSearch.Client;
-using OpenSearch.Net;
-
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
