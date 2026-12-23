@@ -1,0 +1,21 @@
+[package]
+name = "anydoc-host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+test-hooks = []
+
+[dependencies]
+anydoc-abi.workspace = true
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "std"] }
+wasmtime-wasi = { version = "=51.0.1", default-features = false, features = ["p1"] }
+
+[build-dependencies]
+wasmtime = { version = "=51.0.1", default-features = false, features = ["cranelift", "all-arch", "parallel-compilation", "std"] }
