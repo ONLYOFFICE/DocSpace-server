@@ -66,6 +66,7 @@ public class UploadSessionDefectTests(
 
     /// <summary>Finalize without any chunk answers 201 with <c>uploaded=true</c> and file id 0, and stores nothing.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86157")]
     public async Task FinalizeSession_WithoutAnyChunk_DoesNotReportAFileThatDoesNotExist()
     {
@@ -84,6 +85,7 @@ public class UploadSessionDefectTests(
 
     /// <summary>A small session lists a truncated file in the folder after the first chunk, before finalize.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86157")]
     public async Task UploadAsyncSession_SmallSessionFirstChunk_DoesNotExposeTruncatedFile()
     {
@@ -102,6 +104,7 @@ public class UploadSessionDefectTests(
 
     /// <summary>A small session stores the file at once; the contract says the chunk call never completes the upload.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86157")]
     public async Task UploadAsyncSession_SmallSessionFullPayload_StoresNoFileUntilFinalize()
     {
@@ -121,6 +124,7 @@ public class UploadSessionDefectTests(
 
     /// <summary>300 bytes into a 100-byte session: finalize answers 201 with file id 0.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86157")]
     public async Task FinalizeSession_SmallSessionWithMoreBytesThanDeclared_DoesNotReportAFileThatDoesNotExist()
     {
@@ -247,6 +251,7 @@ public class UploadSessionDefectTests(
 
     /// <summary>A brand-new file is version 1; probing showed one extra version per repeated chunk call.</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86157")]
     public async Task FinalizeSession_RepeatedChunksIntoOneSmallSession_ProduceANewFileAtVersionOne()
     {
@@ -291,6 +296,7 @@ public class UploadSessionDefectTests(
 
     /// <summary>A short intermediate chunk makes finalize answer 500 ("smaller than the minimum allowed size").</summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86157")]
     public async Task FinalizeSession_ShortIntermediateChunk_FailsAsClientErrorAtTheLatest()
     {

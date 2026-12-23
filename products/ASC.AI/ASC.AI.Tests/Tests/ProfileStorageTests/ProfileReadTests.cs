@@ -43,6 +43,7 @@ public class ProfileReadTests(AspireAppFixture fixture) : BaseTest(fixture)
     /// reads back with <c>createdAt</c> truncated to the second.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86383")]
     public async Task ReadById_Existing_ReturnsProfile()
     {

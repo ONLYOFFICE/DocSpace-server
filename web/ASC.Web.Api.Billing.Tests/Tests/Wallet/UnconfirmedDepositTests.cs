@@ -44,6 +44,7 @@ public class UnconfirmedDepositTests(AspireAppFixture fixture) : BaseTest(fixtur
     /// charges again while the balance still shows the old amount.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86410")]
     public async Task AutoTopUp_DepositNotYetOnTheBalance_IsNotChargedAgain()
     {

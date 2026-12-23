@@ -125,6 +125,7 @@ public class MigrationImportTests(
     /// listed first to catch that as well.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86374")]
     public async Task StartMigration_GroupNotSelected_SkipsOnlyThatGroup()
     {

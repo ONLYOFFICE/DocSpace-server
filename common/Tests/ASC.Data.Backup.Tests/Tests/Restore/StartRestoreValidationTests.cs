@@ -106,6 +106,7 @@ public class StartRestoreValidationTests(
     /// Bug 86372: any other GUID that names no backup is refused with 404; the all-zero one is taken for "no
     /// backupId given", answered with 200 and queued with no source, which then fails with "Selector '' not found".
     /// </summary>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86372")]
     [Fact]
     public async Task StartRestore_AllZeroBackupId_ReturnsNotFoundAndStartsNoRestore()

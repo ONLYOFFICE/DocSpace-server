@@ -86,6 +86,7 @@ public class StartBackupJobFailsValidationTests(
     /// storage type." for CustomCloud, and with a null-reference message for a ThirdPartyConsumer whose module
     /// is unknown.
     /// </summary>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86344")]
     [Theory]
     [MemberData(nameof(RefusedByScheduleCases))]

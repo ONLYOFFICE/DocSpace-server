@@ -171,6 +171,7 @@ public class RoomQuotaChangeTests(
     /// With the user quota on, the call for a folder of My documents answers 200 and returns the folder, stores
     /// no quota and leaves the audit event of a room quota with the folder's name; the reset call does the same.
     /// </summary>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86342")]
     [Theory]
     [InlineData(false)]

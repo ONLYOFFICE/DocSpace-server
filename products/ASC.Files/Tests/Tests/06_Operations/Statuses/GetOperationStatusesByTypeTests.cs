@@ -122,6 +122,7 @@ public class GetOperationStatusesByTypeTests(
     /// Every other operation type, Copy included, returns its list; Move should too.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86394")]
     public async Task GetOperationStatusesByType_Move_ReturnsEmptyArray()
     {

@@ -63,6 +63,7 @@ public class PublishedEnumSchemaTests
     /// its enum and its description, while <c>x-enum-varnames</c> kept every name, so the SDKs have no such members.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86407")]
     public void WebhookTrigger_IntegerVariantPublishesEveryTrigger()
     {

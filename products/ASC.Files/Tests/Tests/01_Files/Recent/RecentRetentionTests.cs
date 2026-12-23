@@ -53,6 +53,7 @@ public class RecentRetentionTests(
     /// (<c>TagDao.DeleteTagsBeforeSave</c>), so a file opened 60 days ago is gone from Recent although
     /// the product promises 90 days.
     /// </remarks>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "85872")]
     [Fact]
     public async Task Recent_FileOpened60DaysAgo_StaysInRecent()

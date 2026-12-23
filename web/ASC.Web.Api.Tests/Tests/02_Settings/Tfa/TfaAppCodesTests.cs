@@ -88,6 +88,7 @@ public class TfaAppCodesTests(
     /// is refused its codes by <c>GET tfaappcodes</c> (405), while <c>PUT tfaappnewcodes</c> skips the
     /// portal-level check and hands out a new set (200).
     /// </summary>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86398")]
     [Fact]
     public async Task UpdateTfaAppCodes_AppLinkedThenTfaAppDisabled_ShouldReturn405()

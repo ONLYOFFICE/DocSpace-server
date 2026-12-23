@@ -77,6 +77,7 @@ public class ThirdPartyBackupTitleTests(
     /// the first connection and a re-save of an ordinary connection (bug 83303) apply.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86402")]
     public async Task SaveThirdPartyBackup_ReSaveWithInvalidChars_StoresCleanedTitle()
     {

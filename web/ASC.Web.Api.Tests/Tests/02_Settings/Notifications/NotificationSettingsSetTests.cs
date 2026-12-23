@@ -62,6 +62,7 @@ public class NotificationSettingsSetTests(
     /// <summary>
     /// Bug 86370: a <c>type</c> outside 0-3 answers 200 and stores nothing; the GET with it answers 400.
     /// </summary>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86370")]
     [Fact]
     public async Task SetNotificationSettings_UndefinedType_ThrowsBadRequest()

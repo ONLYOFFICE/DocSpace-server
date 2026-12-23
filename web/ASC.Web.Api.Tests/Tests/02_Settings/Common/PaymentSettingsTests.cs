@@ -64,6 +64,7 @@ public class PaymentSettingsTests(
     /// Bug 86371: <c>feedbackAndSupportUrl</c> is declared in the response but nothing fills it, so it is always
     /// null. The support address is published only in <c>externalResources</c> of <c>GET api/2.0/settings</c>.
     /// </summary>
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86371")]
     [Fact]
     public async Task GetPaymentSettings_Owner_ReturnsFeedbackAndSupportUrl()

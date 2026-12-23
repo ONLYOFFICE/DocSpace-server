@@ -221,6 +221,7 @@ public class WebPluginReadTests(
     /// plugin without a stylesheet or settings is the same case on this stack.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86024")]
     public async Task ListPlugins_PluginWithoutStylesheetAndSettings_CarriesTheFieldsTheContractMarksRequired()
     {

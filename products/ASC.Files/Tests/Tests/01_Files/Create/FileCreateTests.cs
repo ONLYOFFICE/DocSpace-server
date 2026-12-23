@@ -106,6 +106,7 @@ public class FileCreateTests(
     /// create right is checked on the missing folder first, so the call answers 403 "Access denied".
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86391")]
     public async Task CreateFile_FolderDoesNotExist_ReturnsNotFound()
     {

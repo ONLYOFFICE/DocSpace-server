@@ -90,6 +90,7 @@ public class FilesBulkOrderTests(
     /// first item is already moved when the second one fails.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86385")]
     public async Task SetFilesOrder_LaterItemNotFound_LeavesEarlierItemsInPlace()
     {

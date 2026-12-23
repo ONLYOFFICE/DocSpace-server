@@ -44,6 +44,7 @@ public class WebhookNoChangeUpdateTests(
     : WebhookDeliveryTestBase(fixture)
 {
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86408")]
     public async Task RoomUpdated_ByAnUpdateThatChangesNothing_IsNotPublished()
     {
@@ -76,6 +77,7 @@ public class WebhookNoChangeUpdateTests(
     }
 
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86408")]
     public async Task UserUpdated_ByAnUpdateThatChangesNothing_IsNotPublished()
     {

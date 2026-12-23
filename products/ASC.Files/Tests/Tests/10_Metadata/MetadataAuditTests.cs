@@ -116,6 +116,7 @@ public class MetadataAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
     /// assigned" to the audit trail; the folder variant returns early for the same input and writes nothing.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86403")]
     public async Task AssignFileTemplates_EmptyList_WritesNoAssignmentToTheAuditTrail()
     {
@@ -143,6 +144,7 @@ public class MetadataAuditTests(AspireAppFixture fixture) : BaseTest(fixture)
     /// the fields as they were, yet writes a second "Metadata values updated" to the audit trail.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86406")]
     public async Task SetFileCustomFields_RemovingANameTheFileDoesNotHold_WritesNoAuditEvent()
     {
