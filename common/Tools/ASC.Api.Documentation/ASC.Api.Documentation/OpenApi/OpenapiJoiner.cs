@@ -58,7 +58,7 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
         return 0;
     }
 
-    private static async Task JoinAsync(string outputPath, string? publishPath, string? serverUrl, string? infoFromPath, string[] inputFiles, IReadOnlyDictionary<string, string> pathPrefixes, Action<double>? progress = null, CancellationToken cancellationToken = default)
+    internal static async Task JoinAsync(string outputPath, string? publishPath, string? serverUrl, string? infoFromPath, string[] inputFiles, IReadOnlyDictionary<string, string> pathPrefixes, Action<double>? progress = null, CancellationToken cancellationToken = default)
     {
         if (inputFiles == null || inputFiles.Length == 0)
         {
@@ -222,10 +222,11 @@ public class OpenapiJoiner : AsyncCommand<JoinSettings>
     }
 
     /// <summary>
-    /// Puts <paramref name="prefix"/> before every path of the document, keeping their order. The service behind it
-    /// is published under that prefix and never sees it, so its own document has paths that are wrong for a client.
+    /// Puts <paramref name="prefix"/> before every path of the document, keeping their order. The router
+    /// publishes the service under that prefix and strips it, so the service's own document leaves it out, and its paths
+    /// are wrong for a client that calls the router.
     /// </summary>
-    private static void PrefixPaths(JsonObject document, string prefix)
+    internal static void PrefixPaths(JsonObject document, string prefix)
     {
         if (document["paths"] is not JsonObject paths)
         {

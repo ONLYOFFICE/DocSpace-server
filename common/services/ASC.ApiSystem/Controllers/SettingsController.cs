@@ -72,8 +72,9 @@ public class SettingsController(
     /// Returns the stored value of one portal setting by its `key`. Name the portal by `portalName` or `tenantId`.
     /// A `tenantId` of -1 means the whole installation. Otherwise, `portalName` wins over `tenantId`.
     /// The call works on a server installation only. On other installations it returns 403.
-    /// Requires a DocSpace admin or a request signed with the machine key. Other callers get 401.
-    /// The call is read-only. If the setting is not stored, `settings` is null.
+    /// Requires a DocSpace admin of the portal at the request address, or a request signed with the machine key.
+    /// Other callers get 401. The portal you name can be a different one.
+    /// The call is read-only. If the setting is not stored, the answer has no `settings` field.
     /// The call returns 400 if `portalName` or `key` is too long, or no portal is named or found.
     /// It also returns 400 if `key` is empty.
     /// </remarks>
@@ -82,9 +83,9 @@ public class SettingsController(
     /// </summary>
     /// <path>apisystem/settings/get</path>
     [Tags("API System / Settings")]
-    [SwaggerResponse(200, "Settings", typeof(IActionResult))]
+    [SwaggerResponse(200, "Settings", typeof(PortalSettingResponseDto))]
     [SwaggerResponse(400, "A query value is longer than 255 characters, neither `portalName` nor `tenantId` is given, no portal matches them, or `key` is empty")]
-    [SwaggerResponse(401, "The caller is not a DocSpace admin, and the request is not signed with the machine key")]
+    [SwaggerResponse(401, "The caller is not a DocSpace admin of the portal at the request address, and the request is not signed with the machine key")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpGet("get")]
     [Authorize(AuthenticationSchemes = "auth:allowskip:default,auth:portal,auth:portalbasic")]
@@ -116,10 +117,7 @@ public class SettingsController(
 
         var settings = await coreSettings.GetSettingAsync(model.Key, tenantId);
 
-        return Ok(new
-        {
-            settings
-        });
+        return Ok(new PortalSettingResponseDto(settings));
     }
 
     /// <remarks>
@@ -127,7 +125,8 @@ public class SettingsController(
     /// Name the portal by `portalName` or `tenantId`. A `tenantId` of -1 means the whole installation.
     /// Otherwise, `portalName` wins over `tenantId`.
     /// The call works on a server installation only. On other installations it returns 403.
-    /// Requires a DocSpace admin or a request signed with the machine key. Other callers get 401.
+    /// Requires a DocSpace admin of the portal at the request address, or a request signed with the machine key.
+    /// Other callers get 401. The portal you name can be a different one.
     /// The call replaces the stored value, and you can repeat it with the same body.
     /// The call returns 400 if the body cannot be read, or `portalName` or `key` is too long.
     /// It also returns 400 if no portal is named or found, or `key` or `value` is empty.
@@ -138,9 +137,9 @@ public class SettingsController(
     /// </summary>
     /// <path>apisystem/settings/save</path>
     [Tags("API System / Settings")]
-    [SwaggerResponse(200, "Settings", typeof(IActionResult))]
+    [SwaggerResponse(200, "Settings", typeof(PortalSettingResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read or a field is longer than 255 characters, neither `portalName` nor `tenantId` is given, no portal matches them, `key` or `value` is empty, or the `value` of `BaseDomain` is not a DNS host name")]
-    [SwaggerResponse(401, "The caller is not a DocSpace admin, and the request is not signed with the machine key")]
+    [SwaggerResponse(401, "The caller is not a DocSpace admin of the portal at the request address, and the request is not signed with the machine key")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpPost("save")]
     [Authorize(AuthenticationSchemes = "auth:allowskip:default,auth:portal,auth:portalbasic")]
@@ -197,10 +196,7 @@ public class SettingsController(
 
         var settings = await coreSettings.GetSettingAsync(model.Key, tenantId);
 
-        return Ok(new
-        {
-            settings
-        });
+        return Ok(new PortalSettingResponseDto(settings));
     }
 
     /// <remarks>
@@ -208,8 +204,8 @@ public class SettingsController(
     /// The call resolves `hostName` through DNS and compares the addresses with the addresses of the server.
     /// It returns `value` as true if any address matches. If a lookup fails, `value` is false.
     /// The call works on a server installation only. On other installations it returns 403.
-    /// Requires a DocSpace admin or a request signed with the machine key. Other callers get 401.
-    /// The call is read-only. The call returns 400 if the body cannot be read.
+    /// Requires a DocSpace admin of the portal at the request address, or a request signed with the machine key.
+    /// Other callers get 401. The call is read-only. The call returns 400 if the body cannot be read.
     /// It also returns 400 if `hostName` is empty, too long, or not a DNS host name.
     /// </remarks>
     /// <summary>
@@ -217,9 +213,9 @@ public class SettingsController(
     /// </summary>
     /// <path>apisystem/settings/checkdomain</path>
     [Tags("API System / Settings")]
-    [SwaggerResponse(200, "True if success", typeof(IActionResult))]
+    [SwaggerResponse(200, "True if success", typeof(DomainCheckResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read, or `hostName` is empty, longer than 255 characters or not a DNS host name")]
-    [SwaggerResponse(401, "The caller is not a DocSpace admin, and the request is not signed with the machine key")]
+    [SwaggerResponse(401, "The caller is not a DocSpace admin of the portal at the request address, and the request is not signed with the machine key")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpPost("checkdomain")]
     [Authorize(AuthenticationSchemes = "auth:allowskip:default,auth:portal,auth:portalbasic")]
@@ -258,19 +254,13 @@ public class SettingsController(
 
             var hostIps = (await Dns.GetHostAddressesAsync(model.HostName)).Select(ip => ip.ToString());
 
-            return Ok(new
-            {
-                value = currentHostIps.Any(ip => hostIps.Contains(ip))
-            });
+            return Ok(new DomainCheckResponseDto(currentHostIps.Any(ip => hostIps.Contains(ip))));
         }
         catch (Exception ex)
         {
             logger.ErrorCheckDomain(model.HostName, ex);
 
-            return Ok(new
-            {
-                value = false
-            });
+            return Ok(new DomainCheckResponseDto(false));
         }
     }
 

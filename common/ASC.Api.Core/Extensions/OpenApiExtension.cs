@@ -149,6 +149,7 @@ public static class OpenApiExtension
             c.OperationFilter<RequestBodyNameOperationFilter>();
             c.OperationFilter<RateLimitOperationFilter>();
             c.DocumentFilter<RateLimitDocumentFilter>();
+            c.OperationFilter<SwaggerSuccessApiResponseFilter>();
             c.DocumentFilter<SwaggerSuccessApiResponseFilter>();
             // Must stay after every filter that produces content: it rewrites what the filters above have
             // produced into openapi 3.1 form.

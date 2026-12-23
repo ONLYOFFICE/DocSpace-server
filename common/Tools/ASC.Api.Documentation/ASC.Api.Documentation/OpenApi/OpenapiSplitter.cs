@@ -61,6 +61,12 @@ internal static class OpenapiSplitter
     };
 
     /// <summary>
+    /// What a path of API System starts with in the joined document: the value of its `pathPrefix` in appsettings.json,
+    /// stated here as well so that an edit of the settings does not change what the reference is checked for.
+    /// </summary>
+    internal const string ApiSystemPathPrefix = "/apisystem";
+
+    /// <summary>
     /// One sub-document per section, named by <paramref name="nameFor"/>: the caller decides what
     /// a section is called on disk, because that name is also the published file name.
     /// </summary>
@@ -137,7 +143,9 @@ internal static class OpenapiSplitter
     /// <summary>
     /// The joined document without the sections the reference does not publish, written to
     /// <paramref name="outputDirectory"/> under <paramref name="name"/>; the joined document itself when
-    /// <paramref name="excludedSections"/> is empty.
+    /// <paramref name="excludedSections"/> is empty. Throws, before anything is written, when an excluded section is
+    /// not in the joined document, or when an operation of API System would be published: one with an ID of
+    /// <paramref name="apiSystemOperations"/> or with a path under <see cref="ApiSystemPathPrefix"/>.
     /// </summary>
     /// <remarks>
     /// The joined document is also the input of the SDKs and the published contract, which keep those sections, so
@@ -147,34 +155,43 @@ internal static class OpenapiSplitter
     /// reached from those operations is left behind. The copy keeps everything else: a schema those operations never
     /// reach, the other components (`responses`, `parameters`, `securitySchemes`), and the order of the joined
     /// document, so a schema they share with another section stays where the join met it first.
+    /// <para>
+    /// The run can be a step of an unattended publication, where nobody reads a warning, so a section left in the
+    /// reference by mistake has to stop it. A name that matches no section is such a mistake: the section was renamed,
+    /// or the name is misspelled, and its pages would be published.
+    /// </para>
     /// </remarks>
-    public static async Task<FilteredDocument> WithoutSectionsAsync(
+    public static async Task<string> WithoutSectionsAsync(
         string joinedPath,
         string outputDirectory,
         string name,
         IReadOnlyCollection<string> excludedSections,
+        IReadOnlySet<string> apiSystemOperations,
         CancellationToken cancellationToken = default)
     {
-        if (excludedSections.Count == 0)
-        {
-            return new FilteredDocument(joinedPath, []);
-        }
-
         var joined = LoadObject(joinedPath);
         var joinedPaths = joined["paths"]?.AsObject()
             ?? throw new Exception($"Joined document has no paths: {joinedPath}");
+
+        if (excludedSections.Count == 0)
+        {
+            RequireNoApiSystemOperations(joinedPaths, apiSystemOperations);
+
+            return joinedPath;
+        }
+
         var joinedSchemas = joined["components"]?["schemas"] as JsonObject;
 
         var sections = CollectSections(joined, joinedPaths);
+
+        RequireKnownSections(excludedSections, sections);
+
         var excluded = new HashSet<string>(excludedSections, StringComparer.OrdinalIgnoreCase);
         var removedKeys = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var section in excluded)
         {
-            if (sections.TryGetValue(section, out var keys))
-            {
-                removedKeys.UnionWith(keys);
-            }
+            removedKeys.UnionWith(sections[section]);
         }
 
         var removedOperations = new List<JsonNode>();
@@ -216,6 +233,8 @@ internal static class OpenapiSplitter
             }
         }
 
+        RequireNoApiSystemOperations(joinedPaths, apiSystemOperations);
+
         RemoveUnreferencedSchemas(joined, joinedSchemas, removedOperations);
         RemoveTags(joined, removedTags.Except(keptTags).ToHashSet(StringComparer.Ordinal));
 
@@ -225,9 +244,106 @@ internal static class OpenapiSplitter
 
         await File.WriteAllTextAsync(outputPath, joined.ToJsonString(_writeOptions), cancellationToken);
 
-        return new FilteredDocument(
-            outputPath,
-            [.. excludedSections.Where(section => !sections.ContainsKey(section))]);
+        return outputPath;
+    }
+
+    /// <summary>
+    /// The operation IDs of API System: those of <paramref name="apiSystemDocument"/>, the document its build writes, and
+    /// those of every one of the <paramref name="joinedInputs"/> that has an ID in common with it, such as a newer copy
+    /// joined from another place. Throws when such a document has no operations or one without an ID.
+    /// </summary>
+    /// <remarks>
+    /// The join takes an ID over as it is and refuses a second operation with the same one, so an ID says which service
+    /// an operation of the joined document comes from, while its path and its section depend on `pathPrefix`, on the
+    /// `join` entry and on a tag. A second document of API System that shares no ID with
+    /// <paramref name="apiSystemDocument"/> is not found here. Its operations are recognized by their path as long as
+    /// they are joined under <see cref="ApiSystemPathPrefix"/>; joined without that prefix, they are not recognized.
+    /// </remarks>
+    public static IReadOnlySet<string> ReadApiSystemOperations(string apiSystemDocument, IEnumerable<string> joinedInputs)
+    {
+        // ignoring case, as the join compares them
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var document in joinedInputs.Prepend(apiSystemDocument))
+        {
+            var operations = ReadOperations(LoadObject(document)["paths"] as JsonObject).ToList();
+
+            if (ids.Count > 0 && !operations.Exists(operation => operation.Id != null && ids.Contains(operation.Id)))
+            {
+                continue;
+            }
+
+            if (operations.Count == 0 || operations.Exists(operation => string.IsNullOrWhiteSpace(operation.Id)))
+            {
+                throw new Exception(
+                    $"The operations of API System cannot be kept out of the Markdown reference: {document} has no operations, or one without an operationId");
+            }
+
+            ids.UnionWith(operations.Select(operation => operation.Id!));
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// Fails when an excluded section is not in the joined document, naming the sections that are.
+    /// </summary>
+    private static void RequireKnownSections(
+        IReadOnlyCollection<string> excludedSections,
+        SortedDictionary<string, HashSet<string>> sections)
+    {
+        var unknown = excludedSections.Where(section => !sections.ContainsKey(section)).ToList();
+
+        if (unknown.Count > 0)
+        {
+            throw new Exception(
+                $"'markdown:excludeSections' in appsettings.json names {Quote(unknown)}, which the joined document does not hold. " +
+                $"Its sections are {Quote(sections.Keys)}. Correct the name, or remove it if the API no longer has that section");
+        }
+    }
+
+    /// <summary>
+    /// Fails when the document of the reference holds an operation of API System, by its ID or by its path, whatever its
+    /// section is: an action of that service tagged with a section the site publishes would go out with it.
+    /// </summary>
+    private static void RequireNoApiSystemOperations(JsonObject paths, IReadOnlySet<string> apiSystemOperations)
+    {
+        var left = ReadOperations(paths)
+            .Where(operation => IsApiSystemPath(operation.Path) || (operation.Id != null && apiSystemOperations.Contains(operation.Id)))
+            .Select(operation => $"{operation.Method} {operation.Path} (tag '{operation.Tag}')")
+            .ToList();
+
+        if (left.Count > 0)
+        {
+            throw new Exception(
+                $"The Markdown reference must not publish API System, but its document holds {string.Join(", ", left)}. " +
+                "Give each operation a first tag of the 'API System' group, such as 'API System / Portal', " +
+                "and keep that group in 'markdown:excludeSections' of appsettings.json");
+        }
+    }
+
+    private static bool IsApiSystemPath(string path)
+    {
+        return path.Equals(ApiSystemPathPrefix, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith($"{ApiSystemPathPrefix}/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IEnumerable<(string Method, string Path, string? Id, string? Tag)> ReadOperations(JsonObject? paths)
+    {
+        return
+            from path in paths ?? []
+            from method in path.Value as JsonObject ?? []
+            where IsHttpMethod(method.Key)
+            select (
+                method.Key.ToUpperInvariant(),
+                path.Key,
+                method.Value?["operationId"]?.ToString(),
+                (method.Value?["tags"] as JsonArray)?.FirstOrDefault()?.ToString());
+    }
+
+    private static string Quote(IEnumerable<string> names)
+    {
+        return string.Join(", ", names.Select(name => $"'{name}'"));
     }
 
     /// <summary>
@@ -821,10 +937,4 @@ internal static class OpenapiSplitter
     /// the models document, which stands for all of them) and where it was written.
     /// </summary>
     internal sealed record SplitDocument(string Name, string Section, string Path);
-
-    /// <summary>
-    /// The document the reference is rendered from and the excluded sections the joined document does not hold,
-    /// which the caller reports: a section renamed in the API would otherwise be published again without a word.
-    /// </summary>
-    internal sealed record FilteredDocument(string Path, IReadOnlyList<string> UnknownSections);
 }

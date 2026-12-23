@@ -107,6 +107,11 @@ public class Startup : BaseStartup
         // Before every other step: a socket runs here once they have all let its request through and returned.
         app.UseSocketIoSessions();
 
+        // The controllers of ASC.ApiSystem run here too, and their published paths and the SDKs carry the prefix that
+        // the router strips. A client that calls this host directly may keep it; a path without it works as before.
+        // The other places that hold the prefix are listed at JoinSettings.PathPrefixes in ASC.Api.Documentation.
+        app.UsePathBase("/apisystem");
+
         base.Configure(app, env);
 
         app.UseWebApiMiddleware();

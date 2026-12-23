@@ -92,20 +92,15 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
         var operationsDirectory = Path.Combine(outputDirectory, markdown.OperationsDirectory);
 
         // Everything below reads this document, so a section left out of the reference leaves no page, model,
-        // example or link of its own behind.
-        var filtered = await OpenapiSplitter.WithoutSectionsAsync(
+        // example or link of its own behind. It comes before the first write and the first deletion of this command:
+        // when it refuses the document, the reference of the previous run stays as it was.
+        var joinedDocument = await OpenapiSplitter.WithoutSectionsAsync(
             ReadJoinedDocument(configuration),
             splitDirectory,
             PublishedDocument,
             markdown.ExcludedSections,
+            OpenapiSplitter.ReadApiSystemOperations(SdkPaths.ApiSystemDocument, JoinSettings.ReadInputs(configuration)),
             cancellationToken);
-
-        foreach (var section in filtered.UnknownSections)
-        {
-            AnsiConsole.MarkupLine($"[yellow]The excluded section '{Markup.Escape(section)}' is not in the joined document[/]");
-        }
-
-        var joinedDocument = filtered.Path;
 
         var sections = await OpenapiSplitter.SplitBySectionAsync(
             joinedDocument,
@@ -437,7 +432,8 @@ public class GenerateMarkdownDocsCommand : SdkCommandBase
 
     /// <summary>
     /// The sections of the API, as `x-tagGroups` names them, that the reference does not publish although the SDKs
-    /// and the published contract carry them. None listed publishes every section.
+    /// and the published contract carry them. None listed excludes nothing, which fails the run while an operation of
+    /// API System is joined (see <see cref="OpenapiSplitter.WithoutSectionsAsync"/>).
     /// </summary>
     private static IReadOnlyList<string> ReadExcludedSections(IConfigurationSection section)
     {

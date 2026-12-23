@@ -37,4 +37,11 @@ internal static class SdkPaths
 {
     internal static string WorkingDirectory =>
         Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "SDK"));
+
+    /// <summary>
+    /// The document the build of ASC.ApiSystem writes (`OpenApiDocumentsDirectory` of its project). It is not taken
+    /// from `join` of appsettings.json: the IDs of its operations have to be known whatever the settings are.
+    /// </summary>
+    internal static string ApiSystemDocument =>
+        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "json", "apisystem_common.json"));
 }

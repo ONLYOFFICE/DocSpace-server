@@ -90,7 +90,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/register</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(PortalRegistrationResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `email` is empty, the password does not meet the password policy, the first name is empty or the first and last names do not form a valid user name, the portal address is already taken, no free portal address could be generated, too many registrations came from this network address, or the reCAPTCHA response is invalid")]
     [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
     [HttpPost("register")]
@@ -126,7 +126,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/registerbyemail</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(PortalRegistrationResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `email` is empty and no third-party profile supplied one, `password` does not meet the password policy, the portal address is already taken, no free portal address could be generated, or too many registrations came from this network address")]
     [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
     [HttpPost("registerbyemail")]
@@ -161,7 +161,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/registerbyoauth</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(PortalRegistrationResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `provider` is empty, `accessToken` and `codeOAuth` are both empty, the provider returned no profile or no email address, `password` does not meet the password policy, the portal address is already taken, no free portal address could be generated, or too many registrations came from this network address")]
     [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
     [HttpPost("registerbyoauth")]
@@ -221,7 +221,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/provision</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(PortalRegistrationResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, `provisionProvider` or its `name`, `clientId` or `clientSecret` is missing, `email` is empty, the provider is not a known sign-in provider, the first or last name is not a valid user name, the portal address is already taken, no free portal address could be generated, too many registrations came from this network address, the reCAPTCHA response is invalid, or `password` does not meet the password policy")]
     [SwaggerResponse(500, "A server failure while saving the portal or in a step after it, such as sending the welcome email; a portal saved before the failure stays registered")]
     [HttpPost("provision")]
@@ -256,7 +256,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/remove</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(PortalRemovalResponseDto))]
     [SwaggerResponse(400, "A query value is longer than its limit or `email` is malformed, neither `portalName` nor `tenantId` is given, no portal matches them, or the portal is the last one with full space access")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpDelete("remove")]
@@ -330,11 +330,7 @@ public class PortalController(
             await commonMethods.SendRemoveInstructions(commonMethods.GetRequestScheme(), tenant);
         }
 
-        return Ok(new
-        {
-            tenant = await commonMethods.ToTenantResponseDto(tenant),
-            removed = !wizardSettings.Completed
-        });
+        return Ok(new PortalRemovalResponseDto(await commonMethods.ToTenantResponseDto(tenant), !wizardSettings.Completed));
     }
 
     /// <remarks>
@@ -345,7 +341,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/status</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(PortalStatusResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, neither `portalName` nor `tenantId` is given, or no portal matches them")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpPut("status")]
@@ -396,10 +392,7 @@ public class PortalController(
 
         await hostedSolution.SaveTenantAsync(tenant);
 
-        return Ok(new
-        {
-            tenant = await commonMethods.ToTenantResponseDto(tenant)
-        });
+        return Ok(new PortalStatusResponseDto(await commonMethods.ToTenantResponseDto(tenant)));
     }
 
     /// <remarks>
@@ -410,7 +403,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/validateportalname</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(PortalNameValidationResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, or `portalName` is empty, already taken, too short or holds characters a portal address may not have, or could not be checked")]
     [HttpPost("validateportalname")]
     [AllowCrossSiteJson]
@@ -433,10 +426,7 @@ public class PortalController(
             return BadRequest(error);
         }
 
-        return Ok(new
-        {
-            message = "portalNameReadyToRegister"
-        });
+        return Ok(new PortalNameValidationResponseDto("portalNameReadyToRegister"));
     }
 
     /// <remarks>
@@ -447,7 +437,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/get</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(PortalListResponseDto))]
     [SwaggerResponse(400, "A query value is longer than its limit or `email` is malformed")]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [SwaggerResponse(500, "A server failure while reading the portals or their statistics")]
@@ -499,10 +489,7 @@ public class PortalController(
                 }
             }
 
-            return Ok(new
-            {
-                tenants = result
-            });
+            return Ok(new PortalListResponseDto(result));
         }
         catch (Exception ex)
         {
@@ -530,7 +517,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/signin</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(PortalSignInResponseDto))]
     [SwaggerResponse(400, "The request body cannot be read, a field is longer than its limit or `email` is malformed, or no third-party profile was resolved and `email` or `passwordHash` is empty")]
     [SwaggerResponse(401, "No portal has an account with this email address and password hash, or too many attempts came from this network address and the reCAPTCHA response is invalid")]
     [SwaggerResponse(403, "Too many attempts came from this network address and no reCAPTCHA response was sent")]
@@ -568,11 +555,8 @@ public class PortalController(
                 var (profile, _) = await portalRegistrationService.ProcessThirdPartyProfileAsync(model);
                 if (profile != null)
                 {
-                    var tenantWrappersByProfile = await GetTenantsByThirdPartyProfileAsync(profile);
-                    return Ok(new
-                    {
-                        tenants = tenantWrappersByProfile
-                    });
+                    var signInLinksByProfile = await GetTenantsByThirdPartyProfileAsync(profile);
+                    return Ok(new PortalSignInResponseDto(signInLinksByProfile));
                 }
             }
             catch (Exception e)
@@ -589,16 +573,13 @@ public class PortalController(
 
             var scheme = commonMethods.GetRequestScheme();
 
-            var tenantWrappers = from tenant in tenants
+            var signInLinks = from tenant in tenants
                 let domain = tenant.GetTenantDomain(coreSettings)
                 let portalName = $"{scheme}{Uri.SchemeDelimiter}{domain}"
                 let portalLink = commonMethods.CreateReference(tenant.Id, scheme, domain, model.Email)
-                select new TenantWrapper(portalName, portalLink);
+                select new PortalSignInLinkDto { PortalName = portalName, PortalLink = portalLink };
 
-            return Ok(new
-            {
-                tenants = tenantWrappers
-            });
+            return Ok(new PortalSignInResponseDto(signInLinks));
         }
         catch (AuthenticationException ex)
         {
@@ -622,11 +603,9 @@ public class PortalController(
         }
     }
 
-    private record TenantWrapper(string PortalName, string PortalLink);
-
-    private async Task<List<TenantWrapper>> GetTenantsByThirdPartyProfileAsync(LoginProfile profile)
+    private async Task<List<PortalSignInLinkDto>> GetTenantsByThirdPartyProfileAsync(LoginProfile profile)
     {
-        var result = new List<TenantWrapper>();
+        var result = new List<PortalSignInLinkDto>();
         if (profile == null)
         {
             return result;
@@ -669,7 +648,7 @@ public class PortalController(
             var domain = tenant.GetTenantDomain(coreSettings);
             var portalName = $"{scheme}{Uri.SchemeDelimiter}{domain}";
             var portalLink = commonMethods.CreateReference(tenant.Id, scheme, domain, user.Email);
-            result.Add(new TenantWrapper(portalName, portalLink));
+            result.Add(new PortalSignInLinkDto { PortalName = portalName, PortalLink = portalLink });
         }
 
         return result;
@@ -683,7 +662,7 @@ public class PortalController(
     /// </summary>
     /// <path>apisystem/portal/licensequota</path>
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "Ok", typeof(IActionResult))]
+    [SwaggerResponse(200, "Ok", typeof(LicenseQuotaResponseDto))]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpGet("licensequota")]
     [AllowCrossSiteJson]
@@ -708,15 +687,7 @@ public class PortalController(
         var externalUsers = totalUsers - portalUsers;
         var licenseTypeByUsers = license is { DSConnections: 0, DSUsersCount: > 0 };
 
-        return Ok(new
-        {
-            userQuota,
-            license,
-            totalUsers,
-            portalUsers,
-            externalUsers,
-            licenseTypeByUsers
-        });
+        return Ok(new LicenseQuotaResponseDto(userQuota, license?.Map(), totalUsers, portalUsers, externalUsers, licenseTypeByUsers));
     }
 
     /// <remarks>
@@ -728,7 +699,7 @@ public class PortalController(
     /// <path>apisystem/portal/licensequota/report</path>
     [RaisesWebhook(WebhookTrigger.FileCreated, When = "for the report file it saves into the caller's personal section, unless there is no license quota data to report")]
     [Tags("API System / Portal")]
-    [SwaggerResponse(200, "URL to the xlsx report file", typeof(IActionResult))]
+    [SwaggerResponse(200, "URL to the xlsx report file", typeof(LicenseQuotaReportResponseDto))]
     [SwaggerResponse(403, "The method is available on a server installation only")]
     [HttpPost("licensequota/report")]
     [AllowCrossSiteJson]
@@ -779,10 +750,7 @@ public class PortalController(
 
         var result = await csvFileUploader.UploadFile(stream, reportName);
 
-        return Ok(new
-        {
-            result
-        });
+        return Ok(new LicenseQuotaReportResponseDto(result));
     }
 
     [NonAction]
