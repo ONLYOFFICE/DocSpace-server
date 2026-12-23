@@ -107,6 +107,22 @@ public class UserInfoMapperTests
         stored!.Map().Should().BeNull();
     }
 
+    /// <remarks>
+    /// A caller changes a copy of the account the user cache holds, so the list of the original must not follow the copy.
+    /// </remarks>
+    [Fact]
+    public void Contacts_SetOnAClone_LeaveTheContactsOfTheOriginal()
+    {
+        var original = new UserInfo { Contacts = "mail|ada@example.org" };
+
+        var copy = (UserInfo)original.Clone();
+        copy.Contacts = "phone|+15550100";
+
+        copy.ContactsList.Should().Equal("phone", "+15550100");
+        original.Contacts.Should().Be("mail|ada@example.org");
+        original.ContactsList.Should().Equal("mail", "ada@example.org");
+    }
+
     private static UserInfo Projected(StoredUser stored)
     {
         return new[] { stored }.AsQueryable().Project().Single();

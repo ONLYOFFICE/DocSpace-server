@@ -351,17 +351,7 @@ internal abstract class ThirdPartyProviderDao
             .Join(Queries.AllTagsAsync(filesDbContext), r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, tagInfo.Name })
             .Where(r => tags.Contains(r.Name));
 
-        if (!matchAllTags)
-        {
-            return pairs.Select(r => r.folder);
-        }
-
-        // Every named tag on the room: the pairs of one room are counted by their distinct names.
-        var count = tags.Distinct(StringComparer.Ordinal).Count();
-
-        return pairs.GroupBy(r => r.folder.Id)
-            .Where(g => g.Select(r => r.Name).Distinct(StringComparer.Ordinal).Count() == count)
-            .Select(g => g.First().folder);
+        return matchAllTags ? BaseFolderDao.WithAllTags(pairs.Select(r => (r.folder, r.Name)), tags) : pairs.Select(r => r.folder);
     }
 
     protected static IAsyncEnumerable<Folder<string>> FilterByRoomType(IAsyncEnumerable<Folder<string>> rooms, IEnumerable<FilterType> filterTypes)

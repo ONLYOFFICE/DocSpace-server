@@ -822,17 +822,19 @@ internal abstract class BaseFolderDao
             .Join(filesDbContext.Tag.AsAsyncEnumerable(), r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, tagInfo.Name })
             .Where(r => tags.Contains(r.Name));
 
-        if (!matchAllTags)
-        {
-            return pairs.Select(r => r.folder);
-        }
+        return matchAllTags ? WithAllTags(pairs.Select(r => (r.folder, r.Name)), tags) : pairs.Select(r => r.folder);
+    }
 
-        // Every named tag on the room: the pairs of one room are counted by their distinct names.
+    /// <summary>
+    /// The rooms that carry every one of the tags, each once. A pair is a room and the name of one of its tags among <paramref name="tags"/>; the pairs of one room are counted by their distinct names.
+    /// </summary>
+    internal static IAsyncEnumerable<Folder<string>> WithAllTags(IAsyncEnumerable<(Folder<string> Room, string Tag)> pairs, IEnumerable<string> tags)
+    {
         var count = tags.Distinct(StringComparer.Ordinal).Count();
 
-        return pairs.GroupBy(r => r.folder.Id)
-            .Where(g => g.Select(r => r.Name).Distinct(StringComparer.Ordinal).Count() == count)
-            .Select(g => g.First().folder);
+        return pairs.GroupBy(r => r.Room.Id)
+            .Where(g => g.Select(r => r.Tag).Distinct(StringComparer.Ordinal).Count() == count)
+            .Select(g => g.First().Room);
     }
 
     protected IAsyncEnumerable<Folder<string>> FilterByRoomType(IAsyncEnumerable<Folder<string>> rooms, IEnumerable<FilterType> filterTypes)

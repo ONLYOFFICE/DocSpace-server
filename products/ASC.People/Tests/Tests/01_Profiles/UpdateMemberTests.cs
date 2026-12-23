@@ -235,6 +235,37 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     /// <remarks>
+    /// The address passes the check of the URL and the server behind it answers 404, so the call is refused after the contacts were set. Without access to the internet the check refuses the address, before the contacts.
+    /// </remarks>
+    [Fact]
+    public async Task UpdateMember_OwnContactsWithAPhotoUrlThatAnswersAnError_ShouldThrowAccessDeniedAndKeepContacts()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(user);
+        await _profilesApi.UpdateMemberAsync(
+            user.Id.ToString(),
+            new UpdateMemberRequestDto { Contacts = [new Contact(type: "phone", value: "+15550100")] },
+            TestContext.Current.CancellationToken);
+        var before = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        before.Contacts.Should().ContainSingle().Which.Value.Should().Be("+15550100");
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.UpdateMemberAsync(
+                user.Id.ToString(),
+                new UpdateMemberRequestDto
+                {
+                    Contacts = [new Contact(type: "phone", value: "+15550199")],
+                    Files = "https://www.google.com/images/branding/no-such-image.png"
+                },
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+
+        var after = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        after.Contacts.Should().ContainSingle().Which.Value.Should().Be("+15550100");
+    }
+
+    /// <remarks>
     /// Defect PG-1 of the register, its other field: <c>department</c> joined the names of the groups HTML-encoded while <c>groups</c> did not.
     /// </remarks>
     [Fact]
