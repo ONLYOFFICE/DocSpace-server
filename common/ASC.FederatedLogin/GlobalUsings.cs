@@ -83,4 +83,6 @@ global using Newtonsoft.Json.Linq;
 
 global using Npgsql;
 
+global using ZiggyCreatures.Caching.Fusion;
+
 global using JsonSerializer = System.Text.Json.JsonSerializer;

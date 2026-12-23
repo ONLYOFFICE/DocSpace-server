@@ -393,6 +393,79 @@ public class FileSecurity(
         return CanAsync(entries, userId, FilesSecurityActions.Read);
     }
 
+    /// <summary>
+    /// The pairs whose user may read the file. For a check of many users: the share records of a file are read at most once
+    /// for all its users, and the links the users remember in one read for all of them. The files keep the access and the
+    /// share record they came with.
+    /// </summary>
+    public async Task<HashSet<(T FileId, Guid UserId)>> FilterReadersAsync<T>(IReadOnlyCollection<(File<T> File, Guid UserId)> pairs)
+    {
+        var result = new HashSet<(T, Guid)>();
+        var isAuthenticated = authContext.IsAuthenticated;
+        var cachedFileDao = daoFactory.GetCacheFileDao<T>();
+        var usersOf = pairs.GroupBy(p => p.File.Id).ToDictionary(g => g.Key, g => g.Select(p => p.UserId).ToList());
+        var sharesOf = new Dictionary<T, List<FileShareRecord<T>>>();
+        var subjectsOf = new Dictionary<(Guid, bool), List<OrderedSubject>>();
+
+        var remembered = await daoFactory.GetTagDao<int>().GetTagNamesAsync(pairs.Select(p => p.UserId).ToHashSet(), TagType.RecentByLink).ToListAsync();
+        var rememberedOf = remembered.Where(t => Guid.TryParse(t.Name, out _)).ToLookup(t => t.Owner, t => Guid.Parse(t.Name));
+        // Asked for all at once: the answers are kept, so the subjects of each user below do not ask again.
+        await externalShare.GetShareKeyLinkIdsAsync(rememberedOf.SelectMany(ids => ids));
+
+        foreach (var (file, userId) in pairs)
+        {
+            var caller = await GetCallerFactsAsync(userId);
+            var parentFolders = await GetFileParentFolders(file.ParentId);
+            var subjects = await SubjectsAsync(file, userId);
+            var shares = new EntryShares<T>(() => SharesAsync(file, subjects), subjects);
+            var (access, shareRecord) = (file.Access, file.ShareRecord);
+
+            // A check keeps the record it found on the entry and takes it for the next user's.
+            file.ShareRecord = null;
+            try
+            {
+                if (await FilterEntryAsync(file, FilesSecurityActions.Read, userId, shares, caller.IsOutsider, caller.IsGuest, isAuthenticated, caller.IsDocSpaceAdmin, caller.IsUser, parentFolders, cachedFileDao))
+                {
+                    result.Add((file.Id, userId));
+                }
+            }
+            finally
+            {
+                file.Access = access;
+                file.ShareRecord = shareRecord;
+            }
+        }
+
+        return result;
+
+        async Task<List<OrderedSubject>> SubjectsAsync(File<T> file, Guid userId)
+        {
+            var includeAvailableLinks = IncludesAvailableLinks(file, userId, (await GetCallerFactsAsync(userId)).IsDocSpaceAdmin);
+            if (!subjectsOf.TryGetValue((userId, includeAvailableLinks), out var subjects))
+            {
+                subjects = subjectsOf[(userId, includeAvailableLinks)] = await GetUserOrderedSubjectsAsync<int>(userId, includeAvailableLinks, rememberedOf[userId]);
+            }
+
+            return subjects;
+        }
+
+        async Task<IEnumerable<FileShareRecord<T>>> SharesAsync(File<T> file, List<OrderedSubject> subjects)
+        {
+            if (!sharesOf.TryGetValue(file.Id, out var records))
+            {
+                var all = new HashSet<Guid>();
+                foreach (var id in usersOf[file.Id])
+                {
+                    all.UnionWith((await SubjectsAsync(file, id)).Select(s => s.Subject));
+                }
+
+                records = sharesOf[file.Id] = [.. await GetSharesAsync(file, all, file.RootFolderType == FolderType.AiHub)];
+            }
+
+            return records.Where(r => subjects.Exists(s => s.Subject == r.Subject)).ToList();
+        }
+    }
+
     public IAsyncEnumerable<Tuple<FileEntry<T>, bool>> CanReadAsync<T>(IAsyncEnumerable<FileEntry<T>> entries)
     {
         return CanReadAsync(entries, authContext.CurrentAccount.ID);
@@ -2336,7 +2409,7 @@ public class FileSecurity(
                 var userType = await userManager.GetUserTypeAsync(authContext.CurrentAccount.ID);
                 if (e.RootFolderType != FolderType.RoomTemplates || userType == EmployeeType.RoomAdmin || userType == EmployeeType.DocSpaceAdmin)
                 {
-                    ace = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, await shares.GetAsync());
+                    ace = await GetCurrentShareAsync(e, userId, isDocSpaceAdmin, await shares.GetAsync(), shares.Subjects);
 
                     if (e.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.RoomTemplates or FolderType.Archive &&
                         ace is { SubjectType: SubjectType.User or SubjectType.AiProject or SubjectType.ExternalLink or SubjectType.PrimaryExternalLink })
@@ -2963,10 +3036,10 @@ public class FileSecurity(
         }
     }
 
-    public async Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, IEnumerable<FileShareRecord<T>> shares = null)
+    public async Task<FileShareRecord<T>> GetCurrentShareAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin, IEnumerable<FileShareRecord<T>> shares = null, List<OrderedSubject> orderedSubjects = null)
     {
         FileShareRecord<T> ace;
-        var orderedSubjects = await GetOrderedSubjectsForEntryAsync(entry, userId, isDocSpaceAdmin);
+        orderedSubjects ??= await GetOrderedSubjectsForEntryAsync(entry, userId, isDocSpaceAdmin);
         if (orderedSubjects == null)
         {
             return null;
@@ -3929,15 +4002,18 @@ public class FileSecurity(
             return Task.FromResult<List<OrderedSubject>>(null);
         }
 
-        var includeAvailableLinks = entry switch
+        return GetUserOrderedSubjectsAsync(userId, IncludesAvailableLinks(entry, userId, isDocSpaceAdmin));
+    }
+
+    private static bool IncludesAvailableLinks<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin)
+    {
+        return entry switch
         {
             { RootFolderType: FolderType.USER } when entry.CreateBy != userId => true,
             { RootFolderType: FolderType.VirtualRooms } when !isDocSpaceAdmin => true,
             Folder<T> { FolderType: FolderType.FillingFormsRoom } when isDocSpaceAdmin => true,
             _ => false
         };
-
-        return GetUserOrderedSubjectsAsync(userId, includeAvailableLinks);
     }
 
     private async Task<IEnumerable<FileShareRecord<T>>> PreloadEntrySharesAsync<T>(FileEntry<T> entry, Guid userId, bool isDocSpaceAdmin)
@@ -4228,7 +4304,10 @@ public class FileSecurity(
 
     private readonly ConcurrentDictionary<SubjectRecord, Lazy<Task<List<OrderedSubject>>>> _subjects = new();
 
-    private async Task<List<OrderedSubject>> GetUserOrderedSubjectsAsync<T>(Guid userId, bool includeAvailableLinks = false)
+    /// <param name="userId">The account.</param>
+    /// <param name="includeAvailableLinks">Whether the links the account remembers are among its subjects.</param>
+    /// <param name="rememberedLinks">The ids those links' tags name, when the caller has read them.</param>
+    private async Task<List<OrderedSubject>> GetUserOrderedSubjectsAsync<T>(Guid userId, bool includeAvailableLinks = false, IEnumerable<Guid> rememberedLinks = null)
     {
         // priority order
         // User, Group, admin, everyone
@@ -4255,7 +4334,11 @@ public class FileSecurity(
         var linkId = await externalShare.GetLinkIdAsync();
 
         var remembered = new List<Guid>();
-        if (includeAvailableLinks)
+        if (includeAvailableLinks && rememberedLinks != null)
+        {
+            remembered.AddRange(rememberedLinks);
+        }
+        else if (includeAvailableLinks)
         {
             await foreach (var tag in daoFactory.GetTagDao<T>().GetTagsAsync(userId, default, TagType.RecentByLink))
             {
@@ -4444,10 +4527,14 @@ public class FileSecurity(
             _shares = Task.FromResult(shares);
         }
 
-        public EntryShares(Func<Task<IEnumerable<FileShareRecord<T>>>> load)
+        public EntryShares(Func<Task<IEnumerable<FileShareRecord<T>>>> load, List<OrderedSubject> subjects = null)
         {
             _load = load;
+            Subjects = subjects;
         }
+
+        /// <summary>The subjects of the user for the entry the shares belong to, when the caller has read them.</summary>
+        public List<OrderedSubject> Subjects { get; }
 
         public Task<IEnumerable<FileShareRecord<T>>> GetAsync()
         {

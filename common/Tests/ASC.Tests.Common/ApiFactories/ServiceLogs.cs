@@ -56,9 +56,9 @@ public static partial class ServiceLogs
         while (true)
         {
             var found = await FindAsync(service, since, [marker, .. values]);
-            if (found.Contains(marker))
+            if (found.ContainsKey(marker))
             {
-                return [.. found.Where(v => v != marker)];
+                return [.. found.Keys.Where(v => v != marker)];
             }
 
             if (DateTime.UtcNow > deadline)
@@ -70,6 +70,18 @@ public static partial class ServiceLogs
         }
     }
 
+    /// <summary>
+    /// How many lines of the logs of <paramref name="service"/> hold <paramref name="value"/>, counted once
+    /// <paramref name="marker"/> is there too; <paramref name="since"/> as in <see cref="FindAfterAsync"/>. The SQL log
+    /// writes a line per statement with the trace id of its request, so for a trace id it is about the request's statements.
+    /// </summary>
+    public static async Task<int> CountAfterAsync(string service, DateTime since, string marker, string value)
+    {
+        await FindAfterAsync(service, since, marker, []);
+
+        return (await FindAsync(service, since, [value])).GetValueOrDefault(value);
+    }
+
     // The name the single-process host logs under.
     private const string MonolithLog = "monolith";
 
@@ -79,9 +91,10 @@ public static partial class ServiceLogs
     /// <summary>The environment variable of the test process that asks for the Monolith stack.</summary>
     public const string MonolithVariable = "DOCSPACE_TEST_MONOLITH";
 
-    private static async Task<HashSet<string>> FindAsync(string service, DateTime since, IReadOnlyCollection<string> values)
+    /// <summary>The values found, each with the number of lines that hold it.</summary>
+    private static async Task<Dictionary<string, int>> FindAsync(string service, DateTime since, IReadOnlyCollection<string> values)
     {
-        var found = new HashSet<string>();
+        var found = new Dictionary<string, int>();
         var directory = AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath);
 
         if (!Directory.Exists(directory))
@@ -119,7 +132,7 @@ public static partial class ServiceLogs
         return found;
     }
 
-    private static async Task ScanAsync(Stream content, IReadOnlyCollection<string> values, HashSet<string> found)
+    private static async Task ScanAsync(Stream content, IReadOnlyCollection<string> values, Dictionary<string, int> found)
     {
         using var reader = new StreamReader(content);
 
@@ -129,7 +142,7 @@ public static partial class ServiceLogs
             {
                 if (line.Contains(value, StringComparison.Ordinal))
                 {
-                    found.Add(value);
+                    found[value] = found.GetValueOrDefault(value) + 1;
                 }
             }
         }

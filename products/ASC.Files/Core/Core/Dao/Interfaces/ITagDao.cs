@@ -40,6 +40,9 @@ public interface ITagDao<T>
     IAsyncEnumerable<Tag> GetTagsAsync(IEnumerable<TagType> tagType, IEnumerable<FileEntry<T>> fileEntries);
     IAsyncEnumerable<Tag> GetTagsAsync(Guid owner, T entryId, params IEnumerable<TagType> tagType);
 
+    /// <summary>The names of the tags of a type that each of the accounts owns, the latest linked first, in one read.</summary>
+    IAsyncEnumerable<(Guid Owner, string Name)> GetTagNamesAsync(IEnumerable<Guid> owners, TagType tagType);
+
     /// <summary>
     /// The marks of the entries in one read: the tags of <paramref name="commonTypes"/> whoever linked them, the tags
     /// of <paramref name="ownTypes"/> that <paramref name="account"/> linked, and, with <paramref name="withNew"/>,

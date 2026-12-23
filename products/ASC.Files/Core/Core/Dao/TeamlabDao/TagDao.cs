@@ -199,6 +199,16 @@ internal abstract class BaseTagDao<T>(
         }
     }
 
+    public async IAsyncEnumerable<(Guid Owner, string Name)> GetTagNamesAsync(IEnumerable<Guid> owners, TagType tagType)
+    {
+        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
+
+        await foreach (var e in filesDbContext.TagsByOwnersAsync(_tenantManager.GetCurrentTenantId(), owners, tagType))
+        {
+            yield return (e.Tag.Owner, e.Tag.Name);
+        }
+    }
+
     public abstract IAsyncEnumerable<Tag> GetNewTagsAsync(Guid subject, Folder<T> parentFolder, bool deepSearch);
 
     public async IAsyncEnumerable<TagInfo> GetTagsInfoAsync(string searchText, TagType tagType, bool byName, int from = 0, int count = 0)

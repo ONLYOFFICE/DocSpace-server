@@ -133,6 +133,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<TagLinkData> TagsByOwnersAsync(int tenantId, IEnumerable<Guid> owners, TagType tagType)
+    {
+        return TagQueries.TagsByOwnersAsync(this, tenantId, owners, tagType);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<TagFirstLinkData> TagsInfoAsync(int tenantId, IEnumerable<string> names, TagType type)
     {
         return TagQueries.TagsInfoAsync(this, tenantId, names, type);
@@ -496,6 +502,16 @@ static file class TagQueries
                     .Where(r => entryId == null || r.Link.EntryId == entryId)
                     .Where(r => tagType.Contains(r.Tag.Type))
                     .Where(r => owner == Guid.Empty || r.Tag.Owner == owner)
+                    .OrderByDescending(r => r.Link.CreateOn)
+                    .AsQueryable());
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, TagType, IAsyncEnumerable<TagLinkData>> TagsByOwnersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<Guid> owners, TagType tagType) =>
+                ctx.Tag.Where(r => r.TenantId == tenantId && r.Type == tagType && owners.Contains(r.Owner))
+                    .Join(ctx.TagLink, r => r.Id, l => l.TagId,
+                        (tag, link) => new TagLinkData { Tag = tag, Link = link })
+                    .Where(r => r.Link.TenantId == r.Tag.TenantId)
                     .OrderByDescending(r => r.Link.CreateOn)
                     .AsQueryable());
 

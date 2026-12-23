@@ -37,7 +37,6 @@ using Tweetinvi;
 using Tweetinvi.Auth;
 using Tweetinvi.Parameters;
 
-using ZiggyCreatures.Caching.Fusion;
 
 namespace ASC.FederatedLogin.LoginProviders;
 

@@ -37,9 +37,16 @@ namespace ASC.Web.Studio.Core;
 public class EncryptionLoginProvider(
     ILogger<EncryptionLoginProvider> logger,
     AuthContext authContext,
+    TenantManager tenantManager,
     InstanceCrypto instanceCrypto,
-    AccountLinker accountLinker)
+    AccountLinker accountLinker,
+    IFusionCacheProvider cacheProvider)
 {
+    /// <summary>A set that cannot be decrypted stays so until its owner stores another: one entry in the log per interval.</summary>
+    private static readonly TimeSpan _failureLogInterval = TimeSpan.FromHours(1);
+
+    private readonly IFusionCache _cache = cacheProvider.GetMemoryCache();
+
     /// <summary>
     /// The maximum length of the serialized profile, bound by the MySQL TEXT column it is stored in
     /// (<c>account_links.profile</c>). MySQL truncates a longer value instead of failing, which
@@ -87,20 +94,8 @@ public class EncryptionLoginProvider(
     public async Task<string> GetKeysAsync(Guid userId)
     {
         var profile = (await accountLinker.GetLinkedProfilesAsync(userId.ToString(), ProviderConstants.Encryption)).FirstOrDefault();
-        if (profile == null)
-        {
-            return null;
-        }
 
-        try
-        {
-            return await instanceCrypto.DecryptAsync(profile.Name);
-        }
-        catch (Exception ex)
-        {
-            logger.ErrorDecrypt(ProviderConstants.Encryption, userId, ex);
-            return null;
-        }
+        return profile == null ? null : await DecryptAsync(userId, profile);
     }
 
     /// <summary>
@@ -112,18 +107,30 @@ public class EncryptionLoginProvider(
         var result = new Dictionary<Guid, string>();
         foreach (var (userId, profile) in await accountLinker.GetLinkedProfilesAsync(userIds, ProviderConstants.Encryption))
         {
-            try
-            {
-                result[userId] = await instanceCrypto.DecryptAsync(profile.Name);
-            }
-            catch (Exception ex)
-            {
-                logger.ErrorDecrypt(ProviderConstants.Encryption, userId, ex);
-                result[userId] = null;
-            }
+            result[userId] = await DecryptAsync(userId, profile);
         }
 
         return result;
+    }
+
+    private async Task<string> DecryptAsync(Guid userId, LoginProfile profile)
+    {
+        try
+        {
+            return await instanceCrypto.DecryptAsync(profile.Name);
+        }
+        catch (Exception ex)
+        {
+            // The mark lives in this process: each process logs the failure once per interval.
+            var markKey = $"encryption_keys_failure_{tenantManager.GetCurrentTenantId()}_{userId}";
+            if (!(await _cache.TryGetAsync<bool>(markKey)).HasValue)
+            {
+                logger.ErrorDecrypt(ProviderConstants.Encryption, userId, ex);
+                await _cache.SetAsync(markKey, true, _failureLogInterval);
+            }
+
+            return null;
+        }
     }
 
     public async Task ThrowIfKeysAreNotSetAsync(Guid userId)

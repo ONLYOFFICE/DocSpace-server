@@ -187,6 +187,8 @@ global using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
 
 global using static ASC.Core.Common.Tests.PaymentStubs;
 
+global using AccountLinkContext = ASC.Core.Common.EF.Context.AccountLinkContext;
+global using AccountLinker = ASC.FederatedLogin.AccountLinker;
 global using AdditionalFilterOption = ASC.Files.Core.Core.AdditionalFilterOption;
 global using AiAgentMigrationTitle = ASC.Files.Core.Core.AI.AiAgentMigrationTitle;
 global using AiAgentsMigrationPlan = ASC.Core.Common.AI.AiAgentsMigrationPlan;
@@ -219,6 +221,7 @@ global using CreateFolderError = Dropbox.Api.Files.CreateFolderError;
 global using CspConfigSettings = ASC.Web.Api.Core.CspConfigSettings;
 global using CspSettingsHelper = ASC.Web.Api.Core.CspSettingsHelper;
 global using CustomNamingPeople = ASC.Web.Core.Users.CustomNamingPeople;
+global using DataTable = System.Data.DataTable;
 global using DbQuota = ASC.Core.Common.EF.DbQuota;
 global using DefaultDistributedTaskQueueFactory = ASC.Common.Threading.DefaultDistributedTaskQueueFactory;
 global using DistributedTaskCancelation = ASC.Common.Threading.DistributedTaskCancelation;
@@ -236,6 +239,7 @@ global using DocumentServiceLicense = ASC.Files.Core.Helpers.DocumentServiceLice
 global using DocumentServicePolling = ASC.Web.Files.Services.DocumentService.DocumentServicePolling;
 global using DynamicCorsPolicyProvider = ASC.Api.Core.Cors.DynamicCorsPolicyProvider;
 global using EncryptionKeyPairDtoHelper = ASC.Web.Files.Core.Entries.EncryptionKeyPairDtoHelper;
+global using EncryptionLoginProvider = ASC.Web.Studio.Core.EncryptionLoginProvider;
 global using EventBusProtobufSerializer = ASC.EventBus.Serializers.ProtobufSerializer;
 global using ElasticClient = ASC.ElasticSearch.Client;
 global using ElasticSettings = ASC.ElasticSearch.Service.Settings;
@@ -336,6 +340,7 @@ global using PortalWelcomeAccess = ASC.Security.Cryptography.PortalWelcomeAccess
 global using PostgresErrorCodes = Npgsql.PostgresErrorCodes;
 global using PostgresException = Npgsql.PostgresException;
 global using ProtoContractAttribute = ProtoBuf.ProtoContractAttribute;
+global using ProviderConstants = ASC.FederatedLogin.ProviderConstants;
 global using QuotaSocketManager = ASC.Core.Common.Quota.QuotaSocketManager;
 global using RecoveryAudit = ASC.Web.Files.Classes.RecoveryAudit;
 global using RecoveryKeyChangeOrder = ASC.Web.Files.Classes.RecoveryKeyChangeOrder;

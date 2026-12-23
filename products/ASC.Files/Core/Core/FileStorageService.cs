@@ -6174,7 +6174,7 @@ public class FileStorageService //: IFileStorageService
     /// <summary>
     /// Reads what a write of file keys decides on, for all its files at once: the files, the caller's read check, the room
     /// of each file (one read per parent folder) and the caller's right to write in it, each recipient's read check (one
-    /// batched check per recipient), the working links of each room, the stored keys of the recipients, whether the
+    /// batched check for all of them), the working links of each room, the stored keys of the recipients, whether the
     /// caller manages each room where another recipient's key is stored, and the key sets of the recipients whose key is
     /// stored. A failure of the store is a <see cref="FileKeysStoreException"/>. The plan holds no refusal: each file is
     /// refused or written by <see cref="SetEncryptionInfoAsync{T}(T, List{FileKeyData}, RecoveryKeySettings, FileKeysWritePlan{T}, ISet{T}, RecoveryKeyWraps)"/>.
@@ -6230,19 +6230,7 @@ public class FileStorageService //: IFileStorageService
                     .Select(id => (File: f, UserId: id)))
                 .ToList();
 
-            foreach (var group in pairs.GroupBy(p => p.UserId))
-            {
-                // Instances of their own for each recipient: a security check keeps the share record it found on the entry
-                // and reuses it for whoever is asked about next, who would then pass on the previous one's access.
-                var fresh = fileDao.GetFilesAsync(group.Select(p => p.File.Id).ToList()).Cast<FileEntry<T>>();
-                await foreach (var check in fileSecurity.CanReadAsync(fresh, group.Key))
-                {
-                    if (check.Item2)
-                    {
-                        plan.RecipientReads.Add((check.Item1.Id, group.Key));
-                    }
-                }
-            }
+            plan.RecipientReads = await fileSecurity.FilterReadersAsync(pairs);
 
             await PlanCoveringLinksAsync(plan, writable, chains);
 
@@ -6469,7 +6457,7 @@ public class FileStorageService //: IFileStorageService
         public HashSet<T> RoomsTheCallerManages { get; } = [];
 
         /// <summary>The pairs of a file and a recipient who reads it.</summary>
-        public HashSet<(T FileId, Guid UserId)> RecipientReads { get; } = [];
+        public HashSet<(T FileId, Guid UserId)> RecipientReads { get; set; } = [];
 
         /// <summary>The working links that cover each file.</summary>
         public Dictionary<T, HashSet<Guid>> CoveringLinks { get; } = [];

@@ -69,18 +69,19 @@ internal static class RecordedFilesCommand
             throw new RecordedCommandException(command.CommandText.ReplaceLineEndings(" "), command.Parameters.Count);
         }
     }
+}
 
-    private sealed class ClosedConnection : DbConnectionInterceptor
+/// <summary>Leaves the connection closed: the commands of a context are answered by another interceptor.</summary>
+internal sealed class ClosedConnection : DbConnectionInterceptor
+{
+    public override ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
     {
-        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
-        {
-            return new ValueTask<InterceptionResult>(InterceptionResult.Suppress());
-        }
+        return new ValueTask<InterceptionResult>(InterceptionResult.Suppress());
+    }
 
-        public override ValueTask<InterceptionResult> ConnectionClosingAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
-        {
-            return new ValueTask<InterceptionResult>(InterceptionResult.Suppress());
-        }
+    public override ValueTask<InterceptionResult> ConnectionClosingAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result)
+    {
+        return new ValueTask<InterceptionResult>(InterceptionResult.Suppress());
     }
 }
 
