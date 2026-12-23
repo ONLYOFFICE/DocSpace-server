@@ -46,7 +46,6 @@ namespace ASC.AI.Core.Vectorization;
 [Transient]
 public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
 {
-    private const string SourceType = "KnowledgeBase";
     private const string PagesSeparator = "\n\n";
 
     private readonly IServiceScopeFactory _serviceScopeFactory = null!;
@@ -176,7 +175,7 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
 
         var crawl = await services.GetRequiredService<WebCrawlClient>().CrawlAsync(
             website.Url,
-            new WebCrawlSource(room.Id.ToString(CultureInfo.InvariantCulture), SourceType, room.Title),
+            new WebCrawlSource(room.Id.ToString(CultureInfo.InvariantCulture), BillingClient.KnowledgeBaseSourceType, room.Title),
             CancellationToken);
 
         if (crawl is not WebCrawlResult.Ok ok)

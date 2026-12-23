@@ -490,8 +490,8 @@ export type SourceKind = "folder" | "file";
  * it, shown as "AI agent"). Rooms split by the section they belong to: a
  * `Form` is a room of the "Forms" section, a `Room` one of the "Rooms"
  * section. A Knowledge room is a `KnowledgeBase`, the name the server bills
- * the indexing of its websites under
- * (`KnowledgeWebsiteVectorizationTask.SourceType`). Every other folder — a
+ * the indexing of its files and websites under
+ * (`BillingClient.KnowledgeBaseSourceType`). Every other folder — a
  * plain folder in any room or in "My documents", the system subfolders of a
  * form room, the section roots — is a `Folder`; every file is a `File`.
  */

@@ -52,6 +52,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     public const string MetadataSourceId = "source_id";
     public const string MetadataSourceType = "source_type";
     public const string MetadataSourceTitle = "source_title";
+    public const string KnowledgeBaseSourceType = "KnowledgeBase";
     public const string MetadataTotalTokens = "total_tokens";
     public const string MetadataPromptTokens = "prompt_tokens";
     public const string MetadataCompletionTokens = "completion_tokens";
