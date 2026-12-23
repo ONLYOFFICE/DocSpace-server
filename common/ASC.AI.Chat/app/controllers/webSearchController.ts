@@ -116,6 +116,9 @@ function asConfig(value: unknown): WebSearchConfig {
   }
   const config: WebSearchConfig = { provider };
   if (typeof key === "string") {
+    if (/[\r\n]/.test(key.trimEnd())) {
+      badRequest("config.key must not contain a line break");
+    }
     config.key = key;
   } else if (isSet(key)) {
     badRequest("config.key must be a string");

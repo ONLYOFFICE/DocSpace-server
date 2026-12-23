@@ -338,6 +338,7 @@ const configErrors = {
   required: "config is required and must be an object",
   provider: "config.provider is required and must be a non-empty string",
   key: "config.key must be a string",
+  keyLineBreak: "config.key must not contain a line break",
   baseUrl: "config.baseUrl must be a string",
   isCloudProvider: "config.isCloudProvider must be a boolean",
   headers: "config.headers must be an object",
@@ -355,6 +356,17 @@ const badConfigs: Array<[string, unknown, string]> = [
   ["an empty provider", { provider: "" }, configErrors.provider],
   ["a blank provider", { provider: "  " }, configErrors.provider],
   ["a key that is a number", { provider: "exa", key: 1 }, configErrors.key],
+  [
+    "a key that starts with a line feed",
+    { provider: "exa", key: "\nk" },
+    configErrors.keyLineBreak,
+  ],
+  ["a key with a line feed inside", { provider: "exa", key: "k1\nk2" }, configErrors.keyLineBreak],
+  [
+    "a key with a carriage return inside",
+    { provider: "exa", key: "k1\r\nk2" },
+    configErrors.keyLineBreak,
+  ],
   ["a baseUrl that is a number", { provider: "exa", baseUrl: 1 }, configErrors.baseUrl],
   [
     "an isCloudProvider that is a string",
@@ -434,6 +446,16 @@ describe("webSearchController.testConnection", () => {
 
     expect(reply.status).toBe(200);
     expect(engine.testConnection).toHaveBeenCalledWith({ provider: "exa" });
+  });
+
+  it("takes a key that ends with a line break, which the request header drops", async () => {
+    gateAnswers(200);
+    engine.testConnection.mockResolvedValue(true);
+
+    const reply = await call({ provider: "exa", key: "k\n" });
+
+    expect(reply.status).toBe(200);
+    expect(engine.testConnection).toHaveBeenCalledWith({ provider: "exa", key: "k\n" });
   });
 
   it("hands the engine the documented fields only", async () => {
