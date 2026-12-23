@@ -2151,15 +2151,31 @@ that does not finish in time 504; a text the model cannot read 4xx naming the sk
 
 ### Requirement: Billing of AI usage on a hosted portal
 
-A chat reply SHALL be charged to the AI Tools wallet service and a web search to the AI search service; an
-operation SHALL name as its source the folder the user works in — the connected folder context, else the
-folder or room the chat is opened from, else the project the chat runs in — and none outside any entry.
+A chat reply SHALL be charged to the AI Tools wallet service and a web search to the AI search service; both
+SHALL name as their source the project the chat runs in, else the folder or room the chat is opened from, else
+the first folder connected as context, and none outside any entry.
 Switching the AI Tools service off SHALL stop the spend (402 on the next send).
 
 #### Scenario: Room named as source
 
 - **WHEN** the owner chats from inside a room and reads the customer operations
 - **THEN** the AI Tools operation names the room
+
+#### Scenario: Project named as source
+
+- **WHEN** a user chats in an AI project with a folder connected as context
+- **THEN** the AI Tools operation names the project, not the folder
+
+### Requirement: Source of the charges of a Knowledge room
+
+On a hosted portal `getCustomerOperations` SHALL report with `sourceType` `KnowledgeBase`, and the id and title of
+the Knowledge room as `sourceId` and `sourceTitle`, the charges of a chat opened from the room, of the embeddings
+of its files, of its websites and of a question asked in that chat, and of reading the page of a website.
+
+#### Scenario: Content of a Knowledge room embedded
+
+- **WHEN** a file or a website of a Knowledge room is indexed and the owner reads the customer operations
+- **THEN** the embedding operation has `sourceType` `KnowledgeBase` and names the room
 
 ### Requirement: Spending limits on the AI services
 
