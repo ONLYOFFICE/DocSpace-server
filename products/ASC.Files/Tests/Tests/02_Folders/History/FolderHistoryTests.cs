@@ -98,7 +98,7 @@ public class FolderHistoryTests(
                 break;
             }
 
-            await Task.Delay(2_000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
 
         export.IsCompleted.Should().BeTrue("the room index export must complete within 90 seconds");

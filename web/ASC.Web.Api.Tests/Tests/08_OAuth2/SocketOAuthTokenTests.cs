@@ -187,7 +187,7 @@ public class SocketOAuthTokenTests(AspireAppFixture fixture) : OAuth2TestBase(fi
             ["scope"] = scope
         });
 
-        using var response = await Clients.IdentityAuthorizationHttpClient.SendAsync(request, Ct);
+        using var response = await FlowClient.SendAsync(request, Ct);
         var body = await response.Content.ReadAsStringAsync(Ct);
         response.StatusCode.Should().Be(HttpStatusCode.OK, "the token endpoint answered: {0}", body);
 

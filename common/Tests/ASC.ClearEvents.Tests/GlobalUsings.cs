@@ -47,6 +47,7 @@ global using ASC.MessagingSystem.EF.Context;
 global using ASC.MessagingSystem.EF.Model;
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
+global using ASC.Tests.Common.Ordering;
 
 global using Autofac;
 

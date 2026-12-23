@@ -45,6 +45,7 @@ global using ASC.AI.Tests.ApiFactories;
 global using ASC.Core.Common.EF.Model.Ai.Legacy;
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
+global using ASC.Tests.Common.Ordering;
 
 global using DocSpace.API.SDK.Api.People;
 global using DocSpace.API.SDK.Client;
@@ -61,6 +62,7 @@ global using WireMock.Types;
 global using WireMock.Util;
 
 global using Xunit;
+
 global using AgentsMigrationDto = ASCAi::ASC.AI.Models.ResponseDto.AgentsMigrationDto;
 // The public AI surface (/api/2.0/ai, the Node chat service). Aliased: several names clash with other SDK areas.
 global using AiAssignmentsApi = DocSpace.API.SDK.Api.AI.AssignmentsApi;

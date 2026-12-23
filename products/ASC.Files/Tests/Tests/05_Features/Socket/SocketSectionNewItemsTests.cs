@@ -115,7 +115,7 @@ public class SocketSectionNewItemsTests(AspireAppFixture fixture) : SocketTestBa
                 return count;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

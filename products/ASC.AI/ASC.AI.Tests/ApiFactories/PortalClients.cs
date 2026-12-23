@@ -160,7 +160,7 @@ public sealed class PortalClients : PortalClientsBase
         ApiKeysApi = new DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi(PeopleHttpClient, peopleConfig);
 
         IdentityRegistrationHttpClient = CreateIdentityClient(ResourceNames.IdentityRegistration, "ASC.AI.Tests/1.0");
-        IdentityAuthorizationHttpClient = CreateIdentityClient(ResourceNames.IdentityAuthorization, "ASC.AI.Tests/1.0");
+        IdentityAuthorizationHttpClient = CreateIdentityClient(IdentityFlowResource, "ASC.AI.Tests/1.0");
         ClientManagementApi = new DocSpace.API.SDK.Api.OAuth20.ClientManagementApi(
             IdentityRegistrationHttpClient,
             new Configuration { BasePath = BasePathOf(ResourceNames.IdentityRegistration) });

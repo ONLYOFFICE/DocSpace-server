@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// ones, and the values of another member type that the field refuses.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataStringValueTests(AspireAppFixture fixture) : MetadataFieldTypeTestBase(fixture)
+public class MetadataStringValueTests(AspireAppFixture fixture, SharedPortal shared) : MetadataFieldTypeTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     public static TheoryData<MetadataEntryKind, string?, string?> Accepted => MetadataKindData.Both<string?, string?>(
         ("a", "a"),
         (new string('a', MetadataService.MaxStringValueLength), new string('a', MetadataService.MaxStringValueLength)),
