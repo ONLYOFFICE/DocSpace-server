@@ -106,6 +106,10 @@ public class RestoreGuardCoverageTests
             guard.Should().BeGreaterThanOrEqualTo(0);
             (index - guard).Should().BeLessThan(400, "the call has to sit inside the delegate passed to the guard");
         }
+
+        helper.Should().Contain(
+            "RestoreGuard.SendAllZeroBackupIdAsync(body => _backup.PostRawAsync(\"api/2.0/backup/startrestore\", body,",
+            "the all-zero call has to post exactly the body the guard hands it");
     }
 
     // Every .cs file of the suite outside bin and obj, with its comments blanked out.

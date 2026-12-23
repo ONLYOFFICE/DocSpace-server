@@ -104,6 +104,7 @@ public class FileVersionInfoTests(
     /// while the revisions of the same id answer 404 since bug 80962.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86390")]
     public async Task GetFileVersionInfo_NonExistentFile_Returns404()
     {

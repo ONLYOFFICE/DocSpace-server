@@ -56,7 +56,12 @@ public class StartBackupJobFailsValidationTests(
         ["a negative storageType"] = () => new StartBackupRequestDto { StorageType = (BackupStorageType)(-1) }
     };
 
-    public static TheoryData<string> FailsInTheJobCases => [.. _failsInTheJob.Keys];
+    // The bodies the schedule refuses with 400 are left out: bug 86344 expects startBackup to refuse them too (below).
+    private static readonly string[] _refusedBySchedule = ["the unsupported CustomCloud storage", "a ThirdPartyConsumer request with an unknown module"];
+
+    public static TheoryData<string> FailsInTheJobCases => [.. _failsInTheJob.Keys.Except(_refusedBySchedule)];
+
+    public static TheoryData<string> RefusedByScheduleCases => [.. _refusedBySchedule];
 
     [Theory]
     [MemberData(nameof(FailsInTheJobCases))]
@@ -83,8 +88,7 @@ public class StartBackupJobFailsValidationTests(
     /// </summary>
     [Trait("Bug", "86344")]
     [Theory]
-    [InlineData("the unsupported CustomCloud storage")]
-    [InlineData("a ThirdPartyConsumer request with an unknown module")]
+    [MemberData(nameof(RefusedByScheduleCases))]
     public async Task StartBackup_StorageTheScheduleRefuses_ThrowsBadRequest(string name)
     {
         // Act

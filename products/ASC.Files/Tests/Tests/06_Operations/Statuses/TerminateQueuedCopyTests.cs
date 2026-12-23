@@ -1,0 +1,127 @@
+// Copyright (C) Ascensio System SIA, 2009-2026
+//
+// This program is a free software product. You can redistribute it and/or
+// modify it under the terms of the GNU Affero General Public License (AGPL)
+// version 3 as published by the Free Software Foundation, together with the
+// additional terms provided in the LICENSE file.
+//
+// This program is distributed WITHOUT ANY WARRANTY, without even the implied
+// warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
+// details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
+//
+// You can contact Ascensio System SIA by email at info@onlyoffice.com
+// or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
+// LV-1050, Latvia, European Union.
+//
+// The interactive user interfaces in modified versions of the Program
+// are required to display Appropriate Legal Notices in accordance with
+// Section 5 of the GNU AGPL version 3.
+//
+// No trademark rights are granted under this License.
+//
+// All non-code elements of the Product, including illustrations,
+// icon sets, and technical writing content, are licensed under the
+// Creative Commons Attribution-ShareAlike 4.0 International License:
+// https://creativecommons.org/licenses/by-sa/4.0/legalcode
+//
+// This license applies only to such non-code elements and does not
+// modify or replace the licensing terms applicable to the Program's
+// source code, which remains licensed under the GNU Affero General
+// Public License v3.
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+namespace ASC.Files.Tests.Tests._06_Operations.Statuses;
+
+/// <summary>Runs its classes alone: a test here takes every thread of the copy and move queue, which all portals of the run share.</summary>
+[CollectionDefinition(nameof(CopyQueueCollection), DisableParallelization = true)]
+public class CopyQueueCollection;
+
+/// <summary>
+/// <c>PUT /api/2.0/files/fileops/terminate/{id}</c> on a copy that still waits in the queue for a free thread. The test
+/// takes every thread of the shared copy and move queue, so the class runs alone and copies of other classes do not queue
+/// behind it.
+/// </summary>
+[Trait("Category", "Operations")]
+[Trait("Feature", "Files")]
+[SlowClass]
+[Collection(nameof(CopyQueueCollection))]
+public class TerminateQueuedCopyTests(
+    AspireAppFixture fixture)
+    : OperationFlowTestBase(fixture)
+{
+    /// <remarks>
+    /// F16: a cancel that arrives while the copy still waits for a free worker thread is dropped
+    /// (<c>DistributedTaskQueueService</c> cancels only a task one of its threads has taken), so the copy runs to its
+    /// end once a thread frees up. The test makes that wait certain instead of hoping for a busy queue: every thread of
+    /// the copy queue is first taken by a long copy of the test's own, the copy under test is started and cancelled
+    /// behind them, and only then are the long copies cancelled to free the threads. The long copies are cancelled in a
+    /// <c>finally</c>, so a failed assertion does not leave them running.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "86174")]
+    public async Task TerminateTasks_CopyWaitingForAFreeThread_DoesNotRunAfterTheCancel()
+    {
+        // Arrange
+        var myDocs = await GetUserFolderIdAsync(Owner);
+        var (folderId, _) = await Seed(myDocs, "Autotest Terminate Queued", 40);
+        var room = await CreateCustomRoom("Autotest Terminate Queued Room");
+        var (blockerSource, _) = await Seed(myDocs, "Autotest Terminate Blocker", BlockerFiles);
+        var blockers = new List<string>();
+
+        try
+        {
+            for (var i = 0; i < CopyQueueThreads; i++)
+            {
+                var dest = await CreateFolder($"Autotest Terminate Blocker Dest {i}", myDocs);
+                var blocker = Started(await StartCopyOfFolder(blockerSource, dest.Id), FileOperationType.Copy);
+                blockers.Add(blocker.Id);
+                var taken = await PollOperation(blocker.Id, o => o.Progress > 0);
+                taken.Should().NotBeNull();
+                taken!.Finished.Should().BeFalse("a long copy holds its thread while the next one is started");
+            }
+
+            var op = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy);
+
+            // Act
+            await Terminate(op.Id);
+
+            // premise: every thread was still taken when the cancel arrived, so the copy was waiting in the queue
+            var running = (await GetStatuses()).FindAll(o => blockers.Contains(o.Id) && !o.Finished);
+            running.Should().HaveCount(CopyQueueThreads, "the cancel has to reach a copy that no thread has taken yet");
+        }
+        finally
+        {
+            foreach (var blocker in blockers)
+            {
+                await Terminate(blocker);
+            }
+        }
+
+        // Assert: give the freed threads time to take the cancelled copy, then it must not have run to its end
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        int copied;
+
+        while (true)
+        {
+            copied = await CountFiles(room.Id);
+
+            if (copied >= 40 || DateTime.UtcNow >= deadline)
+            {
+                break;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+
+        copied.Should().BeLessThan(40, "the copy was cancelled before any thread took it");
+        (await CountFiles(folderId)).Should().Be(40);
+    }
+
+    /// <summary>The threads of the copy queue in the test stack: <c>core:queue:FileMoveCopyOperation:maxThreadsCount</c> in <c>ProjectConfigurator</c>.</summary>
+    private const int CopyQueueThreads = 20;
+
+    /// <summary>Enough files for a copy to hold its thread while the other long copies are started one by one.</summary>
+    private const int BlockerFiles = 600;
+}

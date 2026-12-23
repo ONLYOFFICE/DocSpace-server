@@ -123,7 +123,7 @@ public class MetadataUnicodeTests(AspireAppFixture fixture, SharedPortal shared)
 
         var metadata = await GetFileMetadataAsync(file.Id);
 
-        metadata.Templates.Single().Fields.Single().Value?.StringValue.Should().NotBe(text, "a refused value must not be stored");
+        (metadata.Templates.Single().Fields.Single().Value?.StringValue).Should().BeNullOrEmpty("a refused value must not be stored");
         metadata.CustomFields.Should().BeEmpty("a refused custom field must not be stored");
     }
 }

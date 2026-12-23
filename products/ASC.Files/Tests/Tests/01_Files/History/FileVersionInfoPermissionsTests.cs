@@ -108,6 +108,7 @@ public class FileVersionInfoPermissionsTests(
     /// raised as <c>InvalidOperationException</c> inside <c>FileStorageService.GetFileHistoryAsync</c>.
     /// </summary>
     [Fact]
+    [Trait("Category", "Bug")]
     [Trait("Bug", "86409")]
     public async Task GetFileVersionInfo_Unauthenticated_Returns401()
     {

@@ -51,7 +51,7 @@ public class AttachmentSendTests(AspireAppFixture fixture) : AttachmentTestBase(
 
     [Fact]
     [Trait("Bug", "82773")]
-    public async Task SendWithStream_DraftPassedAsAttachmentsIdOnly_ReachesTheModel()
+    public async Task SendWithStream_DraftPassedAsContentFilePart_ReachesTheModel()
     {
         // The draft holds a code word and rides in the message's content as a reference part, the way the composer
         // sends it; the service resolves the reference and gives the model the content. This test passed the draft in
