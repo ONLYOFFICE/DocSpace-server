@@ -208,6 +208,9 @@ public class RecoveryWrapsDeleteTests(AspireAppFixture fixture) : RecoveryKeyTes
         var (status, answer) = await Delete(scene);
         status.Should().Be(200);
         DeletedFiles(answer).Should().BeEmpty();
+        var (otherKeyStatus, otherKeyAnswer) = await Delete(scene.RoomId, Guid.NewGuid());
+        otherKeyStatus.Should().Be(200, "the id is compared only when there is something to delete");
+        DeletedFiles(otherKeyAnswer).Should().BeEmpty();
 
         (await DeleteRoomWraps(scene.RoomId, JsonSerializer.Serialize(new { id = scene.RecoveryKeyId, passwordHash = OwnerPassword }))).Status.Should().Be(400);
         (await DeleteRoomWraps(scene.RoomId, $"{{\"id\":\"{scene.RecoveryKeyId}\",\"fileIds\":[{fileId},\"abc\"],\"passwordHash\":\"{OwnerPassword}\"}}")).Status.Should().Be(400);

@@ -1078,10 +1078,10 @@ public class RecoveryKeyManager(
     /// files of the room, at any depth, and returns those files, ascending; no other file key is deleted. In this order:
     /// the checks of <see cref="DemandRecoveryKeyAsync"/> and <see cref="DemandRecoveryRoomAsync"/>, no
     /// <paramref name="keyId"/> and the list (no list, or more than <see cref="MaxWraps"/> different ids) are 400, then the
-    /// caller's password (see <see cref="DemandPasswordAsync"/>). The files are looked up and deleted under the lock under
-    /// which <see cref="ReplaceAsync"/> saves and <see cref="StoreWrapIfCurrentAsync"/> stores. There a key that was
-    /// disabled or deleted meanwhile is 404, and a <paramref name="keyId"/> that is not the current key 409. A deletion is
-    /// recorded once, with the room and the files.
+    /// caller's password (see <see cref="DemandPasswordAsync"/>). An empty list is answered then, with no look at the key.
+    /// The files are looked up and deleted under the lock under which <see cref="ReplaceAsync"/> saves and
+    /// <see cref="StoreWrapIfCurrentAsync"/> stores. There a key that was disabled or deleted meanwhile is 404, and a
+    /// <paramref name="keyId"/> that is not the current key 409. A deletion is recorded once, with the room and the files.
     /// </summary>
     public async Task<List<int>> DeleteRoomWrapsAsync(int roomId, Guid? keyId, List<int> fileIds, string passwordHash)
     {
@@ -1171,8 +1171,9 @@ public class RecoveryKeyManager(
     }
 
     /// <summary>
-    /// Whether one of <paramref name="recipients"/> of a file can issue its key: the active recovery key, the former one of
-    /// an open change, or a user who holds the key pair now. A link does not count, nor a key set that cannot be read.
+    /// Whether the key of a file can come from one of its <paramref name="recipients"/>: the active recovery key, the former
+    /// one of an open change, or a user who holds the key pair now. The role of the user is not asked: one who may only read
+    /// issues the key once the role is raised. A link does not count, nor a key set that cannot be read.
     /// </summary>
     private async Task<bool> CanBeIssuedAgainAsync(List<FileKeys> recipients)
     {

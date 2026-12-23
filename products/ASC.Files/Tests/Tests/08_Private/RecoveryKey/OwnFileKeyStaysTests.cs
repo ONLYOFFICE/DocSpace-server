@@ -122,6 +122,26 @@ public class OwnFileKeyStaysTests(AspireAppFixture fixture) : RecoveryKeyTestBas
     }
 
     [Fact]
+    public async Task AnotherHolderWhoMayOnlyRead_Is204_AndTheyIssueTheKeyOnceTheirRoleIsRaised()
+    {
+        var (scene, fileId) = await FileOfTwoHolders();
+        await _filesClient.Authenticate(scene.RoomOwner);
+        await InviteToRoom(scene.RoomId, scene.Member, FileShare.Read);
+
+        (await DeleteOwnAs(scene.RoomOwner, fileId)).Should().Be(204);
+        (await StoredKeys(fileId, scene.RoomOwner.Id)).Should().BeEmpty();
+
+        await _filesClient.Authenticate(scene.Member);
+        (await WriteFileKeys(fileId, (scene.RoomOwner.Id, Guid.Empty, "issued-again"))).Status.Should().Be(403);
+
+        await _filesClient.Authenticate(scene.RoomOwner);
+        await InviteToRoom(scene.RoomId, scene.Member, FileShare.ContentCreator);
+        await _filesClient.Authenticate(scene.Member);
+        (await WriteFileKeys(fileId, (scene.RoomOwner.Id, Guid.Empty, "issued-again"))).Status.Should().Be(200);
+        (await StoredKeys(fileId, scene.RoomOwner.Id)).Should().Equal("issued-again");
+    }
+
+    [Fact]
     public async Task AnotherHolderWhoseKeySetCannotBeRead_Is409_AndTheKeyStays()
     {
         var (scene, fileId) = await FileOfTwoHolders();
@@ -195,25 +215,23 @@ public class OwnFileKeyStaysTests(AspireAppFixture fixture) : RecoveryKeyTestBas
         return (scene, fileId);
     }
 
-    /// <summary>An external link of the room with key material, made by the current caller, over raw HTTP: the SDK has no key fields of a room link.</summary>
+    /// <summary>An external link of the room with key material, made by the current caller; returns its id.</summary>
     private async Task<Guid> RoomLink(int roomId)
     {
         static string Bytes(int count) => Convert.ToBase64String(RandomNumberGenerator.GetBytes(count));
 
-        var raw = new RawApiClient(_filesClient);
-        using var response = await raw.PutAsync($"api/2.0/files/rooms/{roomId}/links", new
+        var link = (await _roomsApi.SetRoomLinkAsync(roomId, new RoomLinkRequest
         {
-            access = (int)FileShare.Read,
-            title = "Private link",
-            linkType = (int)LinkType.External,
-            linkPublicKey = Bytes(32),
-            linkPrivateKeyEnc = Bytes(96),
-            linkProofHash = Bytes(32),
-            passwordRequired = true
-        }, TestContext.Current.CancellationToken);
-        ((int)response.StatusCode).Should().Be(200);
+            Access = FileShare.Read,
+            Title = "Private link",
+            LinkType = LinkType.External,
+            LinkPublicKey = Bytes(32),
+            LinkPrivateKeyEnc = Bytes(96),
+            LinkProofHash = Bytes(32),
+            PasswordRequired = true
+        }, TestContext.Current.CancellationToken)).Response;
 
-        return (await raw.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken)).GetProperty("sharedTo").GetProperty("id").GetGuid();
+        return link.SharedLink.Id;
     }
 
     // The route is not in the published SDK yet.

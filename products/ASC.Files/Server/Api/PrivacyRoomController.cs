@@ -669,15 +669,16 @@ public class PrivacyRoomControllerCommon(
     /// <remarks>
     /// Deletes the wraps for the recovery key of files of a private room. Use it for wraps that a verification found
     /// broken. Send the key that was verified in `id`. If it is not the current recovery key, the call returns 409 and
-    /// deletes nothing. The answer names the files that lost a wrap. The recovery key no longer covers such a file. No
-    /// other key of a file is deleted, and a wrap for the former key stays. An id sent twice counts once, and `fileIds`
-    /// holds at most 200 different ids. Send the caller's password in `passwordHash`, hashed as for the sign-in. Only a
-    /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key,
-    /// an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
-    /// gets 403. The call changes data and cannot be undone. A repeated call deletes nothing more and returns an empty
-    /// `fileIds`. The call returns 400 for a missing or too long `fileIds`. It also returns 400 for a missing `id` or
-    /// `passwordHash`, or a room that is not private. A wrong password returns 403. Wrong attempts are limited per caller, whatever address
-    /// they come from. While they are blocked, the call returns 403. These two 403 answers carry their own
+    /// deletes nothing. For an empty `fileIds`, the call does not compare `id` and returns an empty `fileIds`. The answer
+    /// names the files that lost a wrap. The recovery key no longer covers such a file. No other key of a file is
+    /// deleted, and a wrap for the former key stays. An id sent twice counts once, and `fileIds` holds at most 200
+    /// different ids. Send the caller's password in `passwordHash`, hashed as for the sign-in. Only a recovery
+    /// administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key, an OAuth
+    /// token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403.
+    /// The call changes data and cannot be undone. A repeated call deletes nothing more and returns an empty `fileIds`.
+    /// The call returns 400 for a missing or too long `fileIds`. It also returns 400 for a missing `id` or
+    /// `passwordHash`, or a room that is not private. A wrong password returns 403. Wrong attempts are limited per
+    /// caller, whatever address they come from. While they are blocked, the call returns 403. These two 403 answers carry their own
     /// `error.type`, and no other refusal does. The wraps of an archived room are deleted too. The call returns 404
     /// while the private rooms app is off. It also returns 404 for an unknown room or a portal without an active
     /// recovery key.
@@ -690,7 +691,7 @@ public class PrivacyRoomControllerCommon(
     [SwaggerResponse(400, "`id` or `fileIds` is missing, `fileIds` has more than 200 different ids or an id that is not a number, `passwordHash` is missing or empty, or the room is not private")]
     [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the password is wrong or wrong attempts are blocked, which `error.type` tells apart, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
-    [SwaggerResponse(409, "`id` is not the id of the current recovery key")]
+    [SwaggerResponse(409, "`fileIds` is not empty and `id` is not the id of the current recovery key")]
     [SessionOnly]
     [HttpDelete("recoveryKey/rooms/{roomId:int}/wraps")]
     public async Task<RecoveryKeyWrapsDeletedDto> DeleteRecoveryKeyWraps(DeleteRecoveryKeyWrapsRequestDto inDto)

@@ -5,9 +5,9 @@
 ### Requirement: A file key nobody could issue again stays
 
 `DELETE files/{fileId}/access/own` MUST answer 409 and delete nothing when the caller holds a key of the file and nobody
-else could issue one: no other user holds a key made for a key pair they hold now, and the file has no wrap for the `active`
-recovery key nor, during a change of the key, for the former one. The wrap of a link and a user's key set that cannot be
-read do not count. Of two holders who call at the same time, one keeps the key.
+else could issue one: no other user, whatever their role, holds a key made for a key pair they hold now, and the file has no
+wrap for the `active` recovery key nor, during a change of the key, for the former one. The wrap of a link and a user's key
+set that cannot be read do not count. Of two holders who call at the same time, one keeps the key.
 
 #### Scenario: The only holder
 
@@ -33,6 +33,12 @@ read do not count. Of two holders who call at the same time, one keeps the key.
 
 - **WHEN** the only other user with a key of the file deleted the key pair it was made for and created one under a new `id`
 - **THEN** the answer is 409, and after a key for the new pair is stored for that user it is 204
+
+#### Scenario: The other holder may only read
+
+- **WHEN** the owner of a room calls it for a file without a wrap whose only other holder has read access to the room
+- **THEN** the answer is 204, that holder gets 403 for issuing a key to the owner, and issues it once their role is Content
+  creator
 
 #### Scenario: A link alone
 
@@ -87,7 +93,8 @@ anonymous caller.
 `DELETE privacyroom/recoveryKey/rooms/{roomId}/wraps` SHALL take `id`, the current recovery key, and `fileIds`, 0 to 200
 numeric ids, an id named twice counting once, delete the wrap for that key of each that is an encrypted file of the
 room, and answer 200 with `fileIds`, the files that lost a wrap. No other file key is deleted. More than 200 different
-ids, an id that is not a number, no `fileIds` or no `id` MUST answer 400, the `id` of another key 409, and delete nothing.
+ids, an id that is not a number, no `fileIds` or no `id` MUST answer 400, files with the `id` of another key 409, and
+delete nothing.
 
 #### Scenario: Wrap deleted
 
@@ -123,8 +130,8 @@ ids, an id that is not a number, no `fileIds` or no `id` MUST answer 400, the `i
 
 #### Scenario: Empty list, or no list
 
-- **WHEN** `fileIds` is empty, and then the body has no `fileIds`
-- **THEN** the answers are 200 with an empty `fileIds`, and 400
+- **WHEN** `fileIds` is empty, with the `id` of the current key and with another one, and then the body has no `fileIds`
+- **THEN** the answers are 200 with an empty `fileIds` for both, and 400
 
 ### Requirement: Deleting wraps needs the caller's password
 

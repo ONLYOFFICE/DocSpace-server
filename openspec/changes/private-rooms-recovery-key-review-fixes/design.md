@@ -28,7 +28,9 @@ goes (leaving a room, disabling an account, deleting a key pair), which have rul
 1. **What counts as a way back**: a row of another user made for a key pair that user holds now, or a wrap for a key that
    recovery works with. The rule of the pair is that of "A file key made for a former key pair is missing". A set that
    cannot be read does not count here, though it does in that report: a refusal costs a repeated call, a deletion costs the
-   file. Rejected: any row of another user, which also counts the rows nobody can open any more.
+   file. Rejected: any row of another user, which also counts the rows nobody can open any more. The role of the other user is
+   not asked: one who may only read cannot issue the key at once, but opens it, and issues it when a room manager raises the
+   role, so the file is not lost.
 2. **A link does not count.** Its wrap is opened with the secret of the link, and nobody issues keys to members from it.
 3. **The recovery keys that count**: the current one in `state` `active`, and the former one while its wraps are stored,
    since its files can still be carried over. A disabled key serves no wrap and is deleted on its date; when the owner
