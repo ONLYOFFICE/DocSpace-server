@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "ONLYOFFICE DocSpace API",
     "description": "REST API of ONLYOFFICE DocSpace - a multi-tenant platform for document management, collaboration and file sharing. Requests are authenticated with the portal session cookie, an API key, Basic credentials, or an OAuth 2.0 / OpenID Connect token; see the security schemes of this document.",
@@ -4480,7 +4480,7 @@
           "Portal / Payment"
         ],
         "summary": "Top up the wallet",
-        "description": "Charges the payment method of the portal and adds the amount to the portal wallet. The wallet services are\r\npaid from this balance. If the portal has no billing customer, the call returns 404. If the customer has no\r\npayment method, the call returns 403. To attach one, use `GET api/2.0/portal/payment/checkoutsetupurl`. The\r\npayer is the portal user whose email is the email of the billing customer. Only the payer can call it. Other\r\ncallers get 403. The call also returns 403 if the installation has no billing service. The call spends money.\r\nDo not repeat it. Each call charges the payment method again. If the call returns `false` or times out, check\r\nthe balance before you repeat it. With a delayed payment method, the balance shows the money only after the\r\ntransfer settles. The call returns 400 if `currency` is not a supported accounting currency or `amount` is out\r\nof range. The call returns `true` if the payment provider accepted the charge. To read the new balance, use\r\n`GET api/2.0/portal/payment/customer/balance`. By default, the limit is 10 calls a minute per user. More calls\r\nreturn 429.",
+        "description": "Charges the payment method of the portal and adds the amount to the portal wallet. The wallet services are\r\npaid from this balance. If the portal has no billing customer, the call returns 404. It also returns 404 if the\r\nbilling service did not answer when the customer was read. Nothing is charged then. If the customer has no\r\npayment method, the call returns 403. To attach one, use `GET api/2.0/portal/payment/checkoutsetupurl`. The\r\npayer is the portal user whose email is the email of the billing customer. Only the payer can call it. Other\r\ncallers get 403. The call also returns 403 if the installation has no billing service. The call spends money.\r\nDo not repeat it. Each call charges the payment method again. The call returns `true` if the payment provider\r\naccepted the charge, and `false` if it declined it. If the billing service rejects the request, fails, or does not\r\nanswer, the call returns 402. If the answer cannot be read, the call returns 500. Then the charge may still have\r\ngone through. After a 402, a 500, or a timeout, check the balance before you repeat the call. With a delayed\r\npayment method, the balance shows the money only after the transfer settles. To find a top-up that is still\r\nopen, use `GET api/2.0/portal/payment/deposit/open`. The call returns 400 if `currency`\r\nis not a supported accounting currency or `amount` is out of range. To read the new balance, use\r\n`GET api/2.0/portal/payment/customer/balance`. By default, the limit is 10 calls a minute per user. More calls\r\nreturn 429.",
         "operationId": "topUpDeposit",
         "requestBody": {
           "content": {
@@ -4494,7 +4494,7 @@
         },
         "responses": {
           "200": {
-            "description": "`true` when the payment provider accepted the charge; with a delayed payment method the wallet is credited only after the transfer settles",
+            "description": "`true` when the payment provider accepted the charge, `false` when it declined it; with a delayed payment method the wallet is credited only after the transfer settles",
             "headers": {
               "X-RateLimit-Limit": {
                 "description": "Rate limit: 10 requests per 1 minutes per user/IP.",
@@ -4543,11 +4543,148 @@
           "400": {
             "description": "`currency` is not one of the supported accounting currencies, or `amount` is outside 1 to 999999"
           },
+          "402": {
+            "description": "The billing service rejected the request, failed or did not answer; the charge may still have gone through"
+          },
           "403": {
             "description": "The caller is not the payer of this portal, the portal has no billing service configured, or the customer has no payment method set"
           },
           "404": {
-            "description": "This portal has no billing customer yet"
+            "description": "This portal has no billing customer yet, or the billing service did not answer when the customer was read"
+          },
+          "500": {
+            "description": "The answer of the billing service could not be read; the charge may still have gone through"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying (10 req / 1 min limit per user/IP).",
+                "schema": {
+                  "examples": [
+                    30
+                  ],
+                  "maximum": 60,
+                  "minimum": 0,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ]
+      }
+    },
+    "/api/2.0/portal/payment/deposit/open": {
+      "get": {
+        "tags": [
+          "Portal / Payment"
+        ],
+        "summary": "Get the open top-up status",
+        "description": "Returns whether the portal wallet has a top-up that is not finished yet. Call it before the payer tops up the\r\nwallet, to warn about an earlier top-up. It returns those top-ups in `deposits`, oldest first, each with its\r\namount before tax. The list is empty when no top-up is open. Only the payer can call it. Other callers get 403.\r\nThe payer is the portal user whose email is the email of the billing customer. The call also returns 403 if the\r\ninstallation has no billing service. The call is read-only. It asks the billing service on every call, so the\r\nanswer is current. The call blocks nothing. A top-up with `POST api/2.0/portal/payment/deposit` works whatever this call returns. The call\r\nreturns 404 if the portal has no billing customer. It also returns 404 if the billing service did not answer\r\nwhen the customer was read. If the billing service cannot check the top-ups, the call returns 402. It also\r\nreturns 402 for a top-up status this version does not know. A later retry may succeed. By default, the limit is\r\n10 calls a minute per user. More calls return 429.",
+        "operationId": "getOpenDeposit",
+        "responses": {
+          "200": {
+            "description": "Whether a top-up is not finished yet, and the open top-ups themselves, oldest first",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "description": "Rate limit: 10 requests per 1 minutes per user/IP.",
+                "schema": {
+                  "examples": [
+                    10
+                  ],
+                  "maximum": 10,
+                  "minimum": 0,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Requests remaining in the current 1-minute window.",
+                "schema": {
+                  "examples": [
+                    1
+                  ],
+                  "maximum": 10,
+                  "minimum": 0,
+                  "type": "integer",
+                  "format": "int32"
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Unix timestamp (seconds) when the current 1-minute window resets.",
+                "schema": {
+                  "examples": [
+                    1750000000
+                  ],
+                  "minimum": 0,
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDepositWrapper"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The billing service could not check the top-ups, did not answer, or answered a status this version does not know"
+          },
+          "403": {
+            "description": "The caller is not the payer of this portal, or the portal has no billing service configured"
+          },
+          "404": {
+            "description": "This portal has no billing customer, or the billing service did not answer when the customer was read"
           },
           "401": {
             "description": "Unauthorized",
@@ -5087,7 +5224,7 @@
           {
             "name": "credit",
             "in": "query",
-            "description": "Whether movements that add money to the wallet - top-ups, refunds and corrections in the portal's favour -\r\nare kept. Both directions are reported when neither this nor `debit` is given.",
+            "description": "Whether movements that add money to the wallet - top-ups, bonus credits and corrections in the portal's\r\nfavour - are kept. Both directions are reported when neither this nor `debit` is given.",
             "schema": {
               "examples": [
                 true
@@ -5098,7 +5235,7 @@
           {
             "name": "debit",
             "in": "query",
-            "description": "Whether movements that take money out of the wallet - the charges of the wallet services - are kept. Both\r\ndirections are reported when neither this nor `credit` is given.",
+            "description": "Whether movements that take money out of the wallet - the charges of the wallet services, expired bonuses and\r\nrefunds of wallet money to the customer - are kept. Both directions are reported when neither this nor\r\n`credit` is given.",
             "schema": {
               "examples": [
                 false
@@ -5256,7 +5393,7 @@
           "Portal / Payment"
         ],
         "summary": "Get the wallet top-ups",
-        "description": "Returns a page of the top-ups of the portal wallet. Requires a DocSpace admin. Other callers get 403. The call\r\nalso returns 403 if the installation has no billing service. The caller does not have to be the payer. The\r\ncall is read-only. The call returns an empty result if the portal has no billing customer or no wallet yet. It\r\nalso returns an empty result if the accounting service cannot be read. The filters `status`, `initiator`, and\r\n`metadata` are optional. A top-up must match all of them and the period. The call skips a `metadata` pair\r\nwhose value is empty or blank. If nothing matches, `collection` is empty. By default, `offset` is 0 and\r\n`limit` is 25. The answer repeats them next to `totalQuantity`, `totalPage`, and `currentPage`. The call\r\nreturns 400 if `offset` or `limit` is out of range. A top-up with `hasInvoice` true has an invoice. To open\r\nit, use `GET api/2.0/portal/payment/customer/deposits/{id}/invoice`. To get the full history with charges and refunds,\r\nuse `GET api/2.0/portal/payment/customer/operations`.",
+        "description": "Returns a page of the top-ups of the portal wallet. Requires a DocSpace admin. Other callers get 403. The call\r\nalso returns 403 if the installation has no billing service. The caller does not have to be the payer. The\r\ncall is read-only. The call returns an empty result if the portal has no billing customer or no wallet yet. The\r\nresult is also empty if the billing service did not answer when the customer was read. The\r\nfilters `status`, `initiator`, and `metadata` are optional. A top-up must match all of them and the period.\r\nThe call skips a `metadata` pair whose value is empty or blank. If nothing matches, `collection` is empty. By\r\ndefault, `offset` is 0 and `limit` is 25. The answer repeats them next to `totalQuantity`, `totalPage`, and\r\n`currentPage`. The call returns 400 if `offset` or `limit` is out of range. If the accounting service rejects\r\nthe request or does not answer, the call returns 402. If its answer cannot be read, the call returns 500. A later\r\nretry may succeed. A top-up with `hasInvoice`\r\ntrue has an invoice. To open it, use `GET api/2.0/portal/payment/customer/deposits/{id}/invoice`. To get the\r\nfull history with charges and refunds, use `GET api/2.0/portal/payment/customer/operations`.",
         "operationId": "getCustomerDeposits",
         "parameters": [
           {
@@ -5352,7 +5489,7 @@
         ],
         "responses": {
           "200": {
-            "description": "A page of wallet top-ups with its paging information, or an empty result when the portal is not a billing customer, has no wallet at the accounting service yet, or that service could not be read",
+            "description": "A page of wallet top-ups with its paging information, or an empty result when the portal is not a billing customer, has no wallet at the accounting service yet, or the billing service did not answer when the customer was read",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -5375,8 +5512,14 @@
           "400": {
             "description": "`offset` is negative, `limit` is outside 1 to 100, or a parameter cannot be read, such as a `status` or an `initiator` that is not one of its values or a date that is not ISO 8601"
           },
+          "402": {
+            "description": "The accounting service rejected the request for the top-ups or did not answer"
+          },
           "403": {
             "description": "The caller is not a DocSpace administrator, or the portal has no billing service configured"
+          },
+          "500": {
+            "description": "The answer of the accounting service could not be read"
           },
           "401": {
             "description": "Unauthorized",
@@ -5395,16 +5538,6 @@
                 "$ref": "#/components/headers/Retry-After"
               }
             },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal Server Error.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8302,7 +8435,7 @@
           "Portal / Payment"
         ],
         "summary": "Set the auto top-up settings",
-        "description": "Turns the automatic top-up of the portal wallet on or off and sets its thresholds. While it is on, the portal\r\ncharges the payment method when the balance falls below `minBalance`. The charge brings the balance up to\r\n`upToBalance` in `currency`. If the portal has no billing customer or no wallet balance, the call returns 404.\r\nTo create the balance, top up the wallet once with `POST api/2.0/portal/payment/deposit`. The payer is the\r\nportal user whose email is the email of the billing customer. Only the payer can call it. Other callers\r\nget 403. The call also returns 403 if the installation has no billing service. The body replaces all stored\r\nsettings, and an omitted body resets them to the defaults. The call returns 400 if `minBalance` or\r\n`upToBalance` is missing or out of range. It also returns 400 if `upToBalance` is not greater than\r\n`minBalance`. The call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores\r\nthem. The call changes data but charges nothing. You can repeat it with the same body. Turning the top-up on\r\nalso resets the low-balance warning. The call returns the settings as the portal saved them.",
+        "description": "Turns the automatic top-up of the portal wallet on or off and sets its thresholds. While it is on, the portal\r\ncharges the payment method when the balance falls below `minBalance`. The charge brings the balance up to\r\n`upToBalance` in `currency`. If the portal has no billing customer or no wallet balance, the call returns 404.\r\nTo create the balance, top up the wallet once with `POST api/2.0/portal/payment/deposit`. The payer is the\r\nportal user whose email is the email of the billing customer. Only the payer can call it. Other callers\r\nget 403. The call also returns 403 if the installation has no billing service. The body replaces all stored\r\nsettings, and an omitted body resets them to the defaults. The call returns 400 if `minBalance` or\r\n`upToBalance` is missing or out of range. It also returns 400 if `upToBalance` is not greater than\r\n`minBalance`. If the wallet has no sub-account in `currency`, the call returns 400 and keeps the stored\r\nsettings. The call accepts `lowBalanceThreshold`, `lowBalanceNotified`, and `lastModified` but ignores\r\nthem. The call changes data but charges nothing. You can repeat it with the same body. Turning the top-up on\r\nalso resets the low-balance warning. The call returns the settings as the portal saved them.",
         "operationId": "setTenantWalletSettings",
         "requestBody": {
           "content": {
@@ -8337,7 +8470,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`"
+            "description": "The request body cannot be read, or `settings` is sent with `minBalance` outside 5-1000 or `upToBalance` outside 6-5000, including when either of them is left out, or with `upToBalance` not greater than `minBalance`, or with a `currency` the wallet has no sub-account in"
           },
           "403": {
             "description": "The caller is not the payer of this portal, or the portal has no billing service configured"
@@ -14599,7 +14732,7 @@
           "Security / SMTP settings"
         ],
         "summary": "Save SMTP settings",
-        "description": "Saves the SMTP settings of the portal and replaces the saved ones or the settings of the installation.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. If the SMTP settings section is turned off for the portal, the call returns 402. The call changes\r\ndata. You can repeat it with the same body. The portal uses the new settings for its next email. The call does not\r\nconnect to `host` or check the settings. To check them, use `GET api/2.0/smtpsettings/smtp/test` after this\r\ncall. If `port` is omitted, the portal saves `25`. The call does not save `useNtlm`, so the portal never signs\r\nin with NTLM. It returns the saved settings with an empty password. The call returns 400 if `host` or\r\n`senderAddress` is empty, or `senderDisplayName` is missing. It also returns 400 if `enableAuth` is true and\r\n`credentialsUserName` or `credentialsUserPassword` is empty. It also returns 400 if a text field is too long or\r\n`port` is out of range. Nothing is saved after a 400. To return to the settings of the installation, use\r\n`DELETE api/2.0/smtpsettings/smtp`.",
+        "description": "Saves the SMTP settings of the portal and replaces the saved ones or the settings of the installation.\r\nRequires the EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers\r\nget 403. If the SMTP settings section is turned off for the portal, the call returns 402. The call changes\r\ndata. You can repeat it with the same body. The portal uses the new settings for its next email. The call does not\r\nconnect to `host` or check the settings. To check them, use `GET api/2.0/smtpsettings/smtp/test` after this\r\ncall. If `port` is omitted, the portal saves `25`. If `enableAuth` is false, the portal saves `useNtlm` as false.\r\nIt returns the saved settings with an empty password. The call returns 400 if `host` or\r\n`senderAddress` is empty, or `senderDisplayName` is missing. It also returns 400 if `enableAuth` is true and\r\n`credentialsUserName` or `credentialsUserPassword` is empty. It also returns 400 if a text field is too long or\r\n`port` is out of range. Nothing is saved after a 400. To return to the settings of the installation, use\r\n`DELETE api/2.0/smtpsettings/smtp`.",
         "operationId": "saveSmtpSettings",
         "requestBody": {
           "content": {
@@ -35644,7 +35777,7 @@
               "null",
               "boolean"
             ],
-            "description": "Whether movements that add money to the wallet - top-ups, refunds and corrections in the portal's favour -\r\nare kept. Both directions are reported when neither this nor `debit` is given."
+            "description": "Whether movements that add money to the wallet - top-ups, bonus credits and corrections in the portal's\r\nfavour - are kept. Both directions are reported when neither this nor `debit` is given."
           },
           "debit": {
             "examples": [
@@ -35654,7 +35787,7 @@
               "null",
               "boolean"
             ],
-            "description": "Whether movements that take money out of the wallet - the charges of the wallet services - are kept. Both\r\ndirections are reported when neither this nor `credit` is given."
+            "description": "Whether movements that take money out of the wallet - the charges of the wallet services, expired bonuses and\r\nrefunds of wallet money to the customer - are kept. Both directions are reported when neither this nor\r\n`credit` is given."
           },
           "type": {
             "description": "The kind of movement to keep, which says what caused the money to move rather than how it ended. Every kind\r\nis reported when it is omitted.",
@@ -38979,7 +39112,7 @@
               "null",
               "string"
             ],
-            "description": "The path under `domain` that the gallery's own listing API is reached at. It is joined to `domain` by the\r\nclient; the portal only relays the values from its configuration."
+            "description": "Not used: the portal creates a file from a gallery template by the file address the catalog gives, not\r\nthrough a listing API under `domain`. It is empty unless the configuration still sets it, and is relayed as is."
           },
           "domain": {
             "examples": [
@@ -38989,7 +39122,7 @@
               "null",
               "string"
             ],
-            "description": "The address of the gallery service, which is a service of the vendor rather than part of the portal. Every\r\nfield of this object is empty on an installation that configures no gallery, and a client should then not\r\noffer the gallery at all."
+            "description": "The address of the gallery's catalog page, a service of the vendor rather than part of the portal. Every\r\nfield of this object is empty on an installation that configures no gallery, and a client should then not\r\noffer the gallery at all."
           },
           "ext": {
             "examples": [
@@ -38999,7 +39132,7 @@
               "null",
               "string"
             ],
-            "description": "The file extension to ask the gallery for, which decides which rendition of a template is downloaded when\r\nseveral are published."
+            "description": "The file extension the configuration names for the gallery, relayed as is; the portal does not use it."
           },
           "uploadPath": {
             "examples": [
@@ -42755,6 +42888,193 @@
         "description": "The notification type.",
         "x-enum-type": "integer"
       },
+      "OpenDepositDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "description": "The state of the wallet top-ups that are not finished yet. When one waits for the payer and another is in the\r\nbank, it is `ActionRequired`.",
+            "$ref": "#/components/schemas/OpenDepositStatus"
+          },
+          "deposits": {
+            "examples": [
+              [
+                {
+                  "id": "in_1QAbc",
+                  "status": "ActionRequired",
+                  "amount": 50.0,
+                  "currency": "USD",
+                  "chargedAmount": 55.0,
+                  "chargedCurrency": "USD",
+                  "created": "2026-12-14T08:13:20Z",
+                  "url": "https://invoice.stripe.com/i/abc"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "One wallet top-up that is not finished yet: how much it is for, what the bank charges, and where the payer can see it.",
+              "$ref": "#/components/schemas/OpenDepositItemDto"
+            },
+            "description": "The top-ups that are not finished yet, oldest first. It is empty when none is open, which is when `status` is\r\n`None`."
+          }
+        },
+        "description": "Whether the portal has a wallet top-up that is not finished yet, and the top-ups themselves."
+      },
+      "OpenDepositItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              "in_1QAbc"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The identifier of the top-up's invoice at the payment provider, for support and for reconciliation with the\r\nbank statement."
+          },
+          "status": {
+            "description": "The state of this one top-up: `Processing` while the bank settles it, `ActionRequired` while it waits for the\r\npayer.",
+            "$ref": "#/components/schemas/OpenDepositStatus"
+          },
+          "amount": {
+            "examples": [
+              50.0
+            ],
+            "type": "number",
+            "description": "The amount the top-up adds to the wallet, before tax, in `currency`. Show this amount to the payer rather than\r\n`chargedAmount`.",
+            "format": "double"
+          },
+          "currency": {
+            "examples": [
+              "USD"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The currency of `amount`, as an upper-case three-letter ISO 4217 code."
+          },
+          "chargedAmount": {
+            "examples": [
+              55.0
+            ],
+            "type": "number",
+            "description": "What the bank actually charges for the top-up, with tax, in `chargedCurrency`. It differs from `amount` for a\r\ntaxed or a SEPA payment, and is meant for reconciliation rather than for display.",
+            "format": "double"
+          },
+          "chargedCurrency": {
+            "examples": [
+              "USD"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The currency of `chargedAmount`, as an upper-case three-letter ISO 4217 code. A SEPA transfer is charged in\r\n`EUR` whatever `currency` is."
+          },
+          "created": {
+            "description": "When the top-up's invoice was created, as an ISO 8601 timestamp that carries its own offset: that of the\r\nportal's time zone, written as `Z` for a portal in UTC.",
+            "$ref": "#/components/schemas/ApiDateTime"
+          },
+          "url": {
+            "examples": [
+              "https://invoice.stripe.com/i/abc"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The provider's page of the invoice, where the payer can see the payment and, when `status` is `ActionRequired`,\r\nfinish it."
+          }
+        },
+        "description": "One wallet top-up that is not finished yet: how much it is for, what the bank charges, and where the payer can see it."
+      },
+      "OpenDepositStatus": {
+        "oneOf": [
+          {
+            "examples": [
+              "None"
+            ],
+            "enum": [
+              "None",
+              "Processing",
+              "ActionRequired"
+            ],
+            "type": "string",
+            "description": "[None - No top-up is open, Processing - The bank still processes the money of an earlier top-up, ActionRequired - An earlier top-up waits for the payer to confirm or fix the payment]"
+          },
+          {
+            "examples": [
+              0
+            ],
+            "enum": [
+              0,
+              1,
+              2
+            ],
+            "type": "integer",
+            "description": "[0 - No top-up is open, 1 - The bank still processes the money of an earlier top-up, 2 - An earlier top-up waits for the payer to confirm or fix the payment]",
+            "x-enum-varnames": [
+              "None",
+              "Processing",
+              "ActionRequired"
+            ]
+          }
+        ],
+        "description": "Whether the portal has a wallet top-up that is not finished yet.",
+        "x-enum-type": "string"
+      },
+      "OpenDepositWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The OpenDepositDto object returned by the operation.",
+            "$ref": "#/components/schemas/OpenDepositDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the OpenDepositDto object."
+      },
       "OperationDto": {
         "type": "object",
         "properties": {
@@ -42825,7 +43145,7 @@
               99.99
             ],
             "type": "number",
-            "description": "The whole amount that came in - a top-up, a refund or a bonus credit. It is `0` on a movement that only took\r\nmoney out, so the pair of `credit` and `debit` is what shows which way the money went; the `credit` and `debit`\r\nfilters of the operation select the two directions by exactly this. `sources` gives the part on the bonus.",
+            "description": "The whole amount that came in - a top-up or a bonus credit. It is `0` on a movement that only took\r\nmoney out, so the pair of `credit` and `debit` is what shows which way the money went; the `credit` and `debit`\r\nfilters of the operation select the two directions by exactly this. `sources` gives the part on the bonus.",
             "format": "double"
           },
           "debit": {
@@ -42833,7 +43153,7 @@
               99.99
             ],
             "type": "number",
-            "description": "The whole amount that went out - from the wallet money and the bonus together, or an expired bonus - and `0` on\r\na movement that put money in. `sources` gives the part on the bonus.",
+            "description": "The whole amount that went out - from the wallet money and the bonus together, an expired bonus, or wallet\r\nmoney refunded to the customer - and `0` on a movement that put money in. `sources` gives the part on the bonus.",
             "format": "double"
           },
           "byok": {
@@ -46427,7 +46747,7 @@
               "null",
               "string"
             ],
-            "description": "The three-letter ISO 4217 code both amounts are expressed in; it has to be the currency of the wallet."
+            "description": "The three-letter ISO 4217 code both amounts are expressed in: a `currency` of `subAccounts` in\r\n`GET api/2.0/portal/payment/customer/balance`, in the same letter case."
           },
           "lowBalanceThreshold": {
             "examples": [
@@ -47065,7 +47385,7 @@
               false
             ],
             "type": "boolean",
-            "description": "Always `false` here: the flag is accepted when settings are saved but is not stored, so it never comes\r\nback set and says nothing about how the portal authenticates."
+            "description": "Whether the portal signs in to the mail server with NTLM only, using the user name and password above. While\r\nit is `false` the portal signs in with the same user name and password without asking for NTLM."
           },
           "isDefaultSettings": {
             "examples": [
