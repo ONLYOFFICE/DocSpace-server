@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// that must leave the stored values untouched, and the limits of the custom fields.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataFileValuesTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataFileValuesTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task SetFileValues_OfEveryType_ReturnsAndStoresTheWholeMetadata()
     {

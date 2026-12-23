@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// folders that carry it, the metadata of a room, and the inheritance of a cascaded template.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataTemplateChangesTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataTemplateChangesTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task GetTemplate_CarriesTheAuthorTheDatesAndTheFieldsInDisplayOrder()
     {

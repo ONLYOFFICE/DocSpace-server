@@ -55,6 +55,8 @@
     <!-- ASC.AI carries the proxy to the AI gateway: AiGatewayProxyBodyTests runs its controller in an MVC host. -->
     <ProjectReference Include="..\..\..\products\ASC.AI\Server\ASC.AI.csproj" Aliases="ASCAi" />
     <ProjectReference Include="..\..\..\products\ASC.Files\Server\ASC.Files.csproj" />
+    <!-- ASC.Files.Worker carries IndexEventProcessingService: IndexEventProcessingServiceTests runs it on a channel of its own. -->
+    <ProjectReference Include="..\..\..\products\ASC.Files\Worker\ASC.Files.Worker.csproj" />
     <ProjectReference Include="..\..\ASC.Socket.Server\ASC.Socket.Server.csproj" />
     <!-- ASC.Web.Studio carries SocketHost, the hub of each Web.Studio process: SocketMultiNodeTests runs two of them on one
          transport. -->

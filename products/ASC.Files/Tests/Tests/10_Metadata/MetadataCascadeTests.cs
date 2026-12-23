@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// must both reach the subtree, and a copy into a cascading folder must keep both the copied and the inherited values.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataCascadeTests(AspireAppFixture fixture) : BaseTest(fixture)
+public class MetadataCascadeTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string ClientField = "Client";
     private const string DepartmentField = "Department";
 

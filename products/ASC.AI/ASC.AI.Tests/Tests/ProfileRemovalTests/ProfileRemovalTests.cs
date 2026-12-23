@@ -35,6 +35,7 @@ namespace ASC.AI.Tests.Tests.ProfileRemovalTests;
 
 [Trait("Category", "Storage")]
 [Trait("Feature", "AI/ProfileRemoval")]
+[SlowClass]
 public class ProfileRemovalTests(AspireAppFixture fixture) : ThreadFilesTestBase(fixture)
 {
     private sealed record MemberThread(User Member, Guid ThreadId, ThreadFile Artifact, ThreadFile Attachment);

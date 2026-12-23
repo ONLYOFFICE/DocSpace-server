@@ -120,7 +120,7 @@ public abstract class FavoritesTestBase(
                 return favorites;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

@@ -146,7 +146,7 @@ public class FormFilterTests(AspireAppFixture fixture) : BaseTest(fixture)
                 return;
             }
 
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
 
         lastException.Should().NotBeNull($"folder {folderId} should have been deleted within 30 seconds");

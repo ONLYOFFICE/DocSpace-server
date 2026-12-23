@@ -41,7 +41,8 @@ namespace ASC.Core.Common.Tests;
 /// </summary>
 /// <remarks>
 /// The portal key comes from a real <see cref="CoreSettings"/> over a tenant service that knows no tenants, and every
-/// other dependency of <see cref="TariffService"/> is unused on these paths and passed as null.
+/// other dependency of <see cref="TariffService"/> is unused on these paths and passed as null. The pauses of the
+/// retries and of the balance poll, and the poll's deadline, go by a <see cref="SkippingClock"/>: nothing waits them out.
 /// </remarks>
 public class TariffServiceDepositTests
 {
@@ -51,6 +52,8 @@ public class TariffServiceDepositTests
 
     private static readonly DateTime _utcStartDate = new(2021, 3, 9, 17, 46, 59, DateTimeKind.Utc);
     private static readonly DateTime _utcEndDate = new(2026, 10, 26, 12, 0, 0, DateTimeKind.Utc);
+
+    private readonly SkippingClock _clock = new();
 
     [Fact]
     public async Task FindCustomerDeposit_IdOnALaterPage_WalksThePeriodUntilItTurnsUp()
@@ -208,17 +211,20 @@ public class TariffServiceDepositTests
         result.Should().BeFalse();
     }
 
-    // Billing accepted the deposit and the balance does not show it within the poll: the customer is charged, so this is
-    // not an error and not a decline.
+    // Billing accepted the deposit and the balance does not show it within the poll, 16 reads a second apart: the customer
+    // is charged, so this is not an error and not a decline.
     [Fact]
     public async Task TopUpDeposit_BalanceNotUpdatedInTime_ReturnsTrue()
     {
-        var (tariffService, billing, _) = CreateWalletService(balance: 10);
+        var readsAfterDeposit = 0;
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, onReadAfterDeposit: () => readsAfterDeposit++);
 
         var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
 
         result.Should().BeTrue();
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
+        readsAfterDeposit.Should().Be(16, "the poll runs out all its reads");
+        _clock.Elapsed.Should().Be(TimeSpan.FromSeconds(15), "the reads are a second apart");
     }
 
     // Billing accepted the deposit and the accounting service fails every read of the balance after it: the customer is
@@ -232,13 +238,11 @@ public class TariffServiceDepositTests
         var logger = new RecordingLogger<TariffService>();
         var (tariffService, billing, _) = CreateWalletService(balance: 10, balanceRequestFails: request => request >= 1, logger: logger);
 
-        var started = Stopwatch.StartNew();
-
         var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
 
         result.Should().BeTrue();
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
-        started.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(45), "the poll of failing reads ends at its deadline");
+        _clock.Elapsed.Should().Be(TimeSpan.FromSeconds(30), "the poll of failing reads ends at its deadline");
         logger.ErrorExceptions.OfType<AccountingException>().Should().ContainSingle("the failure of the poll is logged once");
     }
 
@@ -249,15 +253,16 @@ public class TariffServiceDepositTests
     [Trait("Bug", "86085")]
     public async Task TopUpDeposit_BalanceReadHangsAfterTheDeposit_ReturnsTrueAtThePollDeadline()
     {
-        var (tariffService, billing, _) = CreateWalletService(balance: 10, readAfterDepositHangs: TimeSpan.FromSeconds(90));
-
-        var started = Stopwatch.StartNew();
+        var hungReadAnswered = false;
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, readAfterDepositHangs: TimeSpan.FromSeconds(90),
+            onHungReadAnswered: () => hungReadAnswered = true);
 
         var result = await tariffService.TopUpDepositAsync(TenantId, 50, "USD", null, "portal.example.com", waitForChanges: true);
 
         result.Should().BeTrue();
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle();
-        started.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(45), "the read that hangs is cancelled at the poll's deadline");
+        _clock.Elapsed.Should().Be(TimeSpan.FromSeconds(30), "the poll ends at its deadline");
+        hungReadAnswered.Should().BeFalse("the read that hangs is cancelled at the deadline, not waited for");
     }
 
     // The accounting service does not know the customer before its first deposit, and shows the money at the first read
@@ -303,18 +308,7 @@ public class TariffServiceDepositTests
         // A proxy's page in place of billing's "ok" says nothing about the deposit: it may have been applied. Another
         // deposit for the same shortfall would then charge the customer twice, so the top-up stops instead.
         var logger = new RecordingLogger<TariffService>();
-        using var billing = new HttpStub(_ => Reply(HttpStatusCode.OK, "<html>Bad Gateway</html>"));
-        var (billingClient, _) = CreateBillingClient(billing);
-        // the portal has no bonus, so the wallet alone decides
-        var (accountingClient, _) = CreateAccountingClient(request => request.Path == GoodwillPath
-            ? Reply(HttpStatusCode.NotFound, """{"title":"Not found","status":404}""")
-            : Reply(HttpStatusCode.OK, """{"accountNumber":42,"accountCurrency":"USD","subAccounts":[{"currency":"USD","amount":10}]}"""));
-
-        var tariffService = PaymentStubs.CreateTariffService(accountingClient, billingClient,
-            hybridCache: new FusionCache(new FusionCacheOptions()),
-            coreSettings: CreateCoreSettings(PaymentRegion),
-            distributedLockProvider: new InMemoryLockProvider(),
-            logger: logger);
+        var (tariffService, billing, _) = CreateWalletService(balance: 10, depositAnswer: Reply(HttpStatusCode.OK, "<html>Bad Gateway</html>"), logger: logger);
 
         var covered = await tariffService.EnsureWalletBalanceAsync(TenantId, requiredAmount: 50, "USD", null, "portal.example.com", auto: true, cancellationToken: TestContext.Current.CancellationToken);
 
@@ -386,22 +380,24 @@ public class TariffServiceDepositTests
         socket.TopUps.Should().BeEmpty("there is no deposit to announce");
     }
 
-    // The deposit is accepted and the balance does not move, so the top-up polls it - 16 reads a second apart, at
-    // least 15 s. The deadline falls on the poll's first read: the top-up stops there, after the one deposit, without
+    // The deposit is accepted and the balance does not move, so the top-up polls it - 16 reads a second apart. The deadline falls on the poll's first read: the top-up stops there, after the one deposit, without
     // waiting the poll out - and the clients are still told of the deposit the customer was charged for.
     [Fact]
     public async Task EnsureWalletBalance_TokenCancelledDuringThePoll_StopsAfterTheOneDeposit()
     {
         using var deadline = new CancellationTokenSource();
-        var (tariffService, billing, socket) = CreateWalletService(balance: 10, onReadAfterDeposit: deadline.Cancel);
-
-        var started = Stopwatch.StartNew();
+        var readsAfterDeposit = 0;
+        var (tariffService, billing, socket) = CreateWalletService(balance: 10, onReadAfterDeposit: () =>
+        {
+            readsAfterDeposit++;
+            deadline.Cancel();
+        });
 
         var act = async () => await tariffService.EnsureWalletBalanceAsync(TenantId, requiredAmount: 50, "USD", null, "portal.example.com", auto: true, cancellationToken: deadline.Token);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         billing.Requests.Where(request => request.Path == "/billing/Deposit").Should().ContainSingle("the deposit sent before the deadline is the only one");
-        started.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(12), "the poll of 16 reads a second apart is cut short, not waited out");
+        readsAfterDeposit.Should().Be(1, "the poll of 16 reads is cut short at its first one");
         socket.TopUps.Should().Equal([true], "the automatic deposit is announced to the clients before the top-up stops");
     }
 
@@ -462,11 +458,14 @@ public class TariffServiceDepositTests
     // of the wallet balance the accounting service fails with a 500; with unknownBeforeDeposit the service does not know
     // the customer until a deposit is accepted. balanceAfterDeposit shows from the moneyShowsFromRead-th read of the
     // balance after the deposit; readsBeforeDepositFail fails every read of the balance after the first until the
-    // deposit; readAfterDepositHangs holds every answer after the deposit that long.
-    private static (TariffService tariffService, HttpStub billing, RecordingQuotaSocketManager socket) CreateWalletService(decimal balance,
+    // deposit; readAfterDepositHangs holds every answer after the deposit that long by the clock. A read a deadline cancels
+    // meanwhile is answered 20 real seconds later, when onHungReadAnswered runs: only code that ignores the deadline
+    // is still there.
+    private (TariffService tariffService, HttpStub billing, RecordingQuotaSocketManager socket) CreateWalletService(decimal balance,
         Action? onDeposit = null, decimal? balanceAfterDeposit = null, bool socketFails = false, Action? onReadAfterDeposit = null,
         StubResponse? depositAnswer = null, ILogger<TariffService>? logger = null, Func<int, bool>? balanceRequestFails = null,
-        bool unknownBeforeDeposit = false, int moneyShowsFromRead = 1, bool readsBeforeDepositFail = false, TimeSpan? readAfterDepositHangs = null)
+        bool unknownBeforeDeposit = false, int moneyShowsFromRead = 1, bool readsBeforeDepositFail = false, TimeSpan? readAfterDepositHangs = null,
+        Action? onHungReadAnswered = null)
     {
         var deposited = false;
         var balanceRequests = 0;
@@ -494,9 +493,10 @@ public class TariffServiceDepositTests
             {
                 onReadAfterDeposit?.Invoke();
 
-                if (readAfterDepositHangs is { } hang)
+                if (readAfterDepositHangs is { } hang && _clock.Advance(hang))
                 {
-                    await Task.Delay(hang);
+                    await Task.Delay(TimeSpan.FromSeconds(20));
+                    onHungReadAnswered?.Invoke();
                 }
             }
 
@@ -524,7 +524,7 @@ public class TariffServiceDepositTests
                 $$"""{"accountNumber":42,"accountCurrency":"USD","subAccounts":[{"currency":"USD","amount":{{amount.ToString(CultureInfo.InvariantCulture)}}}]}""");
         });
 
-        var provider = BuildProvider(billing: billing, accounting: accounting);
+        var provider = BuildProvider(billing: billing, accounting: accounting, timeProvider: _clock);
 
         var socket = new RecordingQuotaSocketManager(socketFails);
         var services = new ServiceCollection().AddSingleton<QuotaSocketManager>(socket).BuildServiceProvider();
@@ -535,7 +535,8 @@ public class TariffServiceDepositTests
             distributedLockProvider: new InMemoryLockProvider(),
             serviceProvider: services,
             resiliencePipelineProvider: provider.GetRequiredService<ResiliencePipelineProvider<string>>(),
-            logger: logger);
+            logger: logger,
+            timeProvider: _clock);
 
         return (tariffService, billing, socket);
     }
@@ -554,10 +555,11 @@ public class TariffServiceDepositTests
         }
     }
 
-    private static (TariffService tariffService, HttpStub handler) CreateService(
+    private (TariffService tariffService, HttpStub handler) CreateService(
         Func<StubRequest, StubResponse> responder)
     {
-        var (accountingClient, handler) = CreateAccountingClient(responder);
+        var handler = new HttpStub(responder);
+        var accountingClient = BuildProvider(accounting: handler, timeProvider: _clock).GetRequiredService<AccountingClient>();
 
         var tariffService = PaymentStubs.CreateTariffService(accountingClient, coreSettings: CreateCoreSettings(PaymentRegion));
 

@@ -41,6 +41,7 @@ namespace ASC.AI.Tests.Tests.MessageStorageTests.QueuedMessages;
 /// </summary>
 [Trait("Category", "Chat")]
 [Trait("Feature", "AI/QueuedMessages")]
+[SlowClass]
 public class QueueFieldsOfAReplyTests(AspireAppFixture fixture) : QueuedMessageTestBase(fixture)
 {
     private const string QueueIdRefused = "queueId must be a string of 1 to 64 letters, digits, \"-\" or \"_\"";

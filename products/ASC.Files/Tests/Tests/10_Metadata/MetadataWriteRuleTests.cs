@@ -39,8 +39,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// refuses every write although its owner may create in it.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataWriteRuleTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataWriteRuleTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Theory]
     [InlineData(FileShare.Review)]
     [InlineData(FileShare.Comment)]

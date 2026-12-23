@@ -40,9 +40,12 @@ namespace ASC.Files.Tests.Tests._01_Files.Create;
 [Trait("Category", "Permissions")]
 [Trait("Feature", "VirtualDataRoom")]
 public class VdrFileCreateRolesTests(
-    AspireAppFixture fixture)
-    : BaseTest(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     public static TheoryData<FileShare, bool> CreateByRole => new()
     {
         { FileShare.RoomManager, true },
@@ -57,7 +60,7 @@ public class VdrFileCreateRolesTests(
     public async Task CreateFileTextFileAndFolder_VdrRole_OnlyContentCreatorAndAboveCreate(FileShare access, bool allowed)
     {
         // Arrange
-        var member = await InviteMember(access == FileShare.RoomManager ? EmployeeType.RoomAdmin : EmployeeType.User);
+        var member = await SharedMember(access == FileShare.RoomManager ? EmployeeType.RoomAdmin : EmployeeType.User);
 
         await _filesClient.Authenticate(Owner);
         var room = await CreateVDRRoom($"Autotest VDR Create {access}");

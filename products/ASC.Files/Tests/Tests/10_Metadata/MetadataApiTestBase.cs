@@ -165,4 +165,57 @@ public abstract class MetadataApiTestBase(AspireAppFixture fixture) : BaseTest(f
             await Task.Delay(300, TestContext.Current.CancellationToken);
         }
     }
+
+    #region Raw reads
+
+    // raw: the generated SDK (4.0.0) predates hasMetadataFields, so FileDto, FolderDto and EntryMetadataDto carry no
+    // property for it and the flag has to be read from the JSON
+
+    protected async Task<bool?> ListedFlagAsync(int parentId, int entryId, FileEntryType entryType)
+    {
+        return FlagOf(await ListedEntryAsync(parentId, entryId, entryType));
+    }
+
+    protected async Task<JsonElement> ListedEntryAsync(int parentId, int entryId, FileEntryType entryType)
+    {
+        var response = await ReadResponseAsync($"api/2.0/files/{parentId}");
+        var list = response.GetProperty(entryType == FileEntryType.File ? "files" : "folders");
+
+        return list.EnumerateArray().Single(e => e.GetProperty("id").GetInt32() == entryId);
+    }
+
+    protected async Task<bool?> InfoFlagAsync(int entryId, FileEntryType entryType)
+    {
+        return FlagOf(await ReadResponseAsync(entryType == FileEntryType.File ? $"api/2.0/files/file/{entryId}" : $"api/2.0/files/folder/{entryId}"));
+    }
+
+    protected async Task<bool?> MetadataFlagAsync(int entryId, FileEntryType entryType)
+    {
+        return FlagOf(await ReadResponseAsync($"api/2.0/files/metadata/{(entryType == FileEntryType.File ? "file" : "folder")}/{entryId}"));
+    }
+
+    /// <summary>
+    /// Null when the flag is absent from the entry, which a test distinguishes from false on purpose.
+    /// </summary>
+    protected static bool? FlagOf(JsonElement entry)
+    {
+        return entry.TryGetProperty("hasMetadataFields", out var flag) ? flag.GetBoolean() : null;
+    }
+
+    protected async Task<JsonElement> ReadResponseAsync(string path)
+    {
+        return await ReadAnswerAsync(await new RawApiClient(_filesClient).GetAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    protected static async Task<JsonElement> ReadAnswerAsync(HttpResponseMessage answer)
+    {
+        using var response = answer;
+        response.EnsureSuccessStatusCode();
+
+        using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(TestContext.Current.CancellationToken), cancellationToken: TestContext.Current.CancellationToken);
+
+        return json.RootElement.GetProperty("response").Clone();
+    }
+
+    #endregion
 }

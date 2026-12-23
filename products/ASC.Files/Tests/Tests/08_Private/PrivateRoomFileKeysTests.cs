@@ -40,6 +40,7 @@ namespace ASC.Files.Tests.Tests._08_Privacy;
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "PrivacyRoom")]
+[SlowClass]
 public class PrivateRoomFileKeysTests(AspireAppFixture fixture) : PrivacyRoomTestBase(fixture)
 {
     private async Task<(FolderDto Room, int FileId)> CreateRoomWithEncryptedFile()

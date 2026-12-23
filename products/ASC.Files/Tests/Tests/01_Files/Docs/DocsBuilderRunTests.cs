@@ -173,7 +173,7 @@ public class DocsBuilderRunTests(
                 return operation;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
         }
     }
 

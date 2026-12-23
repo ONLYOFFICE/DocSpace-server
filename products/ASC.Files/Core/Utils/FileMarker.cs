@@ -565,14 +565,13 @@ public class FileMarker(
 
             taskData.UserIDs = projectTeam;
         }
-        if (fileEntry.RootFolderType == FolderType.VirtualRooms && userIDs.Count == 0)
+        if (fileEntry.RootFolderType == FolderType.VirtualRooms && userIDs.Count == 0 && fileEntry is File<T> { IsPdf: true } file)
         {
             var folderDao = daoFactory.GetFolderDao<T>();
             var fileDao = daoFactory.GetFileDao<T>();
             var room = await DocSpaceHelper.GetParentRoom(fileEntry, folderDao);
-            var file = await fileDao.GetFileAsync(fileEntry.Id);
 
-            if (file is { IsPdf: true } && room is { FolderType: FolderType.VirtualDataRoom })
+            if (room is { FolderType: FolderType.VirtualDataRoom })
             {
                 var allRoleUserIds = await fileDao.GetFormRoles(file.Id).Where(r => r.UserId != authContext.CurrentAccount.ID).Select(r => r.UserId).ToListAsync();
                 if (allRoleUserIds.Count > 0)
@@ -787,7 +786,8 @@ public class FileMarker(
         if (fromCache == -1)
         {
             var tagDao = daoFactory.GetTagDao<T>();
-            var folderDao = daoFactory.GetFolderDao<T>();
+            // only the id of the folder is used, and the listing that asks has read the folder through this dao
+            var folderDao = daoFactory.GetCacheFolderDao<T>();
             var requestTags = tagDao.GetNewTagsAsync(authContext.CurrentAccount.ID, await folderDao.GetFolderAsync(rootId));
             var requestTag = await requestTags.FirstOrDefaultAsync(tag => tag.EntryType == FileEntryType.Folder && tag.EntryId.Equals(rootId));
             var count = requestTag?.Count ?? 0;
