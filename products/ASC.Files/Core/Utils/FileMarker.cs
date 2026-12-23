@@ -1532,6 +1532,25 @@ public class FileMarker(
     }
 }
 
+public static class FileMarkerQueueExtension
+{
+    /// <summary>
+    /// How many "new" marks one process works on at once. The marks of all portals go through this queue, and the
+    /// writes of one portal still take turns, under its lock in <see cref="FileMarker"/>.
+    /// </summary>
+    public const int MaxThreadsCount = 5;
+
+    /// <summary>
+    /// The queues of the "new" marks, the same in every service that has them: in a process that hosts several
+    /// services the last registration of a queue sets its options.
+    /// </summary>
+    public static void RegisterFileMarkerQueues(this IServiceCollection services)
+    {
+        services.RegisterQueue<AsyncTaskData<int>>(MaxThreadsCount);
+        services.RegisterQueue<AsyncTaskData<string>>(MaxThreadsCount);
+    }
+}
+
 [Transient(GenericArguments = [typeof(int)])]
 [Transient(GenericArguments = [typeof(string)])]
 public class AsyncTaskData<T> : DistributedTask
@@ -1555,6 +1574,9 @@ public class AsyncTaskData<T> : DistributedTask
     public FileEntryType FileEntryType { get; set; }
     public List<Guid> UserIDs { get; set; }
     public Guid CurrentAccountId { get; set; }
+
+    // nothing asks for the state of a mark, and one is queued for every new entry
+    protected override bool KeepsRecord => false;
 
     protected override async Task DoJob()
     {

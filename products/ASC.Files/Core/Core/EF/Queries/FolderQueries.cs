@@ -561,7 +561,7 @@ static file class FolderQueries
                             UserShared = ctx.Security.Where(x =>
                                     x.TenantId == tenantId &&
                                     x.InternalEntryId == r.folder.Id && x.EntryType == FileEntryType.Folder)
-                                .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
+                                .Select(s => new { s.SubjectType, s.Options }).Distinct().Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                             ParentShared = ctx.Security.Any(x =>
                                 x.TenantId == tenantId &&
                                 (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&

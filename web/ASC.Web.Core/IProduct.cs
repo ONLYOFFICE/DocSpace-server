@@ -45,5 +45,9 @@ public interface IProduct : IWebItem
 
     void Shutdown();
 
-    Task<IEnumerable<ActivityInfo>> GetAuditEventsAsync(DateTime scheduleDate, Guid userId, Tenant tenant, WhatsNewType whatsNewType, CultureInfo cultureInfo);
+    /// <summary>
+    /// The events of others the user may see, for a digest letter. <paramref name="portalData"/> is what the letters of
+    /// the portal share during one mailing.
+    /// </summary>
+    Task<IEnumerable<ActivityInfo>> GetAuditEventsAsync(DateTime scheduleDate, Guid userId, Tenant tenant, WhatsNewType whatsNewType, CultureInfo cultureInfo, WhatsNewPortalData portalData);
 }

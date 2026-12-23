@@ -48,6 +48,19 @@ public class TagQueriesTests
         recorded.Sql.Should().Contain("`create_by` = @").And.Contain("`owner` = @").And.NotContain(" IN (");
     }
 
+    /// <summary>
+    /// Both conditions start the index of the links: without the tenant the database reads the links of every portal,
+    /// and a file that goes to the trash waits for it.
+    /// </summary>
+    [Fact]
+    public async Task DeleteTagsOfEntryAsync_ReadsTheLinksOfTheEntryByTheirIndex()
+    {
+        var recorded = await RecordedFilesCommand.RecordAsync(context => context.DeleteTagsOfEntryAsync(1, "5", FileEntryType.File, TagType.RecentByLink));
+
+        Regex.IsMatch(recorded.Sql, @"FROM `files_tag_link` AS `(\w+)`.*`\1`\.`tenant_id` = @\w+\) AND \(`\1`\.`entry_id` = @\w+\)\) AND \(`\1`\.`entry_type` = @")
+            .Should().BeTrue(recorded.Sql);
+    }
+
     [Fact]
     public async Task AnyNewTagAsync_AnAccount_AsksForALinkedTagOfThatAccountOnly()
     {

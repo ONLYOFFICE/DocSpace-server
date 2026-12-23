@@ -194,6 +194,36 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<int> LinkedTagIdsAsync(int tenantId, string entryId, FileEntryType entryType, TagType type, string name)
+    {
+        return TagQueries.LinkedTagIdsAsync(this, tenantId, entryId, entryType, type, name);
+    }
+
+    [PreCompileQuery]
+    public Task<int> DeleteUnlinkedTagsAsync(int tenantId, IEnumerable<int> tagsIds)
+    {
+        return TagQueries.DeleteUnlinkedTagsAsync(this, tenantId, tagsIds);
+    }
+
+    /// <summary>
+    /// Detaches the tags of the type (and of the name, when one is given) from the entry and deletes those of them
+    /// nothing else is linked to. An entry without such tags costs one read by the index and locks no row.
+    /// </summary>
+    // Not precompiled on purpose: several statements, each of them a compiled query.
+    public async Task DeleteTagsOfEntryAsync(int tenantId, string entryId, FileEntryType entryType, TagType type, string name = null)
+    {
+        var tagsIds = await LinkedTagIdsAsync(tenantId, entryId, entryType, type, name).ToListAsync();
+
+        if (tagsIds.Count == 0)
+        {
+            return;
+        }
+
+        await DeleteTagLinksAsync(tenantId, tagsIds, entryId, entryType);
+        await DeleteUnlinkedTagsAsync(tenantId, tagsIds);
+    }
+
+    [PreCompileQuery]
     public Task<int> DeleteTagLinksByTagIdAsync(int tenantId, int id)
     {
         return TagQueries.DeleteTagLinksByTagIdAsync(this, tenantId, id);
@@ -607,6 +637,26 @@ static file class TagQueries
                     .Join(ctx.Tag, l => l.TagId, t => t.Id, (l, t) => new { l, t.Type })
                     .Where(r => r.Type == tagType)
                     .Select(r => r.l)
+                    .ExecuteDelete());
+
+    // The tenant is named on the link as well as on the tag: the index of the links starts with it, and without it
+    // every link of every portal is read.
+    public static readonly Func<FilesDbContext, int, string, FileEntryType, TagType, string, IAsyncEnumerable<int>> LinkedTagIdsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, string entryId, FileEntryType entryType, TagType type, string name) =>
+                ctx.TagLink
+                    .Where(l => l.TenantId == tenantId && l.EntryId == entryId && l.EntryType == entryType)
+                    .Join(ctx.Tag, l => l.TagId, t => t.Id, (l, t) => t)
+                    .Where(t => t.TenantId == tenantId && t.Type == type)
+                    .Where(t => string.IsNullOrEmpty(name) || t.Name == name)
+                    .Select(t => t.Id));
+
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> DeleteUnlinkedTagsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> tagsIds) =>
+                ctx.Tag
+                    .Where(r => r.TenantId == tenantId && tagsIds.Contains(r.Id))
+                    .Where(r => !ctx.TagLink.Any(a => a.TenantId == tenantId && a.TagId == r.Id))
                     .ExecuteDelete());
 
     public static readonly Func<FilesDbContext, int, int, Task<int>> DeleteTagLinksByTagIdAsync =
