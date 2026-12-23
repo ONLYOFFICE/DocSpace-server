@@ -43,6 +43,7 @@ public class PaymentHelper(
     SettingsManager settingsManager,
     MessageService messageService,
     QuotaSocketManager quotaSocketManager,
+    AiConfigNotifier aiConfigNotifier,
     AiGateway aiGateway,
     ByokKeyStorage byokKeyStorage,
     DocsCloudClient docsCloudClient,
@@ -635,7 +636,7 @@ public class PaymentHelper(
 
         if (IsAiService(service))
         {
-            await quotaSocketManager.ChangeAiConfigAsync();
+            await aiConfigNotifier.NotifyChangedAsync();
         }
 
         return settings;

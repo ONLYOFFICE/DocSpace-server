@@ -31,24 +31,10 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-namespace ASC.AI.Core.Settings;
+namespace ASC.Core.Common.Quota;
 
-/// <summary>
-/// Tells the clients of the portal that its AI configuration changed. A failure to send is logged and does not reach
-/// the caller, whose change is already stored.
-/// </summary>
-[Scope]
-public class AiConfigNotifier(QuotaSocketManager quotaSocketManager, ILogger<AiConfigNotifier> logger)
+internal static partial class AiConfigNotifierLogger
 {
-    public async Task NotifyChangedAsync()
-    {
-        try
-        {
-            await quotaSocketManager.ChangeAiConfigAsync();
-        }
-        catch (Exception e)
-        {
-            logger.WarningAiConfigChangeEventNotSent(e);
-        }
-    }
+    [LoggerMessage(LogLevel.Warning, "The clients were not told that the AI configuration changed")]
+    public static partial void WarningAiConfigChangeEventNotSent(this ILogger<AiConfigNotifier> logger, Exception exception);
 }

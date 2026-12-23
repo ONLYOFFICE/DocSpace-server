@@ -195,6 +195,7 @@ global using AiAgentMigrationTitle = ASC.Files.Core.Core.AI.AiAgentMigrationTitl
 global using AiAgentsMigrationPlan = ASC.Core.Common.AI.AiAgentsMigrationPlan;
 global using AiAgentsMigrationPortalOutcome = ASC.Core.Common.AI.AiAgentsMigrationPortalOutcome;
 global using AiAgentsMigrationService = ASC.AI.Worker.BackgroundServices.AiAgentsMigrationService;
+global using AiConfigNotifier = ASC.Core.Common.Quota.AiConfigNotifier;
 global using AiHubRoomsInfoProvider = ASC.Files.Core.Core.AI.AiHubRoomsInfoProvider;
 global using AiProjectRoomDao = ASC.Files.Core.Data.AiProjectRoomDao;
 global using AiProfile = ASC.AI.Integration.Profiles.Profile;
