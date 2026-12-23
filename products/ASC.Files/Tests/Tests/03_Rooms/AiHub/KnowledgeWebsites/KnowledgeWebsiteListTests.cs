@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
 /// <c>getKnowledgeWebsites</c> (<c>GET files/rooms/{id}/websites</c>) called by the owner: the order, the filter by
-/// address, the page with its total, and the values and ids it refuses. The call is made over raw HTTP, since the
+/// address and title, the page with its total, and the values and ids it refuses. The call is made over raw HTTP, since the
 /// pinned SDK predates it.
 /// </summary>
 [Trait("Category", "Rooms")]

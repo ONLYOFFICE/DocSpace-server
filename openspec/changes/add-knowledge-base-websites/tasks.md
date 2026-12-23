@@ -3,7 +3,7 @@
 Each numbered group is one slice for one session: it starts from a tree where the groups it depends on are done,
 and it ends with its own tests green, the batch check of `.claude/rules/fixing-findings.md` §6 run and a commit.
 Read proposal.md, design.md and specs/ai-agents/spec.md first; the requirement names below are those of the spec.
-Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20, groups 13-15 (the indexing of a website, design.md §8) on the same day. Group 16 (deleting a website: a mark, then a sweep, design.md §9) was added on 2026-12-21. Group 17 (indexing a failed website again, design.md §10) was added on 2026-12-21. Group 20 (the knowledge search reads the websites' pages, design.md §5) was added on 2026-12-21; it removes the code of groups 7 and 8.
+Groups 4, 6 and 7 can run in parallel once their dependencies are done; 7 depends on nothing. Group 10 was added on 2026-12-17, after groups 1-8 were done. Group 12 was added on 2026-12-20, groups 13-15 (the indexing of a website, design.md §8) on the same day. Group 16 (deleting a website: a mark, then a sweep, design.md §9) was added on 2026-12-21. Group 17 (indexing a failed website again, design.md §10) was added on 2026-12-21. Group 20 (the knowledge search reads the websites' pages, design.md §5) was added on 2026-12-21; it removes the code of groups 7 and 8. Group 23 (fixes after the groups above) was added on 2026-12-23; where it replaces something a finished task describes, it says so.
 
 ## 1. Storage
 
@@ -45,7 +45,7 @@ Depends on: 3.
 
 - [x] 5.1 Extend the internal-folder branch of `EntryManager.GetEntriesAsync` for a Knowledge room with the websites part in front of folders and files (offsets, takes and total as in design.md §2, the websites counted only when the page does not show where they end), the filters (`filterType` other than None and ByUser, `extension` and the metadata filter leave websites out; `searchInContent` does not touch them, design.md §2; `filterValue` by address; `userIdOrGroupId`/`excludeSubject` by creator, a group by its members) and the sort mapping of 3.1; no other branch changes
 - [x] 5.2 Add `websites` to `FolderContentDto` (set for a Knowledge room, null elsewhere) through `FolderContentDtoHelper`, each distinct creator read once; update the descriptions of `count` and `total`; verify a `--no-incremental` build of ASC.Files.Server shows no API005/API006 warning
-- [ ] 5.3 Integration tests of "Websites in the listing of a Knowledge room" and "Filters of a Knowledge room listing and its websites": a page inside the websites, across them and past them, a room without websites, other rooms and My documents with no `websites`, each filter; verify that `RoomsFolderPaginationTests` and the `03_Rooms/Listing` tests still pass unchanged. Blocked: `KnowledgeRoomListingFilterTests.cs::Listing_Extension_NoWebsitesAndTheFilesOfThatExtension` fails on the branch (with `extension=docx` the listing holds no file), with and without the group-filter fix; its cause is not investigated (decided by the branch author, 2026-12-17); the other cases of the task pass
+- [ ] 5.3 Integration tests of "Websites in the listing of a Knowledge room" and "Filters of a Knowledge room listing and its websites": a page inside the websites, across them and past them, a room without websites, other rooms and My documents with no `websites`, each filter; verify that `RoomsFolderPaginationTests` and the `03_Rooms/Listing` tests still pass unchanged. No longer blocked: `KnowledgeRoomListingFilterTests.cs::Listing_Extension_NoWebsitesAndTheFilesOfThatExtension` read the listing before the full-text index held the uploaded files; it polls now (`8856a61dfd`, the class 9 of 9). Open: the run of `RoomsFolderPaginationTests` and of the `03_Rooms/Listing` tests (23.11)
 
 ## 6. Websites go with their room
 
@@ -205,9 +205,11 @@ Depends on: 14.
   with `KnowledgeWebsiteVectorizationTests` and `KnowledgeWebsiteDeleteTests` (whose `InsertWebsiteAsync` now writes
   `vectorization_status`) they passed, 18 of 18
 - [ ] 15.4 At archive, the `verification.md` rows of "Vectorization of a website", "Chunks of a deleted website" and
-  "Clients are told when the indexing of a website ends": the `Failed` cases by their tests; `Completed`, the stored
-  chunks, the deletes and a delete during a run as CODE-ONLY (`KnowledgeWebsiteVectorizationTask`,
-  `KnowledgeWebsiteVectors`)
+  "Clients are told when the indexing of a website ends": the `Failed` cases by their tests; how a run ends, a delete
+  during it included, by `KnowledgeWebsiteVectorizationTaskEndTests` and `KnowledgeWebsiteOutcomeTests`; the delete of
+  the chunks by `KnowledgeWebsiteVectorsTests`, `KnowledgeWebsiteVectorsDeletionTests` and
+  `KnowledgeWebsiteChunksDeleteTests`; reading the page, embedding it and writing its chunks as CODE-ONLY
+  (`KnowledgeWebsiteVectorizationTask.cs::IndexAsync`)
 
 ## 16. Deleting a website: a mark, then a sweep
 
@@ -248,7 +250,9 @@ Depends on: 13, 14, 15. Added on 2026-12-21.
   (it fails the same way without group 16) and `KnowledgeWebsitesPromptTests.cs::List_VectorizationOff_NamesTheRoomAndOffersTheToolAlthoughTheKnowledgeSearchIsNotOffered`
   (its insert has no `vectorization_status`, a column 13.1 made required)
 - [ ] 16.7 At archive, the `verification.md` rows of "Chunks of a deleted website" and "Same address after a
-  delete" by their tests of 16.6, the chunks of the sweep as CODE-ONLY (`OrphanVectorsCleanerService`)
+  delete" by their tests of 16.6; the chunks by `KnowledgeWebsiteChunksDeleteTests` (the delete through the API) and
+  `KnowledgeWebsiteVectorsDeletionTests` (the service); what the sweep sends again by
+  `OrphanVectorsSweepTests.cs::Sweep_WebsitesMarkedAMinuteEitherSideOfThePeriod_SendsOnlyTheOlderOne`
 - [x] 16.8 `VectorStoreCollection.DeleteAsync` throws `VectorStoreException` when OpenSearch answers a delete by query
   with 200 but `timed_out` or with `failures` (design.md §9), so neither the removal after a delete nor the sweep
   removes a row whose chunks stayed; the file vectors' deletes go through it too. Done 2026-12-21:
@@ -276,7 +280,9 @@ Depends on: 14, 15, 16. Added on 2026-12-21.
   `KnowledgeWebsiteVectorizationTests`, `KnowledgeWebsiteAddTests` and `KnowledgeWebsiteAddEventsTests` they passed,
   42 of 42; not proven red (decided by the branch author, 2026-12-21)
 - [ ] 17.5 At archive, the `verification.md` rows of "Indexing a failed website again" by their tests of 17.4; the
-  order of the heartbeat release and the outcome write as CODE-ONLY (`KnowledgeWebsiteVectorizationTask`)
+  order of the heartbeat release and the outcome write by
+  `KnowledgeWebsiteVectorizationTaskEndTests.cs::Completed_IsWrittenWhileTheHeartBeatIsHeld` and
+  `Failed_LosesTheChunksAndIsWrittenAfterTheHeartBeatIsReleased`
 
 ## 18. Indexing a stopped website again, and the flag
 
@@ -404,6 +410,46 @@ Depends on: 17, 18, 19. Added on 2026-12-22 (design.md §12).
   `WebSearchStorageService` uses too; test
   `SettingsVectorizationEventsTests.cs::ResetVectorization_TellsTheClientsOfThePortal`
 
+## 23. Fixes after the groups above
+
+Depends on: 1-22. Added on 2026-12-23. "Not proven" names what no test shows.
+
+- [x] 23.1 The chunks of a deleted website go in the background (`5f1e2178c4`, design.md §9): the API and the delete of a
+  room publish `KnowledgeWebsiteVectorsDeletionIntegrationEvent`, `KnowledgeWebsiteVectorsDeletionProcessingService`
+  deletes the chunks and then the row, the sweep publishes the event again; an OpenSearch that cannot be reached is a
+  failure. Replaces the deletes of 13.3, 16.3 and 16.4, `DeleteByRoomsAsync` and the removal of marked rows by rooms
+  of 16.2. Tests: `KnowledgeWebsiteVectorsDeletionTests`, `KnowledgeWebsiteVectorsTests`, `OrphanVectorsSweepTests`,
+  `KnowledgeWebsiteChunksDeleteTests`
+- [x] 23.2 `Completed` and `Failed` are written only over `InProgress`, a run for a website that is not `InProgress` ends at
+  once, `Completed` is written before the heartbeat is released (`5f1e2178c4`, design.md §8, §10). Replaces the order of
+  17.2 for `Completed`. Tests: `KnowledgeWebsiteOutcomeTests`, `KnowledgeWebsiteVectorizationTaskNotStartedTests`,
+  `KnowledgeWebsiteVectorizationTaskEndTests`. Not proven: the answer of the API after a failed publish
+- [x] 23.3 A bulk write with refused items throws, for files too (`fba56e134e`, design.md §8). Tests:
+  `VectorStoreCollectionUpsertTests`
+- [x] 23.4 The chunks of a website get the title of its row (`8008f0f0b7`, design.md §11). Not proven: the wiring in
+  `KnowledgeWebsiteVectorizationTask.cs::IndexAsync`
+- [x] 23.5 A restored website is `Failed` (`6db84ada48`, design.md §6). Test:
+  `FilesModuleSpecificsTests.cs::TryPrepareRow_FilesKnowledgeWebsite_BecomesFailed`. Not proven: the step of a full dump
+  (`RestorePortalTask.cs::FailKnowledgeWebsitesAsync`)
+- [x] 23.6 `update-folder` of the room after an add and a delete; the readers of a retry computed once for the moved
+  websites and once for those not queued (`5adc55a45b`, design.md §4, §10). Tests:
+  `KnowledgeWebsiteIndexingEventsTests.cs::Add_Website_SendsUpdateFolderOfTheRoomToTheSection`,
+  `Delete_FailedWebsite_SendsUpdateFolderOfTheRoomToTheSection`, written, their run is 23.11. Not proven: the number of
+  computations
+- [x] 23.7 `AiConfigNotifier` in `ASC.Core.Common`, asked by `PaymentHelper` too (`409928e960`, design.md §12); replaces its
+  place in 22.6. Test: `AiConfigNotifierTests`. Not proven: the call in `PaymentHelper`
+- [x] 23.8 A website added while its room is deleted: the room is read again after the insert (`3d1128de4a`, design.md §3).
+  Not proven, and a window stays (design.md, Risks)
+- [x] 23.9 The logs of the background delete and of the sweep, for websites and files (`ffa828de12`, `c999bb5231`, design.md
+  §9 "The log"). Tests: `KnowledgeWebsiteVectorsDeletionTests`, `OrphanVectorsSweepTests`,
+  `VectorsDeletionProcessingServiceTests`
+- [x] 23.10 The charges of a Knowledge room have the source type `KnowledgeBase` (`304e30b655`, `926307987e`, design.md §13).
+  Tests: `EmbeddingSourceTests`, `WalletServiceDescriptionTests`, `docspaceFilesApi.upstream.test.ts`. Not proven: the
+  request to the gateway and the recorded charge
+- [ ] 23.11 Run the integration suites on the final code: the `KnowledgeWebsites` namespace, `RoomsFolderPaginationTests` and
+  the `03_Rooms/Listing` tests of `ASC.Files.Tests`, and the suites of the other products the branch changed
+- [ ] 23.12 At archive, the `verification.md` rows of "Chunks of a failed indexing" and the scenarios group 23 added, by the tests above; what "Not proven" names as CODE-ONLY
+
 ## Workflow follow-up
 
 - Tell the web client team `security.CreateWebsite` of a Knowledge room (`Create` true with it false: web search is off)
@@ -418,6 +464,9 @@ Depends on: 17, 18, 19. Added on 2026-12-22 (design.md §12).
 - Archive the change after the review requirements are satisfied.
 - Tell the web client team `security.Vectorization` of a website and the route of
   `retryKnowledgeWebsitesVectorization`, which it offers.
+- Tell the web client team the source type `KnowledgeBase` of the charges, and that a restored website is `Failed`.
+- Before the release: check that the ONLYOFFICE gateway keeps the `source_*` keys of an embedding request; if it drops
+  them, those charges have no source.
 - Tell the web client team the `update` command of `s:modify-knowledge-website` (`vectorizationStatus` in the
   payload), `vectorizationStatus` of a website, and that a Knowledge room's `vectorizationStatus` counts its websites.
 - Later change: the chunks of a removed tenant (design.md §9, Risks).

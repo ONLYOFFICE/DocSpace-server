@@ -354,8 +354,8 @@ public sealed partial class DocSpaceEvents
     }
 
     /// <summary>
-    /// A website of a Knowledge room was created or deleted, or its indexing ended: to <c>{room}-{userId}</c> of each user,
-    /// nothing without userIds. The payload holds the ids of the website and the room, and the state of the indexing and
+    /// A website of a Knowledge room was created or deleted, or the state of its indexing changed: to
+    /// <c>{room}-{userId}</c> of each user, nothing without userIds. The payload holds the ids of the website and the room, and the state of the indexing and
     /// the title only for an update.
     /// </summary>
     private void ModifyKnowledgeWebsite(JsonElement body, string cmd, bool withState)

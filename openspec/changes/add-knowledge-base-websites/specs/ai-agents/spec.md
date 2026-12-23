@@ -65,6 +65,11 @@ SHALL need `security.CreateWebsite` of the room (403) and answer 404 for any id 
 - **WHEN** the owner calls `addKnowledgeWebsite` with the id of an Instructions room, of an AI project, of a Custom room, of a folder and with an id no room has
 - **THEN** each call answers 404
 
+#### Scenario: Room deleted during the call
+
+- **WHEN** the deletion of a Knowledge room ends while `addKnowledgeWebsite` checks an address for it
+- **THEN** the system answers 404 and the add is neither audited nor reported to the clients
+
 #### Scenario: Vectorization switched off after the room was made
 
 - **WHEN** vectorization is switched off and the owner adds a website to an existing Knowledge room
@@ -105,8 +110,8 @@ enabled on a portal with the AI gateway, and while a web-search configuration is
 
 When `changeTenantWalletServiceState` switches `AISearch`, when a web-search configuration is stored or cleared, and
 when `aiSettingsSetVectorization` stores or removes the embedding provider, the clients of the portal SHALL receive the
-AI configuration event, after which they read `security` again. A failure to send it after a web-search configuration
-or the vectorization settings are changed SHALL be logged and SHALL NOT fail the call.
+AI configuration event, after which they read `security` again. A failure to send it SHALL be logged and SHALL NOT
+fail the call.
 
 #### Scenario: Configuration stored and cleared
 
@@ -362,7 +367,8 @@ creator as it selects files by theirs, a group by the creators among its members
 ### Requirement: Websites go with their Knowledge room
 
 Deleting a Knowledge room SHALL delete its websites. A portal backup SHALL hold the websites of its Knowledge
-rooms, and a restore SHALL bring them back in the restored rooms with their creators.
+rooms, and a restore SHALL bring them back in the restored rooms with their creators. The backup holds no text of
+their pages, so a restored website SHALL be `Failed`, which allows indexing it again.
 
 #### Scenario: Room deleted
 
@@ -372,15 +378,15 @@ rooms, and a restore SHALL bring them back in the restored rooms with their crea
 #### Scenario: Backup and restore
 
 - **WHEN** a portal with a Knowledge room that holds two websites is backed up and restored
-- **THEN** `getKnowledgeWebsites` of the restored room lists the same two addresses with the same creators
+- **THEN** `getKnowledgeWebsites` of the restored room lists the same two addresses with the same creators,
+  each with `vectorizationStatus` `Failed`
 
 ### Requirement: Vectorization of a website
 
-`addKnowledgeWebsite` SHALL queue the indexing of the page at the added address, read through the portal's
-web-search provider, and answer `vectorizationStatus` `InProgress`; `getKnowledgeWebsites` and the listing of the
-room SHALL carry the website's `vectorizationStatus`. The indexing SHALL end `Completed` with the page's chunks
-stored, or `Failed` with none stored, also when it cannot be queued. A failed website SHALL be indexed again only
-through `retryKnowledgeWebsitesVectorization`.
+`addKnowledgeWebsite` SHALL queue the indexing of the page, read through the portal's web-search provider, and answer
+`vectorizationStatus` `InProgress`, which `getKnowledgeWebsites` and the room's listing carry too. An indexing that
+ends SHALL leave `Completed`, or `Failed`, also when it cannot be queued; one that stops, or whose outcome cannot be
+stored, leaves `InProgress`. Only `retryKnowledgeWebsitesVectorization` SHALL index a website again.
 
 #### Scenario: Website added
 
@@ -404,6 +410,32 @@ through `retryKnowledgeWebsitesVectorization`.
 - **WHEN** the provider reads the page of an added website and the page holds no text
 - **THEN** its `vectorizationStatus` becomes `Failed` and no chunk of it is stored
 
+#### Scenario: Indexing stopped
+
+- **WHEN** the process that indexes a website stops before the indexing ends
+- **THEN** the website stays `InProgress` until a user indexes it again
+
+#### Scenario: Indexing started a second time
+
+- **WHEN** the indexing of a website that is already `Completed` is started a second time by a repeated message
+- **THEN** its status and its chunks stay as they are and the page is not read again
+
+### Requirement: Chunks of a failed indexing
+
+When the indexing of a website ends `Failed`, the chunks it stored SHALL be deleted. When that delete fails, the
+failure SHALL be logged, and the knowledge search MAY find those chunks until the website is indexed again or the
+background delete of a deleted website removes them.
+
+#### Scenario: Search index refuses a part of the page
+
+- **WHEN** the search index refuses some chunks of a page and stores the others
+- **THEN** the website becomes `Failed` and the stored chunks are deleted
+
+#### Scenario: Website indexed again
+
+- **WHEN** chunks of a failed indexing are left and the website is indexed again with a page that has text
+- **THEN** the earlier chunks are deleted before the new ones are stored
+
 ### Requirement: Title of a website
 
 `getKnowledgeWebsites`, `addKnowledgeWebsite`, `retryKnowledgeWebsitesVectorization` and the listing of the room SHALL
@@ -425,28 +457,33 @@ surrounding spaces and cut to 400 characters. While there is none, `title` SHALL
 - **WHEN** the first indexing of `https://203.0.113.1/pricing` ends `Failed`
 - **THEN** the listing of the room carries `title` `https://203.0.113.1/pricing`
 
+#### Scenario: Hit of the knowledge search
+
+- **WHEN** the knowledge search of a chat finds the page of an indexed website
+- **THEN** the hit carries the `title` of the website
+
 ### Requirement: Chunks of a deleted website
 
-Deleting a website or its Knowledge room SHALL delete the stored chunks of the website's page, also while its
-indexing runs. When the vector store does not answer at that moment, the failure SHALL be logged and a background
-sweep SHALL delete the chunks on a later pass, once the store answers. A deleted website SHALL be absent from every
-answer from the moment of its delete, before its chunks are gone.
+Deleting a website or its Knowledge room SHALL delete the stored chunks of the website's page in the background, after
+which the knowledge search no longer finds them. When that delete fails, is not started or meets a running indexing,
+a background sweep SHALL start it again on a later pass. `getKnowledgeWebsites` and the listing of the room SHALL NOT
+show a deleted website from the moment of its delete.
 
 #### Scenario: Website deleted while indexed
 
 - **WHEN** the owner deletes a website while its indexing runs
-- **THEN** no chunk of its page stays once the indexing stops
+- **THEN** the indexing deletes the chunks it stored when it stops, or a later pass of the sweep has them deleted
 
 #### Scenario: Room deleted with indexed websites
 
 - **WHEN** the owner deletes a Knowledge room whose websites are indexed
-- **THEN** no chunk of their pages stays
+- **THEN** no chunk of their pages stays once the background delete has run
 
 #### Scenario: Vector store did not answer at the delete
 
 - **WHEN** a website is deleted while the vector store does not answer
-- **THEN** `getKnowledgeWebsites` and the listing of the room no longer show it, and a pass of the sweep after the
-  store answers again deletes its chunks
+- **THEN** `getKnowledgeWebsites` and the listing of the room no longer show it, and its chunks are deleted after a
+  pass of the sweep once the store answers again
 
 ### Requirement: Clients are told when the indexing of a website ends
 
@@ -551,8 +588,8 @@ Each website that `getKnowledgeWebsites`, the listing of its room, `addKnowledge
 
 After `addKnowledgeWebsite` or `deleteKnowledgeWebsite` stores its change, the clients of the accounts that may
 read the room SHALL receive the event that reports a created or a deleted website of that room, with the
-ids of the website and the room only, unless the send fails, which is logged. A call that changes nothing SHALL
-send no such event.
+ids of the website and the room only, and the readers of the AI rooms section `update-folder` of the room, unless the
+send fails, which is logged. A call that changes nothing SHALL send neither.
 
 #### Scenario: Website added
 
@@ -564,6 +601,11 @@ send no such event.
 
 - **WHEN** a Room manager deletes a website while a Viewer of the room listens to it
 - **THEN** the Viewer's client receives the deleted-website event with its id
+
+#### Scenario: AI rooms section
+
+- **WHEN** the owner watches the AI rooms section and adds a website to a Knowledge room, or deletes one
+- **THEN** the owner receives `update-folder` for the room
 
 #### Scenario: Refused call
 

@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
 /// The filters of <c>getFolderByFolderId</c> (<c>GET files/{folderId}</c>) on the websites of a Knowledge room: a type
-/// filter, an extension and a metadata filter leave them out, the search text matches their address, and the creator
+/// filter, an extension and a metadata filter leave them out, the search text matches their address and title, and the creator
 /// filter, of an account or of a group, selects them as it selects files. The listing is read as raw JSON, since the pinned SDK model drops the field.
 /// </summary>
 [Trait("Category", "Rooms")]

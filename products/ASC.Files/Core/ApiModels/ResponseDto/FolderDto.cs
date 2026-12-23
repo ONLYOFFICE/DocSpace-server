@@ -261,11 +261,12 @@ public class FolderDto<T> : FileEntryDto<T>
     public int? LinkedProjectsCount { get; set; }
 
     /// <summary>
-    /// How far the indexing of a Knowledge room's files for AI search has got, taken over all of them: `Failed` when
-    /// the indexing of any file failed, otherwise `InProgress` while any file is still being indexed, otherwise
-    /// `Completed`. It is the `vectorizationStatus` of the files in the room as `GET api/2.0/files/{folderId}`
-    /// returns them, so a file whose indexing stopped without an answer counts as `InProgress`. Null for a Knowledge
-    /// room that holds no file queued for indexing, for every other room type and for a folder that is not a room.
+    /// How far the indexing of a Knowledge room's files and websites for AI search has got, taken over all of them:
+    /// `Failed` when the indexing of any of them failed, otherwise `InProgress` while any is still being indexed,
+    /// otherwise `Completed`. It is the `vectorizationStatus` of the files and websites in the room as
+    /// `GET api/2.0/files/{folderId}` returns them, so one whose indexing stopped without an answer counts as
+    /// `InProgress`. Null for a Knowledge room that holds no website and no file queued for indexing, for every other
+    /// room type and for a folder that is not a room.
     /// </summary>
     /// <example>2</example>
     public VectorizationStatus? VectorizationStatus { get; set; }

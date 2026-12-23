@@ -232,7 +232,7 @@ public class AiHubController(
     /// The call keeps only the websites whose address or page title contains `filterValue`, case-insensitive.
     /// The total in the answer counts the matching websites of all pages.
     /// A `sortBy` of `AZ` sorts by page title. A website without a page title takes its address without `http://` or `https://`.
-    /// `Author` sorts by the ID of the account that added the website.
+    /// A `sortBy` of `Author` sorts by the ID of the account that added the website.
     /// Any other file sort field, such as `Size`, sorts by the time the website was added.
     /// Websites with equal values are then ordered by their IDs, in the same direction.
     /// With `sortBy` and without `sortOrder`, the call sorts in ascending order.
@@ -271,13 +271,14 @@ public class AiHubController(
 
     /// <remarks>
     /// Adds the address of a public web page to a knowledge base and returns the new website.
-    /// An AI chat that uses the knowledge base can then open the page.
     /// The portal checks the host in DNS but does not request the address itself.
     /// The page is then read through the portal's web-search provider and indexed in the background.
+    /// Once it is indexed, an AI chat that uses the knowledge base can find its text.
     /// The call returns the website with `vectorizationStatus` `InProgress`.
+    /// If the indexing cannot be queued, the portal sets `Failed`. If that also fails, the website stays `InProgress`.
     /// To see the result, repeat `GET api/2.0/files/rooms/{id}/websites` until the status is `Completed` or `Failed`.
-    /// If the indexing cannot be queued, the call returns the website as `Failed`.
-    /// The portal does not repeat a failed indexing.
+    /// A website whose indexing stops without finishing stays `InProgress`, so limit the number of repeats.
+    /// The portal does not repeat a failed or stopped indexing.
     /// To repeat it, use `POST api/2.0/files/rooms/{id}/websites/vectorization`.
     /// The website's `security.Vectorization` flag tells when that call is possible.
     /// Requires `security.CreateWebsite` of the knowledge base to be true for the caller. Other callers get 403.
@@ -293,6 +294,7 @@ public class AiHubController(
     /// This includes a host name that resolves to such an address.
     /// If DNS fails or takes over 3 seconds, the call returns 400 and adds nothing. Try such an address again later.
     /// If the ID is not a knowledge base, the call returns 404.
+    /// It also returns 404 if the knowledge base is deleted during the call.
     /// It also returns 403 if AI features are turned off on the portal.
     /// </remarks>
     /// <summary>Add a knowledge base website</summary>
@@ -301,7 +303,7 @@ public class AiHubController(
     [SwaggerResponse(200, "The website added to the knowledge base", typeof(KnowledgeWebsiteDto))]
     [SwaggerResponse(400, "The address is missing, empty, longer than 2048 characters without the surrounding spaces, not an absolute http or https URL with a host, or holds a user name, a space or a control character, or its host does not exist, could not be checked in DNS, or is or resolves to an address the portal blocks")]
     [SwaggerResponse(403, "The caller may not create content in the knowledge base, or vectorization, web search or the AI features are turned off on the portal")]
-    [SwaggerResponse(404, "No knowledge base has this id")]
+    [SwaggerResponse(404, "No knowledge base has this id, or it was deleted during the call")]
     [SwaggerResponse(409, "The knowledge base already holds this address")]
     [HttpPost("{id}/websites")]
     public async Task<KnowledgeWebsiteDto> AddKnowledgeWebsite(AddKnowledgeWebsiteRequestDto inDto)
@@ -317,13 +319,16 @@ public class AiHubController(
 
     /// <remarks>
     /// Queues the indexing of knowledge base websites again, and returns them.
-    /// This works for a website whose indexing failed or stopped without finishing.
+    /// This works for a website that is `Failed`, or `InProgress` while nothing is indexing it.
     /// The call skips any other listed website without an error and returns it unchanged.
     /// The website's `security.Vectorization` flag tells whether the call would queue it.
     /// Each queued page is read again through the portal's web-search provider and indexed in the background.
     /// The call returns the listed websites ordered by ID, each in the state the call left it in.
-    /// A queued website has `vectorizationStatus` `InProgress`, or `Failed` if its indexing cannot be queued.
+    /// It leaves out a website deleted during the call.
+    /// A queued website has `vectorizationStatus` `InProgress`.
+    /// If its indexing cannot be queued, the portal sets `Failed`. If that also fails, the website stays `InProgress`.
     /// To see the result, repeat `GET api/2.0/files/rooms/{id}/websites` until the status is `Completed` or `Failed`.
+    /// A website whose indexing stops without finishing stays `InProgress`, so limit the number of repeats.
     /// Requires `security.CreateWebsite` of the knowledge base to be true for the caller. Other callers get 403.
     /// It needs the right to create content there, with vectorization and web search turned on.
     /// The call changes data. A repeated call skips a website whose new indexing has started or ended `Completed`.
@@ -352,11 +357,12 @@ public class AiHubController(
 
     /// <remarks>
     /// Deletes a website from a knowledge base.
-    /// The room owner and the room managers may delete any website.
-    /// The account that added a website may delete it while it may create content in the knowledge base.
-    /// Other callers get 403.
+    /// Only the room owner, a room manager, or the account that added the website can call it. Other callers get 403.
+    /// Without managing the room, that account also needs the right to create content there.
+    /// That right needs vectorization turned on.
     /// The call changes data and cannot be undone. A repeated call returns 404.
-    /// The call also deletes the indexed text of the website's page. If the vector store does not answer, a background pass deletes that text later.
+    /// The indexed text of the page is deleted in the background. Until then, an AI chat can still find it.
+    /// If that delete fails, a background pass repeats it.
     /// A `websiteId` the knowledge base does not hold returns 404, including a website of another knowledge base.
     /// If the ID is not a knowledge base, the call returns 404.
     /// It also returns 403 if AI features are turned off on the portal.

@@ -314,8 +314,9 @@ public class AiHubService(
     /// <summary>
     /// Adds the address to the Knowledge room, queues the indexing of its page and returns the room with the stored website,
     /// or with null when the room already holds it. A website whose indexing could not be queued is returned <see cref="VectorizationStatus.Failed"/>,
-    /// or in the state its indexing left it in when the publish threw after delivering the event. When the room was deleted
-    /// before the website was stored, the website is marked deleted and the room is not found.
+    /// in the state its indexing left it in when the publish threw after delivering the event, or as it was stored when the
+    /// failure could not be written. When the room was deleted before the website was stored, the website is marked deleted
+    /// and the room is not found.
     /// </summary>
     public async Task<(Folder<int> Room, KnowledgeWebsite Website)> AddKnowledgeWebsiteAsync(int roomId, string url)
     {
@@ -385,7 +386,7 @@ public class AiHubService(
     /// Queues the indexing of each of the websites of the Knowledge room that
     /// <see cref="VectorizationHelper.CanIndexKnowledgeWebsiteAgain"/> allows and skips the others. Returns the room with the
     /// websites, ordered by id, in the state the call left them in; a website deleted meanwhile is not in the answer, and one
-    /// whose indexing could not be queued is <see cref="VectorizationStatus.Failed"/>.
+    /// whose indexing could not be queued is <see cref="VectorizationStatus.Failed"/>, unless that could not be written.
     /// </summary>
     public async Task<(Folder<int> Room, List<KnowledgeWebsite> Websites)> RetryKnowledgeWebsitesVectorizationAsync(int roomId, IReadOnlySet<int> websiteIds)
     {
@@ -502,8 +503,8 @@ public class AiHubService(
     }
 
     /// <summary>
-    /// Returns the Knowledge room with one page of its websites whose address holds <paramref name="text"/>, and their
-    /// number.
+    /// Returns the Knowledge room with one page of its websites whose address or page title holds <paramref name="text"/>,
+    /// and their number.
     /// </summary>
     public async Task<(Folder<int> Room, List<KnowledgeWebsite> Websites, int Total)> GetKnowledgeWebsitesAsync(int roomId, int startIndex, int count, OrderBy orderBy, string text)
     {

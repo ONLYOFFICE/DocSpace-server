@@ -34,7 +34,8 @@
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
-/// A public web page added to a knowledge base, which an AI chat that uses the knowledge base can open.
+/// A public web page added to a knowledge base. Once it is indexed, an AI chat that uses the knowledge base can find
+/// its text.
 /// </summary>
 public class KnowledgeWebsiteDto
 {
@@ -70,8 +71,9 @@ public class KnowledgeWebsiteDto
     public ApiDateTime Created { get; set; }
 
     /// <summary>
-    /// How far the indexing of the page for AI search has got: `InProgress` from the moment the website is added,
-    /// then `Completed` when the page is indexed or `Failed` when it could not be.
+    /// How far the indexing of the page for AI search has got: `InProgress` from the moment the website is added or its
+    /// indexing is queued again, then `Completed` when the page is indexed or `Failed` when it could not be. A website
+    /// whose indexing stopped without finishing stays `InProgress`, and one restored from a backup is `Failed`.
     /// </summary>
     /// <example>1</example>
     public required VectorizationStatus VectorizationStatus { get; set; }
@@ -79,7 +81,8 @@ public class KnowledgeWebsiteDto
     /// <summary>
     /// What the calling account may do with the website. `Vectorization` is true when
     /// `POST api/2.0/files/rooms/{id}/websites/vectorization` would queue its indexing again: `security.CreateWebsite`
-    /// of the knowledge base is true for the account, and the indexing failed or stopped without finishing.
+    /// of the knowledge base is true for the account, and the website is `Failed`, or `InProgress` while nothing is
+    /// indexing it.
     /// </summary>
     /// <example>{"Vectorization": false}</example>
     public IDictionary<FileSecurity.FilesSecurityActions, bool> Security { get; set; }

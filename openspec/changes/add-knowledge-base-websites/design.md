@@ -46,7 +46,6 @@ See proposal.md for the motivation. The parts of today's server the design build
   title was a non-goal too until 2026-12-22 (§11).
 - Ranking files and pages in the server: OpenSearch orders the one list (§5).
 - Hits split by source, or a filter by source: no caller needs one (decided 2026-12-21).
-- Soft deletion of websites and a sweep of orphaned chunks: a later change (§8, "Deleting the chunks").
 - Websites in an agent's Knowledge folder, in any room type other than Knowledge, or in a third-party room.
 - A filter value that lists websites only (`FilterType`); added later if the product asks for it, refused
   outside a Knowledge room.
@@ -66,14 +65,14 @@ unique `(tenant_id, room_id, active_url_hash)`, index `(tenant_id, room_id, crea
 - **Why a table, not a kind of file.** A file row brings storage, versions, vectorization status, quota and
   every file code path; a website has none of that.
 - **Why no cascade on the room (revised 2026-12-20).** The first version had `ON DELETE CASCADE` on `room_id`. Rows
-  the database deletes on its own are seen by no code, so the chunks of their pages (§8) could neither be deleted
-  nor marked for a later sweep. `FolderDao.DeleteFolderAsync` deletes the websites of every room of the deleted
-  subtree in its transaction, next to `DeleteAiProjectRoomsByRoomAsync`, on the context the transaction is opened
-  on (the other cleanups of that method run on a second context, outside the transaction: an existing defect, not
-  fixed here), and their chunks after the commit. A restrict key would not do either: the soft deletion of §9 keeps
+  the database deletes on its own are seen by no code, so the chunks of their pages (§8) could neither be deleted nor
+  marked for a later sweep. `FolderDao.DeleteFolderAsync` deletes the websites of every room of the deleted subtree in
+  its transaction, next to `DeleteAiProjectRoomsByRoomAsync`, on the context the transaction is opened on (the other
+  cleanups of that method run on a second context, outside the transaction: an existing defect, not fixed here); their
+  chunks go in the background after the commit (§9). A restrict key would not do either: the soft deletion of §9 keeps
   marked rows, which would then stop the room's deletion. The tenant key keeps its cascade: removing a tenant row
-  removes its websites; their chunks stay (§8). To check during implementation: the backup still restores the
-  table after `files_folder` without the foreign key (the declared relation of §6 orders it).
+  removes its websites; their chunks stay (§8). To check during implementation: the backup still restores the table
+  after `files_folder` without the foreign key (the declared relation of §6 orders it).
 - **Third party later.** A third-party Knowledge room would get a nullable string column and a nullable
   foreign key, as `files_roomgroup` has; nothing is added now.
 - **Unique address.** The address is stored as sent, trimmed; a second add of the same string answers 409.
@@ -122,9 +121,9 @@ total = websitesTotal + foldersTotal + filesTotal
   title (§11), `Author` by creator, `DateAndTime` and `DateAndTimeCreation` by creation time; every other value by
   creation time. Ties by id. The order of the files does not change. So without `sortBy` the websites of the
   listing can come in another order than those of `getKnowledgeWebsites`, which puts the newest first.
-- **DTO.** `FolderContentDto.Websites` (list of `KnowledgeWebsiteDto`: `id`, `url`, `createdBy` as an employee,
-  `created`), set for a Knowledge room (empty when none), absent (null) elsewhere. `Count` and `Total` and their
-  descriptions now include websites.
+- **DTO.** `FolderContentDto.Websites` (list of `KnowledgeWebsiteDto`: `id`, `url`, `title` (§11), `createdBy` as an
+  employee, `created`, `vectorizationStatus` (§8), `security` (§10)), set for a Knowledge room (empty when none),
+  absent (null) elsewhere. `Count` and `Total` and their descriptions now include websites.
 - **Alternative rejected: the client pages two lists.** No server change in the listing, but every client
   merges two paged sources, keeps two totals and two offsets, and the selection and counters get it wrong.
 
@@ -174,6 +173,9 @@ more.
     depend on the Internet. The page is read later by the portal's web-search provider, outside the server.
   - Why `http` stays allowed (decided 2026-12-20): the server makes no request to the address, and pages served
     over `http` only still exist.
+- **The room deleted meanwhile.** The DNS check gives a deletion of the room time to end, so the add reads the room again
+  after the insert; when it is gone, the row is marked deleted (§9) and the answer is 404, with no audit record, event
+  or indexing (`AiHubService.cs::AddKnowledgeWebsiteAsync`, CODE-ONLY). A window stays (Risks).
 - **Audit.** New `MessageAction` values for add and delete, written after the change. The event's description is
   the room title, the website id and the address; the audit text uses the first two, so the portal audit trail
   shows the id, not the address (decided 2026-12-17).
@@ -200,14 +202,16 @@ service `common/ASC.Socket.IO`; they moved to the hub on 2026-12-20, when the ba
 - **Why not `s:modify-folder` with a new `type`.** The web client chooses the list by
   `opt.type === "file" ? files : folders`; a website would be taken for a folder, and with ids from its own
   sequence an old client would remove or replace the folder that has the same id.
-- **Why not `update-folder` of the room.** It refreshes the room's own card, not the list.
+- **Why not `update-folder` of the room alone.** It refreshes the room's own card, not the list. It is sent as well, to
+  the readers of the AI rooms section, after an add, a delete and each change of the state of an indexing, because the
+  card shows the room's `vectorizationStatus`.
 - The room's deletion already notifies its readers; websites deleted with their room send no event.
-- **`update` when the indexing ends (§8).** `SocketManager.UpdateKnowledgeWebsiteAsync` sends
-  `update-knowledge-website`, which its hub entry emits as `s:modify-knowledge-website` `{ cmd: "update", id, roomId,
-  vectorizationStatus, title }`, to the same rooms. Unlike create and delete, the state and the title (§11) go in the
-  payload: only they change, and the API has no read of one website, so a client would re-read a page of `getKnowledgeWebsites`
-  for every website that ends, for every open client of the room. Both are the same for every reader. No event
-  when the website was deleted meanwhile.
+- **`update` when the state of the indexing changes (§8).** It is sent when the indexing ends, is queued again (§10)
+  or could not be queued. `SocketManager.UpdateKnowledgeWebsiteAsync` sends `update-knowledge-website`, which its hub
+  entry emits as `s:modify-knowledge-website` `{ cmd: "update", id, roomId, vectorizationStatus, title }`, to the same
+  rooms. Unlike create and delete, the state and the title (§11) go in the payload: only they change, and the API has
+  no read of one website, so a client would re-read a page of `getKnowledgeWebsites` for every website that ends, for
+  every open client of the room. Both are the same for every reader. No event when the website was deleted meanwhile.
 
 ### 5. AI: the knowledge search reads the websites' pages (revised 2026-12-21)
 
@@ -241,29 +245,33 @@ removed without a transition.
 - **When.** Under the conditions of the search: vectorization on, not for the form-analysis sub-agent. Whether the
   round can open pages does not matter. An agent's Knowledge folder holds no website, so the search of an agent
   does not change. With vectorization off the round gets nothing of the websites, as of the files.
-- **No check of the hits against the database**, as for files. A deleted website is found until its chunks are
-  removed, at once after the commit or by the sweep of §9 (every 10 minutes by default). A website being indexed
-  again is found with only the chunks its task has written so far, since the task deletes the earlier ones first
-  (§8). A file has the same windows.
+- **No check of the hits against the database**, as for files. A deleted website is found until its chunks are removed
+  in the background (§9), and chunks a failed indexing could not delete are found until the website is indexed again
+  or deleted (§8). A website being indexed again is found with only the chunks its task has written so far, since the
+  task deletes the earlier ones first (§8). A file has the same windows.
 
 ### 6. Backup
 
 The table is declared for backup and restore per `.claude/rules/backup-tables.md`, with `room_id` mapped to the
 restored folder ids and `create_by` to the users. A deleted website (§9) is not restored
-(`FilesModuleSpecifics.TryPrepareRow` skips a row whose `deleted_on` is set): its room may be gone, and its chunks
-are not in the backup either. Not a condition of the backup's select: `GetDeleteCommandConditionText` reuses that
-condition, so the delete of a portal's rows would then leave the marked ones. The backup and the restore skip
-generated columns (`BackupPortalTask`, `RestoreDbModuleTask`: `SHOW COLUMNS`, `GENERATED`), so `active_url_hash` and
-`sort_title` are computed again on restore.
+(`FilesModuleSpecifics.TryPrepareRow` skips a row whose `deleted_on` is set): its room may be gone, and its chunks are
+not in the backup either. Not a condition of the backup's select: `GetDeleteCommandConditionText` reuses that
+condition, so the delete of a portal's rows would then leave the marked ones. A restored website is `Failed`, whatever
+the archive holds: the text of its page is only in the search index, so `Completed` would promise hits that do not
+exist, and `Failed` lets a user index it again. `TryPrepareRow` sets it in the restore of a portal
+(`FilesModuleSpecificsTests.cs::TryPrepareRow_FilesKnowledgeWebsite_BecomesFailed`), and
+`RestorePortalTask.cs::FailKnowledgeWebsitesAsync` in the restore of a full dump (CODE-ONLY). The backup and the
+restore skip generated columns (`BackupPortalTask`, `RestoreDbModuleTask`: `SHOW COLUMNS`, `GENERATED`), so
+`active_url_hash` and `sort_title` are computed again on restore.
 
 ### 7. Reading a page: an internal route of the AI chat service and a client in ASC.AI.Core
 
-The page text for a later vectorization comes from the portal's web-search provider, which the AI chat service
+The page text for the vectorization (§8) comes from the portal's web-search provider, which the AI chat service
 owns (provider, key, billing metadata). The server does not call the provider itself; it calls the AI chat
 service, which exposes one route for it outside the API prefix:
 
 - `POST {ai:chat:url}/internal/web-search/crawl`, body `{ "url": string, "source"?: { "id": string, "type"?,
-  "title"? } }`, one page per request (one link is one vectorization task later). `source` is the entry the
+  "title"? } }`, one page per request (one link is one vectorization task). `source` is the entry the
   request is billed to, passed only to the ONLYOFFICE gateway.
 - Answers: 200 `{ "data": [...] }` (the provider's results: `url`, `title`, `text`, ...); 400 a body that is not
   that shape; 401 no credentials; 403 a Guest, AI off, a cookie of another portal, or a key without the scope
@@ -291,6 +299,9 @@ service, which exposes one route for it outside the API prefix:
   the standard client's timeout, another status, an unreadable body or one above 16 MiB. An unknown answer is
   never a refusal. The call throws only on its own cancellation, and when the portal's cookie settings or
   address cannot be read before the request.
+- **The provider's time.** The AI chat service asks the provider through the library `@onlyoffice/ai-chat`, which
+  aborts a request after 15 s and tries a request that failed or was aborted once more, 250 ms later. This comes from
+  reading the code of the installed library; no characterization test pins it.
 - **HTTP.** The standard `customHttpClientNoCookie` (one handler serves every portal) with its timeout; no new
   client or setting.
 
@@ -301,43 +312,56 @@ knowledge search reads the chunks (§5).
 
 - **Where the code lives.** `ASC.AI.Core` references `ASC.Files.Core`, not the other way. In `ASC.Files.Core`: the
   integration event `KnowledgeWebsiteVectorizationIntegrationEvent` (`WebsiteId`, `RoomId`; tenant and creator from
-  the base event), published by `AiHubService`; the chunk class `WebsiteChunk`; `KnowledgeWebsiteVectors`; the
-  queries of the status. In `ASC.AI.Core`: `KnowledgeWebsiteVectorizationTask : DistributedTaskProgress`, which
-  needs `WebCrawlClient` (§7). In `ASC.AI.Worker`: the handler and `RegisterQueue<KnowledgeWebsiteVectorizationTask>(10)`
-  (fewer than the 20 of files: each task calls the web-search provider), in `AddAiWorkerServices`, which the
-  Monolith uses too.
-- **State.** `vectorization_status` of the website's row: `InProgress` on insert, `Completed` or `Failed` set by
-  the task. The publish runs after the commit in its own catch; when it fails, the row is set `Failed` and the
-  update event is sent, both best effort, so that no website stays `InProgress` without a task. If the event was
-  delivered after all, the task writes its own outcome over it. `retryKnowledgeWebsitesVectorization` moves a
-  `Failed` row, or an `InProgress` one whose heartbeat nobody holds, to `InProgress` and publishes the event again
-  (§10).
+  the base event), published by `AiHubService`; the event `KnowledgeWebsiteVectorsDeletionIntegrationEvent`
+  (`WebsiteId`, §9); the chunk class `WebsiteChunk`; `KnowledgeWebsiteVectors`; the queries of the status. In
+  `ASC.AI.Core`: `KnowledgeWebsiteVectorizationTask : DistributedTaskProgress`, which needs `WebCrawlClient` (§7). In
+  `ASC.AI.Worker`: the handler and `RegisterQueue<KnowledgeWebsiteVectorizationTask>(10)` (fewer than the 20 of files:
+  each task calls the web-search provider), and the handler, the channel and the service of the deletion (§9), in
+  `AddAiWorkerServices`, which the Monolith uses too.
+- **State.** `vectorization_status` of the website's row: `InProgress` on insert, `Completed` or `Failed` set by the
+  task. The publish runs after the commit in its own catch; when it fails, the row is set `Failed` and the update
+  event is sent, both best effort: a row whose `Failed` could not be written stays `InProgress`. `Completed` and
+  `Failed` are written only over `InProgress` (`KnowledgeWebsiteOutcomeTests`), and no event is sent when no row
+  moved. So if the event of a failed publish was delivered after all, the outcome written first stays: a task that
+  finds the website `Failed` when it starts ends without reading the page, and one that finds it so at its end deletes
+  its chunks
+  (`KnowledgeWebsiteVectorizationTaskEndTests.cs::Completed_TheWebsiteBecameFailedMeanwhile_StaysFailedWithoutChunksOrAnEvent`).
+  `retryKnowledgeWebsitesVectorization` moves a `Failed` row, or an `InProgress` one whose heartbeat nobody holds, to
+  `InProgress` and publishes the event again (§10).
+- **A run that changes nothing.** A run that does not get the heartbeat or cannot read the website leaves the status
+  as it is, and one that finds the website not `InProgress` leaves the status and the chunks
+  (`KnowledgeWebsiteVectorizationTaskNotStartedTests`). In the first case, and when the worker stops during a run, the
+  website stays `InProgress` until a user indexes it again (§10): nothing on the server does it.
 - **Heartbeat.** The task holds the heartbeat `knowledge_website_vectorization_{id}` (3 min timeout, 1 min pulse,
   as files), not `vectorization_{id}`, whose ids are file ids. It keeps two runs of one website from writing at
   once when the bus delivers an event twice; a run that finds it held ends without touching the row, as
-  `VectorizationTask` does. The task releases it before it writes its outcome (§10).
-- **The run.** Set the tenant and sign in the creator (`CreateBy`); AI off or no embedding provider is `Failed`.
-  Read the page with `WebCrawlClient.CrawlAsync(url, source: { roomId, "Room", room title })`, the source the
-  provider's billing reads. Every answer other than `Ok` is `Failed`. The texts of the pages are joined with an
-  empty line; an empty result, or one longer than `ai:vectorization` `MaxContentLengthBytes`, is `Failed`. Then
-  delete the website's earlier chunks, split the text with `TextChunkingHelper.Split` and the chunker settings of
-  files, and embed and upsert the chunks in batches of `ChunksBatchSize` with the embedding generator of the room
-  (`EmbeddingGeneratorFactory.CreateAsync(room)`). A failure deletes the chunks written so far. No retry inside the
-  task.
+  `VectorizationTask` does. The task writes `Completed` before it releases it and `Failed` after (§10).
+- **The run.** Set the tenant and sign in the creator (`CreateBy`); AI off or no embedding provider is `Failed`. Read
+  the page with `WebCrawlClient.CrawlAsync(url, source: { roomId, "KnowledgeBase", room title })`, the source the
+  gateway's billing reads; the embeddings of a Knowledge room carry the same one
+  (`EmbeddingSourceTests.cs::Embedding_IsBilledToTheKindOfItsRoom`). Every answer other than `Ok` is `Failed`. The
+  texts of the pages are joined with an empty line; an empty result, or one longer than `ai:vectorization`
+  `MaxContentLengthBytes`, is `Failed`. Then delete the website's earlier chunks, split the text with
+  `TextChunkingHelper.Split` and the chunker settings of files, and embed and upsert the chunks in batches of
+  `ChunksBatchSize` with the embedding generator of the room (`EmbeddingGeneratorFactory.CreateAsync(room)`). A bulk
+  write that OpenSearch answers with 200 but some refused items is a failure
+  (`VectorStoreCollectionUpsertTests.cs::UpsertAsync_OkAnswerWithARefusedItem_Throws`), for files too. A failure
+  deletes the chunks written so far; when that delete fails, it is logged, the website is `Failed` all the same and
+  the chunks can be found until the next indexing of the website deletes them or the website is deleted (§9). No retry
+  inside the task.
 - **Index.** `knowledge_website_embeddings`, documents `WebsiteChunk { Id (Guid v7), TenantId, RoomId, WebsiteId,
-  Url, Title, TextEmbedding, Embedding }`, `Title` the page's title or the address; dimension and model from
+  Url, Title, TextEmbedding, Embedding }`, `Title` the title the row gets (§11) or the address; dimension and model from
   `VectorizationGlobalSettings`, as for files. Not `files_embeddings`: a new field there leaves the documents of
   every file without it, and the knowledge search maps every hit to a file editor link. The search sends one query
   to both indexes, so no scores of two queries have to be compared (§5).
 - **Deleting the chunks.** `KnowledgeWebsiteVectors` (singleton, `ASC.Files.Core/Vectorization`) is the one place of
-  the index's name, its collection, `DeleteByWebsiteAsync(tenantId, websiteId)`, `DeleteByRoomsAsync(tenantId,
-  roomIds)` and the heartbeat key. A delete marks the row and removes the chunks later or at once (§9).
+  the index's name, its collection, `DeleteByWebsiteAsync(tenantId, websiteId)` and the heartbeat key. A delete marks the
+  row, and the chunks are removed in the background (§9).
 - **Deleted while indexed.** A delete can come between two upserts of the task, after which a later upsert would
   outlive it. After each batch and in its `finally` the task reads whether the row still exists (a marked row reads
   as gone, §9); when it does not, it deletes its chunks, sends no event and ends. It leaves the marked row to the
-  sweep. One of the two always deletes the chunks: either the task's read
-  comes after the delete's commit and the task deletes them, or the commit comes after the task's upsert and the
-  delete, which refreshes the index before its `delete_by_query` (`VectorStoreCollection.DeleteAsync`), sees them.
+  sweep. The background delete does nothing while the task holds the heartbeat, so the row stays, and a later pass of the
+  sweep deletes whatever chunks are left before the row (§9).
 - **The room's state.** "Indexing state of a Knowledge room" counts the websites: a second precompiled query
   (`files_knowledge_website`, `tenant_id` and `room_id in (...)`, grouped by room and status) on the prefix
   `(tenant_id, room_id)` that both indexes of the table share, once per page of rooms, merged in C# with the files'
@@ -346,10 +370,14 @@ knowledge search reads the chunks (§5).
   2026-12-20 on MySQL 9.7.1, see tasks.md 15.2). The task sends `update-folder` of the room after
   its outcome, as `VectorizationTask` does.
 - **Tests.** The integration stacks have no web-search provider, so the tests store a configuration of a provider the
-  AI chat service does not support (§12): the add is allowed and the crawl fails. They add a
-  website and see it reach `Failed`, with the update event and the room's state; this proves the publish, the
-  subscription, the handler, the queue, the status write and the events. `Completed`, the chunks and a delete
-  during a run need a stand-in for the provider and the embeddings and are CODE-ONLY.
+  AI chat service does not support (§12): the add is allowed and the crawl fails. They add a website and see it reach
+  `Failed`, with the update event and the room's state; this proves the publish, the subscription, the handler, the
+  queue, the status write and the events. `KnowledgeWebsiteChunksDeleteTests` writes chunks into the stand's index
+  itself and deletes a website and a room through the API. Unit tests cover how a run starts and ends:
+  `KnowledgeWebsiteVectorizationTaskNotStartedTests`, `KnowledgeWebsiteVectorizationTaskEndTests`,
+  `KnowledgeWebsiteOutcomeTests`, `KnowledgeWebsiteVectorsTests`. Reading a page, embedding it and writing its chunks
+  (`KnowledgeWebsiteVectorizationTask.cs::IndexAsync`) are CODE-ONLY: they need a stand-in for the provider and the
+  gateway.
 
 ### 9. Deleting a website: a mark, then a sweep (added 2026-12-21)
 
@@ -364,20 +392,30 @@ of the website any more. A deleted website is now marked, as a file's vectorizat
   the API, the listing, the counts, the room's state, the chat tool and the task (the read of one website, the write
   of the status) has `deleted_on is null`; only the queries of the removal and of the sweep see marked rows. A marked
   website is therefore gone for every caller at once, and the task's checks of §8 see it as deleted.
-- **At once, after the commit.** Both deletes then remove the chunks (`DeleteByWebsiteAsync`, `DeleteByRoomsAsync`)
-  in their own catch, as before, and, when that answered, the marked rows (`deleted_on is not null`, one delete for
-  the website or for the rooms). A failure is logged and leaves the marked rows to the sweep. A delete by query that
-  OpenSearch answers with 200 but stopped early (`timed_out`, or `failures` not empty) is a failure too:
-  `VectorStoreCollection.DeleteAsync` throws on it, because the client takes such an answer as valid even with
-  `ThrowExceptions()` (`VectorStoreCollectionDeleteTests.cs::DeleteByQuery_OkAnswerWithAFailure_ClientWithThrowExceptionsDoesNotThrowAndCallsItValid`).
-- **The sweep.** `OrphanVectorsCleanerService` (ASC.AI.Worker, active-passive, period `ai:orphanVectorsCleaner:period`,
-  10 minutes by default, read with `ReadInterval` from 5 seconds to 1 day, as `ai:orphanAttachmentsCleaner:period`)
-  takes, after the files' rows, up to 100 marked websites marked before the period started, oldest mark first, and
-  sets their mark to now, which moves them behind the others: a website that fails again does not block the
-  batches behind it. For each it takes the website's heartbeat (§8), skips the website when the heartbeat is held, so
-  that a running task finishes first, deletes its chunks and then its row; a failure is logged and leaves the row
-  for the next pass. Only marks older than the period: a mark younger than that belongs to a delete whose own
-  removal may still run.
+- **In the background, after the commit (revised 2026-12-23).** Both deletes publish
+  `KnowledgeWebsiteVectorsDeletionIntegrationEvent` for each marked website, in a catch of their own; a failed publish
+  is logged and leaves the row to the sweep. In the AI worker `KnowledgeWebsiteVectorsDeletionProcessingService` takes
+  the website's heartbeat (§8), does nothing when it is held, deletes the chunks and then the row, as
+  `VectorsDeletionProcessingService` does for a file. A failure leaves the row to the sweep. With no OpenSearch
+  configured the row is removed; one that is configured but cannot be reached is a failure
+  (`KnowledgeWebsiteVectorsDeletionTests`). Until 2026-12-23 the API deleted the chunks itself before it answered: it
+  took an OpenSearch it could not reach for one without an index, and it did not wait for a running task, so chunks
+  could outlive their row. A delete by query that OpenSearch answers with 200 but stopped early (`timed_out`, or
+  `failures` not empty) is a failure too: `VectorStoreCollection.DeleteAsync` throws on it, because the client takes
+  such an answer as valid even with `ThrowExceptions()`
+  (`VectorStoreCollectionDeleteTests.cs::DeleteByQuery_OkAnswerWithAFailure_ClientWithThrowExceptionsDoesNotThrowAndCallsItValid`).
+- **The sweep.** `OrphanVectorsCleanerService` (ASC.AI.Worker, active-passive, period
+  `ai:orphanVectorsCleaner:period`, 10 minutes by default, read with `ReadInterval` from 5 seconds to 1 day, as
+  `ai:orphanAttachmentsCleaner:period`) takes, after the files' rows, up to 100 marked websites marked before the
+  period started, oldest mark first, and sets their mark to now, which moves them behind the others: a website that
+  fails again does not block the batches behind it. For each it publishes the event above again and deletes nothing
+  itself. Only marks older than the period: a mark younger than that belongs to a delete whose own event may still be
+  handled (`OrphanVectorsSweepTests.cs::Sweep_WebsitesMarkedAMinuteEitherSideOfThePeriod_SendsOnlyTheOlderOne`).
+- **The log.** While OpenSearch does not answer, the service writes one warning for the first website and none for the
+  others within a minute (`WarningThrottle`,
+  `KnowledgeWebsiteVectorsDeletionTests.cs::Delete_OpenSearchCannotBeReached_SeveralWebsitesAreOneWarning`). A
+  heartbeat that was not released has a warning of its own. The sweep logs how many websites it sent again, also when
+  a pass fails halfway. The delete of the file vectors logs the same way.
 - **Why not a separate table of deleted websites.** It would keep the reads and the unique key as they are, but it
   is a second table for one row's state; decided 2026-12-21 to keep the state on the row.
 
@@ -409,25 +447,29 @@ an add, which gave the website a new id and wrote both into the room history.
 - **The move.** For each website to index again, one update sets `InProgress` where the row is in the state the call
   read (`Failed`, or `InProgress`) and not marked, and its row count decides: of two calls at once on a `Failed`
   website only one queues a task and the other skips it. Two calls at once on a stopped `InProgress` website both
-  queue one; the second task finds the heartbeat of the first and ends, or, when the first has already ended, reads
-  the page once more. The websites whose update changed nothing are read again, and one deleted meanwhile drops out
-  of the answer. Then, as after an add: the update event with `InProgress` of each moved website and one
-  `update-folder` of the room, each best effort, before the publishes, so that a task that ends quickly is not
-  followed by an older `InProgress`; then the publish of `KnowledgeWebsiteVectorizationIntegrationEvent` of each, in
-  its own catch, whose failure sets that row `Failed` again with its events (§8 "State"). An update that throws
-  stops the list and fails the call, but the websites moved before it still get their events and publishes, so none
-  of them stays `InProgress` without a task. The answer is the listed
-  websites in the state the call left them in, by id. The event carries the caller, so the task signs in the account
-  that asked for it, not the creator of the website.
+  queue one; the second task finds the heartbeat of the first and ends, or, when the first has already ended, finds
+  the website no longer `InProgress` and ends too. The websites whose update changed nothing are read again, and one
+  deleted meanwhile drops out of the answer. Then, as after an add: the update event with `InProgress` of each moved
+  website and one `update-folder` of the room, each best effort, before the publishes, so that a task that ends
+  quickly is not followed by an older `InProgress`; then the publish of
+  `KnowledgeWebsiteVectorizationIntegrationEvent` of each, in its own catch, whose failure sets that row `Failed`
+  again if it is still `InProgress` (§8 "State"). The events of the rows set `Failed` follow the last publish, with
+  one `update-folder` of the room. The readers of the room are computed once for the moved websites and once for those
+  that could not be queued (CODE-ONLY). An update that throws stops the list and fails the call, but the websites
+  moved before it still get their events and publishes. The answer is the listed websites in the state the call left
+  them in, by id. The event carries the caller, so the task signs in the account that asked for it, not the creator of
+  the website.
 - **No audit, no history.** Indexing a file again writes neither (`VectorizationTaskPublisher`), and the website's id
   and address do not change.
 - **The heartbeat of the previous run.** A failed run wrote `Failed` while it still held the heartbeat, until its
   `finally`. A retry in that moment started a task that found the heartbeat held and ended without touching the row,
-  which then stayed `InProgress` for good. The task therefore deletes the chunks of a failed run, releases the
-  heartbeat, and only then writes its outcome; a release that fails is logged, the outcome is still written, and the
-  lock ends with its timeout. A second delivery of one event that comes between the release and the write indexes
-  the page once more, and the outcome written last is kept. The sweep (§9) may meanwhile take a website deleted
-  during the run: the write does not reach a marked row, and both delete the same chunks.
+  which then stayed `InProgress`. The task therefore deletes the chunks of a failed run, releases the
+  heartbeat, and only then writes `Failed`; a release that fails is logged, the outcome is still written, and the
+  lock ends with its timeout. `Completed` is written before the release: the run that takes the heartbeat next has to
+  find the website indexed (`KnowledgeWebsiteVectorizationTaskEndTests.cs::Completed_IsWrittenWhileTheHeartBeatIsHeld`,
+  `Failed_LosesTheChunksAndIsWrittenAfterTheHeartBeatIsReleased`). A second delivery of one event that comes between the
+  release and the write of `Failed` indexes the page once more, and the outcome written first is kept. A website deleted
+  during the run may meanwhile be taken by the background delete (§9): the write does not reach a marked row.
 - **The flag.** `KnowledgeWebsiteDto.security` holds `Vectorization`, as `security` of a file does: true when the
   caller has the room's `CreateWebsite` right (§12) and the website may be indexed
   again. `KnowledgeWebsiteDtoMapper` decides it, once per call for the right and with one read of the heartbeats per
@@ -443,8 +485,10 @@ The list showed bare addresses. The indexing already reads the page's title for 
 - **Stored with the outcome.** `AiProjectRoomDao.CompleteKnowledgeWebsiteVectorizationAsync` writes `Completed` and the
   title in one update, so no reader sees an indexed website without its title. The title is the first non-blank one of
   the pages the provider answered, trimmed and cut to 400 characters (`KnowledgeWebsite.NormalizeTitle`); a page
-  without a title stores null. A failed indexing leaves the stored title: a website indexed before keeps its name.
-- **The address stands in on the server.** `AiProjectRoomDao.ToKnowledgeWebsite` gives the address when the column is
+  without a title stores null. The task normalizes the title once and gives the same one to the chunks (CODE-ONLY),
+  so a hit of the search has the title the list shows. A failed indexing leaves the stored title: a website indexed
+  before keeps its name.
+- **The address stands in on the server.** `DbFilesKnowledgeWebsiteMapper` gives the address when the column is
   null, so the API and the socket event always carry a title and no client has a rule of its own. The column stays
   null, so a stored address is never taken for a page's title.
 - **`AZ` sorts by the name the list shows** (it sorted by address until 2026-12-22): the title, else the address
@@ -491,9 +535,19 @@ always ended `Failed`, and nothing told the client why.
 - **The event.** `change-ai-config` was sent for `AITools` only. It is now sent for `AISearch` too and after a
   web-search configuration is stored or cleared, so that a client can read `security` again. The vectorization
   settings send it too: `Create` and `CreateWebsite` of a Knowledge room depend on them. With the AI gateway they
-  cannot be changed, and vectorization follows `AITools`. `AiConfigNotifier` (`ASC.AI.Core`) sends it for both
-  settings of the AI service, and a failure to send does not fail the change. The web client of the Files module does
-  not subscribe to it yet.
+  cannot be changed, and vectorization follows `AITools`. `AiConfigNotifier` (`ASC.Core.Common`) sends it for the
+  wallet service and for both settings of the AI service, and a failure to send is logged and does not fail the change
+  (`AiConfigNotifierTests.cs::NotifyChangedAsync_TheSendFails_LogsAWarningAndDoesNotThrow`; its call for the wallet
+  service is CODE-ONLY). The web client of the Files module does not subscribe to it yet.
+
+### 13. The source of the charges (added 2026-12-23)
+
+On a hosted portal the charges of a Knowledge room had three source types: `Room` for the reading of a page, `Folder`
+for a chat opened from the room and `Agent` for the embeddings. They are `KnowledgeBase` now, with the room's id and
+title, and the wallet history has a title for it in every culture
+(`WalletServiceDescriptionTests.cs::EveryOperationText_IsTranslatedInEveryCulture`). A question asked in a chat
+outside a Knowledge room keeps the source it had. That the gateway passes the source of an embedding request on to the
+recorded charge is not proven: the test stands run no gateway.
 
 ## Risks / Trade-offs
 
@@ -523,6 +577,15 @@ always ended `Failed`, and nothing told the client why.
   room with many websites stop being found.
 - [A deleted website is found for a while] → Until its chunks are removed (§5, "No check of the hits"), as a deleted
   file.
+- [A website stays `InProgress` when its worker stops] → Nobody indexes it again until a user does; its flag tells them
+  so (§10).
+- [An indexing silent for more than 60 s is cancelled] → The queue cancels a running task that has published nothing
+  for 60 s (`DefaultDistributedTaskQueueFactory.cs::RegisterQueue`, `DistributedTaskQueueService`). This task
+  publishes when it is queued and after each batch of chunks, so its wait in the queue, the reading of the page and
+  the first batch share the first 60 s. A slow provider or gateway, or a short wait in a busy queue, can so end a
+  website `Failed`. It holds for every task queue and is not solved here (decided by the branch author).
+- [A room deleted at the moment of an add] → A deletion that marks the room's websites before the row is stored, and
+  commits after the add has read the room again, leaves a website without a room. Not closed (§3).
 - [Two spellings of one address are two websites] → Accepted for now (no normalization).
 - [The AI chat service to AI service hop may not be a trusted proxy] → `forwardedHeadersOptions` trusts
   `127.0.0.1` only (`buildtools/config/appsettings.json`, `knownNetworks` empty). Where the AI chat service
@@ -531,18 +594,20 @@ always ended `Failed`, and nothing told the client why.
   default portal when neither names one). The indexing task (§8) is the client's caller: where the hop is not
   trusted, the portal is found by `Origin`, which the client sets from the portal's own address. A deployment that
   separates the two services adds the AI chat service's address to the known proxies.
-- [Orphaned chunks] → A failed removal of the chunks of a deleted website or room is repeated by the sweep (§9). The
-  chunks of a removed tenant stay: the tenant key cascades, so the marked rows go with the tenant row. The search
-  filters by tenant, so they are never found.
+- [Orphaned chunks] → A failed removal of the chunks of a deleted website or room is repeated by the sweep (§9); one
+  after a failed indexing is not repeated until the website is indexed again or deleted (§8). The chunks of a removed
+  tenant stay: the tenant key cascades, so the marked rows go with the tenant row. The search filters by tenant, so
+  they are never found.
 - [Marked rows] → Every read of the table has to skip them (§9); a new query that forgets the condition shows
   deleted websites.
 - [A retry calls the provider again] → Each website `retryKnowledgeWebsitesVectorization` queues has its page read
-  through the portal's web-search provider, which may bill it; only a `Failed` website and only a caller who may add websites
-  can start one, and the number of retries is not limited (§10).
+  through the portal's web-search provider, which may bill it; only for a website that is `Failed`, or `InProgress`
+  while nobody holds its heartbeat, and only a caller who may add websites can start one, and the number of retries is
+  not limited (§10).
 - [A task that waits in the queue] → Until the worker takes the task, nobody holds the website's heartbeat, so the
   website may be indexed again and its flag says so, as a file's does: an add of many websites at once (the queue
-  runs 10 tasks per worker) offers the retry for the waiting ones, and a retry of one queues a second task, which
-  reads the page once more when the first has already ended (§10).
+  runs 10 tasks per worker) offers the retry for the waiting ones, and a retry of one queues a second task, which ends
+  without reading the page unless it starts between the release and the write of a failed run (§10).
 - [Empty page] → A page that comes back without text is `Failed`, while a file without text is `Completed`
   ("Vectorization of knowledge"): for a page it almost always means the provider could not extract it.
 - [The stored audit event holds the address] → The audit text shows the id only, but the stored event row

@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
 /// <c>addKnowledgeWebsite</c> (<c>POST files/rooms/{id}/websites</c>): what it stores and which addresses and ids it
-/// refuses. The stored addresses are read from the table, as no call lists them yet.
+/// refuses. The stored addresses are read from the table.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]

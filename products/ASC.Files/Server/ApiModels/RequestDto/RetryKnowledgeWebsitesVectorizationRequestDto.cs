@@ -40,8 +40,8 @@ namespace ASC.Files.ApiModels.RequestDto;
 public class RetryKnowledgeWebsitesVectorizationRequest
 {
     /// <summary>
-    /// IDs of 1 to 100 websites of the knowledge base; a repeated ID counts once. Take them from
-    /// `GET api/2.0/files/rooms/{id}/websites` of the same knowledge base, where `security.Vectorization` is true.
+    /// IDs of the websites to index again. Take them from `GET api/2.0/files/rooms/{id}/websites` of the same knowledge
+    /// base, where `security.Vectorization` is true.
     /// </summary>
     /// <example>[42, 43]</example>
     [MinLength(1)]

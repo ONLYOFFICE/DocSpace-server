@@ -382,12 +382,12 @@ public record GroupHistoryDataDto : HistoryDataDto
 public record TagHistoryDataDto(string[] Tags) : HistoryDataDto;
 
 /// <summary>
-/// The website of a Knowledge room that was added or deleted.
+/// The website of a knowledge base that was added or deleted.
 /// </summary>
 public record KnowledgeWebsiteHistoryDataDto : HistoryDataDto
 {
     /// <summary>
-    /// The identifier the website has, or had, in its Knowledge room: the `id` that `getKnowledgeWebsites` answers for it.
+    /// ID of the website, the `id` that `GET api/2.0/files/rooms/{id}/websites` returns until the website is deleted.
     /// </summary>
     /// <example>12</example>
     public int Id { get; init; }

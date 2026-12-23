@@ -37,7 +37,8 @@ namespace ASC.AI.Core.Vectorization;
 /// Indexes the page of one Knowledge room website: reads it through the portal's web-search provider, splits its text
 /// into chunks, embeds them and stores them in <see cref="KnowledgeWebsiteVectors.IndexName"/>, then writes
 /// <see cref="VectorizationStatus.Completed"/> and the page's title on the website, or
-/// <see cref="VectorizationStatus.Failed"/> with no chunk left. A website deleted while it is indexed loses the chunks written so far and gets no status.
+/// <see cref="VectorizationStatus.Failed"/> after deleting its chunks, as far as that succeeds. A website deleted while
+/// it is indexed loses the chunks written so far and gets no status.
 /// A run leaves the chunks and the status as they are when it does not hold the heartbeat of the website, when it could not
 /// read the website, and when the website is not <see cref="VectorizationStatus.InProgress"/>: its indexing has already ended.
 /// A website left <see cref="VectorizationStatus.InProgress"/> so may be indexed again once nobody holds its heartbeat
