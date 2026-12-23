@@ -35,7 +35,6 @@ namespace ASC.ActiveDirectory.Base.Expressions;
 public class Expression : ICloneable
 {
     private readonly Op _op;
-    private bool _negative;
     private readonly string _attributeName;
     private readonly string _attributeValue;
 
@@ -57,28 +56,6 @@ public class Expression : ICloneable
     public Op Operation => _op;
 
     /// <summary>
-    /// To specify unary operations
-    /// </summary>
-    /// <param name="op">Operator</param>
-    /// <param name="attrbuteName">Attribute name</param>
-    public Expression(string attrbuteName, Op op)
-    {
-        if (op != Op.Exists && op != Op.NotExists)
-        {
-            throw new ArgumentException("op");
-        }
-
-        if (string.IsNullOrEmpty(attrbuteName))
-        {
-            throw new ArgumentException("attrbuteName");
-        }
-
-        _op = op;
-        _attributeName = attrbuteName;
-        _attributeValue = "*";
-    }
-
-    /// <summary>
     /// To specify binary operations
     /// </summary>
     /// <param name="op">Operator</param>
@@ -86,7 +63,7 @@ public class Expression : ICloneable
     /// <param name="attrbuteValue">Attribute value</param>
     public Expression(string attrbuteName, Op op, string attrbuteValue)
     {
-        if (op is Op.Exists or Op.NotExists)
+        if (op is Op.Exists)
         {
             throw new ArgumentException("op");
         }
@@ -109,7 +86,7 @@ public class Expression : ICloneable
     {
         var sop = _op switch
         {
-            Op.NotExists or Op.Exists or Op.Equal or Op.NotEqual => EQUIAL,
+            Op.Exists or Op.Equal => EQUIAL,
             Op.Greater => GREATER,
             Op.GreaterOrEqual => GREATER_OR_EQUAL,
             Op.Less => LESS,
@@ -117,13 +94,7 @@ public class Expression : ICloneable
             _ => throw new ArgumentOutOfRangeException()
         };
 
-        var expressionString = "({0}{1}{2}{3})";
-        expressionString = string.Format(expressionString,
-            //positive or negative
-            ((int)_op & 0x010000) == 0x010000 || _negative ? "!" : "", _attributeName, sop,
-            EscapeLdapSearchFilter(_attributeValue));
-
-        return expressionString;
+        return $"({_attributeName}{sop}{EscapeLdapSearchFilter(_attributeValue)})";
     }
 
     /// <summary>
@@ -166,36 +137,6 @@ public class Expression : ICloneable
     }
 
     /// <summary>
-    /// Negation
-    /// </summary>
-    /// <returns>Self</returns>
-    public Expression Negative()
-    {
-        _negative = !_negative;
-        return this;
-    }
-
-    /// <summary>
-    /// Existence
-    /// </summary>
-    /// <param name="attrbuteName"></param>
-    /// <returns>New Expression</returns>
-    public static Expression Exists(string attrbuteName)
-    {
-        return new Expression(attrbuteName, Op.Exists);
-    }
-
-    /// <summary>
-    /// Non-Existence
-    /// </summary>
-    /// <param name="attrbuteName"></param>
-    /// <returns>New Expression</returns>
-    public static Expression NotExists(string attrbuteName)
-    {
-        return new Expression(attrbuteName, Op.NotExists);
-    }
-
-    /// <summary>
     /// Equality
     /// </summary>
     /// <param name="attrbuteName"></param>
@@ -204,17 +145,6 @@ public class Expression : ICloneable
     public static Expression Equal(string attrbuteName, string attrbuteValue)
     {
         return new Expression(attrbuteName, Op.Equal, attrbuteValue);
-    }
-
-    /// <summary>
-    /// Not equality
-    /// </summary>
-    /// <param name="attrbuteName"></param>
-    /// <param name="attrbuteValue"></param>
-    /// <returns></returns>
-    public static Expression NotEqual(string attrbuteName, string attrbuteValue)
-    {
-        return new Expression(attrbuteName, Op.NotEqual, attrbuteValue);
     }
 
     public static Expression Parse(string origin)

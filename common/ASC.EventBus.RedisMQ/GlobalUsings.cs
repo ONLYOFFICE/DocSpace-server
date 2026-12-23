@@ -33,12 +33,12 @@
 
 global using System.Collections.Concurrent;
 global using System.Net.Sockets;
-global using System.Text.Json;
 
 global using ASC.EventBus.Abstractions;
 global using ASC.EventBus.Events;
 global using ASC.EventBus.Exceptions;
 global using ASC.EventBus.Serializers;
+
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Logging;
 

@@ -54,7 +54,6 @@ public abstract class BaseStorage(TempStream tempStream,
     public virtual bool IsSupportInternalUri => true;
     public virtual bool IsSupportCdnUri => false;
     public virtual bool IsSupportedPreSignedUri => true;
-    public virtual bool IsSupportChunking => false;
     internal string Modulename { get; set; }
     internal bool Cache { get; set; }
     internal DataList DataList { get; set; }
@@ -196,19 +195,10 @@ public abstract class BaseStorage(TempStream tempStream,
     public abstract Task<Uri> SaveAsync(string domain, string path,Guid ownerId, Stream stream, string contentType,
                             string contentDisposition, CancellationToken token = default);
 
-    public abstract Task<Uri> SaveAsync(string domain, string path, Stream stream, string contentEncoding, int cacheDays, CancellationToken token = default);
-
-    public async Task<Uri> SaveAsync(string path, Stream stream, string attachmentFileName, CancellationToken token = default)
-    {
-        return await SaveAsync(string.Empty, path, stream, attachmentFileName, token);
-    }
-
     public async Task<Uri> SaveAsync(string path, Stream stream, CancellationToken token = default)
     {
         return await SaveAsync(string.Empty, path, stream, token);
     }
-    
-    protected abstract Task<Uri> SaveWithAutoAttachmentAsync(string domain, string path, Stream stream, string attachmentFileName, CancellationToken token = default);
 
     #region chunking
 
@@ -250,11 +240,8 @@ public abstract class BaseStorage(TempStream tempStream,
     public abstract Task DeleteFilesAsync(string domain, string folderPath, string pattern, bool recursive, Guid ownerId);
     public abstract Task DeleteFilesAsync(string domain, string folderPath, string pattern, bool recursive);
     public abstract Task DeleteFilesAsync(string domain, List<string> paths);
-    public abstract Task DeleteFilesAsync(string domain, string folderPath, DateTime fromDate, DateTime toDate);
-    public abstract Task MoveDirectoryAsync(string srcDomain, string srcDir, string newDomain, string newDir);
     public abstract Task<Uri> MoveAsync(string srcDomain, string srcPath, string newDomain, string newPath, bool quotaCheckFileSize = true);
     public abstract Task<Uri> MoveAsync(string srcdomain, string srcpath, string newdomain, string newpath, Guid ownerId, bool quotaCheckFileSize = true);
-    public abstract Task<(Uri, string)> SaveTempAsync(string domain, Stream stream, CancellationToken token = default);
     public virtual string GetRootDirectory(string domain)
     {
         return domain;
@@ -267,11 +254,7 @@ public abstract class BaseStorage(TempStream tempStream,
     public abstract Task DeleteDirectoryAsync(string domain, string path);
     public abstract Task DeleteDirectoryAsync(string domain, string path, Guid ownerId);
     public abstract Task<long> GetFileSizeAsync(string domain, string path);
-    public abstract Task<long> GetDirectorySizeAsync(string domain, string path);
-    public abstract Task<long> ResetQuotaAsync(string domain);
-    public abstract Task<long> GetUsedQuotaAsync(string domain);
     public abstract Task<Uri> CopyAsync(string srcDomain, string path, string newDomain, string newPath);
-    public abstract Task CopyDirectoryAsync(string srcDomain, string dir, string newDomain, string newDir);
 
     public async Task<Stream> GetReadStreamAsync(string path)
     {
@@ -293,29 +276,9 @@ public abstract class BaseStorage(TempStream tempStream,
         return await MoveAsync(string.Empty, srcPath, newDomain, newPath);
     }
 
-    public async Task<(Uri, string)> SaveTempAsync(Stream stream, CancellationToken token = default)
-    {
-        return await SaveTempAsync(string.Empty, stream, token);
-    }
-
     public IAsyncEnumerable<string> ListDirectoriesRelativeAsync(string path, bool recursive)
     {
         return ListDirectoriesRelativeAsync(string.Empty, path, recursive);
-    }
-
-    public IAsyncEnumerable<Uri> ListFilesAsync(string path, string pattern, bool recursive)
-    {
-        return ListFilesAsync(string.Empty, path, pattern, recursive);
-    }
-
-    public async IAsyncEnumerable<Uri> ListFilesAsync(string domain, string path, string pattern, bool recursive)
-    {
-        var filePaths = ListFilesRelativeAsync(domain, path, pattern, recursive);
-
-        await foreach (var paths in filePaths)
-        {
-            yield return await GetUriAsync(domain, CrossPlatform.PathCombine(PathUtils.Normalize(path), paths));
-        }
     }
 
     public async Task<bool> IsFileAsync(string path)
@@ -342,19 +305,9 @@ public abstract class BaseStorage(TempStream tempStream,
         return await GetFileSizeAsync(string.Empty, path);
     }
 
-    public async Task<long> GetDirectorySizeAsync(string path)
-    {
-        return await GetDirectorySizeAsync(string.Empty, path);
-    }
-
     public async Task<Uri> CopyAsync(string path, string newDomain, string newPath)
     {
         return await CopyAsync(string.Empty, path, newDomain, newPath);
-    }
-
-    public async Task CopyDirectoryAsync(string dir, string newDomain, string newDir)
-    {
-        await CopyDirectoryAsync(string.Empty, dir, newDomain, newDir);
     }
 
     public virtual Task<IDataStore> ConfigureAsync(string tenant, Handler handlerConfig, Module moduleConfig, IDictionary<string, string> props, IDataStoreValidator validator)
@@ -368,17 +321,7 @@ public abstract class BaseStorage(TempStream tempStream,
 
         return this;
     }
-
-    public abstract Task<string> SavePrivateAsync(string domain, string path, Stream stream, DateTime expires, CancellationToken token = default);
     public abstract Task DeleteExpiredAsync(string domain, string path, TimeSpan oldThreshold);
-
-    public abstract string GetUploadForm(string domain, string directoryPath, string redirectTo, long maxUploadSize,
-                                         string contentType, string contentDisposition, string submitLabel);
-
-    public abstract string GetUploadUrl();
-
-    public abstract string GetPostParams(string domain, string directoryPath, long maxUploadSize, string contentType,
-                                         string contentDisposition);
 
     internal async Task QuotaUsedAddAsync(string domain, long size, bool quotaCheckFileSize = true, bool allowQuotaGrace = false)
     {

@@ -50,7 +50,7 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
     : IQuotaController
 {
     // CurrentSize is a mutable running total shared by every QuotaUsed*/QuotaUser* call. Some storage
-    // operations fan those calls out concurrently (e.g. FileDao batched delete, S3 CopyDirectoryAsync),
+    // operations fan those calls out concurrently (e.g. FileDao batched delete),
     // so both the lazy seeding and the +=/read must be serialized. The lock only ever guards the
     // in-memory arithmetic below - never the DB write or storage I/O (an await under lock is a compile
     // error), so it does not serialize the parts that make the fan-out worthwhile.
@@ -121,10 +121,6 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         await SetTenantQuotaRowAsync(module, domain, size, dataTag, true, ownerId != Guid.Empty ? ownerId : authContext.CurrentAccount.ID);
 
     }
-    public async Task QuotaUsedAddAsync(string module, string domain, string dataTag, long size, bool quotaCheckFileSize = true)
-    {
-        await QuotaUsedAddAsync(module, domain, dataTag, size, Guid.Empty, quotaCheckFileSize);
-    }
     public async Task QuotaUsedAddAsync(string module, string domain, string dataTag, long size, Guid ownerId, bool quotaCheckFileSize = true, bool allowQuotaGrace = false)
     {
         size = Math.Abs(size);
@@ -139,10 +135,6 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         }
 
         await AddToTenantQuotaRowsAsync(module, domain, size, dataTag, ownerId);
-    }
-    public async Task QuotaUsedDeleteAsync(string module, string domain, string dataTag, long size)
-    {
-        await QuotaUsedDeleteAsync(module, domain, dataTag, size, Guid.Empty);
     }
 
     public async Task QuotaUsedDeleteAsync(string module, string domain, string dataTag, long size, Guid ownerId)
@@ -165,17 +157,6 @@ public class TenantQuotaController(TenantManager tenantManager, AuthContext auth
         }
         await SetTenantQuotaRowAsync(module, domain, size, dataTag, true, ownerId != Guid.Empty ? ownerId : authContext.CurrentAccount.ID);
 
-    }
-
-    public async Task QuotaUsedSetAsync(string module, string domain, string dataTag, long size)
-    {
-        size = Math.Max(0, size);
-        if (UsedInQuota(dataTag))
-        {
-            AddCurrentSize(size);
-        }
-
-        await SetTenantQuotaRowAsync(module, domain, size, dataTag, false, Guid.Empty);
     }
 
     public async Task QuotaUsedCheckAsync(long size, Guid ownedId, bool allowQuotaGrace = false)

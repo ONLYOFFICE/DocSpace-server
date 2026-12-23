@@ -98,15 +98,6 @@ public class LdapChangeCollection(UserFormatter userFormatter) : List<LdapChange
 
         Add(change);
     }
-
-    public void SetRemoveUserChange(UserInfo user)
-    {
-        var change = new LdapChange(user.Sid,
-                            userFormatter.GetUserName(user), user.Email,
-                            LdapChangeType.User, LdapChangeAction.Remove);
-
-        Add(change);
-    }
     #endregion
 
     #region Group

@@ -132,22 +132,6 @@ public class ShareLinkKeyDao(IDbContextFactory<FilesDbContext> dbContextFactory,
         return wraps.GroupBy(r => r.LinkId).ToDictionary(g => g.Key, g => g.ToList());
     }
 
-    /// <summary>The wrap of a link's secret made for one user, or null.</summary>
-    public async Task<DbFilesShareLinkSecretWrap> GetSecretWrapAsync(Guid linkId, Guid userId)
-    {
-        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
-
-        return await filesDbContext.ShareLinkSecretWrapsOfUserAsync(tenantManager.GetCurrentTenantId(), [linkId], userId).FirstOrDefaultAsync();
-    }
-
-    /// <summary>The users a link's secret is wrapped for.</summary>
-    public async Task<HashSet<Guid>> GetSecretWrapUsersAsync(Guid linkId)
-    {
-        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
-
-        return await filesDbContext.ShareLinkSecretWrapUsersAsync(tenantManager.GetCurrentTenantId(), linkId).ToHashSetAsync();
-    }
-
     /// <summary>
     /// Deletes the wraps of the secrets of every link of a private room, of its folders and files, made for the given
     /// users: those who stop managing the room's links, and returns how many it deleted. The links themselves stay.

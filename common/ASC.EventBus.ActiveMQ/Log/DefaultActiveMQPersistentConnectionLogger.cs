@@ -49,12 +49,6 @@ internal static partial class DefaultActiveMQPersistentConnectionLogger
     [LoggerMessage(LogLevel.Critical, "FATAL ERROR: ActiveMQ connections could not be created and opened")]
     public static partial void CriticalActiveMQCouldNotBeCreated(this ILogger<DefaultActiveMQPersistentConnection> logger);
 
-    [LoggerMessage(LogLevel.Warning, "A ActiveMQ connection is shutdown. Trying to re-connect...")]
-    public static partial void WarningActiveMQConnectionShutdown(this ILogger<DefaultActiveMQPersistentConnection> logger);
-
     [LoggerMessage(LogLevel.Warning, "A ActiveMQ connection throw exception. Trying to re-connect...")]
     public static partial void WarningActiveMQConnectionThrowException(this ILogger<DefaultActiveMQPersistentConnection> logger);
-
-    [LoggerMessage(LogLevel.Warning, "A ActiveMQ connection is on shutdown. Trying to re-connect...")]
-    public static partial void WarningActiveMQConnectionIsOnShutDown(this ILogger<DefaultActiveMQPersistentConnection> logger);
 }

@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Reflection;
-
 using ImageMagick;
 
 using UnknownImageFormatException = ASC.Web.Core.Users.UnknownImageFormatException;
@@ -161,23 +159,6 @@ public class RoomLogoManager(
         var uri = await GetWatermarkImageAsync(room);
 
         return commonLinkUtility.GetFullAbsolutePath(uri);
-    }
-
-    public async Task<Folder<T>> DeleteWatermarkImageAsync<T>(Folder<T> room)
-    {
-        var stringId = GetId(room);
-
-        try
-        {
-            var store = await GetLogoStoreAsync();
-            await store.DeleteFilesAsync(string.Empty, string.Format(ImageWatermarkPath, ProcessFolderId(stringId)), false);
-        }
-        catch (Exception e)
-        {
-            logger.ErrorRemoveRoomLogo(e);
-        }
-
-        return room;
     }
     public async Task<Folder<T>> DeleteAsync<T>(T id, bool checkPermissions = true)
     {

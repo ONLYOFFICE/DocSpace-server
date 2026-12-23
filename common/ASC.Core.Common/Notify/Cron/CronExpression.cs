@@ -49,8 +49,6 @@ public class CronExpression : ICloneable, IDeserializationCallback
 
     private static readonly Hashtable _monthMap = new(20);
     private static readonly Hashtable _dayMap = new(60);
-    [NonSerialized] private bool _calendardayOfMonth;
-    [NonSerialized] private bool _calendardayOfWeek;
 
     [NonSerialized] private TreeSet _daysOfMonth;
 
@@ -111,15 +109,6 @@ public class CronExpression : ICloneable, IDeserializationCallback
 
     private string CronExpressionString { get; }
 
-    public TimeSpan? Period()
-    {
-        var date = new DateTime(2014, 1, 1);
-        DateTime.SpecifyKind(date, DateTimeKind.Utc);
-        var after = GetTimeAfter(date);
-
-        return after?.Subtract(date);
-    }
-
     #region ICloneable Members
 
     public object Clone()
@@ -151,61 +140,9 @@ public class CronExpression : ICloneable, IDeserializationCallback
 
     #endregion
 
-    public virtual bool IsSatisfiedBy(DateTime dateUtc)
-    {
-        var test =
-            new DateTime(dateUtc.Year, dateUtc.Month, dateUtc.Day, dateUtc.Hour, dateUtc.Minute, dateUtc.Second).
-                AddSeconds(-1);
-        var timeAfter = GetTimeAfter(test);
-        if (timeAfter.HasValue && timeAfter.Value.Equals(dateUtc))
-        {
-            return true;
-        }
-
-        return false;
-    }
-
-    public virtual DateTime? GetNextValidTimeAfter(DateTime date)
-    {
-        return GetTimeAfter(date);
-    }
-
-    public virtual DateTime? GetNextInvalidTimeAfter(DateTime date)
-    {
-        long difference = 1000;
-
-        var lastDate = new DateTime(date.Year, date.Month, date.Day, date.Hour, date.Minute, date.Second).AddSeconds(-1);
-
-        while (difference == 1000)
-        {
-            var newDate = GetTimeAfter(lastDate).Value;
-            difference = (long)(newDate - lastDate).TotalMilliseconds;
-            if (difference == 1000)
-            {
-                lastDate = newDate;
-            }
-        }
-
-        return lastDate.AddSeconds(1);
-    }
-
     public override string ToString()
     {
         return CronExpressionString;
-    }
-
-    public static bool IsValidExpression(string cronExpression)
-    {
-        try
-        {
-            new CronExpression(cronExpression);
-        }
-        catch (FormatException)
-        {
-            return false;
-        }
-
-        return true;
     }
 
     protected void BuildExpression(string expression)
@@ -596,15 +533,7 @@ public class CronExpression : ICloneable, IDeserializationCallback
         }
         if (c == 'C')
         {
-            if (type == DayOfWeek)
-            {
-                _calendardayOfWeek = true;
-            }
-            else if (type == DayOfMonth)
-            {
-                _calendardayOfMonth = true;
-            }
-            else
+            if (type != DayOfWeek && type != DayOfMonth)
             {
                 throw new FormatException(string.Format(CultureInfo.InvariantCulture,
                                                         "'C' option is not valid here. (pos={0})", i));
@@ -699,78 +628,6 @@ public class CronExpression : ICloneable, IDeserializationCallback
         i++;
 
         return i;
-    }
-
-    public virtual string GetExpressionSummary()
-    {
-        var buf = new StringBuilder();
-        buf.Append("seconds: ");
-        buf.Append(GetExpressionSetSummary(_seconds));
-        buf.Append('\n');
-        buf.Append("minutes: ");
-        buf.Append(GetExpressionSetSummary(_minutes));
-        buf.Append('\n');
-        buf.Append("hours: ");
-        buf.Append(GetExpressionSetSummary(_hours));
-        buf.Append('\n');
-        buf.Append("daysOfMonth: ");
-        buf.Append(GetExpressionSetSummary(_daysOfMonth));
-        buf.Append('\n');
-        buf.Append("months: ");
-        buf.Append(GetExpressionSetSummary(_months));
-        buf.Append('\n');
-        buf.Append("daysOfWeek: ");
-        buf.Append(GetExpressionSetSummary(_daysOfWeek));
-        buf.Append('\n');
-        buf.Append("lastdayOfWeek: ");
-        buf.Append(_lastdayOfWeek);
-        buf.Append('\n');
-        buf.Append("nearestWeekday: ");
-        buf.Append(_nearestWeekday);
-        buf.Append('\n');
-        buf.Append("NthDayOfWeek: ");
-        buf.Append(_nthdayOfWeek);
-        buf.Append('\n');
-        buf.Append("lastdayOfMonth: ");
-        buf.Append(_lastdayOfMonth);
-        buf.Append('\n');
-        buf.Append("calendardayOfWeek: ");
-        buf.Append(_calendardayOfWeek);
-        buf.Append('\n');
-        buf.Append("calendardayOfMonth: ");
-        buf.Append(_calendardayOfMonth);
-        buf.Append('\n');
-        buf.Append("years: ");
-        buf.Append(GetExpressionSetSummary(_years));
-        buf.Append('\n');
-
-        return buf.ToString();
-    }
-
-    protected virtual string GetExpressionSetSummary(ISet data)
-    {
-        if (data.Contains(NoSpec))
-        {
-            return "?";
-        }
-        if (data.Contains(AllSpec))
-        {
-            return "*";
-        }
-        var buf = new StringBuilder();
-        var first = true;
-        foreach (int iVal in data)
-        {
-            var val = iVal.ToString(CultureInfo.InvariantCulture);
-            if (!first)
-            {
-                buf.Append(',');
-            }
-            buf.Append(val);
-            first = false;
-        }
-
-        return buf.ToString();
     }
 
     protected virtual int SkipWhiteSpace(int i, string s)
@@ -1045,39 +902,6 @@ public class CronExpression : ICloneable, IDeserializationCallback
         }
 
         return -1;
-    }
-
-    protected virtual DateTime? GetTime(int sc, int mn, int hr, int dayofmn, int mon)
-    {
-        try
-        {
-            if (sc == -1)
-            {
-                sc = 0;
-            }
-            if (mn == -1)
-            {
-                mn = 0;
-            }
-            if (hr == -1)
-            {
-                hr = 0;
-            }
-            if (dayofmn == -1)
-            {
-                dayofmn = 0;
-            }
-            if (mon == -1)
-            {
-                mon = 0;
-            }
-
-            return new DateTime(DateTime.UtcNow.Year, mon, dayofmn, hr, mn, sc);
-        }
-        catch (Exception)
-        {
-            return null;
-        }
     }
 
     private DateTime ProcessDayOfMonth(DateTime d, int day, int mon, DateTime afterTimeUtc, bool _lastdayOfMonth, bool _nearestWeekday, TreeSet _daysOfMonth)
@@ -1522,21 +1346,6 @@ public class CronExpression : ICloneable, IDeserializationCallback
         }
 
         return d;
-    }
-
-    public virtual DateTime? GetTimeBefore(DateTime? endTime)
-    {
-        return null;
-    }
-
-    public virtual DateTime? GetFinalFireTime()
-    {
-        return null;
-    }
-
-    protected virtual bool IsLeapYear(int year)
-    {
-        return DateTime.IsLeapYear(year);
     }
 
     protected virtual int GetLastDayOfMonth(int monthNum, int year)

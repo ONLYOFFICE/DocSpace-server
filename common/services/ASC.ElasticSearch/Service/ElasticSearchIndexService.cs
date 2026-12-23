@@ -35,7 +35,6 @@ namespace ASC.ElasticSearch;
 
 public class ElasticSearchIndexService(ILoggerFactory loggerFactory,
         ICacheNotify<AscCacheItem> notify,
-        ICacheNotify<IndexAction> indexNotify,
         IServiceScopeFactory serviceScopeFactory,
         Settings settings)
     : BackgroundService
@@ -77,9 +76,6 @@ public class ElasticSearchIndexService(ILoggerFactory loggerFactory,
             await Task.Delay(10000, stoppingToken);
         }
 
-        var service = scope.ServiceProvider.GetService<ElasticSearchService>();
-        service.Subscribe();
-
         while (!stoppingToken.IsCancellationRequested)
         {
             await IndexAll();
@@ -116,7 +112,6 @@ public class ElasticSearchIndexService(ILoggerFactory loggerFactory,
             }
 
             _logger.DebugProduct(product.IndexName);
-            await indexNotify.PublishAsync(new IndexAction { Indexing = product.IndexName, LastIndexed = 0 }, CacheNotifyAction.Any);
             await product.IndexAllAsync();
         }
         catch (Exception e)
@@ -144,8 +139,6 @@ public class ElasticSearchIndexService(ILoggerFactory loggerFactory,
                 await IndexProductAsync((IFactoryIndexer)scope.ServiceProvider.GetRequiredService(wrapper), reindex);
             });
 
-
-            await indexNotify.PublishAsync(new IndexAction { Indexing = "", LastIndexed = DateTime.Now.Ticks }, CacheNotifyAction.Any);
             _isStarted = false;
         }
         catch (Exception e)

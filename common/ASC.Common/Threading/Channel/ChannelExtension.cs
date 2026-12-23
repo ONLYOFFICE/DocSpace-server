@@ -83,39 +83,4 @@ public static class ChannelExtension
         return outputs.Select(output => output.Reader).ToArray();
     }
 
-    public static ChannelReader<T> Merge<T>(this IEnumerable<ChannelReader<T>> inputs, CancellationToken cancellationToken = default)
-    {
-        var output = Channel.CreateUnbounded<T>();
-
-        Task.Run(async () =>
-        {
-            try
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                async Task Redirect(ChannelReader<T> input)
-                {
-                    await foreach (var item in input.ReadAllAsync(cancellationToken))
-                    {
-                        await output.Writer.WriteAsync(item, cancellationToken);
-                    }
-                }
-
-                await Task.WhenAll(inputs.Select(Redirect).ToArray());
-            }
-            catch (OperationCanceledException)
-            {
-                // TODO: catch error via additional channel
-                //  var error = Channel.CreateUnbounded<T>();
-                //  await error.Writer.WriteAsync(ex);
-            }
-            finally
-            {
-                output.Writer.Complete();
-            }
-        }, cancellationToken);
-
-        return output;
-    }
-
 }

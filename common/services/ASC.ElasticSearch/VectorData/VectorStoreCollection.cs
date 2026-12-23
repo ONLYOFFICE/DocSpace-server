@@ -93,43 +93,6 @@ public class VectorStoreCollection<TRecord>(
             async () => await openSearchClient.IndexManyAsync(records, name, cancellationToken));
     }
 
-    public async IAsyncEnumerable<TRecord> SearchAsync(
-        Expression<Func<TRecord, object>> propertySelector,
-        float[] vector,
-        int top,
-        VectorSearchOptions<TRecord>? searchOptions = null,
-        [EnumeratorCancellation] CancellationToken cancellationToken = default)
-    {
-        EnsureClientConfigured();
-        ValidateSearchArguments(propertySelector, vector, top);
-
-        var query = new KnnQuery
-        {
-            Vector = vector,
-            Field = propertySelector.Body,
-            K = top
-        };
-
-        if (searchOptions is { Filter: not null })
-        {
-            var translator = new OpenSearchFilterTranslator<TRecord>(openSearchClient!.Infer);
-            var filter = translator.Translate(searchOptions.Filter);
-            query.Filter = filter;
-        }
-
-        var response = await OperationHandler.RunAsync<ISearchResponse<TRecord>, OpenSearchClientException>(
-            name,
-            "semantic_search",
-            async () => await openSearchClient!.SearchAsync<TRecord>(
-                new SearchRequest(name) { Query = query, Size = top, Source = WithoutVectors() },
-                cancellationToken));
-
-        foreach (var hit in response.Hits)
-        {
-            yield return hit.Source;
-        }
-    }
-
     public async IAsyncEnumerable<TRecord> HybridSearchAsync(
         HybridSearchQuery<TRecord> searchQuery,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)

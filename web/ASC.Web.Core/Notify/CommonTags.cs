@@ -38,15 +38,8 @@ public static class CommonTags
     public const string UserName = "UserName";
     public const string UserLastName = "UserLastName";
     public const string UserEmail = "UserEmail";
-    public const string UserPosition = "Position";
     public const string Phone = "Phone";
-    public const string Website = "Website";
-    public const string CompanyTitle = "CompanyTitle";
-    public const string CompanySize = "CompanySize";
-    public const string Subject = "Subject";
     public const string Body = "Body";
-    public const string MyStaffLink = "MyStaffLink";
-    public const string SettingsLink = "SettingsLink";
     public const string InviteLink = "InviteLink";
     public const string InviteType = "InviteType";
     public const string LinkAddress = "LinkAddress";
@@ -56,27 +49,15 @@ public static class CommonTags
     public const string Location = "Location";
     public const string Browser = "Browser";
     public const string IP = "IP";
-    public const string AuthorLink = "AuthorLink";
     public const string Activities = "Activities";
-
-    public const string DeactivateUrl = "DeactivateUrl";
     public const string ActivateUrl = "ActivateUrl";
-    public const string DeleteUrl = "DeleteUrl";
     public const string AutoRenew = "AutoRenew";
     public const string OwnerName = "OwnerName";
     public const string RegionName = "RegionName";
-
-    public const string ActiveUsers = "ActiveUsers";
-    public const string Price = "Price";
-    public const string PricePeriod = "PricePeriod";
     public const string PortalUrl = "PortalUrl";
     public const string UserDisplayName = "UserDisplayName";
     public const string PricingPage = "PricingPage";
-    public const string BlogLink = "TagBlogLink";
-    public const string DueDate = "DueDate";
-    public const string DelayDueDate = "DelayDueDate";
     public const string PaymentDelay = "PaymentDelay";
-    public const string LinkToRecovery = "LinkToRecovery";
 
     public const string FromUserName = "FromUserName";
     public const string FromUserLink = "FromUserLink";
@@ -87,13 +68,6 @@ public static class CommonTags
     public const string AccessLevel = "AccessLevel";
     public const string NewUserType = "NewUserType";
     public const string Count = "Count";
-
-    public const string Address = "Address";
-    public const string Login = "Login";
-    public const string Server = "Server";
-    public const string Encryption = "Encryption";
-    public const string ImapPort = "ImapPort";
-    public const string SmtpPort = "SmtpPort";
 
     public const string VirtualRootPath = "__VirtualRootPath";
 
@@ -122,8 +96,6 @@ public static class CommonTags
     public const string Culture = "Culture";
 
     public static readonly string Footer = "Footer";
-
-    public static readonly string MasterTemplate = "MasterTemplate";
 
     public const string HelpLink = "__HelpLink";
 
