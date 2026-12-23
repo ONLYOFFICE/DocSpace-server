@@ -314,7 +314,8 @@ public class AiHubService(
     /// <summary>
     /// Adds the address to the Knowledge room, queues the indexing of its page and returns the room with the stored website,
     /// or with null when the room already holds it. A website whose indexing could not be queued is returned <see cref="VectorizationStatus.Failed"/>,
-    /// or in the state its indexing left it in when the publish threw after delivering the event.
+    /// or in the state its indexing left it in when the publish threw after delivering the event. When the room was deleted
+    /// before the website was stored, the website is marked deleted and the room is not found.
     /// </summary>
     public async Task<(Folder<int> Room, KnowledgeWebsite Website)> AddKnowledgeWebsiteAsync(int roomId, string url)
     {
@@ -346,6 +347,12 @@ public class AiHubService(
         if (website is null)
         {
             return (room, null);
+        }
+
+        if (await daoFactory.GetFolderDao<int>().GetFolderAsync(room.Id) is null)
+        {
+            await aiProjectRoomDao.DeleteKnowledgeWebsiteAsync(tenantId, room.Id, website.Id);
+            throw new ItemNotFoundException(FilesCommonResource.ErrorMessage_FolderNotFound);
         }
 
         try
