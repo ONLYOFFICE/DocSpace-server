@@ -91,3 +91,17 @@ different tests:
 | the comparison of `id` | `RecoveryWrapsDeleteTests::TheIdOfTheFormerKey_Is409_AndEveryWrapStays`, `RecoveryWrapsDeletePasswordTests::TheIdOfAFormerKey_IsRefusedAfterThePassword`, `RecoveryKeyReplaceRaceTests::ADeletionWhileTheKeyIsReplaced_WaitsForIt_AndIs409_AndTheFormerWrapStays` |
 | the refusal of a missing `id` | `RecoveryWrapsDeleteTests::NoId_OrOneOfZeros_Is400_AndTheWrapStays`, `RecoveryWrapsDeletePasswordTests::TheCallerAndTheList_AreCheckedBeforeThePassword_AndARefusedListIsNoWrongAttempt` |
 | the answer of `SendStoredAsync` | `RecoveryAuditOrderTests::AnEventThatCannotBeMade_IsNotStored` |
+
+### The joint run with the client
+
+On 2026-12-23, this server at `190c03090d` with the client of `release/v4.1.0` at `a58a675957a` and then with the client of the
+branch at `53d7f1ada94`. The steps are in design.md of the client's change `private-rooms-recovery-key-release`, "The released
+client against this server".
+
+| What | Result |
+|---|---|
+| the released client on a portal without a recovery key and with an active one | as before; it sends no request of the key |
+| a verification with one damaged wrap, then the deletion of the damaged ones | the request names the current key, that wrap alone is deleted |
+| the same request without `id`, with another `id`, with another `id` and no files | 400, 409, 200 with an empty list |
+| the removal of the own key when only a link holds a wrap besides | 409, the key stays |
+| the same with the keys of the others back | 204 |

@@ -3205,13 +3205,13 @@ answer do not change, and `changeFileOwner` keeps its own rule.
 
 On a self-hosted installation `DELETE files/{fileId}/access/own` SHALL delete the file key stored for the caller
 of that file and answer 204, also when none was stored. No other key of the file is touched and nothing is
-recorded. It MUST answer 404 for an unknown file, then 403 when the caller cannot read the file, then 400 for a
-file that is not an encrypted file of a private room and 403 when its room is archived, and 401 to an anonymous
-caller.
+recorded. It MUST answer 404 for an unknown file, then 403 when the caller cannot read it, then 400 for a file that
+is no encrypted file of a private room, 403 when its room is archived, and 409 for a key that has to stay; 401 to an
+anonymous caller.
 
 #### Scenario: Own key removed
 
-- **WHEN** a member who holds a key of a file calls it, and the owner of the room then reads
+- **WHEN** a member who holds a key of a file calls it, and the owner of the room, who holds one too, then reads
   `getRoomMissingFileKeys`
 - **THEN** the answer is 204, the report names the member with that file, and the key of every other member is as
   before
@@ -3677,10 +3677,11 @@ and serve nothing. An empty list answers an empty list.
 
 ### Requirement: A recovery administrator deletes wraps of the recovery key
 
-`DELETE privacyroom/recoveryKey/rooms/{roomId}/wraps` SHALL take `fileIds`, from 0 to 200 numeric ids, an id named
-twice counting once, delete the wrap for the current recovery key of each that is an encrypted file of the room,
-and answer 200 with `fileIds`, the files that lost a wrap. No other file key is deleted. More than 200 different
-ids, an id that is not a number, or no `fileIds` MUST answer 400 and delete nothing.
+`DELETE privacyroom/recoveryKey/rooms/{roomId}/wraps` SHALL take `id`, the current recovery key, and `fileIds`, 0 to 200
+numeric ids, an id named twice counting once, delete the wrap for that key of each that is an encrypted file of the
+room, and answer 200 with `fileIds`, the files that lost a wrap. No other file key is deleted. More than 200 different
+ids, an id that is not a number, no `fileIds` or no `id` MUST answer 400, files with the `id` of another key 409, and
+delete nothing.
 
 #### Scenario: Wrap deleted
 
@@ -3693,10 +3694,21 @@ ids, an id that is not a number, or no `fileIds` MUST answer 400 and delete noth
 - **WHEN** `fileIds` names a file without a wrap and a file of another private room that holds one
 - **THEN** the answer is 200 with an empty `fileIds` and the wrap of the other room is still stored
 
+#### Scenario: The key was replaced
+
+- **WHEN** the recovery key was replaced, a file has a wrap for the new key, and the call names the file with the `id` of the
+  former key
+- **THEN** the answer is 409, both wraps are stored and no audit event is recorded
+
+#### Scenario: No id
+
+- **WHEN** the body has no `id`, or one of zeros
+- **THEN** the answer is 400 and no wrap is deleted
+
 #### Scenario: Deletion and replacement at once
 
 - **WHEN** the deletion of the last wrap and a replacement of the recovery key are sent at the same time
-- **THEN** the replacement answers 409 or 200, and in either case no wrap stays under the id of a replaced key
+- **THEN** the replacement answers 200, the deletion answers 200 when it came first and 409 when it came second
 
 #### Scenario: At and over the limit
 
@@ -3705,8 +3717,8 @@ ids, an id that is not a number, or no `fileIds` MUST answer 400 and delete noth
 
 #### Scenario: Empty list, or no list
 
-- **WHEN** `fileIds` is empty, and then the body has no `fileIds`
-- **THEN** the answers are 200 with an empty `fileIds`, and 400
+- **WHEN** `fileIds` is empty, with the `id` of the current key and with another one, and then the body has no `fileIds`
+- **THEN** the answers are 200 with an empty `fileIds` for both, and 400
 
 ### Requirement: Deleting wraps needs the caller's password
 
@@ -3724,8 +3736,13 @@ wrong one and a blocked caller 403. A refused call deletes nothing and records n
 #### Scenario: Order of refusals
 
 - **WHEN** a DocSpace admin who is not listed sends the right password of their own, and a recovery
-  administrator sends 201 ids with a wrong password
-- **THEN** the answers are 403 and 400, and the second call is not counted as a wrong attempt
+  administrator sends 201 ids, and then no `id`, with a wrong password
+- **THEN** the answers are 403, 400 and 400, and neither of the last two calls is counted as a wrong attempt
+
+#### Scenario: Another key and a wrong password
+
+- **WHEN** a recovery administrator sends the `id` of a former key with a wrong password, and then with the right one
+- **THEN** the answers are 403 and 409
 
 ### Requirement: A refused password has refusals of its own
 
@@ -4586,3 +4603,51 @@ caller, whatever the body.
 
 - **WHEN** the owner of a SaaS portal calls each of the three with a valid and with an empty body
 - **THEN** every answer is 403
+
+### Requirement: A file key nobody could issue again stays
+
+`DELETE files/{fileId}/access/own` MUST answer 409 and delete nothing when the caller holds a key of the file and nobody
+else could issue one: no other user, whatever their role, holds a key made for a key pair they hold now, and the file has no
+wrap for the `active` recovery key nor, during a change of the key, for the former one. The wrap of a link and a user's key
+set that cannot be read do not count. Of two holders who call at the same time, one keeps the key.
+
+#### Scenario: The only holder
+
+- **WHEN** a member is the only user with a key of a file without a wrap and calls it
+- **THEN** the answer is 409 and `getEncryptionInfo` returns the key as before
+
+#### Scenario: The file has a wrap
+
+- **WHEN** the only holder calls it for a file with a wrap for the `active` recovery key
+- **THEN** the answer is 204 and the key is deleted
+
+#### Scenario: A wrap for the former key
+
+- **WHEN** the recovery key was replaced, the file has a wrap for the former key alone, and the only holder calls it
+- **THEN** the answer is 204, and for a file with no wrap it is 409
+
+#### Scenario: A disabled recovery key
+
+- **WHEN** the only holder calls it for a file whose wrap is for a key in `state` `disabled`
+- **THEN** the answer is 409 and the key stays
+
+#### Scenario: The other holder has a new key pair
+
+- **WHEN** the only other user with a key of the file deleted the key pair it was made for and created one under a new `id`
+- **THEN** the answer is 409, and after a key for the new pair is stored for that user it is 204
+
+#### Scenario: The other holder may only read
+
+- **WHEN** the owner of a room calls it for a file without a wrap whose only other holder has read access to the room
+- **THEN** the answer is 204, that holder gets 403 for issuing a key to the owner, and issues it once their role is Content
+  creator
+
+#### Scenario: A link alone
+
+- **WHEN** besides the caller only a working link of the room holds a wrap of the file
+- **THEN** the answer is 409
+
+#### Scenario: Two holders at once
+
+- **WHEN** the only two holders of a key of a file without a wrap call it at the same time
+- **THEN** one answer is 204 and the other 409, and one key is stored

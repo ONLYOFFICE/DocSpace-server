@@ -48,7 +48,7 @@ seen red once, in one run per test project, before the code.
 - [x] 5.3 `openspec validate --all --strict` of version 2.3.0, `openspec validate --specs --no-interactive`,
   `api_test_coverage.py --spec private-rooms`. The operations of the change and their tests: `deleteOwnEncryptionInfo`,
   `OwnFileKeyStaysTests`; `deleteRecoveryKeyWraps`, `RecoveryWrapsDeleteTests`. Verify: no error
-- [ ] 5.4 Tell the client team the commit; the client sends `id` and explains the 409. Verify: the entry on the stage page
+- [x] 5.4 Tell the client team the commit; the client sends `id` and explains the 409. Verify: the entry on the stage page
 
 ## Workflow follow-up
 
