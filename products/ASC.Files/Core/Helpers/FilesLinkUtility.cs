@@ -46,7 +46,6 @@ public class FilesLinkUtility
     private readonly CoreBaseSettings _coreBaseSettings;
     private readonly CoreSettings _coreSettings;
     private readonly IConfiguration _configuration;
-    private readonly InstanceCrypto _instanceCrypto;
     private readonly TenantManager _tenantManager;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
@@ -56,7 +55,6 @@ public class FilesLinkUtility
         CoreBaseSettings coreBaseSettings,
         CoreSettings coreSettings,
         IConfiguration configuration,
-        InstanceCrypto instanceCrypto,
         TenantManager tenantManager,
         IHttpContextAccessor httpContextAccessor = null)
     {
@@ -66,7 +64,6 @@ public class FilesLinkUtility
         _coreBaseSettings = coreBaseSettings;
         _coreSettings = coreSettings;
         _configuration = configuration;
-        _instanceCrypto = instanceCrypto;
         _tenantManager = tenantManager;
         DefaultLinkLifeTime = !TimeSpan.TryParse(configuration["externalLink:defaultLifetime"], out var defaultLifetime) ? TimeSpan.FromDays(7) : defaultLifetime;
     }
@@ -79,7 +76,6 @@ public class FilesLinkUtility
     public const string FileUri = "fileuri";
     public const string FileTitle = "title";
     public const string Action = "action";
-    public const string TryParam = "try";
     public const string FolderUrl = "folderurl";
     public const string OutType = "outputtype";
     public const string AuthKey = "stream_auth";
@@ -505,31 +501,6 @@ public class FilesLinkUtility
     {
         return string.Format(FileThumbnailUrlString, HttpUtility.UrlEncode(fileId.ToString()))
                + (fileVersion > 0 ? "&" + Version + "=" + fileVersion : string.Empty);
-    }
-
-
-    public async Task<string> GetInitiateUploadSessionUrlAsync(int tenantId, object folderId, object fileId, string fileName, long contentLength, bool encrypted, SecurityContext securityContext)
-    {
-        var queryString = string.Format("?initiate=true&{0}={1}&fileSize={2}&tid={3}&userid={4}&culture={5}&encrypted={6}",
-                                        FileTitle,
-                                        HttpUtility.UrlEncode(fileName),
-                                        contentLength,
-                                        tenantId,
-                                        HttpUtility.UrlEncode(await _instanceCrypto.EncryptAsync(securityContext.CurrentAccount.ID.ToString())),
-                                        CultureInfo.CurrentUICulture.Name,
-                                        encrypted.ToString().ToLower());
-
-        if (fileId != null)
-        {
-            queryString = queryString + "&" + FileId + "=" + HttpUtility.UrlEncode(fileId.ToString());
-        }
-
-        if (folderId != null)
-        {
-            queryString = queryString + "&" + FolderId + "=" + HttpUtility.UrlEncode(folderId.ToString());
-        }
-
-        return _commonLinkUtility.GetFullAbsolutePath(FileUploaderHandlerVirtualPath + queryString);
     }
 
     public string GetUploadChunkLocationUrl(string uploadId)

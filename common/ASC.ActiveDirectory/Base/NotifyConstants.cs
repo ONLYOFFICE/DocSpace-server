@@ -72,10 +72,6 @@ public class NotifyConstants
 
 public static class NotifyCommonTags
 {
-    public static string Footer = "Footer";
-
-    public static string MasterTemplate = "MasterTemplate";
-
     public static readonly string WithoutUnsubscribe = "WithoutUnsubscribe";
 }
 

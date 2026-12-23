@@ -39,6 +39,7 @@ public static class AiServerServiceExtensions
     {
         services.AddBaseDbContextPool<FilesDbContext>();
         services.RegisterQuotaFeature();
+        services.AddTextExtractor();
         services.AddBaseDbContextPool<LegacyAiDbContext>();
         services.AddStartupTask<LegacyAiProvidersMigrationStartupTask>();
 

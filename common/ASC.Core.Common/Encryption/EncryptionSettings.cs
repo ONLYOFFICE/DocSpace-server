@@ -104,27 +104,6 @@ public class EncryptionSettingsHelper(CoreConfiguration coreConfiguration, Insta
         );
     }
 
-    public EncryptionSettings Deserialize(string value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return new EncryptionSettings();
-        }
-
-        var parts = value.Split(['#'], StringSplitOptions.None);
-
-        var password = string.IsNullOrEmpty(parts[0]) ? string.Empty : instanceCrypto.Decrypt(parts[0]);
-        var status = int.Parse(parts[1]);
-        var notifyUsers = bool.Parse(parts[2]);
-
-        return new EncryptionSettings
-        {
-            Password = password,
-            Status = (EncryptionStatus)status,
-            NotifyUsers = notifyUsers
-        };
-    }
-
     public async Task<EncryptionSettings> DeserializeAsync(string value)
     {
         if (string.IsNullOrEmpty(value))

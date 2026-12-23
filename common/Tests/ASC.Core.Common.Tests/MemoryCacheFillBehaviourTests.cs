@@ -40,7 +40,7 @@ namespace ASC.Core.Common.Tests;
 /// the factory reaches the caller as it was thrown
 /// (<c>AccountingClient.GetAllCurrenciesAsync</c>, <c>TariffService.GetAccountLinkAsync</c>,
 /// <c>GeolocationHelper.GetIPGeolocationAsync</c>), and the synchronous calls read and fill the same entries as the
-/// asynchronous ones (<c>FactoryIndexer.CheckState</c>, <c>UserManager</c>).
+/// asynchronous ones (<c>UserManager</c>).
 /// </summary>
 [Trait("Category", "Caching")]
 public class MemoryCacheFillBehaviourTests

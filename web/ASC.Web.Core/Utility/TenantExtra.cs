@@ -41,9 +41,7 @@ public class TenantExtra(
     LicenseReader licenseReader,
     SetupInfo setupInfo,
     SettingsManager settingsManager,
-    TenantExtraConfig tenantExtraConfig,
-    CountPaidUserStatistic countPaidUserStatistic,
-    MaxTotalSizeStatistic maxTotalSizeStatistic)
+    TenantExtraConfig tenantExtraConfig)
 {
     public async Task<bool> GetEnableTariffSettings()
     {
@@ -70,27 +68,6 @@ public class TenantExtra(
     public async Task<Tariff> GetCurrentTariffAsync(bool withRequestToPaymentSystem = true, bool refresh = false)
     {
         return await tariffService.GetTariffAsync(tenantManager.GetCurrentTenantId(), withRequestToPaymentSystem, refresh);
-    }
-
-    public async Task<IEnumerable<TenantQuota>> GetTenantQuotasAsync()
-    {
-        return await tenantManager.GetTenantQuotasAsync();
-    }
-
-
-    public async Task<TenantQuota> GetRightQuota()
-    {
-        var usedSpace = await maxTotalSizeStatistic.GetValueAsync();
-        var needUsersCount = await countPaidUserStatistic.GetValueAsync();
-        var quotas = await GetTenantQuotasAsync();
-
-        return quotas.OrderBy(q => q.CountUser)
-                     .ThenBy(q => q.Year)
-                     .FirstOrDefault(q =>
-                                     q.CountUser > needUsersCount
-                                     && q.MaxTotalSize > usedSpace
-                                     && !q.Free
-                                     && !q.Trial);
     }
 
     public async Task<bool> IsNotPaidAsync(bool withRequestToPaymentSystem = true)

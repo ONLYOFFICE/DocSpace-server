@@ -38,5 +38,4 @@ public interface IActiveMQPersistentConnection
     bool IsConnected { get; }
     Task<bool> TryConnectAsync();
     Task<ISession> CreateSessionAsync(AcknowledgementMode acknowledgementMode);
-    Task<ISession> CreateSessionAsync();
 }

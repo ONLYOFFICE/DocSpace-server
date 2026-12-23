@@ -236,13 +236,6 @@ public class CachedUserService : IUserService
         return relations;
     }
 
-    public async Task<Dictionary<Guid, UserRelation>> GetUserRelationsByTargetAsync(int tenantId, Guid targetUserId)
-    {
-        var relations = await _service.GetUserRelationsByTargetAsync(tenantId, targetUserId);
-
-        return relations;
-    }
-
     public async Task DeleteUserRelationAsync(int tenantId, Guid sourceUserId, Guid targetUserId)
     {
         await _service.DeleteUserRelationAsync(tenantId, sourceUserId, targetUserId);
@@ -452,11 +445,6 @@ public class CachedUserService : IUserService
     public async Task<InvitationLink> GetInvitationLinkAsync(int tenantId, EmployeeType employeeType)
     {
         return await _service.GetInvitationLinkAsync(tenantId, employeeType);
-    }
-
-    public async Task<List<InvitationLink>> GetInvitationLinksAsync(int tenantId)
-    {
-        return await _service.GetInvitationLinksAsync(tenantId);
     }
 
     public async Task UpdateInvitationLinkAsync(int tenantId, Guid id, DateTime expiration, int? maxUseCount)

@@ -50,7 +50,6 @@ public class StudioNotifyService(
     UserInvitationLimitHelper userInvitationLimitHelper,
     SettingsManager settingsManager,
     MessageService messageService,
-    IUrlShortener urlShortener,
     ILoggerFactory loggerFactory)
 {
     public static string EMailSenderName => Constants.NotifyEMailSenderSysName;
@@ -776,17 +775,7 @@ public class StudioNotifyService(
     }
 
     #endregion
-
     #region Helpers
-
-
-
-    private async Task<string> GenerateActivationConfirmUrlAsync(UserInfo user)
-    {
-        var confirmUrl = commonLinkUtility.GetConfirmationEmailUrl(user.Email, ConfirmType.Activation, user.Id, user.Id);
-
-        return await urlShortener.GetShortenLinkAsync(confirmUrl + $"&firstname={HttpUtility.UrlEncode(user.FirstName)}&lastname={HttpUtility.UrlEncode(user.LastName)}");
-    }
 
 
     public async Task SendRegDataAsync(UserInfo u)

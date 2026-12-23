@@ -87,10 +87,6 @@ public class PortalRemovalTests
 
         public Task SubscribeAsync<T, TH>() where T : IntegrationEvent where TH : IIntegrationEventHandler<T> => throw new NotSupportedException();
 
-        public Task SubscribeDynamicAsync<TH>(string eventName) where TH : IDynamicIntegrationEventHandler => throw new NotSupportedException();
-
-        public void UnsubscribeDynamic<TH>(string eventName) where TH : IDynamicIntegrationEventHandler => throw new NotSupportedException();
-
         public void Unsubscribe<T, TH>() where TH : IIntegrationEventHandler<T> where T : IntegrationEvent => throw new NotSupportedException();
     }
 }

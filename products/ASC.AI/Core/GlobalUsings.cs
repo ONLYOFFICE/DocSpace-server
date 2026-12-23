@@ -31,7 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-global using ASC.AI.Core.Database.Legacy;
 global using ASC.AI.Core.Embedding;
 global using ASC.AI.Core.Resources;
 global using ASC.AI.Core.Settings;
@@ -46,15 +45,11 @@ global using ASC.Common.Threading.DistributedLock.Common;
 global using ASC.Common.Web;
 
 global using ASC.Core;
-global using ASC.Core.Billing;
 global using ASC.Core.Common.AI;
-global using ASC.Core.Common.Configuration;
 global using ASC.Core.Common.EF;
 global using ASC.Core.Common.EF.Model;
-global using ASC.Core.Common.EF.Model.Ai;
 global using ASC.Core.Common.EF.Model.Ai.Legacy;
 global using ASC.Core.Common.Settings;
-global using ASC.Core.Notify.Socket;
 global using ASC.Core.Users;
 
 global using ASC.EventBus.Abstractions;
@@ -63,68 +58,42 @@ global using ASC.EventBus.Events;
 global using ASC.Files.Core;
 global using ASC.Files.Core.Core.AI;
 global using ASC.Files.Core.EF;
-global using ASC.Files.Core.ExternalDatabase;
 global using ASC.Files.Core.Helpers;
 global using ASC.Files.Core.Resources;
 global using ASC.Files.Core.Security;
-global using ASC.Files.Core.Text;
 global using ASC.Files.Core.Utils;
 global using ASC.Files.Core.Vectorization.Data;
 global using ASC.Files.Core.Vectorization.Embedding;
 global using ASC.Files.Core.Vectorization.Settings;
 
-global using ASC.FederatedLogin;
-global using ASC.FederatedLogin.Helpers;
-global using ASC.FederatedLogin.LoginProviders;
-
 global using ASC.MessagingSystem.Core;
-global using ASC.MessagingSystem.EF.Model;
 
 global using ASC.Security.Cryptography;
 
-global using ASC.Web.Core;
 global using ASC.Web.Core.Files;
 global using ASC.Web.Files.Classes;
 global using ASC.Web.Files.Helpers;
 global using ASC.Web.Files.Services.DocumentService;
-global using ASC.Web.Files.Services.WCFService;
 global using ASC.Web.Files.Services.WCFService.FileOperations;
 global using ASC.Web.Files.Utils;
 global using ASC.Web.Studio.Utility;
 
 global using ASC.ElasticSearch.VectorData;
 
-global using Microsoft.AspNetCore.Http;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.AI;
-global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.Logging;
 
 global using NetEscapades.EnumGenerators;
 
 global using ProtoBuf;
-
-global using System.Buffers;
-global using System.ClientModel;
-global using System.ClientModel.Primitives;
 global using System.ComponentModel;
-global using System.Collections.Concurrent;
-global using System.Collections.Frozen;
 global using System.ComponentModel.DataAnnotations;
 global using System.Globalization;
 global using System.Net;
 global using System.Net.Http.Headers;
-global using System.Net.Http.Json;
-global using System.Runtime.CompilerServices;
 global using System.Security;
-global using System.Security.Authentication;
 global using System.Security.Cryptography;
 global using System.Text;
-global using System.Text.Json;
 global using System.Text.Json.Serialization;
-global using System.Threading.Channels;
-
-global using Riok.Mapperly.Abstractions;
-
-global using ZiggyCreatures.Caching.Fusion;

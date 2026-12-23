@@ -71,7 +71,7 @@ public class TenantLogoManagerWhiteLabelTests
         var configuration = new CountingConfiguration(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
 
         // the property under test reads the configuration only
-        var manager = new TenantLogoManager(null!, null!, null!, null!, null!, configuration, null!, null!, null!, null!);
+        var manager = new TenantLogoManager(null!, null!, null!, null!, configuration, null!, null!, null!, null!);
 
         return (manager, configuration);
     }
@@ -119,8 +119,8 @@ public class TenantLogoManagerWhiteLabelTests
         var values = new[] { new KeyValuePair<string, string?>("web:hide-settings:0", "WhiteLabel") };
         var configuration = new CountingConfiguration(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
 
-        new TenantLogoManager(null!, null!, null!, null!, null!, configuration, null!, null!, null!, null!).WhiteLabelEnabled.Should().BeFalse();
-        new TenantLogoManager(null!, null!, null!, null!, null!, configuration, null!, null!, null!, null!).WhiteLabelEnabled.Should().BeFalse();
+        new TenantLogoManager(null!, null!, null!, null!, configuration, null!, null!, null!, null!).WhiteLabelEnabled.Should().BeFalse();
+        new TenantLogoManager(null!, null!, null!, null!, configuration, null!, null!, null!, null!).WhiteLabelEnabled.Should().BeFalse();
 
         configuration.HideSettingsReads.Should().Be(2, "the answer is kept for one manager, which lives as long as its scope");
     }

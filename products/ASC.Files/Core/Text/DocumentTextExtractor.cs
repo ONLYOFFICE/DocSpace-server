@@ -34,19 +34,98 @@
 #nullable enable
 namespace ASC.Files.Core.Text;
 
-[Singleton]
-public class DocumentTextExtractor(ITextExtractor extractor)
+public class DocumentTextExtractor(ITextExtractor extractor, long maxInputBytes, TimeSpan readTimeout, int maxPlainTextReads, ILogger<DocumentTextExtractor> logger) : IDisposable
 {
-    private static readonly HashSet<string> _plainTextExtensions = [".txt", ".csv", ".md"];
+    private const int BinaryCheckLength = 8192;
 
-    public async Task<string?> ExtractAsync(Stream content, long contentLength, string fileExtension)
+    private static readonly FrozenSet<string> _plainTextExtensions = new[] { ".txt", ".csv", ".md", ".json" }.ToFrozenSet();
+
+    private static readonly System.Buffers.SearchValues<char> _binaryControlCharacters = System.Buffers.SearchValues.Create(
+        "\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008" +
+        "\u000E\u000F\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019" +
+        "\u001C\u001D\u001E\u001F");
+
+    private readonly SemaphoreSlim _plainTextReads = new(maxPlainTextReads);
+
+    /// <summary>
+    /// The text of a document, with the contract of <see cref="ITextExtractor.ExtractAsync"/>. A <c>.txt</c>, <c>.csv</c>,
+    /// <c>.md</c> or <c>.json</c> file is read as UTF-8, a UTF-8, UTF-16 or UTF-32 byte order mark honoured, and never
+    /// reaches the extractor. Such a file is <see langword="null"/> with a warning when it is larger than the size limit
+    /// of the extraction: by its size before it is opened, or, whatever size the storage reports, once one byte over
+    /// the limit is read. It is <see langword="null"/> when its first 8192 characters hold a C0 control character
+    /// (U+0000 to U+001F) other than tab, line feed, vertical tab, form feed, carriage return, Ctrl-Z or escape,
+    /// decided before the rest is decoded. It is read through <see cref="DocumentContent.ReadAsync{T}"/>: a storage that
+    /// sends no byte of it for 30 seconds, or does not send all of it within the read deadline of the constructor, its
+    /// opening included, ends the call with a <see cref="TimeoutException"/>. As many such files as the constructor allows
+    /// are read and decoded at once; a further one waits under <paramref name="cancellationToken"/>, not opened yet and
+    /// its read deadline not started.
+    /// </summary>
+    public async Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
     {
-        if (!_plainTextExtensions.Contains(fileExtension))
+        if (!_plainTextExtensions.Contains(document.Extension))
         {
-            return await extractor.ExtractAsync(content, contentLength);
+            return await extractor.ExtractAsync(document, cancellationToken);
         }
 
-        using var reader = new StreamReader(content, Encoding.UTF8, leaveOpen: true);
-        return await reader.ReadToEndAsync();
+        if (document.Length > maxInputBytes)
+        {
+            logger.WarningPlainTextFileTooLarge(document.Length, maxInputBytes);
+
+            return null;
+        }
+
+        await _plainTextReads.WaitAsync(cancellationToken);
+
+        try
+        {
+            return await ReadPlainTextAsync(document, cancellationToken);
+        }
+        finally
+        {
+            _plainTextReads.Release();
+        }
+    }
+
+    /// <summary>
+    /// The text of a document as <see cref="ExtractAsync"/> gives it, for a caller that cannot go on without it. Throws
+    /// <see cref="InvalidDataException"/> for a document whose text could not be extracted, a damaged or a binary one; an
+    /// empty text is a document parsed with nothing in it, such as a blank one, and is returned.
+    /// </summary>
+    public async Task<string> ExtractOrThrowAsync(DocumentContent document, CancellationToken cancellationToken)
+    {
+        return await ExtractAsync(document, cancellationToken)
+               ?? throw new InvalidDataException("The text of the file could not be extracted");
+    }
+
+    public void Dispose()
+    {
+        _plainTextReads.Dispose();
+    }
+
+    private async Task<string?> ReadPlainTextAsync(DocumentContent document, CancellationToken cancellationToken)
+    {
+        await using var content = await document.ReadAsync(readTimeout, (stream, token) => stream.ReadAtMostAsync(maxInputBytes, token), logger, cancellationToken);
+
+        if (content.Length > maxInputBytes)
+        {
+            logger.WarningPlainTextFileOverTheLimit(maxInputBytes);
+
+            return null;
+        }
+
+        using var reader = new StreamReader(content, Encoding.UTF8);
+
+        var buffer = new char[BinaryCheckLength];
+        var read = await reader.ReadBlockAsync(buffer, cancellationToken);
+
+        if (buffer.AsSpan(0, read).ContainsAny(_binaryControlCharacters))
+        {
+            return null;
+        }
+
+        var bytes = content.GetBuffer().AsSpan(0, (int)content.Length);
+        var preamble = reader.CurrentEncoding.Preamble;
+
+        return reader.CurrentEncoding.GetString(bytes.StartsWith(preamble) ? bytes[preamble.Length..] : bytes);
     }
 }

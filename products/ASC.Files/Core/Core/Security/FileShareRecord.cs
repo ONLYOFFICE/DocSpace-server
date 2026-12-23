@@ -148,42 +148,6 @@ public class FileShareRecord<T>
     }
 }
 
-/// <summary>
-/// The short record of the file entry sharing settings.
-/// </summary>
-public class SmallShareRecord
-{
-    /// <summary>
-    /// The subject ID.
-    /// </summary>
-    public Guid Subject { get; set; }
-
-    /// <summary>
-    /// The ID of the file entry parent.
-    /// </summary>
-    public Guid ShareParentTo { get; set; }
-
-    /// <summary>
-    /// The ID of the file entry owner.
-    /// </summary>
-    public Guid Owner { get; set; }
-
-    /// <summary>
-    /// The date and time when the sharing setting record was created.
-    /// </summary>
-    public DateTime TimeStamp { get; set; }
-
-    /// <summary>
-    /// The access rights type.
-    /// </summary>
-    public FileShare Share { get; set; }
-
-    /// <summary>
-    /// The subject type of the access right.
-    /// </summary>
-    public SubjectType SubjectType { get; set; }
-}
-
 
 public static class ShareCompareHelper
 {

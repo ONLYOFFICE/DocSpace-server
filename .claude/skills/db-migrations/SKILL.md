@@ -1,6 +1,6 @@
 ---
 name: db-migrations
-description: "Creating and applying DocSpace DB migrations (EF Core, MySQL/PostgreSQL, SaaS/Standalone). USE FOR: create a migration, add migration, change database schema, apply migrations, generate EF migration. DO NOT USE FOR: data migration between instances (ASC.MigrationPersonalToDocspace), code migrations."
+description: "Creating and applying DocSpace DB migrations (EF Core, MySQL/PostgreSQL, SaaS/Standalone). USE FOR: create a migration, add migration, change database schema, apply migrations, generate EF migration. DO NOT USE FOR: data migration between instances, code migrations."
 ---
 
 # DB Migrations

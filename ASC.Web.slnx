@@ -51,6 +51,7 @@
   <Project Path="products/ASC.AI/Worker/ASC.AI.Worker.csproj" />
   <Project Path="products/ASC.Files/Core/ASC.Files.Core.csproj" />
   <Project Path="products/ASC.Files/Server/ASC.Files.csproj" />
+  <Project Path="products/ASC.Files/TextExtraction/ASC.Files.TextExtraction.csproj" />
   <Project Path="products/ASC.Files/Worker/ASC.Files.Worker.csproj" />
   <Project Path="products/ASC.People/Server/ASC.People.csproj" />
   <Project Path="web/ASC.Web.Api/ASC.Web.Api.csproj">

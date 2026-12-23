@@ -14,12 +14,6 @@
   </ItemGroup>
   
   <ItemGroup>
-    <Compile Remove="Selectel\**" />
-    <EmbeddedResource Remove="Selectel\**" />
-    <None Remove="Selectel\**" />
-  </ItemGroup>
-
-  <ItemGroup>
     <PackageReference Include="Amazon.Extensions.S3.Encryption" />
     <PackageReference Include="AWSSDK.CloudFront" />
     <PackageReference Include="AWSSDK.Extensions.CloudFront.Signers" />

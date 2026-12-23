@@ -620,38 +620,6 @@ public class UpdateMemberSimpleRequestDto
 }
 
 /// <summary>
-/// The contacts request.
-/// </summary>
-public class ContactsRequest
-{
-    /// <summary>
-    /// The list of user contacts.
-    /// </summary>
-    /// <example>[{"type": "email", "value": "john.doe@example.com"}]</example>
-    public IEnumerable<Contact> Contacts { get; set; }
-}
-
-/// <summary>
-/// The request parameters for updating user contacts.
-/// </summary>
-public class ContactsRequestDto
-{
-    /// <summary>
-    /// The user ID.
-    /// </summary>
-    /// <example>00000000-0000-0000-0000-000000000000</example>
-    [FromRoute(Name = "userId")]
-    public required string UserId { get; set; }
-
-    /// <summary>
-    /// The contacts request.
-    /// </summary>
-    /// <example>{"contacts": [{"type": "email", "value": "john.doe@example.com"}]}</example>
-    [FromBody]
-    public required ContactsRequest Contacts { get; set; }
-}
-
-/// <summary>
 /// The request parameters for sharing a guest with another user.
 /// </summary>
 public class GuestShareRequestDto

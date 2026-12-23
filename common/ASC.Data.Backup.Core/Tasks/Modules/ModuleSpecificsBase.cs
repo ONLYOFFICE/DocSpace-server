@@ -91,53 +91,6 @@ public abstract class ModuleSpecificsBase(Helpers helpers) : IModuleSpecifics
         return command;
     }
 
-    public DbCommand CreateSelectCommand(DbConnection connection, int tenantId, TableInfo table, int limit, int offset, Guid id)
-    {
-        var dialect = BackupSqlDialect.For(connection);
-        var command = connection.CreateCommand();
-
-        var conditionUserText = GetContitionUserText(table, id);
-
-        command.CommandText = string.Format("select t.* from {0} as t {1} {2} {3};", table.Name, GetSelectCommandConditionText(tenantId, table, id, dialect), conditionUserText, dialect.Page(connection, table, offset, limit));
-
-        return command;
-    }
-
-    private string GetSelectCommandConditionText(int tenantId, TableInfo table, Guid id, BackupSqlDialect dialect)
-    {
-        var conditionText = GetSelectCommandConditionText(tenantId, table, dialect);
-        switch (table.Name)
-        {
-            case "files_folder_tree":
-                conditionText += $" and t1.create_by = '{id}'";
-                break;
-            case "files_bunch_objects":
-                conditionText = $"inner join files_folder as t1 on {dialect.AsText("t1.id")} = t.left_node {conditionText} and t1.create_by = '{id}'";
-                break;
-        }
-
-        return conditionText;
-    }
-
-    private string GetContitionUserText(TableInfo table, Guid id)
-    {
-        if (table.UserIDColumns.Length != 0)
-        {
-            return "and t." + table.UserIDColumns[0] + " = '" + id + "' ";
-        }
-
-        return "";
-    }
-
-    public DbCommand CreateDeleteCommand(DbConnection connection, int tenantId, TableInfo table)
-    {
-        var dialect = BackupSqlDialect.For(connection);
-        var command = connection.CreateCommand();
-        command.CommandText = dialect.Delete(table, GetDeleteCommandConditionText(tenantId, table, dialect));
-
-        return command;
-    }
-
     public async Task<DbCommand> CreateInsertCommand(bool dump, DbConnection connection, ColumnMapper columnMapper, TableInfo table, DataRowInfo row)
     {
         if (table.InsertMethod == InsertMethod.None)
@@ -224,11 +177,6 @@ public abstract class ModuleSpecificsBase(Helpers helpers) : IModuleSpecifics
         }
 
         return string.Format("where t.{0} = {1}", table.TenantColumn, tenantId);
-    }
-
-    protected string GetDeleteCommandConditionText(int tenantId, TableInfo table, BackupSqlDialect dialect)
-    {
-        return GetSelectCommandConditionText(tenantId, table, dialect);
     }
 
     protected virtual Task<(bool, Dictionary<string, object>)> TryPrepareRow(bool dump, DbConnection connection, ColumnMapper columnMapper, TableInfo table, DataRowInfo row)

@@ -198,24 +198,6 @@ public class BackupWorker(
         return dequeued;
     }
 
-    public async Task<bool> CancelRestoreAsync(int tenantId)
-    {
-        var tasks = (await _restoreProgressQueue.GetAllTasks()).Where(t => (t.TenantId == tenantId || t.NewTenantId == tenantId) && t.BackupProgressItemType == BackupProgressItemType.Restore);
-        var dequeued = false;
-
-        foreach (var t in tasks)
-        {
-            // dump restoring cannot be cancelled
-            if (!t.Dump)
-            {
-                await _restoreProgressQueue.DequeueTask(t.Id);
-                dequeued = true;
-            }
-        }
-
-        return dequeued;
-    }
-
     public async Task<BackupProgress> GetBackupProgressAsync(int tenantId)
     {
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
@@ -261,25 +243,6 @@ public class BackupWorker(
         await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
         {
             return ToBackupProgress((await _restoreProgressQueue.GetAllTasks()).FirstOrDefault(t => t.Dump && t.BackupProgressItemType == BackupProgressItemType.Restore));
-        }
-    }
-
-
-    public async Task ResetBackupErrorAsync(int tenantId)
-    {
-        await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
-        {
-            var progress = (await _backupProgressQueue.GetAllTasks()).FirstOrDefault(t => t.TenantId == tenantId);
-            progress?.Exception = null;
-        }
-    }
-
-    public async Task ResetRestoreErrorAsync(int tenantId)
-    {
-        await using (await distributedLockProvider.TryAcquireLockAsync(LockKey))
-        {
-            var progress = (await _restoreProgressQueue.GetAllTasks()).FirstOrDefault(t => t.TenantId == tenantId);
-            progress?.Exception = null;
         }
     }
 

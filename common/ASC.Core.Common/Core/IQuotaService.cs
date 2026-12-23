@@ -40,7 +40,6 @@ public interface IQuotaService
     Task<IEnumerable<TenantQuotaRow>> FindUserQuotaRowsAsync(int tenantId, Guid userId);
     Task<TenantQuota> GetTenantQuotaAsync(int id);
     Task<TenantQuota> SaveTenantQuotaAsync(TenantQuota quota);
-    Task RemoveTenantQuotaAsync(int id);
     Task SetTenantQuotaRowAsync(TenantQuotaRow row, bool exchange);
 
     /// <summary>

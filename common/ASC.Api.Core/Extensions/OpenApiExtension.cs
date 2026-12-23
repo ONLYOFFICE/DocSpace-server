@@ -473,32 +473,6 @@ public static class OpenApiExtension
                 operation.Responses ??= new OpenApiResponses();
                 operation.Responses.TryAdd("401", new OpenApiResponse { Description = "Unauthorized" });
             }
-
-            //if(authorizeAttribute.Any())
-            //{
-            //    var authorizationDescription = new StringBuilder(" (Auth:");
-            //    var policySelector = authorizeAttribute.Where(a => !string.IsNullOrEmpty(a.Policy)).Select(a => a.Policy);
-            //    var schemaSelector = authorizeAttribute.Where(a => !string.IsNullOrEmpty(a.AuthenticationSchemes)).Select(a => a.AuthenticationSchemes);
-            //    var rolesSelector = authorizeAttribute.Where(a => !string.IsNullOrEmpty(a.Roles)).Select(a => a.Roles);
-            //    ApplyAuthorizeAttribute(authorizationDescription, policySelector, schemaSelector, rolesSelector);
-            //    operation.Summary += authorizationDescription.ToString().TrimEnd(';') + ")";
-            //}
-        }
-
-        private void ApplyAuthorizeAttribute(StringBuilder authorizationDescription, List<string> policySelector, List<string> schemaSelector, List<string> rolesSelector)
-        {
-            if (policySelector.Count != 0)
-            {
-                authorizationDescription.Append($" Policy: {string.Join(", ", policySelector)};");
-            }
-            if (schemaSelector.Count != 0)
-            {
-                authorizationDescription.Append($" Schema: {string.Join(", ", schemaSelector)};");
-            }
-            if (rolesSelector.Count != 0)
-            {
-                authorizationDescription.Append($" Roles: {string.Join(", ", rolesSelector)};");
-            }
         }
     }
 

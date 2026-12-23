@@ -416,30 +416,6 @@ public class BackupController(
         return result;
     }
 
-    // /// <remarks>
-    // /// Cancel current restore.(Only from saas backup)
-    // /// </remarks>
-    // /// <summary>Cancel current restore</summary>
-    // /// <path>api/2.0/backup/cancelrestore</path>
-    // [Tags("Backup")]
-    // [SwaggerResponse(200, "Boolean value: true if the operation is successful", typeof(bool))]
-    // [SwaggerResponse(402, "Your pricing plan does not support this option")]
-    // [AllowNotPayment]
-    // [HttpPost("cancelrestore")]
-    // public async Task<bool> CancelRestoreAsync()
-    // {
-    //     var tenantId = tenantManager.GetCurrentTenantId();
-    //
-    //     var result = await backupService.CancelRestoreAsync(tenantId);
-    //
-    //     if (result)
-    //     {
-    //         await messageService.SendAsync(MessageAction.RestoreCancelled, MessageTarget.Create(tenantId));
-    //     }
-    //
-    //     return result;
-    // }
-
     /// <remarks>
     /// Returns the state of the backup job of the portal. A portal has at most one backup job. Requires the
     /// EditPortalSettings permission, which the portal owner and DocSpace admins have. Other callers get 403.

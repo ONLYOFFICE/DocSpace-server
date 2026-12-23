@@ -169,11 +169,8 @@ public class FactoryIndexerTooManyRequestsTests
             Indexer = new ProbeIndexer(
                 tenantManager,
                 new ASC.ElasticSearch.FactoryIndexer(
-                    _services,
-                    new ASC.ElasticSearch.FactoryIndexerHelper(new MemoryCacheNotify<ASC.ElasticSearch.IndexAction>()),
                     client,
                     NullLoggerFactory.Instance,
-                    new CoreBaseSettings(configuration),
                     _services.GetRequiredService<IFusionCacheProvider>()),
                 _baseIndexer,
                 _services);
