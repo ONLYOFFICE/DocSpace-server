@@ -310,6 +310,7 @@ global using IWebItem = ASC.Web.Core.IWebItem;
 global using JsonNodeExtension = Microsoft.OpenApi.JsonNodeExtension;
 global using JsonSchemaType = Microsoft.OpenApi.JsonSchemaType;
 global using JsonWebToken = ASC.Web.Core.Files.JsonWebToken;
+global using KnowledgeRoomInfo = ASC.Files.Core.Core.AI.KnowledgeRoomInfo;
 global using KnowledgeWebsite = ASC.Files.Core.Core.AI.KnowledgeWebsite;
 global using KnowledgeWebsiteVectorizationTask = ASC.AI.Core.Vectorization.KnowledgeWebsiteVectorizationTask;
 global using KnowledgeWebsiteVectorsDeletionIntegrationEvent = ASC.Files.Core.Vectorization.Events.KnowledgeWebsiteVectorsDeletionIntegrationEvent;

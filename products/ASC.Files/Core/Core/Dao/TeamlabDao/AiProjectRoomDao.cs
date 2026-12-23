@@ -73,7 +73,8 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
 
     /// <summary>
     /// Returns, once per room and state, each indexing state that a website of the rooms or a current file version queued
-    /// for indexing and not taken out of the index is in.
+    /// for indexing and not taken out of the index is in, with the number of websites in that state: a room may have two rows
+    /// for one state, the one of its files with no websites.
     /// </summary>
     public async Task<List<AiRoomVectorizationStatus>> GetVectorizationStatusesAsync(int tenantId, IEnumerable<int> roomIds)
     {

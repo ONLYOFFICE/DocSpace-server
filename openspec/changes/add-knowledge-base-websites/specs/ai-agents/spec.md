@@ -336,6 +336,27 @@ answer no `websites`.
 - **WHEN** the owner lists a Custom room, an Instructions room and My documents
 - **THEN** none of the answers carries `websites`
 
+### Requirement: Number of websites of a Knowledge room
+
+A Knowledge room SHALL carry `websitesCount`, the number of its websites in any indexing state, in `getRoomsFolder`,
+`getRoomInfo` and `current` of `getFolderByFolderId`; 0 when it holds none. The filters and the page of a listing SHALL
+NOT change it, and a deleted website SHALL NOT count. Another room type SHALL NOT carry it.
+
+#### Scenario: Websites in different states
+
+- **WHEN** a Knowledge room holds one file and three websites, one being indexed, one indexed and one whose indexing failed
+- **THEN** `websitesCount` is 3 in `getRoomsFolder` with `searchArea=AiHub`, in `getRoomInfo` and in `current` of `getFolderByFolderId`
+
+#### Scenario: Filtered listing
+
+- **WHEN** the owner lists a Knowledge room with two websites with a `filterValue` that one of them matches
+- **THEN** `websitesCount` of `current` is 2
+
+#### Scenario: Website deleted
+
+- **WHEN** one of the two websites of a Knowledge room is deleted
+- **THEN** `websitesCount` of the room is 1
+
 ### Requirement: Filters of a Knowledge room listing and its websites
 
 In `getFolderByFolderId` of a Knowledge room, a `filterType` other than None and ByUser, `extension` and a

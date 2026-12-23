@@ -256,7 +256,7 @@ static file class KnowledgeWebsiteQueries
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId) && r.DeletedOn == null)
                     .GroupBy(r => new { r.RoomId, r.VectorizationStatus })
-                    .Select(g => new AiRoomVectorizationStatus { RoomId = g.Key.RoomId, Status = g.Key.VectorizationStatus }));
+                    .Select(g => new AiRoomVectorizationStatus { RoomId = g.Key.RoomId, Status = g.Key.VectorizationStatus, WebsitesCount = g.Count() }));
 
     public static readonly Func<FilesDbContext, int, int, string, bool, IEnumerable<Guid>, bool, Task<int>> KnowledgeWebsitesTotalAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

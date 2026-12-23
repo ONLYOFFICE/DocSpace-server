@@ -34,6 +34,12 @@
 
 namespace ASC.Files.Core.Core.AI;
 
+/// <summary>
+/// What a Knowledge room tells of its content; the default value is the one of a room with no website and no file queued
+/// for indexing.
+/// </summary>
+public readonly record struct KnowledgeRoomInfo(VectorizationStatus? VectorizationStatus, int WebsitesCount);
+
 [Scope]
 public class AiHubRoomsInfoProvider(
     AiProjectRoomDao aiProjectRoomDao,
@@ -61,7 +67,7 @@ public class AiHubRoomsInfoProvider(
         return folder is { FolderType: FolderType.KnowledgeRoom or FolderType.InstructionsRoom, RootFolderType: FolderType.AiHub };
     }
 
-    public async Task<Dictionary<int, VectorizationStatus>> GetVectorizationStatusesAsync(IEnumerable<FileEntry> entries)
+    public async Task<Dictionary<int, KnowledgeRoomInfo>> GetKnowledgeRoomsInfoAsync(IEnumerable<FileEntry> entries)
     {
         var roomIds = entries.OfType<Folder<int>>().Where(CarriesVectorizationStatus).Select(f => f.Id).ToHashSet();
         if (roomIds.Count == 0)
@@ -77,16 +83,17 @@ public class AiHubRoomsInfoProvider(
         return folder is { FolderType: FolderType.KnowledgeRoom, RootFolderType: FolderType.AiHub };
     }
 
-    public static Dictionary<int, VectorizationStatus> AggregateVectorizationStatuses(IEnumerable<AiRoomVectorizationStatus> statuses)
+    public static Dictionary<int, KnowledgeRoomInfo> AggregateVectorizationStatuses(IEnumerable<AiRoomVectorizationStatus> statuses)
     {
-        var result = new Dictionary<int, VectorizationStatus>();
+        var result = new Dictionary<int, KnowledgeRoomInfo>();
 
         foreach (var s in statuses)
         {
-            if (!result.TryGetValue(s.RoomId, out var current) || Weight(s.Status) > Weight(current))
-            {
-                result[s.RoomId] = s.Status;
-            }
+            var current = result.GetValueOrDefault(s.RoomId);
+
+            result[s.RoomId] = new KnowledgeRoomInfo(
+                current.VectorizationStatus is { } status && Weight(status) >= Weight(s.Status) ? status : s.Status,
+                current.WebsitesCount + s.WebsitesCount);
         }
 
         return result;

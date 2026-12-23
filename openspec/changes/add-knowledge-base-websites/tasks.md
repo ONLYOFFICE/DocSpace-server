@@ -450,6 +450,16 @@ Depends on: 1-22. Added on 2026-12-23. "Not proven" names what no test shows.
   the `03_Rooms/Listing` tests of `ASC.Files.Tests`, and the suites of the other products the branch changed
 - [ ] 23.12 At archive, the `verification.md` rows of "Chunks of a failed indexing" and the scenarios group 23 added, by the tests above; what "Not proven" names as CODE-ONLY
 
+## 24. The number of websites of a room
+
+Depends on: 15. Added on 2026-12-23.
+
+- [x] 24.1 `websitesCount` of a Knowledge room: `COUNT(*)` in `KnowledgeWebsitesVectorizationStatusesAsync`, summed per room in
+  `AggregateVectorizationStatuses`, no query of its own. `EXPLAIN ANALYZE` with and without the count on MySQL 9.7 and
+  PostgreSQL 18, 200 000 rows: the same index and the same rows read for one room, for 50 rooms and for a room of 20 000 websites
+- [x] 24.2 `KnowledgeRoomWebsitesCountTests` 7 of 7, `AiHubRoomsInfoProviderTests` 25 of 25. Not proven red
+- [ ] 24.3 At archive, the `verification.md` rows of "Number of websites of a Knowledge room"
+
 ## Workflow follow-up
 
 - Tell the web client team `security.CreateWebsite` of a Knowledge room (`Create` true with it false: web search is off)

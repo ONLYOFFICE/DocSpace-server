@@ -62,6 +62,14 @@ public class FolderDto<T> : FileEntryDto<T>
     public int FoldersCount { get; set; }
 
     /// <summary>
+    /// How many websites a Knowledge room holds, whatever the state of their indexing. Like `filesCount` it is the number
+    /// of the whole room, so the filters and the page of a listing do not change it. 0 means that no website has been
+    /// added. Null for every other room type and for a folder that is not a room.
+    /// </summary>
+    /// <example>3</example>
+    public int? WebsitesCount { get; set; }
+
+    /// <summary>
     /// Whether the caller may hand out access to the folder. It is filled in only for the folder a folder-contents
     /// answer is about, and is null in every other answer, so null says nothing about the sharing rights.
     /// </summary>
@@ -373,7 +381,7 @@ public class FolderDtoHelper(
         IFolder contextFolder = null,
         IReadOnlyDictionary<int, int> linkedProjectsCounts = null,
         IReadOnlyDictionary<int, AiSummaryDto> aiSummaries = null,
-        IReadOnlyDictionary<int, VectorizationStatus> vectorizationStatuses = null)
+        IReadOnlyDictionary<int, KnowledgeRoomInfo> knowledgeRoomsInfo = null)
     {
         var result = await GetFolderWrapperAsync(folder);
         result.ParentId = folder.ParentId;
@@ -401,8 +409,10 @@ public class FolderDtoHelper(
 
             if (folder is Folder<int> knowledgeRoom && AiHubRoomsInfoProvider.CarriesVectorizationStatus(knowledgeRoom))
             {
-                vectorizationStatuses ??= await aiHubRoomsInfoProvider.GetVectorizationStatusesAsync([knowledgeRoom]);
-                result.VectorizationStatus = vectorizationStatuses.TryGetValue(knowledgeRoom.Id, out var status) ? status : null;
+                knowledgeRoomsInfo ??= await aiHubRoomsInfoProvider.GetKnowledgeRoomsInfoAsync([knowledgeRoom]);
+                var info = knowledgeRoomsInfo.GetValueOrDefault(knowledgeRoom.Id);
+                result.VectorizationStatus = info.VectorizationStatus;
+                result.WebsitesCount = info.WebsitesCount;
             }
 
             if (folder is Folder<int> { FolderType: FolderType.AiProjectRoom } project)
