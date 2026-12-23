@@ -35,8 +35,8 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.AiHub.KnowledgeWebsites;
 
 /// <summary>
-/// Websites go with their Knowledge room: deleting the room marks its rows in its transaction and removes them once their
-/// chunks are deleted after the commit, and a room created afterwards starts with none.
+/// Websites go with their Knowledge room: deleting the room marks its rows in its transaction and the AI
+/// worker removes them once their chunks are deleted, and a room created afterwards starts with none.
 /// </summary>
 [Trait("Category", "Rooms")]
 [Trait("Feature", "AiHub")]
@@ -57,7 +57,7 @@ public class KnowledgeWebsiteRoomDeleteTests(AspireAppFixture fixture) : Knowled
         using var response = await GetWebsitesResponseAsync(deletedRoomId);
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await ErrorMessageAsync(response)).Should().Be(NoRoomMessage);
-        (await StoredUrlsAsync(deletedRoomId)).Should().BeEmpty();
+        (await PollStoredUrlsAsync(deletedRoomId, stored => stored.Count == 0)).Should().BeEmpty();
 
         var page = await GetWebsitesAsync(newRoomId);
         page.Response.Should().BeEmpty();

@@ -260,6 +260,27 @@ public abstract class KnowledgeWebsitesTestBase(AspireAppFixture fixture) : AiHu
         return urls;
     }
 
+    /// <summary>
+    /// Polls <see cref="StoredUrlsAsync"/> until <paramref name="until"/> holds and returns the last addresses read: the AI
+    /// worker removes the row of a deleted website after the answer.
+    /// </summary>
+    protected async Task<List<string>> PollStoredUrlsAsync(int roomId, Func<List<string>, bool> until)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(2);
+
+        while (true)
+        {
+            var stored = await StoredUrlsAsync(roomId);
+
+            if (until(stored) || DateTime.UtcNow >= deadline)
+            {
+                return stored;
+            }
+
+            await Task.Delay(500, TestContext.Current.CancellationToken);
+        }
+    }
+
     /// <summary>An address of exactly <paramref name="length"/> characters.</summary>
     protected static string UrlOfLength(int length)
     {

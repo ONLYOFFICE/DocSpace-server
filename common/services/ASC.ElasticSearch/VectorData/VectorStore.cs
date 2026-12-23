@@ -38,6 +38,9 @@ public class VectorStore(Client client)
 {
     private OpenSearchClient OpenSearchClient => client.Instance;
 
+    /// <inheritdoc cref="Client.IsConfigured"/>
+    public bool IsConfigured => client.IsConfigured;
+
     public VectorStoreCollection<T> GetCollection<T>(string name, VectorCollectionOptions options) where T: class
     {
         return new VectorStoreCollection<T>(OpenSearchClient, options, name);

@@ -75,7 +75,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
         await _filesClient.Authenticate(manager);
         await DeleteWebsiteAsync(roomId, website.Id);
 
-        (await StoredUrlsAsync(roomId)).Should().BeEmpty();
+        (await PollStoredUrlsAsync(roomId, stored => stored.Count == 0)).Should().BeEmpty();
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
         await _filesClient.Authenticate(Owner);
         await DeleteWebsiteAsync(roomId, website.Id);
 
-        (await StoredUrlsAsync(roomId)).Should().BeEmpty();
+        (await PollStoredUrlsAsync(roomId, stored => stored.Count == 0)).Should().BeEmpty();
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public class KnowledgeWebsiteDeleteTests(AspireAppFixture fixture) : KnowledgeWe
 
         await DeleteWebsiteAsync(roomId, websiteId);
 
-        (await StoredUrlsAsync(roomId)).Should().BeEmpty();
+        (await PollStoredUrlsAsync(roomId, stored => stored.Count == 0)).Should().BeEmpty();
     }
 
     [Fact]

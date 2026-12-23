@@ -38,9 +38,7 @@ public class OrphanVectorsCleanerService(
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
     IDbContextFactory<FilesDbContext> dbContextFactory,
-    IEventBus eventBus,
-    IHeartBeatFactory heartBeatFactory,
-    KnowledgeWebsiteVectors knowledgeWebsiteVectors)
+    IEventBus eventBus)
     : ActivePassiveBackgroundService<OrphanVectorsCleanerService>(logger, scopeFactory)
 {
     private const int BatchSize = 100;
@@ -48,9 +46,6 @@ public class OrphanVectorsCleanerService(
     private static readonly TimeSpan _defaultPeriod = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan _minPeriod = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan _maxPeriod = TimeSpan.FromDays(1);
-
-    private static readonly TimeSpan _heartBeatTimeout = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan _heartBeatPulse = _heartBeatTimeout / 3;
 
     // d.hh:mm:ss, from 5 seconds to 1 day; ten minutes is "0.00:10:00"
     protected override TimeSpan ExecuteTaskPeriod { get; set; } =
@@ -61,7 +56,7 @@ public class OrphanVectorsCleanerService(
         var cutoffDate = DateTime.UtcNow - ExecuteTaskPeriod;
 
         await RequeueFileVectorsAsync(cutoffDate, stoppingToken);
-        await SweepKnowledgeWebsitesAsync(cutoffDate, stoppingToken);
+        await RequeueKnowledgeWebsiteVectorsAsync(cutoffDate, stoppingToken);
     }
 
     private async Task RequeueFileVectorsAsync(DateTime cutoffDate, CancellationToken stoppingToken)
@@ -121,7 +116,7 @@ public class OrphanVectorsCleanerService(
         }
     }
 
-    private async Task SweepKnowledgeWebsitesAsync(DateTime cutoffDate, CancellationToken stoppingToken)
+    private async Task RequeueKnowledgeWebsiteVectorsAsync(DateTime cutoffDate, CancellationToken stoppingToken)
     {
         try
         {
@@ -146,9 +141,18 @@ public class OrphanVectorsCleanerService(
 
                 foreach (var website in websites)
                 {
-                    if (await SweepKnowledgeWebsiteAsync(filesDbContext, website, stoppingToken))
+                    try
                     {
+                        await eventBus.PublishAsync(new KnowledgeWebsiteVectorsDeletionIntegrationEvent(Guid.Empty, website.TenantId)
+                        {
+                            WebsiteId = website.Id
+                        });
+
                         totalCount++;
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.ErrorRequeuingKnowledgeWebsiteVectors(website.Id, ex);
                     }
                 }
 
@@ -160,43 +164,12 @@ public class OrphanVectorsCleanerService(
 
             if (totalCount > 0)
             {
-                logger.InformationSweptKnowledgeWebsites(totalCount);
+                logger.InformationRequeuedKnowledgeWebsiteVectors(totalCount);
             }
         }
         catch (Exception e)
         {
-            logger.ErrorSweepKnowledgeWebsites(e);
-        }
-    }
-
-    private async Task<bool> SweepKnowledgeWebsiteAsync(FilesDbContext filesDbContext, DbFilesKnowledgeWebsite website, CancellationToken stoppingToken)
-    {
-        IHeartBeat? heartBeat = null;
-
-        try
-        {
-            heartBeat = await heartBeatFactory.CreateAsync(KnowledgeWebsiteVectors.GetHeartBeatKey(website.Id), _heartBeatTimeout, _heartBeatPulse, stoppingToken);
-
-            await knowledgeWebsiteVectors.DeleteByWebsiteAsync(website.TenantId, website.Id, stoppingToken);
-            await filesDbContext.RemoveDeletedKnowledgeWebsiteAsync(website.TenantId, website.Id);
-
-            return true;
-        }
-        catch (HeartBeatExistsException)
-        {
-            return false;
-        }
-        catch (Exception e)
-        {
-            logger.WarningKnowledgeWebsiteNotSwept(website.Id, website.TenantId, e);
-            return false;
-        }
-        finally
-        {
-            if (heartBeat != null)
-            {
-                await heartBeat.StopAsync();
-            }
+            logger.ErrorRequeueKnowledgeWebsiteVectors(e);
         }
     }
 }

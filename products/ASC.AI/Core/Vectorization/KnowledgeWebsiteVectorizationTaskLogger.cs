@@ -38,6 +38,12 @@ internal static partial class KnowledgeWebsiteVectorizationTaskLogger
     [LoggerMessage(LogLevel.Error, "The indexing of website {websiteId} failed")]
     public static partial void ErrorKnowledgeWebsiteVectorizationFailed(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, Exception exception);
 
+    [LoggerMessage(LogLevel.Error, "The indexing of website {websiteId} did not start, its chunks and its status are left as they are")]
+    public static partial void ErrorKnowledgeWebsiteVectorizationNotStarted(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, Exception exception);
+
+    [LoggerMessage(LogLevel.Information, "The indexing of website {websiteId} was not started: the website is {status}")]
+    public static partial void InformationKnowledgeWebsiteNotInProgress(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, VectorizationStatus status);
+
     [LoggerMessage(LogLevel.Warning, "The page of website {websiteId} was not read: {outcome}")]
     public static partial void WarningKnowledgeWebsitePageNotRead(this ILogger<KnowledgeWebsiteVectorizationTask> logger, int websiteId, string outcome, Exception? exception);
 

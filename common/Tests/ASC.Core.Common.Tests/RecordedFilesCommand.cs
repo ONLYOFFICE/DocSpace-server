@@ -50,11 +50,17 @@ internal static class RecordedFilesCommand
 
     public static DbContextOptionsBuilder<FilesDbContext> Options()
     {
+        return ClosedOptions().AddInterceptors(_recorder);
+    }
+
+    /// <summary>The options of a context whose connection is never opened; an interceptor has to answer its commands.</summary>
+    public static DbContextOptionsBuilder<FilesDbContext> ClosedOptions()
+    {
         return new DbContextOptionsBuilder<FilesDbContext>()
             .EnableServiceProviderCaching(false)
             .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
             .UseMySql("Server=localhost;Database=none;User ID=none", ServerVersion.Parse("8.4.0-mysql"), providerOptions => providerOptions.UseMicrosoftJson())
-            .AddInterceptors(_recorder, _closedConnection);
+            .AddInterceptors(_closedConnection);
     }
 
     private sealed class CommandRecorder : DbCommandInterceptor

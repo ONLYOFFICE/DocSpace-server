@@ -75,9 +75,14 @@ public class VectorStoreCollection<TRecord>(
         ExistingCollectionsCache.Add(name);
     }
 
+    /// <summary>
+    /// Whether OpenSearch holds the index. Throws when it did not say: there is no client, or the request failed.
+    /// </summary>
     public async Task<bool> ExistsAsync(CancellationToken cancellationToken = default)
     {
-        return openSearchClient is not null && await CollectionExistsAsync(cancellationToken);
+        EnsureClientConfigured();
+
+        return await CollectionExistsAsync(cancellationToken);
     }
 
     public async Task UpsertAsync(List<TRecord> records, CancellationToken cancellationToken = default)
@@ -176,7 +181,7 @@ public class VectorStoreCollection<TRecord>(
     {
         if (openSearchClient is null)
         {
-            throw new InvalidOperationException("OpenSearch is not configured. Check the OpenSearch connection settings.");
+            throw new InvalidOperationException("OpenSearch is not configured or cannot be reached. Check the OpenSearch connection settings.");
         }
     }
 }

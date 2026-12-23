@@ -213,7 +213,7 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     /// <summary>
     /// Marks the website of the Knowledge room with this id deleted and answers whether a row was marked, so of two requests
     /// that delete one website at the same time only one answers true. A marked website is gone for every reader; its row
-    /// stays until <see cref="RemoveDeletedKnowledgeWebsiteAsync"/> or the sweep of the AI worker removes it after its chunks.
+    /// stays until the AI worker removes it after its chunks.
     /// </summary>
     public async Task<bool> DeleteKnowledgeWebsiteAsync(int tenantId, int roomId, int id)
     {
@@ -223,17 +223,8 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     }
 
     /// <summary>
-    /// Removes the row of a website marked deleted, once its chunks are gone; a website that is not marked stays.
-    /// </summary>
-    public async Task RemoveDeletedKnowledgeWebsiteAsync(int tenantId, int id)
-    {
-        await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
-
-        await filesDbContext.RemoveDeletedKnowledgeWebsiteAsync(tenantId, id);
-    }
-
-    /// <summary>
-    /// Writes the state of the indexing of the website and answers whether the room still holds it.
+    /// Moves the website from <see cref="VectorizationStatus.InProgress"/> to <paramref name="status"/> and answers whether
+    /// it found it there. A website in another state, or deleted, is left as it is.
     /// </summary>
     public async Task<bool> SetKnowledgeWebsiteVectorizationStatusAsync(int tenantId, int roomId, int id, VectorizationStatus status)
     {
@@ -243,8 +234,9 @@ public class AiProjectRoomDao(IDbContextFactory<FilesDbContext> dbContextFactory
     }
 
     /// <summary>
-    /// Writes <see cref="VectorizationStatus.Completed"/> on the website together with the title of the page that was
-    /// indexed, and answers whether the room still holds it. A blank title clears the stored one.
+    /// Moves the website from <see cref="VectorizationStatus.InProgress"/> to <see cref="VectorizationStatus.Completed"/>
+    /// together with the title of the page that was indexed, and answers whether it found it there. A blank title clears
+    /// the stored one. A website in another state, or deleted, is left as it is.
     /// </summary>
     public async Task<bool> CompleteKnowledgeWebsiteVectorizationAsync(int tenantId, int roomId, int id, string title)
     {

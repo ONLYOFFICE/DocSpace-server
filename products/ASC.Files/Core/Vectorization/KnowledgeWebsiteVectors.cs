@@ -52,8 +52,17 @@ public class KnowledgeWebsiteVectors(VectorStore vectorStore)
         return $"knowledge_website_vectorization_{websiteId}";
     }
 
+    /// <summary>
+    /// Deletes the chunks of the website. Returns when none is left, also because no search is configured or there is no
+    /// index; throws when OpenSearch did not say so, and the chunks may be there.
+    /// </summary>
     public async Task DeleteByWebsiteAsync(int tenantId, int websiteId, CancellationToken cancellationToken = default)
     {
+        if (!vectorStore.IsConfigured)
+        {
+            return;
+        }
+
         var collection = GetCollection(null);
         if (!await collection.ExistsAsync(cancellationToken))
         {
@@ -64,27 +73,6 @@ public class KnowledgeWebsiteVectors(VectorStore vectorStore)
             new VectorSearchOptions<WebsiteChunk>
             {
                 Filter = x => x.TenantId == tenantId && x.WebsiteId == websiteId
-            },
-            cancellationToken);
-    }
-
-    public async Task DeleteByRoomsAsync(int tenantId, IReadOnlyCollection<int> roomIds, CancellationToken cancellationToken = default)
-    {
-        if (roomIds.Count == 0)
-        {
-            return;
-        }
-
-        var collection = GetCollection(null);
-        if (!await collection.ExistsAsync(cancellationToken))
-        {
-            return;
-        }
-
-        await collection.DeleteAsync(
-            new VectorSearchOptions<WebsiteChunk>
-            {
-                Filter = x => x.TenantId == tenantId && roomIds.Contains(x.RoomId)
             },
             cancellationToken);
     }

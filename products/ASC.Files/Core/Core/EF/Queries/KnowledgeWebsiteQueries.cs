@@ -134,9 +134,15 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> RemoveDeletedKnowledgeWebsitesByRoomsAsync(int tenantId, IEnumerable<int> roomIds)
+    public IAsyncEnumerable<int> DeletedKnowledgeWebsiteIdsByRoomsAsync(int tenantId, IEnumerable<int> roomIds)
     {
-        return KnowledgeWebsiteQueries.RemoveDeletedKnowledgeWebsitesByRoomsAsync(this, tenantId, roomIds);
+        return KnowledgeWebsiteQueries.DeletedKnowledgeWebsiteIdsByRoomsAsync(this, tenantId, roomIds);
+    }
+
+    [PreCompileQuery]
+    public Task<bool> IsKnowledgeWebsiteDeletedAsync(int tenantId, int id)
+    {
+        return KnowledgeWebsiteQueries.IsKnowledgeWebsiteDeletedAsync(this, tenantId, id);
     }
 
     [PreCompileQuery]
@@ -290,12 +296,17 @@ static file class KnowledgeWebsiteQueries
                     .Where(r => r.TenantId == tenantId && r.Id == id && r.DeletedOn != null)
                     .ExecuteDelete());
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, Task<int>> RemoveDeletedKnowledgeWebsitesByRoomsAsync =
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<int>> DeletedKnowledgeWebsiteIdsByRoomsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> roomIds) =>
                 ctx.KnowledgeWebsites
                     .Where(r => r.TenantId == tenantId && roomIds.Contains(r.RoomId) && r.DeletedOn != null)
-                    .ExecuteDelete());
+                    .Select(r => r.Id));
+
+    public static readonly Func<FilesDbContext, int, int, Task<bool>> IsKnowledgeWebsiteDeletedAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int id) =>
+                ctx.KnowledgeWebsites.Any(r => r.TenantId == tenantId && r.Id == id && r.DeletedOn != null));
 
     public static readonly Func<FilesDbContext, DateTime, int, IAsyncEnumerable<DbFilesKnowledgeWebsite>> DeletedKnowledgeWebsitesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
@@ -315,14 +326,16 @@ static file class KnowledgeWebsiteQueries
     public static readonly Func<FilesDbContext, int, int, int, VectorizationStatus, Task<int>> UpdateKnowledgeWebsiteVectorizationStatusAsync =
         (FilesDbContext ctx, int tenantId, int roomId, int id, VectorizationStatus status) =>
             ctx.KnowledgeWebsites
-                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null)
+                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null &&
+                            r.VectorizationStatus == VectorizationStatus.InProgress)
                 .ExecuteUpdateAsync(r => r.SetProperty(p => p.VectorizationStatus, status));
 
     // Not precompiled on purpose: ExecuteUpdate does not translate inside EF.CompileAsyncQuery.
     public static readonly Func<FilesDbContext, int, int, int, string, Task<int>> CompleteKnowledgeWebsiteVectorizationAsync =
         (FilesDbContext ctx, int tenantId, int roomId, int id, string title) =>
             ctx.KnowledgeWebsites
-                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null)
+                .Where(r => r.TenantId == tenantId && r.RoomId == roomId && r.Id == id && r.DeletedOn == null &&
+                            r.VectorizationStatus == VectorizationStatus.InProgress)
                 .ExecuteUpdateAsync(r => r
                     .SetProperty(p => p.VectorizationStatus, VectorizationStatus.Completed)
                     .SetProperty(p => p.Title, title));

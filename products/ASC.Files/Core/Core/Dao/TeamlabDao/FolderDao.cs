@@ -59,7 +59,6 @@ internal class FolderDao(
     IDistributedLockProvider distributedLockProvider,
     StorageFactory storageFactory,
     IEventBus eventBus,
-    KnowledgeWebsiteVectors knowledgeWebsiteVectors,
     ILogger<FolderDao> logger)
     : AbstractDao(dbContextManager,
               userManager,
@@ -1369,7 +1368,7 @@ internal class FolderDao(
 
         var tenantId = _tenantManager.GetCurrentTenantId();
         List<int> deletedFolderIds = null;
-        List<int> deletedKnowledgeRoomIds = null;
+        List<int> deletedKnowledgeWebsiteIds = null;
 
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
         var strategy = filesDbContext.Database.CreateExecutionStrategy();
@@ -1390,7 +1389,7 @@ internal class FolderDao(
             var folderToDelete = await filesDbContext.DbFoldersForDeleteAsync(tenantId, subfolders).ToListAsync();
 
             deletedFolderIds = folderToDelete.Select(f => f.Id).ToList();
-            deletedKnowledgeRoomIds = folderToDelete.Where(f => f.FolderType == FolderType.KnowledgeRoom).Select(f => f.Id).ToList();
+            var deletedKnowledgeRoomIds = folderToDelete.Where(f => f.FolderType == FolderType.KnowledgeRoom).Select(f => f.Id).ToList();
 
             context.Folders.RemoveRange(folderToDelete);
 
@@ -1436,9 +1435,11 @@ internal class FolderDao(
                     break;
             }
 
+            deletedKnowledgeWebsiteIds = [];
             if (deletedKnowledgeRoomIds.Count > 0)
             {
                 await context.MarkKnowledgeWebsitesDeletedByRoomsAsync(tenantId, deletedKnowledgeRoomIds);
+                deletedKnowledgeWebsiteIds = await context.DeletedKnowledgeWebsiteIdsByRoomsAsync(tenantId, deletedKnowledgeRoomIds).ToListAsync();
             }
 
             await context.SaveChangesAsync();
@@ -1456,16 +1457,18 @@ internal class FolderDao(
             });
         }
 
-        if (deletedKnowledgeRoomIds is { Count: > 0 })
+        foreach (var websiteId in deletedKnowledgeWebsiteIds)
         {
             try
             {
-                await knowledgeWebsiteVectors.DeleteByRoomsAsync(tenantId, deletedKnowledgeRoomIds);
-                await filesDbContext.RemoveDeletedKnowledgeWebsitesByRoomsAsync(tenantId, deletedKnowledgeRoomIds);
+                await eventBus.PublishAsync(new KnowledgeWebsiteVectorsDeletionIntegrationEvent(_authContext.CurrentAccount.ID, tenantId)
+                {
+                    WebsiteId = websiteId
+                });
             }
             catch (Exception e)
             {
-                logger.WarningKnowledgeWebsiteChunksNotDeleted(string.Join(",", deletedKnowledgeRoomIds), e);
+                logger.WarningKnowledgeWebsiteVectorsDeletionNotQueued(websiteId, e);
             }
         }
     }
@@ -3416,7 +3419,6 @@ internal class CacheFolderDao(
     IDistributedLockProvider distributedLockProvider,
     StorageFactory storageFactory,
     IEventBus eventBus,
-    KnowledgeWebsiteVectors knowledgeWebsiteVectors,
     ILogger<FolderDao> logger,
     IHttpContextAccessor httpContextAccessor)
     : FolderDao(
@@ -3444,7 +3446,6 @@ internal class CacheFolderDao(
         distributedLockProvider,
         storageFactory,
         eventBus,
-        knowledgeWebsiteVectors,
         logger), ICacheFolderDao<int>
 {
     private readonly ConcurrentDictionary<int, Folder<int>> _cache = new();

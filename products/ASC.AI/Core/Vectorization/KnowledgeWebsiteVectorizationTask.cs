@@ -38,6 +38,10 @@ namespace ASC.AI.Core.Vectorization;
 /// into chunks, embeds them and stores them in <see cref="KnowledgeWebsiteVectors.IndexName"/>, then writes
 /// <see cref="VectorizationStatus.Completed"/> and the page's title on the website, or
 /// <see cref="VectorizationStatus.Failed"/> with no chunk left. A website deleted while it is indexed loses the chunks written so far and gets no status.
+/// A run leaves the chunks and the status as they are when it does not hold the heartbeat of the website, when it could not
+/// read the website, and when the website is not <see cref="VectorizationStatus.InProgress"/>: its indexing has already ended.
+/// A website left <see cref="VectorizationStatus.InProgress"/> so may be indexed again once nobody holds its heartbeat
+/// (<see cref="VectorizationHelper.CanIndexKnowledgeWebsiteAgain"/>).
 /// </summary>
 [Transient]
 public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
@@ -79,22 +83,36 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         var vectors = services.GetRequiredService<KnowledgeWebsiteVectors>();
 
         IHeartBeat? heartBeat = null;
-        var heldByAnotherRun = false;
+        var held = false;
 
         try
         {
-            Outcome outcome;
+            KnowledgeWebsite? website;
+
             try
             {
                 var heartBeatFactory = services.GetRequiredService<IHeartBeatFactory>();
                 heartBeat = await heartBeatFactory.CreateAsync(KnowledgeWebsiteVectors.GetHeartBeatKey(_websiteId), Timeout, PulseInterval, CancellationToken);
+                held = true;
 
-                outcome = await IndexAsync(services, websiteDao, vectors, logger);
+                website = await websiteDao.GetKnowledgeWebsiteAsync(_tenantId, _roomId, _websiteId);
             }
-            catch (HeartBeatExistsException)
+            catch (Exception e) when (e is not HeartBeatExistsException)
             {
-                heldByAnotherRun = true;
+                logger.ErrorKnowledgeWebsiteVectorizationNotStarted(_websiteId, e);
                 throw;
+            }
+
+            if (website is { VectorizationStatus: not VectorizationStatus.InProgress })
+            {
+                logger.InformationKnowledgeWebsiteNotInProgress(_websiteId, website.VectorizationStatus);
+                return;
+            }
+
+            Outcome outcome;
+            try
+            {
+                outcome = website is null ? Outcome.Deleted : await IndexAsync(website, services, websiteDao, vectors, logger);
             }
             catch (Exception e)
             {
@@ -103,30 +121,27 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
                 outcome = Outcome.Failed;
             }
 
-            var held = heartBeat;
+            var ended = heartBeat;
             heartBeat = null;
 
-            await EndAsync(outcome, held, services, websiteDao, vectors, logger);
+            await EndAsync(outcome, ended, services, websiteDao, vectors, logger);
         }
         finally
         {
             IsCompleted = true;
             Percentage = 100;
 
+            await ReleaseAsync(heartBeat, logger);
+
             try
             {
-                if (!heldByAnotherRun && await websiteDao.GetKnowledgeWebsiteAsync(_tenantId, _roomId, _websiteId) is null)
+                if (held && await websiteDao.GetKnowledgeWebsiteAsync(_tenantId, _roomId, _websiteId) is null)
                 {
                     logger.InformationKnowledgeWebsiteDeletedWhileIndexed(_websiteId);
                     await vectors.DeleteByWebsiteAsync(_tenantId, _websiteId);
                 }
 
                 await PublishChanges();
-
-                if (heartBeat != null)
-                {
-                    await heartBeat.StopAsync();
-                }
             }
             catch (Exception e)
             {
@@ -135,8 +150,12 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         }
     }
 
-    private async Task<Outcome> IndexAsync(IServiceProvider services, AiProjectRoomDao websiteDao, KnowledgeWebsiteVectors vectors,
-        ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    /// <summary>
+    /// Reads, splits, embeds and stores the page of the website, whose heartbeat this run holds, and says how that ended;
+    /// an exception is <see cref="Outcome.Failed"/>.
+    /// </summary>
+    protected virtual async Task<Outcome> IndexAsync(KnowledgeWebsite website, IServiceProvider services, AiProjectRoomDao websiteDao,
+        KnowledgeWebsiteVectors vectors, ILogger<KnowledgeWebsiteVectorizationTask> logger)
     {
         var tenantManager = services.GetRequiredService<TenantManager>();
         await tenantManager.SetCurrentTenantAsync(_tenantId);
@@ -148,12 +167,6 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         if (!(await settingsManager.LoadAsync<TenantAiAccessSettings>()).Enabled)
         {
             throw new SecurityException(FilesCommonResource.ErrorMessage_AiServicesDisabled);
-        }
-
-        var website = await websiteDao.GetKnowledgeWebsiteAsync(_tenantId, _roomId, _websiteId);
-        if (website is null)
-        {
-            return Outcome.Deleted;
         }
 
         var room = await services.GetRequiredService<IDaoFactory>().GetFolderDao<int>().GetFolderAsync(_roomId)
@@ -235,64 +248,111 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
     }
 
     /// <summary>
-    /// Ends the run: deletes the chunks of a failed one, releases the heartbeat, then writes the outcome. A retry may
-    /// start the next run as soon as <see cref="VectorizationStatus.Failed"/> is written, and that run has to find the
-    /// heartbeat free.
+    /// Ends the run: writes the outcome of an indexed website, or deletes the chunks of a failed one, and releases the
+    /// heartbeat. <see cref="VectorizationStatus.Completed"/> is written before the release: a run that takes the
+    /// heartbeat next has to find the website indexed. <see cref="VectorizationStatus.Failed"/> is written after it: a
+    /// retry may start the next run as soon as that is written, and that run has to find the heartbeat free.
     /// </summary>
     private async Task EndAsync(Outcome outcome, IHeartBeat? heartBeat, IServiceProvider services, AiProjectRoomDao websiteDao,
         KnowledgeWebsiteVectors vectors, ILogger<KnowledgeWebsiteVectorizationTask> logger)
     {
-        if (outcome is Outcome.Failed)
+        switch (outcome)
         {
-            Status = DistributedTaskStatus.Failted;
+            case Outcome.Completed:
+                var completed = await CompleteAsync(websiteDao, vectors, logger);
+                await ReleaseAsync(heartBeat, logger);
 
-            try
-            {
-                await vectors.DeleteByWebsiteAsync(_tenantId, _websiteId);
-            }
-            catch (Exception e)
-            {
-                logger.WarningKnowledgeWebsiteChunksNotDeleted(_websiteId, e);
-            }
+                if (completed)
+                {
+                    await NotifyAsync(VectorizationStatus.Completed, services, websiteDao, logger);
+                }
+
+                break;
+            case Outcome.Failed:
+                Status = DistributedTaskStatus.Failted;
+
+                await DeleteChunksAsync(vectors, logger);
+                await ReleaseAsync(heartBeat, logger);
+
+                if (await FailAsync(websiteDao, logger))
+                {
+                    await NotifyAsync(VectorizationStatus.Failed, services, websiteDao, logger);
+                }
+
+                break;
+            default:
+                await ReleaseAsync(heartBeat, logger);
+                break;
         }
+    }
 
-        if (heartBeat != null)
-        {
-            try
-            {
-                await heartBeat.StopAsync();
-            }
-            catch (Exception e)
-            {
-                logger.WarningKnowledgeWebsiteHeartBeatNotReleased(_websiteId, e);
-            }
-        }
-
-        if (outcome is Outcome.Deleted)
-        {
-            return;
-        }
-
-        var status = outcome is Outcome.Failed ? VectorizationStatus.Failed : VectorizationStatus.Completed;
-
+    /// <summary>
+    /// Writes <see cref="VectorizationStatus.Completed"/> and answers whether the website was moved to it. One that became
+    /// <see cref="VectorizationStatus.Failed"/> during the run, because the publish of its event threw after delivering it,
+    /// stays so and loses its chunks.
+    /// </summary>
+    private async Task<bool> CompleteAsync(AiProjectRoomDao websiteDao, KnowledgeWebsiteVectors vectors, ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    {
         try
         {
-            var written = status is VectorizationStatus.Completed
-                ? await websiteDao.CompleteKnowledgeWebsiteVectorizationAsync(_tenantId, _roomId, _websiteId, _pageTitle)
-                : await websiteDao.SetKnowledgeWebsiteVectorizationStatusAsync(_tenantId, _roomId, _websiteId, status);
-
-            if (!written)
+            if (await websiteDao.CompleteKnowledgeWebsiteVectorizationAsync(_tenantId, _roomId, _websiteId, _pageTitle))
             {
-                return;
+                return true;
+            }
+
+            if (await websiteDao.GetKnowledgeWebsiteAsync(_tenantId, _roomId, _websiteId) is { VectorizationStatus: VectorizationStatus.Failed })
+            {
+                await DeleteChunksAsync(vectors, logger);
             }
         }
         catch (Exception e)
         {
-            logger.WarningKnowledgeWebsiteStatusNotWritten(_websiteId, status, e);
+            logger.WarningKnowledgeWebsiteStatusNotWritten(_websiteId, VectorizationStatus.Completed, e);
+        }
+
+        return false;
+    }
+
+    private async Task<bool> FailAsync(AiProjectRoomDao websiteDao, ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    {
+        try
+        {
+            return await websiteDao.SetKnowledgeWebsiteVectorizationStatusAsync(_tenantId, _roomId, _websiteId, VectorizationStatus.Failed);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteStatusNotWritten(_websiteId, VectorizationStatus.Failed, e);
+            return false;
+        }
+    }
+
+    private async Task DeleteChunksAsync(KnowledgeWebsiteVectors vectors, ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    {
+        try
+        {
+            await vectors.DeleteByWebsiteAsync(_tenantId, _websiteId);
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteChunksNotDeleted(_websiteId, e);
+        }
+    }
+
+    private async Task ReleaseAsync(IHeartBeat? heartBeat, ILogger<KnowledgeWebsiteVectorizationTask> logger)
+    {
+        if (heartBeat is null)
+        {
             return;
         }
 
-        await NotifyAsync(status, services, websiteDao, logger);
+        try
+        {
+            await heartBeat.StopAsync();
+        }
+        catch (Exception e)
+        {
+            logger.WarningKnowledgeWebsiteHeartBeatNotReleased(_websiteId, e);
+        }
     }
 
     private async Task NotifyAsync(VectorizationStatus status, IServiceProvider services, AiProjectRoomDao websiteDao, ILogger<KnowledgeWebsiteVectorizationTask> logger)
@@ -344,7 +404,7 @@ public class KnowledgeWebsiteVectorizationTask : DistributedTaskProgress
         };
     }
 
-    private enum Outcome
+    protected enum Outcome
     {
         Completed,
         Failed,

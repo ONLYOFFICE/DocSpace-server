@@ -122,6 +122,6 @@ public class KnowledgeWebsiteWebSearchOffTests(AspireAppFixture fixture) : Knowl
         await DeleteWebsiteAsync(roomId, websiteId);
 
         (await GetWebsitesAsync(roomId)).Response.Should().BeEmpty();
-        (await StoredUrlsAsync(roomId)).Should().BeEmpty();
+        (await PollStoredUrlsAsync(roomId, stored => stored.Count == 0)).Should().BeEmpty();
     }
 }

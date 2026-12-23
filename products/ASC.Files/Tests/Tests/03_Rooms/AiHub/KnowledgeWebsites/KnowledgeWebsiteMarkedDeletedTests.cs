@@ -130,14 +130,7 @@ public class KnowledgeWebsiteMarkedDeletedTests(AspireAppFixture fixture) : Know
         await MarkDeletedAsync(old, DateTime.UtcNow.AddHours(-1));
         await MarkDeletedAsync(young, DateTime.UtcNow.AddDays(1));
 
-        var deadline = DateTime.UtcNow.AddMinutes(2);
-        var stored = await StoredUrlsAsync(roomId);
-
-        while (stored.Contains("https://203.0.113.1/old") && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-            stored = await StoredUrlsAsync(roomId);
-        }
+        var stored = await PollStoredUrlsAsync(roomId, urls => !urls.Contains("https://203.0.113.1/old"));
 
         stored.Should().Equal("https://203.0.113.1/young");
     }

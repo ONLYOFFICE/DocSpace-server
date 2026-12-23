@@ -53,7 +53,6 @@ public class AiHubService(
     SocketManager socketManager,
     WebhookManager webhookManager,
     IUrlValidator urlValidator,
-    KnowledgeWebsiteVectors knowledgeWebsiteVectors,
     VectorizationHelper vectorizationHelper,
     IEventBus eventBus,
     ILogger<AiHubService> logger)
@@ -314,7 +313,8 @@ public class AiHubService(
 
     /// <summary>
     /// Adds the address to the Knowledge room, queues the indexing of its page and returns the room with the stored website,
-    /// or with null when the room already holds it. A website whose indexing could not be queued is returned <see cref="VectorizationStatus.Failed"/>.
+    /// or with null when the room already holds it. A website whose indexing could not be queued is returned <see cref="VectorizationStatus.Failed"/>,
+    /// or in the state its indexing left it in when the publish threw after delivering the event.
     /// </summary>
     public async Task<(Folder<int> Room, KnowledgeWebsite Website)> AddKnowledgeWebsiteAsync(int roomId, string url)
     {
@@ -366,7 +366,7 @@ public class AiHubService(
             logger.WarningKnowledgeWebsiteEventNotSent(e, room.Id, website.Id);
         }
 
-        return (room, await QueueKnowledgeWebsiteVectorizationAsync(tenantId, userId, room, website));
+        return (room, await QueueKnowledgeWebsiteVectorizationAsync(tenantId, userId, room, website) ?? website);
     }
 
     /// <summary>
@@ -476,12 +476,14 @@ public class AiHubService(
 
         try
         {
-            await knowledgeWebsiteVectors.DeleteByWebsiteAsync(tenantId, website.Id);
-            await aiProjectRoomDao.RemoveDeletedKnowledgeWebsiteAsync(tenantId, website.Id);
+            await eventBus.PublishAsync(new KnowledgeWebsiteVectorsDeletionIntegrationEvent(authContext.CurrentAccount.ID, tenantId)
+            {
+                WebsiteId = website.Id
+            });
         }
         catch (Exception e)
         {
-            logger.WarningKnowledgeWebsiteChunksNotDeleted(e, room.Id, website.Id);
+            logger.WarningKnowledgeWebsiteVectorsDeletionNotQueued(e, room.Id, website.Id);
         }
     }
 
@@ -525,9 +527,7 @@ public class AiHubService(
         {
             logger.WarningKnowledgeWebsiteVectorizationNotQueued(e, room.Id, website.Id);
 
-            website = website with { VectorizationStatus = VectorizationStatus.Failed };
-
-            await FailKnowledgeWebsiteVectorizationAsync(tenantId, room, website);
+            return await FailKnowledgeWebsiteVectorizationAsync(tenantId, room, website);
         }
 
         return website;
@@ -560,22 +560,30 @@ public class AiHubService(
         {
             websites[i] = await QueueKnowledgeWebsiteVectorizationAsync(tenantId, userId, room, websites[i]);
         }
+
+        websites.RemoveAll(w => w is null);
     }
 
-    private async Task FailKnowledgeWebsiteVectorizationAsync(int tenantId, Folder<int> room, KnowledgeWebsite website)
+    /// <summary>
+    /// Writes that the indexing of the website failed and returns the website in the state it is in: a publish that threw
+    /// may have delivered its event, and the indexing may have ended. Null when the website was deleted meanwhile.
+    /// </summary>
+    private async Task<KnowledgeWebsite> FailKnowledgeWebsiteVectorizationAsync(int tenantId, Folder<int> room, KnowledgeWebsite website)
     {
         try
         {
-            if (!await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, website.Id, website.VectorizationStatus))
+            if (!await aiProjectRoomDao.SetKnowledgeWebsiteVectorizationStatusAsync(tenantId, room.Id, website.Id, VectorizationStatus.Failed))
             {
-                return;
+                return await aiProjectRoomDao.GetKnowledgeWebsiteAsync(tenantId, room.Id, website.Id);
             }
         }
         catch (Exception e)
         {
             logger.WarningKnowledgeWebsiteFailedStatusNotWritten(e, room.Id, website.Id);
-            return;
+            return website;
         }
+
+        website = website with { VectorizationStatus = VectorizationStatus.Failed };
 
         try
         {
@@ -587,6 +595,8 @@ public class AiHubService(
         }
 
         await NotifyRoomsUpdatedAsync([room]);
+
+        return website;
     }
 
     private async Task NotifyRoomsUpdatedAsync(List<Folder<int>> rooms)

@@ -70,6 +70,16 @@ public static class AiWorkerServiceExtensions
         services.AddSingleton(svc => svc.GetRequiredService<Channel<VectorsDeletionIntegrationEvent>>().Writer);
         services.AddHostedService<VectorsDeletionProcessingService>();
 
+        services.AddSingleton(Channel.CreateBounded<KnowledgeWebsiteVectorsDeletionIntegrationEvent>(new BoundedChannelOptions(1000)
+        {
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = false
+        }));
+        services.AddSingleton(svc => svc.GetRequiredService<Channel<KnowledgeWebsiteVectorsDeletionIntegrationEvent>>().Reader);
+        services.AddSingleton(svc => svc.GetRequiredService<Channel<KnowledgeWebsiteVectorsDeletionIntegrationEvent>>().Writer);
+        services.AddHostedService<KnowledgeWebsiteVectorsDeletionProcessingService>();
+
         return services;
     }
 
@@ -82,6 +92,8 @@ public static class AiWorkerServiceExtensions
                 KnowledgeWebsiteVectorizationIntegrationEventHandler>(),
             eventBus.SubscribeAsync<VectorsDeletionIntegrationEvent,
                 VectorsDeletionIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<KnowledgeWebsiteVectorsDeletionIntegrationEvent,
+                KnowledgeWebsiteVectorsDeletionIntegrationEventHandler>(),
             eventBus.SubscribeAsync<MdTextToDocxIntegrationEvent,
                 TextToDocxIntegrationHandler>());
     }
