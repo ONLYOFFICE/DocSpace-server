@@ -348,16 +348,18 @@ public class UpdateMemberRequestDto
     public bool? IsUser { get; set; }
 
     /// <summary>
-    /// The new first name, up to 255 characters. It is applied only to the caller's own profile, is left alone on an
-    /// LDAP or SSO account, and a pair the portal does not accept as a name answers 400.
+    /// The new first name, up to 255 characters. It is applied to the caller's own profile, and to another account
+    /// only while its `activationStatus` is `Pending`. It is left alone on an LDAP or SSO account, and a pair the
+    /// portal does not accept as a name answers 400.
     /// </summary>
     /// <example>John</example>
     [StringLength(255)]
     public string FirstName { get; set; }
 
     /// <summary>
-    /// The new last name, up to 255 characters. It is applied only to the caller's own profile, is left alone on an
-    /// LDAP or SSO account, and a pair the portal does not accept as a name answers 400.
+    /// The new last name, up to 255 characters. It is applied to the caller's own profile, and to another account
+    /// only while its `activationStatus` is `Pending`. It is left alone on an LDAP or SSO account, and a pair the
+    /// portal does not accept as a name answers 400.
     /// </summary>
     /// <example>Doe</example>
     [StringLength(255)]

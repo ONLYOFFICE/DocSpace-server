@@ -2241,7 +2241,8 @@ public class UserController(
     /// </summary>
     /// <path>api/2.0/people/{userId}</path>
     [RaisesWebhook(WebhookTrigger.UserUpdated, When = "on every call for the caller's own account, even one that changes nothing")]
-    [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account when `disable` is sent, `isUser` changes the type, or an account with the `Pending` activation status gets other names")]
+    [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account when `disable` is sent or `isUser` changes the type")]
+    [RaisesWebhook(WebhookTrigger.UserUpdated, When = "for another account with the `Pending` activation status when its names change")]
     [Tags("People / Profiles")]
     [SwaggerResponse(200, "The profile as it is after the update", typeof(EmployeeFullDto))]
     [SwaggerResponse(400, "The first and last name pair is not a valid user name, or the image at `files` is empty, too large or not an image")]
@@ -2383,13 +2384,6 @@ public class UserController(
             statusChanged = true;
         }
 
-        if (pendingFirstName != null)
-        {
-            user.FirstName = pendingFirstName;
-            user.LastName = pendingLastName;
-            changed = true;
-        }
-
         if (!self && inDto.UpdateMember.IsUser.HasValue)
         {
             var setGuest = inDto.UpdateMember.IsUser.Value;
@@ -2432,6 +2426,14 @@ public class UserController(
                     changed = true;
                 }
             }
+        }
+
+        // Set only once nothing above can refuse the call: `user` is the instance the user cache holds, so a name set earlier would be answered to later reads though it was never saved.
+        if (pendingFirstName != null)
+        {
+            user.FirstName = pendingFirstName;
+            user.LastName = pendingLastName;
+            changed = true;
         }
 
         if (changed)
@@ -3089,7 +3091,7 @@ public class UserController(
                 continue;
             }
 
-            var userName = (await _userManager.GetUsersAsync(userId)).DisplayUserName(displayUserSettingsHelper);
+            var userName = (await _userManager.GetUsersAsync(userId)).DisplayUserName(false, displayUserSettingsHelper);
 
             // A reassignment still running is a state the caller waits out, not a server fault: 409, as for a
             // webhook retry or a migration in progress. A plain Exception, which nothing maps, came back as 500.

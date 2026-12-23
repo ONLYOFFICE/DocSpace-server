@@ -99,7 +99,7 @@ public class ExternalShare(
             case Folder<T> { IsRoom: true }:
                 url = string.Format(RoomLinkPattern, key);
                 break;
-            case Folder<T> { RootFolderType: FolderType.VirtualRooms or FolderType.USER } folder:
+            case Folder<T> { RootFolderType: FolderType.VirtualRooms or FolderType.Archive or FolderType.USER } folder:
                 url = QueryHelpers.AddQueryString(string.Format(RoomLinkPattern, key), "folder", HttpUtility.UrlEncode(folder.Id.ToString()!));
                 break;
         }
@@ -636,10 +636,11 @@ public class ExternalShare(
             return false;
         }
 
+        // The links of an archived room are served, so the setting of the Rooms section covers them as well
         return entry.RootFolderType switch
         {
             FolderType.USER => settings.ExternalShareApplyToDocumentsSetting,
-            FolderType.VirtualRooms => settings.ExternalShareApplyToRoomsSetting,
+            FolderType.VirtualRooms or FolderType.Archive => settings.ExternalShareApplyToRoomsSetting,
             _ => false
         };
     }

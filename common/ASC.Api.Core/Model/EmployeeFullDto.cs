@@ -525,7 +525,7 @@ public class EmployeeFullDtoHelper(
         if (groups.Count > 0)
         {
             result.Groups = groups;
-            result.Department = string.Join(", ", result.Groups.Select(d => d.Name.HtmlEncode()));
+            result.Department = string.Join(", ", result.Groups.Select(d => d.Name));
         }
         else
         {

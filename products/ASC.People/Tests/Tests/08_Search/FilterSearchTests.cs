@@ -161,7 +161,7 @@ public class FilterSearchTests(AspireAppFixture fixture) : SearchTestBase(fixtur
             () => _peopleSearchApi.GetSimpleByFilterAsync(filterValue: name, cancellationToken: TestContext.Current.CancellationToken),
             r => r.Response?.Any(u => u.Id == expected.Id) == true);
 
-        result.Response.Should().Contain(u => u.Id == expected.Id && WebUtility.HtmlDecode(u.DisplayName) == name);
+        result.Response.Should().Contain(u => u.Id == expected.Id && u.DisplayName == name);
     }
 
     private async Task AssertExtendedFilterFlags(
@@ -170,7 +170,7 @@ public class FilterSearchTests(AspireAppFixture fixture) : SearchTestBase(fixtur
         var name = await DisplayNameOf(expected);
         var entry = await PollAndFindByName(name, expected.Id);
 
-        WebUtility.HtmlDecode(entry.DisplayName).Should().Be(name);
+        entry.DisplayName.Should().Be(name);
         entry.IsAdmin.Should().Be(isAdmin);
         entry.IsOwner.Should().Be(isOwner);
         entry.IsRoomAdmin.Should().Be(isRoomAdmin);

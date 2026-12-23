@@ -3020,7 +3020,7 @@ internal class FolderDao(
     }
 
     /// <summary>
-    /// Keeps the rooms that carry a custom tag of each given name, one condition per name, so each name is compared as the database compares names and a name repeated in another letter case does not ask for a second tag.
+    /// Keeps the rooms that carry a custom tag of each given name, one condition per name, so each name is compared as the database compares names: with a case-insensitive collation a name repeated in another letter case does not ask for a second tag.
     /// </summary>
     private IQueryable<DbFolder> WhereCarriesAllTags(FilesDbContext filesDbContext, IQueryable<DbFolder> query, IEnumerable<string> tags)
     {

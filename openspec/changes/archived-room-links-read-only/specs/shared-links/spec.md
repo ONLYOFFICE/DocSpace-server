@@ -16,6 +16,11 @@ While a room that is not private is archived, a link of the room or of an item i
 - **WHEN** an anonymous visitor resolves an external Editor link of a Custom room after the room was archived, then opens a file of the room through it with `openEditFile`
 - **THEN** `getExternalShareData` answers `status` Ok and the editor configuration has `mode` view
 
+#### Scenario: Existing links blocked for rooms
+
+- **WHEN** external sharing is off for rooms with the existing links blocked, and an anonymous visitor resolves a link of an archived room or of a file in it
+- **THEN** `getExternalShareData` answers `status` ExternalAccessDenied and the content is refused, while a signed-in account still gets Ok
+
 #### Scenario: Room restored
 
 - **WHEN** the room of that Editor link is restored with `unarchiveRoom` and the visitor opens the file through the link again

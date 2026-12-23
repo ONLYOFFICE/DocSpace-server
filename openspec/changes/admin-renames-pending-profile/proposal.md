@@ -9,7 +9,7 @@ A service that creates portal profiles through the API (an invitation, or a prof
 - `updateMember` (`PUT api/2.0/people/{userId}`) on another account whose activation status is Pending applies `firstName` and `lastName`, validated as for one's own profile (400 "Incorrect firstname or lastname" for an invalid pair). The other fields stay ignored for another account, as today.
 - The rights do not change: the caller must already be allowed to edit that account under the existing rules (a DocSpace admin; only the Owner edits a DocSpace admin; nobody else edits the Owner). An LDAP or SSO account keeps its names, as on its own profile.
 - An account that is not Pending (activated, or registered by the person through the portal's invitation link) keeps today's behaviour: the names of another account are ignored. A sent name equal to the stored one is no change, so a client that sends the whole profile is not refused for the empty names of an invitation.
-- A changed name goes through the same `changed` path as `disable`: `user.updated`, the user socket update and the `UserUpdated` audit record (CODE-ONLY, `UserController.cs::UpdateMember`; no test asserts the three for this case).
+- A changed name goes through the same `changed` path as `disable`: `user.updated`, the user socket update and the `UserUpdated` audit record (the webhook: `WebhookUserPayloadTests.cs::UserUpdated_PendingAccountRenamedByTheOwner_IsPublished`; the audit record: `UpdateMemberTests.cs::UpdateMember_PendingAccountRenamed_RecordsAUserUpdatedEvent`; the socket update is CODE-ONLY, `UserController.cs::UpdateMember`).
 
 ## Capabilities
 

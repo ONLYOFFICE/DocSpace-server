@@ -261,6 +261,26 @@ public class RoomsFolderFilterTests(
         exception.ErrorCode.Should().Be(400);
     }
 
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    [InlineData(101, true)]
+    public async Task GetRoomsFolder_TagsFilterLength_IsLimitedTo100Names(int count, bool matchAllTags)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var tags = JsonSerializer.Serialize(Enumerable.Range(0, count).Select(i => $"AutotestTag{i}"));
+        var raw = new RawApiClient(_filesClient);
+
+        // Act
+        using var response = await raw.GetAsync(
+            $"api/2.0/files/rooms?tags={Uri.EscapeDataString(tags)}&matchAllTags={(matchAllTags ? "true" : "false")}", TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(count > 100 ? HttpStatusCode.BadRequest : HttpStatusCode.OK);
+    }
+
     /// <inheritdoc cref="GetRoomsFolder_TagsFilter_ReturnsOnlyRoomsWithSelectedTag"/>
     [Fact]
     [Trait("Bug", "81808")]

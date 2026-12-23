@@ -81,7 +81,7 @@ public class RoomContentRequestDto
     public bool? WithoutTags { get; set; }
 
     /// <summary>
-    /// A JSON array of tag names serialized into a single query value, for example ["Important","Legal"]. A room
+    /// A JSON array of up to 100 tag names serialized into a single query value, for example ["Important","Legal"]. A room
     /// matches when it carries any one of them, or every one of them when `matchAllTags` is true. Take the names from
     /// `GET api/2.0/files/tags`; a name that is not in the catalog simply matches nothing.
     /// </summary>

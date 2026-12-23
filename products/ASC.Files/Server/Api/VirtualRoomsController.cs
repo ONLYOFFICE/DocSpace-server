@@ -1380,6 +1380,11 @@ public class VirtualRoomsCommonController(
     MetadataFilterHelper metadataFilterHelper)
     : ApiControllerBase(folderDtoHelper, fileDtoHelper)
 {
+    /// <summary>
+    /// How many names the `tags` filter of the rooms listing takes: with `matchAllTags` each name is a condition of its own in the query.
+    /// </summary>
+    private const int MaxTagsInFilter = 100;
+
     /// <remarks>
     /// Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the
     /// active rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,
@@ -1391,28 +1396,29 @@ public class VirtualRoomsCommonController(
     /// Without `sortBy`, the call uses the stored order. The rooms come in `folders`, and `files` stays empty. The
     /// `current` field describes the section, and `total` counts all matching rooms before paging. A room matches
     /// `tags` when it carries any of the names. With `matchAllTags` set to true, it must carry each name. A repeated
-    /// name counts once. With `withoutTags` set to true, the call ignores `tags` and `matchAllTags`. To read one room,
-    /// use `GET api/2.0/files/rooms/{id}`. The call returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or
-    /// the metadata filter is invalid.
+    /// name counts once. Without `tags`, `matchAllTags` filters nothing. With `withoutTags` set to true, the call
+    /// ignores `tags` and `matchAllTags`. To read one room, use `GET api/2.0/files/rooms/{id}`. The call returns 400 if
+    /// `tags` is not a JSON array or holds more than 100 names. It also returns 400 for an unknown `sortBy` or an
+    /// invalid metadata filter.
     /// </remarks>
     /// <summary>Get rooms</summary>
     /// <path>api/2.0/files/rooms</path>
     [Tags("Rooms")]
     [SwaggerResponse(200, "The rooms of the selected section with the paging counters", typeof(FolderContentDto<int>))]
-    [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or `tags` is not a JSON array of strings")]
+    [SwaggerResponse(400, "A parameter has the wrong type, the `count` is outside its allowed range, the `startIndex` is negative, or `tags` is not a JSON array of strings or holds more than 100 names")]
     [SwaggerResponse(403, "The caller cannot read the selected section")]
     [HttpGet("rooms")]
     public async Task<FolderContentDto<int>> GetRoomsFolder(RoomContentRequestDto inDto)
     {
         var parentId = await GetRoomsSectionIdAsync(inDto.SearchArea);
 
-        IEnumerable<string> tagNames = null;
+        List<string> tagNames = null;
 
         if (!string.IsNullOrEmpty(inDto.Tags))
         {
             try
             {
-                tagNames = JsonSerializer.Deserialize<IEnumerable<string>>(inDto.Tags);
+                tagNames = JsonSerializer.Deserialize<List<string>>(inDto.Tags);
             }
             catch (JsonException)
             {
@@ -1420,6 +1426,11 @@ public class VirtualRoomsCommonController(
                 // - which is what a generated client does when its own signature takes an array and
                 // serialises it as a repeated query parameter - used to reach the serializer and end
                 // the request as 500. A malformed query value is the caller's mistake.
+                throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(inDto.Tags));
+            }
+
+            if (tagNames?.Count > MaxTagsInFilter)
+            {
                 throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest, nameof(inDto.Tags));
             }
         }

@@ -2457,8 +2457,22 @@ public class EntryManager(IDaoFactory daoFactory,
 
         var userId = authContext.CurrentAccount.ID;
 
-        // A file of an archived room is only read through the link: it does not join the caller's Shared list
-        if (linkId != Guid.Empty && file.CreateBy != userId && file.RootFolderType is not FolderType.Archive)
+        if (linkId != Guid.Empty && file.RootFolderType is FolderType.Archive)
+        {
+            // A file of an archived room is only read through the link and never joins Shared. A caller whose access is the link alone keeps no Recent entry either: Recent could not show it
+            if (file.ShareRecord is { IsLink: true })
+            {
+                var ownShare = await fileSecurity.GetCurrentShareAsync(file, userId, await userManager.IsDocSpaceAdminAsync(userId));
+                if (ownShare is null or { Share: FileShare.Restrict } or { IsLink: true })
+                {
+                    return;
+                }
+            }
+
+            linkId = Guid.Empty;
+        }
+
+        if (linkId != Guid.Empty && file.CreateBy != userId)
         {
             await fileMarker.MarkAsRecentByLink(file, linkId.Value);
             await socketManager.AddToSharedAsync(file, [userId]);

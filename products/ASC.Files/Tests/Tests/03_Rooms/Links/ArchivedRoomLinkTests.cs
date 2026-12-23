@@ -109,8 +109,11 @@ public class ArchivedRoomLinkTests(
         await WaitLongOperation();
 
         await _filesClient.Authenticate(member);
-        var rooms = (await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.Active, cancellationToken: TestContext.Current.CancellationToken)).Response;
-        (rooms.Folders ?? []).OfType<FolderDto>().Should().NotContain(f => f.Id == room.Id);
+        (await ActiveRoomIdsAsync()).Should().NotContain(room.Id);
+
+        // Control: the same link resolved while the room is active joins it, so the listing above would have shown the room
+        await _sharingApi.GetExternalShareDataAsync(token, folderId: room.Id.ToString(), cancellationToken: TestContext.Current.CancellationToken);
+        (await ActiveRoomIdsAsync()).Should().Contain(room.Id);
     }
 
     [Fact]
@@ -180,6 +183,110 @@ public class ArchivedRoomLinkTests(
 
         await _filesClient.Authenticate(null);
         (await StatusOf(token)).Should().Be(ExternalShareStatus.Invalid);
+    }
+
+    [Fact]
+    public async Task FileLinkInAnArchivedRoom_AddedToRecentByASignedInNonMember_DoesNotJoinTheirRecent()
+    {
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Archived File Link Not Recent");
+        var file = await CreateFile("Autotest Archived File Link Not Recent " + Guid.NewGuid().ToString()[..8] + ".docx", room.Id);
+        var token = (await _filesApi.SetFileExternalLinkAsync(
+            file.Id, new FileLinkRequest(Guid.NewGuid(), FileShare.Read), TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
+        await ArchiveRoom(room.Id);
+
+        var member = await InviteContact(EmployeeType.User);
+        await _filesClient.Authenticate(member);
+        await WithToken(token, () => _filesApi.AddFileToRecentAsync(file.Id, TestContext.Current.CancellationToken));
+
+        // Recent lists only what the account can read, so a stored entry shows once the account is a member of the restored room
+        await _filesClient.Authenticate(Owner);
+        await _roomsApi.UnarchiveRoomAsync(room.Id, new ArchiveRoomRequest(false), TestContext.Current.CancellationToken);
+        await WaitLongOperation();
+        await InviteToRoom(room.Id, member, FileShare.Read);
+
+        await _filesClient.Authenticate(member);
+        (await RecentTitlesAsync()).Should().NotContain(file.Title);
+
+        // Control: the file is one the account's Recent lists once it is added without the link
+        await _filesApi.AddFileToRecentAsync(file.Id, TestContext.Current.CancellationToken);
+        (await RecentTitlesAsync()).Should().Contain(file.Title);
+    }
+
+    /// <remarks>
+    /// Three ways to read the archived room without the link: an invited member, the room's owner and a DocSpace admin who is not in the room.
+    /// </remarks>
+    [Theory]
+    [InlineData(EmployeeType.User)]
+    [InlineData(EmployeeType.RoomAdmin)]
+    [InlineData(EmployeeType.DocSpaceAdmin)]
+    public async Task FileLinkInAnArchivedRoom_AddedToRecentByACallerWithTheirOwnAccess_JoinsTheirRecent(EmployeeType readerType)
+    {
+        var roomOwner = await InviteContact(EmployeeType.RoomAdmin);
+        var author = await InviteContact(EmployeeType.User);
+        await _filesClient.Authenticate(roomOwner);
+        var room = await CreateCustomRoom("Autotest Archived File Link Own Access");
+        await InviteToRoom(room.Id, author, FileShare.ContentCreator);
+        var reader = roomOwner;
+        if (readerType != EmployeeType.RoomAdmin)
+        {
+            reader = await InviteContact(readerType);
+        }
+
+        await _filesClient.Authenticate(roomOwner);
+        if (readerType == EmployeeType.User)
+        {
+            await InviteToRoom(room.Id, reader, FileShare.Read);
+        }
+
+        await _filesClient.Authenticate(author);
+        var file = await CreateFile("Autotest Archived File Link Own Access " + Guid.NewGuid().ToString()[..8] + ".docx", room.Id);
+        await _filesClient.Authenticate(roomOwner);
+        var token = (await _filesApi.SetFileExternalLinkAsync(
+            file.Id, new FileLinkRequest(Guid.NewGuid(), FileShare.Read), TestContext.Current.CancellationToken)).Response.SharedLink.RequestToken;
+        await ArchiveRoom(room.Id);
+
+        await _filesClient.Authenticate(reader);
+        await WithToken(token, () => _filesApi.AddFileToRecentAsync(file.Id, TestContext.Current.CancellationToken));
+
+        (await RecentTitlesAsync()).Should().Contain(file.Title);
+    }
+
+    [Fact]
+    public async Task FolderLinkInAnArchivedRoom_KeepsItsAddress_AndListsTheFolder()
+    {
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateCustomRoom("Autotest Archived Folder Link");
+        var folder = await CreateFolder("Autotest Archived Folder", room.Id);
+        var file = await CreateFile("Autotest Archived Folder Link.docx", folder.Id);
+        var link = (await _foldersApi.GetFolderPrimaryExternalLinkAsync(folder.Id, cancellationToken: TestContext.Current.CancellationToken)).Response.SharedLink;
+        await _filesClient.Authenticate(null);
+        var activeUrl = (await WithToken(link.RequestToken, () => _foldersApi.GetFolderInfoAsync(folder.Id, TestContext.Current.CancellationToken))).Response.ShortWebUrl;
+        activeUrl.Should().NotBeNullOrEmpty();
+
+        await _filesClient.Authenticate(Owner);
+        await ArchiveRoom(room.Id);
+
+        await _filesClient.Authenticate(null);
+        var archivedUrl = (await WithToken(link.RequestToken, () => _foldersApi.GetFolderInfoAsync(folder.Id, TestContext.Current.CancellationToken))).Response.ShortWebUrl;
+        archivedUrl.Should().Be(activeUrl);
+        (await StatusOf(link.RequestToken)).Should().Be(ExternalShareStatus.Ok);
+        var content = await WithToken(link.RequestToken, () => _foldersApi.GetFolderByFolderIdAsync(folder.Id, cancellationToken: TestContext.Current.CancellationToken));
+        content.Response.Files.Should().ContainSingle(f => f.Title == file.Title);
+    }
+
+    private async Task<List<int>> ActiveRoomIdsAsync()
+    {
+        var rooms = (await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.Active, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        return (rooms.Folders ?? []).OfType<FolderDto>().Select(f => f.Id).ToList();
+    }
+
+    private async Task<List<string>> RecentTitlesAsync()
+    {
+        var recent = (await _foldersApi.GetRecentFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        return (recent.Files ?? []).Select(f => f.Title).ToList();
     }
 
     private async Task<ExternalShareStatus> StatusOf(string token)

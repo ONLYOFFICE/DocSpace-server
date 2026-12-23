@@ -187,6 +187,45 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
                 TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    [Fact]
+    public async Task UpdateMember_PendingAccountRenamed_RecordsAUserUpdatedEvent()
+    {
+        await _peopleClient.Authenticate(Owner);
+        var pendingId = await InvitePendingUserAsync();
+
+        await _profilesApi.UpdateMemberAsync(
+            pendingId.ToString(),
+            new UpdateMemberRequestDto
+            {
+                FirstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz"),
+                LastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz")
+            },
+            TestContext.Current.CancellationToken);
+
+        var events = await PollAuditAsync(MessageAction.UserUpdated, pendingId);
+        events.Should().NotBeEmpty();
+    }
+
+    /// <remarks>
+    /// Defect PG-1 of the register, its other field: <c>department</c> joined the names of the groups HTML-encoded while <c>groups</c> did not.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "Bug")]
+    [Trait("Bug", "PG-1")]
+    public async Task GetProfile_GroupNameWithApostrophe_DepartmentIsPlainText()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        var groupName = $"O'Hara & Co {Guid.NewGuid():N}";
+        await _peopleClient.Authenticate(Owner);
+        await _groupApi.AddGroupAsync(new GroupRequestDto(groupName: groupName, groupManager: Owner.Id, members: [user.Id]), TestContext.Current.CancellationToken);
+
+        var profile = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+
+        profile.Groups.Should().ContainSingle().Which.Name.Should().Be(groupName);
+        profile.Department.Should().Be(groupName);
     }
 
     /// <summary>
