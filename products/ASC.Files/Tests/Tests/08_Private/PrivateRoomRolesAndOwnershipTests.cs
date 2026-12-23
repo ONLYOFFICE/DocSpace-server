@@ -160,6 +160,22 @@ public class PrivateRoomRolesAndOwnershipTests(AspireAppFixture fixture) : Priva
         (await RoomCreatorId(scene.RoomId)).Should().Be(Owner.Id);
     }
 
+    /// <summary>The server rule is wider than the guide's table: a DocSpace admin who is a member may hand the room over, whatever their role in it.</summary>
+    [Theory]
+    [InlineData(FileShare.Read)]
+    [InlineData(FileShare.ContentCreator)]
+    public async Task ADocSpaceAdminWhoIsAMember_HandsThePrivateRoomToAnotherMember(FileShare local)
+    {
+        var actor = await KeyedMember(EmployeeType.DocSpaceAdmin);
+        var receiver = await KeyedMember(EmployeeType.RoomAdmin);
+        var scene = await StagePrivate((actor, local), (receiver, FileShare.RoomManager));
+
+        await As(actor, () => _sharingApi.ChangeFileOwnerAsync(
+            new ChangeOwnerRequestDto(folderIds: [new(scene.RoomId)], userId: receiver.Id), TestContext.Current.CancellationToken));
+
+        (await RoomCreatorId(scene.RoomId)).Should().Be(receiver.Id);
+    }
+
     [Fact]
     public async Task TheOwner_HandsThePrivateRoomToAMemberWhoHoldsTheKeys()
     {

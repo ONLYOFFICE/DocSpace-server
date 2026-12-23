@@ -232,7 +232,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
         }
     }
 
-    public async Task<bool> UpdateAsync(T data, UpdateAction action, Expression<Func<T, IList>> field, bool immediately = true)
+    public async Task<bool> UpdateAsync(T data, UpdateAction action, Expression<Func<T, IList>> field, bool immediately = true, TooManyRequestsRetry retry = null)
     {
         if (!await SupportAsync())
         {
@@ -241,7 +241,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.UpdateAsync(data, action, field, immediately);
+            await WriteAsync(() => _indexer.UpdateAsync(data, action, field, immediately), retry);
 
             return true;
         }
@@ -273,7 +273,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
     }
 
 
-    public async Task IndexAsync(T data, bool immediately = true)
+    public async Task IndexAsync(T data, bool immediately = true, TooManyRequestsRetry retry = null)
     {
         if (!await SupportAsync())
         {
@@ -282,7 +282,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.IndexAsync(data, immediately);
+            await _indexer.IndexAsync(data, immediately, retry);
         }
         catch (Exception e)
         {
@@ -290,7 +290,16 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
         }
     }
 
-    public async Task<bool> UpdateAsync(T data, bool immediately = true, params Expression<Func<T, object>>[] fields)
+    /// <summary>
+    /// Updates the document of <paramref name="data"/>. The writes that take a retry ask OpenSearch again after a 429 only when
+    /// their caller passes it, which is for background work that holds no lock (<see cref="TooManyRequestsRetry"/>).
+    /// </summary>
+    public Task<bool> UpdateAsync(T data, bool immediately = true, params Expression<Func<T, object>>[] fields)
+    {
+        return UpdateAsync(data, immediately, retry: null, fields);
+    }
+
+    public async Task<bool> UpdateAsync(T data, bool immediately, TooManyRequestsRetry retry, params Expression<Func<T, object>>[] fields)
     {
         if (!await SupportAsync())
         {
@@ -299,7 +308,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.UpdateAsync(data, immediately, fields);
+            await WriteAsync(() => _indexer.UpdateAsync(data, immediately, fields), retry);
 
             return true;
         }
@@ -351,6 +360,11 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
         }
     }
 
+
+    private static Task WriteAsync(Func<Task> write, TooManyRequestsRetry retry)
+    {
+        return retry == null ? write() : retry.RunAsync(write);
+    }
 
     public async Task RefreshAsync()
     {

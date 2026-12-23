@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// objects instead of the JSON string the listings take in the query. Both roads must validate and answer identically.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataTypedSearchTests(AspireAppFixture fixture) : BaseTest(fixture)
+public class MetadataTypedSearchTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     private const string ClientField = "Client";
 
     [Fact]

@@ -42,6 +42,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.Statuses;
 /// </summary>
 [Trait("Category", "Operations")]
 [Trait("Feature", "Files")]
+[SlowClass]
 public class OperationStatusListingTests(
     AspireAppFixture fixture)
     : OperationFlowTestBase(fixture)
@@ -127,8 +128,12 @@ public class OperationStatusListingTests(
         var myDocs = await GetUserFolderIdAsync(Owner);
         var (folderId, _) = await Seed(myDocs, "Autotest Status Isolation", LongFiles);
         var room = await CreateCustomRoom("Autotest Status Isolation Room");
-        var op = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy);
+
+        // invited before the copy starts: the copy has to outlast the reads below, and an invitation would take a part
+        // of the few seconds the copy runs
         var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
+        await _filesClient.Authenticate(Owner);
+        var op = Started(await StartCopyOfFolder(folderId, room.Id), FileOperationType.Copy);
 
         // positive control: the owner sees the operation (stops at the first finished sample, so the record is not lost)
         (await PollOperation(op.Id, _ => true))!.Id.Should().Be(op.Id);

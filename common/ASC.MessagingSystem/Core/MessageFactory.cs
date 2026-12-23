@@ -122,6 +122,43 @@ public class MessageFactory(
         };
     }
 
+    /// <summary>
+    /// A message for a caller that is not the request's portal session: the portal and the user come from
+    /// <paramref name="userData"/>, never from the current tenant or account.
+    /// </summary>
+    public EventMessage Create(HttpRequest request, MessageUserData userData, string initiator, MessageAction action, MessageTarget target, params string[] description)
+    {
+        ArgumentNullException.ThrowIfNull(userData);
+
+        try
+        {
+            var message = new EventMessage
+            {
+                Date = DateTime.UtcNow,
+                TenantId = userData.TenantId,
+                UserId = userData.UserId,
+                Action = action,
+                Initiator = initiator,
+                Target = target,
+                Description = description?.Select(s => s ?? "").ToArray()
+            };
+
+            if (request != null)
+            {
+                message.Ip = MessageSettings.GetIP(request);
+                message.UaHeader = MessageSettings.GetUAHeader(request);
+                message.Page = MessageSettings.GetReferer(request) ?? MessageSettings.GetRequestPath(request);
+            }
+
+            return message;
+        }
+        catch (Exception ex)
+        {
+            logger.ErrorWhileParseHttpRequest(action, ex);
+            return null;
+        }
+    }
+
     public EventMessage Create(HttpRequest request, MessageUserData userData, MessageAction action, string initiator, params string[] description)
     {
         try

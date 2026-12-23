@@ -63,7 +63,8 @@ public class TariffService(
     DocsCloudClient docsCloudClient,
     IServiceProvider serviceProvider,
     ResiliencePipelineProvider<string> resiliencePipelineProvider,
-    TenantExtraConfig tenantExtraConfig)
+    TenantExtraConfig tenantExtraConfig,
+    TimeProvider timeProvider = null)
     : ITariffService
 {
     private static readonly TimeSpan _defaultCacheExpiration = TimeSpan.FromMinutes(5);
@@ -72,6 +73,12 @@ public class TariffService(
 
     private const int DefaultTrialPeriod = 30;
     private const int MaxTopUpAttempts = 5;
+
+    // The poll of the balance after a deposit makes 16 reads a second apart, at least 15 s while the accounting service
+    // answers. Failing reads, each asked three times by the accounting client, or a read that hangs until the client's
+    // timeout would stretch it past a minute after the charge, so the request that charged ends it here.
+    private static readonly TimeSpan _balancePollDeadline = TimeSpan.FromSeconds(30);
+
     // The longest grace period the last answer about a delayed payment method is kept for: ten years
     internal const int MaxDelayedPaymentMethodGraceDays = 3650;
 
@@ -1715,9 +1722,20 @@ public class TariffService(
         return (known ?? false) != delayed;
     }
 
+    /// <summary>
+    /// Deposits funds: true when billing accepted the charge, also when the balance did not show it in time or could not
+    /// be read, and false when billing declined it. A failed request or an unreadable answer is thrown as it came: the deposit may have
+    /// been applied all the same, so the caller must not take it for a decline and charge again. It is not logged here: the
+    /// caller reports it.
+    /// </summary>
     public async Task<bool> TopUpDepositAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata = null, bool waitForChanges = false)
     {
-        var (_, result) = await TopUpDepositInternalAsync(tenantId, amount, currency, customerParticipantName, siteName, metadata, waitForChanges);
+        var (_, result, failure) = await TopUpDepositInternalAsync(tenantId, amount, currency, customerParticipantName, siteName, metadata, waitForChanges);
+
+        if (failure != null)
+        {
+            ExceptionDispatchInfo.Throw(failure);
+        }
 
         return result;
     }
@@ -1725,24 +1743,38 @@ public class TariffService(
     /// <summary>
     /// Deposits funds and reports whether the outcome could actually be confirmed.
     /// <see cref="TopUpOutcome.Unknown"/> means the billing response was lost (e.g. a timeout) or the
-    /// balance did not reflect the change in time - the deposit may or may not have been applied on the
+    /// balance did not reflect the change in time or could not be read - the deposit may or may not have been applied on the
     /// billing side, so callers must not blindly retry with a recomputed amount, or they risk depositing twice.
+    /// Failure is the exception of the billing request, null when billing gave a readable answer. It is not logged here, so
+    /// a caller that does not throw it on has to log it. <paramref name="walletAmountBefore"/> is the amount of the wallet a
+    /// caller read just before, to work out the deposit: the poll compares with it instead of reading the balance again.
     /// </summary>
-    private async Task<(TopUpOutcome Outcome, bool Result)> TopUpDepositInternalAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata, bool waitForChanges, CancellationToken cancellationToken = default)
+    private async Task<(TopUpOutcome Outcome, bool Result, Exception Failure)> TopUpDepositInternalAsync(int tenantId, decimal amount, string currency, string customerParticipantName, string siteName, Dictionary<string, string> metadata, bool waitForChanges, decimal? walletAmountBefore = null, CancellationToken cancellationToken = default)
     {
         var portalId = await coreSettings.GetKeyAsync(tenantId);
 
-        decimal? oldBalanceAmount = 0;
+        decimal? oldBalanceAmount = null;
 
-        if (waitForChanges)
+        if (waitForChanges && walletAmountBefore.HasValue)
         {
-            var oldBalance = await GetCustomerBalanceAsync(tenantId);
-            oldBalanceAmount = oldBalance?.SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount;
+            oldBalanceAmount = walletAmountBefore;
+        }
+        else if (waitForChanges)
+        {
+            // null when the balance could not be read
+            Exception readFailure;
+            (oldBalanceAmount, readFailure) = await ReadWalletAmountAsync(portalId, currency, cancellationToken);
+
+            if (readFailure != null)
+            {
+                logger.ErrorBillingWithException(tenantId.ToString(), readFailure);
+            }
         }
 
         var cacheKey = GetAccountingBalanceCacheKey(tenantId);
         var result = false;
         TopUpOutcome outcome;
+        Exception failure = null;
 
         // the last moment a cancelled caller sends nothing
         cancellationToken.ThrowIfCancellationRequested();
@@ -1754,52 +1786,77 @@ public class TariffService(
         }
         catch (Exception error)
         {
-            logger.ErrorWithException(error);
+            // not logged here: the caller throws it on or logs it
             outcome = TopUpOutcome.Unknown;
+            failure = error;
         }
 
         if (!result || !waitForChanges)
         {
             await hybridCache.RemoveAsync(cacheKey);
-            return (outcome, result);
+            return (outcome, result, failure);
         }
 
         // The deposit is sent. A cancelled caller does not wait to learn whether it was applied: the poll is skipped or
         // cut short and the outcome is unknown. The deposit is reported all the same, so that the caller announces
         // it before it acts on the cancellation.
         var updated = false;
+        Exception pollFailure = null;
 
-        if (!cancellationToken.IsCancellationRequested)
+        if (!oldBalanceAmount.HasValue)
         {
+            // With no balance from before the deposit, no read can show it arrive: the poll is skipped.
+            logger.ErrorBilling(tenantId.ToString(), "Balance value was not read before replenishment");
+        }
+        else if (!cancellationToken.IsCancellationRequested)
+        {
+            using var deadline = new CancellationTokenSource(_balancePollDeadline, timeProvider ?? TimeProvider.System);
+            using var pollDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+
             var pipeline = resiliencePipelineProvider.GetPipeline<bool>(AccountingHttpClientExtension.BalanceResiliencePipelineName);
 
             try
             {
-                updated = await pipeline.ExecuteAsync(async _ =>
+                updated = await pipeline.ExecuteAsync(async token =>
                 {
-                    var newBalance = await GetCustomerBalanceAsync(tenantId, true);
-                    var newBalanceAmount = newBalance?.SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount;
+                    var (newBalanceAmount, readFailure) = await ReadWalletAmountAsync(portalId, currency, token);
+                    pollFailure ??= readFailure;
 
-                    return oldBalanceAmount != newBalanceAmount;
-                }, cancellationToken);
+                    // Only a rise shows the deposit. A balance that could not be read (null, so the comparison is
+                    // false) or that fell, as another payment took from it, would confirm a deposit that has not
+                    // reached the wallet, and the caller would charge again.
+                    return newBalanceAmount > oldBalanceAmount;
+                }, pollDeadline.Token);
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (pollDeadline.IsCancellationRequested)
             {
-                // the caller's deadline fell during the poll: the deposit stays unconfirmed
+                // the caller's deadline or the poll's own fell during the poll: the deposit stays unconfirmed
+            }
+
+            if (!updated)
+            {
+                if (pollFailure != null)
+                {
+                    // the first failed read of the poll, once
+                    logger.ErrorBillingWithException(tenantId.ToString(), pollFailure);
+                }
+
+                logger.ErrorBilling(tenantId.ToString(), "Balance value is not updated after replenishment");
             }
         }
 
+        // A failed read of the balance leaves an empty entry in the cache for ten minutes (a balance read is not cached
+        // otherwise): it is removed, so the next read after the deposit asks the accounting service.
+        await hybridCache.RemoveAsync(cacheKey);
+
         if (!updated)
         {
-            logger.ErrorBilling(tenantId.ToString(), "Balance value is not updated after replenishment");
-            await hybridCache.RemoveAsync(cacheKey);
-
             // Billing reported success, but we could not confirm it against the balance in time:
             // treat as unknown rather than confirmed so the caller does not act as if it were final.
             outcome = TopUpOutcome.Unknown;
         }
 
-        return (outcome, result);
+        return (outcome, result, failure);
     }
 
     /// <summary>
@@ -1821,7 +1878,8 @@ public class TariffService(
         // counts as none: the wallet is then topped up as if there were no bonus. A later read that fails keeps the
         // bonus read before, so a failed read never fires a deposit of its own after a confirmed one.
         var goodwillAmount = await GetGoodwillAmountAsync(tenantId, currency) ?? 0;
-        var balanceAmount = await GetWalletBalanceAmountAsync(tenantId, currency) + goodwillAmount;
+        var walletAmount = await GetWalletBalanceAmountAsync(tenantId, currency);
+        var balanceAmount = walletAmount + goodwillAmount;
 
         // A delayed payment method accepts the deposit right away, but the money is credited only
         // once the transfer settles, so the balance cannot reflect it within this call and the loop below would
@@ -1840,8 +1898,16 @@ public class TariffService(
             var topUpAmount = Math.Ceiling((requiredAmount - balanceAmount) * 100) / 100;
 
             // waitForChanges must stay true: TopUpOutcome.Unknown is the only early exit that stops this loop
-            // from firing a second real deposit, and it can only be reported when the balance is polled.
-            var (outcome, toppedUp) = await TopUpDepositInternalAsync(tenantId, topUpAmount, currency, customerParticipantName, siteName, metadata, true, cancellationToken);
+            // from firing a second real deposit, and it can only be reported when the balance is polled. The poll
+            // compares with the wallet amount the shortfall was worked out from: a read of its own just before the
+            // charge that failed would leave it nothing to compare with, and the purchase would end at once, before
+            // the money could show.
+            var (outcome, toppedUp, failure) = await TopUpDepositInternalAsync(tenantId, topUpAmount, currency, customerParticipantName, siteName, metadata, true, walletAmount, cancellationToken);
+            if (failure != null)
+            {
+                logger.ErrorBillingWithException(tenantId.ToString(), failure);
+            }
+
             if (toppedUp)
             {
                 // The money has moved, so a failure to tell the clients must not fail the purchase that waits for it:
@@ -1863,7 +1929,8 @@ public class TariffService(
             cancellationToken.ThrowIfCancellationRequested();
 
             goodwillAmount = await GetGoodwillAmountAsync(tenantId, currency) ?? goodwillAmount;
-            balanceAmount = await GetWalletBalanceAmountAsync(tenantId, currency) + goodwillAmount;
+            walletAmount = await GetWalletBalanceAmountAsync(tenantId, currency);
+            balanceAmount = walletAmount + goodwillAmount;
 
             if (outcome == TopUpOutcome.Unknown)
             {
@@ -1908,14 +1975,39 @@ public class TariffService(
     private async Task<decimal> GetWalletBalanceAmountAsync(int tenantId, string currency)
     {
         var balance = await GetCustomerBalanceAsync(tenantId, true);
-        if (balance == null)
+
+        // A wallet without a sub-account in the currency is an empty one, so the bonus still counts and the shortfall
+        // is topped up.
+        return balance?.SubAccountAmount(currency) ?? throw new ItemNotFoundException("Balance could not be found");
+    }
+
+    /// <summary>
+    /// The amount of the wallet in <paramref name="currency"/>, asked of the accounting service past the cache, for the
+    /// poll of a deposit: 0 for a customer the service does not know yet, whose first deposit creates the wallet, and
+    /// null with the failure when the balance could not be read. Not through <see cref="GetCustomerBalanceAsync"/>: it
+    /// answers null for both, and keeps that answer for ten minutes. A cancellation of the token is thrown.
+    /// </summary>
+    private async Task<(decimal? Amount, Exception Failure)> ReadWalletAmountAsync(string portalId, string currency, CancellationToken cancellationToken)
+    {
+        if (!accountingClient.Configured)
         {
-            throw new ItemNotFoundException("Balance could not be found");
+            return (null, null);
         }
 
-        // A customer who has linked a card but never topped up the wallet has no wallet sub-account, also with a bonus
-        // credited: that is an empty wallet, so the bonus still counts and the shortfall is topped up.
-        return balance.SubAccounts?.FirstOrDefault(x => x.Currency == currency)?.Amount ?? 0;
+        try
+        {
+            var balance = await accountingClient.GetCustomerBalanceAsync(portalId, cancellationToken);
+
+            return (balance?.SubAccountAmount(currency) ?? 0, null);
+        }
+        catch (AccountingCustomerNotFoundException)
+        {
+            return (0, null);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return (null, error);
+        }
     }
 
     #region Accounting
@@ -2142,24 +2234,25 @@ public class TariffService(
         }
     }
 
+    /// <summary>
+    /// A page of the balance top-ups of the portal, or null when the accounting service does not know the portal, so it
+    /// has no wallet yet. Other failures are not caught: a page that could not be read must not be taken for a portal
+    /// without top-ups.
+    /// </summary>
     public async Task<DepositReport> GetCustomerDepositsAsync(int tenantId, DepositFilter filter)
     {
+        var portalId = await coreSettings.GetKeyAsync(tenantId);
+
         try
         {
-            var portalId = await coreSettings.GetKeyAsync(tenantId);
-
             return await accountingClient.GetCustomerDepositsAsync(portalId, filter);
         }
         catch (AccountingCustomerNotFoundException exception)
         {
             logger.DebugAccountingTenant(tenantId.ToString(), exception.Message);
-        }
-        catch (Exception error)
-        {
-            LogError(error, tenantId.ToString());
-        }
 
-        return null;
+            return null;
+        }
     }
 
     /// <summary>

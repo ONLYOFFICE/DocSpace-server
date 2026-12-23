@@ -42,7 +42,6 @@ namespace ASC.Files.Tests.Tests._06_Operations.CheckDestFolder;
 [Trait("Category", "Operations")]
 [Trait("Feature", "Files")]
 [Trait("Requires", "Nextcloud")]
-[Collection("Nextcloud")]
 public class CheckDestFolderThirdPartyFileTests(
     AspireAppFixture fixture)
     : ASC.Files.Tests.Tests._03_Rooms.ThirdPartyTestBase(fixture)

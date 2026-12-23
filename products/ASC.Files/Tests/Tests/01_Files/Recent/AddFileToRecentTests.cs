@@ -161,6 +161,7 @@ public class AddFileToRecentTests(
     {
         // Arrange
         RequireNextcloud();
+        await WaitForLazyResourcesAsync();
         await _filesClient.Authenticate(Owner);
 
         var suffix = Guid.NewGuid().ToString("N")[..6];

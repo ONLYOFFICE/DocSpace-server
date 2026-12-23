@@ -39,6 +39,7 @@ namespace ASC.Web.Api.Tests.Tests._05_Security.AuditTrail;
 /// "My documents"; each administrator sees only the report they started.
 /// </summary>
 [Trait("Category", "Security")]
+[SlowClass]
 public class AuditTrailReportStatusTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)

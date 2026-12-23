@@ -119,6 +119,30 @@ public class SmtpSaveSettingsTests(
         exception.ErrorContent?.ToString().Should().Contain("Access denied");
     }
 
+    /// <summary>
+    /// Bug 86198: the save action still carried "//TODO: Add validation check", so only the DTO attributes ran and a
+    /// malformed sender address or server name was stored and refused nowhere.
+    /// </summary>
+    [Theory]
+    [Trait("Bug", "86198")]
+    [InlineData("SenderAddress", "not-an-email")]
+    [InlineData("Host", "not a host !!")]
+    public async Task SaveSmtpSettings_InvalidValue_ThrowsBadRequest(string field, string value)
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+        var dto = field == "Host"
+            ? SmtpSettingsTestData.CreateValid(host: value)
+            : SmtpSettingsTestData.CreateValid(senderAddress: value);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _smtpSettingsApi.SaveSmtpSettingsAsync(dto, TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+    }
+
     [Theory]
     [InlineData("Host")]
     [InlineData("SenderAddress")]

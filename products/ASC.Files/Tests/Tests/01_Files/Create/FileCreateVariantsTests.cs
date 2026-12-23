@@ -112,4 +112,16 @@ public class FileCreateVariantsTests(
         result.FolderId.Should().Be(room.Id);
         result.Id.Should().BeGreaterThan(0);
     }
+
+    [Fact]
+    public async Task CreateFileInMyDocuments_TitleOfExactly166Characters_Returns400()
+    {
+        await _filesClient.Authenticate(Owner);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _filesApi.CreateFileInMyDocumentsAsync(new CreateFileRequest(new string('A', 166)), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("maximum length of 165");
+    }
 }

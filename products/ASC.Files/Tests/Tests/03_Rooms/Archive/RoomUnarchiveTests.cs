@@ -442,7 +442,7 @@ public class RoomUnarchiveTests(
                 return isActive;
             }
 
-            await Task.Delay(1000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 

@@ -38,6 +38,7 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// shape, the lifecycle of the values, the error cases and the access rules.
 /// </summary>
 [Trait("Category", "Metadata")]
+[SlowClass]
 public class RoomsMetadataSearchTests(AspireAppFixture fixture) : RoomsMetadataSearchTestsBase(fixture)
 {
     #region Combination with the other filters

@@ -44,12 +44,30 @@ public class FileConverterService<T>(
         ILogger<FileConverterService<T>> logger)
      : ActivePassiveBackgroundService<FileConverterService<T>>(logger, scopeFactory)
 {
-    private static readonly int _timerDelay = 1000;
+    private static readonly TimeSpan _period = TimeSpan.FromSeconds(1);
+
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
 
-    protected override TimeSpan ExecuteTaskPeriod { get; set; } = TimeSpan.FromMilliseconds(_timerDelay);
+    // passes in a row that left a conversion unfinished
+    private int _convertingPasses;
+
+    protected override TimeSpan ExecuteTaskPeriod { get; set; } = _period;
+
+    /// <summary>
+    /// The wait before the next pass. An idle queue is looked at once a second: each pass asks the database whether
+    /// this instance is the active one. While conversions run, the passes follow the pauses of the requests about a
+    /// build (<see cref="DocumentServicePolling"/>), counted from the first pass of the run that left one unfinished, not
+    /// per conversion: under a steady stream of conversions a conversion that comes later is asked about once a second.
+    /// </summary>
+    internal static TimeSpan GetPeriod(int convertingPasses)
+    {
+        return convertingPasses > 0 ? DocumentServicePolling.GetDelay(convertingPasses) : _period;
+    }
+
     protected override async Task ExecuteTaskAsync(CancellationToken stoppingToken)
     {
+        var converting = false;
+
         try
         {
             await using var serviceScope = _scopeFactory.CreateAsyncScope();
@@ -230,10 +248,16 @@ public class FileConverterService<T>(
 
             await fileConverterQueue.SaveChangesAsync<T>(loaded, conversionQueue);
 
+            converting = conversionQueue.Any(x => string.IsNullOrEmpty(x.Processed));
         }
         catch (Exception exception)
         {
             logger.ErrorWithException(exception);
+        }
+        finally
+        {
+            _convertingPasses = converting ? _convertingPasses + 1 : 0;
+            ExecuteTaskPeriod = GetPeriod(_convertingPasses);
         }
     }
 }

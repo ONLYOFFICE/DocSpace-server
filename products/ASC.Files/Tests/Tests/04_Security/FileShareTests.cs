@@ -40,6 +40,7 @@ namespace ASC.Files.Tests.Tests._04_Security;
 
 [Trait("Category", "Security")]
 [Trait("Feature", "Sharing")]
+[SlowClass]
 public class FileShareTests(
     AspireAppFixture fixture)
     : BaseTest(fixture)
@@ -377,7 +378,7 @@ public class FileShareTests(
             }
             catch (Exception) when (DateTime.UtcNow < deadline)
             {
-                await Task.Delay(1000, TestContext.Current.CancellationToken);
+                await Task.Delay(200, TestContext.Current.CancellationToken);
             }
         }
     }
@@ -865,7 +866,7 @@ public class FileShareTests(
                 return folder;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 

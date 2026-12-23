@@ -39,8 +39,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// of an entry, which have no position of their own and follow their creation.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataFieldOrderTests(AspireAppFixture fixture) : BaseTest(fixture)
+public class MetadataFieldOrderTests(AspireAppFixture fixture, SharedPortal shared) : BaseTest(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task CreateTemplate_FieldsWithoutAPosition_FollowThePositionedOnesInRequestOrder()
     {

@@ -39,6 +39,7 @@ namespace ASC.Files.Tests.Tests._01_Files.FormFilling.FillForm;
 /// </summary>
 [Trait("Category", "Sections")]
 [Trait("Feature", "FillForm")]
+[SlowClass]
 public class FillFormSectionTests(AspireAppFixture fixture) : FillFormTestBase(fixture)
 {
     [Fact]

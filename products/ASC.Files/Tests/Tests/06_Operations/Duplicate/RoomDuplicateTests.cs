@@ -141,7 +141,7 @@ public class RoomDuplicateTests(
                 throw new InvalidOperationException($"No copy of room {originalId} ('{title}') appeared in the Rooms section.");
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

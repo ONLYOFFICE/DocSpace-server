@@ -50,6 +50,7 @@ namespace ASC.AI.Tests.Tests.MessageStorageTests;
 [Trait("Feature", "AI/Messages")]
 [Trait("Bug", "84028")]
 [Trait("Bug", "82898")]
+[SlowClass]
 public class MessageStopTests(AspireAppFixture fixture) : MessagePart1TestBase(fixture)
 {
     private const string LongQuestion = "Write a detailed essay about the history of typography.";

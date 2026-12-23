@@ -2139,7 +2139,7 @@ public class FileStorageService //: IFileStorageService
                         try
                         {
                             file.Category = await fileChecker.CheckExtendedPDFstream(cloneStreamForCheck) ? (int)FilterType.PdfForm : (int)FilterType.Pdf;
-                            file = await fileDao.SaveFileAsync(file, cloneStreamForSave);
+                            file = await fileDao.SaveFileAsync(file, cloneStreamForSave, folder);
                         }
                         finally
                         {
@@ -2149,12 +2149,12 @@ public class FileStorageService //: IFileStorageService
                     }
                     else
                     {
-                        file = await fileDao.SaveFileAsync(file, stream);
+                        file = await fileDao.SaveFileAsync(file, stream, folder);
                     }
                 }
                 else
                 {
-                    file = await fileDao.SaveFileAsync(file, null);
+                    file = await fileDao.SaveFileAsync(file, null, folder);
                 }
 
                 var counter = 0;
@@ -2265,7 +2265,7 @@ public class FileStorageService //: IFileStorageService
 
         await webhookManager.PublishAsync(WebhookTrigger.FileCreated, file);
 
-        var room = await folderDao.GetParentFoldersAsync(folder.Id).FirstOrDefaultAsync(f => f.IsRoom);
+        var room = await daoFactory.GetCacheFolderDao<T>().GetParentFoldersAsync(folder.Id).FirstOrDefaultAsync(f => f.IsRoom);
 
         if (file.IsPdf && (room?.FolderType == FolderType.VirtualDataRoom || room?.FolderType == FolderType.FillingFormsRoom))
         {
@@ -2865,7 +2865,8 @@ public class FileStorageService //: IFileStorageService
             var fromFile = await fileDao.GetFileAsync(fileId, version)
                 ?? throw new FileNotFoundException(FilesCommonResource.ErrorMessage_FileNotFound);
             var modifiedOnString = fromFile.ModifiedOnString;
-            file = await entryManager.SaveEditingAsync(fileId, null, url, null, string.Format(FilesCommonResource.CommentRevertChanges, modifiedOnString));
+            file = await entryManager.SaveEditingAsync(fileId, null, url, null, string.Format(FilesCommonResource.CommentRevertChanges, modifiedOnString),
+                failOnRefusedConnection: true);
         }
 
         await filesMessageService.SendAsync(MessageAction.FileRestoreVersion, file, file.Title, version.ToString(CultureInfo.InvariantCulture));
@@ -4595,10 +4596,19 @@ public class FileStorageService //: IFileStorageService
     {
         var room = (await daoFactory.GetFolderDao<T>().GetFolderAsync(roomId)).NotFoundIfNull();
 
-        await foreach (var ace in fileSharing.GetPureSharesAsync(room, subjects))
+        await foreach (var ace in GetRoomSharedInfoAsync(room, subjects))
         {
             yield return ace;
         }
+    }
+
+    /// <summary>
+    /// The same for a room the caller has just read. After a change of the access read the room anew: what the
+    /// caller may see of the list is decided on the room as it was read.
+    /// </summary>
+    public IAsyncEnumerable<AceWrapper> GetRoomSharedInfoAsync<T>(Folder<T> room, IEnumerable<Guid> subjects)
+    {
+        return fileSharing.GetPureSharesAsync(room, subjects);
     }
 
     /// <summary>
