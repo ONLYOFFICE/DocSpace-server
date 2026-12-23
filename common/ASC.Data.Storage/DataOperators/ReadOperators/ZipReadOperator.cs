@@ -40,10 +40,9 @@ public class ZipReadOperator : BaseReadOperator
         _cancellationToken = token;
 
         using (var stream = File.OpenRead(targetFile))
-        using (var reader = new GZipInputStream(stream))
-        using (var tarOutputStream = TarArchive.CreateInputTarArchive(reader, Encoding.UTF8))
+        using (var gzipStream = new GZipStream(stream, CompressionMode.Decompress))
         {
-            tarOutputStream.ExtractContents(_tmpdir, false, token);
+            Extract(gzipStream);
         }
         if (removeTarget)
         {

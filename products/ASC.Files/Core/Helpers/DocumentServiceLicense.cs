@@ -34,7 +34,7 @@
 namespace ASC.Files.Core.Helpers;
 
 [Scope]
-public class DocumentServiceLicense(ICache cache,
+public class DocumentServiceLicense(IFusionCacheProvider cacheProvider,
     ResiliencePipelineProvider<string> resiliencePipelineProvider,
     CoreBaseSettings coreBaseSettings,
     FilesLinkUtility filesLinkUtility,
@@ -43,7 +43,6 @@ public class DocumentServiceLicense(ICache cache,
     ILogger<DocumentServiceLicense> logger)
 {
     private static readonly TimeSpan _cacheExpiration = TimeSpan.FromMinutes(15);
-    private const string CacheKey = "DocumentServiceLicense";
 
     private async Task<CommandResponse> GetDocumentServiceLicenseAsync(bool useCache)
     {
@@ -57,29 +56,31 @@ public class DocumentServiceLicense(ICache cache,
             return null;
         }
 
-        var commandResponse = useCache ? cache.Get<CommandResponse>(CacheKey) : null;
-        if (commandResponse == null)
-        {
-            commandResponse = await CommandRequestAsync(
-                   filesLinkUtility.DocServiceCommandUrl,
-                   CommandMethod.License,
-                   null,
-                   null,
-                   null,
-                   null,
-                   filesLinkUtility.DocServiceSignatureSecret,
-                   filesLinkUtility.DocServiceSignatureHeader,
-                   await filesLinkUtility.GetDocServiceSslVerificationAsync(),
-                   clientFactory
-                   );
+        return useCache
+            ? await cacheProvider.GetMemoryCache().GetOrSetNotNullAsync(GetLicenseCacheKey(), async _ => await RequestLicenseAsync(), _cacheExpiration)
+            : await RequestLicenseAsync();
+    }
 
-            if (useCache)
-            {
-                cache.Insert(CacheKey, commandResponse, DateTime.UtcNow.Add(_cacheExpiration));
-            }
-        }
+    private async Task<CommandResponse> RequestLicenseAsync()
+    {
+        return await CommandRequestAsync(
+               filesLinkUtility.DocServiceCommandUrl,
+               CommandMethod.License,
+               null,
+               null,
+               null,
+               null,
+               filesLinkUtility.DocServiceSignatureSecret,
+               filesLinkUtility.DocServiceSignatureHeader,
+               await filesLinkUtility.GetDocServiceSslVerificationAsync(),
+               clientFactory
+               );
+    }
 
-        return commandResponse;
+    // The license is that of the installation's document server: the key carries no tenant id.
+    private static string GetLicenseCacheKey()
+    {
+        return "DocumentServiceLicense";
     }
 
     public async Task<LicenseValidationResult> ValidateLicense(License license)

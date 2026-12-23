@@ -42,6 +42,12 @@ namespace ASC.Web.Studio.Socket;
 /// </summary>
 public sealed class SocketHost : ILocalSocketHub, IHostedService, IDisposable
 {
+    /// <summary>
+    /// The configuration key (an environment variable) with the IP address of this process as the proxy in front of
+    /// several Web.Studio processes resolves it, e.g. <c>10.244.1.126</c>; the Kubernetes chart passes the pod IP.
+    /// </summary>
+    private const string NodeAddressKey = "SOCKET_NODE_ADDRESS";
+
     private const string FilesHub = "files";
 
     private readonly ILogger<SocketHost> _logger;
@@ -54,14 +60,15 @@ public sealed class SocketHost : ILocalSocketHub, IHostedService, IDisposable
     private readonly IHostApplicationLifetime _lifetime;
     private CancellationTokenRegistration _stopping;
 
-    public SocketHost(SocketCluster cluster, IHostApplicationLifetime lifetime, IMeterFactory meterFactory, ILogger<SocketHost> logger)
+    public SocketHost(SocketCluster cluster, IHostApplicationLifetime lifetime, IMeterFactory meterFactory, IConfiguration configuration, ILogger<SocketHost> logger)
     {
         _logger = logger;
         _lifetime = lifetime;
 
         // The intervals, the timeouts and the payload limit of EngineIoOptions are the defaults of socket.io 4, which the
         // Node service ran with; the limits of the send queue and of the rooms are this server's own.
-        var engine = new EngineIoServer(new EngineIoOptions(), logger)
+        var options = new EngineIoOptions { NodeMark = ReadNodeMark(configuration, logger) };
+        var engine = new EngineIoServer(options, logger)
         {
             Metrics = new SocketMetrics(meterFactory),
             AuthorizeHandshake = context => context.RequestServices.GetRequiredService<SocketHandshakeAuthenticator>().AuthorizeAsync(context)
@@ -85,6 +92,23 @@ public sealed class SocketHost : ILocalSocketHub, IHostedService, IDisposable
         // Every process with a hub gets every server event and handles it for its own sockets, so what the events emit
         // stays on this process: published again, each event would reach the other processes twice.
         _events = new DocSpaceEvents(new SocketRouter(Server, null));
+    }
+
+    /// <summary>
+    /// The mark of this process in its session IDs, by which the proxy finds the process of a session. Not set: no mark,
+    /// as a single process needs none. Not an IP address: no mark either, with a warning, since the proxy then cannot
+    /// keep a polling session on its process.
+    /// </summary>
+    private static string ReadNodeMark(IConfiguration configuration, ILogger<SocketHost> logger)
+    {
+        var address = configuration[NodeAddressKey];
+        var mark = EngineIoOptions.NodeMarkFor(address);
+        if (mark.Length == 0 && !string.IsNullOrWhiteSpace(address))
+        {
+            logger.WarningSocketNodeAddressInvalid(NodeAddressKey, address);
+        }
+
+        return mark;
     }
 
     public SocketIoServer Server { get; }

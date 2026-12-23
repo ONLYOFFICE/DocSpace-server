@@ -74,6 +74,17 @@ public class SettingsAiAccessTests(AspireAppFixture fixture) : SettingsTestBase(
         reopened.Should().Be(HttpStatusCode.OK, "with AI switched back on");
     }
 
+    // AI access is on by default, so turning it off is the real change.
+    [Fact]
+    public async Task SetAiAccess_Disabling_RecordsAnAiAccessDisabledAuditEvent()
+    {
+        (await TrySetAiAccessAsync(Owner, false)).Should().Be(200);
+
+        var events = await PollAuditAsync(MessageAction.AIAccessDisabled);
+
+        events.Should().NotBeEmpty("the trail holds an AIAccessDisabled event after the switch was turned off");
+    }
+
     [Theory]
     [InlineData(EmployeeType.RoomAdmin)]
     [InlineData(EmployeeType.User)]

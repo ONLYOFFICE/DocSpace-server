@@ -36,7 +36,8 @@ namespace ASC.Files.Tests.Tests._01_Files.FormFilling;
 /// <summary>
 /// PDF forms of a Virtual Data Room by role. A Viewer and an Editor list a form nobody has configured; a Viewer also
 /// lists a configured form it takes no part in. A Content creator configures (assigns participants to) a form the
-/// owner created. An Editor, a Viewer and a Form Filler can neither configure a form nor stop its filling (403).
+/// owner created, and stops or resets the filling they started, not one the owner started (403). An Editor, a Viewer
+/// and a Form Filler can neither configure a form nor stop its filling (403).
 /// </summary>
 [Trait("Category", "Permissions")]
 [Trait("Feature", "VirtualDataRoom")]
@@ -162,6 +163,115 @@ public class VdrFormRolesTests(
 
         // Assert
         exception.ErrorCode.Should().Be(403);
+    }
+
+    /// <summary>
+    /// BUG 85819 (fixed): a Content creator who assigned the roles of the owner's form (which starts the filling) got
+    /// 403 on stopping it, because the stop right looked only at who created the file. The one who started the filling
+    /// stops it now.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "85819")]
+    public async Task StopFormFilling_VdrContentCreatorWhoStartedItByAssigningRoles_Succeeds()
+    {
+        // Arrange
+        var contentCreator = await InviteMember(EmployeeType.RoomAdmin);
+
+        await _filesClient.Authenticate(Owner);
+        var room = await CreateVDRRoom("Autotest VDR CC Stops Organized");
+        await InviteToRoom(room.Id, contentCreator, FileShare.ContentCreator);
+        var form = await CreateFormInRoom(room.Id, "Autotest VDR CC Stops Organized.pdf");
+
+        await _filesClient.Authenticate(contentCreator);
+        await SaveRoleMapping(room.Id, form.Id, contentCreator);
+
+        // Act
+        var exception = await Record.ExceptionAsync(async () => await StopFormFilling(form.Id));
+
+        // Assert
+        exception.Should().BeNull("the organizer stops the filling");
+    }
+
+    /// <summary>
+    /// BUG 85819 (fixed), as reported: the Content creator is a User, the participant is another member. The file's
+    /// security flags offer the stop before it and the reset after it, which is what the context menu is built from.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "85819")]
+    public async Task StopFormFilling_VdrContentCreatorWhoConfiguredOwnersForm_StopsItAndMayResetIt()
+    {
+        // Arrange
+        var (room, contentCreator) = await CreateVdrWithMember(FileShare.ContentCreator);
+        var filler = await InviteMember(EmployeeType.User);
+
+        await _filesClient.Authenticate(Owner);
+        await InviteToRoom(room.Id, filler, FileShare.FillForms);
+        var form = await CreateFormInRoom(room.Id, "Autotest VDR CC Stops Configured.pdf");
+
+        await _filesClient.Authenticate(contentCreator);
+        await SaveRoleMapping(room.Id, form.Id, filler);
+        var started = (await _filesApi.GetFileInfoAsync(form.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Act
+        await StopFormFilling(form.Id);
+
+        // Assert
+        var stopped = (await _filesApi.GetFileInfoAsync(form.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        started.Security.StopFilling.Should().BeTrue();
+        stopped.Security.StopFilling.Should().BeFalse();
+        stopped.Security.ResetFilling.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The reset of a stopped filling follows the same rule as the stop: the Content creator who started the filling
+    /// of the owner's form clears its roles.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "85819")]
+    public async Task SaveFormRoleMapping_VdrContentCreatorWhoConfiguredOwnersForm_ResetsStoppedFilling()
+    {
+        // Arrange
+        var (room, contentCreator) = await CreateVdrWithMember(FileShare.ContentCreator);
+        var filler = await InviteMember(EmployeeType.User);
+
+        await _filesClient.Authenticate(Owner);
+        await InviteToRoom(room.Id, filler, FileShare.FillForms);
+        var form = await CreateFormInRoom(room.Id, "Autotest VDR CC Resets Configured.pdf");
+
+        await _filesClient.Authenticate(contentCreator);
+        await SaveRoleMapping(room.Id, form.Id, filler);
+        await StopFormFilling(form.Id);
+
+        // Act
+        await _filesApi.SaveFormRoleMappingAsync(form.Id.ToString(), new SaveFormRoleMappingDto(form.Id, []), TestContext.Current.CancellationToken);
+
+        // Assert
+        var roles = (await _filesApi.GetAllFormRolesAsync(form.Id, TestContext.Current.CancellationToken)).Response;
+        roles.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task StopFormFilling_VdrContentCreatorOnFillingTheOwnerConfigured_Returns403()
+    {
+        // Arrange
+        var (room, contentCreator) = await CreateVdrWithMember(FileShare.ContentCreator);
+        var filler = await InviteMember(EmployeeType.User);
+
+        await _filesClient.Authenticate(Owner);
+        await InviteToRoom(room.Id, filler, FileShare.FillForms);
+        var form = await CreateFormInRoom(room.Id, "Autotest VDR CC No Stop Of Owners.pdf");
+        await SaveRoleMapping(room.Id, form.Id, filler);
+
+        // Act
+        await _filesClient.Authenticate(contentCreator);
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await StopFormFilling(form.Id));
+
+        // Assert
+        exception.ErrorCode.Should().Be(403);
+
+        var info = (await _filesApi.GetFileInfoAsync(form.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        info.Security.StopFilling.Should().BeFalse();
     }
 
     private async Task SaveRoleMapping(int roomId, int formId, User participant)

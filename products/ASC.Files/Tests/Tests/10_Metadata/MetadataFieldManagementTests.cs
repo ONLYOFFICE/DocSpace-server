@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// reads back as, which requests are refused without adding anything, and what a refusal leaves untouched.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataFieldManagementTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataFieldManagementTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task CreateField_OfEveryType_IsAddedWithItsOptions()
     {

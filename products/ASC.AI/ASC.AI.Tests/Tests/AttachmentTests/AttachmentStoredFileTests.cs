@@ -40,6 +40,7 @@ namespace ASC.AI.Tests.Tests.AttachmentTests;
 /// </summary>
 [Trait("Category", "Attachments")]
 [Trait("Feature", "AI/Attachments")]
+[SlowClass]
 public class AttachmentStoredFileTests(AspireAppFixture fixture) : AttachmentTestBase(fixture)
 {
     protected override bool NeedsDocumentServer => true;

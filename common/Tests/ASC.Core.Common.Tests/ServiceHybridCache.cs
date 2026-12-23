@@ -51,3 +51,106 @@ internal static class ServiceHybridCache
         return cache;
     }
 }
+
+/// <summary>
+/// The caches of several processes over one Redis, for a test that shows what reaches another process: real
+/// FusionCache instances with the options <c>AddHybridCache</c> and <c>AddMemoryCache</c> register, over one
+/// distributed level and a backplane that hands a message to the other caches of the same channel, as the Redis one
+/// does.
+/// </summary>
+internal sealed class ServiceCacheCluster(IDistributedCache level)
+{
+    private readonly List<BackplaneSubscriptionOptions> _subscribers = [];
+
+    /// <summary>The default cache of one more process.</summary>
+    /// <param name="clockOffset">How far the clock of the process is off: the backplane messages it sends carry
+    /// times shifted by it, as those of a host whose clock runs behind (negative) or ahead (positive).</param>
+    public FusionCache CreateDefaultCache(TimeSpan clockOffset = default)
+    {
+        var cache = ServiceHybridCache.Create(level);
+        cache.SetupBackplane(new Backplane(this, clockOffset));
+
+        return cache;
+    }
+
+    /// <summary>The "memory" cache of one more process.</summary>
+    public FusionCache CreateMemoryCache()
+    {
+        var cache = new FusionCache(ServiceCollectionExtension.CreateMemoryCacheOptions());
+        cache.SetupDistributedCache(level, new FusionCacheSystemTextJsonSerializer());
+        cache.SetupBackplane(new Backplane(this));
+
+        return cache;
+    }
+
+    private async ValueTask SendAsync(BackplaneSubscriptionOptions sender, BackplaneMessage message)
+    {
+        BackplaneSubscriptionOptions[] subscribers;
+        lock (_subscribers)
+        {
+            subscribers = [.. _subscribers];
+        }
+
+        foreach (var subscriber in subscribers.Where(subscriber => subscriber != sender && subscriber.ChannelName == sender.ChannelName))
+        {
+            if (subscriber.IncomingMessageHandlerAsync is { } handleAsync)
+            {
+                await handleAsync(message);
+            }
+            else
+            {
+                subscriber.IncomingMessageHandler?.Invoke(message);
+            }
+        }
+    }
+
+    private sealed class Backplane(ServiceCacheCluster cluster, TimeSpan clockOffset = default) : IFusionCacheBackplane
+    {
+        private BackplaneSubscriptionOptions? _options;
+
+        public void Subscribe(BackplaneSubscriptionOptions options)
+        {
+            _options = options;
+            lock (cluster._subscribers)
+            {
+                cluster._subscribers.Add(options);
+            }
+
+            options.ConnectHandler?.Invoke(new BackplaneConnectionInfo(false));
+        }
+
+        public ValueTask SubscribeAsync(BackplaneSubscriptionOptions options)
+        {
+            Subscribe(options);
+
+            return ValueTask.CompletedTask;
+        }
+
+        public void Unsubscribe()
+        {
+            lock (cluster._subscribers)
+            {
+                cluster._subscribers.Remove(_options!);
+            }
+        }
+
+        public ValueTask UnsubscribeAsync()
+        {
+            Unsubscribe();
+
+            return ValueTask.CompletedTask;
+        }
+
+        public void Publish(BackplaneMessage message, FusionCacheEntryOptions options, CancellationToken token = default)
+        {
+            PublishAsync(message, options, token).AsTask().GetAwaiter().GetResult();
+        }
+
+        public ValueTask PublishAsync(BackplaneMessage message, FusionCacheEntryOptions options, CancellationToken token = default)
+        {
+            message.Timestamp += clockOffset.Ticks;
+
+            return cluster.SendAsync(_options!, message);
+        }
+    }
+}

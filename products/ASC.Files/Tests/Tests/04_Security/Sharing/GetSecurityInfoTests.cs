@@ -40,6 +40,7 @@ namespace ASC.Files.Tests.Tests._04_Security.Sharing;
 /// </summary>
 [Trait("Category", "Security")]
 [Trait("Feature", "Sharing")]
+[SlowClass]
 public class GetSecurityInfoTests(
     AspireAppFixture fixture)
     : SharingTestBase(fixture)

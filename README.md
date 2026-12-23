@@ -46,7 +46,7 @@ This repository contains the **backend** for [ONLYOFFICE DocSpace](https://githu
 
 ### Messaging & Communication
 - **Message Brokers:** RabbitMQ 7.2 (primary), Apache Kafka, ActiveMQ, RedisMQ
-- **WebSockets:** Socket.IO for real-time updates, served by ASC.Web.Studio (`/socket.io`) — with several Web.Studio processes, each serves the clients connected to it, and the services reach all of them through the cache notification transport (Redis, RabbitMQ or Kafka; not the in-memory one). A client that starts on long polling (a frame that sends its OAuth token in the `Authorization` header) needs a sticky balancer in front of `/socket.io`, as the Node service did (the Router of the Kubernetes chart does it by the client address); a WebSocket client does not (`SocketMultiNodeTests`)
+- **WebSockets:** Socket.IO for real-time updates, served by ASC.Web.Studio (`/socket.io`) — with several Web.Studio processes, each serves the clients connected to it, and the services reach all of them through the cache notification transport (Redis, RabbitMQ or Kafka; not the in-memory one). A client that starts on long polling (a frame that sends its OAuth token in the `Authorization` header) needs a balancer in front of `/socket.io` that keeps its session on one process, as the Node service did; a WebSocket client does not (`SocketMultiNodeTests`). The balancer can be sticky, or route by the session ID: a process with its own IP address in the environment variable `SOCKET_NODE_ADDRESS` issues `sid` values of the form `<mark>.<random>`, where the mark is the first 8 hexadecimal digits (lower case) of the MD5 of that address (`10.244.1.126` → `d457819a`; IPv6 in the compressed form, without brackets). Without the variable the `sid` has no mark
 - **Webhooks:** Built-in webhook support
 
 ### Authentication & Security
@@ -290,7 +290,7 @@ Navigate to `server/common/ASC.AppHost` and choose a profile:
 
 > **Note:** Aspire launches multiple services — some run directly, others in Docker containers. Press `Ctrl+C` to stop all services.
 
-> **Memory:** the containers are sized to fit the 8 GB Docker Desktop default. In every launch profile: OpenSearch gets a 512 MiB heap (with a matching smaller indexer bulk portion), Identity a 384 MiB heap, MySQL runs without `performance_schema`, each of them under a `--memory` cap, and the Document Server uses the AppHost's MySQL, RabbitMQ and Redis instead of its bundled ones (its schema lands in the `onlyoffice` database) with its editing state on the `docspace-editors-state` volume. Only in Docker mode (`Docker=true`), where the .NET services run in containers too, those containers run Workstation GC under a `--memory` cap. DBGate, RedisInsight, the OpenSearch dashboard and the RabbitMQ management UI (~450 MiB together) can be left out with `DEV_TOOLS=false`. The sizing lives in `common/ASC.AppHost/Configuration/ContainerMemoryExtensions.cs`.
+> **Memory:** the containers are sized to fit the 8 GB Docker Desktop default. In every launch profile: OpenSearch gets a 512 MiB heap (with a matching smaller indexer bulk portion), the Java Identity containers (with `IDENTITY_JAVA=true`) a 384 MiB heap, MySQL runs without `performance_schema`, each of them under a `--memory` cap, and the Document Server uses the AppHost's MySQL, RabbitMQ and Redis instead of its bundled ones (its schema lands in the `onlyoffice` database) with its editing state on the `docspace-editors-state` volume. Only in Docker mode (`Docker=true`), where the .NET services run in containers too, those containers run Workstation GC under a `--memory` cap. DBGate, RedisInsight, the OpenSearch dashboard and the RabbitMQ management UI (~450 MiB together) can be left out with `DEV_TOOLS=false`. The sizing lives in `common/ASC.AppHost/Configuration/ContainerMemoryExtensions.cs`.
 
 ### Development with VSCode
 
@@ -354,8 +354,9 @@ $c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|
 | Telegram | 5050 | Telegram integration |
 | AI | 5157 | AI service |
 | AI Worker | 5154 | AI processing |
-| Identity Authorization | 8080 | Auth service |
-| Identity Registration | 9090 | Identity service |
+| Identity | 5028 | OAuth2 server and the applications API (`common/services/ASC.Identity`) |
+| Identity Authorization (Java) | 8080 | Auth service, only with `IDENTITY_JAVA=true` |
+| Identity Registration (Java) | 9090 | Identity service, only with `IDENTITY_JAVA=true` |
 | SSO Auth | 9834 | SSO authentication |
 | WebDAV | 1900 | WebDAV protocol |
 | MySQL | 3306 | Database server |
@@ -363,6 +364,10 @@ $c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|
 | Redis | 6379 | Cache server |
 | RabbitMQ | 5672, 15672 | Message broker + Management UI |
 | OpenSearch | 9200, 9600 | Search engine |
+
+The identity service is the .NET one by default. `IDENTITY_JAVA=true` starts the two Java containers in its place, for
+a run to compare with; `IDENTITY_DYNAMODB=true` adds a DynamoDB local for its client table on a SaaS stack. Both are read
+from the AppHost's configuration, as an environment variable or an appsettings value.
 
 ## Testing
 
@@ -453,7 +458,7 @@ For more issues, check our [Issue Tracker](https://github.com/ONLYOFFICE/DocSpac
 2. **Clone** your fork: `git clone https://github.com/YOUR_USERNAME/DocSpace.git`
 3. **Create** a feature branch: `git checkout -b feature/amazing-feature`
 4. **Make** your changes
-5. **Run** tests: `dotnet test`
+5. **Run** the tests of the area you changed, e.g. `dotnet test --project products/ASC.Files/Tests/ASC.Files.Tests.csproj`
 6. **Commit** your changes: `git commit -m 'Add amazing feature'`
 7. **Push** to your fork: `git push origin feature/amazing-feature`
 8. **Open** a Pull Request

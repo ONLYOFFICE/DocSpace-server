@@ -34,6 +34,7 @@
 global using System.Text;
 global using System.Text.Json;
 
+global using ASC.Api.Core.Extensions;
 global using ASC.Security.Cryptography;
 global using ASC.Site.Core.Classes;
 global using ASC.Site.Core.Controllers;
@@ -43,6 +44,11 @@ global using FluentAssertions;
 
 global using Microsoft.AspNetCore.Mvc;
 global using Microsoft.AspNetCore.WebUtilities;
+global using Microsoft.Extensions.Caching.Distributed;
+global using Microsoft.Extensions.Caching.Memory;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
 global using Microsoft.Extensions.Logging.Abstractions;
+global using Microsoft.Extensions.Options;
+
+global using ZiggyCreatures.Caching.Fusion;

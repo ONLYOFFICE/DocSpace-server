@@ -9,6 +9,10 @@
   </PropertyGroup>
   
   <ItemGroup>
+    <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Magick.NET-Q8-AnyCPU" />
   </ItemGroup>
 

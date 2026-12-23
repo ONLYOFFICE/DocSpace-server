@@ -17,8 +17,6 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "SimpleRestServices.v4.0", "
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "websocket-sharp", "thirdparty\websocket-sharp-master\websocket-sharp\websocket-sharp.csproj", "{EC1AFACB-8640-44E5-8511-A8B4506A4D67}"
 EndProject
-Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "ICSharpCode.SharpZipLib", "thirdparty\SharpZipLib\src\ICSharpCode.SharpZipLib\ICSharpCode.SharpZipLib.csproj", "{6E2E04C2-6FFB-4FE3-865A-741CABC77F26}"
-EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -53,10 +51,6 @@ Global
 		{EC1AFACB-8640-44E5-8511-A8B4506A4D67}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{EC1AFACB-8640-44E5-8511-A8B4506A4D67}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{EC1AFACB-8640-44E5-8511-A8B4506A4D67}.Release|Any CPU.Build.0 = Release|Any CPU
-		{6E2E04C2-6FFB-4FE3-865A-741CABC77F26}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
-		{6E2E04C2-6FFB-4FE3-865A-741CABC77F26}.Debug|Any CPU.Build.0 = Debug|Any CPU
-		{6E2E04C2-6FFB-4FE3-865A-741CABC77F26}.Release|Any CPU.ActiveCfg = Release|Any CPU
-		{6E2E04C2-6FFB-4FE3-865A-741CABC77F26}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

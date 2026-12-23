@@ -47,7 +47,7 @@ public class WorkerService(
     private const string UpkeepLockKey = "lock_webhooks_journal_upkeep";
 
     private readonly int _threadCount = settings.ThreadCount ?? 10;
-    private readonly TimeSpan _waitingPeriod = TimeSpan.FromSeconds(5);
+    private readonly TimeSpan _waitingPeriod = settings.SenderPollPeriod;
 
     // Rows are claimed only for the slots that are free, and each one is sent as soon as it is claimed, so a claimed row
     // never waits for others. The claim takes due rows in one order for every portal and subscription, though, with no

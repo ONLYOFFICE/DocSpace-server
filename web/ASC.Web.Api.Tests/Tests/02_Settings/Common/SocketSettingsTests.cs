@@ -74,4 +74,24 @@ public class SocketSettingsTests(
         socket.StatusCode.Should().Be(200);
         socket.Response.Should().NotBeNull();
     }
+
+    /// <summary>
+    /// Bug 86124: the url of the socket settings has to contain the hub address the portal settings give as
+    /// <c>socketUrl</c>; the TS suite expects it and marks the test as a known failure.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "86124")]
+    public async Task GetSocketSettings_Owner_ReturnsTheHubUrlThePortalSettingsGive()
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+
+        // Act
+        var portal = await _commonSettingsApi.GetPortalSettingsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var socket = await _commonSettingsApi.GetSocketSettingsAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        portal.Response.SocketUrl.Should().NotBeNullOrEmpty();
+        socket.Response.Url.Should().Contain(portal.Response.SocketUrl);
+    }
 }

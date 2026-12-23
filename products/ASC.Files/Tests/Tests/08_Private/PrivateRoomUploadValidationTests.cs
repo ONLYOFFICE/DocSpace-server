@@ -170,6 +170,28 @@ public class PrivateRoomUploadValidationTests(AspireAppFixture fixture) : Privat
         await ExpectUntouched(roomId, [control.Id]);
     }
 
+    /// <summary>
+    /// The room of a file is the folder itself or a folder above it, and the two are found by different reads.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NoRouteThatStoresAPlainFile_WorksInThePrivateRoomOrInItsSubfolder(bool inSubfolder)
+    {
+        var roomId = await OwnerRoom();
+        var folderId = inSubfolder ? (await CreateSubfolder((await CreateSubfolder(roomId, "outer")).Id, "inner")).Id : roomId;
+
+        var created = await StatusOf(() => _filesApi.CreateFileWithHttpInfoAsync(folderId, new CreateFileRequest("plain.docx"), TestContext.Current.CancellationToken));
+        var uploaded = await StatusOf(() => _foldersApi.UploadFileWithHttpInfoAsync(
+            folderId, file: Part(MarkedBytes("UP-PLAIN-NESTED", 40), "plain.docx"), cancellationToken: TestContext.Current.CancellationToken));
+        var opened = await OpenSession(folderId, 20, encrypted: false);
+
+        created.Should().Be(403);
+        uploaded.Should().Be(403);
+        opened.Status.Should().Be(403);
+        (await FileIdsIn(folderId)).Should().BeEmpty();
+    }
+
     [Fact]
     public async Task UploadingOverAnExistingPrivateFileWithoutTheEncryptedFlag_IsRefusedAndChangesNothing()
     {
@@ -241,6 +263,35 @@ public class PrivateRoomUploadValidationTests(AspireAppFixture fixture) : Privat
         else
         {
             await ExpectUntouched(roomId, []);
+        }
+    }
+
+    /// <summary>The declared size is "compared with the parts as they arrive": either the upload is refused, or the file reports the bytes it really holds. No bug number is known yet.</summary>
+    [Fact]
+    [Trait("Category", "Bug")]
+    public async Task APayloadShorterThanTheDeclaredFileSize_IsRefusedOrStoredWithItsRealSize()
+    {
+        var roomId = await OwnerRoom();
+        var payload = Enumerable.Repeat((byte)5, 50).ToArray();
+        var opened = await OpenSession(roomId, 100);
+        opened.Status.Should().Be(200);
+
+        var sent = await SendNext(roomId, opened.Id!, payload);
+
+        var listed = await FileIdsIn(roomId);
+
+        if (sent.Status == 201)
+        {
+            var info = (await _filesApi.GetFileInfoAsync(sent.FileId, cancellationToken: TestContext.Current.CancellationToken)).Response;
+            var got = await DownloadVia(sent.FileId);
+            got.Issued.Should().Be(200, "presigneduri");
+            got.Fetched.Should().Be(200, "fetching the bytes");
+            info.PureContentLength.Should().Be(got.Bytes!.Length, "the file is reported with the bytes it holds, not the declared size");
+        }
+        else
+        {
+            sent.Status.Should().Be(400);
+            listed.Should().BeEmpty();
         }
     }
 }

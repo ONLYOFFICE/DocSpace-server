@@ -35,6 +35,7 @@ global using System.Collections.Concurrent;
 global using System.Collections.Frozen;
 global using System.Diagnostics;
 global using System.Diagnostics.Metrics;
+global using System.Net;
 global using System.Net.WebSockets;
 global using System.Security.Cryptography;
 global using System.Text;

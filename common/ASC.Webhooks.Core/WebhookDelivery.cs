@@ -66,6 +66,16 @@ public static class WebhookDelivery
     public const string RetryIntervalsKey = "webhooks:retryIntervals";
 
     /// <summary>
+    /// The configuration key that overrides <see cref="DefaultPollPeriod"/>.
+    /// </summary>
+    public const string PollPeriodKey = "webhooks:pollPeriod";
+
+    /// <summary>
+    /// How long the sender sleeps between two looks for due deliveries: a due retry is sent up to this much later.
+    /// </summary>
+    public static readonly TimeSpan DefaultPollPeriod = TimeSpan.FromSeconds(5);
+
+    /// <summary>
     /// How far each retry interval is moved at random, as a share of the interval, either way.
     /// </summary>
     public const double RetryJitter = 0.1;

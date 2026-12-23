@@ -18,7 +18,7 @@ none of the 35 fixes before vitest arrived brought one, 30 of the 39 after it di
 
 - A decision the service makes is in vitest; a change of a route's contract is also in `ASC.AI.Tests` (§1)
 - Only the boundary is mocked, through the helpers table; a stubbed .NET route names its C# action (§2)
-- The fix's test was seen red with the fix taken out; a tracked defect's number is in its name (§3, §4)
+- The fix's test was seen red before the fix, and with the fix taken out in the cases §3 lists; a tracked defect's number is in its name (§3, §4)
 - Assertions cover status, body, upstream calls made or not, and what the answer must not contain (§3)
 - No network or DNS; every wait runs on fake timers; module state is re-imported between tests (§5)
 - Each new route, absent-read, secret-carrying answer, multi-step write and config value has its §6 rows (§6)
@@ -103,9 +103,11 @@ none of the 35 fixes before vitest arrived brought one, 30 of the 39 after it di
 
 ## 3. A test that cannot fail proves nothing
 
-- A fix comes with a test that is red without it. Check it: take the fix out (`git stash` the
-  product file, or revert the lines), run `yarn vitest run <file>`, see it fail for the reason the
-  fix addresses, put the fix back.
+- A fix comes with a test that is red without it. Write the test first, run `yarn vitest run <file>`
+  and see it fail for the reason the fix addresses; then write the fix. In the cases `tests.md` lists under
+  "Taking the fix away again" (code older than its test, a test changed after its red run, a blocker, an
+  access decision, a reviewer's doubt), take the fix out (revert the lines), see the test fail, and put
+  the fix back.
 - Assert the outcome a caller sees: the status and the body, the upstream calls that were or were
   not made (`expect(fetchMock).not.toHaveBeenCalled()`), the object that exists afterwards. An
   assertion that the handler did not throw passes for the broken code too.

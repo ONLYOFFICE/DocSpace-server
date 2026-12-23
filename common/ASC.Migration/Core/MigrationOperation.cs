@@ -111,17 +111,18 @@ public class MigrationOperation : DistributedTaskProgress
             // the portal holds one job at a time, so no log written before this one can be read any more
             await scope.ServiceProvider.GetRequiredService<MigrationLogger>().DeleteLogsAsync(TenantId);
 
-            migrator = migrationCore.GetMigrator(_migratorName);
-            migrator.OnProgressUpdateAsync = Migrator_OnProgressUpdateAsync;
-
             var culture = tenant.GetCulture();
             CultureInfo.CurrentCulture = culture;
             CultureInfo.CurrentUICulture = culture;
 
+            // an unknown name, or an import whose parse result names no migrator, finds none
+            migrator = migrationCore.GetMigrator(_migratorName);
             if (migrator == null)
             {
                 throw new ItemNotFoundException(MigrationResource.MigrationNotFoundException);
             }
+
+            migrator.OnProgressUpdateAsync = Migrator_OnProgressUpdateAsync;
 
             var key = GetMigrationFolderCacheKey(TenantId);
             folder = await _hybridCache.GetOrDefaultAsync<string>(key);

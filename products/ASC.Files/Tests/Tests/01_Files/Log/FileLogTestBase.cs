@@ -59,7 +59,7 @@ public abstract class FileLogTestBase(
                 return history;
             }
 
-            await Task.Delay(1_000, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 }

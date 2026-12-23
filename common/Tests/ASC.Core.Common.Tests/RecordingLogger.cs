@@ -34,13 +34,16 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// A logger that keeps the warnings written to it, for tests of what a bad configuration value logs.
+/// A logger that keeps the text of the warnings and of the errors written to it, and the exceptions of its errors and
+/// critical entries, for tests of what is logged and which failures are.
 /// </summary>
 internal class RecordingLogger : ILogger
 {
     public List<string> Warnings { get; } = [];
 
     public List<string> Errors { get; } = [];
+
+    public List<Exception?> ErrorExceptions { get; } = [];
 
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
@@ -52,9 +55,14 @@ internal class RecordingLogger : ILogger
         {
             Warnings.Add(formatter(state, exception));
         }
-        else if (logLevel == LogLevel.Error)
+        else if (logLevel >= LogLevel.Error)
         {
-            Errors.Add(formatter(state, exception));
+            if (logLevel == LogLevel.Error)
+            {
+                Errors.Add(formatter(state, exception));
+            }
+
+            ErrorExceptions.Add(exception);
         }
     }
 }

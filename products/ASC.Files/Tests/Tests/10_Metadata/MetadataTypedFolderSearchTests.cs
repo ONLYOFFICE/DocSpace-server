@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// personal section. The room and the section variants live in <see cref="MetadataTypedSearchTests"/>.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataTypedFolderSearchTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataTypedFolderSearchTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task SearchFolder_ByTemplateAlone_KeepsTheEntriesCarryingIt()
     {

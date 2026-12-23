@@ -133,7 +133,7 @@ public class LdapUserManager(ILogger<LdapUserManager> logger,
 
             if (groupId != Guid.Empty)
             {
-                await userManager.AddUserIntoGroupAsync(portalUserInfo.Id, groupId, true);
+                await userManager.AddUserIntoGroupAsync(portalUserInfo.Id, groupId);
             }
             else if (settings.UsersType == EmployeeType.RoomAdmin)
             {
