@@ -282,7 +282,7 @@ public abstract class AiHubTestBase(AspireAppFixture fixture) : BaseTest(fixture
                 return progress;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 

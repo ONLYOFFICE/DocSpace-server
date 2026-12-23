@@ -117,6 +117,19 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     protected virtual IEnumerable<string> LazyResources => [];
 
+    /// <summary>
+    /// Services of <see cref="Resources"/> every test may need but the set-up and the warm-up do not: the run waits
+    /// for them while those go on, not before. For a service that starts long after the rest of the stack.
+    /// </summary>
+    protected virtual IEnumerable<string> LateResources => [];
+
+    /// <summary>
+    /// Whether any test may need the router: the services themselves call through it, a deletion of a member the identity
+    /// service and the AI chat its backends. The run then waits for it like for <see cref="LateResources"/>. The container
+    /// is "healthy" as soon as it runs, before nginx listens, and until then it drops every connection.
+    /// </summary>
+    protected virtual bool NeedsRouter => false;
+
     private readonly Lock _routerLock = new();
     private Task? _routerUp;
 
@@ -277,6 +290,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     public async ValueTask InitializeAsync()
     {
+        // The first seconds of a run start hundreds of tests at once, and the thread pool adds threads slowly above
+        // its minimum, the processor count. A server inside the test process (the webhook receiver) then did not answer
+        // the portal's probe for 15 s, past the probe's 10 s timeout (measured from outside the process, 2026-12-19).
+        ThreadPool.GetMinThreads(out var minWorkers, out var minCompletionPorts);
+        ThreadPool.SetMinThreads(Math.Max(minWorkers, 256), Math.Max(minCompletionPorts, 256));
+
         // Before anything reads a port, the stubs of OnStartingAsync included: the listeners with a port of their own -
         // services, router, socket, published container ports, stubs - take a free one (HostPorts), the proxied
         // endpoints get one from DCP, so a run of another checkout or a development stack can run at the same time.
@@ -303,63 +322,97 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         appHost.Configuration["ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL"] = "";
 
         _app = await appHost.BuildAsync();
+        using var startUpTrace = StartUpTrace.Begin(_app);
         await _app.StartAsync();
+        startUpTrace.Mark("app.started");
 
         // Wait for services to be healthy
         var resourceNotifications = _app.ResourceNotifications;
-        var resources = new[] { ResourceNames.ApiSystem, ResourceNames.WebApi }.Union(Resources).ToList();
+        var late = LateResources.ToList();
+        var resources = new[] { ResourceNames.ApiSystem, ResourceNames.WebApi }.Union(Resources).Except(late).ToList();
 
         // Bounded: a resource that dies without ever reporting a state would otherwise leave the whole
         // assembly waiting forever instead of failing it.
         using var startUp = new CancellationTokenSource(_startUpBudget);
 
-        try
+        async Task WaitHealthyAsync(List<string> waited)
         {
-            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
-        }
-        catch (OperationCanceledException) when (startUp.IsCancellationRequested)
-        {
-            throw new TimeoutException(
-                $"The Aspire stack did not come up within {_startUpBudget.TotalMinutes} minutes. It was "
-                + $"waited on for: {string.Join(", ", resources)}. The log of whichever of them never "
-                + "went healthy is the one to read, not this.");
+            try
+            {
+                await Task.WhenAll(waited.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
+            }
+            catch (OperationCanceledException) when (startUp.IsCancellationRequested)
+            {
+                throw new TimeoutException(
+                    $"The Aspire stack did not come up within {_startUpBudget.TotalMinutes} minutes. It was "
+                    + $"waited on for: {string.Join(", ", waited)}. The log of whichever of them never "
+                    + "went healthy is the one to read, not this.");
+            }
         }
 
-        foreach (var resource in resources.Union(LazyResources))
+        // The late ones are waited for while the set-up and the warm-up below go on, and before the first test.
+        var lateHealthy = Task.WhenAll(WaitHealthyAsync(late), NeedsRouter && Standalone ? WaitForRouterAsync() : Task.CompletedTask);
+
+        try
+        {
+            await WaitHealthyAsync(resources);
+
+            startUpTrace.Mark("resources.healthy");
+
+            foreach (var resource in resources.Union(LazyResources))
+            {
+                _baseAddresses[resource] = ResolveBaseAddress(resource);
+            }
+
+            // A lazy Nextcloud counts too: its address is known once the stack runs, and the tests that use it wait for
+            // it themselves before they read these settings.
+            if (resources.Union(LazyResources).Contains(ResourceNames.Nextcloud))
+            {
+                PublishNextcloudSettings();
+            }
+
+            // A single ApiSystem client is enough: portal registration is tenant-agnostic and only
+            // issues stateless POSTs, so it is safe to share across parallel tests.
+            _apiSystemClient = CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], origin: null);
+
+            // Before the first request of the run — see the method for why the order matters.
+            await DisableStartDocsAsync();
+
+            await InitializePasswordSaltAsync();
+
+            // A SaaS installation takes its base domain from the configuration; ApiSystem saves it for a server one only.
+            if (Standalone)
+            {
+                await SetBaseDomainAsync();
+            }
+
+            await OnStartedAsync();
+
+            // Warm up the full portal flow ONCE, serially, before any test runs. Without this, the moment
+            // the host goes healthy every parallel test class fires portal/register simultaneously against
+            // a completely cold system (JIT of the large registration flow, EF model init, first DB pool
+            // open, cache population). That thundering herd of cold registrations contends heavily and can
+            // stall. Paying those one-time costs once here keeps the parallel flood hitting warm code paths.
+            await WarmUpAsync();
+
+            startUpTrace.Mark("warmed.up");
+        }
+        catch
+        {
+            // the failure of the early wait or of the set-up is the one to report; the late wait is observed and dropped
+            await lateHealthy.ContinueWith(_ => { }, TaskScheduler.Default);
+
+            throw;
+        }
+
+        await lateHealthy;
+
+        foreach (var resource in late)
         {
             _baseAddresses[resource] = ResolveBaseAddress(resource);
         }
 
-        // A lazy Nextcloud counts too: its address is known once the stack runs, and the tests that use it wait for
-        // it themselves before they read these settings.
-        if (resources.Union(LazyResources).Contains(ResourceNames.Nextcloud))
-        {
-            PublishNextcloudSettings();
-        }
-
-        // A single ApiSystem client is enough: portal registration is tenant-agnostic and only
-        // issues stateless POSTs, so it is safe to share across parallel tests.
-        _apiSystemClient = CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], origin: null);
-
-        // Before the first request of the run — see the method for why the order matters.
-        await DisableStartDocsAsync();
-
-        await InitializePasswordSaltAsync();
-
-        // A SaaS installation takes its base domain from the configuration; ApiSystem saves it for a server one only.
-        if (Standalone)
-        {
-            await SetBaseDomainAsync();
-        }
-
-        await OnStartedAsync();
-
-        // Warm up the full portal flow ONCE, serially, before any test runs. Without this, the moment
-        // the host goes healthy every parallel test class fires portal/register simultaneously against
-        // a completely cold system (JIT of the large registration flow, EF model init, first DB pool
-        // open, cache population). That thundering herd of cold registrations contends heavily and can
-        // stall. Paying those one-time costs once here keeps the parallel flood hitting warm code paths.
-        await WarmUpAsync();
+        startUpTrace.Mark("late.healthy");
     }
 
     /// <summary>
@@ -836,7 +889,46 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     {
         lock (_lazyResourcesLock)
         {
-            return _lazyResourcesHealthy ??= WaitForHealthyAsync(LazyResources.ToList());
+            return _lazyResourcesHealthy ??= WaitForLazyResourcesOnceAsync();
+        }
+    }
+
+    private async Task WaitForLazyResourcesOnceAsync()
+    {
+        var resources = LazyResources.ToList();
+
+        await WaitForHealthyAsync(resources);
+
+        if (resources.Contains(ResourceNames.Nextcloud))
+        {
+            await WarmUpNextcloudAsync();
+        }
+    }
+
+    /// <summary>
+    /// Lists the account root once, so that no test pays for the first WebDAV request of a started Nextcloud: 290 ms
+    /// against 35 to 80 ms for the next ones (measured on the stack's image, 2026-12-19). The health check asks
+    /// <c>/status.php</c>, which loads none of that code. A failure is left to the tests.
+    /// </summary>
+    private async Task WarmUpNextcloudAsync()
+    {
+        try
+        {
+            var root = new Uri(Environment.GetEnvironmentVariable("NEXTCLOUD_URL")!);
+            var credentials = $"{Environment.GetEnvironmentVariable("NEXTCLOUD_LOGIN")}:{Environment.GetEnvironmentVariable("NEXTCLOUD_PASSWORD")}";
+
+            using var client = CreateExternalClient(root);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials)));
+
+            using var request = new HttpRequestMessage(new HttpMethod("PROPFIND"), root);
+            request.Headers.Add("Depth", "0");
+
+            using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        }
+        catch (Exception e)
+        {
+            Timing.Write($"warmup.nextcloud.failed({e.GetType().Name}: {e.Message})", 0);
         }
     }
 
@@ -871,6 +963,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     private async Task WaitForDocumentServerStartAsync()
     {
+        // Says at once that a container could not start; the waits below would go on for minutes.
+        await WaitForHealthyAsync([ResourceNames.Editors, ASC.AppHost.Configuration.Constants.OpenRestyContainer]);
+
         await WaitForDocumentServerRestartAsync();
         await PollDocumentServerAsync();
     }
@@ -880,6 +975,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         using var restart = new CancellationTokenSource(_documentServerRestartBudget);
         var editors = _app.Services.GetRequiredService<DistributedApplicationModel>().Resources
             .Single(resource => resource.Name == ResourceNames.Editors);
+
+        // An image built with the fonts in it (AddEditors) generates nothing at start and never restarts the converter.
+        if (editors.Annotations.OfType<DockerfileBuildAnnotation>().Any())
+        {
+            return;
+        }
 
         try
         {
@@ -899,8 +1000,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
-    /// Waits, once per run, until the router passes requests on to the services. The run itself does not need the
-    /// router and starts without it: a test that sends a request through it waits. The probe is answered by People.
+    /// Waits, once per run, until the router passes requests on to the services. A run starts without it unless
+    /// the suite says it needs it (<see cref="NeedsRouter"/>): a test that sends a request through it waits. The probe is answered by People.
     /// </summary>
     public Task WaitForRouterAsync()
     {
@@ -924,6 +1025,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     private async Task PollRouterAsync()
     {
+        // Says at once that the container could not start; the poll below would ask it for the whole start-up budget.
+        await WaitForHealthyAsync([ASC.AppHost.Configuration.Constants.OpenRestyContainer]);
+
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
         var probe = new Uri(RouterAddress, "api/2.0/people/@self");
@@ -1000,7 +1104,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         try
         {
-            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
+            // A resource that failed to start or exited ends the wait at once: it never becomes healthy.
+            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
         }
         catch (OperationCanceledException) when (startUp.IsCancellationRequested)
         {
@@ -1022,7 +1127,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     {
         // disposeHandler: false — the shared connection pool outlives individual clients and is
         // disposed once with the fixture. Disposing a per-test client must NOT tear down the pool.
-        var client = new HttpClient(handler, disposeHandler: false) { BaseAddress = baseAddress };
+        var client = new HttpClient(RequestTrace.Over(handler), disposeHandler: false) { BaseAddress = baseAddress };
 
         if (!string.IsNullOrEmpty(origin))
         {
@@ -1040,6 +1145,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     public async ValueTask DisposeAsync()
     {
+        RequestTrace.Flush();
+
         try
         {
             // First: what a suite stood up in OnStartedAsync can still hold handles into the running app.
