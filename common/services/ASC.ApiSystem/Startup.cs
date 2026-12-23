@@ -67,7 +67,12 @@ public class Startup
         services.AddCustomHealthCheck(_configuration);
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
-        services.AddHttpClient();
+        // the login providers of a registration by OAuth send their requests through customHttpClientNoCookie
+        services.AddStandardHttpClients();
+
+        // PortalController checks the document server's license quota through DocumentServiceLicense
+        services.AddDocumentServiceHttpClient(_configuration);
+
         services.AddExceptionHandler<CustomExceptionHandler>();
         services.AddProblemDetails();
 
@@ -146,6 +151,7 @@ public class Startup
         services.AddSingleton(Channel.CreateUnbounded<SocketData>());
         services.AddSingleton(svc => svc.GetRequiredService<Channel<SocketData>>().Reader);
         services.AddSingleton(svc => svc.GetRequiredService<Channel<SocketData>>().Writer);
+        services.AddHostedService<SocketService>();
         services.AddScoped(_ => UrlEncoder.Default);
 
         services.AddBillingHttpClient(_configuration);

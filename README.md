@@ -31,8 +31,8 @@ This repository contains the **backend** for [ONLYOFFICE DocSpace](https://githu
 ## Technology Stack
 
 ### Core
-- **Language:** C# 14.0
-- **Runtime:** .NET 10.0 with ASP.NET Core
+- **Language:** C# 15.0, the net11.0 default (the services set no LangVersion; ASC.Analyzers uses latest; only the legacy net8.0 test projects outside ASC.Tests.slnx, ASC.Common.Tests and ASC.Notify.Textile.Tests, pin 12)
+- **Runtime:** .NET 11.0 with ASP.NET Core
 - **Orchestration:** .NET Aspire 13.1
 - **DI Container:** Autofac 10.0
 - **API Versioning:** Asp.Versioning 8.1
@@ -46,7 +46,7 @@ This repository contains the **backend** for [ONLYOFFICE DocSpace](https://githu
 
 ### Messaging & Communication
 - **Message Brokers:** RabbitMQ 7.2 (primary), Apache Kafka, ActiveMQ, RedisMQ
-- **WebSockets:** Socket.IO for real-time updates
+- **WebSockets:** Socket.IO for real-time updates, served by ASC.Web.Studio (`/socket.io`) — with several Web.Studio processes, each serves the clients connected to it, and the services reach all of them through the cache notification transport (Redis, RabbitMQ or Kafka; not the in-memory one). A client that starts on long polling (a frame that sends its OAuth token in the `Authorization` header) needs a balancer in front of `/socket.io` that keeps its session on one process, as the Node service did; a WebSocket client does not (`SocketMultiNodeTests`). The balancer can be sticky, or route by the session ID: a process with its own IP address in the environment variable `SOCKET_NODE_ADDRESS` issues `sid` values of the form `<mark>.<random>`, where the mark is the first 8 hexadecimal digits (lower case) of the MD5 of that address (`10.244.1.126` → `d457819a`; IPv6 in the compressed form, without brackets). Without the variable the `sid` has no mark
 - **Webhooks:** Built-in webhook support
 
 ### Authentication & Security
@@ -95,7 +95,7 @@ server/
 │   ├── ASC.MessagingSystem/   # Internal messaging
 │   ├── ASC.Migration/         # Migration core
 │   ├── ASC.Resource.Manager/  # Resource management
-│   ├── ASC.Socket.IO/         # WebSocket support
+│   ├── ASC.Socket.Server/     # Socket.IO v5 / Engine.IO v4 server, hosted by ASC.Web.Studio
 │   ├── ASC.SsoAuth/           # SSO authentication
 │   ├── ASC.Thumbnails/        # Thumbnail generation
 │   ├── ASC.WebDav/            # WebDAV support
@@ -180,7 +180,7 @@ AI-powered functionality: AI assistant integration, background AI processing, ge
 **Ports:** 5157 (Server), 5154 (Worker)
 
 #### ASC.AppHost — Aspire Orchestrator
-.NET Aspire host that orchestrates all services and infrastructure: service discovery, Docker container management (MySQL, Redis, RabbitMQ, OpenSearch), development tools (MailPit, DBGate, RedisInsight).
+.NET Aspire host that orchestrates all services and infrastructure: service discovery, Docker container management (MySQL, the PostgreSQL of the built-in forms database, Redis, RabbitMQ, OpenSearch), development tools (MailPit, DBGate, RedisInsight).
 
 ### Event Bus
 
@@ -205,7 +205,7 @@ Official API SDKs are available as submodules for multiple languages:
 
 | Tool | Version | Verification Command |
 |------|---------|---------------------|
-| [.NET SDK](https://dotnet.microsoft.com/download) | 10.0 | `dotnet --version` |
+| [.NET SDK](https://dotnet.microsoft.com/download) | 11.0 | `dotnet --version` |
 | [Docker](https://www.docker.com/) | >= 28.5.0 | `docker --version` |
 
 ### Quick Start
@@ -223,6 +223,34 @@ dotnet run --launch-profile development
 - Mailpit: http://localhost:56162
 
 > To run the full application with frontend, see the [client README](https://github.com/ONLYOFFICE/DocSpace-client#readme).
+
+### Git Hooks
+
+`lefthook.yml` defines a pre-push hook: when the commits being pushed change `openspec/` (lefthook
+compares `HEAD` with its upstream; on the first push of a branch that has no upstream yet the step
+always runs), it runs `npx -y @fission-ai/openspec@2.3.0 validate --all --strict` over the working tree and
+stops the push if a change or spec is invalid; `--strict` also stops it on a warning, such as a
+requirement text over 500 characters. It needs Node.js (npx fetches the pinned CLI on first use).
+
+The build installs the hook. A build of `ASC.Common` (every service depends on it) runs
+`npx -y lefthook@2.3.2 install` when the pre-push hook git uses is missing, is a lefthook hook older
+than `lefthook.yml`, or calls a lefthook binary that is no longer in the npx cache, and prints
+`Git hooks installed from lefthook.yml`. It is skipped on CI (`CI` set to anything but `false`, or
+`TF_BUILD`, `GITHUB_ACTIONS` or `ContinuousIntegrationBuild` set), in `dotnet publish` (the packaging
+scripts of buildtools publish; its `install/common/build-services.sh` also runs `dotnet build`, which
+installs the hook outside CI unless it passes the switch below), without a `.git` and with `-p:DocSpaceSkipGitHooks=true`; without git
+it does nothing. A pre-push hook of your own is kept, with a message: lefthook would rename it to
+`pre-push.old`, which git does not run; remove yours and the next build installs. An install that
+fails (no Node.js, no network, `core.hooksPath` set) prints its exit code once and does not fail the
+build; the build tries again after a day, after `lefthook.yml` changes or after a `dotnet clean`. The same command installs the
+hook by hand.
+
+`bash .claude/scripts/test-git-hook-install.sh` checks all of this against lefthook 2.3.2 and
+OpenSpec 2.3.0, also on an installed .NET SDK 10. No CI runs it: run it after changing the target or `lefthook.yml`.
+
+The installed hook calls the lefthook binary from the npx cache. If a push prints
+`Can't find lefthook in PATH`, the cache was cleared and the hook checked nothing; the next build
+installs it again, or run the install command. `LEFTHOOK=0 git push` skips the hook.
 
 ### HTTPS & Multi-Portal Dev Setup
 
@@ -262,7 +290,7 @@ Navigate to `server/common/ASC.AppHost` and choose a profile:
 
 > **Note:** Aspire launches multiple services — some run directly, others in Docker containers. Press `Ctrl+C` to stop all services.
 
-> **Memory:** the containers are sized to fit the 8 GB Docker Desktop default. In every launch profile: OpenSearch gets a 512 MiB heap (with a matching smaller indexer bulk portion), Identity a 384 MiB heap, MySQL runs without `performance_schema`, each of them under a `--memory` cap, and the Document Server uses the AppHost's MySQL, RabbitMQ and Redis instead of its bundled ones (its schema lands in the `onlyoffice` database) with its editing state on the `docspace-editors-state` volume. Only in Docker mode (`Docker=true`), where the .NET services run in containers too, those containers run Workstation GC under a `--memory` cap. DBGate, RedisInsight, the OpenSearch dashboard and the RabbitMQ management UI (~450 MiB together) can be left out with `DEV_TOOLS=false`. The sizing lives in `common/ASC.AppHost/Configuration/ContainerMemoryExtensions.cs`.
+> **Memory:** the containers are sized to fit the 8 GB Docker Desktop default. In every launch profile: OpenSearch gets a 512 MiB heap (with a matching smaller indexer bulk portion), the Java Identity containers (with `IDENTITY_JAVA=true`) a 384 MiB heap, MySQL runs without `performance_schema`, each of them under a `--memory` cap, and the Document Server uses the AppHost's MySQL, RabbitMQ and Redis instead of its bundled ones (its schema lands in the `onlyoffice` database) with its editing state on the `docspace-editors-state` volume. Only in Docker mode (`Docker=true`), where the .NET services run in containers too, those containers run Workstation GC under a `--memory` cap. DBGate, RedisInsight, the OpenSearch dashboard and the RabbitMQ management UI (~450 MiB together) can be left out with `DEV_TOOLS=false`. The sizing lives in `common/ASC.AppHost/Configuration/ContainerMemoryExtensions.cs`.
 
 ### Development with VSCode
 
@@ -326,15 +354,20 @@ $c = docker ps -a --format '{{.Names}}' | Where-Object { $_ -match 'mysql|redis|
 | Telegram | 5050 | Telegram integration |
 | AI | 5157 | AI service |
 | AI Worker | 5154 | AI processing |
-| Identity Authorization | 8080 | Auth service |
-| Identity Registration | 9090 | Identity service |
-| Socket.IO | 9899 | WebSocket real-time |
+| Identity | 5028 | OAuth2 server and the applications API (`common/services/ASC.Identity`) |
+| Identity Authorization (Java) | 8080 | Auth service, only with `IDENTITY_JAVA=true` |
+| Identity Registration (Java) | 9090 | Identity service, only with `IDENTITY_JAVA=true` |
 | SSO Auth | 9834 | SSO authentication |
 | WebDAV | 1900 | WebDAV protocol |
 | MySQL | 3306 | Database server |
+| PostgreSQL (forms) | 35432 | Built-in forms database (`ConnectionStrings:formsAdmin`): the read-only portal roles cannot load the server |
 | Redis | 6379 | Cache server |
 | RabbitMQ | 5672, 15672 | Message broker + Management UI |
 | OpenSearch | 9200, 9600 | Search engine |
+
+The identity service is the .NET one by default. `IDENTITY_JAVA=true` starts the two Java containers in its place, for
+a run to compare with; `IDENTITY_DYNAMODB=true` adds a DynamoDB local for its client table on a SaaS stack. Both are read
+from the AppHost's configuration, as an environment variable or an appsettings value.
 
 ## Testing
 
@@ -351,7 +384,7 @@ dotnet test products/ASC.Files/Tests/ASC.Files.Tests.csproj
 dotnet test products/ASC.People/Tests/ASC.People.Tests.csproj
 ```
 
-On macOS, run `sudo ifconfig lo0 alias 127.0.0.2` once per boot before the webhook tests of `ASC.Web.Api.Tests`: their receiver is published on `127.0.0.2:18089` (see [Troubleshooting](#troubleshooting)).
+On macOS, run `sudo ifconfig lo0 alias 127.0.0.2` once per boot before the webhook tests of `ASC.Web.Api.Tests`: their receiver is published on `127.0.0.2`, at a free port of the run (see [Troubleshooting](#troubleshooting)).
 
 ### Database Migrations
 
@@ -391,7 +424,7 @@ taskkill /PID <PID> /F
 <details>
 <summary><b>dotnet run fails with SDK version error</b></summary>
 
-Ensure you have .NET 10.0 SDK installed. The `global.json` specifies `rollForward: latestMajor`, so any .NET 9.0+ SDK should work, but .NET 10.0 is recommended:
+Ensure you have the .NET 11.0 SDK installed: the projects target `net11.0`, so an older SDK cannot build them. `global.json` does not pin an SDK version, so the newest installed SDK is used:
 ```bash
 dotnet --list-sdks
 ```
@@ -400,7 +433,7 @@ dotnet --list-sdks
 <details>
 <summary><b>Webhook tests fail on macOS: the webhook receiver does not start</b></summary>
 
-The webhook tests of `ASC.Web.Api.Tests` run their receiver (WireMock.Net, in the test process) on the loopback alias `127.0.0.2:18089` (`common/ASC.AppHost/Configuration/Constants.cs`), because the webhook blacklist of the `integration-test` profile blocks `127.0.0.1`. Windows and Linux route the whole `127.0.0.0/8` to loopback; macOS only has `127.0.0.1` until the alias is added, so the server cannot bind the port and every webhook test that creates a subscription fails starting it; the rest of the suite is not affected. Add the alias (it does not survive a reboot):
+The webhook tests of `ASC.Web.Api.Tests` run their receiver (WireMock.Net, in the test process) on the loopback alias `127.0.0.2` (`WebhookReceiverHost` in `common/ASC.AppHost/Configuration/Constants.cs`), at a free port the run picks (`HostPorts`; the fixed `WebhookReceiverPort` in a run with `Docker=true`), because the webhook blacklist of the `integration-test` profile blocks `127.0.0.1`. Windows and Linux route the whole `127.0.0.0/8` to loopback; macOS only has `127.0.0.1` until the alias is added, so the server cannot bind the port and every webhook test that creates a subscription fails starting it; the rest of the suite is not affected. Add the alias (it does not survive a reboot):
 ```bash
 sudo ifconfig lo0 alias 127.0.0.2
 ```
@@ -425,7 +458,7 @@ For more issues, check our [Issue Tracker](https://github.com/ONLYOFFICE/DocSpac
 2. **Clone** your fork: `git clone https://github.com/YOUR_USERNAME/DocSpace.git`
 3. **Create** a feature branch: `git checkout -b feature/amazing-feature`
 4. **Make** your changes
-5. **Run** tests: `dotnet test`
+5. **Run** the tests of the area you changed, e.g. `dotnet test --project products/ASC.Files/Tests/ASC.Files.Tests.csproj`
 6. **Commit** your changes: `git commit -m 'Add amazing feature'`
 7. **Push** to your fork: `git push origin feature/amazing-feature`
 8. **Open** a Pull Request

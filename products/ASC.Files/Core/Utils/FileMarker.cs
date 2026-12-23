@@ -80,10 +80,18 @@ public class FileMarker(
     RoomsNotificationSettingsHelper roomsNotificationSettingsHelper,
     FileMarkerCache fileMarkerCache,
     IDistributedLockProvider distributedLockProvider,
-    EntryStatusManager entryStatusManager)
+    EntryStatusManager entryStatusManager,
+    ILogger<FileMarker> logger)
 {
     private const string CacheKeyFormat = "MarkedAsNew/{0}/folder_{1}";
     private const string LockKey = "file_marker";
+
+    // The folder for which SetTagsNewAsync has just found nothing new for the account. That read covers the folder's
+    // own mark, so RemoveMarkAsNewAsync of the same folder object, which a listing calls next, does not look the mark
+    // up again. A mark made between the two calls stays until the next listing, the one that shows what it marks.
+    private ListedWithoutNew _listedWithoutNew;
+
+    private sealed record ListedWithoutNew(object Folder, Guid Account);
 
     internal async Task ExecMarkFileAsNewAsync<T>(AsyncTaskData<T> obj, SocketManager socketManager)
     {
@@ -148,7 +156,7 @@ public class FileMarker(
             if (fileEntry.RootFolderType is FolderType.VirtualRooms or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms)
             {
                 var room = parentFolders.Find(f => f.IsRoom);
-                if (room.CreateBy != obj.CurrentAccountId)
+                if (room.CreateBy != obj.CurrentAccountId && DocSpaceHelper.AnnouncesEntriesToMembers(room.FolderType))
                 {
                     additionalSubjects = [room.CreateBy];
                 }
@@ -557,14 +565,13 @@ public class FileMarker(
 
             taskData.UserIDs = projectTeam;
         }
-        if (fileEntry.RootFolderType == FolderType.VirtualRooms && userIDs.Count == 0)
+        if (fileEntry.RootFolderType == FolderType.VirtualRooms && userIDs.Count == 0 && fileEntry is File<T> { IsPdf: true } file)
         {
             var folderDao = daoFactory.GetFolderDao<T>();
             var fileDao = daoFactory.GetFileDao<T>();
             var room = await DocSpaceHelper.GetParentRoom(fileEntry, folderDao);
-            var file = await fileDao.GetFileAsync(fileEntry.Id);
 
-            if (file is { IsPdf: true } && room is { FolderType: FolderType.VirtualDataRoom })
+            if (room is { FolderType: FolderType.VirtualDataRoom })
             {
                 var allRoleUserIds = await fileDao.GetFormRoles(file.Id).Where(r => r.UserId != authContext.CurrentAccount.ID).Select(r => r.UserId).ToListAsync();
                 if (allRoleUserIds.Count > 0)
@@ -588,6 +595,14 @@ public class FileMarker(
         }
 
         userId = userId.Equals(Guid.Empty) ? authContext.CurrentAccount.ID : userId;
+
+        var listedWithoutNew = _listedWithoutNew;
+        if (listedWithoutNew != null && ReferenceEquals(listedWithoutNew.Folder, fileEntry) && listedWithoutNew.Account == userId)
+        {
+            _listedWithoutNew = null;
+
+            return;
+        }
 
         var tagDao = daoFactory.GetTagDao<T>();
         var internalFolderDao = daoFactory.GetFolderDao<int>();
@@ -728,6 +743,7 @@ public class FileMarker(
         var toRemove = removeTags.Select(r => new Tag(r.Name, r.Type, r.Owner) { EntryId = r.EntryId, EntryType = r.EntryType });
 
         await SendChangeNoticeAsync(updateTags.Concat(toRemove).ToList(), socketManager);
+        await SendSectionNoticeAsync(parentFolders.Find(f => f.IsRoom), userId, socketManager);
     }
 
     private async Task UpdateRemoveTags<TFolder>(FileEntry<TFolder> folder, Guid userId, int valueNew, List<Tag> updateTags, List<Tag> removeTags)
@@ -770,7 +786,8 @@ public class FileMarker(
         if (fromCache == -1)
         {
             var tagDao = daoFactory.GetTagDao<T>();
-            var folderDao = daoFactory.GetFolderDao<T>();
+            // only the id of the folder is used, and the listing that asks has read the folder through this dao
+            var folderDao = daoFactory.GetCacheFolderDao<T>();
             var requestTags = tagDao.GetNewTagsAsync(authContext.CurrentAccount.ID, await folderDao.GetFolderAsync(rootId));
             var requestTag = await requestTags.FirstOrDefaultAsync(tag => tag.EntryType == FileEntryType.Folder && tag.EntryId.Equals(rootId));
             var count = requestTag?.Count ?? 0;
@@ -1110,10 +1127,17 @@ public class FileMarker(
             ? await folderDao.GetFolderAsync(IdConverter.Convert<T>(await globalFolder.GetFolderVirtualRoomsAsync(daoFactory)))
             : parent;
 
-        var totalTags = await tagDao.GetNewTagsAsync(authContext.CurrentAccount.ID, tagsSourceFolder, false).ToListAsync();
+        var account = authContext.CurrentAccount.ID;
+        var totalTags = await tagDao.GetNewTagsAsync(account, tagsSourceFolder, false).ToListAsync();
 
         if (totalTags.Count <= 0)
         {
+            // only a stored folder: the query of its "new" marks reads the mark of the folder itself too
+            if (parent is Folder<int> && ReferenceEquals(tagsSourceFolder, parent))
+            {
+                _listedWithoutNew = new ListedWithoutNew(parent, account);
+            }
+
             return;
         }
 
@@ -1393,6 +1417,112 @@ public class FileMarker(
         {
             await socketManager.ExecMarkAsNewFoldersAsync(chunk);
         }
+    }
+
+    /// <summary>The section whose new-items badge counts the room, split as in <see cref="SetTagsNewAsync{T}"/>.</summary>
+    private static FolderType RoomSection<T>(Folder<T> room)
+    {
+        if (room.FolderType == FolderType.FillingFormsRoom)
+        {
+            return FolderType.Forms;
+        }
+
+        return room.SettingsPrivate ? FolderType.PrivateRooms : FolderType.VirtualRooms;
+    }
+
+    /// <summary>The ids of the rooms among the folder tags that the Forms and the Private rooms badges count.</summary>
+    private async Task<(HashSet<string> FormRoomIds, HashSet<string> PrivateRoomIds)> SplitSectionRoomsAsync(IEnumerable<Tag> tags)
+    {
+        var formRoomIds = new HashSet<string>();
+        var privateRoomIds = new HashSet<string>();
+
+        var roomIds = tags
+            .Where(t => t.EntryType == FileEntryType.Folder && int.TryParse(t.EntryId?.ToString(), out _))
+            .Select(t => int.Parse(t.EntryId.ToString()))
+            .Distinct()
+            .ToList();
+
+        if (roomIds.Count == 0)
+        {
+            return (formRoomIds, privateRoomIds);
+        }
+
+        await foreach (var room in daoFactory.GetFolderDao<int>().GetFoldersAsync(roomIds))
+        {
+            switch (RoomSection(room))
+            {
+                case FolderType.Forms:
+                    formRoomIds.Add(room.Id.ToString());
+                    break;
+                case FolderType.PrivateRooms:
+                    privateRoomIds.Add(room.Id.ToString());
+                    break;
+            }
+        }
+
+        return (formRoomIds, privateRoomIds);
+    }
+
+    /// <summary>
+    /// Forms and Private rooms have no tag of their own, and the VirtualRooms tag whose event used to refresh their
+    /// badge can be gone while a room still has marks: clearing marks there sends the section root's event itself.
+    /// </summary>
+    private async Task SendSectionNoticeAsync<T>(Folder<T> room, Guid userId, SocketManager socketManager)
+    {
+        if (room == null)
+        {
+            return;
+        }
+
+        var section = RoomSection(room);
+        if (section == FolderType.VirtualRooms)
+        {
+            return;
+        }
+
+        try
+        {
+            var sectionId = section == FolderType.Forms
+                ? await globalFolder.GetFolderFormsAsync(daoFactory)
+                : await globalFolder.GetFolderPrivateRoomsAsync(daoFactory);
+
+            if (sectionId == 0)
+            {
+                return;
+            }
+
+            var count = await GetSectionNewCountAsync(userId, section);
+            var tag = new Tag("new", TagType.New, userId, count) { EntryId = sectionId, EntryType = FileEntryType.Folder };
+
+            await socketManager.ExecMarkAsNewFoldersAsync([tag]);
+        }
+        catch (Exception e)
+        {
+            logger.WarningSectionNotice(section, userId, e);
+        }
+    }
+
+    /// <summary>The Forms or Private rooms badge of the user, counted as <see cref="SetTagsNewAsync{T}"/> counts it.</summary>
+    private async Task<int> GetSectionNewCountAsync(Guid userId, FolderType section)
+    {
+        var virtualRooms = await daoFactory.GetFolderDao<int>().GetFolderAsync(await globalFolder.GetFolderVirtualRoomsAsync(daoFactory));
+        if (virtualRooms == null)
+        {
+            return 0;
+        }
+
+        var disabledRooms = (await roomsNotificationSettingsHelper.GetDisabledRoomsAsync(userId)).ToHashSet();
+        var tags = (await daoFactory.GetTagDao<int>().GetNewTagsAsync(userId, virtualRooms, false).ToListAsync())
+            .Distinct()
+            .Where(t => !disabledRooms.Contains(t.EntryId.ToString()))
+            .ToList();
+
+        var (formRoomIds, privateRoomIds) = await SplitSectionRoomsAsync(tags);
+        var sectionRoomIds = section == FolderType.Forms ? formRoomIds : privateRoomIds;
+
+        return tags
+            .Where(t => t.EntryType == FileEntryType.Folder && sectionRoomIds.Contains(t.EntryId.ToString()))
+            .Sum(t => t.Count);
     }
 
     private record Data

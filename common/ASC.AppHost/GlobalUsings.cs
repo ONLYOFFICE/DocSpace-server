@@ -34,6 +34,10 @@
 global using System.Diagnostics;
 global using System.Globalization;
 global using System.Net;
+global using System.Net.Sockets;
+global using System.Reflection;
+global using System.Security.Cryptography;
+global using System.Text;
 
 global using ASC.AppHost.Configuration;
 
@@ -41,6 +45,7 @@ global using Aspire.Hosting;
 global using Aspire.Hosting.ApplicationModel;
 global using Aspire.Hosting.JavaScript;
 
+global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
 
 global using MySqlConnector;

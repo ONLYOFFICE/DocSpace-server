@@ -116,6 +116,8 @@ public class MigrationContext : DbContext
     public DbSet<DbFilesGroup> FilesGroup { get; set; }
     public DbSet<DbFilesRoomGroup> FilesRoomGroup { get; set; }
     public DbSet<DbFileKeys> FileKeys { get; set; }
+    public DbSet<DbFilesShareLinkKey> ShareLinkKeys { get; set; }
+    public DbSet<DbFilesShareLinkSecretWrap> ShareLinkSecretWraps { get; set; }
     public DbSet<DbFilesMetadataTemplate> MetadataTemplates { get; set; }
     public DbSet<DbFilesMetadataField> MetadataFields { get; set; }
     public DbSet<DbFilesMetadataLink> MetadataLinks { get; set; }
@@ -137,6 +139,14 @@ public class MigrationContext : DbContext
     public DbSet<IdentityPurgeCursor> IdentityPurgeCursors { get; set; }
     public DbSet<IdentityScope> IdentityScopes { get; set; }
     public DbSet<IdentityShedlock> IdentityShedlocks { get; set; }
+
+    public DbSet<OAuthApplication> OAuthApplications { get; set; }
+    public DbSet<OAuthAuthorization> OAuthAuthorizations { get; set; }
+    public DbSet<OAuthScope> OAuthScopes { get; set; }
+    public DbSet<OAuthToken> OAuthTokens { get; set; }
+    public DbSet<OAuthKey> OAuthKeys { get; set; }
+    public DbSet<OAuthJavaMove> OAuthJavaMoves { get; set; }
+
     public DbSet<DbUserRelation> UserRelations { get; set; }
 
     public DbSet<DbChat> Chats { get; set; }
@@ -251,6 +261,7 @@ public class MigrationContext : DbContext
                 .AddIdentityPurgeCursor()
                 .AddIdentityScope()
                 .AddIdentityShedlock()
+                .AddOAuth()
                 .AddUserRelation()
                 .AddUserRelation()
                 .AddDbChats()
@@ -266,6 +277,7 @@ public class MigrationContext : DbContext
             .AddDbAiModelSettings()
             .AddDbChatMessageAttachment()
             .AddDbFileKeys()
+            .AddDbFilesShareLinkKeys()
             .AddDbUserChatSettings()
             .AddAppSettings()
             .AddDbProfiles()

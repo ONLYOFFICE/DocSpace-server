@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Fehler beim Starten der Dateibearbeitung</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Die Vorlagengalerie ist vorübergehend nicht verfügbar. Versuchen Sie es später erneut.</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>Im verbundenen Drittanbieterspeicher ist nicht genügend freier Speicherplatz vorhanden. Geben Sie dort Speicherplatz frei und versuchen Sie es erneut.</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>Sie können archivierte Räume nicht bearbeiten</value>
   </data>
@@ -608,7 +614,7 @@ Sicherheit durch garantierte 100%ige Kompatibilität mit docx, xslx und pptx For
     <value>Das Formular wurde geändert. Dieser Entwurf ist veraltet und kann nicht eingereicht werden.</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Diese Aktion ist nur in einem privaten Raum verfügbar</value>
+    <value>Diese Aktion ist nur in einem verschlüsselten Raum verfügbar</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Chat-Ausgaben</value>
@@ -645,5 +651,53 @@ Sicherheit durch garantierte 100%ige Kompatibilität mit docx, xslx und pptx For
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Der Name des Skills muss 1 bis 64 Zeichen lang sein, darf nur Kleinbuchstaben, Ziffern und einzelne Bindestriche enthalten und darf nicht mit einem Bindestrich beginnen oder enden</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Ein Skill mit dem Namen {0} ist in diesem Raum bereits vorhanden. Verwenden Sie einen anderen Namen</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Der mit diesem Portal verbundene Dokumentenserver kann nicht mit verschlüsselten Dateien arbeiten</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Ein verschlüsselter Raum kann nicht auf einem Drittanbieter-Speicher erstellt werden</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Eine Gruppe kann nicht in einen verschlüsselten Raum eingeladen werden: Dateischlüssel werden für jeden Benutzer einzeln ausgestellt</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>Der Raum enthält keine Datei, die eine Wissensdatenbank akzeptiert</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Keine Datei des Raums konnte in die Wissensdatenbank kopiert werden</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Der Raum schützt seinen Inhalt, eine Wissensdatenbank behält diesen Schutz jedoch nicht bei. Bestätigen Sie, um fortzufahren</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Die Metadaten konnten nicht auf alle Einträge angewendet werden. Versuchen Sie es später erneut.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Der Link wurde widerrufen, während er geändert wurde</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Ein verschlüsselter Raum kann nicht aus einer Vorlage erstellt werden: Die Dateien einer Vorlage sind nicht verschlüsselt</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} besitzt einen archivierten verschlüsselten Raum. Stellen Sie ihn aus dem Archiv wieder her und ändern Sie dann den Typ</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} besitzt verschlüsselte Räume ({1}). Vor der Deaktivierung des Kontos benötigt jeder Raum einen anderen Eigentümer: Der Eigentümer des Raums oder ein Super-Administrator, der Mitglied des Raums ist, kann den Eigentümer ändern</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} besitzt verschlüsselte Räume ({1}). Um das Konto zum Gast zu machen, ändern Sie seinen Typ mit einem Empfänger, der die Räume übernimmt</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Verschlüsselte Räume sind in diesem Portal deaktiviert</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} kann die verschlüsselten Räume dieses Kontos nicht übernehmen. Der Empfänger benötigt einen Verschlüsselungsschlüssel und die Schlüssel aller verschlüsselten Dateien in diesen Räumen</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Ein öffentlicher Raum, ein Raum zum Ausfüllen von Formularen oder ein KI-Agent kann nicht verschlüsselt werden</value>
   </data>
 </root>

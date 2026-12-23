@@ -117,11 +117,17 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AccountingCustomerOperationBonusCredit" xml:space="preserve">
+    <value>V dobro (bonusi)</value>
+  </data>
+  <data name="AccountingCustomerOperationBonusDebit" xml:space="preserve">
+    <value>V breme (bonusi)</value>
+  </data>
   <data name="AccountingCustomerOperationContact" xml:space="preserve">
     <value>Kontakt</value>
   </data>
   <data name="AccountingCustomerOperationCredit" xml:space="preserve">
-    <value>Dobroimetje</value>
+    <value>V dobro</value>
   </data>
   <data name="AccountingCustomerOperationCurrency" xml:space="preserve">
     <value>Valuta</value>
@@ -130,7 +136,7 @@
     <value>Datum</value>
   </data>
   <data name="AccountingCustomerOperationDebit" xml:space="preserve">
-    <value>Debetna</value>
+    <value>V breme</value>
   </data>
   <data name="AccountingCustomerOperationDetails" xml:space="preserve">
     <value>Podrobnosti</value>
@@ -150,8 +156,17 @@
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Varnostno kopiraj</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus" xml:space="preserve">
+    <value>Pripis bonusa</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus-expiration" xml:space="preserve">
+    <value>Potek bonusa</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vektorizacija</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Vračilo</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Polnjenje stanja</value>
@@ -246,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>ID odjemalca aplikacije</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>ID odjemalca mobilne aplikacije (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Prijavite se v svoj delovni prostor z računom Apple ID</value>
   </data>
@@ -336,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Omogočite to aplikacijo za povezavo svojega računa Dropbox z modulom Dokumenti. Datoteke iz Dropbox boste lahko upravljali, urejali in delili z uporabniki {LogoText}. {0}Vpišite se v svoj račun na spletnem mestu Dropbox razvijalcev in ustvarite novo aplikacijo za integracijo {LogoText}. Spodaj vnesite podatke, ki ste jih prejeli:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Ključ aplikacije</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>DropBox ključ</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Skrivnost aplikacije</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -888,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Napačen arhiv vtičnika</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>Vrednost cspDomains vsebuje neveljaven naslov ali je predolga</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Vtičnik že obstaja</value>
   </data>
@@ -899,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Spremembe sistemskih vtičnikov niso dovoljene</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Vtičnik z enakim imenom ali pluginName je že nameščen za celoten portal</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Število vtičnikov presega omejitev</value>
@@ -1173,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Število AI agentov ne sme presegati {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Skupno število AI agentov, baz znanja in naborov veščin ne sme presegati {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>Iskanje z AI</value>
   </data>
@@ -1431,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Business</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Business</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">
     <value>Uporabniki</value>
   </data>
@@ -1568,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Cilj webhooka ni obstoječ uporabnik ali skupina</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

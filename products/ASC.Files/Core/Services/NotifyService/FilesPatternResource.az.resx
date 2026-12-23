@@ -147,7 +147,7 @@ $__AuthorName "$DocumentTitle":"$DocumentURL" otağında "$RoomTitle":"$RoomURL"
 $Message</value>
   </data>
   <data name="pattern_EditorMentions_push" xml:space="preserve">
-    <value>$ToUserName sizi $DocumentTitle-da qeyd etdi</value>
+    <value>$ToUserName sizi ${DocumentTitle}-da qeyd etdi</value>
   </data>
   <data name="pattern_FolderCreatedInRoom_push" xml:space="preserve">
     <value>"$RoomTitle" otağında yeni "$FolderTitle" qovluğu yaradıldı</value>
@@ -311,5 +311,11 @@ $__AuthorName AI agentini sildi: $RoomTitle</value>
   </data>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>${LetterLogoText} bildirişi. AI agenti silindi</value>
+  </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Şəxsi qovluq</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Şifrələnmiş otaq</value>
   </data>
 </root>

@@ -1,0 +1,34 @@
+{{! A receiver of the page's trigger on the router of the Ruby webhook SDK. The router checks the signature, }}
+{{! drops an event it has processed before, reads the body into the delivery model of its trigger, runs the }}
+{{! handler and returns the status to answer DocSpace with. Without a store it finds no duplicates, so the }}
+{{! example always passes one; the SDK has no store interface to name, any object with processed? and }}
+{{! mark_processed serves. The frame is the one of the REST Ruby tab: require, then full names under the }}
+{{! module, without include. The router calls a handler with the delivery and the trigger; a block may take }}
+{{! the delivery alone. The field is written as an interpolation, which prints nil as an empty string, and it }}
+{{! stands in the field lines, not in the code: #{ right before the variable would make the run read a variable }}
+{{! named {field. }}
+{{! The field is read without &., as the Python tab reads it without a check for None. }}
+{{! field FileDelivery: #{delivery.payload.title} }}
+{{! field FolderDelivery: #{delivery.payload.title} }}
+{{! field RoomDelivery: #{delivery.payload.title} }}
+{{! field UserDelivery: #{delivery.payload.email} }}
+{{! field GroupDelivery: #{delivery.payload.name} }}
+{{! field FormSubmitDelivery: #{delivery.payload.submitted_form.title} }}
+```ruby
+require 'docspace-webhooks-sdk'
+
+# DocSpace retries a delivery with the same event.id;
+# keep these ids in a database in production (a store with processed? and mark_processed)
+router = DocspaceWebhooksSdk::WebhookRouter.new(
+  'YOUR_WEBHOOK_SECRET', store: DocspaceWebhooksSdk::InMemoryEventStore.new
+)
+
+router.on('{{trigger}}') do |delivery|
+  puts "{{trigger}}: {{field}}"
+end
+
+# In your HTTP handler: the raw body and the x-docspace-signature-256
+# and x-docspace-event-id headers of the request
+result = router.handle(body, signature, event_id)
+# Answer DocSpace with result.status_code
+```

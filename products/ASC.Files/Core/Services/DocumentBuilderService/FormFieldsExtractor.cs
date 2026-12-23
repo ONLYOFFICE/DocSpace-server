@@ -35,7 +35,7 @@ namespace ASC.Files.Core.Services.DocumentBuilderService;
 
 /// <summary>
 /// Reads the fields of a stored PDF form through the document builder, in the shape the editor submits them:
-/// <c>{"formsdata": [...]}</c>.
+/// <c>{"formsdata": [...]}</c>. Also runs the other scripts that read a stored file into one text result.
 /// </summary>
 [Scope]
 public class FormFieldsExtractor(
@@ -43,12 +43,19 @@ public class FormFieldsExtractor(
     PathProvider pathProvider,
     DocumentServiceConnector documentServiceConnector,
     DocumentBuilderTask documentBuilderTask,
-    IHttpClientFactory httpClientFactory)
+    IHttpClientFactory httpClientFactory,
+    FilesLinkUtility filesLinkUtility)
 {
     private const string ScriptName = "ExtractFormFieldsData.docbuilder";
 
     // The builder is polled with no limit of its own, and a run kept alive by its heartbeat would wait forever.
     private static readonly TimeSpan _maxBuildTime = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// The most bytes of a text result read: the field data of a form is far smaller, the limit only bounds what an
+    /// answer of the service can make us read.
+    /// </summary>
+    public const int MaxResultLength = 16 * 1024 * 1024;
 
     // The default encoder escapes "&", which the script engine does not decode in a string literal.
     private static readonly JsonSerializerOptions _scriptStringOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -56,7 +63,18 @@ public class FormFieldsExtractor(
     /// <summary>
     /// The forms data of the file version, with null forms data for a file that is not an ONLYOFFICE form.
     /// </summary>
-    public async Task<string> ExtractFieldsJsonAsync(File<int> file, CancellationToken cancellationToken)
+    public Task<string> ExtractFieldsJsonAsync(File<int> file, CancellationToken cancellationToken)
+    {
+        return ReadFileAsync(file, ScriptName, _maxBuildTime, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs a script template that opens the file at <c>${sourceFileUrl}</c> and saves one text result under
+    /// <c>${tempFileName}</c>, and answers with that text. A refusal of the file itself comes as thrown
+    /// (<see cref="IsFileError"/>), the end of <paramref name="maxBuildTime"/> as a <see cref="TimeoutException"/>, any
+    /// other failure as a <see cref="DocumentBuilderFailedException"/>.
+    /// </summary>
+    public async Task<string> ReadFileAsync(File<int> file, string scriptName, TimeSpan maxBuildTime, CancellationToken cancellationToken)
     {
         // The builder sends no signature the stream handler would accept, so it gets a one-time temporary copy.
         string sourceUrl;
@@ -65,8 +83,8 @@ public class FormFieldsExtractor(
             sourceUrl = documentServiceConnector.ReplaceCommunityAddress(await pathProvider.GetTempUrlAsync(stream, FileUtility.GetFileExtension(file.Title)));
         }
 
-        var script = await DocumentBuilderScriptHelper.ReadTemplateFromEmbeddedResource(ScriptName)
-            ?? throw new InvalidOperationException($"{ScriptName} template not found.");
+        var script = await DocumentBuilderScriptHelper.ReadTemplateFromEmbeddedResource(scriptName)
+            ?? throw new InvalidOperationException($"{scriptName} template not found.");
         var tempFileName = DocumentBuilderScriptHelper.GetTempFileName(".txt");
 
         script = script
@@ -74,25 +92,40 @@ public class FormFieldsExtractor(
             .Replace("${tempFileName}", tempFileName);
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(_maxBuildTime);
+        deadline.CancelAfter(maxBuildTime);
 
         try
         {
             var resultUrl = await documentBuilderTask.BuildFileAsync(new DocumentBuilderInputData(script, tempFileName, ""), deadline.Token);
 
-            var httpClient = httpClientFactory.CreateClient();
-
-            return (await httpClient.GetStringAsync(resultUrl, deadline.Token)).Trim();
+            return await ReadResultAsync(resultUrl, deadline.Token);
         }
         catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
-            throw new TimeoutException($"The build did not finish within {_maxBuildTime.TotalMinutes} minutes");
+            throw new TimeoutException($"The build did not finish within {maxBuildTime.TotalMinutes.ToString(CultureInfo.InvariantCulture)} minutes");
         }
         catch (Exception e) when (e is not OperationCanceledException && !IsFileError(e))
         {
             // An empty or unreadable answer of the service comes as a plain exception, as does its loss of the build.
             throw new DocumentBuilderFailedException(e);
         }
+    }
+
+    /// <summary>
+    /// A text file the builder saved, read through the client of the document service and never past the limit.
+    /// </summary>
+    public async Task<string> ReadResultAsync(string url, CancellationToken cancellationToken)
+    {
+        // the client the build itself goes through, so that an installation without SSL verification reads it too
+        var httpClient = httpClientFactory.CreateClient(GetHttpClientName(await filesLinkUtility.GetDocServiceSslVerificationAsync()));
+        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        using var limited = new MemoryStream();
+        await DocumentBuilderScriptHelper.CopyLimitedAsync(response, limited, MaxResultLength, "The text the document service returned is too large", cancellationToken);
+
+        // the text file the builder saves may start with a byte order mark
+        return Encoding.UTF8.GetString(limited.GetBuffer(), 0, (int)limited.Length).Trim().TrimStart('﻿');
     }
 
     /// <summary>

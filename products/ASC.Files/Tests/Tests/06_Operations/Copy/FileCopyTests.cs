@@ -35,6 +35,7 @@ namespace ASC.Files.Tests.Tests._06_Operations.Copy;
 
 [Trait("Category", "Operations")]
 [Trait("Feature", "Files")]
+[SlowClass]
 public class FileCopyTests(
     AspireAppFixture fixture)
     : CopyTestBase(fixture)
@@ -93,9 +94,9 @@ public class FileCopyTests(
 
         // Assert
         results.Should().NotContain(x => !string.IsNullOrEmpty(x.Error));
-        var newFile = results.OfType<FileOperationDto>().FirstOrDefault();
+        var newFile = results!.OfType<FileOperationDto>().FirstOrDefault();
         newFile.Should().NotBeNull();
-        newFile.Files.Should().Contain(r=> Path.GetFileNameWithoutExtension(r.Title) == Path.GetFileNameWithoutExtension(sourceFile.Title) + " (1)");
+        newFile!.Files.Should().Contain(r=> Path.GetFileNameWithoutExtension(r.Title) == Path.GetFileNameWithoutExtension(sourceFile.Title) + " (1)");
     }
 
     [Fact]

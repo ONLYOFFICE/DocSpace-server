@@ -39,8 +39,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// anonymous caller without a link is unauthorized.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataEntryPermissionsTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataEntryPermissionsTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task RoomManager_ReadsAndWritesTheMetadataOfTheFileAndTheFolder()
     {

@@ -40,31 +40,51 @@ namespace ASC.Web.Api.ApiModel.ResponseDto;
 /// {
 ///   "enabled": true,
 ///   "upload": true,
-///   "delete": true
+///   "delete": true,
+///   "personal": true
 /// }
 /// </example>
 public class PluginsDto
 {
     /// <summary>
     /// Whether web plugins run on this portal at all. While it is `false` the operations under
-    /// `api/2.0/settings/webplugins` are of no use, whatever the other two flags say. All three are `false`
-    /// unless the installation switched plugins on in its configuration.
+    /// `api/2.0/settings/webplugins` and `api/2.0/settings/personalwebplugins` are of no use, whatever the other
+    /// flags say. It is `false`, and so are
+    /// `upload` and `delete`, unless the installation switched them on in its configuration.
     /// </summary>
     /// <example>true</example>
     public bool Enabled { get; set; }
 
     /// <summary>
-    /// Whether an administrator may add a plugin of their own through
-    /// `POST api/2.0/settings/webplugins`. While it is `false` only the plugins that ship with the installation
-    /// are available.
+    /// Whether a plugin may be added through `POST api/2.0/settings/webplugins`: for the portal by an
+    /// administrator, or for themselves by a member while `personal` is `true` and, if the portal limits developer
+    /// tools to DocSpace admins, only by them. While it is `false` nothing new can be added, and the plugins
+    /// installed before stay available.
     /// </summary>
     /// <example>true</example>
     public bool Upload { get; set; }
 
     /// <summary>
-    /// Whether an added plugin may be removed again through `DELETE api/2.0/settings/webplugins/{name}`. The
-    /// plugins that ship with the installation cannot be removed regardless of this flag.
+    /// Whether a portal plugin may be removed again through `DELETE api/2.0/settings/webplugins/{name}`. A member
+    /// removes their own personal plugins whatever this flag says.
     /// </summary>
     /// <example>true</example>
     public bool Delete { get; set; }
+
+    /// <summary>
+    /// Whether a portal member other than a guest may install plugins for themselves alone through
+    /// `POST api/2.0/settings/webplugins?personal=true`. It is `true` unless the installation switched personal
+    /// plugins off in its configuration or keeps no storage for them. It is of no use while `enabled` is `false`, and
+    /// uploading one still needs `upload`; while the portal limits developer tools to DocSpace admins, only they can.
+    /// While it is `false`, the personal plugins installed before are neither
+    /// listed for nor loaded by their members, and the calls with `personal=true` are refused.
+    /// </summary>
+    /// <example>true</example>
+    public bool Personal { get; set; }
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+public static partial class PluginsDtoMapper
+{
+    public static partial PluginsDto Map(this WebPluginConfigSettings source);
 }

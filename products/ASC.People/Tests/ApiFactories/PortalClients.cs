@@ -47,6 +47,7 @@ public sealed class PortalClients : PortalClientsBase
     public FilesApi FilesApi { get; }
     public FoldersApi FoldersApi { get; }
     public SharingApi SharingApi { get; }
+    public FilesOperationsApi FilesOperationsApi { get; }
 
     // People service
     public ProfilesApi ProfilesApi { get; }
@@ -71,7 +72,10 @@ public sealed class PortalClients : PortalClientsBase
     public CommonSettingsApi CommonSettingsApi { get; }
     public DocSpace.API.SDK.Api.Settings.QuotaApi SettingsQuotaApi { get; }
     public SettingsApi PortalSettingsApi { get; }
+    public SecurityApi SecurityApi { get; }
     public WebhooksApi WebhooksApi { get; }
+    public ActiveConnectionsApi ActiveConnectionsApi { get; }
+    public AuditTrailDataApi AuditTrailDataApi { get; }
 
     public PortalClients(PortalContext context) : base(context)
     {
@@ -83,6 +87,7 @@ public sealed class PortalClients : PortalClientsBase
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);
         FoldersApi = new FoldersApi(FilesHttpClient, filesConfig);
         SharingApi = new SharingApi(FilesHttpClient, filesConfig);
+        FilesOperationsApi = new FilesOperationsApi(FilesHttpClient, filesConfig);
 
         var peopleConfig = new Configuration { BasePath = BasePathOf(ResourceNames.People) };
         ProfilesApi = new ProfilesApi(PeopleHttpClient, peopleConfig);
@@ -106,6 +111,9 @@ public sealed class PortalClients : PortalClientsBase
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new DocSpace.API.SDK.Api.Settings.QuotaApi(WebApiHttpClient, webApiConfig);
         PortalSettingsApi = new SettingsApi(WebApiHttpClient, webApiConfig);
+        ActiveConnectionsApi = new ActiveConnectionsApi(WebApiHttpClient, webApiConfig);
+        SecurityApi = new SecurityApi(WebApiHttpClient, webApiConfig);
+        AuditTrailDataApi = new AuditTrailDataApi(WebApiHttpClient, webApiConfig);
 
         // Webhooks live in ASC.Web.Api (hence webApiConfig, which is what decides the request URI),
         // but the tests drive them with the People client's token — keep it on that client.

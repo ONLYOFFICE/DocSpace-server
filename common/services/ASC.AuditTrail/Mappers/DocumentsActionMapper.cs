@@ -157,7 +157,7 @@ internal class RoomsActionMapper : ILocationActionMapper
             {
                 EntryType.Room, new Dictionary<ActionType, MessageAction[]>
                 {
-                    { ActionType.Create, [MessageAction.RoomCreated, MessageAction.AgentCreated] },
+                    { ActionType.Create, [MessageAction.RoomCreated] },
                     { ActionType.Copy, [MessageAction.RoomCopied] },
                     {
                         ActionType.Update, [
@@ -190,10 +190,7 @@ internal class RoomsActionMapper : ILocationActionMapper
                             MessageAction.RoomDenyDownloadDisabled,
                             MessageAction.RoomWatermarkSet,
                             MessageAction.RoomWatermarkDisabled,
-                            MessageAction.RoomInviteResend,
-                            MessageAction.RoomsLinkedToAiProject,
-                            MessageAction.RoomsUnlinkedFromAiProject,
-                            MessageAction.AiProjectProfileAssigned
+                            MessageAction.RoomInviteResend
                         ]
                     },
                     { ActionType.Delete, [MessageAction.RoomDeleted] },
@@ -224,15 +221,21 @@ internal class AgentsActionMapper : ILocationActionMapper
             {
                 EntryType.Room, new Dictionary<ActionType, MessageAction[]>
                 {
-                    { ActionType.Create, [MessageAction.AgentCreated] },
+                    { ActionType.Create, [MessageAction.AgentCreated, MessageAction.SkillSetCreated, MessageAction.KnowledgeBaseCreated] },
+                    { ActionType.Copy, [MessageAction.SkillSetCopied, MessageAction.KnowledgeBaseCopied] },
                     { ActionType.Update, [
                         MessageAction.AgentRenamed,
+                        MessageAction.SkillSetRenamed,
+                        MessageAction.KnowledgeBaseRenamed,
                         MessageAction.AddedServerToAgent,
                         MessageAction.DeletedServerFromAgent,
                         MessageAction.UpdatedServerOfAgent,
-                        MessageAction.AiAgentProfileAssigned
+                        MessageAction.AiAgentProfileAssigned,
+                        MessageAction.RoomsLinkedToAiProject,
+                        MessageAction.RoomsUnlinkedFromAiProject,
+                        MessageAction.AiProjectProfileAssigned
                     ] },
-                    { ActionType.Delete, [MessageAction.AgentDeleted] }
+                    { ActionType.Delete, [MessageAction.AgentDeleted, MessageAction.SkillSetDeleted, MessageAction.KnowledgeBaseDeleted] }
                 }
             },
             {
@@ -268,7 +271,10 @@ internal class SettingsActionMapper : ILocationActionMapper
                 ActionType.Update, [
                     MessageAction.DocumentsThirdPartySettingsUpdated, MessageAction.DocumentsOverwritingSettingsUpdated,
                     MessageAction.DocumentsForcesave, MessageAction.DocumentsStoreForcesave, MessageAction.DocumentsUploadingFormatsSettingsUpdated,
-                    MessageAction.DocumentsExternalShareSettingsUpdated, MessageAction.DocumentsDefaultTemplatesSettingsUpdated
+                    MessageAction.DocumentsExternalShareSettingsUpdated, MessageAction.DocumentsDefaultTemplatesSettingsUpdated,
+                    // the personal settings of the caller's own files settings
+                    MessageAction.DocumentsKeepNewFileNameSettingsUpdated, MessageAction.DocumentsDisplayFileExtensionUpdated,
+                    MessageAction.DocumentsShowQuickActionsUpdated, MessageAction.DocumentsDeepLinkSettingsUpdated
                 ]
             }
         };
@@ -327,6 +333,11 @@ internal class PrivacyRoomActionMapper : ILocationActionMapper
                 ActionType.Delete, [
                     MessageAction.PrivacyRoomKeyDeleted,
                     MessageAction.RoomFileKeysRevoked
+                ]
+            },
+            {
+                ActionType.Follow, [
+                    MessageAction.PrivateLinkOpened
                 ]
             }
         };

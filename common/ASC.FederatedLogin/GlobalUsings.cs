@@ -34,6 +34,8 @@
 global using System.ComponentModel;
 global using System.ComponentModel.DataAnnotations;
 global using System.Diagnostics;
+global using System.Diagnostics.CodeAnalysis;
+global using System.Globalization;
 global using System.IdentityModel.Tokens.Jwt;
 global using System.Net.Http.Headers;
 global using System.Reflection;
@@ -78,5 +80,7 @@ global using Microsoft.IdentityModel.Tokens;
 global using NetEscapades.EnumGenerators;
 
 global using Newtonsoft.Json.Linq;
+
+global using Npgsql;
 
 global using JsonSerializer = System.Text.Json.JsonSerializer;

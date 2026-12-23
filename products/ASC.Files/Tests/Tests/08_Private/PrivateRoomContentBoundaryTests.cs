@@ -87,10 +87,14 @@ public class PrivateRoomContentBoundaryTests(AspireAppFixture fixture) : Privacy
     private Task TryMoveFolder(int folderId, int destinationId) =>
         TryRun(() => _filesOperationsApi.MoveBatchItemsAsync(FolderBatch(folderId, destinationId), TestContext.Current.CancellationToken));
 
+    /// <summary>
+    /// An invitation link, and an external link without key material, give access to somebody who holds no key: both
+    /// are refused. A link with key material is accepted (<c>ExternalLinks/PrivateLinkSetTests</c>).
+    /// </summary>
     [Theory]
     [InlineData(LinkType.External)]
     [InlineData(LinkType.Invitation)]
-    public async Task SetRoomLink_IsRefused(LinkType linkType)
+    public async Task SetRoomLink_WithoutKeyMaterial_IsRefused(LinkType linkType)
     {
         var room = await CreateRoomAsOwner();
 
@@ -100,6 +104,74 @@ public class PrivateRoomContentBoundaryTests(AspireAppFixture fixture) : Privacy
             TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
+    }
+
+    [Fact]
+    public async Task SetFolderLink_WithoutKeyMaterial_IsRefused()
+    {
+        var room = await CreateRoomAsOwner();
+        var folder = await CreateFolder(room.Id, "No key");
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _foldersApi.SetFolderPrimaryExternalLinkAsync(
+            folder.Id,
+            new FolderLinkRequest(access: FileShare.Read, title: "Link"),
+            TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        (await _foldersApi.GetFolderLinksAsync(folder.Id, TestContext.Current.CancellationToken)).Response.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SetFileLink_WithoutKeyMaterial_IsRefused()
+    {
+        var room = await CreateRoomAsOwner();
+        var fileId = await UploadEncryptedFile(room.Id, "no-key.docx");
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesApi.SetFileExternalLinkAsync(
+            fileId,
+            new FileLinkRequest(access: FileShare.Read, title: "Link"),
+            TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        (await _filesApi.GetFileLinksAsync(fileId, cancellationToken: TestContext.Current.CancellationToken)).Response.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// The link refusal applies only to a link that would give access: a request that revokes one
+    /// (<c>access: None</c>) passes the private-room check. The revocation names a link id the room does
+    /// not have; revoking an existing link is covered by <c>PrivateItemSharingGuardTests</c>.
+    /// </summary>
+    [Fact]
+    public async Task SetRoomLink_RevokingAnInvitationLink_IsNotRefused()
+    {
+        var room = await CreateRoomAsOwner();
+
+        await _roomsApi.SetRoomLinkAsync(
+            room.Id,
+            new RoomLinkRequest(linkId: Guid.NewGuid(), access: FileShare.None, linkType: LinkType.Invitation, title: "Link", denyDownload: false),
+            TestContext.Current.CancellationToken);
+
+        var links = (await _roomsApi.GetRoomLinksAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        links.Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// An external revocation passes the private-room check too. The link id is unknown, so the server treats it as a
+    /// new link; a private Custom room has the link limit of an ordinary one, so the request goes through and leaves
+    /// no link.
+    /// </summary>
+    [Fact]
+    public async Task SetRoomLink_RevokingAnExternalLink_PassesThePrivateRoomCheck()
+    {
+        var room = await CreateRoomAsOwner();
+
+        await _roomsApi.SetRoomLinkAsync(
+            room.Id,
+            new RoomLinkRequest(linkId: Guid.NewGuid(), access: FileShare.None, linkType: LinkType.External, title: "Link", denyDownload: false),
+            TestContext.Current.CancellationToken);
+
+        (await _roomsApi.GetRoomLinksAsync(room.Id, cancellationToken: TestContext.Current.CancellationToken)).Response.Should().BeEmpty();
     }
 
     [Fact]

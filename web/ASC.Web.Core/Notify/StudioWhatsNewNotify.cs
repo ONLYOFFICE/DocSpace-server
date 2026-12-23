@@ -57,9 +57,13 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
         MessageAction.FileUpdatedRevisionComment,
         MessageAction.RoomCreated,
         MessageAction.AgentCreated,
+        MessageAction.SkillSetCreated,
+        MessageAction.KnowledgeBaseCreated,
         MessageAction.RoomRemoveUser,
         MessageAction.RoomRenamed,
         MessageAction.AgentRenamed,
+        MessageAction.SkillSetRenamed,
+        MessageAction.KnowledgeBaseRenamed,
         MessageAction.RoomArchived,
         MessageAction.UserCreated,
         MessageAction.UserUpdated
@@ -188,7 +192,7 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
         }
     }
 
-    private bool TryGetUserActivityText(ActivityInfo activityInfo, out string userActivityText)
+    internal bool TryGetUserActivityText(ActivityInfo activityInfo, out string userActivityText)
     {
         userActivityText = null;
         var action = activityInfo.Action;
@@ -247,6 +251,16 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
             userActivityText = string.Format(WebstudioNotifyPatternResource.ActionAgentCreated,
                 userName, roomsUrl, roomsTitle, date);
         }
+        else if (action == MessageAction.SkillSetCreated)
+        {
+            userActivityText = string.Format(WebstudioNotifyPatternResource.ActionSkillSetCreated,
+                userName, roomsUrl, roomsTitle, date);
+        }
+        else if (action == MessageAction.KnowledgeBaseCreated)
+        {
+            userActivityText = string.Format(WebstudioNotifyPatternResource.ActionKnowledgeBaseCreated,
+                userName, roomsUrl, roomsTitle, date);
+        }
         else if (action == MessageAction.RoomRenamed)
         {
             userActivityText = string.Format(WebstudioNotifyPatternResource.ActionRoomRenamed,
@@ -255,6 +269,16 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
         else if (action == MessageAction.AgentRenamed)
         {
             userActivityText = string.Format(WebstudioNotifyPatternResource.ActionAgentRenamed,
+                userName, oldRoomTitle, roomsUrl, roomsTitle, date);
+        }
+        else if (action == MessageAction.SkillSetRenamed)
+        {
+            userActivityText = string.Format(WebstudioNotifyPatternResource.ActionSkillSetRenamed,
+                userName, oldRoomTitle, roomsUrl, roomsTitle, date);
+        }
+        else if (action == MessageAction.KnowledgeBaseRenamed)
+        {
+            userActivityText = string.Format(WebstudioNotifyPatternResource.ActionKnowledgeBaseRenamed,
                 userName, oldRoomTitle, roomsUrl, roomsTitle, date);
         }
         else if (action == MessageAction.RoomArchived)

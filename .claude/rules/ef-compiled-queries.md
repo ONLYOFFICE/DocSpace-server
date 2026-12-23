@@ -14,6 +14,18 @@ DAOs, `DbTenantService` and the AI integration do. A query written inline is tra
 on every call and fails to translate only when a request finally reaches it; a compiled one is
 translated once and is exercised at service start.
 
+## Checklist
+
+- No inline LINQ on a `DbSet` in a DAO: each read, count and `ExecuteDelete` is a compiled query (The shape)
+- Context method: public, instance, `[PreCompileQuery]`; its delegate in a `static file class` (The shape)
+- The tenant id is an explicit parameter of the compiled query (The shape)
+- Optional filters are nullable parameters; paging uses `OrderBy…ThenBy` on a unique column (One fixed shape)
+- An uncompiled query (`ExecuteUpdate`, dynamic predicate) is commented "Not precompiled on purpose:" (Exceptions)
+- No `[PreCompileQuery]` method has an effect outside the database, such as a cache or an event (The warmup)
+- The service log has no `WarmupBaseDbContextStartupTask` WARN line for the new methods (Verify)
+- A row of another table is joined by its key, not selected with `FirstOrDefault()` in the projection (A row of another table)
+- Every new query method is exercised by a test of the rows it returns (Verify)
+
 ## The shape
 
 One file per area, next to the others (`products/ASC.Files/Core/Core/EF/Queries/`,
@@ -62,6 +74,24 @@ parameters:
 - When the variants differ in more than a predicate (a different join, a different projection),
   write one compiled query per variant rather than one query full of switches.
 
+## A row of another table: join it by its key
+
+- An entity selected inside a projection, `Settings = ctx.RoomSettings.Where(x => x.TenantId == tenantId &&
+  x.RoomId == r.Id).FirstOrDefault()`, is translated to `LEFT JOIN (SELECT ..., ROW_NUMBER() OVER(PARTITION BY
+  room_id ...) FROM files_room_settings WHERE tenant_id = @tenantId) ... ON f.id = room_id`. MySQL builds that
+  derived table from every row its inner `WHERE` leaves, for each statement: all rows of the tenant, or all rows
+  of the table when the subquery has no tenant filter. The cost grows with the portal, not with the result.
+- When the other table has at most one row per key (its primary key is the correlation), write a `LeftJoin` on
+  that key before the `Select` and project the joined row. The same holds for a query a DAO composes
+  (`FolderDao.FromQuery`).
+- A scalar selected the same way (`select rs.Indexing).FirstOrDefault()`) stays a correlated subquery with an
+  index lookup and is fine.
+- Seen 2026-12-12: the settings of a room in every folder query. On a portal with 2 115 rooms each statement
+  spent 1.6 ms building the table, in 6 statements per created file; one query had no tenant filter and built it
+  from the rooms of every tenant.
+- Verify: `grep -o "ROW_NUMBER() OVER(PARTITION BY[^)]*)" ../Logs/test/<service>.sql.log | sort | uniq -c`
+  after a test run. Each hit is a derived table; read its inner `WHERE` and make sure it leaves a few rows.
+
 ## Exceptions: not precompiled, and saying why
 
 Some operations cannot be compiled. They still go into the same `Queries` file — as a **plain
@@ -92,7 +122,8 @@ collections — inside a transaction it rolls back. So:
 ## Verify
 
 After adding or changing compiled queries, build, start the service (a test run is enough) and read
-its main log — `../Logs/test/<service>.log` after a test run, `../Logs/<service>.log` locally. A query
+its main log — `../Logs/test/<service>.log` after a test run (`../Logs/test/<worktree>/<service>.log` from a git
+worktree), `../Logs/<service>.log` locally. A query
 that fails to translate is written there as a `WARN` line naming the method, followed by the exception:
 
 ```

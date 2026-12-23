@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Eroare la pornirea editării fișierului</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Galeria de șabloane este temporar indisponibilă. Încercați din nou mai târziu.</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>Nu există suficient spațiu liber în spațiul de stocare terță parte conectat. Eliberați spațiu în acesta și încercați din nou.</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>Imposibil de editat săli arhi</value>
   </data>
@@ -608,7 +614,7 @@ Compatibilitate garantată 100% cu formatele MS Office.</value>
     <value>Instrucțiunea unui agent IA nu poate depăși {0} caractere</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Această acțiune este disponibilă doar într-o cameră privată</value>
+    <value>Această acțiune este disponibilă doar într-o sală criptată</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Ieșiri chat</value>
@@ -645,5 +651,53 @@ Compatibilitate garantată 100% cu formatele MS Office.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Numele abilității trebuie să aibă între 1 și 64 de caractere, să conțină doar litere mici, cifre și cratime simple și nu poate începe sau se termina cu o cratimă</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>O abilitate cu numele {0} există deja în această cameră. Folosiți alt nume</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Serverul de documente conectat la acest portal nu poate funcționa cu fișiere criptate</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>O sală criptată nu poate fi creată pe un spațiu de stocare terț</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Un grup nu poate fi invitat într-o cameră criptată: cheile fișierelor sunt emise pentru fiecare utilizator</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>Camera nu conține niciun fișier acceptat de o bază de cunoștințe</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Niciun fișier din cameră nu a putut fi copiat în baza de cunoștințe</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Camera își protejează conținutul, iar o bază de cunoștințe nu păstrează această protecție. Confirmați pentru a continua</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Metadatele nu au putut fi aplicate tuturor intrărilor. Încercați din nou mai târziu.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Linkul a fost revocat în timp ce era modificat</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>O cameră criptată nu poate fi creată dintr-un șablon: fișierele unui șablon nu sunt criptate</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} deține o cameră criptată arhivată. Restaurați-o din arhivă, apoi schimbați tipul</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} deține camere criptate ({1}). Înainte de dezactivarea contului, fiecare cameră are nevoie de alt proprietar: proprietarul poate fi schimbat de proprietarul camerei sau de un superadministrator care este membru al ei</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} deține camere criptate ({1}). Pentru a transforma contul în invitat, schimbați tipul acestuia cu un destinatar care preia camerele</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Camerele criptate sunt dezactivate pe acest portal</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} nu poate prelua camerele criptate ale acestui cont. Destinatarul are nevoie de o cheie de criptare și de cheile fiecărui fișier criptat din acele camere</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>O cameră publică, o cameră de completare a formularelor sau un agent IA nu poate fi criptat</value>
   </data>
 </root>

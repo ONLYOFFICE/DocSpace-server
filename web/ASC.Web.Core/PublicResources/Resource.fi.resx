@@ -117,11 +117,17 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AccountingCustomerOperationBonusCredit" xml:space="preserve">
+    <value>Hyvitys (bonukset)</value>
+  </data>
+  <data name="AccountingCustomerOperationBonusDebit" xml:space="preserve">
+    <value>Veloitus (bonukset)</value>
+  </data>
   <data name="AccountingCustomerOperationContact" xml:space="preserve">
     <value>Yhteystiedot</value>
   </data>
   <data name="AccountingCustomerOperationCredit" xml:space="preserve">
-    <value>Luotto</value>
+    <value>Hyvitys</value>
   </data>
   <data name="AccountingCustomerOperationCurrency" xml:space="preserve">
     <value>Valuutta</value>
@@ -130,7 +136,7 @@
     <value>Päivämäärä</value>
   </data>
   <data name="AccountingCustomerOperationDebit" xml:space="preserve">
-    <value>Debet</value>
+    <value>Veloitus</value>
   </data>
   <data name="AccountingCustomerOperationDetails" xml:space="preserve">
     <value>Yksityiskohdat</value>
@@ -150,8 +156,17 @@
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Varmuuskopio</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus" xml:space="preserve">
+    <value>Bonuksen hyvitys</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus-expiration" xml:space="preserve">
+    <value>Bonuksen vanheneminen</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vektorisaatio</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Palautus</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Saldon latuas</value>
@@ -246,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Sovelluksen Client ID</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Mobiilisovelluksen Client ID (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Kirjaudu sisään työtilaasi Apple ID-tilillä</value>
   </data>
@@ -336,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Ota tämä sovellus käyttöön yhdistääksesi DropBox-tilisi Asiakirjat-mobuulissa. Pystyt hallitsemaan, muokkaamaan ja jakamaan tiedostoja DropBoxista {LogoText}-käyttäjien kanssa. {0}Kirjaudu sisään tilillesi Dropboxin Kehittäjät-verkkosivustolla ja luo uusi sovellus {LogoText}-integraatioon. Syötä saamasi tiedot alle:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Sovellusavain</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Dropbox avain</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Sovelluksen salaisuus</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -888,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Väärä lisäosa-arkisto</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains-arvo sisältää virheellisen osoitteen tai on liian pitkä</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Lisäosa on jo olemassa</value>
   </data>
@@ -899,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Systeemin lisäosien muutokset ovat kiellettyjä</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Laajennus, jolla on sama nimi tai pluginName, on jo asennettu koko portaalille</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Laajennusten määrä ylittää rajan</value>
@@ -1173,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Tekoälyagenttien määrän ei tulisi ylittää {0}</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Tekoälyagenttien, tietokantojen ja taitokokoelmien yhteismäärän ei tulisi ylittää {0}</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI-haku</value>
   </data>
@@ -1431,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Yritys</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Yritys</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud" xml:space="preserve">
     <value>Käyttäjät</value>
   </data>
@@ -1568,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Webhookin kohde ei ole olemassa oleva käyttäjä tai ryhmä</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

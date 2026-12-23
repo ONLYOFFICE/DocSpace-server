@@ -41,6 +41,11 @@ public sealed class PortalClients : PortalClientsBase
     public HttpClient PeopleHttpClient { get; }
     public HttpClient IdentityHttpClient { get; }
 
+    /// <summary>The identity service's oauth2/* endpoints, without following redirects.</summary>
+    public HttpClient IdentityFlowHttpClient { get; }
+
+    public DocSpace.API.SDK.Api.OAuth20.AuthorizationApi OAuth2FlowApi { get; }
+
     // Identity (OAuth2) service — the registration container serves /api/2.0/clients and /api/2.0/scopes
     public ClientManagementApi ClientManagementApi { get; }
     public ClientQueryingApi ClientQueryingApi { get; }
@@ -62,9 +67,13 @@ public sealed class PortalClients : PortalClientsBase
     public RoomsApi RoomsApi { get; }
     public PrivacyRoomApi PrivacyRoomApi { get; }
     public SharingApi SharingApi { get; }
+
+    // Web.Studio serves the stored files through the storage handlers, a personal plugin's plugin.js among them
+    public HttpClient WebStudioHttpClient { get; }
     public FilesApi FilesApi { get; }
     public FoldersApi FoldersApi { get; }
     public OperationsApi OperationsApi { get; }
+    public DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi { get; }
 
     // WebApi service
     public AuthenticationApi AuthenticationApi { get; }
@@ -127,22 +136,24 @@ public sealed class PortalClients : PortalClientsBase
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);
         FoldersApi = new FoldersApi(FilesHttpClient, filesConfig);
         OperationsApi = new OperationsApi(FilesHttpClient, filesConfig);
+        RoomsAiApi = new DocSpace.API.SDK.Api.Rooms.AIApi(FilesHttpClient, filesConfig);
 
-        IdentityHttpClient = CreateClient(ResourceNames.IdentityRegistration);
+        WebStudioHttpClient = CreateClient(ResourceNames.WebStudio);
 
-        // The identity (Spring) side closes idle keep-alive connections aggressively; reusing them
-        // from the shared pool races with that and dies with "response ended prematurely" under
-        // parallel load. One connection per request costs little here and removes the race.
-        IdentityHttpClient.DefaultRequestHeaders.ConnectionClose = true;
-
-        // Identity's audit path (HttpUtils.getClientBrowser) NPEs into a 500 on a request without
-        // a User-Agent — every real client sends one, so these tests do too.
-        IdentityHttpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ASC.Web.Api.Tests/1.0");
+        IdentityHttpClient = CreateIdentityClient(ResourceNames.IdentityRegistration, "ASC.Web.Api.Tests/1.0");
 
         var identityConfig = new Configuration { BasePath = BasePathOf(ResourceNames.IdentityRegistration) };
         ClientManagementApi = new ClientManagementApi(IdentityHttpClient, identityConfig);
         ClientQueryingApi = new ClientQueryingApi(IdentityHttpClient, identityConfig);
         ScopeManagementApi = new ScopeManagementApi(IdentityHttpClient, identityConfig);
+
+        // The oauth2/* endpoints: the .NET service itself, or the Java authorization container when the AppHost starts
+        // the Java service. Their answer is a redirect, so it is read, not followed.
+        var flowResource = IdentityFlowResource;
+        IdentityFlowHttpClient = CreateClientWithoutRedirects(flowResource);
+        IdentityFlowHttpClient.DefaultRequestHeaders.ConnectionClose = true;
+        IdentityFlowHttpClient.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "ASC.Web.Api.Tests/1.0");
+        OAuth2FlowApi = new DocSpace.API.SDK.Api.OAuth20.AuthorizationApi(IdentityFlowHttpClient, new Configuration { BasePath = BasePathOf(flowResource) });
 
         var webApiConfig = new Configuration { BasePath = BasePathOf(ResourceNames.WebApi) };
         AuthenticationApi = new AuthenticationApi(WebApiHttpClient, webApiConfig);

@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Benutzer-Migration {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>{0} übersprungen: Einträge vom Typ {1} werden nicht entpackt</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Foto von {0} übersprungen: {1}x{2} Pixel überschreitet die für ein Profilfoto zulässige Größe</value>
+  </data>
 </root>

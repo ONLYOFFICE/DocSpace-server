@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// one of its fields does to the files that carry it.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataFileAssignmentTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataFileAssignmentTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task AssignFileTemplates_ShowsTheTemplateWithEmptyValues()
     {
@@ -95,6 +97,19 @@ public class MetadataFileAssignmentTests(AspireAppFixture fixture) : MetadataApi
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await AssignToFileAsync(MissingId, template.Id));
 
         exception.ErrorCode.Should().Be(404);
+    }
+
+    [Fact]
+    public async Task AssignFileTemplates_WithoutTheTemplateIdsMember_ReturnsBadRequestAndAssignsNothing()
+    {
+        await _filesClient.Authenticate(Owner);
+        var file = await CreateFileInMy($"doc-{Suffix()}.docx", Owner);
+
+        // raw: AssignMetadataTemplates throws ArgumentNullException client-side without templateIds, so the SDK cannot send it
+        using var response = await new RawApiClient(_filesClient).PutRawAsync($"api/2.0/files/metadata/file/{file.Id}/templates", """{"cascade":false}""", TestContext.Current.CancellationToken);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await GetFileMetadataAsync(file.Id)).Templates.Should().BeNullOrEmpty();
     }
 
     [Fact]

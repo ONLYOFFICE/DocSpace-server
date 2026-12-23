@@ -31,8 +31,11 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Reflection;
+
 global using ASC.EventBus.Abstractions;
 global using ASC.EventBus.Events;
+global using ASC.EventBus.Exceptions;
 global using ASC.EventBus.InMemory.Log;
 
 global using Microsoft.Extensions.DependencyInjection;

@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ImageMagick;
-
 namespace ASC.Files.Core.ApiModels.ResponseDto;
 
 /// <summary>
@@ -325,12 +323,15 @@ public class FileDtoHelper(
     FileSharing fileSharing,
     AiAccessibility aiAccessibility,
     ExternalDatabaseClient externalDatabaseClient,
+    BuiltinFormsDatabaseClient builtinFormsDatabaseClient,
     IFusionCache fusionCache,
     TenantManager tenantManager,
     FileTrackerHelper fileTracker,
     MetadataTemplatesCache metadataTemplatesCache,
+    ShareLinkKeyDao shareLinkKeyDao,
+    ImageDimensionsReader imageDimensionsReader,
     ILogger<FileEntryDtoHelper> logger)
-    : FileEntryDtoHelper(apiDateTimeHelper, employeeWrapperHelper, fileSharingHelper, fileSecurity, globalFolderHelper, filesSettingsHelper, fileDateTime, securityContext, userManager, daoFactory, externalShare, fileSharing, urlShortener, externalDatabaseClient, fusionCache, tenantManager, metadataTemplatesCache, logger)
+    : FileEntryDtoHelper(apiDateTimeHelper, employeeWrapperHelper, fileSharingHelper, fileSecurity, globalFolderHelper, filesSettingsHelper, fileDateTime, securityContext, userManager, daoFactory, externalShare, fileSharing, urlShortener, externalDatabaseClient, builtinFormsDatabaseClient, fusionCache, tenantManager, metadataTemplatesCache, shareLinkKeyDao, logger)
 {
     private readonly EmployeeDtoHelper _employeeWrapperHelper = employeeWrapperHelper;
 
@@ -377,9 +378,10 @@ public class FileDtoHelper(
 
         if (contextFolder is { FolderType: FolderType.Recent } or { FolderType: FolderType.Favorites })
         {
+            // FillForms is left as FileSecurity computed it: filling does not change the form, so a form opened
+            // from Recent or Favorites can be filled as from its own folder.
             var forbiddenActions = new List<FileSecurity.FilesSecurityActions>
             {
-                FileSecurity.FilesSecurityActions.FillForms,
                 FileSecurity.FilesSecurityActions.Edit,
                 FileSecurity.FilesSecurityActions.SubmitToFormGallery,
                 FileSecurity.FilesSecurityActions.CreateRoomFrom,
@@ -462,18 +464,16 @@ public class FileDtoHelper(
         {
             try
             {
-                await using var stream = await _daoFactory.GetFileDao<T>().GetFileStreamAsync(file);
-                using var image = new MagickImage();
-                image.Ping(stream);
-                result.Dimensions = new ImageSizeDto
-                {
-                    Height = image.Height,
-                    Width = image.Width
-                };
+                result.Dimensions = await imageDimensionsReader.GetAsync(file);
             }
-            catch (Exception)
+            catch (Exception e)
             {
-                // ignored
+                // The file is answered without its dimensions. A cancellation is not a failure to report only when the
+                // caller gave the request up: the read takes no token, so any other one is a timeout of the storage.
+                if (e is not OperationCanceledException || !RequestAborted)
+                {
+                    await imageDimensionsReader.ReportReadFailureAsync(file, e);
+                }
             }
         }
 
@@ -494,7 +494,7 @@ public class FileDtoHelper(
         var folderDao = _daoFactory.GetCacheFolderDao<T>();
 
         var getFileTask = GetAsync<FileDto<T>, T>(file);
-        var badgesTask = badgesSettingsHelper.GetEnabledForCurrentUserAsync();
+        var badgesTask = BadgesEnabledAsync(badgesSettingsHelper).AsTask();
         var fileStateTask = fileHelper.GetFileState(file);
 
         var extension = FileUtility.GetFileExtension(file.Title);
@@ -627,10 +627,10 @@ public class FileDtoHelper(
                 && (result.Security[FileSecurity.FilesSecurityActions.Edit] || file.Access == FileShare.ContentCreator);
 
             // The original form's responses can be analysed only when the user may update its report and the
-            // form's submissions table actually exists in the external database.
+            // form has responses in the forms database.
             result.Security[FileSecurity.FilesSecurityActions.AnalyzeResponses] =
                 result.Security[FileSecurity.FilesSecurityActions.UpdateXlsx]
-                && await FormHasExternalDbTableAsync(formFilling.ExternalDbTableName);
+                && await FormHasAnalysableResponsesAsync(formFilling, file.Version);
 
             if (isOriginalForm && formFilling.ResultsFolderId is int resultsFolderId)
             {
@@ -736,7 +736,7 @@ public class FileDtoHelper(
 
         try
         {
-            var externalMediaAccess = file.ShareRecord is { SubjectType: SubjectType.PrimaryExternalLink or SubjectType.ExternalLink };
+            var externalMediaAccess = file.ShareRecord is { IsShareKeyLink: true };
 
             if (externalMediaAccess)
             {

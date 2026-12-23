@@ -45,6 +45,60 @@ namespace ASC.Api.Core.Extensions;
 
 public static class ServiceCollectionExtension
 {
+    /// <summary>
+    /// The options of the cache <c>AddHybridCache</c> registers, a new object per call. Public for the tests that
+    /// show how the cache behaves: they build theirs with these options instead of a copy of them.
+    /// </summary>
+    public static FusionCacheOptions CreateHybridCacheOptions()
+    {
+        return new FusionCacheOptions
+        {
+            DistributedCacheKeyModifierMode = CacheKeyModifierMode.None,
+            DefaultEntryOptions = new FusionCacheEntryOptions
+            {
+                Duration = TimeSpan.MaxValue,
+                LockTimeout = TimeSpan.FromSeconds(5),
+                FactoryHardTimeout = TimeSpan.FromSeconds(5)
+            }
+        };
+    }
+
+    /// <summary>
+    /// The options of the "memory" cache <c>AddMemoryCache</c> registers, a new object per call. Public for the tests
+    /// that show how the cache behaves: they build theirs with these options instead of a copy of them.
+    /// </summary>
+    public static FusionCacheOptions CreateMemoryCacheOptions()
+    {
+        return new FusionCacheOptions
+        {
+            CacheName = "memory",
+            DistributedCacheKeyModifierMode = CacheKeyModifierMode.None,
+            DefaultEntryOptions = new FusionCacheEntryOptions
+            {
+                Duration = TimeSpan.MaxValue,
+                SkipDistributedCacheRead = true,
+                SkipDistributedCacheWrite = true,
+                // L1-only cache + backplane: with automatic notifications every factory fill in one
+                // process evicted the same key from every other process's L1, which then re-read the DB,
+                // filled, and notified back — keys shared by all services (tenant -1 settings such as
+                // BaseDomain) were never served from cache (measured 2026-09-03: ~2.7k core_settings
+                // reads per service per test run). Only explicit invalidations must cross the backplane:
+                // see CacheExtention.RemoveAndNotifyAsync / RemoveByTagAndNotifyAsync.
+                SkipBackplaneNotifications = true
+            }
+        };
+    }
+
+    /// <summary>The JSON options of the values the cache of <c>AddHybridCache</c> writes to its distributed level.</summary>
+    public static JsonSerializerOptions CreateHybridCacheJsonOptions()
+    {
+        return new JsonSerializerOptions
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            WriteIndented = true
+        };
+    }
+
     public static bool IsRedisEnabled(IConfiguration configuration)
     {
         // Redis is the only dependency the service graph connects to before the host is built
@@ -104,21 +158,8 @@ public static class ServiceCollectionExtension
         {
             var cacheBuilder = services
                 .AddFusionCache()
-                .WithSystemTextJsonSerializer(new JsonSerializerOptions
-                {
-                    Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-                    WriteIndented = true
-                })
-                .WithOptions(new FusionCacheOptions
-                {
-                    DistributedCacheKeyModifierMode = CacheKeyModifierMode.None,
-                    DefaultEntryOptions = new FusionCacheEntryOptions
-                    {
-                        Duration = TimeSpan.MaxValue,
-                        LockTimeout = TimeSpan.FromSeconds(5),
-                        FactoryHardTimeout = TimeSpan.FromSeconds(5)
-                    }
-                })
+                .WithSystemTextJsonSerializer(CreateHybridCacheJsonOptions())
+                .WithOptions(CreateHybridCacheOptions())
 #pragma warning disable CA2000 // MemoryCache is owned and disposed by FusionCache
                 .WithMemoryCache(new MemoryCache(new MemoryCacheOptions { ExpirationScanFrequency = TimeSpan.FromSeconds(10) }))
 #pragma warning restore CA2000
@@ -136,10 +177,13 @@ public static class ServiceCollectionExtension
             }
             else
             {
+                // For the services that take IDistributedCache themselves; the cache below does not use it.
                 services.AddDistributedMemoryCache();
             }
 
-            cacheBuilder.WithRegisteredDistributedCache(false);
+            // A distributed cache kept in the memory of this process is no level of the cache: no other process reads
+            // it, and it cost a JSON copy of every value written and a parse of every value read past the memory level.
+            cacheBuilder.TryWithRegisteredDistributedCache(ignoreMemoryDistributedCache: true);
 
             return services;
         }
@@ -153,24 +197,7 @@ public static class ServiceCollectionExtension
                     Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
                     WriteIndented = true
                 })
-                .WithOptions(new FusionCacheOptions
-                {
-                    CacheName = "memory",
-                    DistributedCacheKeyModifierMode = CacheKeyModifierMode.None,
-                    DefaultEntryOptions = new FusionCacheEntryOptions
-                    {
-                        Duration = TimeSpan.MaxValue,
-                        SkipDistributedCacheRead = true,
-                        SkipDistributedCacheWrite = true,
-                        // L1-only cache + backplane: with automatic notifications every factory fill in one
-                        // process evicted the same key from every other process's L1, which then re-read the DB,
-                        // filled, and notified back — keys shared by all services (tenant -1 settings such as
-                        // BaseDomain) were never served from cache (measured 2026-09-03: ~2.7k core_settings
-                        // reads per service per test run). Only explicit invalidations must cross the backplane:
-                        // see CacheExtention.RemoveAndNotifyAsync / RemoveByTagAndNotifyAsync.
-                        SkipBackplaneNotifications = true
-                    }
-                })
+                .WithOptions(CreateMemoryCacheOptions())
 #pragma warning disable CA2000 // MemoryCache is owned and disposed by FusionCache
                 .WithMemoryCache(new MemoryCache(new MemoryCacheOptions()))
 #pragma warning restore CA2000
@@ -465,10 +492,76 @@ public static class ServiceCollectionExtension
 
             return services;
         }
+
+        /// <summary>
+        /// Registers the default HTTP client and the standard named clients that shared code asks for by name.
+        /// </summary>
+        /// <remarks>
+        /// Every service host calls this: <see cref="BaseStartup"/> and <see cref="BaseWorkerStartup"/>, and ApiSystem
+        /// and Site.Core, which derive from neither, because the same code runs in all of them. Two hosts do not:
+        /// Web.HealthChecks.UI, which references no DocSpace project, and the ASC.Migration.Runner tool.
+        /// <see cref="IHttpClientFactory"/> does not refuse a name that was never registered.
+        /// It returns a client with the default handler, which keeps cookies. Every client created for that name
+        /// within one handler's lifetime (two minutes by default) shares one cookie container, for as long as those
+        /// clients live. Before this was
+        /// shared, the workers registered only the default client. <c>WebDavStorage</c> in Files.Worker then
+        /// replayed one Nextcloud account's session cookie on requests made for another account (bug 83399).
+        /// <c>RequestHelper</c> also sent OAuth token refreshes with cookies, the worker side of the defect that
+        /// bug 81139 fixed for the API hosts.
+        /// The registry of resilience pipelines comes with them: shared code takes the deadlines of its requests from it
+        /// by name (<c>OFormRequestManager</c> of Files.Core, which every host that creates <c>FileStorageService</c>
+        /// needs), and adds its own defaults when the host registered none. Without this call the registry was there
+        /// only because other registrations happened to add a pipeline.
+        /// </remarks>
+        public IServiceCollection AddStandardHttpClients()
+        {
+            services.AddResiliencePipelineRegistry<string>();
+            services.AddHttpClient();
+            services.AddHttpClient("customHttpClient", _ => { })
+                .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false
+                });
+            services.AddHttpClient("customHttpClientSslIgnore", _ => { })
+                .ConfigurePrimaryHttpMessageHandler(_ =>
+                {
+                    var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
+                    handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+                    return handler;
+                });
+            services.AddHttpClient("customHttpClientNoCookie", _ => { })
+                .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler
+                {
+                    UseCookies = false
+                });
+            services.AddHttpClient(UrlValidator.PinnedHttpClient)
+                .SetHandlerLifetime(TimeSpan.FromMinutes(5))
+                .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(10))
+                .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler
+                {
+                    AllowAutoRedirect = false,
+                    ConnectCallback = UrlValidator.PinnedConnectCallback
+                });
+            services.AddHttpClient(UrlValidator.PinnedHttpClientSslIgnore)
+                .SetHandlerLifetime(TimeSpan.FromMinutes(5))
+                .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(10))
+                .ConfigurePrimaryHttpMessageHandler(_ =>
+                {
+                    var handler = new SocketsHttpHandler
+                    {
+                        AllowAutoRedirect = false,
+                        ConnectCallback = UrlValidator.PinnedConnectCallback
+                    };
+                    handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+                    return handler;
+                });
+
+            return services;
+        }
     }
 
-    private static readonly List<string> _registeredActivePassiveHostedService = [];
-    private static readonly Lock _locker = new();
+    /// <summary>Marks a worker type name as taken in the service collection it is registered in.</summary>
+    private sealed record ActivePassiveHostedServiceName(string Name);
 
     extension(IServiceCollection services)
     {
@@ -481,15 +574,15 @@ public static class ServiceCollectionExtension
         {
             var typeName = workerTypeName ?? typeof(T).GetFormattedName();
 
-            lock (_locker)
+            // The name has to be unique within one host, so it is kept in the host's own collection: a list of the
+            // process refused the second host built in it.
+            var marker = new ActivePassiveHostedServiceName(typeName);
+            if (services.Any(d => !d.IsKeyedService && marker.Equals(d.ImplementationInstance)))
             {
-                if (_registeredActivePassiveHostedService.Contains(typeName))
-                {
-                    throw new Exception($"Service with name '{typeName}' already registered. Please, rename service name");
-                }
-
-                _registeredActivePassiveHostedService.Add(typeName);
+                throw new Exception($"Service with name '{typeName}' already registered. Please, rename service name");
             }
+
+            services.AddSingleton(marker);
 
             services.AddScoped<IRegisterInstanceDao<T>, RegisterInstanceDao<T>>();
             services.AddScoped<IRegisterInstanceManager<T>, RegisterInstanceManager<T>>();
@@ -497,7 +590,7 @@ public static class ServiceCollectionExtension
             services.Configure<InstanceWorkerOptions<T>>(x =>
             {
                 configuration.GetSection("core:hosting").Bind(x);
-                x.WorkerTypeName = workerTypeName ?? typeof(T).GetFormattedName();
+                x.WorkerTypeName = typeName;
             });
 
             services.AddHostedService<T>();

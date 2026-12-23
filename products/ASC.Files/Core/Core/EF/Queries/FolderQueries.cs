@@ -1,34 +1,34 @@
 // Copyright (C) Ascensio System SIA, 2009-2026
-// 
+//
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
 // version 3 as published by the Free Software Foundation, together with the
 // additional terms provided in the LICENSE file.
-// 
+//
 // This program is distributed WITHOUT ANY WARRANTY, without even the implied
 // warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. For
 // details, see the GNU AGPL at: https://www.gnu.org/licenses/agpl-3.0.html
-// 
+//
 // You can contact Ascensio System SIA by email at info@onlyoffice.com
 // or by postal mail at 20A-6 Ernesta Birznieka-Upisha Street, Riga,
 // LV-1050, Latvia, European Union.
-// 
+//
 // The interactive user interfaces in modified versions of the Program
 // are required to display Appropriate Legal Notices in accordance with
 // Section 5 of the GNU AGPL version 3.
-// 
+//
 // No trademark rights are granted under this License.
-// 
+//
 // All non-code elements of the Product, including illustrations,
 // icon sets, and technical writing content, are licensed under the
 // Creative Commons Attribution-ShareAlike 4.0 International License:
 // https://creativecommons.org/licenses/by-sa/4.0/legalcode
-// 
+//
 // This license applies only to such non-code elements and does not
 // modify or replace the licensing terms applicable to the Program's
 // source code, which remains licensed under the GNU Affero General
 // Public License v3.
-// 
+//
 // SPDX-License-Identifier: AGPL-3.0-only
 
 namespace ASC.Files.Core.EF;
@@ -63,6 +63,18 @@ public partial class FilesDbContext
     public Task<int> CountTreesAsync(int parentId)
     {
         return FolderQueries.CountTreesAsync(this, parentId);
+    }
+
+    [PreCompileQuery]
+    public Task<int> CountChildFoldersAsync(int parentId)
+    {
+        return FolderQueries.CountChildFoldersAsync(this, parentId);
+    }
+
+    [PreCompileQuery]
+    public Task<int> CountListedFoldersAsync(int tenantId, int parentId, Guid userId)
+    {
+        return FolderQueries.CountListedFoldersAsync(this, tenantId, parentId, userId);
     }
 
     [PreCompileQuery]
@@ -156,6 +168,12 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
+    public IAsyncEnumerable<DbFolderChainQuery> DbFolderChainsAsync(int tenantId, IEnumerable<int> folderIds)
+    {
+        return FolderQueries.DbFolderChainsAsync(this, tenantId, folderIds);
+    }
+
+    [PreCompileQuery]
     public IAsyncEnumerable<DbFolderTree> TreesOrderByLevel(int toFolderId)
     {
         return FolderQueries.TreesOrderByLevel(this, toFolderId);
@@ -195,6 +213,12 @@ public partial class FilesDbContext
     public IAsyncEnumerable<DbFolderQuery> DbFolderQueriesByIdsAsync(int tenantId, IEnumerable<int> ids)
     {
         return FolderQueries.DbFolderQueriesByIdsAsync(this, tenantId, ids);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<DbFolderQuery> AiHubRootProjectsAsync(int tenantId, IEnumerable<int> pinnedIds, int parentId, Guid userId, int count)
+    {
+        return FolderQueries.AiHubRootProjectsAsync(this, tenantId, pinnedIds, parentId, userId, count);
     }
 
     [PreCompileQuery]
@@ -324,15 +348,45 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> ReassignRoomsAsync(int tenantId, Guid oldOwnerId, Guid newOwnerId)
+    public Task<int> ReassignRoomsAsync(int tenantId, Guid oldOwnerId, Guid newOwnerId, IEnumerable<int> exceptRoomIds)
     {
-        return FolderQueries.ReassignRoomsAsync(this, tenantId, DocSpaceHelper.RoomTypes, oldOwnerId, newOwnerId);
+        return FolderQueries.ReassignRoomsAsync(this, tenantId, DocSpaceHelper.RoomTypes, oldOwnerId, newOwnerId, exceptRoomIds);
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<FolderReassignInfo> GetRoomsFoldersReassignInfoAsync(int tenantId, Guid ownerId)
+    public IAsyncEnumerable<int> GetPrivateRoomIdsWithFileKeysOfUserAsync(int tenantId, Guid userId)
     {
-        return FolderQueries.GetRoomsFoldersReassignInfoAsync(this, tenantId, ownerId, DocSpaceHelper.RoomTypes);
+        return FolderQueries.GetPrivateRoomIdsWithFileKeysOfUserAsync(this, tenantId, userId, DocSpaceHelper.RoomTypes);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> GetPrivateRoomIdsByOwnerAsync(int tenantId, Guid ownerId)
+    {
+        return FolderQueries.GetPrivateRoomIdsByOwnerAsync(this, tenantId, ownerId, DocSpaceHelper.RoomTypes);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> GetPrivateRoomIdsWithMemberAsync(int tenantId, Guid userId)
+    {
+        return FolderQueries.GetPrivateRoomIdsWithMemberAsync(this, tenantId, userId, DocSpaceHelper.RoomTypes);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<FolderReassignInfo> GetRoomsFoldersReassignInfoAsync(int tenantId, Guid ownerId, IEnumerable<int> exceptFolderIds)
+    {
+        return FolderQueries.GetRoomsFoldersReassignInfoAsync(this, tenantId, ownerId, DocSpaceHelper.RoomTypes, exceptFolderIds);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> AiProjectIdsAsync(int tenantId)
+    {
+        return FolderQueries.AiProjectIdsAsync(this, tenantId);
+    }
+
+    [PreCompileQuery]
+    public IAsyncEnumerable<int> AiProjectChildFolderIdsAsync(int tenantId)
+    {
+        return FolderQueries.AiProjectChildFolderIdsAsync(this, tenantId);
     }
 
     [PreCompileQuery]
@@ -389,24 +443,74 @@ public partial class FilesDbContext
         return FolderQueries.ContainsFormsInFolder(this, tenantId, folderId);
     }
 
+    /// <summary>
+    /// What the folders of one parent take from it alone: its root, whether it or a folder above it has an external
+    /// link, and whether it is, or lies in, a room with indexing on. Null when the tenant has no such folder.
+    /// </summary>
+    [PreCompileQuery]
+    public Task<FolderParentParts> FolderParentPartsAsync(int tenantId, int parentId)
+    {
+        return FolderQueries.FolderParentPartsAsync(this, tenantId, parentId);
+    }
 }
 
 static file class FolderQueries
 {
+    // The settings of a room are joined by their primary key (tenant, room). Selected as a subquery with FirstOrDefault
+    // they become a derived table of the settings of every room of the tenant, built again for each statement.
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, int, Guid, int, IAsyncEnumerable<DbFolderQuery>> AiHubRootProjectsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> pinnedIds, int parentId, Guid userId, int count) =>
+                ctx.Folders
+                    .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.AiProjectRoom && f.ParentId == parentId)
+                    .Join(ctx.Folders,
+                        f => new { f.TenantId, Id = f.ParentId },
+                        root => new { root.TenantId, root.Id },
+                        (f, root) => new { Folder = f, Root = root })
+                    .GroupJoin(ctx.RoomSettings,
+                        x => new { x.Folder.TenantId, RoomId = x.Folder.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (x, settings) => new { x.Folder, x.Root, settings })
+                    .SelectMany(x => x.settings.DefaultIfEmpty(), (x, rs) => new { x.Folder, x.Root, Settings = rs })
+                    .GroupJoin(ctx.Security.Where(s =>
+                            s.EntryType == FileEntryType.Folder &&
+                            s.Subject == userId &&
+                            s.Share != FileShare.Restrict),
+                        x => new { x.Folder.TenantId, x.Folder.Id },
+                        s => new { s.TenantId, Id = s.InternalEntryId },
+                        (x, records) => new { x.Folder, x.Root, x.Settings, records })
+                    .SelectMany(x => x.records.DefaultIfEmpty(), (x, s) => new { x.Folder, x.Root, x.Settings, Record = s })
+                    .Where(x => x.Folder.CreateBy == userId || x.Record != null)
+                    .OrderByDescending(x => pinnedIds.Contains(x.Folder.Id))
+                    .ThenByDescending(x => x.Folder.ModifiedOn)
+                    .ThenByDescending(x => x.Folder.Id)
+                    .Take(count)
+                    .Select(x => new DbFolderQuery
+                    {
+                        Folder = x.Folder,
+                        Root = x.Root,
+                        Settings = x.Settings,
+                        SharedRecord = x.Record
+                    }));
+
     public static readonly Func<FilesDbContext, int, int, Task<DbFolderQuery>> DbFolderQueryAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int folderId) =>
                 ctx.Folders
                     .Where(r => r.TenantId == tenantId)
                     .Where(r => r.Id == folderId)
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { TenantId = tenantId, RoomId = r.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { folder = r, settings = rs })
                     .Select(r =>
                         new DbFolderQuery
                         {
-                            Folder = r,
+                            Folder = r.folder,
                             Root = (from f in ctx.Folders
                                     where f.Id ==
                                           (from t in ctx.Tree
-                                           where t.FolderId == r.ParentId
+                                           where t.FolderId == r.folder.ParentId
                                            orderby t.Level descending
                                            select t.ParentId
                                           ).FirstOrDefault()
@@ -419,16 +523,14 @@ static file class FolderQueries
                                     from rs in ctx.RoomSettings
                                     where rs.TenantId == tenantId && rs.RoomId ==
                                         (from t in ctx.Tree
-                                         where t.FolderId == r.ParentId
+                                         where t.FolderId == r.folder.ParentId
                                          orderby t.Level descending
                                          select t.ParentId
                                         ).Skip(1).FirstOrDefault()
-                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
+                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
                                 select f.Order
                             ).FirstOrDefault(),
-                            Settings = (from f in ctx.RoomSettings
-                                        where f.TenantId == tenantId && f.RoomId == r.Id
-                                        select f).FirstOrDefault()
+                            Settings = r.settings
                         }
                     ).SingleOrDefault());
 
@@ -438,14 +540,18 @@ static file class FolderQueries
                 ctx.Folders
                     .Where(r => r.TenantId == tenantId)
                     .Where(r => r.Id == folderId)
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { TenantId = tenantId, RoomId = r.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { folder = r, settings = rs })
                     .Select(r =>
                         new DbFolderQuery
                         {
-                            Folder = r,
+                            Folder = r.folder,
                             Root = (from f in ctx.Folders
                                     where f.Id ==
                                           (from t in ctx.Tree
-                                           where t.FolderId == r.ParentId
+                                           where t.FolderId == r.folder.ParentId
                                            orderby t.Level descending
                                            select t.ParentId
                                           ).FirstOrDefault()
@@ -454,25 +560,25 @@ static file class FolderQueries
                                 ).FirstOrDefault(),
                             UserShared = ctx.Security.Where(x =>
                                     x.TenantId == tenantId &&
-                                    x.InternalEntryId == r.Id && x.EntryType == FileEntryType.Folder)
+                                    x.InternalEntryId == r.folder.Id && x.EntryType == FileEntryType.Folder)
                                 .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                             ParentShared = ctx.Security.Any(x =>
                                 x.TenantId == tenantId &&
                                 (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
                                  x.EntryType == FileEntryType.Folder &&
-                                ctx.Tree.Any(t => t.FolderId == r.ParentId && t.ParentId == x.InternalEntryId)),
-                            Settings = ctx.RoomSettings.Where(x => x.TenantId == tenantId && x.RoomId == r.Id).Distinct().FirstOrDefault(),
+                                ctx.Tree.Any(t => t.FolderId == r.folder.ParentId && t.ParentId == x.InternalEntryId)),
+                            Settings = r.settings,
                             Order = (
                                 from f in ctx.FileOrder
                                 where (
                                     from rs in ctx.RoomSettings
                                     where rs.TenantId == tenantId && rs.RoomId ==
                                         (from t in ctx.Tree
-                                         where t.FolderId == r.ParentId
+                                         where t.FolderId == r.folder.ParentId
                                          orderby t.Level descending
                                          select t.ParentId
                                         ).Skip(1).FirstOrDefault()
-                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
+                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
                                 select f.Order
                             ).FirstOrDefault()
                         }
@@ -508,6 +614,10 @@ static file class FolderQueries
                     .Where(r => r.TenantId == tenantId)
                     .Join(ctx.Tree, r => r.Id, a => a.ParentId, (folder, tree) => new { folder, tree })
                     .Where(r => r.tree.FolderId == folderId)
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { TenantId = tenantId, RoomId = r.folder.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { r.folder, r.tree, settings = rs })
                     .OrderByDescending(r => r.tree.Level)
                     .Select(r =>
                         new DbFolderQuery
@@ -536,7 +646,54 @@ static file class FolderQueries
                                     select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
                                 select f.Order
                             ).FirstOrDefault(),
-                            Settings = ctx.RoomSettings.Where(x => x.TenantId == tenantId && x.RoomId == r.folder.Id).Distinct().FirstOrDefault()
+                            Settings = r.settings
+                        }
+                    ));
+
+    // DbFolderQueriesAsync for several folders at once: each row says whose chain it belongs to, and the rows of one
+    // chain go from the root down to the folder itself
+    public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<DbFolderChainQuery>> DbFolderChainsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, IEnumerable<int> folderIds) =>
+                ctx.Folders
+                    .Where(r => r.TenantId == tenantId)
+                    .Join(ctx.Tree, r => r.Id, a => a.ParentId, (folder, tree) => new { folder, tree })
+                    .Where(r => folderIds.Contains(r.tree.FolderId))
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { TenantId = tenantId, RoomId = r.folder.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { r.folder, r.tree, settings = rs })
+                    .OrderBy(r => r.tree.FolderId)
+                    .ThenByDescending(r => r.tree.Level)
+                    .Select(r =>
+                        new DbFolderChainQuery
+                        {
+                            ChainOf = r.tree.FolderId,
+                            Folder = r.folder,
+                            Root = (from f in ctx.Folders
+                                    where f.Id ==
+                                          (from t in ctx.Tree
+                                           where t.FolderId == r.folder.ParentId
+                                           orderby t.Level descending
+                                           select t.ParentId
+                                          ).FirstOrDefault()
+                                    where f.TenantId == tenantId
+                                    select f
+                                ).FirstOrDefault(),
+                            Order = (
+                                from f in ctx.FileOrder
+                                where (
+                                    from rs in ctx.RoomSettings
+                                    where rs.TenantId == tenantId && rs.RoomId ==
+                                        (from t in ctx.Tree
+                                         where t.FolderId == r.folder.ParentId
+                                         orderby t.Level descending
+                                         select t.ParentId
+                                        ).Skip(1).FirstOrDefault()
+                                    select rs.Indexing).FirstOrDefault() && f.EntryId == r.folder.Id && f.TenantId == tenantId && f.EntryType == FileEntryType.Folder
+                                select f.Order
+                            ).FirstOrDefault(),
+                            Settings = r.settings
                         }
                     ));
 
@@ -780,6 +937,21 @@ static file class FolderQueries
                     .Join(ctx.Folders, tree => tree.FolderId, folder => folder.Id, (tree, folder) => tree)
                     .Count(r => r.ParentId == parentId && r.Level > 0));
 
+    // The direct children of a folder, whoever asks: what a quota counts.
+    public static readonly Func<FilesDbContext, int, Task<int>> CountChildFoldersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int parentId) =>
+                ctx.Tree.Count(r => r.ParentId == parentId && r.Level == 1));
+
+    // The direct children of a folder that a listing without a filter shows the user: all of them except the ones
+    // the user has a Restrict record on.
+    public static readonly Func<FilesDbContext, int, int, Guid, Task<int>> CountListedFoldersAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int parentId, Guid userId) =>
+                ctx.Tree.Count(r => r.ParentId == parentId && r.Level == 1 &&
+                                    !ctx.Security.Any(x => x.TenantId == tenantId && x.InternalEntryId == r.FolderId && x.EntryType == FileEntryType.Folder &&
+                                                           x.Share == FileShare.Restrict && x.Subject == userId)));
+
     public static readonly Func<FilesDbContext, int, int, Task<int>> CountFilesAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, int folderId) =>
@@ -834,20 +1006,66 @@ static file class FolderQueries
                 .Where(r => r.TenantId == tenantId && foldersIds.Contains(r.Id))
                 .ExecuteUpdateAsync(p => p.SetProperty(f => f.CreateBy, newOwnerId));
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<FolderType>, Guid, Guid, Task<int>> ReassignRoomsAsync =
-        (FilesDbContext ctx, int tenantId, IEnumerable<FolderType> roomTypes, Guid oldOwnerId, Guid newOwnerId) =>
+    public static readonly Func<FilesDbContext, int, IEnumerable<FolderType>, Guid, Guid, IEnumerable<int>, Task<int>> ReassignRoomsAsync =
+        (FilesDbContext ctx, int tenantId, IEnumerable<FolderType> roomTypes, Guid oldOwnerId, Guid newOwnerId, IEnumerable<int> exceptRoomIds) =>
             ctx.Folders
-                .Where(r => r.TenantId == tenantId && roomTypes.Contains(r.FolderType) && r.CreateBy == oldOwnerId)
+                .Where(r => r.TenantId == tenantId && roomTypes.Contains(r.FolderType) && r.CreateBy == oldOwnerId && !exceptRoomIds.Contains(r.Id))
                 .ExecuteUpdateAsync(p => p.SetProperty(f => f.CreateBy, newOwnerId));
 
-    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<FolderType>, IAsyncEnumerable<FolderReassignInfo>> GetRoomsFoldersReassignInfoAsync =
+    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<FolderType>, IAsyncEnumerable<int>> GetPrivateRoomIdsWithFileKeysOfUserAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, Guid userId, IEnumerable<FolderType> roomTypes) =>
+                ctx.Folders
+                    .Where(r => r.TenantId == tenantId && roomTypes.Contains(r.FolderType))
+                    .Where(r => ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == r.Id && s.Private))
+                    .Where(r => ctx.DbFileKeys.Any(k => k.TenantId == tenantId && k.UserId == userId &&
+                        ctx.Files.Any(f => f.TenantId == tenantId && f.Id == k.FileId &&
+                            ctx.Tree.Any(tr => tr.FolderId == f.ParentId && tr.ParentId == r.Id))))
+                    .Select(r => r.Id));
+
+    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<FolderType>, IAsyncEnumerable<int>> GetPrivateRoomIdsByOwnerAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, Guid ownerId, IEnumerable<FolderType> roomTypes) =>
+                ctx.Folders
+                    .Where(f => f.TenantId == tenantId && f.CreateBy == ownerId && roomTypes.Contains(f.FolderType))
+                    .Where(f => ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == f.Id && s.Private))
+                    .Select(f => f.Id));
+
+    // the private rooms in which the user holds an access record of their own (a member, not the owner)
+    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<FolderType>, IAsyncEnumerable<int>> GetPrivateRoomIdsWithMemberAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, Guid userId, IEnumerable<FolderType> roomTypes) =>
+                ctx.Folders
+                    .Where(f => f.TenantId == tenantId && roomTypes.Contains(f.FolderType))
+                    .Where(f => ctx.RoomSettings.Any(s => s.TenantId == tenantId && s.RoomId == f.Id && s.Private))
+                    .Where(f => ctx.Security.Any(s => s.TenantId == tenantId && s.EntryType == FileEntryType.Folder &&
+                        s.InternalEntryId == f.Id && s.Subject == userId))
+                    .Select(f => f.Id));
+
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<int>> AiProjectIdsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId) =>
+                ctx.Folders
+                    .Where(f => f.TenantId == tenantId && f.FolderType == FolderType.AiProjectRoom)
+                    .Select(f => f.Id));
+
+    public static readonly Func<FilesDbContext, int, IAsyncEnumerable<int>> AiProjectChildFolderIdsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId) =>
+                ctx.Folders
+                    .Where(f => f.TenantId == tenantId &&
+                                ctx.Folders.Any(p => p.TenantId == tenantId && p.Id == f.ParentId && p.FolderType == FolderType.AiProjectRoom))
+                    .Select(f => f.Id));
+
+    public static readonly Func<FilesDbContext, int, Guid, IEnumerable<FolderType>, IEnumerable<int>, IAsyncEnumerable<FolderReassignInfo>> GetRoomsFoldersReassignInfoAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, Guid ownerId, IEnumerable<FolderType> roomTypes, IEnumerable<int> exceptFolderIds) =>
                 ctx.Folders
                     .Where(f =>
                         f.TenantId == tenantId &&
                         f.CreateBy == ownerId &&
-                        (f.FolderType == FolderType.DEFAULT || f.FolderType == FolderType.Ai))
+                        (f.FolderType == FolderType.DEFAULT || f.FolderType == FolderType.Ai) &&
+                        ctx.Tree.FirstOrDefault(t => t.FolderId == f.Id && exceptFolderIds.Contains(t.ParentId)) == null)
                     .Select(f => new FolderReassignInfo
                     {
                         FolderId = f.Id,
@@ -987,11 +1205,15 @@ static file class FolderQueries
                 ctx.Tree
                     .Join(ctx.Folders, r => r.ParentId, s => s.Id, (t, f) => new { Tree = t, Folders = f })
                     .Where(r => r.Tree.FolderId == folderId)
+                    .LeftJoin(ctx.RoomSettings,
+                        r => new { r.Folders.TenantId, RoomId = r.Folders.Id },
+                        rs => new { rs.TenantId, rs.RoomId },
+                        (r, rs) => new { r.Tree, r.Folders, Settings = rs })
                     .OrderByDescending(r => r.Tree.Level)
                     .Select(r => new DbFolderQuery
                     {
                         Folder = r.Folders,
-                        Settings = ctx.RoomSettings.Where(x => x.TenantId == r.Folders.TenantId && x.RoomId == r.Folders.Id).Distinct().FirstOrDefault()
+                        Settings = r.Settings
                     })
                     .Skip(1)
                     .FirstOrDefault());
@@ -1082,4 +1304,38 @@ static file class FolderQueries
                                 )
                         )
                     ));
+
+    // the three values are the expressions of FolderDao.FromQuery, with the parent itself in place of the parent of a row
+    public static readonly Func<FilesDbContext, int, int, Task<FolderParentParts>> FolderParentPartsAsync =
+        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
+            (FilesDbContext ctx, int tenantId, int parentId) =>
+                ctx.Folders
+                    .Where(p => p.TenantId == tenantId && p.Id == parentId)
+                    .Select(p => new FolderParentParts
+                    {
+                        Root = (from f in ctx.Folders
+                                where f.Id ==
+                                      (from t in ctx.Tree
+                                       where t.FolderId == p.Id
+                                       orderby t.Level descending
+                                       select t.ParentId
+                                      ).FirstOrDefault()
+                                where f.TenantId == tenantId
+                                select f
+                            ).FirstOrDefault(),
+                        ParentShared = ctx.Security.Any(x =>
+                            x.TenantId == tenantId &&
+                            (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
+                            x.EntryType == FileEntryType.Folder &&
+                            ctx.Tree.Any(t => t.FolderId == p.Id && t.ParentId == x.InternalEntryId)),
+                        Indexing = (from rs in ctx.RoomSettings
+                                    where rs.TenantId == tenantId && rs.RoomId ==
+                                        (from t in ctx.Tree
+                                         where t.FolderId == p.Id
+                                         orderby t.Level descending
+                                         select t.ParentId
+                                        ).Skip(1).FirstOrDefault()
+                                    select rs.Indexing).FirstOrDefault()
+                    })
+                    .FirstOrDefault());
 }

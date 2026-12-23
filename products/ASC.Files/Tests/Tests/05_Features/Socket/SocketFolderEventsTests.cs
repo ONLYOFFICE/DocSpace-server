@@ -81,8 +81,7 @@ public class SocketFolderEventsTests(AspireAppFixture fixture) : SocketTestBase(
 
     /// <summary>
     /// Dropping a shared folder from one's list clears it from Shared with me, and nothing reaches Recent, which lists
-    /// files only. <c>RemoveAceAsync</c> also sends <c>delete-recent-folder</c> here, a method the socket service has no
-    /// route for: it answers 404, which is why nothing reaches the client, and <c>SocketContractTests</c> reports it.
+    /// files only: <c>RemoveFromRecentAsync</c> sends nothing for a folder.
     /// </summary>
     [Fact]
     public async Task DropSharedFolderFromList_ReachesSharedWithMe_AndNotRecent()

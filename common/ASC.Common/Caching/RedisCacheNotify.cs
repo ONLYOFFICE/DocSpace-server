@@ -72,43 +72,72 @@ public class RedisCacheNotify<T>(IRedisClient redisCacheClient, ILogger<RedisCac
 
     public void Subscribe(Action<T> onChange, CacheNotifyAction action)
     {
-        Task.Run(async () => await _redis.SubscribeAsync<RedisCachePubSubItem<T>>(GetChannelName(), i =>
-        {
-            if (i.Id != _instanceId && (i.Action == action || Enum.IsDefined(i.Action & action)))
-            {
-                try
-                {
-                    onChange(i.Object);
-                }
-                catch (Exception e)
-                {
-                    logger.ErrorRedisCacheNotifySubscribe(e);
-                }
-            }
+        Task.Run(() => SubscribeAsync(onChange, action)).GetAwaiter().GetResult();
+    }
 
-            return Task.FromResult(true);
-        })).GetAwaiter()
-          .GetResult();
+    public async Task SubscribeAsync(Action<T> onChange, CacheNotifyAction action)
+    {
+        // a call that failed leaves its handler with Redis, which subscribes it once the connection is up; that handler must not deliver, or a retried subscribe gets each message twice
+        var failed = 0;
+
+        try
+        {
+            await _redis.SubscribeAsync<RedisCachePubSubItem<T>>(GetChannelName(), i =>
+            {
+                if (Volatile.Read(ref failed) == 0 && i.Id != _instanceId && (i.Action == action || Enum.IsDefined(i.Action & action)))
+                {
+                    try
+                    {
+                        onChange(i.Object);
+                    }
+                    catch (Exception e)
+                    {
+                        logger.ErrorRedisCacheNotifySubscribe(e);
+                    }
+                }
+
+                return Task.FromResult(true);
+            });
+        }
+        catch
+        {
+            Volatile.Write(ref failed, 1);
+
+            throw;
+        }
 
         AddToInInvocationList(onChange, action);
     }
+
     public void Subscribe(Func<T, Task> onChange, CacheNotifyAction action)
     {
-        Task.Run(async () => await _redis.SubscribeAsync<RedisCachePubSubItem<T>>(GetChannelName(), async i =>
+        // as in SubscribeAsync: the handler of a call that failed must not deliver
+        var failed = 0;
+
+        try
         {
-            if (i.Id != _instanceId && (i.Action == action || Enum.IsDefined(i.Action & action)))
+            Task.Run(async () => await _redis.SubscribeAsync<RedisCachePubSubItem<T>>(GetChannelName(), async i =>
             {
-                try
+                if (Volatile.Read(ref failed) == 0 && i.Id != _instanceId && (i.Action == action || Enum.IsDefined(i.Action & action)))
                 {
-                    await onChange(i.Object);
+                    try
+                    {
+                        await onChange(i.Object);
+                    }
+                    catch (Exception e)
+                    {
+                        logger.ErrorRedisCacheNotifySubscribe(e);
+                    }
                 }
-                catch (Exception e)
-                {
-                    logger.ErrorRedisCacheNotifySubscribe(e);
-                }
-            }
-        })).GetAwaiter()
-          .GetResult();
+            })).GetAwaiter()
+              .GetResult();
+        }
+        catch
+        {
+            Volatile.Write(ref failed, 1);
+
+            throw;
+        }
 
         AddToInInvocationList(onChange, action);
     }

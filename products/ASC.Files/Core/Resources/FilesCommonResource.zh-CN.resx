@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>无法开始编辑该文件</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>模板库暂时不可用。请稍后再试。</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>已连接的第三方存储空间不足。请释放该存储中的空间后重试。</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>您不能编辑已存档的房间</value>
   </data>
@@ -608,7 +614,7 @@
     <value>表单已更改。此草稿已过时，无法提交。</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>此操作仅在私人房间中可用</value>
+    <value>此操作仅在加密房间中可用</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>聊天输出</value>
@@ -645,5 +651,53 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>技能名称必须为 1 到 64 个字符，只能包含小写字母、数字和单个连字符，且不能以连字符开头或结尾</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>此房间中已存在名为 {0} 的技能。请使用其他名称</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>连接到此门户的文档服务器无法处理加密文件</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>无法在第三方存储上创建加密房间</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>无法邀请群组加入加密房间：文件密钥是按用户分别发放的</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>房间中没有知识库接受的文件</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>房间中的文件均无法复制到知识库</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>该房间会保护其内容，而知识库不会保留这种保护。请确认以继续</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>元数据无法应用于所有条目。请稍后重试。</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>链接在修改过程中被撤销</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>无法从模板创建加密房间：模板的文件未加密</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} 拥有一个已归档的加密房间。请先从归档中恢复，然后更改类型</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} 拥有加密房间（{1}）。在停用该账户之前，每个房间都需要另一位所有者：房间所有者或属于该房间成员的超级管理员可以更改所有者</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} 拥有加密房间（{1}）。要将该账户设为访客，请与接收这些房间的接收人一起更改其类型</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>此门户已关闭加密房间</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} 无法接收该账户的加密房间。接收人需要加密密钥以及这些房间中每个加密文件的密钥</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>公共房间、表单填写房间或 AI 智能体无法加密</value>
   </data>
 </root>

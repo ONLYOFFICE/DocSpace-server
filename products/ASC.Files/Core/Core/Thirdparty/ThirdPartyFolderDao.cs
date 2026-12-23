@@ -105,7 +105,7 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
 
     public async IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider,
         Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null)
+        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false)
     {
         if (dao.CheckInvalidFilters(filterTypes) || (provider != ProviderFilter.None && provider != _providerInfo.ProviderFilter))
         {
@@ -130,6 +130,12 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
             yield return room;
         }
     }
+
+    public IAsyncEnumerable<Folder<string>> GetAiHubRootProjectsAsync(IEnumerable<string> pinnedIds, int aiHubRootId, Guid userId, int count)
+    {
+        return AsyncEnumerable.Empty<Folder<string>>();
+    }
+
     public IAsyncEnumerable<Folder<string>> GetFoldersAsync(string parentId, FolderType type)
     {
         return GetFoldersAsync(parentId);
@@ -233,6 +239,21 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
     }
 
     public Task<string> SaveFolderAsync(Folder<string> folder, IEnumerable<Folder<string>> children)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task<string> SaveThreadFolderAsync(Folder<string> folder, Guid threadId, ThreadFolderKind kind)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task<AiAgentConversion> ConvertAiAgentAsync(string roomId)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task<int> MoveFolderAsync(string folderId, int toFolderId, string newTitle, Func<FilesDbContext, Task> inTransaction)
     {
         throw new NotSupportedException();
     }
@@ -467,6 +488,12 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
 
         var newId = dao.MakeId(dao.GetId(renamedThirdFolder));
 
+        if (!ReferenceEquals(renamedThirdFolder, thirdFolder))
+        {
+            // The caller reads the renamed folder by its new id right after.
+            await _providerInfo.CacheFolderAsync(renamedThirdFolder, dao.GetId(renamedThirdFolder));
+        }
+
         if (_providerInfo.MutableEntityId)
         {
             await dao.UpdateIdAsync(dao.MakeId(thirdFolder), newId);
@@ -655,7 +682,7 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
 
     public IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> parentsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText,
         bool withSubfolders, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null)
+        MetadataFilter metadataFilter = null, bool shareFlagsLater = false, FolderType? roomTypeOnly = null)
     {
         return AsyncEnumerable.Empty<Folder<string>>();
     }
@@ -705,6 +732,11 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         throw new NotImplementedException();
     }
     public Task<bool> ContainsFormsInFolder(Folder<string> folder)
+    {
+        throw new NotImplementedException();
+    }
+
+    public Task<int> GetChildFoldersCountAsync(string parentId)
     {
         throw new NotImplementedException();
     }
@@ -805,10 +837,10 @@ internal abstract class BaseFolderDao
     {
         if (withoutTags)
         {
-            return rooms.Join(filesDbContext.ThirdpartyIdMapping.ToAsyncEnumerable(), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
+            return rooms.Join(filesDbContext.ThirdpartyIdMapping.AsAsyncEnumerable(), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
                 .Where(async (r, _) => !await filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
                     .Where(tag => tag.tag.Type == TagType.Custom)
-                    .ToAsyncEnumerable()
+                    .AsAsyncEnumerable()
                     .AnyAsync(t => t.EntryId == r.HashId))
                 .Select(r => r.folder);
         }
@@ -818,9 +850,9 @@ internal abstract class BaseFolderDao
             return rooms;
         }
 
-        var filtered = rooms.Join(filesDbContext.ThirdpartyIdMapping.ToAsyncEnumerable(), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
-            .Join(filesDbContext.TagLink.ToAsyncEnumerable(), r => r.HashId, t => t.EntryId, (result, tag) => new { result.folder, tag.TagId })
-            .Join(filesDbContext.Tag.ToAsyncEnumerable(), r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, tagInfo.Name })
+        var filtered = rooms.Join(filesDbContext.ThirdpartyIdMapping.AsAsyncEnumerable(), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
+            .Join(filesDbContext.TagLink.AsAsyncEnumerable(), r => r.HashId, t => t.EntryId, (result, tag) => new { result.folder, tag.TagId })
+            .Join(filesDbContext.Tag.AsAsyncEnumerable(), r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, tagInfo.Name })
             .Where(r => tags.Contains(r.Name))
             .Select(r => r.folder);
 

@@ -181,6 +181,29 @@ export const CUSTOM_ROUTE_DOCS: ReadonlyArray<CustomRouteDoc> = [
     hasBody: true,
   },
   {
+    method: "POST",
+    path: "/skills/create",
+    tag: "Skills",
+    operationId: "aiSkillsCreate",
+    summary: "Create a skill from the template",
+    hasBody: true,
+  },
+  {
+    method: "GET",
+    path: "/templates",
+    tag: "Templates",
+    operationId: "aiTemplatesList",
+    summary: "Get the templates",
+  },
+  {
+    method: "POST",
+    path: "/templates/install",
+    tag: "Templates",
+    operationId: "aiTemplatesInstall",
+    summary: "Install a template",
+    hasBody: true,
+  },
+  {
     method: "GET",
     path: "/config",
     tag: "Settings",
@@ -231,6 +254,28 @@ export const CUSTOM_ROUTE_DOCS: ReadonlyArray<CustomRouteDoc> = [
     operationId: "aiSettingsSetToolMode",
     summary: "Set the tool permission mode",
     hasBody: true,
+  },
+  {
+    method: "GET",
+    path: "/document-agent/settings",
+    tag: "Settings",
+    operationId: "aiSettingsGetDocumentAgent",
+    summary: "Get the document agent settings",
+  },
+  {
+    method: "PUT",
+    path: "/document-agent/settings",
+    tag: "Settings",
+    operationId: "aiSettingsSetDocumentAgent",
+    summary: "Set the document agent settings",
+    hasBody: true,
+  },
+  {
+    method: "GET",
+    path: "/plugin-agent",
+    tag: "Settings",
+    operationId: "aiSettingsGetPluginAgent",
+    summary: "Get the availability of the plugin agent",
   },
   {
     method: "POST",
@@ -320,6 +365,14 @@ export const CUSTOM_ROUTE_DOCS: ReadonlyArray<CustomRouteDoc> = [
     summary: "Web page contents passthrough",
     hasBody: true,
   },
+  {
+    method: "POST",
+    path: "/ai/queue-messages",
+    tag: "AI",
+    operationId: "aiQueueMessages",
+    summary: "Queue messages for a running reply",
+    hasBody: true,
+  },
 ];
 
 // One-line description for every tag used by `CUSTOM_ROUTE_DOCS` that is not
@@ -330,9 +383,11 @@ export const CUSTOM_ROUTE_DOCS: ReadonlyArray<CustomRouteDoc> = [
 export const CUSTOM_TAG_DOCS: Readonly<Record<string, string>> = {
   BYOK: "The portal's own provider keys that override built-in models.",
   Export: "Markdown → docx export.",
-  Metadata: "AI-proposed custom metadata fields for files, and AI-filled values of an entry's fields.",
-  Skills: "AI-written skills for Instructions rooms.",
+  Metadata:
+    "AI-proposed custom metadata fields for files, and AI-filled values of an entry's fields.",
+  Skills: "New skills for Instructions rooms: written by AI or created from the template.",
   Settings: "Portal-wide, vectorization and per-user AI settings.",
+  Templates: "Shipped templates of agents, skill sets and knowledge bases, and their installation.",
   Vectorization: "Vectorization tasks over portal content.",
   "OpenAI passthrough": "OpenAI-compatible endpoints proxied to a profile's provider.",
   "Editor tools": "DocSpace tool catalog and execution for the editor AI plugin.",

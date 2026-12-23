@@ -35,6 +35,7 @@ using ASC.Data.Backup.Extensions;
 using ASC.Data.Backup.Worker.Extensions;
 using ASC.Files.Extensions;
 using ASC.Files.Worker.Extensions;
+using ASC.Identity.Extensions;
 using ASC.Notify.Extensions;
 using ASC.People.Extensions;
 using ASC.Studio.Notify.Extensions;
@@ -74,7 +75,7 @@ public class Startup : BaseStartup
         services.AddWebStudioServices(_configuration);
         services.AddFilesServerServices(_configuration);
         services.AddFilesWorkerServices(_configuration);
-        services.AddPeopleServices();
+        services.AddPeopleServices(_configuration);
         services.AddAiServerServices();
         services.AddAiWorkerServices(_configuration);
         services.AddBackupServices();
@@ -84,10 +85,13 @@ public class Startup : BaseStartup
         services.AddTelegramServices(_configuration);
 
         // === ASC.ClearEvents ===
-        services.AddHostedService<ClearEventsService>();
+        services.AddClearEventsServices(_configuration);
 
         // === ASC.ApiSystem authentication schemes ===
         services.AddApiSystemAuthServices();
+
+        // === ASC.Identity: OAuth2 server and the application API ===
+        services.AddIdentityServices(_configuration);
 
         // === Controllers: add application parts from all API service assemblies ===
         services.AddControllers()
@@ -99,11 +103,15 @@ public class Startup : BaseStartup
             .AddApplicationPart(typeof(ASC.Data.Backup.Startup).Assembly)
             .AddApplicationPart(typeof(ASC.Data.Backup.Worker.Startup).Assembly)
             .AddApplicationPart(typeof(ASC.TelegramService.Startup).Assembly)
-            .AddApplicationPart(typeof(ASC.ApiSystem.Startup).Assembly);
+            .AddApplicationPart(typeof(ASC.ApiSystem.Startup).Assembly)
+            .AddApplicationPart(typeof(ASC.Identity.Startup).Assembly);
     }
 
     public override void Configure(IApplicationBuilder app, IWebHostEnvironment env)
     {
+        // Before every other step: a socket runs here once they have all let its request through and returned.
+        app.UseSocketIoSessions();
+
         base.Configure(app, env);
 
         app.UseWebApiMiddleware();
@@ -115,6 +123,7 @@ public class Startup : BaseStartup
         app.UseEndpoints(endpoints =>
         {
             endpoints.InitializeHttpHandlers();
+            endpoints.MapDocSpaceSocket();
         });
     }
 

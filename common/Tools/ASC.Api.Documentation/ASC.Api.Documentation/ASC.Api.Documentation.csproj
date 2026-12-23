@@ -14,6 +14,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- ExampleTabsTests and WebhookExamplesTests test the parsing and the checks of the example tabs. -->
+    <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

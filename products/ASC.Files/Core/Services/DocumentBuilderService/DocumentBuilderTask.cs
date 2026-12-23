@@ -176,11 +176,11 @@ public class DocumentBuilderTask(DocumentServiceConnector documentServiceConnect
             throw new Exception("DocbuilderRequest: empty Key");
         }
 
-        while (true)
+        for (var request = 1; ; request++)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            await Task.Delay(1000, cancellationToken);
+            await Task.Delay(DocumentServicePolling.GetDelay(request), cancellationToken);
 
             resultTuple = await documentServiceConnector.DocbuilderRequestAsync(resultTuple.BuilderKey, null, true, cancellationToken);
 

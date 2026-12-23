@@ -64,11 +64,10 @@ public abstract class WebhookDeliveryTestBase(
 
     /// <summary>
     /// How long the sender in Web.Studio sleeps between two polls when nothing is due: a due retry can wait that long
-    /// before it is claimed. A copy of <c>WorkerService._waitingPeriod</c> (web/ASC.Web.Studio/WebHooks/Services), a
-    /// private field of a service the test project does not reference and not a setting of the profile, so it cannot
-    /// be shared; keep the two in step.
+    /// before it is claimed. The value the AppHost passes to the services (<c>webhooks:pollPeriod</c>), instead of the
+    /// production 5 seconds.
     /// </summary>
-    protected static TimeSpan SenderPollPeriod { get; } = TimeSpan.FromSeconds(5);
+    protected static TimeSpan SenderPollPeriod => ASC.AppHost.Configuration.Constants.WebhookTestPollPeriod;
 
     /// <summary>
     /// A <c>next_attempt_on</c> that is already due: the sender claims such a record at its next poll, at most
@@ -260,7 +259,7 @@ public abstract class WebhookDeliveryTestBase(
             {
                 var webhook = WebhookParser.Parse(record.RequestPayload);
 
-                if ((trigger is null || webhook.Trigger == trigger) && webhook.PayloadAs<T>() is { } payload && match(payload))
+                if ((trigger is null || webhook.Trigger == trigger) && PayloadOf<T>(webhook) is { } payload && match(payload))
                 {
                     return new DeliveredPayload<T>(payload, PayloadOf(record.RequestPayload));
                 }
@@ -273,6 +272,17 @@ public abstract class WebhookDeliveryTestBase(
 
             await Task.Delay(500, TestContext.Current.CancellationToken);
         }
+    }
+
+    /// <summary>
+    /// The payload of a delivery as <typeparamref name="T"/>. The pinned webhook SDK leaves the payload of a trigger
+    /// added after it was built untyped (skillSet.*, knowledgeBase.*), so such a payload is read from its JSON into
+    /// the model of its family.
+    /// </summary>
+    protected static T? PayloadOf<T>(DocSpaceWebhook webhook)
+        where T : class
+    {
+        return webhook.PayloadAs<T>() ?? (webhook.IsKnownTrigger ? null : Newtonsoft.Json.JsonConvert.DeserializeObject<T>(webhook.RawPayloadJson));
     }
 
     /// <summary>
@@ -335,6 +345,25 @@ public abstract class WebhookDeliveryTestBase(
         }
 
         return await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Reads one number from the stack's database, for what no API call reports: the delivery records left of a
+    /// removed subscription. MySQL only, like <see cref="ExecuteSqlAsync"/>.
+    /// </summary>
+    protected async Task<long> QueryCountAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = await _fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = sql;
+
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        return Convert.ToInt64(await command.ExecuteScalarAsync(TestContext.Current.CancellationToken), CultureInfo.InvariantCulture);
     }
 
     /// <summary>
@@ -450,6 +479,12 @@ public abstract class WebhookDeliveryTestBase(
         await _peopleClient.Authenticate(Owner);
         await _userStatusApi.UpdateUserStatusAsync(
             EmployeeStatus.Terminated, new UpdateMembersRequestDto([member.Id], false), TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Plants an AI model profile of this test's portal, <see cref="AspireHostFixture{TClients}.PlantAiProfileAsync"/>.</summary>
+    protected Task<Guid> PlantAiProfileAsync()
+    {
+        return _fixture.PlantAiProfileAsync(TenantId, TestContext.Current.CancellationToken);
     }
 
     /// <summary>

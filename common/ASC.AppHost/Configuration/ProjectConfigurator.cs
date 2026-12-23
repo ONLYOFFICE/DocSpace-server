@@ -52,6 +52,7 @@ public class ProjectConfigurator(
         ("CustomerOperationsReportTask", 8),
         ("CreateRoomTemplateOperation", 8),
         ("CreateRoomFromTemplateOperation", 8),
+        ("CreateKnowledgeBaseOperation", 8),
         ("MetadataCascadeOperation", 8),
         ("RemoveProgressItem", 8),
         ("ReassignProgressItem", 8),
@@ -85,23 +86,33 @@ public class ProjectConfigurator(
         return this;
     }
 
-    private void AddProjectWithDefaultConfiguration<TProject>(int projectPort) where TProject : IProjectMetadata, new()
+    private IResourceBuilder<ProjectResource> AddProjectWithDefaultConfiguration<TProject>(int projectPort, string? name = null) where TProject : IProjectMetadata, new()
     {
         var project = builder
-            .AddProject<TProject>(GetProjectName<TProject>())
-            .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
+            .AddProject<TProject>(name ?? GetProjectName<TProject>())
+            .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly)
+            // The project's own appsettings.json points at buildtools by a relative path, which misses it in a git
+            // worktree (server/.claude/worktrees/<name>/); the AppHost already found it.
+            .WithEnvironment("pathToConf", AppPaths.GetConfigDirectory(basePath))
+            .WithoutCliTelemetry();
 
-        // The testing builder randomizes every endpoint port, but the router's upstream map (NginxConfiguration)
-        // and the document server reach the services at their fixed ports through host.docker.internal. With
-        // random ports every request through 8092 failed: the editors could not fetch a docbuilder script, a
-        // file to convert or a callback, so no document-server scenario could run in the tests.
+        // The testing builder randomizes every proxied endpoint port, but the router's upstream map
+        // (NginxConfiguration) and the document server reach the services through host.docker.internal at a port
+        // the map names before the stack starts. With random ports every request through the router failed: the
+        // editors could not fetch a docbuilder script, a file to convert or a callback, so no document-server
+        // scenario could run in the tests. So the endpoint is not proxied and listens on the run's own port
+        // (HostPorts), the one the router's map is built from.
         if (isIntegrationTest)
         {
+            var port = HostPorts.Of(projectPort);
+
             project.WithEndpoint("http", e =>
             {
-                e.Port = e.TargetPort = projectPort;
+                e.Port = e.TargetPort = port;
                 e.IsProxied = false;
             });
+
+            project.WithoutUnreachableOtlp();
         }
 
         if (int.TryParse(builder.Configuration["Replicas"], out var replicas) && replicas > 1)
@@ -116,7 +127,7 @@ public class ProjectConfigurator(
         var isStandalone = string.Compare(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 
         project.WithEnvironment("core:base-domain", isStandalone ? "localhost" : "")
-            .WithEnvironment("ai:mcp:0:endpoint", new UriBuilder(Uri.UriSchemeHttp, "localhost", Constants.DocSpaceMcpPort, "mcp").Uri.ToString())
+            .WithEnvironment("ai:mcp:0:endpoint", new UriBuilder(Uri.UriSchemeHttp, "localhost", HostPorts.Of(Constants.DocSpaceMcpPort), "mcp").Uri.ToString())
             .WithEnvironment("ai:mcpInternalHost", Constants.HostDockerInternal);
 
         ConfigureForwardedHeadersNetworks(project);
@@ -131,9 +142,9 @@ public class ProjectConfigurator(
         // Applied after AddProject, so it wins over the same keys coming from the launch profile.
         if (isIntegrationTest)
         {
-            project.WithEnvironment("$STORAGE_ROOT", AppPaths.GetTestStorageRoot(basePath))
-                .WithEnvironment("log__dir", AppPaths.GetTestLogsDirectory(basePath))
-                .WithEnvironment("web:temp", AppPaths.GetTestTempDirectory(basePath))
+            project.WithEnvironment("$STORAGE_ROOT", AppPaths.GetTestStorageRoot(builder.AppHostDirectory))
+                .WithEnvironment("log__dir", AppPaths.GetTestLogsDirectory(builder.AppHostDirectory))
+                .WithEnvironment("web:temp", AppPaths.GetTestTempDirectory(builder.AppHostDirectory))
 
                 // Read by HostOptions.Initialize — the generic host's grace period for hosted services
                 // to observe their stopping token. The default is 30 s, and ASC.Files.Worker reaches it
@@ -142,6 +153,16 @@ public class ProjectConfigurator(
                 // Nothing here needs a graceful stop — the portals and their storage are thrown away —
                 // and an honest shutdown takes ~0.5 s, so this only trims the hang.
                 .WithEnvironment("shutdownTimeoutSeconds", "3")
+                .WithEnvironment("ai:deletedThreadsCleaner:period", "00:00:05")
+                .WithEnvironment("ai:orphanAttachmentsCleaner:period", "0.00:00:05")
+
+                // The tests build an agent in several calls and convert it through the internal route:
+                // a background pass in the middle would convert a half-built one.
+                .WithEnvironment("ai:agentsMigration:enabled", "false")
+
+                // Small ceilings for unpacking migration backups, see Constants.MigrationTestMaxExtractedSize and MigrationTestMaxExtractedEntries.
+                .WithEnvironment("migration:maxExtractedSize", Constants.MigrationTestMaxExtractedSize.ToString(CultureInfo.InvariantCulture))
+                .WithEnvironment("migration:maxExtractedEntries", Constants.MigrationTestMaxExtractedEntries.ToString(CultureInfo.InvariantCulture))
 
                 // Without an absolute authority IdentityClient calls {ServerRootPath}/api/2.0/oauth2/, the
                 // portal's own host on the calling service's port: <alias>.docspace.localhost, which Windows
@@ -149,7 +170,7 @@ public class ProjectConfigurator(
                 // localhost and the call reached the calling service itself, whose 404 was ignored, so the
                 // identity service never saw it. The router sends /api/2.0/oauth2/clients to identity. 127.0.0.1, not
                 // localhost: the router's port listens on IPv4 only and Windows would try ::1 first, ~2 s per call.
-                .WithEnvironment("core:oidc:authority", new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), Constants.RestyPort, "api/2.0/oauth2").Uri.ToString());
+                .WithEnvironment("core:oidc:authority", new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), HostPorts.Of(Constants.AppHostPort), "api/2.0/oauth2").Uri.ToString());
 
             // A queue runs as many of its tasks at once as its registration says, one unless stated. Fine for an
             // installation, but here every test class starts its own reports and operations in parallel, so a test
@@ -158,6 +179,11 @@ public class ProjectConfigurator(
             {
                 project.WithEnvironment($"core:queue:{queue}:maxThreadsCount", threads.ToString(CultureInfo.InvariantCulture));
             }
+
+            // A cancelled report stays readable until the queue drops it, a minute after its last change by default; the
+            // test that waits for it to be gone does not have to wait that long. Half a minute is the lowest value the
+            // queue takes: a running report that publishes nothing for that long is dropped and cancelled.
+            project.WithEnvironment("core:queue:AuditReportTask:timeUntilUnregisterInSeconds", "30");
         }
 
         switch (builder.Configuration["APP_EDITION"])
@@ -183,15 +209,17 @@ public class ProjectConfigurator(
 
         ApplyServiceName(project);
         ApplyCustomOtlpEndpoint(project);
+
+        return project;
     }
 
-    private void AddProjectDocker<TProject>(int projectPort) where TProject : IProjectMetadata, new()
+    private IResourceBuilder<ContainerResource> AddProjectDocker<TProject>(int projectPort, string? resourceName = null) where TProject : IProjectMetadata, new()
     {
         var projectMetadata = new TProject();
         var projectBasePath = Path.GetDirectoryName(projectMetadata.ProjectPath) ?? basePath;
 
         var name = typeof(TProject).Name;
-        var resourceBuilder = builder.AddDockerfile(GetProjectName<TProject>(), projectBasePath, stage: "base");
+        var resourceBuilder = builder.AddDockerfile(resourceName ?? GetProjectName<TProject>(), projectBasePath, stage: "base");
 
         var netVersion = $"net{Environment.Version.Major}.{Environment.Version.Minor}";
         var dllPath = "/app/bin/Debug/";
@@ -206,7 +234,6 @@ public class ProjectConfigurator(
             .WithBindMount(projectBasePath, "/app")
             .WithEnvironment("log:name", $"/{name.ToLower()["asc-".Length..].Replace('_', '.')}")
             .WithEnvironment("$STORAGE_ROOT", "/data")
-            .WithEnvironment("web:hub:internal", new UriBuilder(Uri.UriSchemeHttp, Constants.SocketIoContainer, Constants.SocketIoPort).ToString())
             .WithEnvironment("core:hosting:singletonMode", true.ToString())
             .WithEnvironment("pathToConf", "/buildtools/config/")
             .WithEnvironment("ai:mcp:0:endpoint", new UriBuilder(Uri.UriSchemeHttp, Constants.DocSpaceMcpContainer, Constants.DocSpaceMcpPort, "mcp").Uri.ToString())
@@ -272,60 +299,10 @@ public class ProjectConfigurator(
         resourceBuilder.WithOtlpExporter();
         ApplyServiceName(resourceBuilder);
         ApplyCustomOtlpEndpoint(resourceBuilder);
+
+        return resourceBuilder;
     }
 
-    public ProjectConfigurator AddSocketIO()
-    {
-        var name = Constants.SocketIoContainer;
-        var path = Path.Combine("..", "ASC.Socket.IO");
-        var port = Constants.SocketIoPort;
-
-        var redisEnabled = connectionManager.Redis != null;
-
-        if (isDocker)
-        {
-            var resourceBuilder = builder
-                .AddDockerfile(name, path)
-                .WithImageTag("dev")
-                .WithEnvironment("log:dir", "/logs")
-                .WithEnvironment("log:name", "socketIO")
-                .WithEnvironment("API_HOST", new UriBuilder(Uri.UriSchemeHttp, Constants.OpenRestyContainer, Constants.RestyPort).ToString())
-                .WithEnvironment("Redis:Hosts:0:Host", () => ConnectionStringManager.SubstituteLocalhost(connectionManager.Redis?.Host) ?? string.Empty)
-                .WithEnvironment("Redis:Hosts:0:Port", () => connectionManager.Redis?.Port ?? string.Empty)
-                .WithEnvironment("REDIS_ENABLED", redisEnabled.ToString().ToLower())
-                .WithHttpEndpoint(port, port, isProxied: false)
-                .WithHttpHealthCheck("/health")
-                .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
-
-            AddBaseBind(resourceBuilder);
-            connectionManager.AddWaitFor(resourceBuilder);
-            ApplyServiceName(resourceBuilder);
-        }
-        else
-        {
-            var resourceBuilder = builder.AddJavaScriptApp(name, path, "start")
-                .WithYarn()
-                .WithEnvironment("NODE_ENV", "development")
-                .WithEnvironment("API_HOST", $"http://localhost:{Constants.AppHostPort.ToString()}")
-                .WithEnvironment("Redis:Hosts:0:Host", () => connectionManager.Redis?.Host ?? string.Empty)
-                .WithEnvironment("Redis:Hosts:0:Port", () => connectionManager.Redis?.Port ?? string.Empty)
-                .WithEnvironment("REDIS_ENABLED", redisEnabled.ToString().ToLower())
-                .WithHttpEndpoint(targetPort: port)
-                .WithHttpHealthCheck("/health")
-                .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
-
-            if (isIntegrationTest)
-            {
-                // Same idea as for the projects, but socket.io reads its own `logPath` key.
-                resourceBuilder.WithEnvironment("logPath", AppPaths.GetTestLogsDirectory(basePath));
-            }
-
-            connectionManager.AddWaitFor(resourceBuilder);
-            ApplyServiceName(resourceBuilder);
-        }
-
-        return this;
-    }
 
     public ProjectConfigurator AddSsoAuth()
     {
@@ -354,6 +331,7 @@ public class ProjectConfigurator(
             var resourceBuilder = builder.AddJavaScriptApp(name, path, "start")
                 .WithYarn()
                 .WithEnvironment("NODE_ENV", "development")
+                .WithEnvironment("app:appsettings", AppPaths.GetConfigDirectory(basePath))
                 .WithEnvironment("API_HOST", $"http://localhost:{Constants.AppHostPort.ToString()}")
                 .WithHttpEndpoint(targetPort: port)
                 .WithHttpHealthCheck("/health")
@@ -472,17 +450,25 @@ public class ProjectConfigurator(
         }
         else
         {
+            // The port it listens on (config.json `app.port`) and the router and AI service it calls (config.json
+            // `app.proxy.url`, `app.aiService.url`), all this run's own (HostPorts).
+            var listenPort = HostPorts.Of(port);
+
             var resourceBuilder = builder.AddJavaScriptApp(name, path, "dev")
                 .WithYarn()
                 .WithEnvironment("NODE_ENV", "development")
+                .WithEnvironment("app:appsettings", AppPaths.GetConfigDirectory(basePath))
+                .WithEnvironment("app:port", listenPort.ToString(CultureInfo.InvariantCulture))
+                .WithEnvironment("API_HOST", $"http://localhost:{HostPorts.Of(Constants.AppHostPort).ToString(CultureInfo.InvariantCulture)}")
+                .WithEnvironment("AI_SERVICE_URL", $"http://localhost:{HostPorts.Of(Constants.AiPort).ToString(CultureInfo.InvariantCulture)}")
                 // `__` form, not `:` — AI.Chat's nconf would otherwise nest a
                 // `:`-keyed var and turn the `ai.mcp` array into an object.
-                .WithEnvironment("AI__MCP__0__ENDPOINT", new UriBuilder(Uri.UriSchemeHttp, "localhost", Constants.DocSpaceMcpPort) + "mcp")
+                .WithEnvironment("AI__MCP__0__ENDPOINT", new UriBuilder(Uri.UriSchemeHttp, "localhost", HostPorts.Of(Constants.DocSpaceMcpPort)) + "mcp")
                 .WithEnvironment("AI__DOCUMENT_AGENT__URL", () => _documentAgentUrl ?? builder.Configuration["AI:DOCUMENT_AGENT:URL"] ?? "")
                 .WithEnvironment("AI__DOCUMENT_AGENT__TOKEN", () => _documentAgentToken ?? builder.Configuration["AI:DOCUMENT_AGENT:TOKEN"] ?? "")
                 // The agent runs on the same network as the portal's MCP server, so it gets it too (see ASC.AI.Chat/README.md).
                 .WithEnvironment("AI__DOCUMENT_AGENT__SHARE_SYSTEM_SERVERS", "true")
-                .WithHttpEndpoint(targetPort: port)
+                .WithHttpEndpoint(targetPort: listenPort)
                 .WithHttpHealthCheck("/health")
                 .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
 
@@ -497,6 +483,8 @@ public class ProjectConfigurator(
                 // it). Four of them at once queue every other lookup behind them, including `localhost` for each
                 // call to the AI service and the router, and undici gives up after 10 s: random 500s in the run.
                 resourceBuilder.WithEnvironment("UV_THREADPOOL_SIZE", "64");
+                resourceBuilder.WithEnvironment("AI__PLUGIN_AGENT__SANDBOX_URL", "http://plugin-sandbox.invalid");
+                resourceBuilder.WithEnvironment("AI__PLUGIN_AGENT__SANDBOX_TOKEN", "integration-test");
             }
 
             resourceBuilder.WithEnvironment("openTelemetry:enable", "true");
@@ -545,27 +533,24 @@ public class ProjectConfigurator(
 
     public ProjectConfigurator AddIdentity()
     {
+        if (Constants.IsDotNetIdentity(builder.Configuration))
+        {
+            // one service for both containers: the application API and the OAuth2 server
+            if (isDocker)
+            {
+                AddIdentityDynamoDb(AddProjectDocker<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer));
+            }
+            else
+            {
+                AddIdentityDynamoDb(AddProjectWithDefaultConfiguration<ASC_Identity>(Constants.IdentityPort, Constants.IdentityRegistrationContainer));
+            }
+
+            return this;
+        }
+
         var path = Path.Combine("..", "ASC.Identity");
 
-        var registrationBuilder = builder
-            .AddDockerfile(Constants.IdentityRegistrationContainer, path)
-            .WithImageTag("dev")
-            .WithEnvironment("log:dir", "/logs")
-            .WithEnvironment("log:name", "identity.registration")
-            .WithEnvironment("SERVER_PORT", Constants.IdentityRegistrationPort.ToString())
-            .WithEnvironment("SPRING_PROFILES_ACTIVE", "dev,server")
-            .WithEnvironment("SPRING_APPLICATION_SIGNATURE_SECRET", builder.Configuration["core:machinekey"])
-            .WithEnvironment("SPRING_APPLICATION_NAME", "ASC.Identity.Registration")
-            .WithEnvironment("GRPC_CLIENT_AUTHORIZATION_ADDRESS", new UriBuilder("static", Constants.IdentityAuthorizationContainer, 9999).ToString())
-            .WithHttpEndpoint(Constants.IdentityRegistrationPort, Constants.IdentityRegistrationPort, isProxied: false)
-            .WithBuildArg("MODULE", "registration/registration-container")
-            // Spring boots long after the container reports Running; without this, anything waiting
-            // for the resource to go healthy (the integration-test fixtures) starts too early.
-            .WithHttpHealthCheck("/health")
-            .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
-
-        connectionManager.AddIdentityEnv(registrationBuilder);
-        ApplyServiceName(registrationBuilder);
+        AddJavaIdentityRegistration(path);
 
         var authorizationBuilder = builder
             .AddDockerfile(Constants.IdentityAuthorizationContainer, path)
@@ -577,7 +562,7 @@ public class ProjectConfigurator(
             .WithEnvironment("SPRING_APPLICATION_SIGNATURE_SECRET", builder.Configuration["core:machinekey"])
             .WithEnvironment("SPRING_APPLICATION_NAME", "ASC.Identity.Authorization")
             .WithEnvironment("GRPC_CLIENT_REGISTRATION_ADDRESS", new UriBuilder("static", Constants.IdentityRegistrationContainer, 8888).ToString())
-            .WithHttpEndpoint(Constants.IdentityAuthorizationPort, Constants.IdentityAuthorizationPort, isProxied: false)
+            .WithHttpEndpoint(HostPorts.Of(Constants.IdentityAuthorizationPort), Constants.IdentityAuthorizationPort, isProxied: false)
             .WithBuildArg("MODULE", "authorization/authorization-container")
             .WithHttpHealthCheck("/health")
             .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
@@ -586,6 +571,56 @@ public class ProjectConfigurator(
         ApplyServiceName(authorizationBuilder);
 
         return this;
+    }
+
+    /// <summary>
+    /// IDENTITY_DYNAMODB=true on a SaaS stack: a DynamoDB local in memory, where the service creates the Java client
+    /// table at start (design decision 25). The service uses the table only when identity:clients:store is dynamodb; this
+    /// flag alone leaves it on the database store.
+    /// </summary>
+    private void AddIdentityDynamoDb<T>(IResourceBuilder<T> identity) where T : IResourceWithEnvironment, IResourceWithWaitSupport
+    {
+        var isStandalone = string.Equals(builder.Configuration["APP_HOSTING_STANDALONE"], "true", StringComparison.OrdinalIgnoreCase);
+        if (isStandalone || !Constants.IsOn(builder.Configuration, "IDENTITY_DYNAMODB"))
+        {
+            return;
+        }
+
+        var dynamoDb = builder
+            .AddContainer(Constants.IdentityDynamoDbContainer, "amazon/dynamodb-local", Constants.DynamoDbLocalVersion)
+            .WithArgs("-jar", "DynamoDBLocal.jar", "-inMemory", "-sharedDb")
+            .WithHttpEndpoint(targetPort: Constants.DynamoDbLocalPort, name: "http")
+            .WithMemoryLimit(ContainerMemoryExtensions.DynamoDbLocalLimit);
+
+        // DynamoDB local takes any key; the SDK needs one to sign with.
+        identity.WithEnvironment("identity:dynamodb:serviceUrl", dynamoDb.GetEndpoint("http"))
+            .WithEnvironment("identity:dynamodb:accessKey", "local")
+            .WithEnvironment("identity:dynamodb:secretKey", "local")
+            .WithEnvironment("identity:dynamodb:createTable", "true")
+            .WaitFor(dynamoDb);
+    }
+
+    private void AddJavaIdentityRegistration(string path)
+    {
+        var registrationBuilder = builder
+            .AddDockerfile(Constants.IdentityRegistrationContainer, path)
+            .WithImageTag("dev")
+            .WithEnvironment("log:dir", "/logs")
+            .WithEnvironment("log:name", "identity.registration")
+            .WithEnvironment("SERVER_PORT", Constants.IdentityRegistrationPort.ToString())
+            .WithEnvironment("SPRING_PROFILES_ACTIVE", "dev,server")
+            .WithEnvironment("SPRING_APPLICATION_SIGNATURE_SECRET", builder.Configuration["core:machinekey"])
+            .WithEnvironment("SPRING_APPLICATION_NAME", "ASC.Identity.Registration")
+            .WithEnvironment("GRPC_CLIENT_AUTHORIZATION_ADDRESS", new UriBuilder("static", Constants.IdentityAuthorizationContainer, 9999).ToString())
+            .WithHttpEndpoint(HostPorts.Of(Constants.IdentityRegistrationPort), Constants.IdentityRegistrationPort, isProxied: false)
+            .WithBuildArg("MODULE", "registration/registration-container")
+            // Spring boots long after the container reports Running; without this, anything waiting
+            // for the resource to go healthy (the integration-test fixtures) starts too early.
+            .WithHttpHealthCheck("/health")
+            .WithUrlForEndpoint("http", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly);
+
+        connectionManager.AddIdentityEnv(registrationBuilder);
+        ApplyServiceName(registrationBuilder);
     }
 
     private void AddBaseBind<T>(IResourceBuilder<T> resourceBuilder) where T : ContainerResource

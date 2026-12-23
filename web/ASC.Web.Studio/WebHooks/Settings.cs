@@ -112,6 +112,11 @@ public class Settings
             logger.WarningRequestTimeoutTooLong(RequestTimeout.Value, MaxRequestTimeout);
             RequestTimeout = MaxRequestTimeout;
         }
+
+        // How long the sender sleeps when nothing is due, from half a second to a minute, e.g. "0.00:00:05". A new event
+        // wakes the sender of the instance that received it; a due retry waits for the next poll.
+        SenderPollPeriod = configuration.ReadInterval(WebhookDelivery.PollPeriodKey, WebhookDelivery.DefaultPollPeriod, TimeSpan.FromMilliseconds(500), TimeSpan.FromMinutes(1), logger);
+
         JournalRetentionDays = cfg.JournalRetentionDays is > 0 ? cfg.JournalRetentionDays : null;
         if (JournalRetentionDays > MaxDays)
         {
@@ -156,6 +161,12 @@ public class Settings
     public int? TrustedDaysCount { get; init; }
     public string[] Blacklist { get; init; }
     public TimeSpan? RequestTimeout { get; init; }
+
+    /// <summary>
+    /// How long the sender sleeps when nothing is due, read by the constructor from <c>webhooks:pollPeriod</c>. The name
+    /// differs from the key on purpose: the binding of the section fills the properties named like its keys.
+    /// </summary>
+    public TimeSpan SenderPollPeriod { get; } = WebhookDelivery.DefaultPollPeriod;
 
     /// <summary>
     /// How many days a delivery record is kept in the journal once nothing will send it any more, for every portal;

@@ -33,6 +33,16 @@
 
 namespace ASC.AppHost.Configuration;
 
+// The ports below are those a development run binds. A test run binds free ones in their place: the port a listener
+// of the run uses is HostPorts.Of(<the constant>), which a host-side address a test profile builds goes through - the
+// listener's own endpoint and every address of it the others are given. A port inside a container (the right-hand
+// side of a published port, RESTY_HTTP_PORT, an address on the container network) stays the constant, and so does a
+// proxied endpoint's port (MySQL, the forms PostgreSQL, the service containers of the docker mode): under the test
+// fixture the testing builder replaces it with one of its own, while an AppHost started on its own with a test
+// profile binds the constant. The resources no test
+// profile starts - SsoAuth, the document agent, WebDav, the DocSpace MCP server, the Playwright UIs - listen on their
+// constants whatever the run. A test run in the docker mode (Docker=true) does not take free ports: HostPorts.Of gives
+// the constants (Program.cs), and only the testing builder's proxied ports differ.
 public static class Constants
 {
     public const int AppHostPort = 8092;
@@ -41,7 +51,6 @@ public static class Constants
 
     public const int RestyPort = 8092;
     public const int RestyHttpsPort = 443;
-    public const int SocketIoPort = 9899;
     public const int SsoAuthPort = 9834;
     public const int AiChatPort = 9837;
     public const int DocumentAgentPort = 9838;
@@ -50,6 +59,27 @@ public static class Constants
     public const int WebDavPort = 1900;
     public const int IdentityRegistrationPort = 9090;
     public const int IdentityAuthorizationPort = 8080;
+
+    /// <summary>The .NET identity service (common/services/ASC.Identity), see <see cref="IsDotNetIdentity(IConfiguration)"/>.</summary>
+    public const int IdentityPort = 5028;
+
+    /// <summary>
+    /// Whether the identity service is the .NET one, started under the name of the Java registration container so
+    /// the tests and the router reach it where they reached the container. IDENTITY_DYNAMODB=true adds a DynamoDB local
+    /// for its client table on a SaaS stack (ProjectConfigurator.AddIdentityDynamoDb). IDENTITY_JAVA=true starts the two Java
+    /// containers instead, for a run to compare with. Both flags are read from the AppHost's configuration, so an
+    /// environment variable and an appsettings value of the AppHost set them alike.
+    /// </summary>
+    public static bool IsDotNetIdentity(IConfiguration configuration) => !IsOn(configuration, "IDENTITY_JAVA");
+
+    /// <summary>
+    /// Whether a flag of the AppHost is on. The AppHost does not reference ASC.Common, so the flag takes the values of
+    /// <c>ConfigurationValueExtensions.ReadBool</c> here; any other value is off, with no warning, since the graph is
+    /// built before the AppHost has a logger.
+    /// </summary>
+    public static bool IsOn(IConfiguration configuration, string key) =>
+        configuration[key]?.Trim().ToLowerInvariant() is "true" or "1" or "yes" or "on";
+
     public const int PeoplePort = 5004;
     public const int FilesPort = 5007;
     public const int WebApiPort = 5000;
@@ -64,6 +94,9 @@ public static class Constants
     public const int NotifyPort = 5005;
     public const int StudioNotifyPort = 5006;
     public const int OpensearchPort = 9200;
+    public const int MySqlPort = 33306;
+    public const int RedisPort = 6379;
+    public const int RabbitMqPort = 5672;
     public const int DocSpaceMcpPort = 8000;
     public const int PlaywrightUiPort = 3333;
     public const int E2ETestsUiPort = 3334;
@@ -84,13 +117,25 @@ public static class Constants
     public const string EditorsContainer = "onlyoffice-editors";
     public const string OpensearchContainer = "opensearch";
     public const string OpensearchVersion = "3.5.0";
-    public const string SocketIoContainer = "onlyoffice-socketIO";
+
+    // The built-in forms database (ConnectionStrings:formsAdmin): PostgreSQL with pg_cron, set up as a server shared
+    // by portals of different owners needs it. The port keeps clear of a local PostgreSQL on 5432.
+    public const string FormsPostgresContainer = "forms-postgres";
+    public const string PostgresVersion = "17";
+    public const int FormsPostgresPort = 35432;
+    public const string FormsDatabase = "forms";
+    public const string FormsAdminUser = "forms_admin";
     public const string DocSpaceMcpContainer = "onlyoffice-docspace-mcp";
     public const string DocumentAgentContainer = "onlyoffice-document-agent";
     public const string OtelCollectorContainer = "onlyoffice-otel-collector";
 
     public const string IdentityRegistrationContainer = "onlyoffice-identity-registration";
     public const string IdentityAuthorizationContainer = "onlyoffice-identity-authorization";
+
+    // The DynamoDB local of the .NET identity service's client table (IDENTITY_DYNAMODB=true on a SaaS stack).
+    public const string IdentityDynamoDbContainer = "onlyoffice-identity-dynamodb";
+    public const string DynamoDbLocalVersion = "3.0.0";
+    public const int DynamoDbLocalPort = 8000;
 
     // The Nextcloud the integration tests connect as third-party storage. The account is created by
     // the image on first start (SQLite, no volume), so every run begins with an empty one.
@@ -101,13 +146,19 @@ public static class Constants
 
     // Where the webhook tests run the WireMock they subscribe to, in the test process: on a loopback alias the
     // integration-test blacklist leaves open (ConnectionStringManager.AddBaseConfig) while 127.0.0.1 stays blocked.
+    // The port is HostPorts.Of(WebhookReceiverPort), like every other one of a test run.
     public const int WebhookReceiverPort = 18089;
     public const string WebhookReceiverHost = "127.0.0.2";
+
+    // The port of the webhook target of the Files suite (WebhookTarget there), on WebhookReceiverHost; the port is
+    // HostPorts.Of(FilesWebhookTargetPort), like every other one of a test run.
+    public const int FilesWebhookTargetPort = 18091;
 
     // Where the integration-test-billing profile points the billing, accounting and docscloud services
     // (ConnectionStringManager.UsePaymentServices): one WireMock the billing tests run in the test process, started
     // before the stack, since the services ask billing as soon as a portal is registered. Each path is the base URL
-    // that service's client joins its routes to, so the three stay apart on the one server.
+    // that service's client joins its routes to, so the three stay apart on the one server. The port is
+    // HostPorts.Of(PaymentStubPort), like every other one of a test run.
     public const string PaymentStubHost = "127.0.0.1";
     public const int PaymentStubPort = 18090;
     public const string PaymentStubBillingPath = "/billing/api";
@@ -128,6 +179,18 @@ public static class Constants
     // The billing tests of what it does (LowBalanceWarningTests) wait for its next run, so it is seconds, not the
     // minute buildtools/config sets.
     public static TimeSpan PaymentStubTopUpPeriod { get; } = TimeSpan.FromSeconds(5);
+    // The most bytes an uploaded migration backup may unpack to under the integration-test profile
+    // (migration:maxExtractedSize, set in ProjectConfigurator). The test portals run on an unlimited quota, which sets
+    // no limit of its own, so without it MigrationSizeLimitTests would have to unpack gigabytes to reach one.
+    public const long MigrationTestMaxExtractedSize = 64L * 1024 * 1024;
+    // migration:maxExtractedEntries of the same profile: the most entries such a backup may hold, low enough that
+    // MigrationSizeLimitTests reach it with an archive of a few kilobytes.
+    public const long MigrationTestMaxExtractedEntries = 1000;
+
+    // core:accounting:renewperiod of that profile: how often RenewSubscriptionService looks for wallet subscriptions
+    // that are due, and - as core:accounting:renewadvance is not set - how long before its due date one is renewed.
+    // The renewal tests (WalletRenewalTests) give a subscription a due date a few such periods ahead and wait for it.
+    public static TimeSpan PaymentStubRenewPeriod { get; } = TimeSpan.FromSeconds(5);
 
     // The delivery schedule of the integration-test profile (webhooks:retryIntervals and webhooks:requestTimeout,
     // set in ConnectionStringManager.AddBaseConfig): WebhookTestRetryCount retries WebhookTestRetryInterval apart,
@@ -137,6 +200,9 @@ public static class Constants
     public const int WebhookTestRetryCount = 3;
     public static TimeSpan WebhookTestRetryInterval { get; } = TimeSpan.FromMilliseconds(500);
     public static TimeSpan WebhookTestRequestTimeout { get; } = TimeSpan.FromSeconds(12);
+
+    // webhooks:pollPeriod of the same profile: the sender looks for due retries this often instead of every 5 seconds.
+    public static TimeSpan WebhookTestPollPeriod { get; } = TimeSpan.FromSeconds(1);
 
     // UrlValidator.DefaultBlacklist with 127.0.0.0/8 narrowed to 127.0.0.1/32: the receiver is reached as
     // WebhookReceiverHost, while localhost stays refused (bug 80980). A non-empty list replaces the default as a
@@ -149,7 +215,11 @@ public static class Constants
 
     // The services that get WebhookTestBlacklist: Web.Api checks the target of a subscription when it is saved, and
     // Web.Studio sends the deliveries. Every other UrlValidator caller of the profile keeps the default list, so the
-    // SSRF tests of the other suites run against what production refuses.
+    // SSRF tests of the other suites run against what production refuses. The Monolith of integration-test-monolith
+    // hosts both, so there the list reaches every UrlValidator caller of the one process.
     public static IReadOnlyList<string> WebhookTestBlacklistServices { get; } =
-        [ProjectConfigurator.GetProjectName<ASC_Web_Api>(), ProjectConfigurator.GetProjectName<ASC_Web_Studio>()];
+    [
+        ProjectConfigurator.GetProjectName<ASC_Web_Api>(), ProjectConfigurator.GetProjectName<ASC_Web_Studio>(),
+        ProjectConfigurator.GetProjectName<ASC_Monolith>()
+    ];
 }

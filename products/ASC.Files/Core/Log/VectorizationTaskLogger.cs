@@ -37,4 +37,7 @@ internal static partial class VectorizationTaskLogger
 {
     [LoggerMessage(LogLevel.Information, "Vectorization of file {fileId} canceled: the file has been deleted")]
     public static partial void InformationVectorizationCanceled(this ILogger<VectorizationTask> logger, int fileId);
+
+    [LoggerMessage(LogLevel.Warning, "The update of room {roomId} after a change of its files' vectorization was not sent")]
+    public static partial void WarningVectorizationRoomUpdateNotSent(this ILogger logger, int roomId, Exception exception);
 }

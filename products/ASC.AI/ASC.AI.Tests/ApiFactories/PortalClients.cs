@@ -45,6 +45,7 @@ public sealed class PortalClients : PortalClientsBase
     public HttpClient AiHttpClient { get; }
     public HttpClient FilesHttpClient { get; }
     public HttpClient PeopleHttpClient { get; }
+    public HttpClient StudioHttpClient { get; }
 
     /// <summary>ASC.AI's internal storage API (<c>/internal/ai</c>), the one the Node chat service calls.</summary>
     public RawApiClient Ai { get; }
@@ -65,6 +66,7 @@ public sealed class PortalClients : PortalClientsBase
     public DocSpace.API.SDK.Api.AI.EditorToolsApi AiEditorToolsApi { get; }
     public DocSpace.API.SDK.Api.AI.VectorizationApi AiVectorizationApi { get; }
     public DocSpace.API.SDK.Api.AI.WebSearchApi AiWebSearchApi { get; }
+    public DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi AiOpenAiPassthroughApi { get; }
 
     // Files service
     public FilesApi FilesApi { get; }
@@ -74,25 +76,48 @@ public sealed class PortalClients : PortalClientsBase
     public SharingApi SharingApi { get; }
     public FilesQuotaApi FilesQuotaApi { get; }
     public DocSpace.API.SDK.Api.Files.ThirdPartyIntegrationApi ThirdPartyIntegrationApi { get; }
+    public DocSpace.API.SDK.Api.Files.SettingsApi FilesSettingsApi { get; }
 
     /// <summary>The project routes of a room (<c>files/rooms/{id}/model</c>), on the Files service.</summary>
     public DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi { get; }
 
     // People service
     public ProfilesApi ProfilesApi { get; }
+    public UserStatusApi UserStatusApi { get; }
+    public UserTypeApi UserTypeApi { get; }
+    public UserDataApi UserDataApi { get; }
+    public DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi { get; }
+    public DocSpace.API.SDK.Api.Group.GroupApi GroupApi { get; }
+
+    /// <summary>The API keys of a member (<c>/api/2.0/keys</c>), on the People service: the scope suites sign in with one.</summary>
+    public DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi ApiKeysApi { get; }
+
+    // Identity (OAuth2): the registration service keeps the applications (/api/2.0/clients), the authorization
+    // service issues their tokens (/oauth2/token); the signature both ask for comes from Web.Api
+    public HttpClient IdentityRegistrationHttpClient { get; }
+    public HttpClient IdentityAuthorizationHttpClient { get; }
+    public DocSpace.API.SDK.Api.OAuth20.ClientManagementApi ClientManagementApi { get; }
+    public DocSpace.API.SDK.Api.Security.OAuth2Api OAuth2Api { get; }
 
     // Web.Api: the portal-wide AI switch (settings/ai-access)
     public CommonSettingsApi CommonSettingsApi { get; }
     public SettingsQuotaApi SettingsQuotaApi { get; }
 
+    /// <summary>The audit trail (<c>/api/2.0/security/audit</c>), read as the owner.</summary>
+    public DocSpace.API.SDK.Api.Security.AuditTrailDataApi AuditTrailDataApi { get; }
+
     // Web.Api: the portal quota and its features (automationapi gates the editor generator tools)
     public DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi { get; }
+
+    // Web.Api: whether the developer tools are limited to admins
+    public DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi { get; }
 
     public PortalClients(PortalContext context) : base(context)
     {
         AiHttpClient = CreateClient(ResourceNames.Ai);
         FilesHttpClient = CreateClient(ResourceNames.Files);
         PeopleHttpClient = CreateClient(ResourceNames.People);
+        StudioHttpClient = CreateClient(ResourceNames.WebStudio);
 
         Ai = new RawApiClient(AiHttpClient);
 
@@ -112,6 +137,7 @@ public sealed class PortalClients : PortalClientsBase
         AiEditorToolsApi = new DocSpace.API.SDK.Api.AI.EditorToolsApi(AiChatHttpClient, aiChatConfig);
         AiVectorizationApi = new DocSpace.API.SDK.Api.AI.VectorizationApi(AiChatHttpClient, aiChatConfig);
         AiWebSearchApi = new DocSpace.API.SDK.Api.AI.WebSearchApi(AiChatHttpClient, aiChatConfig);
+        AiOpenAiPassthroughApi = new DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi(AiChatHttpClient, aiChatConfig);
 
         var filesConfig = new Configuration { BasePath = BasePathOf(ResourceNames.Files) };
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);
@@ -121,13 +147,30 @@ public sealed class PortalClients : PortalClientsBase
         SharingApi = new SharingApi(FilesHttpClient, filesConfig);
         FilesQuotaApi = new FilesQuotaApi(FilesHttpClient, filesConfig);
         ThirdPartyIntegrationApi = new DocSpace.API.SDK.Api.Files.ThirdPartyIntegrationApi(FilesHttpClient, filesConfig);
+        FilesSettingsApi = new DocSpace.API.SDK.Api.Files.SettingsApi(FilesHttpClient, filesConfig);
         RoomsAiApi = new DocSpace.API.SDK.Api.Rooms.AIApi(FilesHttpClient, filesConfig);
 
-        ProfilesApi = new ProfilesApi(PeopleHttpClient, new Configuration { BasePath = BasePathOf(ResourceNames.People) });
+        var peopleConfig = new Configuration { BasePath = BasePathOf(ResourceNames.People) };
+        ProfilesApi = new ProfilesApi(PeopleHttpClient, peopleConfig);
+        UserStatusApi = new UserStatusApi(PeopleHttpClient, peopleConfig);
+        UserTypeApi = new UserTypeApi(PeopleHttpClient, peopleConfig);
+        UserDataApi = new UserDataApi(PeopleHttpClient, peopleConfig);
+        PeopleQuotaApi = new DocSpace.API.SDK.Api.People.QuotaApi(PeopleHttpClient, peopleConfig);
+        GroupApi = new DocSpace.API.SDK.Api.Group.GroupApi(PeopleHttpClient, peopleConfig);
+        ApiKeysApi = new DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi(PeopleHttpClient, peopleConfig);
+
+        IdentityRegistrationHttpClient = CreateIdentityClient(ResourceNames.IdentityRegistration, "ASC.AI.Tests/1.0");
+        IdentityAuthorizationHttpClient = CreateIdentityClient(IdentityFlowResource, "ASC.AI.Tests/1.0");
+        ClientManagementApi = new DocSpace.API.SDK.Api.OAuth20.ClientManagementApi(
+            IdentityRegistrationHttpClient,
+            new Configuration { BasePath = BasePathOf(ResourceNames.IdentityRegistration) });
 
         var webApiConfig = new Configuration { BasePath = BasePathOf(ResourceNames.WebApi) };
+        OAuth2Api = new DocSpace.API.SDK.Api.Security.OAuth2Api(WebApiHttpClient, webApiConfig);
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new SettingsQuotaApi(WebApiHttpClient, webApiConfig);
+        AuditTrailDataApi = new DocSpace.API.SDK.Api.Security.AuditTrailDataApi(WebApiHttpClient, webApiConfig);
         QuotaApi = new DocSpace.API.SDK.Api.Portal.QuotaApi(WebApiHttpClient, webApiConfig);
+        AccessToDevToolsApi = new DocSpace.API.SDK.Api.Security.AccessToDevToolsApi(WebApiHttpClient, webApiConfig);
     }
 }

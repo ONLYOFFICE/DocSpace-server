@@ -35,14 +35,13 @@ namespace ASC.Web.Api.Tests.Tests._08_OAuth2.ClientQuerying;
 
 /// <summary>
 /// GET /api/2.0/clients/consents — the OAuth2 consents the caller has granted to third-party
-/// apps. A real, non-empty consent can only be produced by the authorization-code browser flow
-/// (see <c>authorization.spec.ts</c>), which is not automatable here, so only the cases that need
-/// no prior consent are ported: an empty list, the pagination envelope, and the permission checks.
+/// apps: an empty list, the pagination envelope, the permission checks, and a consent given
+/// through the authorization flow (the consent scenario of the Java <c>AbstractRegistrationServiceIT</c>).
 ///
-/// The two positive cases read raw JSON for the same reason as <see cref="GetClientsTests"/>: the
+/// The positive cases read raw JSON for the same reason as <see cref="GetClientsTests"/>: the
 /// generated <c>PageableModificationResponse.LastModifiedOn</c> is a non-nullable <c>DateTime</c>
-/// that is <c>null</c> on the wire whenever there is no last-seen cursor, which is always true
-/// here since neither case has a prior consent — see <see cref="ClientQueryingTestBase"/>.
+/// that is <c>null</c> on the wire whenever there is no last-seen cursor — see
+/// <see cref="ClientQueryingTestBase"/>.
 /// </summary>
 [Trait("Category", "OAuth2")]
 public class GetConsentsTests(
@@ -60,6 +59,21 @@ public class GetConsentsTests(
 
         // Assert
         page.GetProperty("data").EnumerateArray().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetConsents_AfterAConsent_ListsTheClient()
+    {
+        // Arrange
+        var client = await CreateFlowClientAsync();
+        await CodeAsync(client.ClientId);
+
+        // Act
+        var page = await GetPageAsync("api/2.0/clients/consents?limit=50");
+
+        // Assert
+        page.GetProperty("data").EnumerateArray().Select(c => c.GetProperty("client").GetProperty("client_id").GetString())
+            .Should().Equal(client.ClientId);
     }
 
     [Fact]
@@ -89,21 +103,22 @@ public class GetConsentsTests(
         exception.ErrorCode.Should().Be(403);
     }
 
-    // TS ported this as test.fail("BUG 81729"): a guest is refused everywhere else in this suite
-    // with 403, so a guest reading their own (empty) consent list should be refused the same way.
+    // Bug 81729: a guest reading their own (empty) consent list was expected to be refused with 403 like everywhere else
+    // in this suite. The published contract allows guests here (no role check), and the TS suite now expects 200 with the
+    // guest's own consents. The typed call reported the answer as 500 because the SDK cannot read the null cursor (see
+    // ClientQueryingTestBase), so the status is read raw.
     [Trait("Bug", "81729")]
     [Fact]
-    public async Task GetConsents_Guest_ThrowsForbidden()
+    public async Task GetConsents_Guest_ReturnsOwnConsents()
     {
         // Arrange
         var guest = await InviteGuest();
         await ApplySignatureAsync(guest);
 
         // Act
-        var exception = await Assert.ThrowsAsync<ApiException>(
-            async () => await _clientQueryingApi.GetConsentsAsync(50, cancellationToken: TestContext.Current.CancellationToken));
+        using var response = await _identityClient.GetAsync("api/2.0/clients/consents?limit=50", TestContext.Current.CancellationToken);
 
         // Assert
-        exception.ErrorCode.Should().Be(403);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 }

@@ -259,10 +259,10 @@ public class FilesMessageService(
         eventDescriptionFrom.ParentTitle = null;
         eventDescriptionFrom.ParentType = 0;
 
-        var toReferences = GetReferences(toParents);
-        var fromReferences = GetReferences(fromParents);
+        var toReferences = IsInAiProject(to, toParents) ? null : GetReferences(toParents);
+        var fromReferences = IsInAiProject(from, fromParents) ? null : GetReferences(fromParents);
 
-        toReferences.Add(new FilesAuditReference { EntryId = target.Id, EntryType = (byte)target.FileEntryType });
+        toReferences?.Add(new FilesAuditReference { EntryId = target.Id, EntryType = (byte)target.FileEntryType });
 
         var jsonTo = JsonSerializer.Serialize(eventDescriptionTo, _serializerOptions);
         messageService.SendHeadersMessage(action, MessageTarget.Create([target.Id, to.Id]), headers, Append(description, jsonTo), toReferences);
@@ -384,11 +384,16 @@ public class FilesMessageService(
             ? folder
             : parents.FirstOrDefault(x => x.IsRoom);
 
-        var desc = GetEventDescription(action, oldTitle, userid, userRole, room?.Id ?? -1, room?.Title, room is { FolderType: FolderType.AiRoom }, entry.CreateBy);
+        var desc = GetEventDescription(action, oldTitle, userid, userRole, room?.Id ?? -1, room?.Title, room?.FolderType, entry.CreateBy);
 
         if (room is { SettingsPrivate: true })
         {
             desc.PrivateTitles = GetPrivateTitles(entry, parents, oldTitle);
+        }
+
+        if (entry is Folder<int> folderEntry)
+        {
+            desc.Type = (int)folderEntry.FolderType;
         }
 
         if (!HistoryService.TrackedActions.Contains(action))
@@ -396,14 +401,16 @@ public class FilesMessageService(
             return new FileEntryData(JsonSerializer.Serialize(desc, _serializerOptions), null);
         }
 
-        var references = parents.Where(x => !x.IsRoot).Select(x =>
-            new FilesAuditReference
-            {
-                EntryId = x.Id,
-                EntryType = (byte)x.FileEntryType
-            }).ToList();
+        var references = room is { FolderType: FolderType.AiProjectRoom }
+            ? null
+            : parents.Where(x => !x.IsRoot).Select(x =>
+                new FilesAuditReference
+                {
+                    EntryId = x.Id,
+                    EntryType = (byte)x.FileEntryType
+                }).ToList();
 
-        if (action is not (MessageAction.FileDeleted or MessageAction.FolderDeleted or MessageAction.RoomDeleted))
+        if (references != null && action is not (MessageAction.FileDeleted or MessageAction.FolderDeleted or MessageAction.RoomDeleted))
         {
             references.Add(new FilesAuditReference
             {
@@ -436,12 +443,6 @@ public class FilesMessageService(
             ? (int)parentType.Value
             : (int)parent.FolderType;
 
-        if (entry.FileEntryType == FileEntryType.Folder)
-        {
-            var f = entry as Folder<int>;
-            desc.Type = (int)f.FolderType;
-        }
-
         return new FileEntryData(JsonSerializer.Serialize(desc, _serializerOptions), references);
     }
 
@@ -452,25 +453,26 @@ public class FilesMessageService(
 
         var (roomId, roomTitle, folderType) = await folderDao.GetParentRoomInfoFromFileEntryAsync(entry);
 
-        var desc = GetEventDescription(action, oldTitle, userid, userRole, roomId, roomTitle, folderType == FolderType.AiRoom);
+        var desc = GetEventDescription(action, oldTitle, userid, userRole, roomId, roomTitle, folderType);
         var json = JsonSerializer.Serialize(desc, _serializerOptions);
 
         return new FileEntryData(json, null);
     }
 
-    private static EventDescription<T> GetEventDescription<T>(MessageAction action, string oldTitle, Guid userid, FileShare userRole, T roomId, string roomTitle, bool isAgent, Guid? createBy = null)
+    private static EventDescription<T> GetEventDescription<T>(MessageAction action, string oldTitle, Guid userid, FileShare userRole, T roomId, string roomTitle, FolderType? roomType, Guid? createBy = null)
     {
         var desc = new EventDescription<T>
         {
             RoomId = roomId,
             RoomTitle = roomTitle,
             CreateBy = createBy,
-            IsAgent = isAgent
+            IsAgent = roomType == FolderType.AiRoom,
+            IsAiChat = roomType?.IsAiChatRoom() == true ? true : null
         };
 
         switch (action)
         {
-            case MessageAction.RoomRenamed or MessageAction.AgentRenamed when !string.IsNullOrEmpty(oldTitle):
+            case MessageAction.RoomRenamed or MessageAction.AgentRenamed or MessageAction.SkillSetRenamed or MessageAction.KnowledgeBaseRenamed when !string.IsNullOrEmpty(oldTitle):
                 desc.RoomOldTitle = oldTitle;
                 break;
             case MessageAction.RoomCreateUser or MessageAction.RoomRemoveUser or MessageAction.RoomChangeOwner when userid != Guid.Empty:
@@ -521,6 +523,11 @@ public class FilesMessageService(
     private static bool IsInPrivateRoom(Folder<int> folder, List<Folder<int>> parents)
     {
         return (folder.IsRoom ? folder : parents.Find(x => x.IsRoom)) is { SettingsPrivate: true };
+    }
+
+    private static bool IsInAiProject(Folder<int> folder, List<Folder<int>> parents)
+    {
+        return (folder.IsRoom ? folder : parents.Find(x => x.IsRoom)) is { FolderType: FolderType.AiProjectRoom };
     }
 
     private static Folder<T> FindRoom<T>(Folder<T> folder, List<Folder<T>> parents)

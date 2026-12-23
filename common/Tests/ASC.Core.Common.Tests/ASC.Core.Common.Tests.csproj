@@ -32,12 +32,42 @@
     <!-- ASC.FederatedLogin carries JsCallbackHelper: the validation of the values spliced into the OAuth callback page. -->
     <ProjectReference Include="..\..\ASC.FederatedLogin\ASC.FederatedLogin.csproj" />
     <!-- ASC.Files.Core carries the file, folder and room webhook payloads: WebhookPayloadSerializationTests serializes
-         them as the publisher does, and the contract they describe is checked by WebhookContractTests, both without
-         starting the Aspire host the ASC.Files.Tests assembly needs. -->
+         them as the publisher does, and the contract they describe is checked by WebhookContractTests. It also carries
+         the template gallery client that OFormRequestManagerTests runs against a stub gallery. None of them start the
+         Aspire host the ASC.Files.Tests assembly needs. -->
     <ProjectReference Include="..\..\..\products\ASC.Files\Core\ASC.Files.Core.csproj" />
     <!-- ASC.Webhooks.Contract generates docspace-webhooks.yaml: WebhookContractTests fails when the committed contract
          no longer matches the payload DTOs. -->
     <ProjectReference Include="..\..\Tools\ASC.Webhooks.Contract\ASC.Webhooks.Contract.csproj" />
+    <!-- ASC.Migrations.Core carries MigrationContext, from which the migrations are generated: its model holds every
+         table of the schema, including those whose runtime context lives in a project not referenced here
+         (BackupsContext in ASC.Data.Backup.Core, LegacyAiDbContext in the AI service), so PersistedEnumValuesTests
+         sees every stored enum. -->
+    <ProjectReference Include="..\..\Tools\ASC.Migrations.Core\ASC.Migrations.Core.csproj" />
+    <!-- ASC.Api.Documentation puts the call and webhook examples on the API reference pages: ExampleTabsTests and
+         WebhookExamplesTests check how it reads the snippet files and the webhook templates. -->
+    <ProjectReference Include="..\..\Tools\ASC.Api.Documentation\ASC.Api.Documentation\ASC.Api.Documentation.csproj" />
+    <!-- ASC.People and ASC.AI.Worker carry the service extensions that register the document service clients, and
+         ASC.Files (Files.Server) the one that registers the template gallery client:
+         HostHttpClientRegistrationTests calls them on a bare service collection. -->
+    <ProjectReference Include="..\..\..\products\ASC.People\Server\ASC.People.csproj" />
+    <ProjectReference Include="..\..\..\products\ASC.AI\Worker\ASC.AI.Worker.csproj" />
+    <ProjectReference Include="..\..\..\products\ASC.Files\Server\ASC.Files.csproj" />
+    <!-- ASC.Files.Worker carries IndexEventProcessingService: IndexEventProcessingServiceTests runs it on a channel of its own. -->
+    <ProjectReference Include="..\..\..\products\ASC.Files\Worker\ASC.Files.Worker.csproj" />
+    <ProjectReference Include="..\..\ASC.Socket.Server\ASC.Socket.Server.csproj" />
+    <!-- ASC.Web.Studio carries SocketHost, the hub of each Web.Studio process: SocketMultiNodeTests runs two of them on one
+         transport. -->
+    <ProjectReference Include="..\..\..\web\ASC.Web.Studio\ASC.Web.Studio.csproj" />
+    <!-- ASC.Migration.Core carries the data import: MigrationFolderCleanerTests runs the pass that deletes its
+         abandoned upload folders, ProtoContractSubTypesTests checks its events and contracts. -->
+    <ProjectReference Include="..\..\ASC.Migration\ASC.Migration.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- SocketHubRefusalsTests checks this reader of the integration suites against the real log message. The file alone:
+         ASC.Tests.Common would bring the Aspire AppHost. -->
+    <Compile Include="..\ASC.Tests.Common\ApiFactories\SocketHubRefusals.cs" Link="SocketHubRefusals.cs" />
   </ItemGroup>
 
   <ItemGroup>

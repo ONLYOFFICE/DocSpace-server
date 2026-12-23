@@ -76,6 +76,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     // listen on 127.0.0.1 only, so every new connection waited ~2 s for the refusal before falling back.
     private readonly SocketsHttpHandler _sharedHandler = new() { UseCookies = false, ConnectCallback = ConnectAsync };
 
+    // The same, for a test that reads a redirect itself: the answer comes back with its Location instead of being followed.
+    private readonly SocketsHttpHandler _noRedirectHandler = new() { UseCookies = false, AllowAutoRedirect = false, ConnectCallback = ConnectAsync };
+
     /// <summary>The base domain of the test portals: each one is <c>&lt;alias&gt;.docspace.localhost</c>.</summary>
     public const string BaseDomain = "docspace.localhost";
 
@@ -114,8 +117,24 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     protected virtual IEnumerable<string> LazyResources => [];
 
+    /// <summary>
+    /// Services of <see cref="Resources"/> every test may need but the set-up and the warm-up do not: the run waits
+    /// for them while those go on, not before. For a service that starts long after the rest of the stack.
+    /// </summary>
+    protected virtual IEnumerable<string> LateResources => [];
+
+    /// <summary>
+    /// Whether any test may need the router: the services themselves call through it, a deletion of a member the identity
+    /// service and the AI chat its backends. The run then waits for it like for <see cref="LateResources"/>. The container
+    /// is "healthy" as soon as it runs, before nginx listens, and until then it drops every connection.
+    /// </summary>
+    protected virtual bool NeedsRouter => false;
+
     private readonly Lock _routerLock = new();
     private Task? _routerUp;
+
+    private readonly Lock _socketHubLock = new();
+    private Task? _socketHubUp;
 
     private readonly Lock _lazyResourcesLock = new();
     private Task? _lazyResourcesHealthy;
@@ -126,7 +145,45 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// graph than <c>integration-test</c> gets a profile of its own there rather than pruning the graph
     /// here — one mechanism for "what starts", not two.
     /// </summary>
-    protected virtual string LaunchProfile => "integration-test";
+    protected virtual string LaunchProfile => Monolith ? MonolithProfile : "integration-test";
+
+    /// <summary>
+    /// Whether this run asks for the Monolith stack: the environment variable <c>DOCSPACE_TEST_MONOLITH=true</c> of
+    /// the test process. The stack runs the single-process host in place of the services and gives it no Redis and
+    /// no RabbitMQ, as a single-server installation runs it; a suite with a profile of its own is not affected. A
+    /// test that reads the services' Redis or their bus itself, or the router's CSP block, has nothing to talk to there.
+    /// </summary>
+    public static bool Monolith =>
+        string.Equals(Environment.GetEnvironmentVariable(ServiceLogs.MonolithVariable), "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether this suite runs on the Monolith stack: false for a suite with a profile of its own, whatever the variable says.</summary>
+    public bool OnMonolithStack => LaunchProfile == MonolithProfile;
+
+    private const string MonolithProfile = "integration-test-monolith";
+
+    // The services the Monolith runs in its one process.
+    private static readonly HashSet<string> _monolithServices =
+    [
+        ResourceNames.ApiSystem, ResourceNames.WebApi, ResourceNames.Files, ResourceNames.People, ResourceNames.Ai,
+        ResourceNames.AiWorker, ResourceNames.Backup, ResourceNames.BackupWorker, ResourceNames.WebStudio
+    ];
+
+    /// <summary>
+    /// The resource that runs <paramref name="resource"/> in this suite's stack: the Monolith for a service it hosts
+    /// when the suite runs on the Monolith stack, the resource itself otherwise.
+    /// </summary>
+    private string HostOf(string resource)
+    {
+        if (!OnMonolithStack)
+        {
+            return resource;
+        }
+
+        // The Monolith hosts the .NET identity service; the Java one (IDENTITY_JAVA=true) keeps its own containers.
+        var hosted = _monolithServices.Contains(resource) || (resource == ResourceNames.IdentityRegistration && !HasResource(resource));
+
+        return hosted ? ResourceNames.Monolith : resource;
+    }
 
     /// <summary>
     /// Whether the stack runs as a standalone installation (the default) or as SaaS. Standalone resolves the current
@@ -135,6 +192,53 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// the request host, so the clients send the portal as <c>Host</c> too, and it names the portals itself.
     /// </summary>
     protected virtual bool Standalone => true;
+
+    /// <summary>
+    /// Whether this suite's services run as containers (the AppHost's docker mode): see <see cref="IsDocker"/>.
+    /// </summary>
+    protected bool Docker => IsDocker(LaunchProfile);
+
+    /// <summary>
+    /// Whether a run of <paramref name="launchProfile"/> is in the docker mode: the <c>Docker</c> environment variable
+    /// of the test process when it is set, otherwise the <c>Docker</c> value of the profile's
+    /// <c>environmentVariables</c> in the AppHost's <c>launchSettings.json</c>, otherwise not - the order in which the
+    /// AppHost would read them, where the testing builder adds a profile's values only for keys nothing else set. The
+    /// fixture decides it before the AppHost starts, because it decides whether the run takes free ports
+    /// (<see cref="HostPorts.UseFreePorts"/>) or the fixed ones, and hands the AppHost the value it decided by.
+    /// </summary>
+    public static bool IsDocker(string launchProfile)
+    {
+        var value = Environment.GetEnvironmentVariable("Docker");
+
+        if (string.IsNullOrEmpty(value))
+        {
+            value = ReadLaunchProfileVariable(launchProfile, "Docker");
+        }
+
+        return string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // For the AppHost itself Aspire generates ProjectPath as the project directory.
+    private static string? ReadLaunchProfileVariable(string launchProfile, string name)
+    {
+        var path = Path.Combine(Projects.ASC_AppHost.ProjectPath, "Properties", "launchSettings.json");
+
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        using var document = JsonDocument.Parse(File.ReadAllText(path),
+            new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+
+        return document.RootElement.TryGetProperty("profiles", out var profiles)
+               && profiles.TryGetProperty(launchProfile, out var profile)
+               && profile.TryGetProperty("environmentVariables", out var variables)
+               && variables.TryGetProperty(name, out var value)
+               && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+    }
 
     /// <summary>Builds the suite's own client bundle for a freshly registered portal.</summary>
     protected abstract TClients CreateClients(PortalContext context);
@@ -186,6 +290,24 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     public async ValueTask InitializeAsync()
     {
+        // The first seconds of a run start hundreds of tests at once, and the thread pool adds threads slowly above
+        // its minimum, the processor count. A server inside the test process (the webhook receiver) then did not answer
+        // the portal's probe for 15 s, past the probe's 10 s timeout (measured from outside the process, 2026-12-19).
+        ThreadPool.GetMinThreads(out var minWorkers, out var minCompletionPorts);
+        ThreadPool.SetMinThreads(Math.Max(minWorkers, 256), Math.Max(minCompletionPorts, 256));
+
+        // Before anything reads a port, the stubs of OnStartingAsync included: the listeners with a port of their own -
+        // services, router, socket, published container ports, stubs - take a free one (HostPorts), the proxied
+        // endpoints get one from DCP, so a run of another checkout or a development stack can run at the same time.
+        // The AppHost runs in this process and reads the same table. Not in the docker mode, whose containers publish
+        // their fixed ports: the AppHost is handed this decision (Docker below), so both sides read the same ports.
+        var docker = Docker;
+
+        if (!docker)
+        {
+            HostPorts.UseFreePorts();
+        }
+
         await OnStartingAsync();
 
         // Start the Aspire AppHost with the suite's launch profile.
@@ -193,69 +315,104 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         // Origin header first (see TenantManager.SetCurrentTenantAsync), which is how every test
         // is scoped to its own freshly registered portal; see Standalone for the SaaS stack.
         var appHost = await DistributedApplicationTestingBuilder.CreateAsync<Projects.ASC_AppHost>(
-            [$"DOTNET_LAUNCH_PROFILE={LaunchProfile}", "SKIP_CLIENT=true", $"APP_HOSTING_STANDALONE={(Standalone ? "true" : "false")}"]);
+            [$"DOTNET_LAUNCH_PROFILE={LaunchProfile}", "SKIP_CLIENT=true", $"APP_HOSTING_STANDALONE={(Standalone ? "true" : "false")}",
+             $"Docker={(docker ? "true" : "false")}"]);
 
         appHost.Configuration["DOTNET_DASHBOARD_OTLP_ENDPOINT_URL"] = "";
         appHost.Configuration["ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL"] = "";
 
         _app = await appHost.BuildAsync();
+        using var startUpTrace = StartUpTrace.Begin(_app);
         await _app.StartAsync();
+        startUpTrace.Mark("app.started");
 
         // Wait for services to be healthy
         var resourceNotifications = _app.ResourceNotifications;
-        var resources = new[] { ResourceNames.ApiSystem, ResourceNames.WebApi }.Union(Resources).ToList();
+        var late = LateResources.ToList();
+        var resources = new[] { ResourceNames.ApiSystem, ResourceNames.WebApi }.Union(Resources).Except(late).ToList();
 
         // Bounded: a resource that dies without ever reporting a state would otherwise leave the whole
         // assembly waiting forever instead of failing it.
         using var startUp = new CancellationTokenSource(_startUpBudget);
 
-        try
+        async Task WaitHealthyAsync(List<string> waited)
         {
-            await Task.WhenAll(resources.Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
-        }
-        catch (OperationCanceledException) when (startUp.IsCancellationRequested)
-        {
-            throw new TimeoutException(
-                $"The Aspire stack did not come up within {_startUpBudget.TotalMinutes} minutes. It was "
-                + $"waited on for: {string.Join(", ", resources)}. The log of whichever of them never "
-                + "went healthy is the one to read, not this.");
+            try
+            {
+                await Task.WhenAll(waited.Select(HostOf).Distinct().Select(r => resourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
+            }
+            catch (OperationCanceledException) when (startUp.IsCancellationRequested)
+            {
+                throw new TimeoutException(
+                    $"The Aspire stack did not come up within {_startUpBudget.TotalMinutes} minutes. It was "
+                    + $"waited on for: {string.Join(", ", waited)}. The log of whichever of them never "
+                    + "went healthy is the one to read, not this.");
+            }
         }
 
-        foreach (var resource in resources.Union(LazyResources))
+        // The late ones are waited for while the set-up and the warm-up below go on, and before the first test.
+        var lateHealthy = Task.WhenAll(WaitHealthyAsync(late), NeedsRouter && Standalone ? WaitForRouterAsync() : Task.CompletedTask);
+
+        try
+        {
+            await WaitHealthyAsync(resources);
+
+            startUpTrace.Mark("resources.healthy");
+
+            foreach (var resource in resources.Union(LazyResources))
+            {
+                _baseAddresses[resource] = ResolveBaseAddress(resource);
+            }
+
+            // A lazy Nextcloud counts too: its address is known once the stack runs, and the tests that use it wait for
+            // it themselves before they read these settings.
+            if (resources.Union(LazyResources).Contains(ResourceNames.Nextcloud))
+            {
+                PublishNextcloudSettings();
+            }
+
+            // A single ApiSystem client is enough: portal registration is tenant-agnostic and only
+            // issues stateless POSTs, so it is safe to share across parallel tests.
+            _apiSystemClient = CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], origin: null);
+
+            // Before the first request of the run — see the method for why the order matters.
+            await DisableStartDocsAsync();
+
+            await InitializePasswordSaltAsync();
+
+            // A SaaS installation takes its base domain from the configuration; ApiSystem saves it for a server one only.
+            if (Standalone)
+            {
+                await SetBaseDomainAsync();
+            }
+
+            await OnStartedAsync();
+
+            // Warm up the full portal flow ONCE, serially, before any test runs. Without this, the moment
+            // the host goes healthy every parallel test class fires portal/register simultaneously against
+            // a completely cold system (JIT of the large registration flow, EF model init, first DB pool
+            // open, cache population). That thundering herd of cold registrations contends heavily and can
+            // stall. Paying those one-time costs once here keeps the parallel flood hitting warm code paths.
+            await WarmUpAsync();
+
+            startUpTrace.Mark("warmed.up");
+        }
+        catch
+        {
+            // the failure of the early wait or of the set-up is the one to report; the late wait is observed and dropped
+            await lateHealthy.ContinueWith(_ => { }, TaskScheduler.Default);
+
+            throw;
+        }
+
+        await lateHealthy;
+
+        foreach (var resource in late)
         {
             _baseAddresses[resource] = ResolveBaseAddress(resource);
         }
 
-        // A lazy Nextcloud counts too: its address is known once the stack runs, and the tests that use it wait for
-        // it themselves before they read these settings.
-        if (resources.Union(LazyResources).Contains(ResourceNames.Nextcloud))
-        {
-            PublishNextcloudSettings();
-        }
-
-        // A single ApiSystem client is enough: portal registration is tenant-agnostic and only
-        // issues stateless POSTs, so it is safe to share across parallel tests.
-        _apiSystemClient = CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], origin: null);
-
-        // Before the first request of the run — see the method for why the order matters.
-        await DisableStartDocsAsync();
-
-        await InitializePasswordSaltAsync();
-
-        // A SaaS installation takes its base domain from the configuration; ApiSystem saves it for a server one only.
-        if (Standalone)
-        {
-            await SetBaseDomainAsync();
-        }
-
-        await OnStartedAsync();
-
-        // Warm up the full portal flow ONCE, serially, before any test runs. Without this, the moment
-        // the host goes healthy every parallel test class fires portal/register simultaneously against
-        // a completely cold system (JIT of the large registration flow, EF model init, first DB pool
-        // open, cache population). That thundering herd of cold registrations contends heavily and can
-        // stall. Paying those one-time costs once here keeps the parallel flood hitting warm code paths.
-        await WarmUpAsync();
+        startUpTrace.Mark("late.healthy");
     }
 
     /// <summary>
@@ -389,12 +546,22 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// (clients scoped via the <c>Origin</c> header, plus the portal's own owner).
     /// Each test owns its own bundle, which is what makes the tests safe to run in parallel.
     /// </summary>
-    public async Task<TClients> CreatePortalAsync(CancellationToken cancellationToken = default)
+    public Task<TClients> CreatePortalAsync(CancellationToken cancellationToken = default)
+    {
+        return CreatePortalAsync(null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Registers a brand-new portal like <see cref="CreatePortalAsync(CancellationToken)"/>, letting
+    /// <paramref name="configure"/> change the registration first - e.g. drop the password, which leaves the
+    /// first-run wizard of a server installation pending. The bundle's owner keeps the suite's credentials.
+    /// </summary>
+    public async Task<TClients> CreatePortalAsync(Action<RegisterPortalModel>? configure, CancellationToken cancellationToken = default)
     {
         // Lowercase, starts with a letter, 13 chars (> 6) — a valid portal alias and Origin host.
         var portalName = "t" + Guid.NewGuid().ToString("N")[..12];
 
-        var registration = await Timing.Measure("portal.register", () => RegisterPortalAsync(new RegisterPortalModel
+        var model = new RegisterPortalModel
         {
             PortalName = portalName,
             FirstName = "Portal",
@@ -404,7 +571,19 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
             Language = "en-US",
             TimeZoneName = "UTC",
             SkipWelcome = true
-        }, cancellationToken));
+        };
+
+        configure?.Invoke(model);
+
+        // The suite's own password goes as its hash, the way a client sends it: the server otherwise derives the same
+        // hash for every portal of the run. A registration whose password the test changed or dropped goes as it is.
+        if (model.Password == Initializer.OwnerPassword && model.PasswordHash is null)
+        {
+            model.PasswordHash = Initializer.GetClientPassword(Initializer.OwnerPassword);
+            model.Password = null;
+        }
+
+        var registration = await Timing.Measure("portal.register", () => RegisterPortalAsync(model, cancellationToken));
 
         // A SaaS ApiSystem ignores the requested name and picks one of its own.
         if (!Standalone)
@@ -420,7 +599,27 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         };
 
         return CreateClients(new PortalContext(
-            portalName, registration.Tenant.TenantId, owner, _baseAddresses, CreateRawClient));
+            portalName, registration.Tenant.TenantId, owner, _baseAddresses, CreateRawClient,
+            (baseAddress, origin) => CreateRawClient(baseAddress, origin, _noRedirectHandler)));
+    }
+
+    /// <summary>
+    /// A raw client of ASC.ApiSystem, which has no SDK. Without <paramref name="portal"/> it is anonymous; with
+    /// it, it is bound to that portal and carries the sign-in of its Web.Api client (the <c>auth:portal</c>
+    /// scheme), as the server-only methods (<c>portal/status</c>, <c>portal/remove</c>, <c>portal/get</c>) need.
+    /// The caller disposes it.
+    /// </summary>
+    public HttpClient CreateApiSystemClient(PortalClientsBase? portal = null)
+    {
+        if (portal is null)
+        {
+            return CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], origin: null);
+        }
+
+        var client = CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], $"http://{portal.PortalName}");
+        client.DefaultRequestHeaders.Authorization = portal.WebApiHttpClient.DefaultRequestHeaders.Authorization;
+
+        return client;
     }
 
     /// <summary>
@@ -461,6 +660,17 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         Initializer.InitializePasswordHasher(settings.PasswordHash);
     }
 
+    // The Monolith does not use the stack's broker: its event bus is in-process, so a test cannot listen to it or
+    // publish on it.
+    private void SkipWithoutBroker()
+    {
+        if (OnMonolithStack)
+        {
+            // xUnit's contract of a dynamic skip; Assert.Skip is in xunit.v3.assert, which this library does not reference
+            throw new InvalidOperationException(DynamicSkipToken.Value + "the event bus of the Monolith stack is in-process: no broker to listen to or publish on");
+        }
+    }
+
     /// <summary>
     /// Starts listening on the stack's event bus for events of one type, named as the services name it (the type's
     /// name, e.g. <c>NotifyItemIntegrationEvent</c>). Start it before the call under test: it sees only what is
@@ -468,7 +678,21 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     public async Task<EventBusProbe> ListenToEventBusAsync(string eventName, CancellationToken cancellationToken = default)
     {
+        SkipWithoutBroker();
+
         return await EventBusProbe.StartAsync(await GetConnectionStringAsync(ResourceNames.Messaging, cancellationToken), eventName, cancellationToken);
+    }
+
+    /// <summary>
+    /// Publishes an event on the stack's event bus as a service would, for a test of what a handler does with an event
+    /// whose publisher the stack cannot reach (an LDAP synchronization). Everything else is tested through the API call
+    /// that publishes the event.
+    /// </summary>
+    public async Task PublishToEventBusAsync(IntegrationEvent @event, CancellationToken cancellationToken = default)
+    {
+        SkipWithoutBroker();
+
+        await EventBusProbe.PublishAsync(await GetConnectionStringAsync(ResourceNames.Messaging, cancellationToken), @event, cancellationToken);
     }
 
     /// <summary>
@@ -495,11 +719,70 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
+    /// Writes one AI model profile of the portal straight into <c>ai_integration_profiles</c> and returns its id: the
+    /// integration-test stack has no AI gateway, and without a profile the portal refuses to create an AI project.
+    /// Call it before anything asks whether the portal has a profile, since that answer is cached.
+    /// </summary>
+    public async Task<Guid> PlantAiProfileAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        var id = Guid.NewGuid();
+
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+            """
+            INSERT INTO ai_integration_profiles (id, tenant_id, name, provider_type, base_url, model_id, created_at)
+            VALUES (@id, @tenantId, 'test', 'openai', 'http://localhost', 'test-model', UTC_TIMESTAMP());
+            """;
+
+        command.Parameters.AddWithValue("@id", id.ToString());
+        command.Parameters.AddWithValue("@tenantId", tenantId);
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+
+        return id;
+    }
+
+    /// <summary>
+    /// Writes the embedding provider settings of the portal straight into <c>webstudio_settings</c>: the
+    /// integration-test stack has no AI service to save them through, and without them the portal refuses to create
+    /// a Knowledge room. The key is not a real one, so nothing indexes the files. Call it before anything reads the
+    /// settings of the portal, since that answer is cached.
+    /// </summary>
+    public async Task PlantVectorizationSettingsAsync(int tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenDatabaseAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText =
+            """
+            INSERT INTO webstudio_settings (TenantID, ID, UserID, Data, last_modified)
+            VALUES (@tenantId, 'b8a3d0b7-63b0-408c-8cb8-d0213ab3ef83', @userId, '{"ProviderType":1,"Key":"test","IsConfigured":true}', UTC_TIMESTAMP());
+            """;
+
+        command.Parameters.AddWithValue("@tenantId", tenantId);
+        command.Parameters.AddWithValue("@userId", Guid.Empty.ToString());
+
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Whether the suite's launch profile starts the resource at all - the environment signal for a feature whose
     /// container only some profiles include (<see cref="ResourceNames.DocSpaceMcp"/>).
     /// </summary>
     public bool HasResource(string resourceName) =>
         _app.Services.GetRequiredService<DistributedApplicationModel>().Resources.Any(resource => resource.Name == resourceName);
+
+    /// <summary>
+    /// The identity (OAuth2) resources of the run, for a suite's <see cref="Resources"/> or <see cref="LazyResources"/>:
+    /// the .NET service under the registration name, plus the authorization container when the AppHost starts the Java
+    /// service (IDENTITY_JAVA=true).
+    /// </summary>
+    protected IEnumerable<string> IdentityResources =>
+        HasResource(ResourceNames.IdentityAuthorization)
+            ? [ResourceNames.IdentityRegistration, ResourceNames.IdentityAuthorization]
+            : [ResourceNames.IdentityRegistration];
 
     /// <summary>
     /// A value of the AppHost configuration. The services read the same <c>buildtools/config</c>
@@ -525,6 +808,38 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     protected HttpClient CreateHttpClient(string resourceName, string endpointName)
     {
         return _app.CreateHttpClient(resourceName, endpointName);
+    }
+
+    /// <summary>The router (OpenResty) of this run, the address a browser of the stand opens.</summary>
+    public static Uri RouterAddress => new($"http://localhost:{HostPorts.Of(AppHostConstants.AppHostPort)}/");
+
+    /// <summary>
+    /// A client of the router that asks for the given portal as a browser opening one of its pages does: by the
+    /// <c>Host</c> <c>&lt;alias&gt;.docspace.localhost</c>, with no <c>Origin</c>. It follows no redirect: what the
+    /// router itself answers is what a test of it reads. Wait for the router first (<see cref="WaitForRouterAsync"/>).
+    /// Server installations only: no SaaS profile starts a router.
+    /// </summary>
+    public HttpClient CreateRouterClient(string portalName)
+    {
+        if (!Standalone)
+        {
+            throw new InvalidOperationException("No SaaS profile starts a router.");
+        }
+
+        var client = new HttpClient(_noRedirectHandler, disposeHandler: false) { BaseAddress = RouterAddress };
+        client.DefaultRequestHeaders.Host = $"{portalName}.{BaseDomain}";
+
+        return client;
+    }
+
+    /// <summary>
+    /// A client for a service a test drives directly, outside the portals — a third-party storage's own
+    /// API, such as the Nextcloud provisioning API. It runs on the fixture's shared connection pool, so
+    /// disposing it leaves the pool in place, and it sends no <c>Origin</c>.
+    /// </summary>
+    public HttpClient CreateExternalClient(Uri baseAddress)
+    {
+        return CreateRawClient(baseAddress, origin: null);
     }
 
     /// <summary>
@@ -556,7 +871,46 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     {
         lock (_lazyResourcesLock)
         {
-            return _lazyResourcesHealthy ??= WaitForHealthyAsync(LazyResources.ToList());
+            return _lazyResourcesHealthy ??= WaitForLazyResourcesOnceAsync();
+        }
+    }
+
+    private async Task WaitForLazyResourcesOnceAsync()
+    {
+        var resources = LazyResources.ToList();
+
+        await WaitForHealthyAsync(resources);
+
+        if (resources.Contains(ResourceNames.Nextcloud))
+        {
+            await WarmUpNextcloudAsync();
+        }
+    }
+
+    /// <summary>
+    /// Lists the account root once, so that no test pays for the first WebDAV request of a started Nextcloud: 290 ms
+    /// against 35 to 80 ms for the next ones (measured on the stack's image, 2026-12-19). The health check asks
+    /// <c>/status.php</c>, which loads none of that code. A failure is left to the tests.
+    /// </summary>
+    private async Task WarmUpNextcloudAsync()
+    {
+        try
+        {
+            var root = new Uri(Environment.GetEnvironmentVariable("NEXTCLOUD_URL")!);
+            var credentials = $"{Environment.GetEnvironmentVariable("NEXTCLOUD_LOGIN")}:{Environment.GetEnvironmentVariable("NEXTCLOUD_PASSWORD")}";
+
+            using var client = CreateExternalClient(root);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials)));
+
+            using var request = new HttpRequestMessage(new HttpMethod("PROPFIND"), root);
+            request.Headers.Add("Depth", "0");
+
+            using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+        }
+        catch (Exception e)
+        {
+            Timing.Write($"warmup.nextcloud.failed({e.GetType().Name}: {e.Message})", 0);
         }
     }
 
@@ -591,6 +945,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     private async Task WaitForDocumentServerStartAsync()
     {
+        // Says at once that a container could not start; the waits below would go on for minutes.
+        await WaitForHealthyAsync([ResourceNames.Editors, ASC.AppHost.Configuration.Constants.OpenRestyContainer]);
+
         await WaitForDocumentServerRestartAsync();
         await PollDocumentServerAsync();
     }
@@ -600,6 +957,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         using var restart = new CancellationTokenSource(_documentServerRestartBudget);
         var editors = _app.Services.GetRequiredService<DistributedApplicationModel>().Resources
             .Single(resource => resource.Name == ResourceNames.Editors);
+
+        // An image built with the fonts in it (AddEditors) generates nothing at start and never restarts the converter.
+        if (editors.Annotations.OfType<DockerfileBuildAnnotation>().Any())
+        {
+            return;
+        }
 
         try
         {
@@ -619,9 +982,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
-    /// Waits, once per run, until the router passes requests on to the services. The run itself does not need the
-    /// router and starts without it, but the socket service checks a cookie through it (<c>API_HOST</c>), and until it
-    /// is up every connection is refused. Answered by People, because a socket connection asks it first.
+    /// Waits, once per run, until the router passes requests on to the services. A run starts without it unless
+    /// the suite says it needs it (<see cref="NeedsRouter"/>): a test that sends a request through it waits. The probe is answered by People.
     /// </summary>
     public Task WaitForRouterAsync()
     {
@@ -631,11 +993,26 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         }
     }
 
+    /// <summary>
+    /// Waits, once per run, until Web.Studio is healthy: it serves the socket hub, and a suite may not have it among
+    /// the <see cref="Resources"/> it starts with. The hub checks a connection itself, so no router is needed.
+    /// </summary>
+    public Task WaitForSocketHubAsync()
+    {
+        lock (_socketHubLock)
+        {
+            return _socketHubUp ??= WaitForHealthyAsync([ResourceNames.WebStudio]);
+        }
+    }
+
     private async Task PollRouterAsync()
     {
+        // Says at once that the container could not start; the poll below would ask it for the whole start-up budget.
+        await WaitForHealthyAsync([ASC.AppHost.Configuration.Constants.OpenRestyContainer]);
+
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
-        var probe = new Uri($"http://localhost:{AppHostConstants.AppHostPort}/api/2.0/people/@self");
+        var probe = new Uri(RouterAddress, "api/2.0/people/@self");
 
         try
         {
@@ -672,7 +1049,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         using var startUp = new CancellationTokenSource(_startUpBudget);
         using var client = new HttpClient(_sharedHandler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
         // The router port the services reach the document server through.
-        var healthCheck = new Uri($"http://localhost:{AppHostConstants.AppHostPort}/ds-vpath/healthcheck");
+        var healthCheck = new Uri(RouterAddress, "ds-vpath/healthcheck");
 
         try
         {
@@ -709,7 +1086,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
         try
         {
-            await Task.WhenAll(resources.Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, startUp.Token)));
+            // A resource that failed to start or exited ends the wait at once: it never becomes healthy.
+            await Task.WhenAll(resources.Select(HostOf).Distinct().Select(r => _app.ResourceNotifications.WaitForResourceHealthyAsync(r, WaitBehavior.StopOnResourceUnavailable, startUp.Token)));
         }
         catch (OperationCanceledException) when (startUp.IsCancellationRequested)
         {
@@ -721,15 +1099,17 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     private Uri ResolveBaseAddress(string resourceName)
     {
-        using var baseClient = _app.CreateHttpClient(resourceName);
+        using var baseClient = _app.CreateHttpClient(HostOf(resourceName));
         return baseClient.BaseAddress!;
     }
 
-    private HttpClient CreateRawClient(Uri baseAddress, string? origin)
+    private HttpClient CreateRawClient(Uri baseAddress, string? origin) => CreateRawClient(baseAddress, origin, _sharedHandler);
+
+    private HttpClient CreateRawClient(Uri baseAddress, string? origin, SocketsHttpHandler handler)
     {
         // disposeHandler: false — the shared connection pool outlives individual clients and is
         // disposed once with the fixture. Disposing a per-test client must NOT tear down the pool.
-        var client = new HttpClient(_sharedHandler, disposeHandler: false) { BaseAddress = baseAddress };
+        var client = new HttpClient(RequestTrace.Over(handler), disposeHandler: false) { BaseAddress = baseAddress };
 
         if (!string.IsNullOrEmpty(origin))
         {
@@ -747,6 +1127,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
     public async ValueTask DisposeAsync()
     {
+        RequestTrace.Flush();
+
         try
         {
             // First: what a suite stood up in OnStartedAsync can still hold handles into the running app.
@@ -771,7 +1153,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         }
         finally
         {
-            // Also when stopping the stack fails: a stub left running would hold its fixed port until the process ends.
+            // Also when stopping the stack fails: a stub left running would hold its port until the process ends.
             try
             {
                 await OnStoppedAsync();
@@ -783,6 +1165,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         }
 
         _sharedHandler.Dispose();
+        _noRedirectHandler.Dispose();
 
         // Only after the services are gone: while they run they hold handles inside the folder.
         // For the AppHost itself Aspire generates ProjectPath as the project *directory*.
@@ -798,15 +1181,34 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
-    /// The notifications the socket service refused so far in this run, as "route status" with how many times. Nothing
-    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks at the very end of its
-    /// run, from a test in a collection with <c>DisableParallelization</c>, which xUnit runs after the parallel ones.
+    /// The notifications the socket hub dropped so far in this run, as "hub/method" with how many times. One sent before
+    /// Web.Studio was up met no hub and is not among them. Nothing
+    /// else would ever say so: the operation succeeds and the client stays stale. A suite asks from a test in a
+    /// collection with <c>DisableParallelization</c>. A test of another such collection may run after it, and a
+    /// notification refused by that test is not reported.
     /// It is a test and not a failure of this fixture's disposal, because that is reported once for every test run.
     /// </summary>
-    public Task<Dictionary<string, int>> FindSocketHubRefusalsAsync()
+    public async Task<Dictionary<string, int>> FindSocketHubRefusalsAsync()
     {
-        var logs = AppPaths.GetTestLogsDirectory(AppPaths.GetBasePath(Projects.ASC_AppHost.ProjectPath));
+        await WaitForSocketHubAsync();
 
-        return SocketHubRefusals.FindAsync(logs, _startedAt);
+        return await SocketHubRefusals.FindAsync(AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath), _startedAt);
+    }
+
+    /// <summary>Whether a log of the process that serves the hub (Web.Studio or the Monolith) holds the text in this run; its SQL and request logs are read too.</summary>
+    public async Task<bool> WebStudioLogContainsAsync(string text)
+    {
+        foreach (var path in SocketHubRefusals.EnumerateLogs(AppPaths.GetTestLogsDirectory(Projects.ASC_AppHost.ProjectPath), _startedAt))
+        {
+            await foreach (var line in SocketHubRefusals.ReadLinesAsync(path))
+            {
+                if (line.Contains(text, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

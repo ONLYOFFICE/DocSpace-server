@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Faila rediģēšanas uzsākšanas kļūda</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Šablonu galerija īslaicīgi nav pieejama. Mēģiniet vēlreiz vēlāk.</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>Pievienotajā trešās puses krātuvē nav pietiekami daudz brīvas vietas. Atbrīvojiet tajā vietu un mēģiniet vēlreiz.</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>Jūs nevarat rediģēt arhivētās telpas</value>
   </data>
@@ -608,7 +614,7 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
     <value>MI aģenta instrukcija nevar būt garāka par {0} rakstzīmēm</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Šī darbība ir pieejama tikai privātā telpā</value>
+    <value>Šī darbība ir pieejama tikai šifrētā telpā</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Tērzēšanas izvades</value>
@@ -645,5 +651,53 @@ Visaugstākā saderība ar docx, xlsx, pptx.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Prasmes nosaukumam jābūt no 1 līdz 64 rakstzīmēm, tajā drīkst būt tikai mazie burti, cipari un atsevišķas defises, un tas nedrīkst sākties vai beigties ar defisi</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Šajā telpā jau ir prasme ar nosaukumu {0}. Izmantojiet citu nosaukumu</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Dokumentu serveris, kas savienots ar šo portālu, nevar strādāt ar šifrētiem failiem</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Šifrētu telpu nevar izveidot trešās puses krātuvē</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Grupu nevar uzaicināt šifrētā telpā: failu atslēgas tiek izsniegtas katram lietotājam atsevišķi</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>Telpā nav faila, ko pieņem zināšanu bāze</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Nevienu telpas failu neizdevās nokopēt zināšanu bāzē</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Telpa aizsargā savu saturu, bet zināšanu bāze šo aizsardzību nesaglabā. Apstipriniet, lai turpinātu</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Metadatus neizdevās lietot visiem ierakstiem. Mēģiniet vēlreiz vēlāk.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Saite tika atsaukta, kamēr tā tika mainīta</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Šifrētu telpu nevar izveidot no veidnes: veidnes faili nav šifrēti</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} pieder arhivēta šifrēta telpa. Atjaunojiet to no arhīva un pēc tam mainiet tipu</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} pieder šifrētas telpas ({1}). Pirms konta atspējošanas katrai telpai nepieciešams cits īpašnieks: īpašnieku var mainīt telpas īpašnieks vai superadministrators, kas ir telpas dalībnieks</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} pieder šifrētas telpas ({1}). Lai kontu padarītu par viesi, mainiet tā tipu, norādot saņēmēju, kas pārņem telpas</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Šifrētas telpas šajā portālā ir izslēgtas</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} nevar pārņemt šī konta šifrētās telpas. Saņēmējam nepieciešama šifrēšanas atslēga un visu šajās telpās esošo šifrēto failu atslēgas</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Publisku telpu, veidlapu aizpildīšanas telpu vai MI aģentu nevar šifrēt</value>
   </data>
 </root>

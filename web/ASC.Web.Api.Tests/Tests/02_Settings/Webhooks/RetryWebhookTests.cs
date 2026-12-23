@@ -57,6 +57,39 @@ public class RetryWebhookTests(
         result.Response.RequestPayload.Should().Be(delivery.RequestPayload);
     }
 
+    /// <summary>
+    /// The audit record is written through the event bus after the request returned, so it is polled for.
+    /// </summary>
+    [Fact]
+    public async Task RetryWebhook_AttemptedDelivery_IsWrittenToTheAuditTrail()
+    {
+        // Arrange
+        var subscription = await CreateSubscriptionAsync(CreateReceiver());
+        await FireEventAsync();
+        var delivery = await WaitForRecordAsync(subscription.Id, r => r.Status != 0);
+
+        // Act
+        await _webhooksApi.RetryWebhookAsync(delivery.Id, TestContext.Current.CancellationToken);
+
+        // Assert
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        List<AuditEventDto> events;
+
+        while (true)
+        {
+            events = (await _auditTrailDataApi.GetLastAuditEventsAsync(TestContext.Current.CancellationToken)).Response ?? [];
+
+            if (events.Any(e => e.ActionId == MessageAction.WebhookRetried) || DateTime.UtcNow >= deadline)
+            {
+                break;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+
+        events.Should().Contain(e => e.ActionId == MessageAction.WebhookRetried && e.UserId == Owner.Id && e.Action == $"Webhook delivery retried: {subscription.Name}");
+    }
+
     [Fact]
     public async Task RetryWebhook_AttemptedDelivery_NewRecordIsAttempted()
     {

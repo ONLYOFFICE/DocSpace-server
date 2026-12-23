@@ -63,7 +63,7 @@ public class TopUpDepositTests(AspireAppFixture fixture) : BaseTest(fixture)
         BillingValue(deposit, "CustomerParticipantName").Should().Be(Owner.Id.ToString());
 
         // The stack answers only once accounting shows the money: it reads the balance again after the charge.
-        calls.Skip(depositAt + 1).Should().Contain(call => call.Route == "/customer/{portalId}/balance",
+        calls.Skip(depositAt + 1).Should().Contain(call => call.Route == "/customer/by-name/{portalId}/balance",
             "a confirmed charge is waited for until the wallet moves");
     }
 
@@ -84,7 +84,7 @@ public class TopUpDepositTests(AspireAppFixture fixture) : BaseTest(fixture)
         var depositAt = calls.FindIndex(call => call.Route == "/billing/Deposit");
         depositAt.Should().BeGreaterThanOrEqualTo(0);
         calls.Count(call => call.Route == "/billing/Deposit").Should().Be(1, "a declined charge is reported, not tried again");
-        calls.Skip(depositAt + 1).Should().NotContain(call => call.Route == "/customer/{portalId}/balance",
+        calls.Skip(depositAt + 1).Should().NotContain(call => call.Route == "/customer/by-name/{portalId}/balance",
             "nothing is waited for once billing declines the charge");
     }
 
@@ -145,5 +145,35 @@ public class TopUpDepositTests(AspireAppFixture fixture) : BaseTest(fixture)
         // Assert
         exception.ErrorCode.Should().Be(404);
         exception.ErrorContent!.ToString().Should().Contain("Customer could not be found");
+    }
+
+    // The top of the range passes the validation and stops at the customer check, so nothing is charged; one above it
+    // is refused by the validation itself.
+    [Fact]
+    public async Task TopUpDeposit_AmountAtTheCap_PassesValidationAndStopsAtTheCustomerCheck()
+    {
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.TopUpDepositAsync(new TopUpDepositRequestDto(999_999, "USD"), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+        exception.ErrorContent!.ToString().Should().Contain("Customer could not be found");
+    }
+
+    [Fact]
+    public async Task TopUpDeposit_AmountAboveTheCap_ThrowsBadRequestWithoutAskingBilling()
+    {
+        // Arrange
+        Payments.Customer(Owner.Email).Balance(10m);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.TopUpDepositAsync(new TopUpDepositRequestDto(1_000_000, "USD"), TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("999999");
+        PaymentCalls.Should().NotContain(c => c.Route == "/billing/Deposit");
     }
 }

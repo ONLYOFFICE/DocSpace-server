@@ -80,6 +80,11 @@ public abstract class IntegrationServiceBase(
         return folder;
     }
 
+    public async Task<bool> MayReadSecretsAsync(bool secureMode)
+    {
+        return !secureMode || await userManager.GetUserTypeAsync(CurrentUserId) == EmployeeType.DocSpaceAdmin;
+    }
+
     protected void AssertGatewayNotConfigured()
     {
         if (aiGateway.Configured)

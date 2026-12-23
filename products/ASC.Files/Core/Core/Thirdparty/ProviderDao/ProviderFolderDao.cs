@@ -64,6 +64,14 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
     {
         var selector = _selectorFactory.GetSelector(parentId);
 
+        // A numeric string has no selector (SelectorFactory.GetSelector gives null): it is no third-party id,
+        // so nothing is found, as GetFolderAsync(string) answers it. Used as a selector, the null was a
+        // NullReferenceException (500).
+        if (selector == null)
+        {
+            return null;
+        }
+
         var folder = await selector.GetFolderDao(parentId).GetFolderAsync(title, selector.ConvertId(parentId));
 
         return await ResolveParentAsync(folder);
@@ -72,6 +80,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
     public async Task<Folder<string>> GetRootFolderAsync(string folderId)
     {
         var selector = _selectorFactory.GetSelector(folderId);
+
+        // Not a third-party id: see GetFolderAsync(string, string).
+        if (selector == null)
+        {
+            return null;
+        }
+
         var folderDao = selector.GetFolderDao(folderId);
 
         var folder = await folderDao.GetRootFolderAsync(selector.ConvertId(folderId));
@@ -82,6 +97,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
     public async Task<Folder<string>> GetRootFolderByFileAsync(string fileId)
     {
         var selector = _selectorFactory.GetSelector(fileId);
+
+        // Not a third-party id: see GetFolderAsync(string, string).
+        if (selector == null)
+        {
+            return null;
+        }
+
         var folderDao = selector.GetFolderDao(fileId);
 
         var folder = await folderDao.GetRootFolderByFileAsync(selector.ConvertId(fileId));
@@ -91,7 +113,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
 
     public IAsyncEnumerable<Folder<string>> GetRoomsAsync(IEnumerable<string> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders, bool withoutTags,
         bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null)
+        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false)
     {
         var result = AsyncEnumerable.Empty<Folder<string>>();
 
@@ -119,6 +141,11 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         return result.Distinct();
     }
 
+    public IAsyncEnumerable<Folder<string>> GetAiHubRootProjectsAsync(IEnumerable<string> pinnedIds, int aiHubRootId, Guid userId, int count)
+    {
+        return AsyncEnumerable.Empty<Folder<string>>();
+    }
+
     public override async IAsyncEnumerable<Folder<string>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId,
         string searchText, bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null)
     {
@@ -130,6 +157,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
+        // the listing query below is built anew by every call; a portal with no storage connected as a room is
+        // answered by the compiled check alone
+        if (!await filesDbContext.AnyThirdPartyRoomAccountAsync(tenantId))
+        {
+            yield break;
+        }
+
         var q = filesDbContext.ThirdpartyAccount
             .Where(a => a.TenantId == tenantId && !string.IsNullOrEmpty(a.FolderId));
 
@@ -139,7 +173,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var virtualRoomsFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderVirtualRooms());
         var archiveFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderArchive());
 
-        await foreach (var queryItem in q1.ToAsyncEnumerable())
+        await foreach (var queryItem in q1.AsAsyncEnumerable())
         {
             yield return ToProviderRoom(providerDao.ToProviderInfo(queryItem.Account), virtualRoomsFolderId, archiveFolderId, queryItem.Shared);
         }
@@ -151,6 +185,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var tenantId = _tenantManager.GetCurrentTenantId();
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
 
+        // the listing query below is built anew by every call; a portal with no storage connected as a room is
+        // answered by the compiled check alone
+        if (!await filesDbContext.AnyThirdPartyRoomAccountAsync(tenantId))
+        {
+            yield break;
+        }
+
         var q = filesDbContext.ThirdpartyAccount
             .Where(a => a.TenantId == tenantId && !string.IsNullOrEmpty(a.FolderId)
                                                && (a.UserId == authContext.CurrentAccount.ID || roomsIds.Contains(a.FolderId)));
@@ -161,7 +202,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         var virtualRoomsFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderVirtualRooms());
         var archiveFolderId = IdConverter.Convert<string>(await globalFolderHelper.GetFolderArchive());
 
-        await foreach (var providerQuery in q1.ToAsyncEnumerable())
+        await foreach (var providerQuery in q1.AsAsyncEnumerable())
         {
             yield return ToProviderRoom(providerDao.ToProviderInfo(providerQuery.Account), virtualRoomsFolderId, archiveFolderId, providerQuery.Shared);
         }
@@ -201,6 +242,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
     public async IAsyncEnumerable<Folder<string>> GetFoldersAsync(string parentId)
     {
         var selector = _selectorFactory.GetSelector(parentId);
+
+        // Not a third-party id: see GetFolderAsync(string, string).
+        if (selector == null)
+        {
+            yield break;
+        }
+
         var folderDao = selector.GetFolderDao(parentId);
         var folders = folderDao.GetFoldersAsync(selector.ConvertId(parentId));
 
@@ -215,6 +263,13 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         MetadataFilter metadataFilter = null)
     {
         var selector = _selectorFactory.GetSelector(parentId);
+
+        // Not a third-party id: see GetFolderAsync(string, string).
+        if (selector == null)
+        {
+            yield break;
+        }
+
         var folderDao = selector.GetFolderDao(parentId);
         var folders = folderDao.GetFoldersAsync(selector.ConvertId(parentId), orderBy, filterType, subjectGroup, subjectID, searchText, withSubfolders, excludeSubject);
         var result = await folders.Where(r => r != null).ToListAsync();
@@ -292,6 +347,21 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
     }
 
     public Task<string> SaveFolderAsync(Folder<string> folder, IEnumerable<Folder<string>> children)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task<string> SaveThreadFolderAsync(Folder<string> folder, Guid threadId, ThreadFolderKind kind)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task<AiAgentConversion> ConvertAiAgentAsync(string roomId)
+    {
+        throw new NotSupportedException();
+    }
+
+    public Task<int> MoveFolderAsync(string folderId, int toFolderId, string newTitle, Func<FilesDbContext, Task> inTransaction)
     {
         throw new NotSupportedException();
     }

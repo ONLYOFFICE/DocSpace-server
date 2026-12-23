@@ -43,6 +43,7 @@
 // rooms as knowledge bases. Every room the server lists is active and
 // readable by the caller.
 
+import { contextFolderIdsOf } from "./contextFolders.js";
 import { storage } from "./index.js";
 import {
   filesApiGet,
@@ -53,9 +54,11 @@ import { refreshContextRoomSkills } from "./contextRoomSkills.js";
 import { CONTEXT_CLOUD, parseSkillsCatalog } from "./roomSkills.js";
 import { ActionType, CapabilitiesUI } from "@onlyoffice/ai-chat/core";
 import type { Profile } from "@onlyoffice/ai-chat/core";
-import { getBoolean, getNumber, getObjectArray, getString, isObject } from "../narrow.js";
+import { getArray, getBoolean, getNumber, getObjectArray, getString, isObject } from "../narrow.js";
 import type { JsonObject } from "../narrow.js";
 import logger from "../log.js";
+import { markAiProjectRound } from "../requestContext.js";
+import { objectOrNone, UpstreamShapeError } from "./upstreamShape.js";
 
 /** The ids of the rooms linked to a project, by kind, in the order the server lists them. */
 interface AiProjectSources {
@@ -63,10 +66,17 @@ interface AiProjectSources {
   knowledgeRoomIds: number[];
 }
 
+// `AiProjectSourcesDto` always carries both lists, empty for a project that links no room. An
+// answer without one of them is unknown, not "no rooms": read as none, the round would run
+// without the project's instructions and knowledge (ts-ai-failure-paths.md §1). A room of the
+// list that names no numeric id is dropped by itself.
 function roomIdsOf(raw: unknown, key: string): number[] {
-  const rooms = isObject(raw) ? getObjectArray(raw, key) : undefined;
-  return (rooms ?? [])
-    .map((room) => getNumber(room, "id"))
+  const rooms = isObject(raw) ? getArray(raw, key) : undefined;
+  if (rooms === undefined) {
+    throw new UpstreamShapeError("GET files/rooms/{id}/sources");
+  }
+  return rooms
+    .map((room) => (isObject(room) ? getNumber(room, "id") : undefined))
     .filter((id): id is number => id !== undefined);
 }
 
@@ -82,7 +92,7 @@ async function readProjectSources(projectId: string): Promise<AiProjectSources> 
 export interface AiProjectChatContext {
   projectId: number;
   title: string;
-  /** The caller's `access` on the room: 1 project owner, 9 Project manager, 2 Member, 0 none (an admin outside the project). */
+  /** The caller's `access` on the room: 1 project owner, 9 Project manager, 11 Member (the room's Content creator), 0 none (an admin outside the project). */
   myRole: number;
   /** Members only: owner, Project manager, Member (the room's `inRoom`). */
   canChat: boolean;
@@ -91,6 +101,14 @@ export interface AiProjectChatContext {
   /** The model the round runs on; `null` when none is configured. */
   effectiveProfileId: string | null;
   profileAvailable: boolean;
+  /**
+   * `effectiveProfileId` names a profile that no profile read answers any
+   * more: removed, or restricted out of the portal's catalogue. Not set for a
+   * profile that exists and cannot chat. The Files service reports a project
+   * model that is gone as no model at all, so this is seen on the portal's
+   * Chat/Default binding the round falls back to, never on the project's own.
+   */
+  profileUnknown: boolean;
   instructionsRoomIds: number[];
   knowledgeRoomIds: number[];
   unavailableRoomIds: number[];
@@ -102,36 +120,71 @@ export interface AiProjectRoundRefusal {
   body: { error: string; code?: string };
 }
 
-/** Whether a profile can serve a chat round (no capability mask = it can). */
+/**
+ * Whether a profile can serve a chat round. A profile that names no
+ * capabilities - no mask, or an empty one, as a model of an unknown kind
+ * has - can: the Files service accepts such a profile as a project's model
+ * (`AiHubService.SetModelAsync`), and the chat engine runs it.
+ */
 function canChat(profile: Pick<Profile, "capabilities"> | null | undefined): boolean {
+  if (!profile) {
+    return false;
+  }
+  const { capabilities } = profile;
   return (
-    !!profile &&
-    (typeof profile.capabilities !== "number" || (profile.capabilities & CapabilitiesUI.Chat) !== 0)
+    typeof capabilities !== "number" ||
+    capabilities === 0 ||
+    (capabilities & CapabilitiesUI.Chat) !== 0
   );
 }
 
 // The project's own model (`GET files/rooms/{id}/model`, readable by every
-// member), or `null` when none is selected or its profile was removed.
+// member), or `null` when none is selected or its profile was removed: the
+// `AiProjectModelDto` then carries no `profileId`, or a null one. Any other
+// answer (a list, a text, a `profileId` that is not text) is unknown, not
+// "no model of its own": the round would run on the portal's model instead.
 async function readProjectProfileId(projectId: string): Promise<string | null> {
-  const raw = await filesApiGet(`rooms/${encodeURIComponent(projectId)}/model`);
-  const profileId = isObject(raw) ? getString(raw, "profileId") : undefined;
+  const call = "GET files/rooms/{id}/model";
+  const model = objectOrNone(
+    await filesApiGet(`rooms/${encodeURIComponent(projectId)}/model`),
+    call,
+  );
+  const profileId = model?.["profileId"];
+  if (profileId !== undefined && profileId !== null && typeof profileId !== "string") {
+    throw new UpstreamShapeError(call);
+  }
   return profileId || null;
 }
 
-// The model a project round runs on: the project's own, else the portal's
-// Chat model, and whether it names a profile that exists and can chat. The
-// availability is that of the effective profile: a project model that is
-// gone is not replaced by the portal default.
+// The model the portal chats on: the profile bound to the Chat action, or to
+// the Default slot when that action has none (the slot the portal fills by
+// itself). `null` when neither is bound. A failed read is not "no model": it
+// throws, so an outage of the AI service is not reported as a project whose
+// model is unavailable.
+export async function portalChatProfileId(): Promise<string | null> {
+  return (
+    (await storage.assignments.readByType(ActionType.Chat)) ??
+    (await storage.assignments.readByType(ActionType.Default))
+  );
+}
+
+// The model a project round runs on: the project's own, else the portal's,
+// and whether it names a profile that exists and can chat. The Files service
+// answers no model both for a project that never chose one and for one
+// whose profile was removed, so either runs on the portal's model.
 async function effectiveProfile(
   projectId: string,
-): Promise<{ own: string | null; id: string | null; available: boolean }> {
+): Promise<{ own: string | null; id: string | null; available: boolean; unknown: boolean }> {
   const own = await readProjectProfileId(projectId);
-  const id = own ?? (await storage.assignments.readByType(ActionType.Chat).catch(() => null));
+  const id = own ?? (await portalChatProfileId());
   if (!id) {
-    return { own, id: null, available: false };
+    return { own, id: null, available: false, unknown: false };
   }
-  const profile = await storage.profiles.readById(id).catch(() => undefined);
-  return { own, id, available: canChat(profile) };
+  // Absent (`undefined`) is the profile that was removed. A read that fails
+  // is passed on: an outage of the AI service is not a project whose model
+  // is unavailable.
+  const profile = await storage.profiles.readById(id);
+  return { own, id, available: canChat(profile), unknown: profile === undefined };
 }
 
 /**
@@ -152,7 +205,7 @@ export async function readAiProjectChatContext(
     effectiveProfile(projectId),
   ]);
   if (!isObject(project)) {
-    throw new Error(`AI project ${projectId}: unparseable answer`);
+    throw new UpstreamShapeError("GET files/rooms/{id}");
   }
   return {
     projectId: getNumber(project, "id") ?? Number(projectId),
@@ -162,6 +215,7 @@ export async function readAiProjectChatContext(
     profileId: profile.own,
     effectiveProfileId: profile.id,
     profileAvailable: profile.available,
+    profileUnknown: profile.unknown,
     instructionsRoomIds: sources.instructionsRoomIds,
     knowledgeRoomIds: sources.knowledgeRoomIds,
     unavailableRoomIds: [],
@@ -170,25 +224,17 @@ export async function readAiProjectChatContext(
 
 // The linked Instructions rooms with their current skills, in the
 // `actionArgs.contextRooms` shape: one read of the project's skills catalog
-// (`GET api/2.0/files/rooms/{id}/skills`), kept in linked order. Best-effort:
-// when the catalog cannot be read the round runs without the skills.
+// (`GET api/2.0/files/rooms/{id}/skills`), kept in linked order. A room the
+// catalog does not list runs without skills; a catalog that cannot be read
+// fails the round, as it does outside a project (`refreshContextRoomSkills`).
 async function linkedSkillRooms(projectId: number, roomIds: number[]): Promise<JsonObject[]> {
   if (roomIds.length === 0) {
     return [];
   }
-  let catalog = new Map<string, { id: string; name: string; description: string }[]>();
-  try {
-    const rooms = parseSkillsCatalog(
-      await filesApiGet(`rooms/${encodeURIComponent(String(projectId))}/skills`),
-    );
-    catalog = new Map(rooms.map((room) => [room.id, room.skills]));
-  } catch (err) {
-    logger.warn(
-      `AI project ${projectId}: skills not read, the round runs without them: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
-    );
-  }
+  const rooms = parseSkillsCatalog(
+    await filesApiGet(`rooms/${encodeURIComponent(String(projectId))}/skills`),
+  );
+  const catalog = new Map(rooms.map((room) => [room.id, room.skills]));
   return roomIds.map((id) => ({
     cloud: CONTEXT_CLOUD,
     id: String(id),
@@ -207,14 +253,15 @@ async function linkedSkillRooms(projectId: number, roomIds: number[]): Promise<J
  * `profileId` becomes the project's effective model, `actionArgs.contextRooms`
  * the linked Instructions rooms with their skills and
  * `actionArgs.knowledgeRooms` the linked Knowledge rooms (each limited to the
- * rooms the caller can read, in linked order). The Context folder is the one
- * the caller picked in the project (`actionArgs.folderContext`); with none
- * picked it is the caller's My documents, which a project has no location
- * of its own to offer — set as `contextEntityId` (the scope of the file
- * tools) and as the folder context (the location line of the prompt).
+ * rooms the caller can read, in linked order). The context folders are the
+ * ones the caller picked in the project (`actionArgs.folderContexts`, up to
+ * `CONTEXT_FOLDERS_LIMIT`); the first of them becomes `contextEntityId` (the
+ * scope of the file tools). With none picked that scope is the caller's My
+ * documents, which a project has no location of its own to offer.
  * Returns the refusal to answer instead of the round — 403 when the caller
- * may not chat in the project, 409 `projectModelUnavailable` when its model
- * is gone or cannot chat — or `null` to go on.
+ * may not chat in the project, 400 `unknown profileId` when the model the
+ * round would run on names no profile any more, 409 `projectModelUnavailable`
+ * when there is no model or it cannot chat — or `null` to go on.
  *
  * Outside a project the body keeps what the composer sent, except that the
  * skills of the picked Instructions rooms are read again for this round.
@@ -231,10 +278,30 @@ export async function applyAiProjectChatContext(
     await refreshContextRoomSkills(body);
     return null;
   }
+  // From here the round's folder is the project's choice, not the user's location.
+  markAiProjectRound();
   if (!context.canChat) {
     return {
       status: 403,
       body: { error: "You cannot chat in this AI project" },
+    };
+  }
+  // The model the round would run on names no profile any more - removed, or
+  // restricted out of the portal's catalogue after it was bound - so it is an
+  // unknown profile, as send-with-stream answers one outside a project: 400
+  // `unknown profileId` (Bug 84301). The Files service reports a project's
+  // own model that is gone as no model, so the round falls back to the
+  // portal's binding and this fires when that binding is gone too; a gone
+  // own model with a usable portal model runs on the portal's, never on the
+  // restricted one. The code stays, so the client still shows its
+  // project-model note.
+  if (context.profileUnknown && context.effectiveProfileId) {
+    return {
+      status: 400,
+      body: {
+        error: `unknown profileId: ${context.effectiveProfileId}`,
+        code: "projectModelUnavailable",
+      },
     };
   }
   if (!context.profileAvailable || !context.effectiveProfileId) {
@@ -269,21 +336,22 @@ export async function applyAiProjectChatContext(
     delete nextArgs["knowledgeRooms"];
   }
   delete nextArgs["knowledgeRoom"];
-  const folderContext = isObject(nextArgs["folderContext"]) ? nextArgs["folderContext"] : undefined;
-  const pickedFolderId = folderContext ? getString(folderContext, "id") : undefined;
+  const [pickedFolderId] = contextFolderIdsOf(nextArgs);
   if (pickedFolderId) {
     body["contextEntityId"] = pickedFolderId;
   } else {
+    // My documents is where the round works, not a folder the user selected:
+    // it is the location, and the list of context folders stays empty.
+    delete nextArgs["folderContext"];
+    delete nextArgs["folderContexts"];
     const myDocumentsId = await getMyDocumentsFolderId();
     if (myDocumentsId) {
       body["contextEntityId"] = myDocumentsId;
-      nextArgs["folderContext"] = { id: myDocumentsId };
     } else {
       logger.warn(
         `AI project ${context.projectId}: My documents not resolved, the round has no folder context`,
       );
       delete body["contextEntityId"];
-      delete nextArgs["folderContext"];
     }
   }
   body["actionArgs"] = nextArgs;

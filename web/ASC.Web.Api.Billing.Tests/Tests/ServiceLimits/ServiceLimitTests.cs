@@ -188,6 +188,7 @@ public class ServiceLimitTests(AspireAppFixture fixture) : BaseTest(fixture)
     }
 
     [Fact]
+    [Trait("Bug", "84837")]
     public async Task CreateServiceLimit_PortalIsNotACustomer_ThrowsNotFound()
     {
         // Act
@@ -195,6 +196,23 @@ public class ServiceLimitTests(AspireAppFixture fixture) : BaseTest(fixture)
             async () => await _paymentApi.CreateServiceLimitAsync(
                 new CreateServiceLimitRequestDto(ServiceLimitScope.Total, amountValue: 50, period: ServiceLimitPeriod.Day),
                 TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(404);
+        exception.ErrorContent!.ToString().Should().Contain("Customer could not be found");
+    }
+
+    /// <summary>
+    /// Switching off the personal limits of a portal that is not a billing customer used to fall over with an unhandled
+    /// customer-not-found exception (500); the route promises 404 for "no billing customer", like the create above.
+    /// </summary>
+    [Fact]
+    [Trait("Bug", "84837")]
+    public async Task DisableParticipantServiceLimits_PortalIsNotACustomer_ThrowsNotFound()
+    {
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _paymentApi.DisableParticipantServiceLimitsAsync(TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(404);

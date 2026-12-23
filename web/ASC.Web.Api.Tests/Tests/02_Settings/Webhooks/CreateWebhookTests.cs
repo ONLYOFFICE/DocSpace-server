@@ -47,7 +47,7 @@ public class CreateWebhookTests(
     {
         // Arrange
         await _webApiClient.Authenticate(Owner);
-        var dto = WebhooksTestData.CreateAcceptedWebhookDto(enabled: true);
+        var dto = WebhooksTestData.CreateAcceptedWebhookDto(enabled: true, triggers: WebhookTrigger.FileCreated);
 
         // Act
         var created = await _webhooksApi.CreateWebhookAsync(dto, TestContext.Current.CancellationToken);
@@ -58,6 +58,8 @@ public class CreateWebhookTests(
         created.Response.Name.Should().Be(dto.Name);
         created.Response.Uri.Should().Be(dto.Uri);
         created.Response.Enabled.Should().BeTrue();
+        created.Response.Ssl.Should().BeFalse("ssl was sent off, against its default");
+        created.Response.Triggers.Should().Be(WebhookTrigger.FileCreated);
         created.Response.CreatedBy.Should().NotBeNull();
         created.Response.CreatedOn.Should().NotBeNull();
     }
@@ -75,6 +77,30 @@ public class CreateWebhookTests(
         // Assert
         created.StatusCode.Should().Be(200);
         created.Response.Triggers.Should().Be(WebhookTrigger.FileCreated);
+    }
+
+    /// <summary>
+    /// The secret signs the deliveries and is never handed back. The generated model has no field for it, so
+    /// the absence can only be seen in the raw JSON of the answer (tests.md, raw carve-outs).
+    /// </summary>
+    [Fact]
+    public async Task CreateWebhook_Owner_AnswerDoesNotCarryTheSecret()
+    {
+        // Arrange
+        await _webApiClient.Authenticate(Owner);
+        var dto = WebhooksTestData.CreateAcceptedWebhookDto(enabled: true);
+
+        // Act
+        using var response = await _webApi.PostAsync(
+            "api/2.0/settings/webhook",
+            new { name = dto.Name, uri = dto.Uri, secretKey = dto.SecretKey, enabled = true },
+            TestContext.Current.CancellationToken);
+
+        // Assert
+        var created = await _webApi.ReadAsync<JsonElement>(response, TestContext.Current.CancellationToken);
+        created.GetProperty("name").GetString().Should().Be(dto.Name);
+        created.TryGetProperty("secretKey", out _).Should().BeFalse();
+        created.ToString().Should().NotContain(dto.SecretKey);
     }
 
     /// <summary>

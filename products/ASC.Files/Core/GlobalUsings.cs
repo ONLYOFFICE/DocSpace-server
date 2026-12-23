@@ -41,7 +41,9 @@ global using System.ComponentModel.DataAnnotations;
 global using System.Data.Common;
 global using System.Diagnostics;
 global using System.Extensions;
+global using System.Formats.Tar;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Linq.Expressions;
 global using System.Net;
 global using System.Net.Http.Headers;
@@ -64,6 +66,7 @@ global using System.Web;
 global using System.Xml;
 
 global using ASC.AI.Integration.Assignments;
+global using ASC.AI.Integration.Database;
 global using ASC.AI.Integration.Database.Models;
 global using ASC.AI.Integration.Profiles;
 global using ASC.Api.Core;
@@ -96,6 +99,7 @@ global using ASC.Core.Common;
 global using ASC.Core.Common.AI;
 global using ASC.Core.Common.Configuration;
 global using ASC.Core.Common.Core;
+global using ASC.Core.Common.Data;
 global using ASC.Core.Common.EF;
 global using ASC.Core.Common.EF.Context;
 global using ASC.Core.Common.EF.Model;
@@ -144,6 +148,7 @@ global using ASC.Files.Core.Exceptions;
 global using ASC.Files.Core.ExternalDatabase;
 global using ASC.Files.Core.Helpers;
 global using ASC.Files.Core.IntegrationEvents.Events;
+global using ASC.Files.Core.KnowledgeBases;
 global using ASC.Files.Core.Log;
 global using ASC.Files.Core.Resources;
 global using ASC.Files.Core.RoomTemplates.Events;
@@ -211,6 +216,7 @@ global using ASC.Webhooks.Core;
 global using Box.V2;
 global using Box.V2.Auth;
 global using Box.V2.Config;
+global using Box.V2.Exceptions;
 global using Box.V2.Models;
 
 global using DocuSign.eSign.Api;
@@ -227,10 +233,6 @@ global using Google.Apis.Auth.OAuth2.Responses;
 global using Google.Apis.Drive.v3;
 global using Google.Apis.Services;
 
-global using ICSharpCode.SharpZipLib.GZip;
-global using ICSharpCode.SharpZipLib.Tar;
-global using ICSharpCode.SharpZipLib.Zip;
-
 global using Joonasw.AspNetCore.SecurityHeaders.Csp.Builder;
 
 global using JWT.Exceptions;
@@ -246,6 +248,7 @@ global using Microsoft.Extensions.AI;
 global using Microsoft.Extensions.Caching.Memory;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Http.Resilience;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Primitives;
 global using Microsoft.Graph;
@@ -256,14 +259,20 @@ global using NetEscapades.EnumGenerators;
 
 global using Newtonsoft.Json.Linq;
 
+global using Npgsql;
+
+global using NpgsqlTypes;
+
 global using OpenAI;
 
 global using OpenSearch.Client;
 
 global using Polly;
+global using Polly.CircuitBreaker;
 global using Polly.Contrib.WaitAndRetry;
 global using Polly.Registry;
 global using Polly.Retry;
+global using Polly.Telemetry;
 global using Polly.Timeout;
 
 global using ProtoBuf;
@@ -281,16 +290,22 @@ global using static ASC.Web.Files.Services.DocumentService.DocumentServiceTracke
 global using static ASC.Web.Files.Utils.FileTracker;
 
 global using ActionType = ASC.AI.Integration.Assignments.ActionType;
+global using AiThread = ASC.AI.Integration.Threads.Thread;
+global using AttachmentKind = ASC.AI.Integration.Attachments.AttachmentKind;
+global using AttachmentsStorage = ASC.AI.Integration.Attachments.AttachmentsStorage;
 global using AuditReportFormat = ASC.Files.Core.Services.DocumentBuilderService.AuditReportFormat;
 global using AuditReportKind = ASC.Files.Core.Services.DocumentBuilderService.AuditReportKind;
 global using CommandMethod = ASC.Files.Core.Helpers.DocumentService.CommandMethod;
 global using Constants = ASC.Core.Users.Constants;
+global using DeletedThread = ASC.AI.Integration.Threads.DeletedThread;
 global using DocumentBuilderFailedException = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderFailedException;
+global using DocumentBuilderFormFiller = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderFormFiller;
 global using DocumentBuilderScriptRunner = ASC.Files.Core.Services.DocumentBuilderService.DocumentBuilderScriptRunner;
 global using EnumMemberAttribute = System.Runtime.Serialization.EnumMemberAttribute;
 global using FilesDbContext = ASC.Files.Core.EF.FilesDbContext;
 global using FileShare = ASC.Files.Core.Security.FileShare;
 global using FileType = ASC.Web.Core.Files.FileType;
+global using FormFieldEntry = ASC.Files.Core.Services.DocumentBuilderService.FormFieldEntry;
 global using FormFieldsExtractor = ASC.Files.Core.Services.DocumentBuilderService.FormFieldsExtractor;
 global using FormFillingReportTask = ASC.Files.Core.Services.DocumentBuilderService.FormFillingReportTask;
 global using FormRecoveryTask = ASC.Files.Core.Services.DocumentBuilderService.FormRecoveryTask;
@@ -302,12 +317,17 @@ global using JsonTokenType = System.Text.Json.JsonTokenType;
 global using License = ASC.Core.Billing.License;
 global using Location = ASC.Files.Core.Core.Entries.Location;
 global using LogLevel = Microsoft.Extensions.Logging.LogLevel;
+global using MagickImage = ImageMagick.MagickImage;
+global using NewtonsoftJsonException = Newtonsoft.Json.JsonException;
 global using Profile = ASC.AI.Integration.Profiles.Profile;
 global using ReportType = ASC.Files.Core.Services.DocumentBuilderService.ReportType;
 global using SecurityContext = ASC.Core.SecurityContext;
 global using SocketManager = ASC.Web.Files.Utils.SocketManager;
 global using SortOrder = ASC.Api.Core.Core.SortOrder;
 global using Tag = ASC.Files.Core.Tag;
+global using TelemetryOptionsAccessor = Microsoft.Extensions.Options.IOptions<Polly.Telemetry.TelemetryOptions>;
+global using ThreadFolderKind = ASC.AI.Integration.Threads.ThreadFolderKind;
+global using ThreadsStorage = ASC.AI.Integration.Threads.ThreadsStorage;
 global using Thumbnail = ASC.Files.Core.Thumbnail;
 global using Token = ASC.Web.Files.ThirdPartyApp.Token;
 global using UserInfo = ASC.Core.Users.UserInfo;

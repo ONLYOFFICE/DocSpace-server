@@ -1,10 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
-  </PropertyGroup>
-
-  <PropertyGroup>
     <NoWarn>1701;1702;EF1001;CS8632</NoWarn>
   </PropertyGroup>
 
@@ -22,6 +18,7 @@
     <ProjectReference Include="..\..\ASC.AI.Integration\ASC.AI.Integration.csproj" />
     <ProjectReference Include="..\..\ASC.Core.Common\ASC.Core.Common.csproj" />
     <ProjectReference Include="..\..\ASC.Data.Backup.Core\ASC.Data.Backup.Core.csproj" />
+    <ProjectReference Include="..\..\ASC.Identity.Core\ASC.Identity.Core.csproj" />
   </ItemGroup>
 
 </Project>

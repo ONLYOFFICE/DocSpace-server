@@ -53,6 +53,12 @@ public class RemoveProgressItem : DistributedTaskProgress
 
     public bool IsGuest { get; private set; }
 
+    /// <summary>
+    /// The private rooms that stayed with the removed user, because neither the user who started the removal nor the
+    /// portal owner holds an encryption key. Empty when every room moved; null until the rooms are reassigned.
+    /// </summary>
+    public List<int> KeptPrivateRoomIds { get; set; }
+
     //private readonly IFileStorageService _docService;
     //private readonly MailGarbageEngine _mailEraser;
 
@@ -126,7 +132,7 @@ public class RemoveProgressItem : DistributedTaskProgress
             Percentage = 10;
             await PublishChanges();
 
-            var wrapper = await GetUsageSpace(webItemManagerSecurity);
+            var wrapper = await GetUsageSpace(webItemManagerSecurity, scope.ServiceProvider);
 
             await fileStorageService.MoveSharedEntriesAsync(UserId, _currentUserId);
 
@@ -134,6 +140,8 @@ public class RemoveProgressItem : DistributedTaskProgress
             await PublishChanges();
 
             await fileStorageService.DeletePersonalDataAsync(UserId);
+
+            await fileStorageService.DeleteAiProjectThreadsAsync(UserId);
 
             Percentage = 45;
             await PublishChanges();
@@ -143,7 +151,7 @@ public class RemoveProgressItem : DistributedTaskProgress
             Percentage = 50;
             await PublishChanges();
 
-            await fileStorageService.ReassignRoomsAsync(UserId, _currentUserId);
+            KeptPrivateRoomIds = await fileStorageService.ReassignRoomsAsync(UserId, _currentUserId);
 
             Percentage = 60;
             await PublishChanges();
@@ -192,7 +200,7 @@ public class RemoveProgressItem : DistributedTaskProgress
         return MemberwiseClone();
     }
 
-    private async Task<UsageSpaceWrapper> GetUsageSpace(WebItemManagerSecurity webItemManagerSecurity)
+    private async Task<UsageSpaceWrapper> GetUsageSpace(WebItemManagerSecurity webItemManagerSecurity, IServiceProvider serviceProvider)
     {
         var usageSpaceWrapper = new UsageSpaceWrapper();
 
@@ -204,7 +212,7 @@ public class RemoveProgressItem : DistributedTaskProgress
 
             if (item.ID == WebItemManager.DocumentsProductID)
             {
-                manager = item.Context.SpaceUsageStatManager as IUserSpaceUsage;
+                manager = item.Context.GetSpaceUsageStatManager(serviceProvider) as IUserSpaceUsage;
                 if (manager == null)
                 {
                     continue;
@@ -215,7 +223,7 @@ public class RemoveProgressItem : DistributedTaskProgress
 
             if (item.ID == WebItemManager.MailProductID)
             {
-                manager = item.Context.SpaceUsageStatManager as IUserSpaceUsage;
+                manager = item.Context.GetSpaceUsageStatManager(serviceProvider) as IUserSpaceUsage;
                 if (manager == null)
                 {
                     continue;
@@ -226,7 +234,7 @@ public class RemoveProgressItem : DistributedTaskProgress
 
             if (item.ID == WebItemManager.TalkProductID)
             {
-                manager = item.Context.SpaceUsageStatManager as IUserSpaceUsage;
+                manager = item.Context.GetSpaceUsageStatManager(serviceProvider) as IUserSpaceUsage;
                 if (manager == null)
                 {
                     continue;

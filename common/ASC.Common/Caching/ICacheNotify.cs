@@ -39,7 +39,21 @@ public interface ICacheNotify<T> where T : new()
     Task PublishAsync(T obj, CacheNotifyAction action);
 
     void Subscribe(Action<T> onchange, CacheNotifyAction action);
-    
+
+    /// <summary>
+    /// Subscribes like <see cref="Subscribe(Action{T}, CacheNotifyAction)"/>.
+    /// </summary>
+    /// <remarks>
+    /// The default implementation calls <see cref="Subscribe(Action{T}, CacheNotifyAction)"/> on the caller's thread; only an
+    /// implementation of its own, such as the Redis one, sets the subscription up without holding a thread.
+    /// </remarks>
+    Task SubscribeAsync(Action<T> onchange, CacheNotifyAction action)
+    {
+        Subscribe(onchange, action);
+
+        return Task.CompletedTask;
+    }
+
     void Subscribe(Func<T, Task> onchange, CacheNotifyAction action);
 
     void Unsubscribe(CacheNotifyAction action);

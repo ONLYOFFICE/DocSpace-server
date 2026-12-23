@@ -41,6 +41,7 @@ namespace ASC.AI.Tests.Tests.MessageStorageTests;
 /// </summary>
 [Trait("Category", "Chat")]
 [Trait("Feature", "AI/Messages")]
+[SlowClass]
 public class MessageOpenAiStreamThreadTests(AspireAppFixture fixture) : MessagePart2TestBase(fixture)
 {
     [Fact]

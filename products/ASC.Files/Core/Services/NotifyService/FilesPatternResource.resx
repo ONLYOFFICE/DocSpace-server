@@ -247,7 +247,7 @@ $Message</value>
     <value>Private folder</value>
   </data>
   <data name="PrivateRoomTitle" xml:space="preserve">
-    <value>Private room</value>
+    <value>Encrypted room</value>
   </data>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>${LetterLogoText} notification. AI agent deleted</value>

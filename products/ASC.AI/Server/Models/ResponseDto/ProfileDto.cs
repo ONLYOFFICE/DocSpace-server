@@ -53,7 +53,11 @@ public class ProfileDto
     PropertyNameMappingStrategy = PropertyNameMappingStrategy.CaseInsensitive)]
 public static partial class ProfileMapper
 {
+    [UserMapping(Default = true)]
     public static partial ProfileDto MapToDto(Profile profile);
+
+    [MapperIgnoreTarget(nameof(ProfileDto.Key))]
+    public static partial ProfileDto MapToDtoWithoutKey(Profile profile);
 
     public static partial ProfileData MapToProfileData(CreateProfileRequestDto dto);
 

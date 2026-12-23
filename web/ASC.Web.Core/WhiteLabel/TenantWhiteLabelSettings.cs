@@ -395,11 +395,11 @@ public class TenantWhiteLabelSettings : ISettings<TenantWhiteLabelSettings>
             WhiteLabelLogoType.AboutPage => dark ? DarkLogoAboutPageExt : LogoAboutPageExt,
             WhiteLabelLogoType.Notification => "png",
             WhiteLabelLogoType.SpreadsheetEditor => dark ? DarkLogoSpreadsheetEditorExt : LogoSpreadsheetEditorExt,
-            WhiteLabelLogoType.SpreadsheetEditorEmbed => dark ? DarkLogoSpreadsheetEditorEmbedExt : LogoSpreadsheetEditorExt,
+            WhiteLabelLogoType.SpreadsheetEditorEmbed => dark ? DarkLogoSpreadsheetEditorEmbedExt : LogoSpreadsheetEditorEmbedExt,
             WhiteLabelLogoType.PresentationEditor => dark ? DarkLogoPresentationEditorExt : LogoPresentationEditorExt,
             WhiteLabelLogoType.PresentationEditorEmbed => dark ? DarkLogoPresentationEditorEmbedExt : LogoPresentationEditorEmbedExt,
             WhiteLabelLogoType.PdfEditor => dark ? DarkLogoPdfEditorExt : LogoPdfEditorExt,
-            WhiteLabelLogoType.PdfEditorEmbed => dark ? DarkLogoPdfEditorEmbedExt : LogoPdfEditorExt,
+            WhiteLabelLogoType.PdfEditorEmbed => dark ? DarkLogoPdfEditorEmbedExt : LogoPdfEditorEmbedExt,
             WhiteLabelLogoType.DiagramEditor => dark ? DarkLogoDiagramEditorExt : LogoDiagramEditorExt,
             WhiteLabelLogoType.DiagramEditorEmbed => dark ? DarkLogoDiagramEditorEmbedExt : LogoDiagramEditorEmbedExt,
             _ => ""
@@ -563,6 +563,19 @@ public class TenantWhiteLabelSettings : ISettings<TenantWhiteLabelSettings>
         }
     }
 
+    /// <summary>
+    /// Marks every logo slot, in both themes, as showing the built-in image again. The logo text is not touched.
+    /// </summary>
+    internal void ResetLogos()
+    {
+        foreach (var type in Enum.GetValues<WhiteLabelLogoType>())
+        {
+            SetExt(type, null, false);
+            SetExt(type, null, true);
+            SetIsDefault(type, true);
+        }
+    }
+
     #endregion
 }
 
@@ -584,34 +597,7 @@ public class TenantWhiteLabelSettingsHelper(
 
     public async Task RestoreDefaultLogos(TenantWhiteLabelSettings tenantWhiteLabelSettings, TenantLogoManager tenantLogoManager, int tenantId, IDataStore storage = null)
     {
-        tenantWhiteLabelSettings.LogoLightSmallExt = null;
-        tenantWhiteLabelSettings.DarkLogoLightSmallExt = null;
-
-        tenantWhiteLabelSettings.LogoDarkExt = null;
-        tenantWhiteLabelSettings.DarkLogoDarkExt = null;
-
-        tenantWhiteLabelSettings.LogoFaviconExt = null;
-        tenantWhiteLabelSettings.DarkLogoFaviconExt = null;
-
-        tenantWhiteLabelSettings.LogoDocsEditorExt = null;
-        tenantWhiteLabelSettings.DarkLogoDocsEditorExt = null;
-
-        tenantWhiteLabelSettings.LogoDocsEditorEmbedExt = null;
-        tenantWhiteLabelSettings.DarkLogoDocsEditorEmbedExt = null;
-
-        tenantWhiteLabelSettings.LogoLeftMenuExt = null;
-        tenantWhiteLabelSettings.DarkLogoLeftMenuExt = null;
-
-        tenantWhiteLabelSettings.LogoAboutPageExt = null;
-        tenantWhiteLabelSettings.DarkLogoAboutPageExt = null;
-
-        tenantWhiteLabelSettings.IsDefaultLogoLightSmall = true;
-        tenantWhiteLabelSettings.IsDefaultLogoDark = true;
-        tenantWhiteLabelSettings.IsDefaultLogoFavicon = true;
-        tenantWhiteLabelSettings.IsDefaultLogoDocsEditor = true;
-        tenantWhiteLabelSettings.IsDefaultLogoDocsEditorEmbed = true;
-        tenantWhiteLabelSettings.IsDefaultLogoLeftMenu = true;
-        tenantWhiteLabelSettings.IsDefaultLogoAboutPage = true;
+        tenantWhiteLabelSettings.ResetLogos();
 
         var store = storage ?? await storageFactory.GetStorageAsync(tenantId, ModuleName);
 
@@ -679,9 +665,13 @@ public class TenantWhiteLabelSettingsHelper(
 
             var (darkData, extDark) = await GetLogoData(currentLogo.Value.Value);
 
-            if (lightData == null && darkData == null)
+            // A slot without a dark variant ignores its dark image, so an entry with nothing else stores nothing and
+            // leaves the slot as it is.
+            var storeDark = darkData != null && CanBeDark(currentLogoType);
+
+            if (lightData == null && !storeDark)
             {
-                return;
+                continue;
             }
 
             if (lightData != null)
@@ -699,7 +689,7 @@ public class TenantWhiteLabelSettingsHelper(
                 }
             }
 
-            if (darkData != null && CanBeDark(currentLogoType))
+            if (storeDark)
             {
                 await SetLogoAsync(tenantWhiteLabelSettings, currentLogoType, extDark, darkData, true, storage);
                 tenantWhiteLabelSettings.SetExt(currentLogoType, extDark, true);
@@ -768,11 +758,14 @@ public class TenantWhiteLabelSettingsHelper(
         {
             canSet = CanBeDark(type);
         }
-        if (data != null && canSet)
+        // A dark file for a slot without a dark variant stores nothing, so the slot stays as it is.
+        if (data == null || !canSet)
         {
-            await SetLogoAsync(tenantWhiteLabelSettings, type, fileExt, data, dark, storage);
-            tenantWhiteLabelSettings.SetExt(type, fileExt, dark);
+            return;
         }
+
+        await SetLogoAsync(tenantWhiteLabelSettings, type, fileExt, data, dark, storage);
+        tenantWhiteLabelSettings.SetExt(type, fileExt, dark);
 
         tenantWhiteLabelSettings.SetIsDefault(type, false);
     }

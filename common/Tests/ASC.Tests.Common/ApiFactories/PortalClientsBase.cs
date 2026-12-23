@@ -48,7 +48,8 @@ public sealed record PortalContext(
     int TenantId,
     User Owner,
     IReadOnlyDictionary<string, Uri> BaseAddresses,
-    Func<Uri, string?, HttpClient> CreateClient);
+    Func<Uri, string?, HttpClient> CreateClient,
+    Func<Uri, string?, HttpClient> CreateClientWithoutRedirects);
 
 /// <summary>
 /// A self-contained set of HTTP clients bound to a single portal via the <c>Origin</c> header.
@@ -102,6 +103,36 @@ public abstract class PortalClientsBase : IDisposable
         return client;
     }
 
+    /// <summary>Whether the fixture started the resource, for a suite whose services differ between stacks.</summary>
+    protected bool IsStarted(string resourceName)
+    {
+        return _context.BaseAddresses.ContainsKey(resourceName);
+    }
+
+    /// <summary>
+    /// The resource that serves the <c>oauth2/*</c> endpoints: the .NET identity service itself, or the Java
+    /// authorization container when the AppHost starts the Java service.
+    /// </summary>
+    protected string IdentityFlowResource =>
+        IsStarted(ResourceNames.IdentityAuthorization) ? ResourceNames.IdentityAuthorization : ResourceNames.IdentityRegistration;
+
+    /// <summary>
+    /// Creates a client for one of the identity (OAuth2) services. The identity (Spring) side closes idle keep-alive
+    /// connections aggressively; reusing them from the shared pool races with that and dies with "response ended
+    /// prematurely" under parallel load, so each request opens its own connection. Its audit path
+    /// (HttpUtils.getClientBrowser) NPEs into a 500 on a request without a User-Agent, so the client sends
+    /// <paramref name="userAgent"/>, as every real client sends one.
+    /// </summary>
+    protected HttpClient CreateIdentityClient(string resourceName, string userAgent)
+    {
+        var client = CreateClient(resourceName);
+
+        client.DefaultRequestHeaders.ConnectionClose = true;
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", userAgent);
+
+        return client;
+    }
+
     /// <summary>The base address of a service, in the form the generated SDK's <c>BasePath</c> expects.</summary>
     protected string BasePathOf(string resourceName)
     {
@@ -127,7 +158,22 @@ public abstract class PortalClientsBase : IDisposable
         return await PortalSocket.ConnectAsync(PortalName, user.Token, cancellationToken);
     }
 
-    private HttpClient NewHttpClient(string resourceName)
+    /// <summary>
+    /// Creates a client for the given Aspire resource, bound to this portal and able to sign in, that returns a redirect
+    /// with its <c>Location</c> instead of following it. The client is disposed together with the bundle.
+    /// </summary>
+    public HttpClient CreateClientWithoutRedirects(string resourceName)
+    {
+        var client = NewHttpClient(resourceName, _context.CreateClientWithoutRedirects);
+
+        Initializer.RegisterAuthApi(client, WebApi);
+
+        return client;
+    }
+
+    private HttpClient NewHttpClient(string resourceName) => NewHttpClient(resourceName, _context.CreateClient);
+
+    private HttpClient NewHttpClient(string resourceName, Func<Uri, string?, HttpClient> create)
     {
         if (!_context.BaseAddresses.TryGetValue(resourceName, out var baseAddress))
         {
@@ -136,7 +182,7 @@ public abstract class PortalClientsBase : IDisposable
         }
 
         // The clients are per-test (own Origin/Auth headers) but share the fixture's connection pool.
-        var client = _context.CreateClient(baseAddress, $"http://{PortalName}");
+        var client = create(baseAddress, $"http://{PortalName}");
 
         _httpClients.Add(client);
 

@@ -239,4 +239,26 @@ public class ReplaceKeyTests(AspireAppFixture fixture) : PrivacyRoomTestBase(fix
         after.Single(k => k.Id == otherId).PublicKey.Should().Be(otherKey.PublicKey);
         after.Single(k => k.Id == Guid.Empty).PublicKey.Should().Be(zeroKey.PublicKey);
     }
+
+    [Fact]
+    [Trait("Bug", "85680")]
+    public async Task ReplaceKey_DataThatIsNotAValidKey_Rejected()
+    {
+        // BUG 85680: the stored key can be replaced with data that is not an encryption key at all.
+        await _filesClient.Authenticate(Owner);
+
+        var original = await SetFakeKeys(publicKeyPrefix: "orig");
+
+        var exception = await Assert.ThrowsAsync<ApiException>(
+            async () => await _privacyRoomApi.ReplaceKeyAsync(
+                new EncryptionKeyRequestDto(publicKey: "FAKE_DATA", privateKeyEnc: "FAKE_DATA"),
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(400);
+
+        var after = (await _privacyRoomApi.GetUserKeysAsync(TestContext.Current.CancellationToken)).Response;
+        after.Should().ContainSingle();
+        after[0].PublicKey.Should().Be(original.PublicKey);
+        after[0].PrivateKeyEnc.Should().Be(original.PrivateKeyEnc);
+    }
 }

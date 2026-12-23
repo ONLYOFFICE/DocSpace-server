@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Erro no início da edição do arquivo</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>A galeria de modelos está temporariamente indisponível. Tente novamente mais tarde.</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>Não há espaço livre suficiente no armazenamento de terceiros conectado. Libere espaço nele e tente novamente.</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>Você não pode editar salas arquivadas</value>
   </data>
@@ -608,7 +614,7 @@
     <value>A instrução de um agente de IA não pode ter mais de {0} caracteres</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Esta ação está disponível apenas em uma sala privada</value>
+    <value>Esta ação está disponível apenas em uma sala criptografada</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Saídas do chat</value>
@@ -645,5 +651,53 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>O nome da habilidade deve ter de 1 a 64 caracteres, conter apenas letras minúsculas, dígitos e hifens simples, e não pode começar nem terminar com hífen</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Já existe uma habilidade com o nome {0} nesta sala. Use outro nome</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>O servidor de documentos conectado a este portal não consegue trabalhar com arquivos criptografados</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Não é possível criar uma sala criptografada em um armazenamento de terceiros</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Não é possível convidar um grupo para uma sala criptografada: as chaves dos arquivos são emitidas para cada usuário</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>A sala não tem nenhum arquivo que uma base de conhecimento aceite</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Nenhum arquivo da sala pôde ser copiado para a base de conhecimento</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>A sala protege seu conteúdo, e uma base de conhecimento não mantém essa proteção. Confirme para continuar</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Não foi possível aplicar os metadados a todas as entradas. Tente novamente mais tarde.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>O link foi revogado enquanto estava sendo alterado</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Não é possível criar uma sala criptografada a partir de um modelo: os arquivos de um modelo não são criptografados</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} é proprietário de uma sala criptografada arquivada. Restaure-a do arquivo e, em seguida, altere o tipo</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} é proprietário de salas criptografadas ({1}). Antes de a conta ser desativada, cada sala precisa de outro proprietário: o proprietário da sala ou um superadministrador que seja membro dela pode alterar o proprietário</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} é proprietário de salas criptografadas ({1}). Para tornar a conta um convidado, altere seu tipo com um destinatário que assuma as salas</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>As salas criptografadas estão desativadas neste portal</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} não pode assumir as salas criptografadas desta conta. O destinatário precisa de uma chave de criptografia e das chaves de todos os arquivos criptografados nessas salas</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Uma sala pública, uma sala de preenchimento de formulários ou um agente de IA não podem ser criptografados</value>
   </data>
 </root>

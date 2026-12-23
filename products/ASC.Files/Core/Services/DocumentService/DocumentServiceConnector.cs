@@ -87,7 +87,18 @@ public class DocumentServiceConnector(ILogger<DocumentServiceConnector> logger,
         }
         catch (Exception ex)
         {
-            throw CustomizeError(ex);
+            // CustomizeError gives a plain Exception, a 500 on every route that converts (save as PDF, copy as another
+            // format, saving an edited third-party file). The failures the source or the request cause become a 400, as in
+            // GetConvertedFileAsync; the rest are failures of the document service, a 502. The 502 carries a fixed text
+            // with the error code of the service at most: the message of the cause can name an internal address. The
+            // cause stays inside: background callers read its error code (a password, a failed conversion).
+            var error = CustomizeError(ex);
+            if (ex is DocumentServiceException documentServiceException && GetCallerError(documentServiceException.Code) is not null)
+            {
+                throw new ArgumentException(error.Message, ex);
+            }
+
+            throw new CustomHttpException(HttpStatusCode.BadGateway, GetUpstreamError(ex), ex);
         }
     }
 
@@ -220,13 +231,14 @@ public class DocumentServiceConnector(ILogger<DocumentServiceConnector> logger,
         catch (Exception ex)
         {
             // error -3 is generic: a damaged source cannot be told from a failure of the service
-            var error = CustomizeError(ex).Message;
+            logger.ErrorDocServiceError(ex);
+            var error = GetUpstreamError(ex);
             if (ex is DocumentServiceException { Code: DocumentServiceException.ErrorCode.Convert })
             {
                 error += ". The file may be damaged or its content may not match its extension";
             }
 
-            throw new CustomHttpException(HttpStatusCode.BadGateway, error);
+            throw new CustomHttpException(HttpStatusCode.BadGateway, error, ex);
         }
     }
 
@@ -542,6 +554,22 @@ public class DocumentServiceConnector(ILogger<DocumentServiceConnector> logger,
         uri = uri.Replace(externalUri, filesLinkUtility.GetDocServiceUrlInternal());
 
         return uri;
+    }
+
+    /// <summary>
+    /// The text of a 502 for a failure of the document service: the fixed message and, for an answer of the service,
+    /// its error code. The message of the cause stays out: a failed connection names the internal address of the
+    /// service, and the service's own message can name the address of the source.
+    /// </summary>
+    internal static string GetUpstreamError(Exception ex)
+    {
+        var error = FilesCommonResource.ErrorMessage_DocServiceException;
+        if (ex is DocumentServiceException documentServiceException)
+        {
+            error += string.Create(CultureInfo.InvariantCulture, $" (error {(int)documentServiceException.Code})");
+        }
+
+        return error;
     }
 
     private Exception CustomizeError(Exception ex)

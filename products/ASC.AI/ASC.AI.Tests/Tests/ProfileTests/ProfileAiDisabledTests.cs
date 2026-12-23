@@ -153,7 +153,7 @@ public class ProfileAiDisabledTests(AspireAppFixture fixture) : ProfileTestBase(
     {
         var profile = await CreateProfileAsync();
         var before = await CatalogueSnapshotAsync();
-        var renamed = (await _aiProfiles.AiProfilesListAsync(TestContext.Current.CancellationToken)).Single();
+        var renamed = await SingleListedForUpdateAsync();
         renamed.Name = "Autotest renamed while off";
         await SetPortalAiAccessAsync(false);
 

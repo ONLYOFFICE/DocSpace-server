@@ -2,8 +2,6 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <ServerGarbageCollection>false</ServerGarbageCollection>
-    <GarbageCollectionAdaptationMode>0</GarbageCollectionAdaptationMode>
   </PropertyGroup>
 
   <ItemGroup>
@@ -48,6 +46,7 @@
     <ProjectReference Include="../ASC.ClearEvents/ASC.ClearEvents.csproj" />
     <ProjectReference Include="../ASC.TelegramService/ASC.TelegramService.csproj" />
     <ProjectReference Include="../ASC.ApiSystem/ASC.ApiSystem.csproj" />
+    <ProjectReference Include="../ASC.Identity/ASC.Identity.csproj" />
   </ItemGroup>
 
   <ItemGroup>

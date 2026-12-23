@@ -46,29 +46,27 @@ namespace ASC.Web.Api.Controllers;
 /// <name>thirdparty</name>
 [Scope]
 [ApiEndpoint("thirdparty")]
-public class ThirdPartyController(OAuth20TokenHelper oAuth20TokenHelper) : ControllerBase
+public class ThirdPartyController(OAuth20TokenHelper oAuth20TokenHelper, ConsumerFactory consumerFactory) : ControllerBase
 {
     /// <remarks>
-    /// Builds and returns, as a string, the OAuth 2.0 consent URL of one external provider - the address a client
-    /// opens in a browser so that the user can grant this portal access to their account. The provider's client id,
-    /// secret and redirect URI have to be saved for the portal first with `POST api/2.0/settings/authservice`;
-    /// without them the URL has no `client_id` and the provider refuses it. Any signed-in portal user may call it,
-    /// and the call is read-only and safe to repeat. The URL carries `response_type=code`, the portal's `client_id`,
-    /// the provider's `redirect_uri`, the scope the portal needs (Drive with offline access for Google, `signature`
-    /// for DocuSign) and a `state` pointing back at this portal's `thirdparty/{provider}/code` page, where the code
-    /// arrives in the URL fragment as `#code=...`, or `#error/...` when the user declines. Only Google `1`, Dropbox
-    /// `2`, Docusign `3`, Box `4`, OneDrive `5`, Wordpress `10` and Github `13` produce a URL; any other value is
-    /// answered with 200 and no URL instead of an error. With `desktop=true`, the whole query string is copied into
-    /// `state` and comes back on the callback. The code is not exchanged here: pass it on as `token` to
-    /// `POST api/2.0/files/thirdparty` to connect the account.
+    /// Returns the OAuth 2.0 consent URL of an external provider as a string. The user opens it in a browser to give
+    /// the portal access to their account. First, save the client ID, secret, and redirect URI of the provider with
+    /// `POST api/2.0/settings/authservice`. Without them, the URL has no `client_id`, and the provider refuses it.
+    /// Any signed-in user can call it. The call is read-only. The URL also asks for the scopes the portal needs, such
+    /// as Drive with offline access for Google. Its `state` points to the `thirdparty/{provider}/code` page of the
+    /// portal. There, the provider returns the code, or an error if the user declines. Only Google, Dropbox,
+    /// DocuSign, Box, OneDrive, WordPress, and GitHub produce a URL. The installation must register each of them. For any
+    /// other provider, the call returns 200 with no URL. If the provider is not a valid value, the call returns 400.
+    /// With `desktop=true` in the query, the call copies the query string into `state` for the callback. This call
+    /// does not exchange the code. To connect a storage account, pass the code as `token` to `POST api/2.0/files/thirdparty`.
     /// </remarks>
     /// <summary>
     /// Get provider consent URL
     /// </summary>
     /// <path>api/2.0/thirdparty/{provider}</path>
     [Tags("ThirdParty")]
-    [SwaggerResponse(200, "The consent URL of the provider, ready to be opened in a browser; empty when the requested provider is not one of the seven this operation supports", typeof(string))]
-    [SwaggerResponse(500, "The provider is one of the seven supported ones but is not registered among the installation's authorization consumers")]
+    [SwaggerResponse(200, "The consent URL of the provider, ready to be opened in a browser; empty when the requested provider is not one of the seven this operation supports or the installation does not register it", typeof(string))]
+    [SwaggerResponse(400, "The `provider` in the path is not one of the login provider names or numbers")]
     [HttpGet("{provider}")]
     public string GetThirdPartyCode(ConfirmationCodeUrlRequestDto inDto)
     {
@@ -82,26 +80,38 @@ public class ThirdPartyController(OAuth20TokenHelper oAuth20TokenHelper) : Contr
 
         return inDto.Provider switch
         {
-            LoginProvider.Google => oAuth20TokenHelper.RequestCode<GoogleLoginProvider>(
+            LoginProvider.Google => RequestCode<GoogleLoginProvider>(
                 GoogleLoginProvider.GoogleScopeDrive,
                 GoogleLoginProvider.GoogleAdditionalArgs,
                 additionalStateArgs: additionals),
-            LoginProvider.Dropbox => oAuth20TokenHelper.RequestCode<DropboxLoginProvider>(
+            LoginProvider.Dropbox => RequestCode<DropboxLoginProvider>(
                 additionalArgs: new Dictionary<string, string>
                 {
                     { "force_reauthentication", "true" }, { "token_access_type", "offline" }
                 }, additionalStateArgs: additionals),
-            LoginProvider.Docusign => oAuth20TokenHelper.RequestCode<DocuSignLoginProvider>(
+            LoginProvider.Docusign => RequestCode<DocuSignLoginProvider>(
                 DocuSignLoginProvider.DocuSignLoginProviderScopes,
                 new Dictionary<string, string> { { "prompt", "login" } }, additionalStateArgs: additionals),
-            LoginProvider.Box => oAuth20TokenHelper.RequestCode<BoxLoginProvider>(additionalStateArgs: additionals),
-            LoginProvider.OneDrive => oAuth20TokenHelper.RequestCode<OneDriveLoginProvider>(
+            LoginProvider.Box => RequestCode<BoxLoginProvider>(additionalStateArgs: additionals),
+            LoginProvider.OneDrive => RequestCode<OneDriveLoginProvider>(
                 OneDriveLoginProvider.OneDriveLoginProviderScopes, additionalStateArgs: additionals),
-            LoginProvider.Wordpress => oAuth20TokenHelper.RequestCode<WordpressLoginProvider>(
-                additionalStateArgs: additionals),
-            LoginProvider.Github => oAuth20TokenHelper.RequestCode<GithubLoginProvider>(additionalStateArgs: additionals),
+            LoginProvider.Wordpress => RequestCode<WordpressLoginProvider>(additionalStateArgs: additionals),
+            LoginProvider.Github => RequestCode<GithubLoginProvider>(additionalStateArgs: additionals),
             _ => null
         };
+    }
+
+    // A provider the installation does not register among its authorization consumers (the default configuration
+    // lists none for DocuSign, WordPress and GitHub) came back from ConsumerFactory as a bare instance without a
+    // name or keys, and building the URL failed with a 500: a NullReferenceException on the name, or for DocuSign a
+    // UriFormatException on a consent address with no host. Such a provider cannot produce a URL here, so the call
+    // answers like the providers this operation does not support at all: 200 with no URL.
+    private string RequestCode<T>(string scope = null, IDictionary<string, string> additionalArgs = null, IDictionary<string, string> additionalStateArgs = null)
+        where T : Consumer, IOAuthProvider, new()
+    {
+        return consumerFactory.IsRegistered<T>()
+            ? oAuth20TokenHelper.RequestCode<T>(scope, additionalArgs, additionalStateArgs)
+            : null;
     }
 
     /// <remarks>

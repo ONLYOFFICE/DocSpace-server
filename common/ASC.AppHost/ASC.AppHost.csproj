@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.6.1">
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
@@ -11,11 +11,13 @@
     <ItemGroup>
         <PackageReference Include="Aspire.Hosting.JavaScript" />
         <PackageReference Include="Aspire.Hosting.MySql" />
+        <PackageReference Include="Aspire.Hosting.PostgreSQL" />
         <PackageReference Include="Aspire.Hosting.RabbitMQ" />
         <PackageReference Include="Aspire.Hosting.Redis" />
         <PackageReference Include="CommunityToolkit.Aspire.Hosting.MailPit" />
         <PackageReference Include="CommunityToolkit.Aspire.Hosting.McpInspector" />
         <PackageReference Include="CommunityToolkit.Aspire.Hosting.MySql.Extensions" />
+        <PackageReference Include="CommunityToolkit.Aspire.Hosting.PostgreSQL.Extensions" />
     </ItemGroup>
 
     <ItemGroup>
@@ -25,6 +27,7 @@
       <ProjectReference Include="..\services\ASC.ClearEvents\ASC.ClearEvents.csproj" />
       <ProjectReference Include="..\services\ASC.Data.Backup.Worker\ASC.Data.Backup.Worker.csproj" />
       <ProjectReference Include="..\services\ASC.Data.Backup\ASC.Data.Backup.csproj" />
+      <ProjectReference Include="..\services\ASC.Identity\ASC.Identity.csproj" />
       <ProjectReference Include="..\services\ASC.Notify\ASC.Notify.csproj" />
       <ProjectReference Include="..\services\ASC.Studio.Notify\ASC.Studio.Notify.csproj" />
       <ProjectReference Include="..\services\ASC.TelegramService\ASC.TelegramService.csproj" />

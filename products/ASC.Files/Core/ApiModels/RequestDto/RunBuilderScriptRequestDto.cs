@@ -67,7 +67,7 @@ public class RunBuilderScriptRequestDto
 
     /// <summary>
     /// Destinations of the produced files, keyed by the name the script saves each one under - the second argument of
-    /// `builder.SaveFile("docx", "result.docx")`.
+    /// `builder.SaveFile("docx", "result.docx")`, written as a literal.
     /// </summary>
     /// <example>{"result.docx": {"fileId": 1234}, "result.pdf": {"folderId": 5678, "title": "Quarterly report.pdf"}}</example>
     public Dictionary<string, RunBuilderScriptOutputRequest> Outputs { get; set; }

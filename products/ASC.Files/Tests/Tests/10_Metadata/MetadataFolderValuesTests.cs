@@ -37,8 +37,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// Covers the values and the custom fields of a folder, and the metadata read of a folder that holds none.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataFolderValuesTests(AspireAppFixture fixture) : MetadataApiTestBase(fixture)
+public class MetadataFolderValuesTests(AspireAppFixture fixture, SharedPortal shared) : MetadataApiTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     [Fact]
     public async Task SetFolderValues_OfEveryType_Partial_KeepsTheRest_AndAnEmptyStringClears()
     {

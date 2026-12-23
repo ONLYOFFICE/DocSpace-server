@@ -117,11 +117,17 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
+  <data name="AccountingCustomerOperationBonusCredit" xml:space="preserve">
+    <value>Alacak (bonuslar)</value>
+  </data>
+  <data name="AccountingCustomerOperationBonusDebit" xml:space="preserve">
+    <value>Borç (bonuslar)</value>
+  </data>
   <data name="AccountingCustomerOperationContact" xml:space="preserve">
     <value>Temas etmek</value>
   </data>
   <data name="AccountingCustomerOperationCredit" xml:space="preserve">
-    <value>Kredi</value>
+    <value>Alacak</value>
   </data>
   <data name="AccountingCustomerOperationCurrency" xml:space="preserve">
     <value>Para birimi</value>
@@ -150,8 +156,17 @@
   <data name="AccountingCustomerOperationServiceDesc_backup" xml:space="preserve">
     <value>Yedekleme</value>
   </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus" xml:space="preserve">
+    <value>Bonus yükleme</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_bonus-expiration" xml:space="preserve">
+    <value>Bonus süresinin dolması</value>
+  </data>
   <data name="AccountingCustomerOperationServiceDesc_embedding" xml:space="preserve">
     <value>Vektörleştirme</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceDesc_refund" xml:space="preserve">
+    <value>Geri ödeme</value>
   </data>
   <data name="AccountingCustomerOperationServiceDesc_top-up" xml:space="preserve">
     <value>Bakiye yükleme</value>
@@ -246,6 +261,9 @@
   <data name="ConsumersappleIdClientId" xml:space="preserve">
     <value>Uygulama Müşteri Kimliği</value>
   </data>
+  <data name="ConsumersappleIdClientIdMobile" xml:space="preserve">
+    <value>Mobil uygulama istemci kimliği (Bundle ID)</value>
+  </data>
   <data name="ConsumersAppleIdDescription" xml:space="preserve">
     <value>Apple Kimliği hesabıyla çalışma alanınızda oturum açın</value>
   </data>
@@ -336,11 +354,11 @@
   <data name="ConsumersDropBoxInstruction" xml:space="preserve">
     <value>Dropbox hesabınızı Belgeler modülüne bağlamak için bu uygulamayı etkinleştirin. Dropbox'taki dosyaları, {LogoText} kullanıcılarıyla yönetebilecek, düzenleyebilecek ve paylaşabileceksiniz. {0}Dropbox Developers web sitesinde hesabınızda oturum açın ve {LogoText} entegrasyonu için yeni bir uygulama oluşturun. Aldığınız verileri aşağıya girin:</value>
   </data>
-  <data name="ConsumersDropBoxKey" xml:space="preserve">
-    <value>DropBox ID</value>
+  <data name="ConsumersdropboxClientId" xml:space="preserve">
+    <value>Uygulama anahtarı</value>
   </data>
-  <data name="ConsumersDropBoxSecret" xml:space="preserve">
-    <value>Dropbox Anahtar</value>
+  <data name="ConsumersdropboxClientSecret" xml:space="preserve">
+    <value>Uygulama gizli anahtarı</value>
   </data>
   <data name="ConsumersEasyBib" xml:space="preserve">
     <value>EasyBib</value>
@@ -888,6 +906,9 @@
   <data name="ErrorWebPluginArchive" xml:space="preserve">
     <value>Yanlış eklenti arşivi</value>
   </data>
+  <data name="ErrorWebPluginCspDomains" xml:space="preserve">
+    <value>cspDomains değeri geçersiz bir adres içeriyor veya çok uzun</value>
+  </data>
   <data name="ErrorWebPluginExist" xml:space="preserve">
     <value>Eklenti zaten mevcut</value>
   </data>
@@ -899,6 +920,9 @@
   </data>
   <data name="ErrorWebPluginForbiddenSystem" xml:space="preserve">
     <value>Sistem eklentilerinde değişiklik yapılması yasaktır</value>
+  </data>
+  <data name="ErrorWebPluginInstalledForPortal" xml:space="preserve">
+    <value>Aynı ada veya pluginName değerine sahip bir eklenti tüm portal için zaten yüklü</value>
   </data>
   <data name="ErrorWebPluginMaxCount" xml:space="preserve">
     <value>Eklenti sayısı sınırı aşıldı</value>
@@ -1173,6 +1197,9 @@
   <data name="TariffsFeature_aiagent_exception" xml:space="preserve">
     <value>Yapay zekâ ajanı sayısı {0} değerini aşmamalı</value>
   </data>
+  <data name="TariffsFeature_aihub_exception" xml:space="preserve">
+    <value>Yapay zekâ ajanı, bilgi tabanı ve beceri seti toplam sayısı {0} değerini aşmamalı</value>
+  </data>
   <data name="TariffsFeature_aisearch_wallet" xml:space="preserve">
     <value>AI araması</value>
   </data>
@@ -1431,6 +1458,9 @@
   <data name="Tariffs_adminwallet" xml:space="preserve">
     <value>Business</value>
   </data>
+  <data name="Tariffs_adminwalletyear" xml:space="preserve">
+    <value>Business</value>
+  </data>
   <data name="AccountingCustomerOperationServiceUOM_docscloud-devpack" xml:space="preserve">
     <value>Kullanıcılar</value>
   </data>
@@ -1568,5 +1598,8 @@
   </data>
   <data name="ErrorWebhookTargetNotFound" xml:space="preserve">
     <value>Webhook hedefi mevcut bir kullanıcı veya grup değil</value>
+  </data>
+  <data name="AccountingCustomerOperationServiceByok" xml:space="preserve">
+    <value>{0} (BYOK)</value>
   </data>
 </root>

@@ -84,6 +84,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected DocSpace.API.SDK.Api.AI.EditorToolsApi _aiEditorTools = null!;
     protected DocSpace.API.SDK.Api.AI.VectorizationApi _aiVectorization = null!;
     protected DocSpace.API.SDK.Api.AI.WebSearchApi _aiWebSearch = null!;
+    protected DocSpace.API.SDK.Api.AI.OpenAIPassthroughApi _aiOpenAiPassthrough = null!;
 
     /// <summary>The stub model provider every profile of the run points at.</summary>
     protected StubModelProvider ModelProvider => fixture.ModelProvider;
@@ -98,10 +99,16 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected virtual bool NeedsDocumentServer => false;
 
     /// <summary>
-    /// True for a class whose tests use a service of <see cref="AspireAppFixture"/>'s <c>LazyResources</c> (Nextcloud):
+    /// True for a class whose tests use a service of <see cref="AspireAppFixture"/>'s <c>LazyResources</c> (Nextcloud, Web.Studio):
     /// its setup then waits until those are healthy, which the rest of the suite does not.
     /// </summary>
     protected virtual bool NeedsLazyResources => false;
+
+    // the wait is shared by every class that needs them, so it is not cancelled itself: this test just stops waiting
+    protected Task WaitForLazyResourcesAsync()
+    {
+        return fixture.WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken);
+    }
 
     public async ValueTask InitializeAsync()
     {
@@ -109,8 +116,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
 
         if (NeedsLazyResources)
         {
-            // the wait is shared by every class that needs them, so it is not cancelled itself: this test just stops waiting
-            await fixture.WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken);
+            await WaitForLazyResourcesAsync();
         }
 
         // Register a brand-new portal for this test and bind a fresh set of clients to it.
@@ -134,6 +140,7 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         _aiEditorTools = _clients.AiEditorToolsApi;
         _aiVectorization = _clients.AiVectorizationApi;
         _aiWebSearch = _clients.AiWebSearchApi;
+        _aiOpenAiPassthrough = _clients.AiOpenAiPassthroughApi;
 
         await _aiClient.Authenticate(Owner);
         await _aiChatClient.Authenticate(Owner);
@@ -173,6 +180,30 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         return Invitations.InviteGuestAsync(_clients.PeopleHttpClient, Owner, cancellationToken);
     }
 
+    /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
+    protected async Task<PortalSocket> ConnectSocket(User user)
+    {
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
+
+        return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
+    }
+
+    // the wait is shared by the run, so it is not cancelled itself: this test just stops waiting
+    protected Task WaitForRouterAsync()
+    {
+        return fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+    }
+
+    protected Task<MySqlConnector.MySqlConnection> OpenDatabaseAsync()
+    {
+        return fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+    }
+
+    protected Task<EventBusProbe> ListenToEventBusAsync(string eventName)
+    {
+        return fixture.ListenToEventBusAsync(eventName, TestContext.Current.CancellationToken);
+    }
+
     /// <summary>
     /// The status and error body an SDK call ended with: 200 and an empty body when it succeeded, the <see cref="ApiException"/>
     /// code and content otherwise.
@@ -203,17 +234,61 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
     protected SharingApi SharingApi => _clients.SharingApi;
     protected FilesQuotaApi FilesQuotaApi => _clients.FilesQuotaApi;
     protected DocSpace.API.SDK.Api.Files.ThirdPartyIntegrationApi ThirdPartyIntegrationApi => _clients.ThirdPartyIntegrationApi;
+    protected DocSpace.API.SDK.Api.Files.SettingsApi FilesSettingsApi => _clients.FilesSettingsApi;
     protected DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi => _clients.RoomsAiApi;
+
+    protected HttpClient StudioHttpClient => _clients.StudioHttpClient;
 
     // The People service: member profiles (culture, type). Starts unsigned: authenticate it before the first call.
     protected HttpClient PeopleHttpClient => _clients.PeopleHttpClient;
     protected ProfilesApi ProfilesApi => _clients.ProfilesApi;
+    protected UserStatusApi UserStatusApi => _clients.UserStatusApi;
+    protected UserTypeApi UserTypeApi => _clients.UserTypeApi;
+    protected UserDataApi UserDataApi => _clients.UserDataApi;
+    protected DocSpace.API.SDK.Api.People.QuotaApi PeopleQuotaApi => _clients.PeopleQuotaApi;
+    protected DocSpace.API.SDK.Api.Group.GroupApi GroupApi => _clients.GroupApi;
+    protected DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi ApiKeysApi => _clients.ApiKeysApi;
+
+    // Identity (OAuth2): the applications, the token endpoint and the signature both identity services ask for
+    protected HttpClient IdentityRegistrationHttpClient => _clients.IdentityRegistrationHttpClient;
+    protected HttpClient IdentityAuthorizationHttpClient => _clients.IdentityAuthorizationHttpClient;
+    protected DocSpace.API.SDK.Api.OAuth20.ClientManagementApi ClientManagementApi => _clients.ClientManagementApi;
+    protected DocSpace.API.SDK.Api.Security.OAuth2Api OAuth2Api => _clients.OAuth2Api;
 
     // Web.Api, for portal settings and quotas. Starts unsigned: authenticate it before the first call.
     protected HttpClient WebApiHttpClient => _clients.WebApiHttpClient;
     protected SettingsQuotaApi SettingsQuotaApi => _clients.SettingsQuotaApi;
     protected CommonSettingsApi CommonSettingsApi => _clients.CommonSettingsApi;
+
+    /// <summary>
+    /// The audit events of the portal carrying <paramref name="action"/> (and, when given, naming <paramref name="targetId"/>
+    /// among their targets), read as the owner and polled until one shows up or 30 s pass: the audit trail is written by
+    /// Web.Studio's consumer after the request has returned. The last list read is returned, so an assertion on it shows
+    /// what the trail held. The <c>action</c> filter is loose, so the list is filtered again here.
+    /// </summary>
+    protected async Task<List<AuditEventDto>> PollAuditAsync(MessageAction action, Guid? targetId = null)
+    {
+        await WebApiHttpClient.Authenticate(Owner);
+
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+
+        while (true)
+        {
+            var events = ((await _clients.AuditTrailDataApi.GetAuditEventsByFilterAsync(action: action, count: 100, cancellationToken: TestContext.Current.CancellationToken)).Response ?? [])
+                .Where(e => e.ActionId == action
+                    && (targetId == null || (e.Target ?? []).Any(t => t.Contains(targetId.Value.ToString(), StringComparison.OrdinalIgnoreCase))))
+                .ToList();
+
+            if (events.Count > 0 || DateTime.UtcNow >= deadline)
+            {
+                return events;
+            }
+
+            await Task.Delay(1000, TestContext.Current.CancellationToken);
+        }
+    }
     protected DocSpace.API.SDK.Api.Portal.QuotaApi QuotaApi => _clients.QuotaApi;
+    protected DocSpace.API.SDK.Api.Security.AccessToDevToolsApi AccessToDevToolsApi => _clients.AccessToDevToolsApi;
 
     /// <summary>
     /// The profile input a public create takes: an OpenAI-compatible provider on the stub, which the chat service
@@ -424,6 +499,31 @@ public class BaseTest(AspireAppFixture fixture) : IAsyncLifetime
         dto ??= BuildCreateDto();
         using var response = await _ai.PostAsync(ProfilesPath, dto, TestContext.Current.CancellationToken);
         return await _ai.ReadAsync<ProfileDto>(response, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Creates an AI project as whoever the Files client is signed in as; returns its room id. The Files API refuses
+    /// an AI project on a portal with neither the AI gateway nor a model profile, and the integration-test stack has
+    /// no gateway, so a portal without a profile gets one first. A profile the test made itself is left alone.
+    /// </summary>
+    protected async Task<int> CreateAiProjectAsync(string? title = null)
+    {
+        await EnsureAiProfileAsync();
+
+        return await AgentsTests.AiProjects.CreateAsync(RoomsApi, title);
+    }
+
+    // Creating a profile drops the cached "has a profile" answer of the portal on every node, so the project
+    // created right after sees it.
+    private async Task EnsureAiProfileAsync()
+    {
+        using var response = await _ai.GetAsync(ProfilesPath, TestContext.Current.CancellationToken);
+        var profiles = await _ai.ReadAsync<List<ProfileDto>>(response, TestContext.Current.CancellationToken);
+
+        if (profiles.Count == 0)
+        {
+            await CreateProfileInternalAsync();
+        }
     }
 
     protected async Task CreateAssignmentInternalAsync(string actionType, Guid profileId, string? entityId = null)

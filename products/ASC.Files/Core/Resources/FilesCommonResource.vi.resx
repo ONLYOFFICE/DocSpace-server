@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Lỗi khi bắt đầu sửa file</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Thư viện mẫu tạm thời không khả dụng. Vui lòng thử lại sau.</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>Không đủ dung lượng trống trong bộ nhớ của bên thứ ba đã kết nối. Hãy giải phóng dung lượng trong đó và thử lại.</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>Bạn không thể chỉnh sửa phòng đã lưu trữ</value>
   </data>
@@ -608,7 +614,7 @@ Khả năng tương thích cao nhất với docx, xlsx, pptx.</value>
     <value>Hướng dẫn của tác nhân AI không được dài hơn {0} ký tự</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Hành động này chỉ khả dụng trong phòng riêng tư</value>
+    <value>Hành động này chỉ khả dụng trong phòng mã hóa</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Đầu ra của cuộc trò chuyện</value>
@@ -645,5 +651,53 @@ Khả năng tương thích cao nhất với docx, xlsx, pptx.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Tên kỹ năng phải dài từ 1 đến 64 ký tự, chỉ chứa chữ thường, chữ số và dấu gạch nối đơn, và không được bắt đầu hoặc kết thúc bằng dấu gạch nối</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Một kỹ năng có tên {0} đã tồn tại trong phòng này. Hãy dùng tên khác</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Máy chủ tài liệu được kết nối với cổng thông tin này không thể làm việc với các tệp được mã hóa</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Không thể tạo phòng mã hóa trên dịch vụ lưu trữ của bên thứ ba</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Không thể mời nhóm vào phòng được mã hóa: khóa tệp được cấp cho từng người dùng</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>Phòng không có tệp nào mà cơ sở tri thức chấp nhận</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Không thể sao chép tệp nào của phòng vào cơ sở tri thức</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Phòng bảo vệ nội dung của mình, còn cơ sở tri thức không giữ lại sự bảo vệ đó. Hãy xác nhận để tiếp tục</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Không thể áp dụng siêu dữ liệu cho tất cả các mục. Vui lòng thử lại sau.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Liên kết đã bị thu hồi trong khi đang được thay đổi</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Không thể tạo phòng được mã hóa từ mẫu: các tệp của mẫu không được mã hóa</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} sở hữu một phòng được mã hóa đã lưu trữ. Hãy khôi phục phòng từ kho lưu trữ, sau đó đổi loại</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} sở hữu các phòng được mã hóa ({1}). Trước khi vô hiệu hóa tài khoản, mỗi phòng cần một chủ sở hữu khác: chủ sở hữu phòng hoặc Quản trị viên toàn quyền là thành viên của phòng có thể đổi chủ sở hữu</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} sở hữu các phòng được mã hóa ({1}). Để chuyển tài khoản thành khách, hãy đổi loại tài khoản kèm người nhận tiếp quản các phòng</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Phòng được mã hóa đã bị tắt trên cổng thông tin này</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} không thể tiếp quản các phòng được mã hóa của tài khoản này. Người nhận cần có khóa mã hóa và khóa của từng tệp được mã hóa trong các phòng đó</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Không thể mã hóa phòng công khai, phòng điền biểu mẫu hoặc tác nhân AI</value>
   </data>
 </root>

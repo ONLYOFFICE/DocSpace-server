@@ -109,6 +109,7 @@ internal class ProductsActionMapper : ILocationActionMapper
                     MessageAction.BannerSettingsChanged, MessageAction.CustomerWalletServicesSettingsUpdated,
                     MessageAction.CustomerServiceLimitUpdated, MessageAction.CustomerServiceLimitsSet, MessageAction.CustomerServiceLimitsDisabled,
                     MessageAction.SubscriptionBalanceMovedToWallet,
+                    MessageAction.CustomerPromoCodeApplied,
                     MessageAction.AIProviderUpdated,
                     MessageAction.AIDefaultProviderSet,
                     MessageAction.ServerUpdated,
@@ -119,6 +120,7 @@ internal class ProductsActionMapper : ILocationActionMapper
                     MessageAction.InvitationSettingsUpdated,MessageAction.IPRestrictionsSettingsUpdated,MessageAction.LoginSettingsUpdated,
                     MessageAction.AIAccessEnabled,
                     MessageAction.AIAccessDisabled,
+                    MessageAction.PersonalWebPluginUpdated,
                     MessageAction.UserUpdatedAiSettings,
                     MessageAction.DocsCloudConfigUpdated,
                     MessageAction.AiProfileUpdated,
@@ -162,6 +164,7 @@ internal class ProductsActionMapper : ILocationActionMapper
                     MessageAction.AiProfileUnassigned,
                     MessageAction.AiByokKeyDeleted,
                     MessageAction.WebpluginDeleted,
+                    MessageAction.PersonalWebPluginDeleted,
                     MessageAction.ScheduledBackupDeleted,
                     MessageAction.CustomerServiceLimitDeleted
                 ]

@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>ترحيل المستخدم {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>تم تخطي {0}: لا يتم فك ضغط العناصر من النوع {1}</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>تم تخطي صورة {0}: الأبعاد {1}x{2} بكسل تتجاوز الحد المسموح به لصورة الملف الشخصي</value>
+  </data>
 </root>

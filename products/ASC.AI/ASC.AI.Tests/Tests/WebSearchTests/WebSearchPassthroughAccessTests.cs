@@ -72,6 +72,8 @@ public class WebSearchPassthroughAccessTests(AspireAppFixture fixture) : WebSear
 
         search.Status.Should().Be(200, search.ToString());
         search.Json.GetProperty("results").GetArrayLength().Should().BeGreaterThan(0);
+        stub.CallsTo(WebSearchProviderStub.SearchPath).Should().ContainSingle(stub.Describe())
+            .Which.Authorization.Should().Be($"Bearer {StubKey}", "the provider gets the stored key whoever searches");
         contents.Status.Should().Be(400, contents.ToString());
         contents.Error.Should().Be("urls is required and must be a non-empty array of strings");
     }

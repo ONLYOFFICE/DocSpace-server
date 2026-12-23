@@ -90,19 +90,19 @@ public class PrivateRoomSectionTests(AspireAppFixture fixture) : PrivacyRoomTest
     {
         var (privateRoom, ordinary) = await CreateOneOfEachAsOwner();
 
-        var section = (await _foldersApi.GetPrivateRoomsFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var section = await ReadEncryptedRoomsSection();
 
-        var titles = section.Folders.Select(f => f.Title).ToList();
+        var titles = section.GetProperty("folders").EnumerateArray().Select(f => f.GetProperty("title").GetString()).ToList();
         titles.Should().Contain(privateRoom.Title).And.NotContain(ordinary.Title);
-        section.Files.Should().BeEmpty("the section is a flat list of rooms");
-        section.Current.RootFolderType.Should().Be(FolderType.PrivateRooms);
+        section.GetProperty("files").GetArrayLength().Should().Be(0, "the section is a flat list of rooms");
+        section.GetProperty("current").GetProperty("rootFolderType").GetInt32().Should().Be((int)FolderType.PrivateRooms);
     }
 
     [Fact]
     public async Task BrowsingTheRootById_ListsTheSameRooms()
     {
         var (privateRoom, ordinary) = await CreateOneOfEachAsOwner();
-        var root = (await _foldersApi.GetPrivateRoomsFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response.Current.Id;
+        var root = (await ReadEncryptedRoomsSection()).GetProperty("current").GetProperty("id").GetInt32();
 
         var content = (await _foldersApi.GetFolderByFolderIdAsync(root, cancellationToken: TestContext.Current.CancellationToken)).Response;
 
@@ -131,10 +131,9 @@ public class PrivateRoomSectionTests(AspireAppFixture fixture) : PrivacyRoomTest
         var roots = (await _foldersApi.GetRootFoldersAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
         roots.Should().NotContain(r => r.Current.RootFolderType == FolderType.PrivateRooms);
 
-        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
-            await _foldersApi.GetPrivateRoomsFolderAsync(cancellationToken: TestContext.Current.CancellationToken));
+        using var section = await GetEncryptedRoomsSection();
 
-        exception.ErrorCode.Should().Be(404);
+        ((int)section.StatusCode).Should().Be(404);
     }
 
     [Fact]
@@ -150,6 +149,33 @@ public class PrivateRoomSectionTests(AspireAppFixture fixture) : PrivacyRoomTest
         await _filesClient.Authenticate(creator);
 
         (await RoomTitles(SearchArea.PrivateRooms)).Should().Contain(room.Title);
+    }
+
+    /// <summary>
+    /// The administrator's view drops a private room the caller is not a member of in every area: Rooms,
+    /// the private section, <c>Any</c> and the Archive, for the Owner and a DocSpace admin alike.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AdminOutsideTheRoom_DoesNotSeeActiveOrArchivedPrivateRoomInAnyArea(bool asOwner)
+    {
+        var admin = asOwner ? Owner : await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        var creator = await InviteWithKeys(EmployeeType.RoomAdmin);
+        var activeRoom = await CreatePrivateRoom($"Private Active {Guid.NewGuid():N}", RoomType.CustomRoom);
+        var archivedRoom = await CreatePrivateRoom($"Private Archived {Guid.NewGuid():N}", RoomType.CustomRoom);
+        await ArchiveRoom(archivedRoom.Id);
+
+        var creatorArchive = await PollUntil(() => RoomTitles(SearchArea.Archive), titles => titles.Contains(archivedRoom.Title));
+        creatorArchive.Should().Contain(archivedRoom.Title, "the creator sees the archived private room, so its absence below is the filter");
+
+        await _filesClient.Authenticate(admin);
+
+        foreach (var area in new[] { SearchArea.Active, SearchArea.PrivateRooms, SearchArea.Any, SearchArea.Archive })
+        {
+            (await RoomTitles(area)).Should().NotContain([activeRoom.Title, archivedRoom.Title], "area {0}", area);
+        }
     }
 
     [Fact]
@@ -190,11 +216,9 @@ public class PrivateRoomSectionTests(AspireAppFixture fixture) : PrivacyRoomTest
 
         await _filesClient.Authenticate(member);
 
-        var section = await PollUntil(
-            async () => (await _foldersApi.GetPrivateRoomsFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response,
-            content => content.Current.New > 0);
+        var section = await PollUntil(() => ReadEncryptedRoomsSection(), content => content.GetProperty("current").GetProperty("new").GetInt32() > 0);
 
-        section.Current.New.Should().BeGreaterThan(0);
+        section.GetProperty("current").GetProperty("new").GetInt32().Should().BeGreaterThan(0);
 
         var rooms = (await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.Active, cancellationToken: TestContext.Current.CancellationToken)).Response;
 

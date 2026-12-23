@@ -2026,8 +2026,20 @@ $TrulyYours</value>
   <data name="ActionFileUploadedInSharedForMe" xml:space="preserve">
     <value>قام &lt;b&gt;{0}&lt;/b&gt; بتحميل مستند جديد: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; في: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt;</value>
   </data>
+  <data name="ActionKnowledgeBaseCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; قام بإنشاء قاعدة معرفة جديدة: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionKnowledgeBaseRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; قام بإعادة تسمية قاعدة المعرفة: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
+  </data>
   <data name="ActionNewCommentInSharedForMe" xml:space="preserve">
     <value>أضاف &lt;b&gt;{0}&lt;/b&gt; تعليقًا جديدًا على إصدار المستند: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; في: &lt;a href="{3}" style="color:#FF6F3D;"&gt;{4}&lt;/a&gt; - &lt;b&gt;{5}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetCreated" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; قام بإنشاء مجموعة مهارات جديدة: &lt;a href="{1}" style="color:#FF6F3D;"&gt;{2}&lt;/a&gt; - &lt;b&gt;{3}&lt;/b&gt;</value>
+  </data>
+  <data name="ActionSkillSetRenamed" xml:space="preserve">
+    <value>&lt;b&gt;{0}&lt;/b&gt; قام بإعادة تسمية مجموعة المهارات: &lt;b&gt;{1}&lt;/b&gt; &gt; &lt;a href="{2}" style="color:#FF6F3D;"&gt;{3}&lt;/a&gt; - &lt;b&gt;{4}&lt;/b&gt;</value>
   </data>
   <data name="subject_suspicious_login" xml:space="preserve">
     <value>تسجيل دخول مشبوه إلى حسابك ${LetterLogoText}</value>
@@ -2063,5 +2075,8 @@ $TrulyYours</value>
 $OrangeButton
 
 $TrulyYours</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>غرفة مشفرة</value>
   </data>
 </root>

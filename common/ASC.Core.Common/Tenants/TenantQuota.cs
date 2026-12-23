@@ -691,7 +691,7 @@ public class TenantQuota
 
             if (!quota.Additional)
             {
-                // the primary wallet plan (adminwallet) contributes its price; additional wallet add-ons do not
+                // a primary wallet plan (adminwallet, adminwalletyear) contributes its price; additional wallet add-ons do not
                 newQuota.Price += quota.Price;
                 newQuota.Visible &= quota.Visible;
             }
@@ -770,7 +770,7 @@ public class TenantQuota
 
     public TenantQuotaFeature<T> GetFeature<T>(string name)
     {
-        return TenantQuotaFeatures.OfType<TenantQuotaFeature<T>>().FirstOrDefault(f => string.Equals(f.Name.Split(':')[0], $"{name}", StringComparison.OrdinalIgnoreCase));
+        return TenantQuotaFeatures.OfType<TenantQuotaFeature<T>>().FirstOrDefault(f => IsFeature(f.Name, name));
     }
 
     public T GetFeature<T>() where T : TenantQuotaFeature
@@ -784,7 +784,28 @@ public class TenantQuota
 
     internal string GetFeature(string name)
     {
-        return _featuresList.Find(f => string.Equals(f.Split(':')[0], $"{name}", StringComparison.OrdinalIgnoreCase));
+        foreach (var feature in _featuresList)
+        {
+            if (IsFeature(feature, name))
+            {
+                return feature;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether a stored feature ("audit", "users:10", "free_backup:2:fixed") is the one with the name. The name of a
+    /// stored feature is its text before the first colon, compared without regard to case. Every read of a feature
+    /// value comes here, so the text is compared in place: no part of it is copied.
+    /// </summary>
+    internal static bool IsFeature(string stored, string name)
+    {
+        var separator = stored.IndexOf(':');
+        var storedName = separator < 0 ? stored.AsSpan() : stored.AsSpan(0, separator);
+
+        return storedName.Equals(name, StringComparison.OrdinalIgnoreCase);
     }
 
     internal void ReplaceFeature<T>(string name, T value, T defaultValue)

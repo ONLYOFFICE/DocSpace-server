@@ -308,7 +308,7 @@ public class EditorConfiguration<T>(
             callbackUrl = externalShare.GetUrlWithFillingSessionId(callbackUrl, file.FormInfo.FillingSessionId);
         }
 
-        if (file.ShareRecord is not { IsLink: true } || string.IsNullOrEmpty(file.ShareRecord.Options?.Password))
+        if (file.ShareRecord is not { IsShareKeyLink: true } || string.IsNullOrEmpty(file.ShareRecord.Options?.Password))
         {
             return externalShare.GetUrlWithShare(callbackUrl);
         }
@@ -429,7 +429,7 @@ public class EditorConfiguration<T>(
 
         foreach (var file in files)
         {
-            var externalMediaAccess = file.ShareRecord is { SubjectType: SubjectType.PrimaryExternalLink or SubjectType.ExternalLink };
+            var externalMediaAccess = file.ShareRecord is { IsShareKeyLink: true };
             var requestToken = "";
             if (externalMediaAccess)
             {
@@ -491,7 +491,8 @@ public class InfoConfig<T>(
     BreadCrumbsManager breadCrumbsManager,
     FileSharing fileSharing,
     SecurityContext securityContext,
-    UserManager userManager)
+    UserManager userManager,
+    IDaoFactory daoFactory)
 {
     private string _breadCrumbs;
     private bool? _favorite;
@@ -533,7 +534,8 @@ public class InfoConfig<T>(
         {
             const string separator = " \\ ";
 
-            var breadCrumbsList = await breadCrumbsManager.GetBreadCrumbsAsync(file.ParentId);
+            // only the titles are taken, so the chain the request has already read for the access check serves here
+            var breadCrumbsList = await breadCrumbsManager.GetBreadCrumbsAsync(file.ParentId, daoFactory.GetCacheFolderDao<T>());
             _breadCrumbs = string.Join(separator, breadCrumbsList.Select(folder => folder.Title).ToArray());
         }
 
@@ -931,9 +933,10 @@ public class CustomizationConfig<T>(
         };
     }
 
-    public async Task<AiConfigDto> GetAIConfigAsync()
+    public async Task<AiConfigDto> GetAIConfigAsync(File<T> file)
     {
-        if (!authContext.IsAuthenticated)
+        // The editor of an encrypted file would send its plain text to the AI service.
+        if (!authContext.IsAuthenticated || file is { Encrypted: true })
         {
             return new AiConfigDto
             {

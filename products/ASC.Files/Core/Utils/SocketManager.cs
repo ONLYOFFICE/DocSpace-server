@@ -36,18 +36,15 @@ using System.Threading.Channels;
 namespace ASC.Web.Files.Utils;
 
 public class SocketManager(
-    ITariffService tariffService,
     TenantManager tenantManager,
     ChannelWriter<SocketData> channelWriter,
-    MachinePseudoKeys machinePseudoKeys,
-    IConfiguration configuration,
     ExternalShare externalShare,
     FileSecurity fileSecurity,
     UserManager userManager,
     IDaoFactory daoFactory,
     FileSharing fileSharing,
     GlobalFolderHelper globalFolderHelper)
-    : SocketServiceClient(tariffService, tenantManager, channelWriter, machinePseudoKeys, configuration)
+    : SocketServiceClient(tenantManager, channelWriter)
 {
     protected override string Hub => "files";
 
@@ -81,6 +78,19 @@ public class SocketManager(
     {
         users ??= await GetRecipientListForFolder(folder);
         await MakeRequest("create-folder", folder, true, users);
+    }
+
+    public async Task CreateThreadFileAsync(int projectId, Guid threadId, ThreadFolderKind kind, int fileId, IEnumerable<Guid> users)
+    {
+        var room = FolderRoom(projectId);
+        await MakeRequest("create-thread-file", new
+        {
+            room,
+            id = fileId,
+            threadId,
+            kind = kind == ThreadFolderKind.Artifacts ? "artifacts" : "attachments",
+            userIds = users
+        });
     }
 
     public async Task UpdateFileAsync<T>(File<T> file, IEnumerable<Guid> users = null)
@@ -164,14 +174,26 @@ public class SocketManager(
         await MakeRequest("end-restore", new { tenantId, dump, result });
     }
 
+    /// <summary>Shows a file in Recent. Recent lists files only, so a folder sends nothing.</summary>
     public async Task AddToRecentAsync<T>(FileEntry<T> fileEntry, IEnumerable<Guid> users = null)
     {
-        await MakeRequest($"add-recent-{fileEntry.FileEntryType.ToStringLowerFast()}", fileEntry, true, users, folderIdDisplay: await globalFolderHelper.GetFolderRecentAsync<T>());
+        if (fileEntry.FileEntryType != FileEntryType.File)
+        {
+            return;
+        }
+
+        await MakeRequest("add-recent-file", fileEntry, true, users, folderIdDisplay: await globalFolderHelper.GetFolderRecentAsync<T>());
     }
 
+    /// <summary>Takes a file off Recent. Recent lists files only, so a folder sends nothing.</summary>
     public async Task RemoveFromRecentAsync<T>(FileEntry<T> fileEntry, IEnumerable<Guid> users = null)
     {
-        await MakeRequest($"delete-recent-{fileEntry.FileEntryType.ToStringLowerFast()}", fileEntry, true, users, folderIdDisplay: await globalFolderHelper.GetFolderRecentAsync<T>());
+        if (fileEntry.FileEntryType != FileEntryType.File)
+        {
+            return;
+        }
+
+        await MakeRequest("delete-recent-file", fileEntry, true, users, folderIdDisplay: await globalFolderHelper.GetFolderRecentAsync<T>());
     }
 
     public async Task AddToFavoritesAsync<T>(FileEntry<T> fileEntry, IEnumerable<Guid> users = null)
@@ -373,7 +395,7 @@ public class SocketManager(
 
     private async Task<string> Serialize<T>(FileEntry<T> entry)
     {
-        var externalMediaAccess = entry.ShareRecord is { SubjectType: SubjectType.PrimaryExternalLink or SubjectType.ExternalLink };
+        var externalMediaAccess = entry.ShareRecord is { IsShareKeyLink: true };
         string requestToken = null;
 
         if (externalMediaAccess)
@@ -412,8 +434,9 @@ public class SocketManager(
     {
         var (direct, shared) = await fileSecurity.WhoCanReadSeparatelyAsync(entry);
 
-        // an administrator who is not a member of a private room has no access to it, so its title must not reach them either
-        if (entry.RootFolderType is FolderType.VirtualRooms or FolderType.AiHub or FolderType.Archive &&
+        // an administrator who is not a member of a private room or of a room of the AI rooms section has no access to it,
+        // so its title must not reach them either
+        if ((entry.RootFolderType is FolderType.VirtualRooms or FolderType.Archive || entry is Folder<T> { FolderType: FolderType.AiHub }) &&
             entry is not Folder<T> { IsRoom: true, SettingsPrivate: true } &&
             !await DocSpaceHelper.LocatedInPrivateRoomAsync(entry, daoFactory.GetCacheFolderDao<T>()))
         {

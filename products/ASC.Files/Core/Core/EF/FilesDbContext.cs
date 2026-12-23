@@ -62,11 +62,14 @@ public partial class FilesDbContext(DbContextOptions<FilesDbContext> dbContextOp
     public DbSet<DbFilesRoomGroup> RoomGroupRef { get; set; }
     public DbSet<DbFileVectorization> FileVectorization { get; set; }
     public DbSet<DbFileKeys> DbFileKeys { get; set; }
+    public DbSet<DbFilesShareLinkKey> ShareLinkKeys { get; set; }
+    public DbSet<DbFilesShareLinkSecretWrap> ShareLinkSecretWraps { get; set; }
     public DbSet<DbThread> Threads { get; set; }
     public DbSet<DbAssignment> Assignments { get; set; }
     public DbSet<DbMcpServer> McpServers { get; set; }
     public DbSet<DbToolPreference> ToolPrefs { get; set; }
     public DbSet<DbAttachment> Attachments { get; set; }
+    public DbSet<DbPreference> Preferences { get; set; }
     public DbSet<DbFilesMetadataTemplate> MetadataTemplates { get; set; }
     public DbSet<DbFilesMetadataField> MetadataFields { get; set; }
     public DbSet<DbFilesMetadataLink> MetadataLinks { get; set; }
@@ -103,12 +106,14 @@ public partial class FilesDbContext(DbContextOptions<FilesDbContext> dbContextOp
             .AddUserRelation()
             .AddDbFileVectorization()
             .AddDbFileKeys()
+            .AddDbFilesShareLinkKeys()
             .AddDbThreads()
             .AddDbProfiles()
             .AddDbAssignments()
             .AddDbServers()
             .AddDbToolPrefs()
             .AddDbAttachments()
+            .AddDbPreferences()
             .AddDbFilesMetadataTemplate()
             .AddDbFilesMetadataField()
             .AddDbFilesMetadataLink()

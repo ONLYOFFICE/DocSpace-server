@@ -42,6 +42,16 @@ public abstract class RoomsPermissionsTestBase(
     AspireAppFixture fixture)
     : BaseTest(fixture)
 {
+    /// <summary>Subscribes the portal to the triggers as <paramref name="user"/> (the owner by default) and returns the subscription's id.</summary>
+    protected async Task<int> SubscribeToWebhook(WebhookTrigger triggers, User? user = null)
+    {
+        await _webApiClient.Authenticate(user ?? Owner);
+
+        var config = await _webhooksApi.CreateWebhookAsync(WebhookTarget.Subscription(triggers), TestContext.Current.CancellationToken);
+
+        return config.Response.Id;
+    }
+
     /// <summary>Creates a room, turns it into a template with the given visibility and returns its id.</summary>
     protected async Task<int> CreateTemplate(string title, bool isPublic)
     {
@@ -79,7 +89,7 @@ public abstract class RoomsPermissionsTestBase(
                     "the room must be created from the template within 30 seconds (progress {0}, error '{1}')", status.Progress, status.Error);
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(100, TestContext.Current.CancellationToken);
         }
     }
 
@@ -133,6 +143,14 @@ public abstract class RoomsPermissionsTestBase(
             Invitations = [new RoomInvitation { Id = user.Id, Access = access }],
             Notify = false
         };
+    }
+
+    /// <summary>The room's access entry of the account, or null when the account is not a member.</summary>
+    protected async Task<FileShareDto?> MemberOfRoomAsync(int roomId, Guid userId)
+    {
+        var shares = await _roomsApi.GetRoomSecurityInfoAsync(roomId, cancellationToken: TestContext.Current.CancellationToken);
+
+        return shares.Response.FirstOrDefault(s => s.SharedToUser?.Id == userId);
     }
 
     /// <summary>

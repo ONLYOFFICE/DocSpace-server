@@ -34,8 +34,6 @@
 using ASC.Core.Common;
 
 using Microsoft.IdentityModel.Logging;
-using Microsoft.IdentityModel.Protocols;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 
 using SecurityContext = ASC.Core.SecurityContext;
 
@@ -50,7 +48,8 @@ public class JwtBearerAuthHandler(
     SecurityContext securityContext,
     BaseCommonLinkUtility baseCommonLinkUtility,
     IConfiguration configuration,
-    IHttpClientFactory httpClientFactory)
+    IHttpClientFactory httpClientFactory,
+    OidcConfigurationCache configurationCache)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, loggerFactory, encoder)
 {
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -76,9 +75,7 @@ public class JwtBearerAuthHandler(
         IdentityModelEventSource.ShowPII = showPIIEnable;
         httpDocumentRetriever.RequireHttps = requireHttpsEnable;
 
-        var configurationManager = new ConfigurationManager<OpenIdConnectConfiguration>(authority + "/.well-known/openid-configuration",
-                                                                                        new OpenIdConnectConfigurationRetriever(),
-                                                                                        httpDocumentRetriever);
+        var documentRetriever = new AuthorityDocumentRetriever(httpDocumentRetriever, authority);
 
         var accessToken = Request.Headers.Authorization.ToString();
 
@@ -100,7 +97,7 @@ public class JwtBearerAuthHandler(
 
         if (validationTokenEnable)
         {
-            validatedToken = await ValidateToken(accessToken, authority, serverRootPath, configurationManager);
+            validatedToken = await ValidateToken(accessToken, authority, serverRootPath, documentRetriever);
         }
         else
         {
@@ -136,7 +133,7 @@ public class JwtBearerAuthHandler(
     private async Task<JwtSecurityToken> ValidateToken(string token,
                                                               string issuer,
                                                               string audience,
-                                                              ConfigurationManager<OpenIdConnectConfiguration> configurationManager)
+                                                              IDocumentRetriever documentRetriever)
     {
         ArgumentNullException.ThrowIfNull(token);
         ArgumentNullException.ThrowIfNull(issuer);
@@ -144,42 +141,31 @@ public class JwtBearerAuthHandler(
 
         logger.TraceValidateTokenInfo(token, issuer, audience);
 
-        var discoveryDocument = await configurationManager.GetConfigurationAsync();
-        var signingKeys = discoveryDocument.SigningKeys;
-
-        var validationParameters = new TokenValidationParameters
-        {
-            RequireExpirationTime = true,
-            ValidateLifetime = true,
-
-            RequireSignedTokens = true,
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKeys = signingKeys,
-
-            RequireAudience = true,
-            ValidateAudience = true,
-            ValidAudience = audience,
-
-            ValidateIssuer = true,
-            ValidIssuer = issuer,
-            ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.RsaSha256],
-
-            ClockSkew = TimeSpan.FromMinutes(2)
-        };
+        var discoveryDocument = await configurationCache.GetAsync(issuer, documentRetriever, Context.RequestAborted);
 
         try
         {
-            _ = new JwtSecurityTokenHandler()
-                                 .ValidateToken(token, validationParameters, out var rawValidatedToken);
+            SecurityToken rawValidatedToken;
+            try
+            {
+                rawValidatedToken = ValidateSignature(token, issuer, audience, discoveryDocument);
+            }
+            catch (SecurityTokenSignatureKeyNotFoundException)
+            {
+                // The kept document may predate a change of the authority's keys.
+                discoveryDocument = await configurationCache.RefreshAsync(issuer, discoveryDocument, documentRetriever, Context.RequestAborted);
+                rawValidatedToken = ValidateSignature(token, issuer, audience, discoveryDocument);
+            }
+
 #pragma warning disable CA2000
             var httpClient = httpClientFactory.CreateClient();
 #pragma warning restore CA2000
 
             var response = await httpClient.IntrospectTokenAsync(new TokenIntrospectionRequest
             {
-                Address = discoveryDocument.IntrospectionEndpoint,
+                Address = HttpClientTokenIntrospectionExtensions.ResolveIntrospectionEndpoint(issuer, discoveryDocument.IntrospectionEndpoint),
                 Token = token
-            });
+            }, Context.RequestAborted);
 
             if (!response.IsActive)
             {
@@ -194,5 +180,45 @@ public class JwtBearerAuthHandler(
 
             return null;
         }
+    }
+
+    private static SecurityToken ValidateSignature(string token, string issuer, string audience, OpenIdConnectConfiguration discoveryDocument)
+    {
+        var validationParameters = new TokenValidationParameters
+        {
+            RequireExpirationTime = true,
+            ValidateLifetime = true,
+
+            RequireSignedTokens = true,
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKeys = discoveryDocument.SigningKeys,
+
+            RequireAudience = true,
+            ValidateAudience = true,
+            ValidAudience = audience,
+
+            ValidateIssuer = true,
+            ValidIssuer = issuer,
+            ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.RsaSha256],
+
+            ClockSkew = TimeSpan.FromMinutes(2)
+        };
+
+        _ = new JwtSecurityTokenHandler().ValidateToken(token, validationParameters, out var rawValidatedToken);
+
+        return rawValidatedToken;
+    }
+}
+
+/// <summary>
+/// Reads the documents of the authority (the discovery document and the JWKS it names) at addresses moved onto the
+/// authority by <see cref="HttpClientTokenIntrospectionExtensions.ResolveOnAuthority"/>: the identity service names
+/// them with the scheme and port of the hop behind the proxy.
+/// </summary>
+internal sealed class AuthorityDocumentRetriever(IDocumentRetriever inner, string authority) : IDocumentRetriever
+{
+    public Task<string> GetDocumentAsync(string address, CancellationToken cancel)
+    {
+        return inner.GetDocumentAsync(HttpClientTokenIntrospectionExtensions.ResolveOnAuthority(authority, address), cancel);
     }
 }

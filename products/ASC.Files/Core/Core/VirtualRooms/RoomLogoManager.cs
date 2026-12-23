@@ -106,9 +106,7 @@ public class RoomLogoManager(
         await SaveLogo(tempFile, x, y, width, height, room, folderDao);
 
         await webhookManager.PublishAsync(
-            room.IsAgent
-                ? WebhookTrigger.AgentUpdated
-                : WebhookTrigger.RoomUpdated,
+            room.FolderType.RoomUpdatedWebhook(),
             room);
 
         return room;
@@ -205,8 +203,7 @@ public class RoomLogoManager(
 
         try
         {
-            var store = await GetLogoStoreAsync();
-            await store.DeleteFilesAsync(string.Empty, $"{ProcessFolderId(stringId)}*.*", false);
+            await DeleteLogoFilesAsync(stringId);
             room.SettingsHasLogo = false;
 
             await SaveRoomAsync(folderDao, room);
@@ -214,7 +211,7 @@ public class RoomLogoManager(
             if (EnableAudit)
             {
                 await filesMessageService.SendAsync(MessageAction.RoomLogoDeleted, room, room.Title);
-                await webhookManager.PublishAsync(room.IsAgent ? WebhookTrigger.AgentUpdated : WebhookTrigger.RoomUpdated, room);
+                await webhookManager.PublishAsync(room.FolderType.RoomUpdatedWebhook(), room);
             }
         }
         catch (Exception e)
@@ -223,6 +220,17 @@ public class RoomLogoManager(
         }
 
         return room;
+    }
+
+    public async Task DeleteLogoFilesAsync<T>(T id)
+    {
+        var store = await GetLogoStoreAsync();
+        await store.DeleteFilesAsync(string.Empty, GetLogoFilesPattern(id), false);
+    }
+
+    public static string GetLogoFilesPattern<T>(T id)
+    {
+        return $"{ProcessFolderId(id)}{LogosPathSplitter}*.*";
     }
 
     public async ValueTask<LogoDto> GetLogoAsync<T>(Folder<T> room)
@@ -451,7 +459,7 @@ public class RoomLogoManager(
                     await filesMessageService.SendAsync(MessageAction.RoomCoverChanged, room, room.Title);
                 }
 
-                await webhookManager.PublishAsync(room.IsAgent ? WebhookTrigger.AgentUpdated : WebhookTrigger.RoomUpdated, room);
+                await webhookManager.PublishAsync(room.FolderType.RoomUpdatedWebhook(), room);
             }
         }
 

@@ -244,4 +244,81 @@ public class BulkDownloadTests(
         operation.Processed.Should().Be("1");
         operation.Url.Should().Contain("filehandler.ashx?action=bulk");
     }
+
+    /// <summary>
+    /// Bug 85075: the <c>value</c> of a <c>fileConvertIds</c> item went into the name of the converted file, and
+    /// for a single file that name became the storage path of the result, so a value with path separators and
+    /// <c>..</c> wrote the file outside the temporary storage folder. Fixed: the call now refuses with 400, before
+    /// the job is queued, a value that is not a bare extension (<c>FileUtility.IsAllowedTargetFormat</c>, pinned by
+    /// <c>FileUtilityTargetFormatTests</c>).
+    /// </summary>
+    [Theory]
+    [Trait("Bug", "85075")]
+    [InlineData("pdf/../../pwned.txt")]
+    [InlineData("../pwned.txt")]
+    [InlineData(@"pdf\..\..\pwned.txt")]
+    [InlineData("pdf/pwned")]
+    public async Task BulkDownload_FileConvertIdsValueWithPath_ReturnsBadRequest(string value)
+    {
+        // Arrange - a user, not an admin: the report says any member could do it. The deepest row stays inside the
+        // storage root, so a run without the fix writes nothing outside the stand's data folder
+        var user = await InviteContact(EmployeeType.User);
+        await _filesClient.Authenticate(user);
+        var file = await CreateFileInMy("Autotest BulkDownload Traversal.docx", user);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ApiException>(async () => await _filesOperationsApi.BulkDownloadAsync(
+            new DownloadRequestDto(fileConvertIds: [new DownloadRequestItemDto(new DownloadRequestItemDtoKey(file.Id), value)], folderIds: [], fileIds: []) { ReturnSingleOperation = true },
+            cancellationToken: TestContext.Current.CancellationToken));
+
+        // Assert
+        exception.ErrorCode.Should().Be(400);
+        exception.ErrorContent!.ToString().Should().Contain("fileConvertIds");
+    }
+
+    /// <summary>
+    /// Bug 85075, the second source of the target format: an id sent as an object (<c>{"key": id, "value": ext}</c>)
+    /// carries its own <c>value</c>, which the server reads in place of the item's. The SDK cannot send that form
+    /// (its id types are a number or a string), so the body is raw.
+    /// </summary>
+    [Theory]
+    [Trait("Bug", "85075")]
+    [InlineData("fileIds")]
+    [InlineData("fileConvertIds")]
+    public async Task BulkDownload_IdObjectWithPathValue_ReturnsBadRequest(string list)
+    {
+        // Arrange
+        var user = await InviteContact(EmployeeType.User);
+        await _filesClient.Authenticate(user);
+        var file = await CreateFileInMy("Autotest BulkDownload Traversal Object.docx", user);
+        var id = $$"""{"key":{{file.Id}},"value":"pdf/../../pwned.txt"}""";
+        var body = list == "fileIds"
+            ? $$"""{"fileIds":[{{id}}],"returnSingleOperation":true}"""
+            : $$"""{"fileConvertIds":[{"key":{{id}},"value":"pdf"}],"returnSingleOperation":true}""";
+
+        // Act
+        using var response = await new RawApiClient(_filesClient).PutRawAsync("api/2.0/files/fileops/bulkdownload", body, TestContext.Current.CancellationToken);
+
+        // Assert
+        ((int)response.StatusCode).Should().Be(400, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task BulkDownload_FileConvertIdsExtensionWithLeadingDot_FinishesWithUrl()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var file = await CreateFileInMy("Autotest BulkDownload Convert Dot.docx", Owner);
+
+        // Act
+        var results = (await _filesOperationsApi.BulkDownloadAsync(
+            new DownloadRequestDto(fileConvertIds: [new DownloadRequestItemDto(new DownloadRequestItemDtoKey(file.Id), ".pdf")], folderIds: [], fileIds: []) { ReturnSingleOperation = true },
+            cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        var operation = await WaitForBulkDownload(results);
+        operation.Finished.Should().BeTrue();
+        operation.Error.Should().BeEmpty();
+        operation.Url.Should().Contain("filehandler.ashx?action=bulk");
+    }
 }

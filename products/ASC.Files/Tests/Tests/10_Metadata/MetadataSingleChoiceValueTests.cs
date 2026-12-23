@@ -38,8 +38,10 @@ namespace ASC.Files.Tests.Tests._10_Metadata;
 /// and the selections the field refuses.
 /// </summary>
 [Trait("Category", "Metadata")]
-public class MetadataSingleChoiceValueTests(AspireAppFixture fixture) : MetadataFieldTypeTestBase(fixture)
+public class MetadataSingleChoiceValueTests(AspireAppFixture fixture, SharedPortal shared) : MetadataFieldTypeTestBase(fixture), IClassFixture<SharedPortal>
 {
+    protected override SharedPortal Shared => shared;
+
     public static TheoryData<MetadataEntryKind, string> Accepted => MetadataKindData.Both("the other option replaces the stored one", "empty list clears", "null clears");
 
     public static TheoryData<MetadataEntryKind, string> Refused => MetadataKindData.Both("two options", "option of a multi choice field", "string member");

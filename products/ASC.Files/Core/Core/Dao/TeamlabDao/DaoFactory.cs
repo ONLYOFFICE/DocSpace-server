@@ -36,56 +36,70 @@ namespace ASC.Files.Core.Data;
 [Scope(typeof(IDaoFactory))]
 public class DaoFactory(IServiceProvider serviceProvider, IProviderDao providerDao) : IDaoFactory
 {
+    private static readonly object _notRegistered = new();
+
+    // The DAOs are scoped, so the container answers every call of one scope with the same instance. The first answer
+    // per DAO type is kept here: a listing asks for a DAO per entry and per step, and each of those was a resolution.
+    private readonly ConcurrentDictionary<Type, object> _resolved = new();
+
     public IProviderDao ProviderDao { get; } = providerDao;
 
     public IFileDao<T> GetFileDao<T>()
     {
-        return serviceProvider.GetService<IFileDao<T>>();
+        return Get<IFileDao<T>>();
     }
 
     public IFileDao<T> GetCacheFileDao<T>()
     {
-        return serviceProvider.GetService<ICacheFileDao<T>>() ??
-               serviceProvider.GetService<IFileDao<T>>();
+        return Get<ICacheFileDao<T>>() ??
+               Get<IFileDao<T>>();
     }
 
     public IFolderDao<T> GetFolderDao<T>()
     {
-        return serviceProvider.GetService<IFolderDao<T>>();
+        return Get<IFolderDao<T>>();
     }
 
     public IFolderDao<T> GetCacheFolderDao<T>()
     {
-        return serviceProvider.GetService<ICacheFolderDao<T>>() ??
-               serviceProvider.GetService<IFolderDao<T>>();
+        return Get<ICacheFolderDao<T>>() ??
+               Get<IFolderDao<T>>();
     }
 
     public ITagDao<T> GetTagDao<T>()
     {
-        return serviceProvider.GetService<ITagDao<T>>();
+        return Get<ITagDao<T>>();
     }
 
     public IMetadataDao<T> GetMetadataDao<T>()
     {
-        return serviceProvider.GetService<IMetadataDao<T>>();
+        return Get<IMetadataDao<T>>();
     }
 
     public IRoomGroupDao<T> GetRoomGroupDao<T>()
     {
-        return serviceProvider.GetService<IRoomGroupDao<T>>();
+        return Get<IRoomGroupDao<T>>();
     }
+
     public ISecurityDao<T> GetSecurityDao<T>()
     {
-        return serviceProvider.GetService<ISecurityDao<T>>();
+        return Get<ISecurityDao<T>>();
     }
 
     public ILinkDao<T> GetLinkDao<T>()
     {
-        return serviceProvider.GetService<ILinkDao<T>>();
+        return Get<ILinkDao<T>>();
     }
 
     public IMappingId<T> GetMapping<T>()
     {
-        return serviceProvider.GetService<IMappingId<T>>();
+        return Get<IMappingId<T>>();
+    }
+
+    private TDao Get<TDao>() where TDao : class
+    {
+        var resolved = _resolved.GetOrAdd(typeof(TDao), static (_, provider) => provider.GetService<TDao>() ?? _notRegistered, serviceProvider);
+
+        return resolved as TDao;
     }
 }

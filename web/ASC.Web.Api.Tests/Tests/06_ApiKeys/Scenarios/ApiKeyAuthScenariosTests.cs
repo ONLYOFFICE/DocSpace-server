@@ -37,12 +37,6 @@ namespace ASC.Web.Api.Tests.Tests._06_ApiKeys.Scenarios;
 /// End-to-end scenarios that authenticate <em>with the API key itself</em>
 /// (<c>Authorization: Bearer &lt;key&gt;</c>) and then call another endpoint through it, ported
 /// from <c>apiKeys.scenarios.spec.ts</c>.
-///
-/// The TS suite's fourth scenario ("API key with contacts:read scope cannot access rooms") is not
-/// ported: it creates a room and a file to exercise the check, and this project has no Files/Rooms
-/// client wired into its Aspire resources (only People and Web.Api are started — see
-/// <c>RoomsNotificationStatusTests</c> for the same constraint on this project). Porting it would
-/// need a Files/Rooms-capable suite (<c>products/ASC.Files/Tests</c>), not this one.
 /// </summary>
 [Trait("Category", "ApiKeys")]
 public class ApiKeyAuthScenariosTests(
@@ -102,5 +96,52 @@ public class ApiKeyAuthScenariosTests(
         result.StatusCode.Should().Be(HttpStatusCode.OK);
         result.Data.Response.Id.Should().Be(created.Response.Id);
         result.Data.Response.Permissions.Should().Contain(["files:read", "accounts:read"]);
+    }
+
+    [Fact]
+    public async Task ApiKeyWithFilesScope_ReadsWithFilesRead_AndWritesOnlyWithFilesWrite()
+    {
+        // Arrange
+        await _peopleClient.Authenticate(Owner);
+        await _filesClient.Authenticate(null);
+        var readKey = await _apiKeysApi.CreateApiKeyAsync(
+            new CreateApiKeyRequestDto("Autotest files:read", ["files:read"]), TestContext.Current.CancellationToken);
+        var writeKey = await _apiKeysApi.CreateApiKeyAsync(
+            new CreateApiKeyRequestDto("Autotest files:write", ["files:read", "files:write"]), TestContext.Current.CancellationToken);
+
+        // Act
+        var read = await AsApiKeyOnFilesAsync(readKey.Response.Key, () =>
+            _foldersApi.GetMyFolderWithHttpInfoAsync(cancellationToken: TestContext.Current.CancellationToken));
+        var denied = await AsApiKeyOnFilesAsync(readKey.Response.Key, () => Assert.ThrowsAsync<ApiException>(
+            async () => await _filesApi.CreateFileInMyDocumentsAsync(
+                new CreateFileRequest("Denied by a read-only key"), TestContext.Current.CancellationToken)));
+        var written = await AsApiKeyOnFilesAsync(writeKey.Response.Key, () =>
+            _filesApi.CreateFileInMyDocumentsAsync(new CreateFileRequest("Allowed by a write key"), TestContext.Current.CancellationToken));
+
+        // Assert
+        read.StatusCode.Should().Be(HttpStatusCode.OK, "files:read reaches a GET route");
+        denied.ErrorCode.Should().Be(403, "files:read is refused on a write route");
+        written.Response.Title.Should().Be("Allowed by a write key.docx");
+    }
+
+    [Trait("Bug", "81239")]
+    [Fact]
+    public async Task ApiKeyWithAccountsReadScope_CannotAccessRooms()
+    {
+        // Arrange
+        await _peopleClient.Authenticate(Owner);
+        await _filesClient.Authenticate(Owner);
+        var room = await _roomsApi.CreateRoomAsync(
+            new CreateRoomRequestDto(title: "Autotest Room", roomType: RoomType.EditingRoom), TestContext.Current.CancellationToken);
+        await _filesApi.CreateFileAsync(room.Response.Id, new CreateFileRequest("Autotest File.docx"), TestContext.Current.CancellationToken);
+        var key = await _apiKeysApi.CreateApiKeyAsync(
+            new CreateApiKeyRequestDto("contacts-read key", ["accounts:read"]), TestContext.Current.CancellationToken);
+
+        // Act
+        var exception = await AsApiKeyOnFilesAsync(key.Response.Key, () => Assert.ThrowsAsync<ApiException>(
+            async () => await _roomsApi.GetRoomInfoAsync(room.Response.Id, TestContext.Current.CancellationToken)));
+
+        // Assert
+        exception.ErrorCode.Should().Be(403);
     }
 }

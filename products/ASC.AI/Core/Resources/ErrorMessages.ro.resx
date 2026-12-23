@@ -189,4 +189,7 @@
   <data name="ModelDisabled" xml:space="preserve">
     <value>Modelul a fost dezactivat de setările furnizorului dvs.</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>Modelul selectat nu este disponibil la acest furnizor. Alegeți alt model sau alt furnizor</value>
+  </data>
 </root>

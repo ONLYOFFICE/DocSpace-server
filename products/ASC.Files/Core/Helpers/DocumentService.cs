@@ -119,7 +119,7 @@ public static class DocumentService
     /// <param name="thumbnail">Thumbnail settings</param>
     /// <param name="spreadsheetLayout"></param>
     /// <param name="options"></param>
-    /// <param name="isAsync">Perform conversions asynchronously</param>
+    /// <param name="isAsync">Answer at once with the state of the conversion; otherwise wait until it has ended</param>
     /// <param name="signatureSecret">Secret key to generate the token</param>
     /// <param name="signatureHeader">Header to transfer the token</param>
     /// <param name="sslVerification">Enable SSL verification</param>
@@ -151,6 +151,33 @@ public static class DocumentService
        IHttpClientFactory clientFactory,
        bool toForm)
     {
+        return GetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options,
+            isAsync, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm, TimeSpan.FromMilliseconds(DocumentServiceHttpClientSettings.DefaultTimeoutMilliseconds));
+    }
+
+    /// <summary>
+    /// The conversion of the public overload, with <paramref name="waitLimit"/>: how long a conversion the caller waits
+    /// for may take, its requests included.
+    /// </summary>
+    internal static Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> GetConvertedUriAsync(
+        string documentConverterUrl,
+        string documentUri,
+        string fromExtension,
+        string toExtension,
+        string documentRevisionId,
+        string password,
+        string region,
+        ThumbnailData thumbnail,
+        SpreadsheetLayout spreadsheetLayout,
+        Options options,
+        bool isAsync,
+        string signatureSecret,
+        string signatureHeader,
+        bool sslVerification,
+        IHttpClientFactory clientFactory,
+        bool toForm,
+        TimeSpan waitLimit)
+    {
         fromExtension = string.IsNullOrEmpty(fromExtension) ? Path.GetExtension(documentUri) : fromExtension;
         if (string.IsNullOrEmpty(fromExtension))
         {
@@ -162,7 +189,18 @@ public static class DocumentService
             throw new ArgumentNullException(nameof(toExtension), "Extension for conversion is not known");
         }
 
-        return InternalGetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options, isAsync, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm);
+        // Always started asynchronously: a request that waits for the end looks at the result once a second on the service,
+        // so a conversion of 0.25 s answered after 1 s (10.0.5.1, 2026-12-20). The whole wait, its requests and the pauses
+        // between them, ends after the limit: DefaultTimeoutMilliseconds, the default limit of one attempt of such a
+        // request, for every caller of the public overload.
+        return isAsync
+            ? AskAsync(CancellationToken.None)
+            : DocumentServicePolling.AskUntilEndedAsync(AskAsync, answer => answer.ResultPercent >= 100, waitLimit);
+
+        Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> AskAsync(CancellationToken cancellationToken)
+        {
+            return InternalGetConvertedUriAsync(documentConverterUrl, documentUri, fromExtension, toExtension, documentRevisionId, password, region, thumbnail, spreadsheetLayout, options, true, signatureSecret, signatureHeader, sslVerification, clientFactory, toForm, cancellationToken);
+        }
     }
 
     private static async Task<(int ResultPercent, string ConvertedDocumentUri, string convertedFileType)> InternalGetConvertedUriAsync(
@@ -181,7 +219,8 @@ public static class DocumentService
        string signatureHeader,
        bool sslVerification,
        IHttpClientFactory clientFactory,
-       bool toForm)
+       bool toForm,
+       CancellationToken cancellationToken)
     {
         var title = Path.GetFileName(documentUri ?? "");
         title = string.IsNullOrEmpty(title) || title.Contains('?') ? Guid.NewGuid().ToString() : title;
@@ -240,9 +279,9 @@ public static class DocumentService
         request.Content = new StringContent(bodyString, Encoding.UTF8, "application/json");
         string dataResponse;
 
-        using (var response = await httpClient.SendAsync(request))
+        using (var response = await httpClient.SendAsync(request, cancellationToken))
         {
-            dataResponse = await response.Content.ReadAsStringAsync();
+            dataResponse = await response.Content.ReadAsStringAsync(cancellationToken);
         }
 
         return GetResponseUri(dataResponse);
@@ -365,7 +404,7 @@ public static class DocumentService
 
         var commandTimeout = Timeout;
 
-        if (method == CommandMethod.Version)
+        if (method is CommandMethod.Version or CommandMethod.License)
         {
             commandTimeout = 5000;
         }
@@ -425,18 +464,44 @@ public static class DocumentService
             };
         }
 
+        return ReadCommandResponse(dataResponse);
+    }
+
+    /// <summary>
+    /// Reads the editing service's answer to a command; an answer that cannot be read comes back as
+    /// <see cref="CommandResponse.ErrorTypes.ParseError"/> carrying the content.
+    /// </summary>
+    public static CommandResponse ReadCommandResponse(string dataResponse)
+    {
         try
         {
-            var commandResponse = JsonSerializer.Deserialize<CommandResponse>(dataResponse, _commonSettings);
-            return commandResponse;
+            return JsonSerializer.Deserialize<CommandResponse>(dataResponse, _commonSettings);
         }
         catch (Exception ex)
         {
             return new CommandResponse
             {
                 Error = ErrorTypes.ParseError,
-                ErrorString = $"{ex.Message} Content: {dataResponse}"
+                ErrorString = $"{ex.Message} Content: {dataResponse}",
+                Server = TryReadServerInfo(dataResponse)
             };
+        }
+    }
+
+    // The editors without a license answer the license command with an end date of null, which the license cannot take;
+    // their server characteristics are still read.
+    private static CommandResponse.ServerInfo TryReadServerInfo(string dataResponse)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(dataResponse);
+            return document.RootElement.TryGetProperty("server", out var server) && server.ValueKind == JsonValueKind.Object
+                ? server.Deserialize<CommandResponse.ServerInfo>(_commonSettings)
+                : null;
+        }
+        catch (Exception)
+        {
+            return null;
         }
     }
 
@@ -499,9 +564,24 @@ public static class DocumentService
             body.Token = token;
         }
 
-        var bodyString = JsonSerializer.Serialize(body, _bodySettings);
-
-        request.Content = new StringContent(bodyString, Encoding.UTF8, "application/json");
+        if (string.IsNullOrEmpty(scriptUrl))
+        {
+            // A request without a script asks about a build that was started before, and has no body: the document service
+            // stores any body as the script of the build the key names, so a build still waiting in its queue ran the
+            // parameters of the request instead of its script and failed with error -3 (DocbuilderPollCharacterizationTests).
+            // The token goes in the header only: the service would take it from the address too, but an address is written
+            // to the access logs of the service and of the proxies on the way, and the token has no end of validity. The
+            // service takes it from the header: DocsBuilderRunTests poll through this request on the stand, whose document
+            // service checks tokens, and fail without the header.
+            request.RequestUri = new Uri(FilesLinkUtility.AddQueryString(docbuilderUrl, new Dictionary<string, string> {
+                { "async", isAsync ? "true" : "false" },
+                { "key", requestKey }
+            }), UriKind.RelativeOrAbsolute);
+        }
+        else
+        {
+            request.Content = new StringContent(JsonSerializer.Serialize(body, _bodySettings), Encoding.UTF8, "application/json");
+        }
 
         string dataResponse;
 
@@ -1128,6 +1208,27 @@ public static class DocumentService
         /// The values the script reads through the global Argument object.
         /// </summary>
         public JsonElement? Argument { get; set; }
+
+        /// <summary>
+        /// Set, asks the document service to sign the PDF the script saves with its own certificate.
+        /// </summary>
+        public BuilderSign Sign { get; set; }
+    }
+
+    /// <summary>
+    /// The texts of the signature the document service puts on a PDF the document builder saves.
+    /// </summary>
+    public class BuilderSign
+    {
+        /// <summary>
+        /// Why the document is signed.
+        /// </summary>
+        public string Reason { get; set; }
+
+        /// <summary>
+        /// Where the document is signed.
+        /// </summary>
+        public string Location { get; set; }
     }
 
     /// <summary>
@@ -1347,33 +1448,39 @@ public static class DocumentService
 
 public static class DocumentServiceHttpClientExtension
 {
+    /// <summary>
+    /// Registers the named clients of the document service, with their resilience pipeline, and the pipeline that
+    /// validates the document server's license. Every host whose code sends a request to the document server calls
+    /// it, through <see cref="DocumentServiceConnector"/> or <see cref="DocumentServiceLicense"/>: Files.Server,
+    /// Files.Worker, Web.Api, People, AI.Worker and ApiSystem. A host that does not call it gets the default handler
+    /// for these names, without the pipeline and without the switch that turns certificate validation off. Web.Studio
+    /// is one: its portal migration reaches the editor drop check only for files imported moments earlier, which
+    /// nobody has open, so it sends no request in practice.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A second call on the same service collection does nothing, whatever configuration it passes. The Monolith runs
+    /// the services of every host in one process, so several of its service extensions call this. Each call used to
+    /// add another resilience handler to the same named clients, and the handlers nest: the outer one retries the
+    /// inner one, so a request that fails fast was tried many more times than configured, within the client's
+    /// 100-second timeout.
+    /// </para>
+    /// <para>
+    /// Nothing is read from the configuration here. <see cref="DocumentServiceHttpClientSettings"/> reads the timeout
+    /// and the retry count when the first client is built, with a logger, so a bad value is logged and replaced
+    /// instead of stopping the host.
+    /// </para>
+    /// </remarks>
     public static void AddDocumentServiceHttpClient(this IServiceCollection services, IConfiguration configuration)
     {
-        var httpClientTimeout = Convert.ToInt32(configuration["files:docservice:timeout"] ?? "100000");
-        var policyTimeout = TimeSpan.FromSeconds(httpClientTimeout / 1000);
-        var retryCount = Convert.ToInt32(configuration["files:docservice:try"] ?? "6");
-        var delay = Backoff.DecorrelatedJitterBackoffV2(medianFirstRetryDelay: TimeSpan.FromSeconds(1), retryCount: retryCount).ToArray();
-
-        var retryOptions = new RetryStrategyOptions<HttpResponseMessage>
+        if (services.Any(descriptor => descriptor.ServiceType == typeof(DocumentServiceHttpClientSettings)))
         {
-            MaxRetryAttempts = retryCount,
-
-            ShouldHandle = new PredicateBuilder<HttpResponseMessage>()
-                            .Handle<HttpRequestException>()
-                            .Handle<TaskCanceledException>()
-                            .Handle<TimeoutRejectedException>()
-                            .HandleResult(response => !response.IsSuccessStatusCode),
-
-            DelayGenerator = args => ValueTask.FromResult<TimeSpan?>(delay[args.AttemptNumber])
-        };
+            return;
+        }
 
         services.AddHttpClient(GetHttpClientName(sslVerification: true))
                 .SetHandlerLifetime(TimeSpan.FromMinutes(5))
-                .AddResilienceHandler(ResiliencePipelineName, builder =>
-                {
-                    builder.AddTimeout(policyTimeout);
-                    builder.AddRetry(retryOptions);
-                });
+                .AddResilienceHandler(ResiliencePipelineName, ConfigurePipeline);
 
         services.AddHttpClient(GetHttpClientName(sslVerification: false))
                 .SetHandlerLifetime(TimeSpan.FromMinutes(5))
@@ -1383,11 +1490,7 @@ public static class DocumentServiceHttpClientExtension
                     handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
                     return handler;
                 })
-                .AddResilienceHandler(ResiliencePipelineName, builder =>
-                {
-                    builder.AddTimeout(policyTimeout);
-                    builder.AddRetry(retryOptions);
-                });
+                .AddResilienceHandler(ResiliencePipelineName, ConfigurePipeline);
 
         services.AddHttpClient(CustomSslVerificationClient)
                 .ConfigurePrimaryHttpMessageHandler(_ =>
@@ -1407,5 +1510,20 @@ public static class DocumentServiceHttpClientExtension
                 ShouldHandle = new PredicateBuilder<LicenseValidationResult>().HandleResult(result => result == null)
             });
         });
+
+        // the settings double as the mark that the clients are registered, so they go last
+        services.AddSingleton(provider => new DocumentServiceHttpClientSettings(configuration, provider.GetRequiredService<ILogger<DocumentServiceHttpClientSettings>>()));
+    }
+
+    private static void ConfigurePipeline(ResiliencePipelineBuilder<HttpResponseMessage> builder, ResilienceHandlerContext context)
+    {
+        var settings = context.ServiceProvider.GetRequiredService<DocumentServiceHttpClientSettings>();
+
+        // the first strategy added is the outer one: the retry wraps the timeout, so the timeout cancels one attempt
+        // and the retry starts the next, instead of ending the request with all of its attempts. That holds while the
+        // configured timeout is shorter than the client's 100-second HttpClient.Timeout and the caller's own token;
+        // with the default of 100 seconds, HttpClient.Timeout ends a hanging request first and nothing is retried
+        builder.AddRetry(settings.RetryOptions);
+        builder.AddTimeout(settings.AttemptTimeout);
     }
 }

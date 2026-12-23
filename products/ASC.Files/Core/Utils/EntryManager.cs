@@ -84,7 +84,7 @@ public class BreadCrumbsManager(
 
     public async Task<List<FileEntry>> GetBreadCrumbsAsync<T>(T folderId)
     {
-        var folderDao = daoFactory.GetFolderDao<T>();
+        var folderDao = daoFactory.GetCacheFolderDao<T>();
 
         return await GetBreadCrumbsAsync(folderId, folderDao);
     }
@@ -142,6 +142,9 @@ public class BreadCrumbsManager(
 [Scope]
 public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext, Global global, FileUtility fileUtility)
 {
+    private static readonly TagType[] _fileMarksOfAnyAccount = [TagType.Locked, TagType.CustomFilter];
+    private static readonly TagType[] _fileMarksOfTheAccount = [TagType.Favorite];
+
     public async Task SetFileStatusAsync<T>(File<T> file)
     {
         if (file == null || file.Id == null)
@@ -159,48 +162,88 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
             return;
         }
 
+        var account = authContext.CurrentAccount.ID;
         var tagDao = daoFactory.GetTagDao<T>();
 
-        var lockedTagsTask = tagDao.GetTagsAsync([TagType.Locked], files).ToListAsync().AsTask();
-        var tagsFavoriteTask = tagDao.GetTagsAsync(authContext.CurrentAccount.ID, [TagType.Favorite], files).ToListAsync().AsTask();
-        var tagsNewTask = tagDao.GetNewTagsAsync(authContext.CurrentAccount.ID, files).ToListAsync().AsTask();
+        // One read for the page instead of one per kind of mark: the lock and the custom filter whoever set them, the
+        // favorite mark the account set, and the "new" mark that belongs to the account
+        var marks = (await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, true, files).ToListAsync()).ToLookup(r => r.EntryId);
 
-        await Task.WhenAll(lockedTagsTask, tagsFavoriteTask, tagsNewTask);
+        await ApplyFileMarksAsync(files, marks, account);
+    }
 
-        var lockedTags = await lockedTagsTask;
-        var tagsNew = await tagsNewTask;
-        var tagsFavorite = await tagsFavoriteTask;
+    /// <summary>
+    /// Sets the status of the files and the favorite mark of the folders of one page with one read of the tag DAO for
+    /// both kinds of entries, where <see cref="SetFileStatusAsync{T}(List{File{T}})"/> and
+    /// <see cref="SetIsFavoriteFoldersAsync{T}"/> make one read each.
+    /// </summary>
+    public async Task SetStatusAsync<T>(List<File<T>> files, List<Folder<T>> folders)
+    {
+        var account = authContext.CurrentAccount.ID;
+        var toCheck = folders.Where(f => f.NeedsFavoriteCheck(account)).ToList();
 
-        var spreadsheets = files.Where(file => fileUtility.CanWebCustomFilterEditing(file.Title)).ToList();
+        if (files.Count == 0 || toCheck.Count == 0)
+        {
+            // one kind of entries only: its own read, which asks for fewer kinds of marks
+            await SetFileStatusAsync(files);
+            await SetIsFavoriteFoldersAsync(toCheck);
 
-        var customFilterTags = spreadsheets.Count != 0
-            ? await tagDao.GetTagsAsync([TagType.CustomFilter], spreadsheets).ToDictionaryAsync(k => k.EntryId, v => v)
-            : [];
+            return;
+        }
 
+        var tagDao = daoFactory.GetTagDao<T>();
+
+        // The favorite mark of a folder counts by the same rule as the one of a file: the account made the link. The
+        // other kinds of marks this read returns for a folder (a "new" mark) are not shown by this method.
+        var marks = await tagDao.GetMarksAsync(account, _fileMarksOfAnyAccount, _fileMarksOfTheAccount, true, [.. files, .. toCheck]).ToListAsync();
+
+        await ApplyFileMarksAsync(files, marks.Where(r => r.EntryType == FileEntryType.File).ToLookup(r => r.EntryId), account);
+        ApplyFavoriteMarks(toCheck, marks.Where(r => r.EntryType == FileEntryType.Folder && r.Type == TagType.Favorite).ToList(), account);
+    }
+
+    private async Task ApplyFileMarksAsync<T>(List<File<T>> files, ILookup<object, Tag> marks, Guid account)
+    {
         foreach (var file in files)
         {
-            var fileId = (object)file.Id;
-            var lockedTag = lockedTags.Where(r => Equals(r.EntryId, fileId)).FirstOrDefault(r => r.Type == TagType.Locked);
+            Tag lockedTag = null;
+            Tag customFilterTag = null;
+            var isFavorite = false;
+
+            foreach (var mark in marks[file.Id])
+            {
+                switch (mark.Type)
+                {
+                    case TagType.Locked:
+                        lockedTag ??= mark;
+                        break;
+                    case TagType.CustomFilter:
+                        customFilterTag ??= mark;
+                        break;
+                    case TagType.Favorite:
+                        isFavorite = true;
+                        break;
+                    case TagType.New:
+                        file.IsNew = true;
+                        break;
+                }
+            }
+
             if (lockedTag != null)
             {
                 var lockedBy = lockedTag.Owner;
                 file.Locked = lockedBy != Guid.Empty;
-                file.LockedBy = lockedBy != Guid.Empty && lockedBy != authContext.CurrentAccount.ID
+                file.LockedBy = lockedBy != Guid.Empty && lockedBy != account
                     ? await global.GetUserNameAsync(lockedBy)
                     : null;
             }
 
-            file.IsFavorite = tagsFavorite.Any(r => Equals(r.EntryId, fileId) && r.Type == TagType.Favorite);
+            file.IsFavorite = isFavorite;
 
-            if (tagsNew.Exists(r => Equals(r.EntryId, fileId)))
-            {
-                file.IsNew = true;
-            }
-
-            if (customFilterTags.TryGetValue(fileId, out var customFilterTag))
+            // a custom filter applies to a spreadsheet only: a tag left on a file that is no longer one is not shown
+            if (customFilterTag != null && fileUtility.CanWebCustomFilterEditing(file.Title))
             {
                 file.CustomFilterEnabled = true;
-                file.CustomFilterEnabledBy = customFilterTag.Owner != authContext.CurrentAccount.ID
+                file.CustomFilterEnabledBy = customFilterTag.Owner != account
                     ? await global.GetUserNameAsync(customFilterTag.Owner)
                     : null;
             }
@@ -219,7 +262,11 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
     public async Task SetIsFavoriteFoldersAsync<T>(List<Folder<T>> folders)
     {
-        var toCheck = folders.Where(f => !f.IsFavorite.HasValue).ToList();
+        var account = authContext.CurrentAccount.ID;
+
+        // a folder already looked up for this account keeps its answer: one that is not a favorite stays null and
+        // would be asked again
+        var toCheck = folders.Where(f => f.NeedsFavoriteCheck(account)).ToList();
         if (toCheck.Count == 0)
         {
             return;
@@ -227,11 +274,21 @@ public class EntryStatusManager(IDaoFactory daoFactory, AuthContext authContext,
 
         var tagDao = daoFactory.GetTagDao<T>();
 
-        var tagsFavorite = await tagDao.GetTagsAsync(authContext.CurrentAccount.ID, [TagType.Favorite], toCheck).ToListAsync();
+        var tagsFavorite = await tagDao.GetTagsAsync(account, [TagType.Favorite], toCheck).ToListAsync();
 
-        foreach (var folder in toCheck.Where(f => tagsFavorite.Exists(r => r.EntryId.Equals(f.Id))))
+        ApplyFavoriteMarks(toCheck, tagsFavorite, account);
+    }
+
+    private static void ApplyFavoriteMarks<T>(List<Folder<T>> checkedFolders, List<Tag> favoriteMarks, Guid account)
+    {
+        foreach (var folder in checkedFolders)
         {
-            folder.IsFavorite = true;
+            folder.FavoriteCheckedFor = account;
+
+            if (favoriteMarks.Exists(r => r.EntryId.Equals(folder.Id)))
+            {
+                folder.IsFavorite = true;
+            }
         }
     }
 
@@ -306,7 +363,6 @@ public class EntryManager(IDaoFactory daoFactory,
     LockerManager lockerManager,
     SettingsManager settingsManager,
     IServiceProvider serviceProvider,
-    ICache cache,
     FileHelper fileHelper,
     FileTrackerHelper fileTracker,
     EntryStatusManager entryStatusManager,
@@ -331,7 +387,95 @@ public class EntryManager(IDaoFactory daoFactory,
     DisplayUserSettingsHelper displayUserSettingsHelper,
     WebhookManager webhookManager)
 {
-    private const string UpdateList = "filesUpdateList";
+    // How long the mark of a version being restored holds back another restore of the same file when it is not taken
+    // off: the restore takes it off itself when it ends.
+    private static readonly TimeSpan _updateMarkDuration = TimeSpan.FromMinutes(2);
+
+    internal static string GetUpdateMarkCacheKey<T>(int tenantId, T fileId)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"filesUpdateList-{tenantId}-{fileId}");
+    }
+
+    /// <summary>
+    /// Whether a restore of a version holds the mark of the file, in this process or in another: the mark is a shared
+    /// value of the default cache.
+    /// </summary>
+    internal static async Task<bool> IsUpdateMarkedAsync(IFusionCache cache, string updateMarkKey)
+    {
+        return (await cache.TryGetSharedAsync<bool>(updateMarkKey)).HasValue;
+    }
+
+    internal static async Task MarkUpdateAsync(IFusionCache cache, string updateMarkKey)
+    {
+        await cache.SetSharedAsync(updateMarkKey, true, _updateMarkDuration);
+    }
+
+    internal static async Task UnmarkUpdateAsync(IFusionCache cache, string updateMarkKey)
+    {
+        await cache.RemoveSharedAsync(updateMarkKey);
+    }
+
+    /// <summary>
+    /// Whether the list of files a listing is about to read can be their count, so that the count is not asked
+    /// beside the list.
+    /// </summary>
+    /// <remarks>
+    /// The count of the files and their list are the same query when neither gets a filter of its own and the list is
+    /// not joined to a stored order. The folder's own counter of files tells in advance whether the page can be
+    /// filled; a page that can be filled is not taken for the whole list.
+    /// </remarks>
+    internal static bool FilesListMayBeTheirCount(AdditionalFilterOption filesAdditionalFilter, bool applyFormStepFilter, SortedByType sortedBy, int filesCount, int filesOfParent)
+    {
+        var sameQuery = filesAdditionalFilter == AdditionalFilterOption.All && !applyFormStepFilter && sortedBy != SortedByType.CustomOrder;
+        var pageMayBeFull = filesCount > 0 && filesOfParent >= filesCount;
+
+        return sameQuery && filesCount != 0 && !pageMayBeFull;
+    }
+
+    /// <summary>
+    /// Whether the list of files that was read holds every file: it starts at the first one and did not fill its page.
+    /// </summary>
+    internal static bool FilesListIsWhole(int filesOffset, int filesCount, int filesRead)
+    {
+        return filesOffset == 0 && (filesCount < 0 || filesRead < filesCount);
+    }
+
+    /// <summary>
+    /// Whether the page of folders a listing has read is their count, so that the count is not asked: the page holds
+    /// the last folder, and it is known where it starts.
+    /// </summary>
+    /// <remarks>
+    /// The list of folders and their count are the same query unless the list is narrowed to the caller's own forms
+    /// (it is then also cleared of repeats) or joined to a stored order. A page asked with no size holds the folders
+    /// to the last one, a page of size 0 holds nothing, and a page that starts past the last folder is empty without
+    /// saying how many folders there are.
+    /// </remarks>
+    internal static bool FoldersPageIsTheirCount(bool containingMyFiles, SortedByType sortedBy, int from, int count, int foldersRead)
+    {
+        var sameQuery = !containingMyFiles && sortedBy != SortedByType.CustomOrder;
+        var holdsTheLast = count < 0 || (count > 0 && foldersRead < count);
+        var startIsKnown = from == 0 || foldersRead > 0;
+
+        return sameQuery && holdsTheLast && startIsKnown;
+    }
+
+    /// <summary>
+    /// Whether the entries of a listed folder have a stored order (<c>files_order</c>). An entry gets one only while
+    /// its room has indexing (<c>AbstractDao.SetCustomOrder</c>), so the answer is the indexing of the room.
+    /// </summary>
+    /// <remarks>
+    /// The listing is given the room in the sections of live rooms and of templates only. For a folder of the archive
+    /// the room is read here: an archived room keeps its indexing and the order of its entries.
+    /// </remarks>
+    private async Task<bool> HasStoredOrderAsync<T>(Folder<T> parent, Folder<T> room)
+    {
+        if (room == null && parent is { RootFolderType: FolderType.Archive, FolderType: not FolderType.Archive, ProviderEntry: false })
+        {
+            room = parent.IsRoom ? parent : await daoFactory.GetFolderDao<T>().GetFirstParentTypeFromFileEntryAsync(parent);
+        }
+
+        return room is { SettingsIndexing: true };
+    }
 
     public async Task<(IEnumerable<FileEntry> Entries, int Total)> GetEntriesAsync<T>(
         Folder<T> parent,
@@ -363,7 +507,8 @@ public class EntryManager(IDaoFactory daoFactory,
         RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None,
         List<FolderType> folderType = null,
         bool withAiFolder = false,
-        MetadataFilter metadataFilter = null)
+        MetadataFilter metadataFilter = null,
+        bool aiHubRootProjects = false)
     {
         int total;
         var withShared = true;
@@ -378,8 +523,26 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new SecurityException(FilesCommonResource.ErrorMessage_SecurityException_ReadFolder);
         }
 
+        if (parent.FolderType == FolderType.AiProjectRoom)
+        {
+            return ([], 0);
+        }
+
+        if (orderBy.SortedBy == SortedByType.CustomOrder && !await HasStoredOrderAsync(parent, room))
+        {
+            // By title, as SortEntries sorts by a type it does not know. The lists the DAOs join to the stored order
+            // would be empty here, next to a total that counts every entry.
+            orderBy = new OrderBy(SortedByType.AZ, orderBy.IsAsc);
+        }
+
         var entries = new List<FileEntry>();
         var filterType = filterTypes?.FirstOrDefault() ?? FilterType.None;
+
+        // A rooms list with a page size reads the tags and the favorite marks for the page it shows. The pins are read
+        // with the list: the sort puts them on top. A sort by tags needs the tags of every room, and a list without a
+        // page size shows every room, so both read the marks with the list.
+        var roomMarksOfThePageLater = count > 0 && orderBy.SortedBy != SortedByType.Tags;
+        var roomMarksOfThePagePending = false;
 
         // Type check instead of comparing with FolderTrashAsync: that getter creates the user's trash root when it is
         // missing, so the first listing of every new user paid for a folder insert under a distributed lock here.
@@ -504,9 +667,13 @@ public class EntryManager(IDaoFactory daoFactory,
             // per call - and the split offset between folders and files has to be maintained by hand.
             // Reading the readable selection once and slicing it serves both from one pass.
 
+            // A private room or a folder of one is never a favourite, also when it was marked before that rule.
+            var cacheFolderDao = daoFactory.GetCacheFolderDao<T>();
             var dbFolders = await fileSecurity.CanReadAsync(folderDao.GetFoldersByTagAsync(userId, [TagType.Favorite], filterType, subjectGroup, subjectId, searchText, excludeSubject,
                     location, trashId, folderType, orderBy, 0, -1, metadataFilter))
-                .Where(r => r.Item2).Select(t => (FileEntry)t.Item1).ToListAsync();
+                .Where(r => r.Item2)
+                .Where(async (r, _) => !await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(r.Item1, cacheFolderDao))
+                .Select(t => (FileEntry)t.Item1).ToListAsync();
 
             var dbFiles = await fileSecurity.CanReadAsync(fileDao.GetFilesByTagAsync(userId, [TagType.Favorite], filterType, subjectGroup, subjectId, searchText, extension, searchInContent,
                     excludeSubject, location, trashId, folderType, orderBy, 0, -1, metadataFilter))
@@ -561,10 +728,17 @@ public class EntryManager(IDaoFactory daoFactory,
 
             CalculateTotal();
         }
+        else if (aiHubRootProjects && parent.FolderType == FolderType.AiHub && !parent.ProviderEntry)
+        {
+            entries = await fileSecurity.GetAiHubRootProjectsAsync();
+
+            return (entries, entries.Count);
+        }
         else if (parent.FolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.RoomTemplates or FolderType.AiAgents or FolderType.AiHub or FolderType.Forms or FolderType.PrivateRooms && !parent.ProviderEntry)
         {
             entries = await fileSecurity.GetVirtualRoomsAsync(filterTypes, subjectId, searchText, searchInContent, withSubfolders, searchArea, withoutTags, tagNames, excludeSubject,
-                provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter);
+                provider, subjectOwnerId, quotaFilter, storageFilter, groupId, privacyFilter, withAiFolder, metadataFilter, parent as Folder<int>, roomMarksOfThePageLater);
+            roomMarksOfThePagePending = roomMarksOfThePageLater;
 
             CalculateTotal();
         }
@@ -647,16 +821,20 @@ public class EntryManager(IDaoFactory daoFactory,
                         ? AdditionalFilterOption.MyFilesAndFolders
                         : AdditionalFilterOption.All;
 
-                allFilesCountTask = fileDao.GetFilesCountAsync(parent.Id, filesFilterType, subjectGroup, subjectId, filesSearchText, fileExtension, searchInContent, withSubfolders, excludeSubject, roomId, formsItemDto,
-                    applyFfrStartedFormsFilter ? FolderType.DEFAULT : containingMyFiles && withSubfolders ? parent.FolderType : FolderType.DEFAULT,
-                    filesAdditionalFilter,
-                    applyFormStepFilter: applyFormStepFilter, folderType: trashFolderType, metadataFilter: metadataFilter);
-
-                allFoldersCountTask = folderDao.GetFoldersCountAsync(parent.Id, foldersFilterType, subjectGroup, subjectId, foldersSearchText, withSubfolders, excludeSubject, roomId,
-                    containingMyFiles ? parent.FolderType : FolderType.DEFAULT,
-                    containingMyFiles ? AdditionalFilterOption.MyFilesAndFolders : AdditionalFilterOption.All, folderType: trashFolderType, metadataFilter: metadataFilter);
-
                 var filesCount = count - folders.Count;
+
+                // The count is started here to run beside the list, as it always was, unless the list can be the count
+                allFilesCountTask = FilesListMayBeTheirCount(filesAdditionalFilter, applyFormStepFilter, orderBy.SortedBy, filesCount, parent.FilesCount)
+                    ? null
+                    : CountFilesAsync();
+
+                // a page that holds the last folder says how many there are; otherwise the count is asked
+                allFoldersCountTask = FoldersPageIsTheirCount(containingMyFiles, orderBy.SortedBy, from, count, folders.Count)
+                    ? Task.FromResult(from + folders.Count)
+                    : folderDao.GetFoldersCountAsync(parent.Id, foldersFilterType, subjectGroup, subjectId, foldersSearchText, withSubfolders, excludeSubject, roomId,
+                        containingMyFiles ? parent.FolderType : FolderType.DEFAULT,
+                        containingMyFiles ? AdditionalFilterOption.MyFilesAndFolders : AdditionalFilterOption.All, folderType: trashFolderType, metadataFilter: metadataFilter);
+
                 var filesOffset = Math.Max(folders.Count > 0 ? 0 : from - await allFoldersCountTask, 0);
 
                 var filesParentType = room is { FolderType: FolderType.KnowledgeRoom } ? FolderType.KnowledgeRoom : parent.FolderType;
@@ -665,6 +843,22 @@ public class EntryManager(IDaoFactory daoFactory,
                     applyFormStepFilter: applyFormStepFilter, applyFfrStartedFormsFilter: applyFfrStartedFormsFilter, folderType: trashFolderType, metadataFilter: metadataFilter);
 
                 var files = await filesTask.ToListAsync();
+
+                if (allFilesCountTask == null)
+                {
+                    // the counter of the folder said the page would not be filled; the list itself has the last word
+                    allFilesCountTask = FilesListIsWhole(filesOffset, filesCount, files.Count)
+                        ? Task.FromResult(files.Count)
+                        : CountFilesAsync();
+                }
+
+                Task<int> CountFilesAsync()
+                {
+                    return fileDao.GetFilesCountAsync(parent.Id, filesFilterType, subjectGroup, subjectId, filesSearchText, fileExtension, searchInContent, withSubfolders, excludeSubject, roomId, formsItemDto,
+                        applyFfrStartedFormsFilter ? FolderType.DEFAULT : containingMyFiles && withSubfolders ? parent.FolderType : FolderType.DEFAULT,
+                        filesAdditionalFilter,
+                        applyFormStepFilter: applyFormStepFilter, folderType: trashFolderType, metadataFilter: metadataFilter);
+                }
 
                 if (parent.FolderType == FolderType.FillingFormsRoom && securityContext.CurrentAccount.ID.Equals(ASC.Core.Configuration.Constants.Guest.ID))
                 {
@@ -698,16 +892,14 @@ public class EntryManager(IDaoFactory daoFactory,
             }
 
             var filesToUpdate = entries.OfType<File<T>>().ToList();
-            var fileStatusTask = entryStatusManager.SetFileStatusAsync(filesToUpdate);
-            var formInfoTask = entryStatusManager.SetFormInfoAsync(filesToUpdate);
-
             var foldersToUpdate = entries.OfType<Folder<T>>().ToList();
-            var folderStatusTask = entryStatusManager.SetIsFavoriteFoldersAsync(foldersToUpdate);
+            var statusTask = entryStatusManager.SetStatusAsync(filesToUpdate, WithParent(foldersToUpdate, parent, filesToUpdate.Count > 0));
+            var formInfoTask = entryStatusManager.SetFormInfoAsync(filesToUpdate);
 
             var tagsNewTask = fileMarker.SetTagsNewAsync(parent, foldersToUpdate);
             var originsTask = SetOriginsAsync(parent, entries);
 
-            await Task.WhenAll(fileStatusTask, folderStatusTask, tagsNewTask, originsTask, formInfoTask);
+            await Task.WhenAll(statusTask, tagsNewTask, originsTask, formInfoTask);
 
             total = await allFoldersCountTask + await allFilesCountTask;
 
@@ -758,7 +950,10 @@ public class EntryManager(IDaoFactory daoFactory,
         {
             if (parent.FolderType != FolderType.Recent)
             {
-                data = await SortEntries<T>(data, orderBy, provider != ProviderFilter.Storage);
+                // Only the entries up to the end of the requested page are needed in order: the limit lets each
+                // group be sorted in part instead of whole, which matters for a long section read page by page.
+                var limit = 0 < count && Math.Max(from, 0) <= int.MaxValue - count ? Math.Max(from, 0) + count : 0;
+                data = await SortEntries<T>(data, orderBy, provider != ProviderFilter.Storage, limit);
             }
 
             if (0 < from)
@@ -793,6 +988,11 @@ public class EntryManager(IDaoFactory daoFactory,
             }
 
             data = data.ToList();
+        }
+
+        if (roomMarksOfThePagePending)
+        {
+            await fileSecurity.SetRoomMarksOfThePageAsync(data, parent as Folder<int>);
         }
 
         var internalFiles = new List<File<int>>();
@@ -838,16 +1038,22 @@ public class EntryManager(IDaoFactory daoFactory,
             }
         }
 
-        var t1 = entryStatusManager.SetFileStatusAsync(internalFiles);
-        var t2 = entryStatusManager.SetIsFavoriteFoldersAsync(internalFolders);
-        var t3 = entryStatusManager.SetFileStatusAsync(thirdPartyFiles);
-        var t4 = entryStatusManager.SetIsFavoriteFoldersAsync(thirdPartyFolders);
+        var t1 = entryStatusManager.SetStatusAsync(internalFiles, WithParent(internalFolders, parent as Folder<int>, internalFiles.Count > 0));
+        var t3 = entryStatusManager.SetStatusAsync(thirdPartyFiles, WithParent(thirdPartyFolders, parent as Folder<string>, thirdPartyFiles.Count > 0));
         var t5 = entryStatusManager.SetFormInfoAsync(internalFiles);
         var t6 = entryStatusManager.SetFormInfoAsync(thirdPartyFiles);
 
-        await Task.WhenAll(t1, t2, t3, t4, t5, t6);
+        await Task.WhenAll(t1, t3, t5, t6);
 
         return (data, total);
+
+        // The page shows the favorite mark of the listed folder too. It is looked up with the marks of its subfolders
+        // or of its files, which are read anyway, and not by a read of its own; a folder with neither to look up is
+        // left for the caller that shows it, since not every caller does.
+        static List<Folder<TId>> WithParent<TId>(List<Folder<TId>> folders, Folder<TId> listed, bool withFiles)
+        {
+            return folders.Count == 0 && !withFiles || listed == null ? folders : [.. folders, listed];
+        }
 
         void CalculateTotal()
         {
@@ -908,10 +1114,8 @@ public class EntryManager(IDaoFactory daoFactory,
     private async Task SetStatusAsync(List<FileEntry> entries)
     {
         await Task.WhenAll(
-            entryStatusManager.SetFileStatusAsync([.. entries.OfType<File<int>>()]),
-            entryStatusManager.SetIsFavoriteFoldersAsync([.. entries.OfType<Folder<int>>()]),
-            entryStatusManager.SetFileStatusAsync([.. entries.OfType<File<string>>()]),
-            entryStatusManager.SetIsFavoriteFoldersAsync([.. entries.OfType<Folder<string>>()]));
+            entryStatusManager.SetStatusAsync<int>([.. entries.OfType<File<int>>()], [.. entries.OfType<Folder<int>>()]),
+            entryStatusManager.SetStatusAsync<string>([.. entries.OfType<File<string>>()], [.. entries.OfType<Folder<string>>()]));
     }
 
     private static IEnumerable<FileEntry> Paginate(IEnumerable<FileEntry> entries, int from, int count)
@@ -1037,7 +1241,9 @@ public class EntryManager(IDaoFactory daoFactory,
         return entries;
     }
 
-    public async Task<IEnumerable<FileEntry>> SortEntries<T>(IEnumerable<FileEntry> entries, OrderBy orderBy, bool pinOnTop = true)
+    // limit: when above 0, the caller reads no more than this number of entries from the start of the result, and
+    // each sorted group then holds only its first entries up to that number.
+    public async Task<IEnumerable<FileEntry>> SortEntries<T>(IEnumerable<FileEntry> entries, OrderBy orderBy, bool pinOnTop = true, int limit = 0)
     {
         if (entries == null || !entries.Any())
         {
@@ -1097,7 +1303,7 @@ public class EntryManager(IDaoFactory daoFactory,
                 if (x is Folder<T> { IsRoom: true, ProviderEntry: false } x1 &&
                     y is Folder<T> { IsRoom: true, ProviderEntry: false } y1)
                 {
-                    cmp = c * x1.Counter.CompareTo(y1.Counter);
+                    cmp = c * SortedCounter(x1).CompareTo(SortedCounter(y1));
                 }
 
                 return cmp == 0 ? x.Title.EnumerableComparer(y.Title) : cmp;
@@ -1203,10 +1409,10 @@ public class EntryManager(IDaoFactory daoFactory,
                     entries.Where(r => r.FileEntryType == FileEntryType.Folder).Except(pinnedRooms).Except(thirdpartyRooms).Except(rooms) :
                     entries.Where(r => r.FileEntryType == FileEntryType.Folder).Except(pinnedRooms).Except(rooms);
                 var files = entries.Where(r => r.FileEntryType == FileEntryType.File);
-                pinnedRooms = pinnedRooms.OrderBy(r => r, comparer);
-                rooms = rooms.OrderBy(r => r, comparer);
-                folders = folders.OrderBy(r => r, comparer);
-                files = files.OrderBy(r => r, comparer);
+                pinnedRooms = OrderedPrefix(pinnedRooms, comparer, limit);
+                rooms = OrderedPrefix(rooms, comparer, limit);
+                folders = OrderedPrefix(folders, comparer, limit);
+                files = OrderedPrefix(files, comparer, limit);
 
                 if (orderBy.SortedBy == SortedByType.UsedSpace)
                 {
@@ -1219,15 +1425,27 @@ public class EntryManager(IDaoFactory daoFactory,
                 var folders = entries.Where(r => r.FileEntryType == FileEntryType.Folder).Except(rooms);
                 var files = entries.Where(r => r.FileEntryType == FileEntryType.File);
 
-                rooms = rooms.OrderBy(r => r, comparer);
-                folders = folders.OrderBy(r => r, comparer);
-                files = files.OrderBy(r => r, comparer);
+                rooms = OrderedPrefix(rooms, comparer, limit);
+                folders = OrderedPrefix(folders, comparer, limit);
+                files = OrderedPrefix(files, comparer, limit);
 
                 return rooms.Concat(folders).Concat(files);
             }
         }
 
         return entries.OrderBy(r => r, comparer);
+    }
+
+    /// <summary>
+    /// The entries in the comparer's order, all of them or, with a limit above 0, the first <paramref name="limit"/>.
+    /// Take directly on the ordered sequence lets LINQ select the prefix without sorting the rest. The prefix is the
+    /// one a full sort starts with, also where the comparer rates entries equal: the ordering is stable in both.
+    /// </summary>
+    internal static IEnumerable<FileEntry> OrderedPrefix(IEnumerable<FileEntry> entries, IComparer<FileEntry> comparer, int limit)
+    {
+        var ordered = entries.OrderBy(r => r, comparer);
+
+        return limit > 0 ? ordered.Take(limit) : ordered;
     }
 
     private static string GetEntryIdKey(FileEntry entry)
@@ -1238,6 +1456,11 @@ public class EntryManager(IDaoFactory daoFactory,
             FileEntry<string> thirdPartyEntry => thirdPartyEntry.Id,
             _ => entry.Title
         };
+    }
+
+    private static long SortedCounter<T>(Folder<T> room)
+    {
+        return room.FolderType == FolderType.AiProjectRoom ? 0 : room.Counter;
     }
 
     private static long GetContentLength(FileEntry entry)
@@ -1390,14 +1613,14 @@ public class EntryManager(IDaoFactory daoFactory,
 
                 if (Equals(properties.FormFilling.ResultsFolderId, default(T)))
                 {
-                    var initFormFillingProperties = await InitFormFillingProperties(folderIfNew.Id, sourceTitle, sourceFile.Id, sourceFile.Version, inProcessFormFolderId, readyFormFolderId, folderIfNew.CreateBy, properties, fileDao, folderDao);
+                    var initFormFillingProperties = await InitFormFillingProperties(folderIfNew.Id, sourceTitle, sourceFile.Id, sourceFile.Version, inProcessFormFolderId, readyFormFolderId, folderIfNew.CreateBy, properties, fileDao, folderDao, false);
                     linkedFile.ParentId = initFormFillingProperties.FormFilling.ToFolderId;
                 }
                 else if (resultFolder is not { FolderType: FolderType.FormFillingFolderInProgress })
                 {
                     properties.FormFilling.ToFolderId = await CreateFormFillingFolder(sourceTitle, inProcessFormFolderId, FolderType.FormFillingFolderInProgress, folderIfNew.CreateBy, folderDao);
                     linkedFile.ParentId = properties.FormFilling.ToFolderId;
-                    await fileDao.SaveProperties(sourceFile.Id, properties);
+                    await formFillingReportCreator.SaveFormPropertiesAsync(sourceFile.Id, properties);
                 }
                 else
                 {
@@ -1498,8 +1721,26 @@ public class EntryManager(IDaoFactory daoFactory,
 
     }
 
+    /// <summary>
+    /// Deletes a fill-form draft for good, once its form has been submitted or the draft is no longer wanted, together
+    /// with its editing session, its properties and its share of the folder size.
+    /// </summary>
+    public async Task DeleteFillFormDraftAsync<T>(File<T> draft)
+    {
+        var fileDao = daoFactory.GetFileDao<T>();
+        var folderDao = daoFactory.GetFolderDao<T>();
+
+        await fileTracker.RemoveAsync(draft.Id);
+        await socketManager.StopEditAsync(draft.Id);
+        await fileDao.SaveProperties(draft.Id, null);
+        await socketManager.DeleteFileAsync(draft);
+        await folderDao.ChangeTreeFolderSizeAsync(draft.ParentId, -1 * draft.ContentLength);
+        await fileDao.DeleteFileAsync(draft.Id, ASC.Core.Configuration.Constants.CoreSystem.ID);
+    }
+
     public async Task<File<T>> SaveEditingAsync<T>(T fileId, string fileExtension, string downloadUri, Stream stream, string comment = null, bool checkRight = true,
-        bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null)
+        bool encrypted = false, ForcesaveType? forceSave = null, bool keepLink = false, string formsDataUrl = null, string fillingSessionId = null,
+        FormSubmissionClaim submissionClaim = null, bool failOnRefusedConnection = false)
     {
         var newExtension = string.IsNullOrEmpty(fileExtension)
                           ? FileUtility.GetFileExtension(downloadUri)
@@ -1639,21 +1880,49 @@ public class EntryManager(IDaoFactory daoFactory,
             }
             else
             {
+                // The content is fetched from an address: the converted copy of a third-party file or the editor's
+                // saved revision, which the document service gives, or the address the caller of restoreversion names.
+                // These failures were plain exceptions, each a 500. An address that is not an http or https one is the
+                // caller's input (400): another scheme (ftp:, file:) made SendAsync throw a NotSupportedException, a 415.
+                // An address that does not answer, or answers with an error, is a failure of the server behind it, a
+                // 502 as in DocumentServiceConnector.GetConvertedFileAsync.
+                if (!Uri.TryCreate(downloadUri, UriKind.Absolute, out var downloadAddress)
+                    || (downloadAddress.Scheme != Uri.UriSchemeHttp && downloadAddress.Scheme != Uri.UriSchemeHttps))
+                {
+                    throw new ArgumentException(FilesCommonResource.ErrorMessage_BadRequest);
+                }
 
                 using var request = new HttpRequestMessage
                 {
-                    RequestUri = new Uri(downloadUri)
+                    RequestUri = downloadAddress
                 };
 
+                request.Options.Set(DocumentServiceHttpClientSettings.FailOnRefusedConnectionKey, failOnRefusedConnection);
+
                 var httpClient = clientFactory.CreateClient(nameof(DocumentService));
-                using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                HttpResponseMessage sent;
+
+                try
+                {
+                    sent = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                }
+                catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+                {
+                    // No token is passed, so a cancelled send is the client's timeout, not the caller giving up.
+                    // The message of the failure names the address the content was fetched from: it stays inside.
+                    throw new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e);
+                }
+
+                using var response = sent;
 
                 if (!response.IsSuccessStatusCode)
                 {
-                    throw new Exception($"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
+                    throw new CustomHttpException(HttpStatusCode.BadGateway, $"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
                 }
 
-                await using var editedFileStream = await response.Content.ReadAsStreamAsync();
+                // a body that breaks off is a failure of the same server; a failure of the temporary stream is not
+                await using var editedFileStream = await ResponseStream.FromUpstreamMessageAsync(response,
+                    e => new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e));
                 await editedFileStream.CopyToAsync(tmpStream);
             }
             tmpStream.Position = 0;
@@ -1672,7 +1941,7 @@ public class EntryManager(IDaoFactory daoFactory,
                     case FolderType.FillingFormsRoom:
                         return await SubmitFillingRoomFormAsync(file, rootFolder, fillingSessionId, formsDataUrl, tmpStream, comment, fileDao, folderDao);
                     case FolderType.VirtualDataRoom:
-                        return await SubmitVDRFormAsync(rootFolder, file, fileDao, tmpStream);
+                        return await SubmitVDRFormAsync(rootFolder, file, fileDao, tmpStream, submissionClaim);
                 }
             }
 
@@ -1707,6 +1976,7 @@ public class EntryManager(IDaoFactory daoFactory,
         await fileMarker.MarkAsNewAsync(file);
         await fileMarker.RemoveMarkAsNewAsync(file);
 
+        // The file is saved already: a failure here must not fail the save the document server reported.
         if (file.IsPdf)
         {
             await OnFormVersionChangedAsync(file);
@@ -1715,22 +1985,59 @@ public class EntryManager(IDaoFactory daoFactory,
         return file;
     }
 
+    // After the save or the restore has taken effect: a busy lock must not fail a version already written, so a passing
+    // fault is tried once more and a failure is only logged. Left undone, the drafts of the earlier version stay linked
+    // and the fillers are not told the form changed; new drafts still take the version of the file itself.
     private async Task OnFormVersionChangedAsync<T>(File<T> file)
     {
-        var fileDao = daoFactory.GetFileDao<T>();
-        var properties = await fileDao.GetProperties(file.Id);
-        if (properties?.FormFilling == null
-            || properties.FormFilling.OriginalFormVersion == 0
-            || properties.FormFilling.OriginalFormVersion == file.Version
-            || !Equals(properties.FormFilling.OriginalFormId, file.Id))
+        // Only the save of the properties is tried again: it waits for one lock, and what follows waits for its own.
+        EntryProperties<T> properties = null;
+        try
         {
+            await FormFillingReportCreator.RetryTransientAsync(async () => properties = await SaveFormVersionAsync(file),
+                FormFillingReportCreator.VersionStateSaveAttempts, FormFillingReportCreator.VersionStateSaveDelay);
+        }
+        catch (Exception e)
+        {
+            logger.ErrorFormVersionStateNotUpdated(e, file.Id.ToString(), file.Version);
             return;
         }
 
-        await daoFactory.GetLinkDao<T>().DeleteAllLinkAsync(file.Id);
-        properties.FormFilling.OriginalFormVersion = file.Version;
-        properties.FormFilling.IsVersionChanged = true;
-        await fileDao.SaveProperties(file.Id, properties);
+        // Also for a save that overwrites the version.
+        if (file is File<int> form && properties is EntryProperties<int> formProperties)
+        {
+            await formFillingReportCreator.MarkEditorRenamesSavedAsync(form, formProperties.FormFilling);
+
+            // Without the check the first submission of the version decides its table.
+            try
+            {
+                await formFillingReportCreator.RequestVersionCheckAsync(form, formProperties.FormFilling);
+            }
+            catch (Exception e)
+            {
+                logger.WarnFormVersionCheckNotRequested(e, file.Id.ToString(), file.Version);
+            }
+        }
+    }
+
+    // The properties of the original form with the saved version recorded; null for a file that is not one.
+    private async Task<EntryProperties<T>> SaveFormVersionAsync<T>(File<T> file)
+    {
+        var properties = await daoFactory.GetFileDao<T>().GetProperties(file.Id);
+        if (properties?.FormFilling == null || !Equals(properties.FormFilling.OriginalFormId, file.Id))
+        {
+            return null;
+        }
+
+        if (properties.FormFilling.OriginalFormVersion != 0 && properties.FormFilling.OriginalFormVersion != file.Version)
+        {
+            await daoFactory.GetLinkDao<T>().DeleteAllLinkAsync(file.Id);
+            properties.FormFilling.OriginalFormVersion = file.Version;
+            properties.FormFilling.IsVersionChanged = true;
+            await formFillingReportCreator.SaveFormPropertiesAsync(file.Id, properties);
+        }
+
+        return properties;
     }
 
     public async Task<File<T>> TrackEditingAsync<T>(T fileId, Guid tabId, Guid userId, Tenant tenant, bool editingAlone = false, string fillingSessionId = null)
@@ -1770,9 +2077,11 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_LockedFile);
         }
 
+        // CanEditAsync above already refuses a file in Trash, which allows only reading, deleting and moving; the check
+        // stays as a guard, and throws the type the other Trash checks of the module throw (403), not a 500.
         if (file.RootFolderType == FolderType.TRASH)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_ViewTrashItem);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ViewTrashItem);
         }
 
         checkRight = await fileTracker.ProlongEditingAsync(fileId, tabId, userId, tenant, commonLinkUtility.ServerRootPath, docKey, editingAlone, token, fillingSessionId);
@@ -1835,30 +2144,34 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_LockedFile);
         }
 
+        // The refusals below were plain exceptions, each a 500. They throw what the same refusals throw elsewhere in the
+        // module - SaveEditingAsync for a file being edited or in Trash, the history and owner calls of FileStorageService
+        // for a third-party file and an update in progress: InvalidOperationException, a 403.
         if (checkRight && await fileTracker.IsEditingAsync(file.Id))
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_SecurityException_UpdateEditingFile);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException_UpdateEditingFile);
         }
 
         if (file.RootFolderType == FolderType.TRASH)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_ViewTrashItem);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ViewTrashItem);
         }
 
         if (file.ProviderEntry)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_BadRequest);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_BadRequest);
         }
 
         if (file.Encrypted)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_NotSupportedFormat);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_NotSupportedFormat);
         }
 
-        var exists = cache.Get<string>(UpdateList + fileId) != null;
+        var updateMarkKey = GetUpdateMarkCacheKey(tenantManager.GetCurrentTenantId(), fileId);
+        var exists = await IsUpdateMarkedAsync(hybridCache, updateMarkKey);
         if (exists)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_UpdateEditingFile);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_UpdateEditingFile);
         }
 
         var folderDao = daoFactory.GetFolderDao<T>();
@@ -1870,7 +2183,7 @@ public class EntryManager(IDaoFactory daoFactory,
             if (roomId != -1)
             {
                 var currentRoom = await folderDao.GetFolderAsync((T)Convert.ChangeType(roomId, typeof(T)));
-                TenantEntityQuotaSettings quotaSettings = currentRoom.FolderType is FolderType.AiRoom
+                TenantEntityQuotaSettings quotaSettings = currentRoom.FolderType.IsAiHubRoom()
                    ? await settingsManager.LoadAsync<TenantAiAgentQuotaSettings>()
                    : await settingsManager.LoadAsync<TenantRoomQuotaSettings>();
                 if (quotaSettings.EnableQuota)
@@ -1880,7 +2193,7 @@ public class EntryManager(IDaoFactory daoFactory,
                     {
                         if (roomQuotaLimit - currentRoom.Counter < file.ContentLength)
                         {
-                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiRoom);
+                            throw FileSizeComment.GetRoomFreeSpaceException(roomQuotaLimit, currentRoom.FolderType is FolderType.AiProjectRoom);
                         }
                     }
                 }
@@ -1911,7 +2224,7 @@ public class EntryManager(IDaoFactory daoFactory,
 
 
 
-        cache.Insert(UpdateList + fileId, fileId.ToString(), TimeSpan.FromMinutes(2));
+        await MarkUpdateAsync(hybridCache, updateMarkKey);
 
         try
         {
@@ -1985,9 +2298,8 @@ public class EntryManager(IDaoFactory daoFactory,
 
             if (newFile.IsPdf)
             {
-                // reverting a form is a content change like any editor save: without this the stored
-                // OriginalFormVersion keeps pointing at the pre-restore version and every later draft
-                // is rejected as obsolete on submit
+                // Reverting a form is a content change like any editor save: the drafts of the earlier version are let go
+                // and the fields of the restored version are checked against the table.
                 await OnFormVersionChangedAsync(newFile);
             }
 
@@ -1997,11 +2309,13 @@ public class EntryManager(IDaoFactory daoFactory,
         {
             logger.ErrorUpdateFile(fileId.ToString(), version, e);
 
-            throw new Exception(e.Message, e);
+            // Rethrown as it is: wrapping it in a plain Exception turned every failure of the restore, a refused quota
+            // or argument included, into a 500.
+            throw;
         }
         finally
         {
-            cache.Remove(UpdateList + file.Id);
+            await UnmarkUpdateAsync(hybridCache, updateMarkKey);
         }
     }
 
@@ -2026,14 +2340,17 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_LockedFile);
         }
 
+        // CanEditHistoryAsync above already refuses a file in Trash and a third-party file when the rights are checked;
+        // the checks stay for the callers that skip them, and throw what the other Trash and third-party checks of the
+        // module throw (403), not a 500.
         if (fileVersion.RootFolderType == FolderType.TRASH)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_ViewTrashItem);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ViewTrashItem);
         }
 
         if (fileVersion.ProviderEntry)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_BadRequest);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_BadRequest);
         }
 
         var lastVersionFile = await fileDao.GetFileAsync(fileVersion.Id);
@@ -2084,14 +2401,17 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_LockedFile);
         }
 
+        // Both refusals were plain exceptions, each a 500. They throw what the same refusals throw elsewhere in the module -
+        // the owner change for a file being edited, FolderRenameAsync for an entry in Trash: InvalidOperationException, a 403.
+        // CanRenameAsync above already refuses a file in Trash, so that check stays only as a guard.
         if (file.ProviderEntry && await fileTracker.IsEditingAsync(file.Id))
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_UpdateEditingFile);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_UpdateEditingFile);
         }
 
         if (file.RootFolderType == FolderType.TRASH)
         {
-            throw new Exception(FilesCommonResource.ErrorMessage_ViewTrashItem);
+            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_ViewTrashItem);
         }
 
         title = Global.ReplaceInvalidCharsAndTruncate(title);
@@ -2134,7 +2454,7 @@ public class EntryManager(IDaoFactory daoFactory,
             return;
         }
 
-        linkId ??= await externalShare.GetLinkIdAsync();
+        linkId ??= await externalShare.GetShareKeyLinkIdAsync();
 
         var userId = authContext.CurrentAccount.ID;
         if (linkId != Guid.Empty && file.CreateBy != userId)
@@ -2180,7 +2500,7 @@ public class EntryManager(IDaoFactory daoFactory,
             await socketManager.CreateFolderAsync(formFolder);
         }
 
-        await InitFormFillingProperties(folder.Id, Path.GetFileNameWithoutExtension(file.Title), file.Id, file.Version, inProcessFormFolderId, readyFormFolderId, folder.CreateBy, properties, fileDao, folderDao);
+        await InitFormFillingProperties(folder.Id, Path.GetFileNameWithoutExtension(file.Title), file.Id, file.Version, inProcessFormFolderId, readyFormFolderId, folder.CreateBy, properties, fileDao, folderDao, true);
     }
 
     public async Task<(T readyFormFolderId, T inProcessFolderId)> InitSystemFormFillingFolders<T>(T formFillingRoomId, IFolderDao<T> folderDao, Guid createBy)
@@ -2255,7 +2575,7 @@ public class EntryManager(IDaoFactory daoFactory,
             var resultsFolderId = await CreateFormFillingFolder(title, readyFormFolder.Id, FolderType.FormFillingFolderDone, form.CreateBy, folderDao);
             formFilling.ResultsFileID = await CreateFillResultsFile(resultsFolderId, form.CreateBy, title, fileDao);
             formFilling.ResultsFolderId = resultsFolderId;
-            await fileDao.SaveProperties(form.Id, properties);
+            await formFillingReportCreator.SaveFormPropertiesAsync(form.Id, properties);
 
             return true;
         }
@@ -2263,7 +2583,7 @@ public class EntryManager(IDaoFactory daoFactory,
         if (resultsFile == null || !resultsFile.ParentId.Equals(resultFolder.Id))
         {
             formFilling.ResultsFileID = await CreateFillResultsFile(resultFolder.Id, form.CreateBy, title, fileDao);
-            await fileDao.SaveProperties(form.Id, properties);
+            await formFillingReportCreator.SaveFormPropertiesAsync(form.Id, properties);
 
             return true;
         }
@@ -2271,7 +2591,7 @@ public class EntryManager(IDaoFactory daoFactory,
         return false;
     }
 
-    private async Task<EntryProperties<T>> InitFormFillingProperties<T>(T roomId, string sourceTitle, T sourceFileId, int sourceFileVersion, T inProcessFormFolderId, T readyFormFolderId, Guid createBy, EntryProperties<T> properties, IFileDao<T> fileDao, IFolderDao<T> folderDao)
+    private async Task<EntryProperties<T>> InitFormFillingProperties<T>(T roomId, string sourceTitle, T sourceFileId, int sourceFileVersion, T inProcessFormFolderId, T readyFormFolderId, Guid createBy, EntryProperties<T> properties, IFileDao<T> fileDao, IFolderDao<T> folderDao, bool underFormLock)
     {
         var templatesFolderTask = CreateFormFillingFolder(sourceTitle, inProcessFormFolderId, FolderType.FormFillingFolderInProgress, createBy, folderDao);
         var resultsFolderTask = CreateFormFillingFolder(sourceTitle, readyFormFolderId, FolderType.FormFillingFolderDone, createBy, folderDao);
@@ -2289,7 +2609,15 @@ public class EntryManager(IDaoFactory daoFactory,
         properties.FormFilling.ResultsFolderId = resultsFolderId;
         properties.FormFilling.StartFilling = true;
 
-        await fileDao.SaveProperties(sourceFileId, properties);
+        // Read inside the form lock the properties are fresh; read outside it they would save over the version state.
+        if (underFormLock)
+        {
+            await fileDao.SaveProperties(sourceFileId, properties);
+        }
+        else
+        {
+            await formFillingReportCreator.SaveFormPropertiesAsync(sourceFileId, properties);
+        }
 
         return properties;
     }
@@ -2307,7 +2635,11 @@ public class EntryManager(IDaoFactory daoFactory,
             throw new InvalidOperationException(FilesCommonResource.ErrorMessage_FillFormDraftObsolete);
         }
 
-        await using (await distributedLockProvider.TryAcquireFairLockAsync($"fillform_{room.Id}_{originalFormId}"))
+        // Runs once the submission lock is released (see FormFillingReportCreator.PublishSubmissionAsync).
+        Func<Task> publishSubmission = null;
+        File<T> result;
+
+        await using (await distributedLockProvider.TryAcquireFairLockAsync(formFillingReportCreator.GetSubmissionLockKey(originalFormId)))
         {
             var origProperties = await daoFactory.GetFileDao<T>().GetProperties(originalFormId) ?? properties;
             if (userId.Equals(ASC.Core.Configuration.Constants.Guest.ID) &&
@@ -2318,6 +2650,11 @@ public class EntryManager(IDaoFactory daoFactory,
             }
 
             origProperties.FormFilling.ResultFormNumber++;
+            if (originalForm != null)
+            {
+                origProperties.FormFilling.LastSubmittedVersion = Math.Max(origProperties.FormFilling.LastSubmittedVersion, originalForm.Version);
+            }
+
             await fileDao.SaveProperties(originalFormId, origProperties);
 
             var resultFolder = await folderDao.GetFolderAsync(origProperties.FormFilling.ResultsFolderId);
@@ -2356,7 +2693,6 @@ public class EntryManager(IDaoFactory daoFactory,
             pdfFile.Category = (int)FilterType.PdfForm;
             pdfFile.IsCompletedForm = true;
 
-            File<T> result;
             if (tmpStream.CanSeek)
             {
                 pdfFile.ContentLength = tmpStream.Length;
@@ -2378,7 +2714,15 @@ public class EntryManager(IDaoFactory daoFactory,
                     }
                 }
             }
-            await notifyClient.SendFormSubmittedAsync(room, originalForm, pdfFile);
+            // the completed form is saved: a failed letter must not report the submission as failed
+            try
+            {
+                await notifyClient.SendFormSubmittedAsync(room, originalForm, pdfFile);
+            }
+            catch (Exception e)
+            {
+                logger.WarnFormSubmittedNotNotified(e, originalFormId.ToString());
+            }
 
             if (fillingSessionId != null)
             {
@@ -2419,15 +2763,15 @@ public class EntryManager(IDaoFactory daoFactory,
                         await fileDao.SaveProperties(originalFormId, origProperties);
                     }
 
-                    await formFillingReportCreator.UpdateFormFillingReport(
-                       origFormId,
-                       origProperties.FormFilling.OriginalFormVersion,
-                       rId,
-                       resProp.FormFilling.ResultFormNumber,
-                       formsDataUrl,
-                       result,
-                       room.SettingsSendFormToExternalDB,
-                       room.SettingsSaveFormAsXLSX);
+                    var submittedVersion = origProperties.FormFilling.OriginalFormVersion;
+                    var resultFormNumber = resProp.FormFilling.ResultFormNumber;
+                    await formFillingReportCreator.IndexSubmissionAsync(origFormId, submittedVersion, rId, resultFormNumber, formsDataUrl, result);
+
+                    var sendFormToExternalDb = room.SettingsSendFormToExternalDB;
+                    var saveFormAsXlsx = room.SettingsSaveFormAsXLSX;
+                    var submittedFile = result;
+                    publishSubmission = () => formFillingReportCreator.PublishSubmissionAsync(
+                        origFormId, submittedVersion, rId, resultFormNumber, formsDataUrl, submittedFile, sendFormToExternalDb, saveFormAsXlsx);
                 }
 
                 if (!securityContext.CurrentAccount.ID.Equals(ASC.Core.Configuration.Constants.Guest.ID))
@@ -2436,7 +2780,10 @@ public class EntryManager(IDaoFactory daoFactory,
                     var sourceFile = await fileDao.GetFileAsync(sourceId);
 
                     await linkDao.DeleteLinkAsync(sourceId);
-                    await socketManager.UpdateFileAsync(sourceFile);
+                    if (sourceFile is not null)
+                    {
+                        await socketManager.UpdateFileAsync(sourceFile);
+                    }
 
                     await fileMarker.RemoveMarkAsNewForAllAsync(file);
                     await linkDao.DeleteAllLinkAsync(file.Id);
@@ -2453,9 +2800,21 @@ public class EntryManager(IDaoFactory daoFactory,
             {
                 logger.LogError(ex, "Form submission error");
             }
-
-            return result;
         }
+
+        if (publishSubmission != null)
+        {
+            try
+            {
+                await publishSubmission();
+            }
+            catch (Exception ex)
+            {
+                logger.ErrorSubmissionNotPublished(ex, originalFormId.ToString());
+            }
+        }
+
+        return result;
     }
 
     private async Task<File<T>> SubmitUserFormAsync<T>(File<T> pdfFile, IFileDao<T> fileDao, Stream stream)
@@ -2517,124 +2876,126 @@ public class EntryManager(IDaoFactory daoFactory,
         return result;
     }
 
-    private async Task<File<T>> SubmitVDRFormAsync<T>(Folder<T> room, File<T> form, IFileDao<T> fileDao, Stream stream)
+    /// <summary>
+    /// Records the submission of the caller's role in a virtual data room form, and saves the content when it completes
+    /// the form. A <paramref name="claim"/> comes from a caller that holds the submission lock already and built the form
+    /// for that turn; a turn that differs from it refuses the submission.
+    /// </summary>
+    private async Task<File<T>> SubmitVDRFormAsync<T>(Folder<T> room, File<T> form, IFileDao<T> fileDao, Stream stream, FormSubmissionClaim claim)
     {
-        var allRoles = await fileDao.GetFormRoles(form.Id).ToListAsync();
+        FormRoleTurn turn;
+        List<FormRole> allRoles;
 
-        var currentStep = GetCurrentFillingStep(allRoles);
-        if (currentStep != -1)
+        // the turn is read and the role marked under one lock, so that two users of one role who submit at once, from
+        // the editor or through docs/fillForm, do not both leave the turn to the other
+        await using (claim == null ? await FormOperationLock.AcquireAsync(distributedLockProvider, logger, FormRoleQueue.GetSubmissionLockKey(form.Id)) : null)
         {
-            var properties = await fileDao.GetProperties(form.Id);
-            var formFilling = properties?.FormFilling;
-            var isFillingStoped = formFilling?.FillingStopedDate != null && !DateTime.MinValue.Equals(formFilling?.FillingStopedDate);
-            if (isFillingStoped)
+            allRoles = await fileDao.GetFormRoles(form.Id).ToListAsync();
+            var properties = allRoles.Count == 0 ? null : await fileDao.GetProperties(form.Id);
+            turn = FormRoleQueue.Decide(allRoles, securityContext.CurrentAccount.ID, properties?.FormFilling?.FillingStopedDate);
+            if (turn.Refusal == RoleTurnRefusal.Stopped)
             {
                 throw new InvalidOperationException(Resource.ErrorNotAllowedOption);
             }
 
-            var myRole = GetCurrentUserRole(allRoles, securityContext.CurrentAccount.ID);
-            if (myRole != null && currentStep == myRole.Sequence)
+            // the form was built for the turn of the claim. Under the locks the fill holds the turn does not move, so this is
+            // a guard against a writer of the roles that takes neither lock: content the fill saved before this call stays
+            if (claim != null && !claim.Matches(turn))
             {
-                myRole.Submitted = true;
-                myRole.SubmissionDate = DateTime.UtcNow;
-                await fileDao.ChangeUserFormRoleAsync(form.Id, myRole);
+                throw new InvalidOperationException("The turn of the roles changed while the form was being filled: fill it again");
             }
-            var (nextRoleSequence, nextRoleUserIds) = GetNextRoleUserIds(allRoles, myRole, securityContext.CurrentAccount.ID);
 
-            if (nextRoleSequence != -1)
+            // SaveEditingAsync prepared a new version for a possible write. A role-only submission
+            // returns the stored revision to the socket, webhook and editor callback.
+            if (!turn.Completes)
             {
-                var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
-                if (nextRoleSequence == 0)
-                {
-                    form.IsCompletedForm = true;
-
-                    if (stream.CanSeek)
-                    {
-                        form.ContentLength = stream.Length;
-                        await fileDao.SaveFormFileAsync(form, stream, false);
-                    }
-                    else
-                    {
-                        var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
-                        try
-                        {
-                            form.ContentLength = buffered.Length;
-                            await fileDao.SaveFormFileAsync(form, buffered, false);
-                        }
-                        finally
-                        {
-                            if (isNew)
-                            {
-                                await buffered.DisposeAsync();
-                            }
-                        }
-                    }
-                    await fileTracker.RemoveAsync(form.Id);
-                    await socketManager.StopEditAsync(form.Id);
-                    await webhookManager.PublishAsync(WebhookTrigger.FormFilledOut, form);
-                    await filesMessageService.SendAsync(MessageAction.FormCompletelyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
-                    await notifyClient.SendFormFillingEvent(room, form, allRoles.Select(role => role.UserId).ToList(), typeof(FormWasCompletelyFilledNotifyAction));
-                }
-                else if (nextRoleUserIds.Count != 0)
-                {
-                    await filesMessageService.SendAsync(MessageAction.FormPartiallyFilled, form, MessageInitiator.DocsService, user?.DisplayUserName(false, displayUserSettingsHelper), form.Title);
-                    await notifyClient.SendFormFillingEvent(room, form, nextRoleUserIds,  typeof(YourTurnFormFillingNotifyAction));
-                }
+                form = (await fileDao.GetFileAsync(form.Id)).NotFoundIfNull();
             }
+
+            // a submission out of turn, or of a completed form, changes no role
+            if (turn.Role == null)
+            {
+                return form;
+            }
+
+            // the content first, so that the submitted values are kept whatever stops the submission after it: the form
+            // is then completed with its last role left open, while a role marked over content that was never saved would
+            // leave every role submitted and the form not completed, which no later submission can complete
+            if (turn.Completes)
+            {
+                form.IsCompletedForm = true;
+                await SaveCompletedFormAsync(form, fileDao, stream);
+            }
+
+            turn.Role.Submitted = true;
+            turn.Role.SubmissionDate = DateTime.UtcNow;
+            await fileDao.SubmitFormRoleAsync(form.Id, turn.Role);
         }
+
+        if (turn.NextSequence == FormRoleTurn.NoNext)
+        {
+            return form;
+        }
+
+        // the submission is saved: a failure of what follows must not report it as failed
+        if (turn.Completes)
+        {
+            await RunAfterSubmissionAsync(form, () => fileTracker.RemoveAsync(form.Id));
+            await RunAfterSubmissionAsync(form, () => socketManager.StopEditAsync(form.Id));
+            await RunAfterSubmissionAsync(form, () => webhookManager.PublishAsync(WebhookTrigger.FormFilledOut, form));
+            await RunAfterSubmissionAsync(form, () => SendAuditAsync(MessageAction.FormCompletelyFilled));
+            await RunAfterSubmissionAsync(form, () => notifyClient.SendFormFillingEvent(room, form, allRoles.Select(role => role.UserId).ToList(), typeof(FormWasCompletelyFilledNotifyAction)));
+        }
+        else if (turn.NextUserIds.Count != 0)
+        {
+            await RunAfterSubmissionAsync(form, () => SendAuditAsync(MessageAction.FormPartiallyFilled));
+            await RunAfterSubmissionAsync(form, () => notifyClient.SendFormFillingEvent(room, form, turn.NextUserIds.ToList(), typeof(YourTurnFormFillingNotifyAction)));
+        }
+
         return form;
 
+        async Task SendAuditAsync(MessageAction action)
+        {
+            var user = await userManager.GetUsersAsync(authContext.CurrentAccount.ID);
+            var userName = user?.DisplayUserName(false, displayUserSettingsHelper);
+            await filesMessageService.SendAsync(action, form, MessageInitiator.DocsService, userName, form.Title);
+        }
     }
 
-    private int GetCurrentFillingStep(List<FormRole> roles)
+    private async Task SaveCompletedFormAsync<T>(File<T> form, IFileDao<T> fileDao, Stream stream)
     {
-        if (roles?.Count == 0)
+        if (stream.CanSeek)
         {
-            return -1;
+            form.ContentLength = stream.Length;
+            await fileDao.SaveFormFileAsync(form, stream, false);
+            return;
         }
 
-        return roles?
-            .Where(r => !r.Submitted)
-            .Min(r => (int?)r.Sequence)
-            ?? 0;
+        var (buffered, isNew) = await tempStream.TryGetBufferedAsync(stream);
+        try
+        {
+            form.ContentLength = buffered.Length;
+            await fileDao.SaveFormFileAsync(form, buffered, false);
+        }
+        finally
+        {
+            if (isNew)
+            {
+                await buffered.DisposeAsync();
+            }
+        }
     }
-    private FormRole GetCurrentUserRole(List<FormRole> roles, Guid userId)
+
+    private async Task RunAfterSubmissionAsync<T>(File<T> form, Func<Task> effect)
     {
-        return roles?.FirstOrDefault(r => r.UserId == userId && !r.Submitted);
-    }
-
-    private (int, List<Guid>) GetNextRoleUserIds(List<FormRole> formRoles, FormRole currentRole, Guid userId)
-    {
-        if (formRoles == null || formRoles.Count == 0)
+        try
         {
-            return (-1, []);
+            await effect();
         }
-
-        var allOthersSubmitted = formRoles
-            .Where(fr => fr.Sequence == currentRole.Sequence &&
-                        fr.RoleName == currentRole.RoleName &&
-                        fr.UserId != userId)
-            .All(fr => fr.Submitted);
-
-        if (!allOthersSubmitted)
+        catch (Exception e)
         {
-            return (-1, []);
+            logger.WarnAfterSubmissionFailed(e, form.Id.ToString());
         }
-        var nextSequence = formRoles
-            .Where(fr => fr.Sequence > currentRole.Sequence)
-            .Select(fr => fr.Sequence)
-            .FirstOrDefault();
-
-        if (nextSequence == 0)
-        {
-            return (0, []);
-        }
-
-        return (nextSequence, formRoles
-            .Where(fr => fr.Sequence == nextSequence)
-            .Select(fr => fr.UserId)
-            .Distinct()
-            .ToList());
     }
 
     public async Task SetOriginsForRecentFileAsync<T>(File<T> file)
@@ -2644,7 +3005,8 @@ public class EntryManager(IDaoFactory daoFactory,
             return;
         }
 
-        var folderDao = daoFactory.GetFolderDao<T>();
+        // the chain of the parents is the one the access check of the file has read: the folder cache of the request answers it
+        var folderDao = daoFactory.GetCacheFolderDao<T>();
         var tagDao = daoFactory.GetTagDao<T>();
 
         var tags = await tagDao.GetTagsAsync(authContext.CurrentAccount.ID, file.Id, TagType.Recent, TagType.RecentByLink).ToListAsync();

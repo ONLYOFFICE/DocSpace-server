@@ -85,46 +85,7 @@ public abstract class BaseStartup
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
 
-        services.AddHttpClient();
-        services.AddHttpClient("customHttpClient", _ => { })
-            .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler
-            {
-                AllowAutoRedirect = false
-            });
-        services.AddHttpClient("customHttpClientSslIgnore", _ => { })
-            .ConfigurePrimaryHttpMessageHandler(_ =>
-            {
-                var handler = new SocketsHttpHandler { AllowAutoRedirect = false };
-                handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
-                return handler;
-            });
-        services.AddHttpClient("customHttpClientNoCookie", _ => { })
-            .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler
-            {
-                UseCookies = false
-            });
-        services.AddHttpClient(UrlValidator.PinnedHttpClient)
-            .SetHandlerLifetime(TimeSpan.FromMinutes(5))
-            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(_ => new SocketsHttpHandler
-            {
-                AllowAutoRedirect = false,
-                ConnectCallback = UrlValidator.PinnedConnectCallback
-            });
-        services.AddHttpClient(UrlValidator.PinnedHttpClientSslIgnore)
-            .SetHandlerLifetime(TimeSpan.FromMinutes(5))
-            .ConfigureHttpClient(c => c.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(_ =>
-            {
-                var handler = new SocketsHttpHandler
-                {
-                    AllowAutoRedirect = false,
-                    ConnectCallback = UrlValidator.PinnedConnectCallback
-                };
-                handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
-                return handler;
-            });
-
+        services.AddStandardHttpClients();
 
         services.AddExceptionHandler<CustomExceptionHandler>();
         services.AddProblemDetails();
@@ -488,10 +449,16 @@ public abstract class BaseStartup
             .AddScheme<AuthenticationSchemeOptions, CookieAuthHandler>(CookieAuthenticationDefaults.AuthenticationScheme, _ => { })
             .AddScheme<AuthenticationSchemeOptions, BasicAuthHandler>(BasicAuthScheme, _ => { })
             .AddScheme<AuthenticationSchemeOptions, ConfirmAuthHandler>("confirm", _ => { })
+            .AddScheme<AuthenticationSchemeOptions, SelfAuthenticatedHandler>(SelfAuthenticatedHandler.SchemeName, _ => { })
             .AddPolicyScheme(MultiAuthSchemes, MultiAuthSchemes, options =>
             {
                 options.ForwardDefaultSelector = context =>
                 {
+                    if (context.GetEndpoint()?.Metadata.GetMetadata<SelfAuthenticatedEndpoint>() is not null)
+                    {
+                        return SelfAuthenticatedHandler.SchemeName;
+                    }
+
                     string authorizationHeader = context.Request.Headers[HeaderNames.Authorization];
 
                     if (string.IsNullOrEmpty(authorizationHeader))
@@ -537,7 +504,6 @@ public abstract class BaseStartup
         services.AddSingleton(svc => svc.GetRequiredService<Channel<SocketData>>().Reader);
         services.AddSingleton(svc => svc.GetRequiredService<Channel<SocketData>>().Writer);
         services.AddHostedService<SocketService>();
-        services.AddSocketHttpClient(_configuration);
 
         services.RegisterQueue<ResizeWorkerItem>(2);
 

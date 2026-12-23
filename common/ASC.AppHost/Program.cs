@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Microsoft.Extensions.Configuration;
-
 #pragma warning disable ASPIREINTERACTION001
 
 var builder = DistributedApplication.CreateBuilder(args);
@@ -44,7 +42,31 @@ var storybook = string.Compare(builder.Configuration["STORYBOOK"], "true", Strin
 
 var launchProfile = builder.Configuration["DOTNET_LAUNCH_PROFILE"];
 var otelFileLogging = string.Compare(builder.Configuration["OTEL_FILE_LOGGING"], "true", StringComparison.OrdinalIgnoreCase) == 0;
-var connectionManager = new ConnectionStringManager(builder, basePath).AddEditors();
+var isIntegrationTest = launchProfile is "integration-test" or "integration-test-monolith" or "notify-test" or "integration-test-billing";
+// The test stack of the single-process host: the Monolith in place of the services, given no Redis and no RabbitMQ.
+var isMonolithTest = launchProfile == "integration-test-monolith";
+
+// A test run binds free ports instead of the fixed ones of a development stack, so runs from checkouts on different
+// branches, and a test run next to a development stack, do not compete for them (HostPorts). Before anything reads a
+// port; the test fixture has already switched them on in its own process, which this AppHost runs in. Not in the
+// docker mode: the unproxied listeners keep their constants there (the testing builder still
+// re-ports the proxied ones, the service containers included), and the fixture passes the same Docker value it
+// decided by.
+if (isIntegrationTest && !isDocker)
+{
+    HostPorts.UseFreePorts();
+}
+else if (isDocker && HostPorts.FreePorts)
+{
+    throw new InvalidOperationException(
+        "Docker=true keeps the fixed ports, but this process was switched to free ones before the AppHost started: " +
+        "pass the same Docker value to both (AspireHostFixture.IsDocker).");
+}
+
+// A test run keeps no editing state of the editors across runs, nor shares the development stack's: its database is
+// thrown away with the run (see AddEditors). It mounts no custom fonts either, so its editors image has them prebuilt.
+var connectionManager = new ConnectionStringManager(builder, basePath)
+    .AddEditors(isIntegrationTest ? null : ConnectionStringManager.EditorsStateVolume, testRun: isIntegrationTest);
 
 var baseConfigurationBuilder = new ConfigurationManager().AddJsonFile(Path.Combine(basePath, "buildtools", "config", "appsettings.json"), true, true);
 var baseConfig = baseConfigurationBuilder.Build();
@@ -55,7 +77,6 @@ if (otelFileLogging)
     connectionManager.AddOpenTelemetryCollector();
 }
 
-var isIntegrationTest = launchProfile is "integration-test" or "notify-test" or "integration-test-billing";
 var configurator = new ProjectConfigurator(builder, connectionManager, basePath, isDocker, isIntegrationTest);
 
 switch (launchProfile)
@@ -63,6 +84,8 @@ switch (launchProfile)
     case "integration-test":
         connectionManager
             .AddMySql(withDataVolume: false, withTmpfs: true)
+            // a short limit for the read-only roles, so a long query of one is ended within seconds on the test stack
+            .AddFormsPostgres(withDataVolume: false, withTmpfs: true, roQueryTimeoutSeconds: 10)
             .AddRabbitMq(withManagementPlugin: false)
             .AddRedis()
             // no data volume, like MySQL: the tenant and entry ids start over with every run, so documents
@@ -89,15 +112,46 @@ switch (launchProfile)
             // EventDataIntegrationEvent is registered in Web.Studio (WebStudioServiceExtensions).
             // Without it nothing persists them and every history endpoint - GET /files/file/{id}/log
             // and GET /files/folder/{id}/log - answers with an empty list whatever the test did.
+            // It also serves the sockets (/socket.io and the socket events the other services publish).
             .AddProject<ASC_Web_Studio>(Constants.WebstudioPort)
             // The backup API (schedule, history, start/restore requests) for ASC.Data.Backup.Tests, and
             // the worker that receives the requested backups from the bus and writes the archives.
             .AddProject<ASC_Data_Backup>(Constants.BackupPort)
             .AddProject<ASC_Data_Backup_Worker>(Constants.BackupWorkerPort)
-            .AddSocketIO()
             .AddIdentity()
             // The chat surface (/api/2.0/ai) for the AI chat tests, which stand in for the model with a WireMock.
             .AddAiChat();
+
+        break;
+    case "integration-test-monolith":
+        // The integration-test graph with the Monolith in place of the services, as a single-server installation
+        // runs it: the Monolith gets no Redis and no RabbitMQ, so the cache has the memory of the one process, and
+        // the event bus, the cache notifications and the locks are the in-process ones. A suite asks for it with
+        // DOCSPACE_TEST_MONOLITH=true (AspireHostFixture.Monolith). The Monolith hosts the .NET identity service too,
+        // so no other identity process shares its tables; the two containers are in the stack for the Java identity
+        // services of IDENTITY_JAVA=true, which do not start without them. What needs the services on Redis or RabbitMQ - the
+        // router's CSP block, a test that reads the cache or the bus directly - is not there.
+        connectionManager
+            .AddRabbitMq(withManagementPlugin: false)
+            .AddRedis()
+            .KeepBrokersFromServices()
+            .AddMySql(withDataVolume: false, withTmpfs: true)
+            .AddFormsPostgres(withDataVolume: false, withTmpfs: true, roQueryTimeoutSeconds: 10)
+            .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)
+            .AddNextcloud()
+            .UseWebhookTestSettings()
+            .UsePaymentServices()
+            .AllowPortalRegistration();
+
+        configurator
+            // It also serves the sockets, as Web.Studio does in integration-test.
+            .AddProject<ASC_Monolith>(Constants.MonolithPort)
+            .AddAiChat();
+
+        if (!Constants.IsDotNetIdentity(builder.Configuration))
+        {
+            configurator.AddIdentity();
+        }
 
         break;
     case "integration-test-billing":
@@ -119,7 +173,7 @@ switch (launchProfile)
             .AddRabbitMq(withManagementPlugin: false)
             .AddRedis()
             .AddOpensearch(withDashboard: false, withDataVolume: false, isProxied: false)
-            .UsePaymentServices($"http://{Constants.PaymentStubHost}:{Constants.PaymentStubPort}")
+            .UsePaymentServices($"http://{Constants.PaymentStubHost}:{HostPorts.Of(Constants.PaymentStubPort)}")
             .AllowPortalRegistration();
 
         configurator
@@ -158,8 +212,7 @@ switch (launchProfile)
             .AddOpensearch(withDashboard: false);
 
         configurator
-            .AddProject<ASC_Monolith>(Constants.MonolithPort)
-            .AddSocketIO();
+            .AddProject<ASC_Monolith>(Constants.MonolithPort);
 
         break;
     case "frontend-dev":
@@ -183,7 +236,6 @@ switch (launchProfile)
             .AddProject<ASC_AI>(Constants.AiPort)
             .AddProject<ASC_AI_Worker>(Constants.AiWorkerPort)
             .AddProject<ASC_TelegramService>(Constants.TelegramPort)
-            .AddSocketIO()
             .AddSsoAuth()
             .AddDocumentAgent()
             .AddAiChat();
@@ -192,6 +244,7 @@ switch (launchProfile)
     default:
         connectionManager
             .AddMySql(withDbGate: true)
+            .AddFormsPostgres(withDbGate: true)
             .AddRabbitMq()
             .AddRedis(withRedisInsight: true)
             .AddMcpServer()
@@ -220,7 +273,6 @@ switch (launchProfile)
             .AddProject<ASC_AI>(Constants.AiPort)
             .AddProject<ASC_AI_Worker>(Constants.AiWorkerPort)
             .AddProject<ASC_TelegramService>(Constants.TelegramPort)
-            .AddSocketIO()
             .AddSsoAuth()
             .AddDocumentAgent()
             .AddAiChat()
@@ -243,7 +295,7 @@ if (!skipClient)
         .WithPnpm()
         .WithEnvironment("NODE_OPTIONS", $"--use-system-ca")
         .WithEnvironment("NODE_EXTRA_CA_CERTS", crtPath)
-        .WithEnvironment("API_HOST", $"http://localhost:{Constants.AppHostPort.ToString()}");
+        .WithEnvironment("API_HOST", $"http://localhost:{HostPorts.Of(Constants.AppHostPort).ToString(CultureInfo.InvariantCulture)}");
 }
 
 if (storybook)
@@ -255,14 +307,31 @@ if (storybook)
 }
 
 // The letter and billing suites never go through the proxy - their clients call the services directly - and
-// OpenResty binds fixed host ports (8092, 443) and mounts the client packages, which a server-only checkout does
-// not have.
+// OpenResty mounts the client packages, which a server-only checkout does not have.
 if (launchProfile is not ("notify-test" or "integration-test-billing"))
 {
-    var isPreview = launchProfile == "preview";
-    var openresty = NginxConfiguration.ConfigureOpenResty(builder, basePath, clientBasePath, startPackages, isDocker, isPreview);
+    // The router of a Monolith stack sends every service route to the one process.
+    var isPreview = launchProfile == "preview" || isMonolithTest;
+    // Only the integration-test router sets the CSP header from Redis: the suites test it through the proxy, while a
+    // development browser keeps getting pages without one, as before. A test stand that starts no client process
+    // (SKIP_CLIENT, as the test fixtures run it) has its router serve the pages from its own client server.
+    var cspFromRedis = isIntegrationTest && !isMonolithTest;
+    var openresty = NginxConfiguration.ConfigureOpenResty(builder, basePath, clientBasePath, startPackages, isDocker, isPreview,
+        cspFromRedis, clientFromRouter: isIntegrationTest && startPackages == null);
+
+    if (cspFromRedis)
+    {
+        connectionManager.WithCspRedis(openresty);
+    }
 
     playwright?.WaitFor(openresty);
+}
+
+if (HostPorts.FreePorts)
+{
+    // Which port of this run stands for which fixed one: the router is not on 8092 and the services are not on 50xx.
+    Console.WriteLine("Host ports of this run (fixed -> used): "
+        + string.Join(", ", HostPorts.Assigned.OrderBy(pair => pair.Key).Select(pair => $"{pair.Key} -> {pair.Value}")));
 }
 
 await builder.Build().RunAsync();

@@ -35,9 +35,8 @@ namespace ASC.Web.Api.Tests.Tests._08_OAuth2.ClientManagement;
 
 /// <summary>
 /// DELETE /api/2.0/clients/{clientId}/revoke — revoking a client with no prior consent still
-/// succeeds; there is simply nothing to invalidate. Full coverage of an active consent requires
-/// the authorization-code flow (browser redirect + consent screen), which cannot be automated
-/// via API — see the authorization suite once it is ported.
+/// succeeds, there is simply nothing to invalidate; a consent given through the authorization flow
+/// is removed (the revoke scenario of the Java <c>AbstractRegistrationServiceIT</c>).
 /// </summary>
 [Trait("Category", "OAuth2")]
 public class RevokeUserClientTests(
@@ -56,5 +55,27 @@ public class RevokeUserClientTests(
 
         // Assert
         result.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task RevokeUserClient_AfterAConsent_RemovesIt_AndTheNextAuthorizationAsksAgain()
+    {
+        // Arrange
+        var client = await CreateFlowClientAsync();
+        await CodeAsync(client.ClientId);
+        var before = await AuthorizeAsync(client.ClientId);
+
+        // Act
+        var result = await _clientManagementApi.RevokeUserClientWithHttpInfoAsync(client.ClientId, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.StatusCode.Should().Be(HttpStatusCode.OK);
+        LocationOf(before).Should().StartWith(RedirectUri + "?code=", "the consent stood before the revoke");
+        var after = await AuthorizeAsync(client.ClientId);
+        LocationOf(after).Should().NotStartWith(RedirectUri);
+        ClientStateOf(after).Should().NotBeEmpty();
+        // Raw, as ClientQueryingTestBase explains: the typed page cannot read the null cursor of an empty list.
+        using var listed = await _identityClient.GetAsync("api/2.0/clients/consents?limit=50", TestContext.Current.CancellationToken);
+        (await JsonOf(listed)).GetProperty("data").EnumerateArray().Should().BeEmpty();
     }
 }

@@ -81,10 +81,14 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
     /// <summary>The roles below a DocSpace administrator a member who pays for the portal may have.</summary>
     protected static EmployeeType[] PayersBelowAdministrator => [EmployeeType.RoomAdmin, EmployeeType.User];
 
-    /// <summary>The wallet as the payer keeps it: topping it up, its automatic top-up, attaching a payment method.</summary>
+    /// <summary>
+    /// The wallet as the payer keeps it: topping it up, the check for a top-up not finished yet, its automatic top-up,
+    /// attaching a payment method.
+    /// </summary>
     protected static string[] WalletPayerOperations =>
     [
         "POST payment/deposit",
+        "GET payment/deposit/open",
         "POST payment/topupsettings",
         PayerAndAdministratorOperation
     ];
@@ -141,6 +145,18 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
         "GET payment/activeservices"
     ];
 
+    /// <summary>The bonuses as an administrator reads them: the bonus balance with its bonus credits.</summary>
+    protected static string[] BonusAdministratorOperations =>
+    [
+        "GET payment/customer/goodwill"
+    ];
+
+    /// <summary>Redeeming a promo code for a bonus, which the payer does in the top-up dialog of the wallet.</summary>
+    protected static string[] BonusPayerOperations =>
+    [
+        "POST payment/promoCode"
+    ];
+
     /// <summary>What accounting sells: its currencies and the prices of a service.</summary>
     protected static string[] AccountingAdministratorOperations =>
     [
@@ -172,7 +188,8 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
     [
         .. SubscriptionPayerOperations, .. WalletPayerOperations, .. CheckoutAdministratorOperations,
         .. CustomerAdministratorOperations, .. UsageOperations, .. UsageReportOperations, .. WalletAdministratorOperations,
-        .. AccountingAdministratorOperations, .. ServiceLimitReadOperations, .. ServiceLimitWriteOperations
+        .. BonusAdministratorOperations, .. BonusPayerOperations, .. AccountingAdministratorOperations, .. ServiceLimitReadOperations,
+        .. ServiceLimitWriteOperations
     ];
 
     /// <summary>The operations with a request here, as <c>METHOD payment/route</c> with the route template of the action.</summary>
@@ -183,6 +200,7 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
     {
         ["PUT payment/update"] = (t, ct) => t._paymentApi.UpdatePaymentAsync(new QuantityRequestDto(new Dictionary<string, int> { ["admin"] = 1 }), ct),
         ["POST payment/deposit"] = (t, ct) => t._paymentApi.TopUpDepositAsync(new TopUpDepositRequestDto(100, "USD"), ct),
+        ["GET payment/deposit/open"] = (t, ct) => t.GetOpenDepositStatusAsync(ct),
         ["GET payment/subscription/balance"] = (t, ct) => t._paymentApi.GetSubscriptionBalanceInfoAsync(ct),
         ["POST payment/subscription/movetowallet"] = (t, ct) =>
             t._paymentApi.MoveSubscriptionToWalletAsync(new QuantityRequestDto(new Dictionary<string, int> { ["admin"] = 1 }), ct),
@@ -223,6 +241,9 @@ public abstract class PaymentPermissionsTestBase(AspireAppFixture fixture) : Bas
             t._paymentApi.ChangeTenantWalletServiceStateAsync(new ChangeWalletServiceStateRequestDto(TenantWalletService.AITools, true), ct),
         ["GET payment/servicessettings"] = (t, ct) => t._paymentApi.GetTenantWalletServiceSettingsAsync(ct),
         ["GET payment/activeservices"] = (t, ct) => t._paymentApi.GetActiveServicesAsync(ct),
+
+        ["GET payment/customer/goodwill"] = (t, ct) => t._paymentApi.GetCustomerGoodwillAsync(ct),
+        ["POST payment/promoCode"] = (t, ct) => t._paymentApi.ApplyPromoCodeAsync(new ApplyPromoCodeRequestDto(PromoCode), ct),
 
         ["GET payment/accounting/currencies"] = (t, ct) => t.GetAccountingCurrenciesAsync(ct),
         ["GET payment/accounting/prices/{serviceName}"] = (t, ct) =>

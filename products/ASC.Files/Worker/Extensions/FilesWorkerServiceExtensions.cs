@@ -70,6 +70,7 @@ public static class FilesWorkerServiceExtensions
 
             services.AddHostedService<ThumbnailBuilderService>();
             services.AddActivePassiveHostedService<AutoCleanTrashService>(configuration);
+            services.AddActivePassiveHostedService<BuiltinFormsDbCleanerService>(configuration);
             services.AddActivePassiveHostedService<AutoDeletePersonalFolderService>(configuration);
             services.AddActivePassiveHostedService<AutoDeactivateExpiredApiKeysService>(configuration);
             services.AddActivePassiveHostedService<DeleteExpiredService>(configuration);
@@ -85,6 +86,7 @@ public static class FilesWorkerServiceExtensions
         }
 
         services.RegisterQueue<ExternalDbSyncTask>(10);
+        services.RegisterQueue<FormVersionCheckTask>(2);
         services.RegisterQueue<RoomIndexExportTask>();
         services.RegisterQueue<FileDeleteOperation>(10);
         services.RegisterQueue<FileMoveCopyOperation>(10);
@@ -98,6 +100,9 @@ public static class FilesWorkerServiceExtensions
         services.RegisterQueue<FormRecoveryTask>(2);
         services.RegisterQueue<CreateRoomTemplateOperation>();
         services.RegisterQueue<CreateRoomFromTemplateOperation>();
+        // the running job publishes its record only after a file, and its status is read from the record after it
+        // ends: the window outlasts a long copy of one file, as for FormFillingReportTask
+        services.RegisterQueue<CreateKnowledgeBaseOperation>(CreateKnowledgeBaseOperation.MaxThreadsCount, timeUntilUnregisterInSeconds: CreateKnowledgeBaseOperation.TimeUntilUnregisterInSeconds);
         // the folder move runs here and stamps the moved subtree through the same queue
         services.RegisterQueue<MetadataCascadeOperation>();
         services.RegisterQueue<EncryptionOperation>(timeUntilUnregisterInSeconds: 60 * 60 * 24);
@@ -155,6 +160,8 @@ public static class FilesWorkerServiceExtensions
                 DuplicateIntegrationEventHandler>(),
             eventBus.SubscribeAsync<BulkDownloadIntegrationEvent,
                 BulkDownloadIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<UserDisabledIntegrationEvent,
+                UserDisabledIntegrationEventHandler>(),
             eventBus.SubscribeAsync<MarkAsReadIntegrationEvent,
                 MarkAsReadIntegrationEventHandler>(),
             eventBus.SubscribeAsync<FileBuilderIntegrationEvent,
@@ -165,6 +172,10 @@ public static class FilesWorkerServiceExtensions
                 FormFillingReportIntegrationEventHandler>(),
             eventBus.SubscribeAsync<ExternalDbFormSubmissionIntegrationEvent,
                 ExternalDbFormSubmissionIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<BuiltinDbFormSubmissionIntegrationEvent,
+                BuiltinDbFormSubmissionIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<FormVersionCheckIntegrationEvent,
+                FormVersionCheckIntegrationEventHandler>(),
             eventBus.SubscribeAsync<ExternalDbRoomSyncIntegrationEvent,
                 ExternalDbRoomSyncIntegrationEventHandler>(),
             eventBus.SubscribeAsync<RoomNotifyIntegrationEvent,
@@ -173,6 +184,8 @@ public static class FilesWorkerServiceExtensions
                 RoomTemplatesIntegrationEventHandler>(),
             eventBus.SubscribeAsync<CreateRoomFromTemplateIntegrationEvent,
                 RoomTemplatesIntegrationEventHandler>(),
+            eventBus.SubscribeAsync<CreateKnowledgeBaseIntegrationEvent,
+                CreateKnowledgeBaseIntegrationEventHandler>(),
             eventBus.SubscribeAsync<DataStorageEncryptionIntegrationEvent,
                 DataStorageEncryptionIntegrationEventHandler>(),
             eventBus.SubscribeAsync<CustomerOperationsReportIntegrationEvent,

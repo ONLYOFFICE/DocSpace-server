@@ -115,13 +115,17 @@ public class DictionaryStringObjectJsonConverter : JsonConverter<Dictionary<stri
         return dictionary;
     }
 
+    // One instance for every write: System.Text.Json keeps the metadata of the types it has written with the options
+    // instance, so options made per call build that metadata again each time.
+    private static readonly JsonSerializerOptions _writeOptions = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
     public override void Write(Utf8JsonWriter writer, Dictionary<string, object> value, JsonSerializerOptions options)
     {
-        JsonSerializer.Serialize(writer, value, new JsonSerializerOptions
-        {
-            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-        });
+        JsonSerializer.Serialize(writer, value, _writeOptions);
     }
 
     private object ExtractValue(ref Utf8JsonReader reader, JsonSerializerOptions options)
@@ -164,17 +168,21 @@ public class DictionaryStringObjectJsonConverter : JsonConverter<Dictionary<stri
 
 public class JwtSerializer : IJsonSerializer
 {
-    private readonly JsonSerializerOptions _options;
+    // Shared by every serializer: a token is signed and checked on each editor opening and each file request of the
+    // document server, and options made per serializer build the metadata of the payload types again each time.
+    private static readonly JsonSerializerOptions _options = CreateOptions();
 
-    public JwtSerializer()
+    private static JsonSerializerOptions CreateOptions()
     {
-        _options = new JsonSerializerOptions
+        var options = new JsonSerializerOptions
         {
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase
         };
 
-        _options.Converters.Add(new DictionaryStringObjectJsonConverter());
+        options.Converters.Add(new DictionaryStringObjectJsonConverter());
+
+        return options;
     }
 
     public string Serialize(object obj)

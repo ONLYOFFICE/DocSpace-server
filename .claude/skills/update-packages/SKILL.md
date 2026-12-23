@@ -91,7 +91,7 @@ A license that moves from an open-source license to a commercial or dual license
 blocker-class change even when the nuspec only says `type=file` — report it as a blocker (FluentAssertions
 8 moved from Apache-2.0 to a commercial Xceed license; see `references/packages.md`).
 
-Dependencies are read from the one target-framework group NuGet picks for net10.0 (exact net10.0, else
+Dependencies are read from the one target-framework group NuGet picks for net11.0 (exact net11.0, else
 the highest lower netX.Y, else netstandard2.1/2.0, else the group without a framework); the chosen group
 is printed as `[tfm]`. A nuspec the script cannot fetch or parse is listed under ERRORS — pins that are
 not on nuget.org (local or legacy feeds) show up there too; check the rest by hand. A package with native code
@@ -233,7 +233,7 @@ checks in 2.5. Several `--filter-namespace` options are OR-ed; `--filter-namespa
 
 ### 2.5 Runtime verification
 
-- **Service logs** — the test AppHost writes to `../Logs/test/`: every service log should carry fresh
+- **Service logs** — the test AppHost writes to `../Logs/test/` (`../Logs/test/<worktree>/` from a git worktree): every service log should carry fresh
   timestamps; compare formats and file rolling with the previous run when the update touches logging.
 - **Telemetry and cache packages**:
 
@@ -270,7 +270,7 @@ meets the old config. Confirm in `obj/project.assets.json` that the old versions
 
 - `DocSpace.API.SDK` is our own SDK (built into `.nuget/packages` by the generate-sdk skill and also
   published on nuget.org). Never bump it here, even when `outdated.py` lists it.
-- The dev stand and the integration tests both bind 443: stop the dev AppHost with
+- A test run binds free ports (`HostPorts`; not with `Docker=true`), so it runs next to the dev stand. To stop the dev AppHost, use
   `aspire stop --non-interactive`; never kill the `dotnet run` task — that orphans every session container
   (openresty keeps 443/8092) and the user has to `docker rm -f` them. Check `docker ps` before a test run.
 - Generated files rewritten by a documentation or SDK build (`json/*.json`, `openapi-schemas.json`) must be

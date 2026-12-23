@@ -38,6 +38,7 @@ namespace ASC.Files.Tests.Tests._02_Folders.LinksPrimary;
 /// targets the existing primary link's id) — setting a folder's primary external link.
 /// </summary>
 [Trait("Category", "Folders")]
+[SlowClass]
 public class FolderLinkPrimarySetTests(
     AspireAppFixture fixture)
     : FolderLinkPrimaryTestBase(fixture)
@@ -380,6 +381,40 @@ public class FolderLinkPrimarySetTests(
         // Assert
         link.SharedLink.ExpirationDate.Should().BeNull();
         link.SharedLink.IsExpired.Should().BeFalse();
+    }
+
+    /// <summary>
+    /// A room manager's page sends an expired link back with the past date it read. The link keeps that date and stays
+    /// expired; reading the date as "none" would revive it without an end.
+    /// </summary>
+    [Fact]
+    public async Task SetPrimaryLink_ExpiredLinkSentBackWithItsPastDate_StaysExpired()
+    {
+        // Arrange
+        var (room, linkId) = await CreateRoomWithPrimaryLink("Autotest Set Folder Link Expired Sent Back");
+        await _foldersApi.SetFolderPrimaryExternalLinkAsync(
+            room.Id,
+            new FolderLinkRequest(
+                linkId: linkId,
+                access: FileShare.Read,
+                expirationDate: new ApiDateTime { UtcTime = DateTime.UtcNow.AddDays(1) }),
+            TestContext.Current.CancellationToken);
+
+        await ExpireLinkAsync(linkId);
+        var expired = (await _foldersApi.GetFolderLinksAsync(room.Id, TestContext.Current.CancellationToken)).Response
+            .Single(l => l.SharedLink.Id == linkId);
+
+        expired.SharedLink.IsExpired.Should().BeTrue();
+
+        // Act
+        var link = (await _foldersApi.SetFolderPrimaryExternalLinkAsync(
+            room.Id,
+            new FolderLinkRequest(linkId: linkId, access: FileShare.Read, expirationDate: expired.SharedLink.ExpirationDate),
+            TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        link.SharedLink.IsExpired.Should().BeTrue();
+        link.SharedLink.ExpirationDate.Should().NotBeNull();
     }
 
     [Fact]

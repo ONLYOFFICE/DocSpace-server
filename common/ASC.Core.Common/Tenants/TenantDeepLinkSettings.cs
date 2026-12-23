@@ -62,17 +62,20 @@ public class TenantDeepLinkSettings : ISettings<TenantDeepLinkSettings>
     public DateTime LastModified { get; set; }
 }
 
+// Stored as a number in the portal settings and in every user's files settings, so the values are fixed: a new member
+// gets a new number and never shifts the existing ones.
+
 /// <summary>
 /// The deep link handling mode.
 /// </summary>
 public enum DeepLinkHandlingMode
 {
     [Description("Provide choice")]
-    ProvideChoice,
+    ProvideChoice = 0,
 
     [Description("Web")]
-    Web,
+    Web = 1,
 
     [Description("App")]
-    App
+    App = 2
 }

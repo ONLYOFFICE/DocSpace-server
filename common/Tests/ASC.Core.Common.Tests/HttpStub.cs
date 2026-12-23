@@ -166,7 +166,7 @@ public sealed class HttpStub : IDisposable
 
     private static string StartDroppingListener()
     {
-        var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        var listener = new System.Net.Sockets.Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         listener.Listen();
 
@@ -177,7 +177,7 @@ public sealed class HttpStub : IDisposable
         {
             while (true)
             {
-                Socket connection;
+                System.Net.Sockets.Socket connection;
 
                 try
                 {
@@ -232,7 +232,7 @@ public sealed class HttpStub : IDisposable
     {
         int port;
 
-        using (var probe = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
+        using (var probe = new System.Net.Sockets.Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp))
         {
             probe.Bind(new IPEndPoint(IPAddress.Loopback, 0));
             port = ((IPEndPoint)probe.LocalEndPoint!).Port;
@@ -279,7 +279,7 @@ public sealed class HttpStub : IDisposable
 
 /// <summary>
 /// A request as <see cref="HttpStub"/> received it, with the stub's own path prefix taken off, so a path reads as it
-/// does behind the configured base URL (<c>/billing/GetPayments</c>, <c>/api/customer/portal-1/balance</c>).
+/// does behind the configured base URL (<c>/billing/GetPayments</c>, <c>/api/customer/by-name/portal-1/balance</c>).
 /// </summary>
 public sealed record StubRequest(HttpMethod Method, Uri Uri, string? Body, string? ContentType, string? Authorization)
 {

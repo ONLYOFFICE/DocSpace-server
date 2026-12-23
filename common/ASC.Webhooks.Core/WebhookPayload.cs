@@ -44,8 +44,9 @@ public class WebhookPayload<T1, T2>
     public WebhookPayloadEventInfo Event { get; set; }
 
     /// <summary>
-    /// The user, group, file, folder, room, agent or form submission the event is about. Its schema follows from
-    /// `event.trigger`: a user.* event carries a user, a file.* event a file, and so on.
+    /// The user, group, file, folder, room, agent, skill set, knowledge base or form submission the event is
+    /// about. Its schema follows from `event.trigger`: a user.* event carries a user, a file.* event a file, and
+    /// so on.
     /// </summary>
     // Left untyped in the contract so that codegen stays clean in all 9 target languages; the receiver narrows it by
     // the trigger. Written by its runtime type: a payload built as FileEntryWebhookDto<T> still carries its file, folder
@@ -165,7 +166,8 @@ public class WebhookPayloadTargetInfo<T>
     public T Id { get; set; }
 
     /// <summary>
-    /// The prefix of the trigger the delivery is for: user, group, file, folder, room, form or agent today.
+    /// The prefix of the trigger the delivery is for: user, group, file, folder, room, form, agent, skillSet or
+    /// knowledgeBase today.
     /// Deliberately not an enum: every new trigger family adds a value, and a receiver built against an older
     /// contract must keep parsing it.
     /// </summary>

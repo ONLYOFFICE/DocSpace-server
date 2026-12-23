@@ -65,6 +65,18 @@ public interface IProviderInfo<TFile, TFolder, TItem> : IProviderInfo
     where TItem : class
 {
     Task<IThirdPartyStorage<TFile, TFolder, TItem>> StorageAsync { get; }
+
+    /// <summary>
+    /// Caches a file entry a write has just returned as the answer of a read of <paramref name="fileId"/>, for a
+    /// storage whose writes return what that read returns; does nothing for any other storage.
+    /// </summary>
+    Task CacheFileAsync(TFile file, string fileId);
+
+    /// <summary>
+    /// Caches a folder entry a write has just returned as the answer of a read of <paramref name="folderId"/>, for
+    /// a storage whose writes return what that read returns; does nothing for any other storage.
+    /// </summary>
+    Task CacheFolderAsync(TFolder folder, string folderId);
 }
 
 public class ProviderInfoArgumentException(string message) : ArgumentException(message);

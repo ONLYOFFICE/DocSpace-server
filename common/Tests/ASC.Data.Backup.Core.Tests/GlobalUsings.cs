@@ -31,11 +31,19 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
+global using System.Data;
+global using System.Data.Common;
 global using System.Text;
 
+global using ASC.Core.Billing;
+global using ASC.Core.Tenants;
+global using ASC.Data.Backup.Contracts;
+global using ASC.Data.Backup.Core.IntegrationEvents.Events;
+global using ASC.Data.Backup.Services;
 global using ASC.Data.Backup.Tasks;
 global using ASC.Data.Backup.Tasks.Data;
 global using ASC.Data.Backup.Tasks.Modules;
+global using ASC.EventBus.Serializers;
 global using ASC.Migrations.Core;
 global using ASC.Security.Cryptography;
 global using ASC.Webhooks.Core;
@@ -45,3 +53,7 @@ global using FluentAssertions;
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.Logging.Abstractions;
+
+global using Polly;
+
+global using ProtoBuf;

@@ -52,8 +52,17 @@ public class BaseTest(
     /// <summary>The id of this test's own portal.</summary>
     protected int TenantId => _clients.TenantId;
 
+    /// <summary>The name this test's portal was registered under: its alias on a server installation.</summary>
+    protected string PortalName => _clients.PortalName;
+
     /// <summary>The assembly's Aspire host, for the rare test that has to reach past the API.</summary>
     protected AspireAppFixture Fixture => fixture;
+
+    /// <summary>A client of this portal that returns a redirect with its <c>Location</c> instead of following it.</summary>
+    protected HttpClient CreateClientWithoutRedirects(string resourceName) => _clients.CreateClientWithoutRedirects(resourceName);
+
+    /// <summary>A Files client of its own on this portal, for a request of one identity racing a request of another.</summary>
+    protected FilesSession CreateFilesSession() => _clients.CreateFilesSession();
 
     protected HttpClient _filesClient = null!;
     protected HttpClient _peopleClient = null!;
@@ -64,7 +73,10 @@ public class BaseTest(
     protected FilesApi _filesApi = null!;
     protected OperationsApi _filesOperationsApi = null!;
     protected RoomsApi _roomsApi = null!;
+    protected DocSpace.API.SDK.Api.Rooms.AIApi _roomsAiApi = null!;
     protected DocSpace.API.SDK.Api.Security.AuditTrailDataApi _auditTrailDataApi = null!;
+    protected DocSpace.API.SDK.Api.Security.CSPApi _cspApi = null!;
+    protected DocSpace.API.SDK.Api.Settings.WebhooksApi _webhooksApi = null!;
     protected GroupsApi _roomGroupsApi = null!;
     protected SettingsApi _filesSettingsApi = null!;
     protected QuotaApi _quotaApi = null!;
@@ -78,10 +90,12 @@ public class BaseTest(
     protected UserStatusApi _userStatusApi = null!;
     protected UserDataApi _userDataApi = null!;
     protected PhotosApi _photosApi = null!;
+    protected UserTypeApi _userTypeApi = null!;
     protected ProfilesApi _profilesApi = null!;
 
     protected CommonSettingsApi _commonSettingsApi = null!;
     protected DocSpace.API.SDK.Api.Settings.QuotaApi _settingsQuotaApi = null!;
+    protected DocSpace.API.SDK.Api.Portal.QuotaApi _portalQuotaApi = null!;
     protected AuthenticationApi _authenticationApi = null!;
 
     //   FileShare.None
@@ -114,8 +128,14 @@ public class BaseTest(
     {
         var setupSw = Stopwatch.StartNew();
 
-        // Register a brand-new portal for this test and bind a fresh set of clients to it.
-        _clients = await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        if (NeedsLazyResources)
+        {
+            await WaitForLazyResourcesAsync();
+        }
+
+        // Register a brand-new portal for this test and bind a fresh set of clients to it, unless the class shares one.
+        _clients = Shared?.Clients ?? await fixture.CreatePortalAsync(TestContext.Current.CancellationToken);
+        Shared?.ResetClients();
 
         _filesClient = _clients.FilesHttpClient;
         _peopleClient = _clients.PeopleHttpClient;
@@ -126,7 +146,10 @@ public class BaseTest(
         _filesApi = _clients.FilesApi;
         _filesOperationsApi = _clients.OperationsApi;
         _roomsApi = _clients.RoomsApi;
+        _roomsAiApi = _clients.RoomsAiApi;
         _auditTrailDataApi = _clients.AuditTrailDataApi;
+        _cspApi = _clients.CspApi;
+        _webhooksApi = _clients.WebhooksApi;
         _roomGroupsApi = _clients.RoomGroupsApi;
         _filesSettingsApi = _clients.SettingsApi;
         _quotaApi = _clients.QuotaApi;
@@ -140,24 +163,95 @@ public class BaseTest(
         _userStatusApi = _clients.UserStatusApi;
         _userDataApi = _clients.UserDataApi;
         _photosApi = _clients.PhotosApi;
+        _userTypeApi = _clients.UserTypeApi;
         _profilesApi = _clients.ProfilesApi;
 
         _commonSettingsApi = _clients.CommonSettingsApi;
         _settingsQuotaApi = _clients.SettingsQuotaApi;
+        _portalQuotaApi = _clients.PortalQuotaApi;
         _authenticationApi = _clients.AuthenticationApi;
 
         await _filesClient.Authenticate(Owner);
+
+        if (PlantsAiProfile)
+        {
+            PlantedAiProfileId = await fixture.PlantAiProfileAsync(TenantId, TestContext.Current.CancellationToken);
+        }
 
         // NOTE: the owner's root folder tree is provisioned lazily on first access. We intentionally
         // do NOT warm it up here — tests that never touch the owner's folders should not pay for it.
         Timing.Write("setup.total", setupSw.ElapsedMilliseconds);
     }
 
+    /// <summary>
+    /// True for a test class that needs the services of <see cref="AspireAppFixture"/> the run does not wait for.
+    /// </summary>
+    protected virtual bool NeedsLazyResources => false;
+
+    /// <summary>
+    /// Waits for the services the run does not wait for, for a single test of a class the others do not need them in. The
+    /// wait is shared by every test that needs them, so it is not cancelled itself: this test just stops waiting.
+    /// </summary>
+    protected Task WaitForLazyResourcesAsync()
+    {
+        return fixture.WaitForLazyResourcesAsync().WaitAsync(TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>
+    /// Whether the portal gets an AI model profile before the test runs. The integration-test stack has neither an AI
+    /// gateway nor the AI service, and without a profile the portal refuses to create an AI project.
+    /// </summary>
+    protected virtual bool PlantsAiProfile => false;
+
+    /// <summary>
+    /// ID of the AI model profile <see cref="PlantsAiProfile"/> writes; <see cref="Guid.Empty"/> when none is written.
+    /// </summary>
+    protected Guid PlantedAiProfileId { get; private set; }
+
     public virtual ValueTask DisposeAsync()
     {
-        // Each test owns its portal and clients; nothing is shared, so just dispose the clients.
-        _clients.Dispose();
+        // A test owns its portal and clients and disposes them; the portal of a class is disposed by its fixture.
+        if (Shared == null)
+        {
+            _clients.Dispose();
+        }
+
         return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// The portal the tests of this class share, or null when every test registers its own, which is the default.
+    /// See <see cref="SharedPortal"/> for the tests that may share one.
+    /// </summary>
+    protected virtual SharedPortal? Shared => null;
+
+    /// <summary>
+    /// A member of the given type that the test only acts as: one for the class when it shares its portal, a new one
+    /// otherwise. A test that changes the member itself (type, status, profile) invites its own.
+    /// </summary>
+    protected Task<User> SharedMember(EmployeeType employeeType)
+    {
+        return Shared == null
+            ? InviteMember(employeeType)
+            : Shared.OnceAsync($"member:{employeeType}", () => InviteMember(employeeType));
+    }
+
+    /// <summary>
+    /// Moves the expiration date of an external link of this portal into the past, so a test of an expired link does not
+    /// wait for one to expire. Written to the database, since the API takes no past date. MySQL only. That a link does
+    /// expire by the server's clock is <c>FileShareTests.PrimaryExternalLink_WithDateExpired_ReturnsFileData</c>.
+    /// </summary>
+    protected async Task ExpireLinkAsync(Guid linkId)
+    {
+        await using var connection = await fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = "UPDATE files_security SET options = JSON_SET(options, '$.ExpirationDate', @date) WHERE tenant_id = @tenant AND subject = @link";
+        command.Parameters.AddWithValue("@date", DateTime.UtcNow.AddMinutes(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("@tenant", TenantId);
+        command.Parameters.AddWithValue("@link", linkId.ToString());
+
+        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(1, "the link has one record");
     }
 
     /// <summary>
@@ -171,7 +265,7 @@ public class BaseTest(
     /// <summary>Connects a Socket.IO client to this test's portal as the given user. The test disposes it.</summary>
     protected async Task<PortalSocket> ConnectSocket(User user)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await _clients.ConnectSocketAsync(user, TestContext.Current.CancellationToken);
     }
@@ -179,7 +273,7 @@ public class BaseTest(
     /// <summary>Connects with the given auth cookie, or with none: for what the service does with a bad one.</summary>
     protected async Task<PortalSocket> ConnectSocket(string? token)
     {
-        await fixture.WaitForRouterAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await fixture.WaitForSocketHubAsync().WaitAsync(TestContext.Current.CancellationToken);
 
         return await PortalSocket.ConnectAsync(_clients.PortalName, token, TestContext.Current.CancellationToken);
     }
@@ -395,25 +489,22 @@ public class BaseTest(
                     "the room template must be created within 30 seconds (progress {0}, error '{1}')", status.Progress, status.Error);
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
 
     /// <remarks>
-    /// An <b>empty</b> status list is a terminal state, not "not started yet": publishing an
-    /// operation writes it into the distributed cache before the triggering HTTP call returns
-    /// (<c>DistributedTaskQueue.PublishTask</c>), and reading the statuses prunes every finished
-    /// operation (<c>FileOperationsManagerHolder.GetOperationResults</c> dequeues it and leaves it
-    /// out of the same response). So once the caller's request has returned, "nothing listed" can
-    /// only mean "everything finished" — waiting further would just burn the whole deadline, which
-    /// is exactly what every fast operation used to do here for 30 seconds.
+    /// Publishing registers the operation before the triggering HTTP call returns. Reading statuses
+    /// removes finished operations. When the operation holds its result, that read also returns its
+    /// final status. The triggering HTTP response may already contain it. An empty list ends the
+    /// wait and gives the caller no information about whether the operation succeeded.
     /// </remarks>
-    protected async Task<List<FileOperationDto>?> WaitLongOperation(string? operationId = null)
+    protected async Task<List<FileOperationDto>?> WaitLongOperation(string? operationId = null, TimeSpan? timeout = null)
     {
         List<FileOperationDto>? statuses;
 
         var sw = Stopwatch.StartNew();
-        var deadline = DateTime.UtcNow.AddSeconds(30);
+        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
 
         while (true)
         {
@@ -622,4 +713,82 @@ public class BaseTest(
             TestContext.Current.CancellationToken);
     }
 
+    /// <summary>The <c>error.message</c> of an error body, or an empty string when it has none.</summary>
+    protected static string ErrorMessageOf(string? body)
+    {
+        using var json = JsonDocument.Parse(string.IsNullOrEmpty(body) ? "{}" : body);
+
+        return json.RootElement.TryGetProperty("error", out var error)
+            && error.ValueKind == JsonValueKind.Object
+            && error.TryGetProperty("message", out var message)
+            && message.ValueKind == JsonValueKind.String
+                ? message.GetString() ?? ""
+                : "";
+    }
+
+    /// <summary>What a GET of an address answered: the status, the body and the Content-Disposition header.</summary>
+    protected sealed record Fetched(int Status, byte[] Bytes, string Disposition)
+    {
+        /// <summary>The file name the Content-Disposition header gives, or null when it gives none.</summary>
+        public string? FileName => ContentDispositionHeaderValue.TryParse(Disposition, out var value)
+            ? value.FileNameStar ?? value.FileName?.Trim('"')
+            : null;
+    }
+
+    /// <summary>Fetches an address with the Files client as it is authenticated now, following redirects.</summary>
+    protected async Task<Fetched> Fetch(string url)
+    {
+        using var response = await _filesClient.GetAsync(url, TestContext.Current.CancellationToken);
+        var bytes = await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken);
+
+        return new Fetched((int)response.StatusCode, bytes, response.Content.Headers.ContentDisposition?.ToString() ?? "");
+    }
+
+    /// <summary>The file entries of a zip archive with their bytes, or null when the bytes are not a zip archive.</summary>
+    protected static async Task<List<(string Name, byte[] Bytes)>?> ReadZipEntries(byte[] bytes)
+    {
+        if (bytes.Length <= 2 || bytes[0] != 'P' || bytes[1] != 'K')
+        {
+            return null;
+        }
+
+        using var archive = new ZipArchive(new MemoryStream(bytes));
+        var entries = new List<(string Name, byte[] Bytes)>();
+
+        foreach (var entry in archive.Entries.Where(e => !e.FullName.EndsWith('/')))
+        {
+            await using var stream = entry.Open();
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            entries.Add((entry.FullName, copy.ToArray()));
+        }
+
+        return entries;
+    }
+
+    /// <summary>The file entries of a .tar.gz archive with their bytes; its folder entries are left out.</summary>
+    protected static async Task<List<(string Name, byte[] Bytes)>> ReadTarGzEntries(byte[] bytes)
+    {
+        var entries = new List<(string Name, byte[] Bytes)>();
+
+        await using var gzip = new GZipStream(new MemoryStream(bytes), CompressionMode.Decompress);
+        await using var reader = new TarReader(gzip);
+        while (await reader.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)
+        {
+            if (entry.EntryType == TarEntryType.Directory)
+            {
+                continue;
+            }
+
+            using var copy = new MemoryStream();
+            if (entry.DataStream is not null)
+            {
+                await entry.DataStream.CopyToAsync(copy, TestContext.Current.CancellationToken);
+            }
+
+            entries.Add((entry.Name, copy.ToArray()));
+        }
+
+        return entries;
+    }
 }

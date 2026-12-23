@@ -312,4 +312,10 @@ $__AuthorName hat den KI-Agenten gelöscht: $RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>${LetterLogoText}-Benachrichtigung. KI-Agent gelöscht</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>Privater Ordner</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>Verschlüsselter Raum</value>
+  </data>
 </root>

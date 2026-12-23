@@ -152,7 +152,7 @@ public class ProfileProviderTypeTests(AspireAppFixture fixture) : ProfileTestBas
     public async Task Update_ExternalProviderType_Returns400_AndTheProfileIsUnchanged()
     {
         var profile = await CreateProfileAsync();
-        var update = (await _aiProfiles.AiProfilesListAsync(TestContext.Current.CancellationToken)).Single();
+        var update = await SingleListedForUpdateAsync();
         update.ProviderType = new AiProviderType(AiBuiltinProviderType.External);
 
         var outcome = await OutcomeOfAsync(() => _aiProfiles.AiProfilesUpdateAsync(update, TestContext.Current.CancellationToken));

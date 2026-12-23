@@ -35,17 +35,23 @@ extern alias ASCPeople;
 extern alias ASCWebApi;
 
 global using System.Collections.Concurrent;
+global using System.Collections.Specialized;
 global using System.Diagnostics;
+global using System.Formats.Tar;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Net;
 global using System.Net.Http.Json;
+global using System.Net.Sockets;
 global using System.Security.Cryptography;
 global using System.Text;
 global using System.Text.Json;
 global using System.Text.Json.Nodes;
+global using System.Web;
 
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
+global using ASC.Tests.Common.Ordering;
 global using ASC.Web.Api.Tests.ApiFactories;
 
 global using DocSpace.API.SDK.Api.Authentication;
@@ -62,6 +68,10 @@ global using DocSpace.Webhooks.SDK.Model;
 
 global using FluentAssertions;
 
+global using Microsoft.Extensions.Configuration;
+global using Microsoft.Extensions.Logging.Abstractions;
+
+global using SocketIOClient.Exceptions;
 global using WireMock;
 global using WireMock.RequestBuilders;
 global using WireMock.ResponseBuilders;
@@ -77,6 +87,8 @@ global using ApiKeysApi = DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi;
 global using AuditTrailDataApi = DocSpace.API.SDK.Api.Security.AuditTrailDataApi;
 global using AuthorizationApi = DocSpace.API.SDK.Api.Settings.AuthorizationApi;
 global using CSPApi = DocSpace.API.SDK.Api.Security.CSPApi;
+// Not the whole System.Data namespace: the ONLYOFFICE backup fixture needs only these two, and the rest would crowd the SDK model names.
+global using DataTable = System.Data.DataTable;
 global using FilesApi = DocSpace.API.SDK.Api.Files.FilesApi;
 global using FirebaseApi = DocSpace.API.SDK.Api.Security.FirebaseApi;
 global using FoldersApi = DocSpace.API.SDK.Api.Files.FoldersApi;
@@ -102,3 +114,4 @@ global using SMTPSettingsApi = DocSpace.API.SDK.Api.Security.SMTPSettingsApi;
 global using Task = System.Threading.Tasks.Task;
 global using ThirdPartyApi = DocSpace.API.SDK.Api.ThirdParty.ThirdPartyApi;
 global using User = ASC.Tests.Common.Data.User;
+global using XmlWriteMode = System.Data.XmlWriteMode;

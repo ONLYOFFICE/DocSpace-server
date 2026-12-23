@@ -45,6 +45,12 @@ public static class ResourceNames
     /// <summary>Authentication and portal settings. Always started: every test signs in.</summary>
     public const string WebApi = "onlyoffice-web-api";
 
+    /// <summary>
+    /// The single-process host that runs every .NET service of the stack. Only the Monolith stack has it
+    /// (<see cref="AspireHostFixture{TClients}.Monolith"/>), where it stands for each of the services below.
+    /// </summary>
+    public const string Monolith = "onlyoffice-monolith";
+
     public const string Files = "onlyoffice-files";
     public const string People = "onlyoffice-people";
     public const string Ai = "onlyoffice-ai";
@@ -79,7 +85,10 @@ public static class ResourceNames
     /// </summary>
     public const string DocSpaceMcp = "onlyoffice-docspace-mcp";
 
-    /// <summary>The identity (OAuth2) containers — Spring services built from common/ASC.Identity.</summary>
+    /// <summary>
+    /// The identity (OAuth2) service: by default the .NET one (common/services/ASC.Identity) under the registration
+    /// name alone; with IDENTITY_JAVA=true the two Spring containers built from common/ASC.Identity.
+    /// </summary>
     public const string IdentityRegistration = "onlyoffice-identity-registration";
     public const string IdentityAuthorization = "onlyoffice-identity-authorization";
 
@@ -91,6 +100,12 @@ public static class ResourceNames
 
     /// <summary>The mail server the letter tests deliver to. Endpoints: <c>smtp</c> and <c>http</c>.</summary>
     public const string MailPit = "mailpit";
+
+    /// <summary>
+    /// The Redis the services keep their distributed cache and locks in, for a suite that has to plant or read a
+    /// value no API call writes - also the name its connection string is published under.
+    /// </summary>
+    public const string Cache = "cache";
 
     /// <summary>The RabbitMQ the services publish their events on.</summary>
     public const string Messaging = "messaging";

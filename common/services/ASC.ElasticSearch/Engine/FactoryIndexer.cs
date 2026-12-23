@@ -253,7 +253,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
         }
     }
 
-    public async Task<bool> UpdateAsync(T data, UpdateAction action, Expression<Func<T, IList>> field, bool immediately = true)
+    public async Task<bool> UpdateAsync(T data, UpdateAction action, Expression<Func<T, IList>> field, bool immediately = true, TooManyRequestsRetry retry = null)
     {
         if (!await SupportAsync())
         {
@@ -262,7 +262,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.UpdateAsync(data, action, field, immediately);
+            await WriteAsync(() => _indexer.UpdateAsync(data, action, field, immediately), retry);
 
             return true;
         }
@@ -294,7 +294,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
     }
 
 
-    public async Task IndexAsync(T data, bool immediately = true)
+    public async Task IndexAsync(T data, bool immediately = true, TooManyRequestsRetry retry = null)
     {
         if (!await SupportAsync())
         {
@@ -303,7 +303,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.IndexAsync(data, immediately);
+            await _indexer.IndexAsync(data, immediately, retry);
         }
         catch (Exception e)
         {
@@ -311,7 +311,16 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
         }
     }
 
-    public async Task<bool> UpdateAsync(T data, bool immediately = true, params Expression<Func<T, object>>[] fields)
+    /// <summary>
+    /// Updates the document of <paramref name="data"/>. The writes that take a retry ask OpenSearch again after a 429 only when
+    /// their caller passes it, which is for background work that holds no lock (<see cref="TooManyRequestsRetry"/>).
+    /// </summary>
+    public Task<bool> UpdateAsync(T data, bool immediately = true, params Expression<Func<T, object>>[] fields)
+    {
+        return UpdateAsync(data, immediately, retry: null, fields);
+    }
+
+    public async Task<bool> UpdateAsync(T data, bool immediately, TooManyRequestsRetry retry, params Expression<Func<T, object>>[] fields)
     {
         if (!await SupportAsync())
         {
@@ -320,7 +329,7 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 
         try
         {
-            await _indexer.UpdateAsync(data, immediately, fields);
+            await WriteAsync(() => _indexer.UpdateAsync(data, immediately, fields), retry);
 
             return true;
         }
@@ -373,6 +382,11 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
     }
 
 
+    private static Task WriteAsync(Func<Task> write, TooManyRequestsRetry retry)
+    {
+        return retry == null ? write() : retry.RunAsync(write);
+    }
+
     public async Task RefreshAsync()
     {
         if (!await SupportAsync())
@@ -404,7 +418,9 @@ public class FactoryIndexer
 {
     public ILogger Log { get; }
 
-    private readonly ICache _cache;
+    private static readonly TimeSpan _stateCacheDuration = TimeSpan.FromMinutes(15);
+
+    private readonly IFusionCache _cache;
     private readonly IServiceProvider _serviceProvider;
     private readonly FactoryIndexerHelper _factoryIndexerHelper;
     private readonly Client _client;
@@ -416,9 +432,9 @@ public class FactoryIndexer
         Client client,
         ILoggerFactory loggerFactory,
         CoreBaseSettings coreBaseSettings,
-        ICache cache)
+        IFusionCacheProvider cacheProvider)
     {
-        _cache = cache;
+        _cache = cacheProvider.GetMemoryCache();
         _serviceProvider = serviceProvider;
         _factoryIndexerHelper = factoryIndexerHelper;
         _client = client;
@@ -436,67 +452,44 @@ public class FactoryIndexer
 
     public bool CheckState(bool cacheState = true)
     {
-        const string key = "elasticsearch";
+        return cacheState
+            ? _cache.GetOrSet(GetStateCacheKey(), _ => Ping(), _stateCacheDuration)
+            : Ping();
+    }
 
-        if (cacheState)
-        {
-            var cacheValue = _cache.Get<string>(key);
-            if (!string.IsNullOrEmpty(cacheValue))
-            {
-                return Convert.ToBoolean(cacheValue);
-            }
-        }
+    public async ValueTask<bool> CheckStateAsync(bool cacheState = true)
+    {
+        return cacheState
+            ? await _cache.GetOrSetAsync(GetStateCacheKey(), async _ => await PingAsync(), _stateCacheDuration)
+            : await PingAsync();
+    }
 
-        var cacheTime = DateTime.UtcNow.AddMinutes(15);
+    // Whether the search engine answers is a fact of the installation, not of a portal: the key carries no tenant id.
+    private static string GetStateCacheKey()
+    {
+        return "elasticsearch";
+    }
 
+    private bool Ping()
+    {
         try
         {
-            var isValid = _client.Ping();
-
-            if (cacheState)
-            {
-                _cache.Insert(key, isValid.ToString(CultureInfo.InvariantCulture).ToLower(), cacheTime);
-            }
-
-            return isValid;
+            return _client.Ping();
         }
         catch (Exception e)
         {
-            if (cacheState)
-            {
-                _cache.Insert(key, "false", cacheTime);
-            }
-
             Log.ErrorPingFalse(e);
 
             return false;
         }
     }
 
-    public async ValueTask<bool> CheckStateAsync(bool cacheState = true)
+    private async Task<bool> PingAsync()
     {
-        const string key = "elasticsearch";
-
-        if (cacheState)
-        {
-            var cacheValue = _cache.Get<string>(key);
-            if (!string.IsNullOrEmpty(cacheValue))
-            {
-                return Convert.ToBoolean(cacheValue);
-            }
-        }
-
-        var cacheTime = DateTime.UtcNow.AddMinutes(15);
-
         try
         {
             if (_client.Instance == null)
             {
-                if (cacheState)
-                {
-                    _cache.Insert(key, "false", cacheTime);
-                }
-
                 Log.DebugCheckStatePing("Client instance is null");
 
                 return false;
@@ -504,24 +497,12 @@ public class FactoryIndexer
 
             var result = await _client.Instance.PingAsync(new PingRequest());
 
-            var isValid = result.IsValid;
-
             Log.DebugCheckStatePing(result.DebugInformation);
 
-            if (cacheState)
-            {
-                _cache.Insert(key, isValid.ToString(CultureInfo.InvariantCulture).ToLower(), cacheTime);
-            }
-
-            return isValid;
+            return result.IsValid;
         }
         catch (Exception e)
         {
-            if (cacheState)
-            {
-                _cache.Insert(key, "false", cacheTime);
-            }
-
             Log.ErrorPingFalse(e);
 
             return false;

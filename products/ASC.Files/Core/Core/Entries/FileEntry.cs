@@ -136,6 +136,16 @@ public abstract class FileEntry : ICloneable
     public bool FullShared => Shared || ParentShared;
 
     /// <summary>
+    /// Sets <see cref="Shared"/>, <see cref="SharedForUser"/> and <see cref="SharedExternal"/> from the share records of the entry.
+    /// </summary>
+    internal void SetShareFlags(IReadOnlyCollection<UserShareInfo> shares)
+    {
+        Shared = shares.Any(r => r.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink);
+        SharedForUser = shares.Any(r => r.SubjectType is SubjectType.Group or SubjectType.User);
+        SharedExternal = shares.Any(r => (r.SubjectType is SubjectType.ExternalLink or SubjectType.PrimaryExternalLink) && r.Internal is false);
+    }
+
+    /// <summary>
     /// The provider ID.
     /// </summary>
     public int ProviderId { get; set; }
@@ -224,7 +234,16 @@ public abstract class FileEntry : ICloneable
     /// </summary>
     public object Clone()
     {
+        PrepareClone();
+
         return MemberwiseClone();
+    }
+
+    /// <summary>
+    /// Runs before the entry is copied field by field: creates what the copy shares with the entry.
+    /// </summary>
+    protected virtual void PrepareClone()
+    {
     }
 }
 
@@ -268,7 +287,42 @@ public abstract class FileEntry<T> : FileEntry, IEquatable<FileEntry<T>>
     /// </summary>
     public IDictionary<FilesSecurityActions, bool> Security { get; set; }
 
-    public ConcurrentDictionary<Guid, IDictionary<FilesSecurityActions, bool>> SecurityByUsers { get; set; } = new();
+    private ConcurrentDictionary<Guid, IDictionary<FilesSecurityActions, bool>> _securityByUsers;
+
+    /// <summary>
+    /// The actions computed for the entry, by user. The table is created at the first read, so an entry nobody
+    /// computes actions for carries none; after null is assigned, the next read creates an empty one.
+    /// </summary>
+    public ConcurrentDictionary<Guid, IDictionary<FilesSecurityActions, bool>> SecurityByUsers
+    {
+        get => _securityByUsers
+               ?? Interlocked.CompareExchange(ref _securityByUsers, new ConcurrentDictionary<Guid, IDictionary<FilesSecurityActions, bool>>(1, 1), null)
+               ?? _securityByUsers;
+        set => _securityByUsers = value;
+    }
+
+    /// <summary>
+    /// Gives the actions computed for the user. Unlike a read of <see cref="SecurityByUsers"/>, it creates no table
+    /// for an entry that has none.
+    /// </summary>
+    public bool TryGetSecurity(Guid userId, out IDictionary<FilesSecurityActions, bool> security)
+    {
+        var byUsers = _securityByUsers;
+
+        if (byUsers == null)
+        {
+            security = null;
+            return false;
+        }
+
+        return byUsers.TryGetValue(userId, out security);
+    }
+
+    // A copy shares the table with the entry it was made from, as it did while the table was created with the entry.
+    protected override void PrepareClone()
+    {
+        _ = SecurityByUsers;
+    }
 
 
     protected FileEntry() { }

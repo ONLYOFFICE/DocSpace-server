@@ -40,6 +40,7 @@ namespace ASC.AI.Tests.Tests.McpTests;
 /// </summary>
 [Trait("Category", "Chat")]
 [Trait("Feature", "AI/Mcp")]
+[SlowClass]
 public class McpRegisteredServerChatTests(AspireAppFixture fixture) : McpTestBase(fixture)
 {
     private const string CalculatorArguments = """{"operation":"multiply","a":8231,"b":7,"aiChatIntent":"Multiplying"}""";

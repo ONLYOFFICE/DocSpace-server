@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Ֆայլի խմբագրման մեկնարկի սխալ</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Ձևանմուշների գալերեան ժամանակավորապես անհասանելի է։ Ավելի ուշ նորից փորձեք։</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>Միացված երրորդ կողմի պահոցում բավարար ազատ տեղ չկա։ Ազատեք տեղ դրանում և նորից փորձեք։</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>Դուք չեք կարող խմբագրել արխիվացված սենյակները</value>
   </data>
@@ -608,7 +614,7 @@
     <value>Ձևը փոփոխվել է: Այս սևագիրն հնացած է և չի կարող ներկայացվել:</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Այս գործողությունը հասանելի է միայն մասնավոր սենյակում</value>
+    <value>Այս գործողությունը հասանելի է միայն կոդավորված սենյակում</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Չատի արդյունքներ</value>
@@ -645,5 +651,53 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Հմտության անունը պետք է լինի 1-ից 64 նիշ, պարունակի միայն փոքրատառեր, թվանշաններ և առանձին գծիկներ և չսկսվի կամ չավարտվի գծիկով</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>{0} անունով հմտություն արդեն կա այս սենյակում։ Օգտագործեք այլ անուն</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Այս պորտալին միացված փաստաթղթերի սերվերը չի կարող աշխատել գաղտնագրված ֆայլերի հետ</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Կոդավորված սենյակը չի կարող ստեղծվել երրորդ կողմի պահոցում</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Խումբը հնարավոր չէ հրավիրել գաղտնագրված սենյակ. ֆայլերի բանալիները տրվում են յուրաքանչյուր օգտատիրոջ</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>Սենյակում չկա ֆայլ, որը գիտելիքների բազան ընդունում է</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Սենյակի ոչ մի ֆայլ չհաջողվեց պատճենել գիտելիքների բազա</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Սենյակը պաշտպանում է իր բովանդակությունը, իսկ գիտելիքների բազան այդ պաշտպանությունը չի պահպանում։ Շարունակելու համար հաստատեք</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Մետատվյալները հնարավոր չեղավ կիրառել բոլոր գրառումների համար։ Փորձեք կրկին ավելի ուշ։</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Հղումը չեղարկվել է այն փոփոխելու ժամանակ</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Գաղտնագրված սենյակը հնարավոր չէ ստեղծել ձևանմուշից. ձևանմուշի ֆայլերը գաղտնագրված չեն</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0}-ը ունի արխիվացված գաղտնագրված սենյակ։ Վերականգնեք այն արխիվից, ապա փոխեք տեսակը</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0}-ը ունի գաղտնագրված սենյակներ ({1})։ Հաշիվն անջատելուց առաջ յուրաքանչյուր սենյակ պետք է ունենա այլ սեփականատեր. սեփականատիրոջը կարող է փոխել սենյակի սեփականատերը կամ սենյակի անդամ Լրիվ ադմինիստրատորը</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0}-ը ունի գաղտնագրված սենյակներ ({1})։ Հաշիվը հյուրի վերածելու համար փոխեք դրա տեսակը՝ նշելով ստացող, որն ընդունելու է սենյակները</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Գաղտնագրված սենյակներն անջատված են այս պորտալում</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0}-ը չի կարող ընդունել այս հաշվի գաղտնագրված սենյակները։ Ստացողին անհրաժեշտ է գաղտնագրման բանալի և այդ սենյակների յուրաքանչյուր գաղտնագրված ֆայլի բանալիները</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Հանրային սենյակը, ձևաթղթերի լրացման սենյակը կամ ԱԲ գործակալը հնարավոր չէ գաղտնագրել</value>
   </data>
 </root>

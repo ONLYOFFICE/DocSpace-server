@@ -214,7 +214,7 @@ public class RootFoldersTests(
                 break;
             }
 
-            await Task.Delay(500, TestContext.Current.CancellationToken);
+            await Task.Delay(200, TestContext.Current.CancellationToken);
         }
 
         matchingFiles.Should().NotBeEmpty();
@@ -228,5 +228,83 @@ public class RootFoldersTests(
         var result = await _foldersApi.GetRootFoldersAsync(filterValue: "zzz_no_match_autotest_xyz_99999", cancellationToken: TestContext.Current.CancellationToken);
 
         result.Response.Sum(s => s.Total).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetRootFolders_SectionsComeInTheDocumentedOrder()
+    {
+        // Act
+        var result = await _foldersApi.GetRootFoldersAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Response.Select(s => s.Current.RootFolderType).Should().Equal(_documentedOrder);
+    }
+
+    [Fact]
+    public async Task GetRootFolders_WithSort_KeepsTheSectionsAndStoresTheOrder()
+    {
+        // Arrange: files in My documents whose titles are not in the order of their creation
+        var myDocsId = await GetUserFolderIdAsync(Owner);
+        await CreateFile("Autotest Root Sort B.docx", myDocsId);
+        await CreateFile("Autotest Root Sort A.docx", myDocsId);
+        await CreateFile("Autotest Root Sort C.docx", myDocsId);
+        string[] sorted = ["Autotest Root Sort A.docx", "Autotest Root Sort B.docx", "Autotest Root Sort C.docx"];
+
+        // Act: the root with a sort, then My documents without one
+        var sections = (await _foldersApi.GetRootFoldersAsync(sortBy: "AZ", sortOrder: SortOrder.Ascending, cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var my = (await _foldersApi.GetMyFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Assert: every section is there in the documented order, its content sorted, and the sort is the account's
+        // default order afterwards
+        sections.Select(s => s.Current.RootFolderType).Should().Equal(_documentedOrder);
+        SortTestTitles(sections.Single(s => s.Current.RootFolderType == FolderType.USER)).Should().Equal(sorted);
+        SortTestTitles(my).Should().Equal(sorted);
+    }
+
+    // the order the operation documents, with Recent, Private rooms and the AI sections on in this stack
+    private static readonly FolderType?[] _documentedOrder =
+    [
+        FolderType.Favorites, FolderType.Recent, FolderType.SHARE, FolderType.USER, FolderType.TRASH, FolderType.VirtualRooms,
+        FolderType.Forms, FolderType.PrivateRooms, FolderType.Archive, FolderType.AiAgents, FolderType.AiHub
+    ];
+
+    private static List<string> SortTestTitles(FolderContentDto content)
+    {
+        return (content.Files ?? []).OfType<FileDto>().Select(f => f.Title).Where(t => t.StartsWith("Autotest Root Sort", StringComparison.Ordinal)).ToList();
+    }
+
+    [Fact]
+    public async Task GetRootFolders_EachSectionHoldsItsOwnContent()
+    {
+        // Arrange: files in My documents and rooms, so the two sections have content that tells them apart
+        var myDocsId = await GetUserFolderIdAsync(Owner);
+        await CreateFile("Autotest Root Own Content 1.docx", myDocsId);
+        await CreateFile("Autotest Root Own Content 2.docx", myDocsId);
+        await CreateCustomRoom("Autotest Root Own Content Room 1");
+        await CreateCustomRoom("Autotest Root Own Content Room 2");
+
+        // Act
+        var sections = (await _foldersApi.GetRootFoldersAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var my = (await _foldersApi.GetMyFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+        var rooms = (await _roomsApi.GetRoomsFolderAsync(cancellationToken: TestContext.Current.CancellationToken)).Response;
+
+        // Assert: each section of the root has what the section's own call returns
+        var mySection = sections.Single(s => s.Current.RootFolderType == FolderType.USER);
+        var roomsSection = sections.Single(s => s.Current.RootFolderType == FolderType.VirtualRooms);
+
+        FileIds(mySection).Should().NotBeEmpty().And.BeEquivalentTo(FileIds(my));
+        FolderIds(roomsSection).Should().NotBeEmpty().And.BeEquivalentTo(FolderIds(rooms));
+        mySection.Current.Id.Should().Be(my.Current.Id);
+        roomsSection.Current.Id.Should().Be(rooms.Current.Id);
+    }
+
+    private static List<int> FileIds(FolderContentDto content)
+    {
+        return (content.Files ?? []).OfType<FileDto>().Select(f => f.Id).ToList();
+    }
+
+    private static List<int> FolderIds(FolderContentDto content)
+    {
+        return (content.Folders ?? []).OfType<FolderDto>().Select(f => f.Id).ToList();
     }
 }

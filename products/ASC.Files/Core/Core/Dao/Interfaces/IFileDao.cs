@@ -108,6 +108,15 @@ public interface IFileDao<T>
     IAsyncEnumerable<T> GetFilesAsync(T parentId);
 
     /// <summary>
+    /// One page of the files at any depth under the folder, the current version of each, ordered by id: at most
+    /// <paramref name="count"/> files with an id above <paramref name="afterId"/>. Left out are the files under a folder
+    /// of <paramref name="excludedFolderTypes"/> and those the current user is restricted from, on the file or on a
+    /// folder above it. The page is read whole before it is returned, so no reader stays open while the caller works
+    /// on it. Only the portal's own storage has it.
+    /// </summary>
+    Task<List<File<T>>> GetTreeFilesPageAsync(T folderId, T afterId, int count, IReadOnlyCollection<FolderType> excludedFolderTypes);
+
+    /// <summary>
     ///     Get files in folder
     /// </summary>
     /// <param name="parentId">folder id</param>
@@ -191,6 +200,21 @@ public interface IFileDao<T>
     Task<File<T>> SaveFileAsync(File<T> file, Stream fileStream, bool allowQuotaGrace = false);
 
     /// <summary>
+    /// Saves the file into the folder the caller has just read. The database DAO takes that folder instead of reading it
+    /// again; the others save as <see cref="SaveFileAsync(File{T}, Stream, bool)"/> does and read it themselves.
+    /// </summary>
+    /// <param name="file"></param>
+    /// <param name="fileStream"> </param>
+    /// <param name="parentFolder">The folder of the file as it is stored now; a folder with another id is not used</param>
+    /// <returns></returns>
+    Task<File<T>> SaveFileAsync(File<T> file, Stream fileStream, Folder<T> parentFolder)
+    {
+        return SaveFileAsync(file, fileStream);
+    }
+
+    Task<File<T>> SaveThreadFileAsync(File<T> file, Stream fileStream, Guid threadId);
+
+    /// <summary>
     ///  Saves / updates the version of the file
     ///  and save stream of file, for use in form-filling flows where the
     ///  destination folder existence check can be skipped
@@ -248,6 +272,8 @@ public interface IFileDao<T>
         return deleted;
     }
 
+    IAsyncEnumerable<(T FileId, T ProjectId, long Size)> GetChatDraftFilesAsync(IReadOnlyCollection<Guid> attachmentIds, Guid? createdBy);
+
     /// <summary>
     ///     Checks whether or not file
     /// </summary>
@@ -288,6 +314,7 @@ public interface IFileDao<T>
     Task<TTo> MoveFileAsync<TTo>(T fileId, TTo toFolderId, bool deleteLinks, string newTitle);
     Task<string> MoveFileAsync(T fileId, string toFolderId, bool deleteLinks = false);
     Task<int> MoveFileAsync(T fileId, int toFolderId, bool deleteLinks = false);
+    Task<T> MoveThreadFileAsync(T fileId, T toFolderId, Guid threadId, string title);
 
     /// <summary>
     ///   Moves a batch of files into the given folder and returns the ids that were
@@ -333,6 +360,19 @@ public interface IFileDao<T>
     /// <param name="toFolderId">The ID of the destination folder</param>
     Task<File<T>> CopyFileAsync(T fileId, T toFolderId);
     Task<File<TTo>> CopyFileAsync<TTo>(T fileId, TTo toFolderId);
+
+    /// <summary>
+    /// Copies a file the caller has just read from this DAO, so that the copy does not read it a second time.
+    /// A DAO that cannot use the loaded file copies by its id.
+    /// </summary>
+    /// <param name="file">The file as this DAO returned it</param>
+    /// <param name="toFolderId">The ID of the destination folder</param>
+    Task<File<TTo>> CopyFileAsync<TTo>(File<T> file, TTo toFolderId)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        return CopyFileAsync(file.Id, toFolderId);
+    }
     Task<File<string>> CopyFileAsync(T fileId, string toFolderId);
 
     /// <summary>
@@ -397,13 +437,11 @@ public interface IFileDao<T>
     /// <param name="userId"></param>
     /// <returns></returns>
     IAsyncEnumerable<FormRole> GetUserFormRolesInRoom(T roomId, Guid userId);
-    /// <summary>
-    /// Updates user role
-    /// </summary>
-    /// <param name="formId"></param>
-    /// <param name="formRole"></param>
-    /// <returns></returns>
-    Task<FormRole> ChangeUserFormRoleAsync(T formId, FormRole formRole);
+    /// <summary>Records the first opening of this role by its user.</summary>
+    Task MarkFormRoleOpenedAsync(T formId, FormRole role);
+
+    /// <summary>Records the submission of this role by its user.</summary>
+    Task SubmitFormRoleAsync(T formId, FormRole role);
 
     /// <summary>
     /// Deletes roles for form
@@ -530,8 +568,8 @@ public interface IFileDao<T>
     /// <summary>The ones of <paramref name="fileIds"/> that hold a key for <paramref name="userId"/>.</summary>
     IAsyncEnumerable<T> GetFileIdsWithKeyAsync(IEnumerable<T> fileIds, Guid userId);
 
-    /// <summary>Removes the keys of <paramref name="fileIds"/> held for <paramref name="userIds"/>.</summary>
-    Task DeleteFileKeysAsync(IEnumerable<T> fileIds, IEnumerable<Guid> userIds);
+    /// <summary>Removes the keys of <paramref name="fileIds"/> held for <paramref name="userIds"/> and returns the users who held one.</summary>
+    Task<List<Guid>> DeleteFileKeysAsync(IEnumerable<T> fileIds, IEnumerable<Guid> userIds);
 
     /// <summary>Removes every file key held for <paramref name="userId"/> on the portal.</summary>
     Task DeleteFileKeysAsync(Guid userId);

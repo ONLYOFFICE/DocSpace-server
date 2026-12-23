@@ -46,7 +46,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.ThirdParty;
 /// </remarks>
 [Trait("Category", "Rooms")]
 [Trait("Requires", "Nextcloud")]
-[Collection("Nextcloud")]
+[SlowClass]
 public class ThirdPartyFolderTests(
     AspireAppFixture fixture)
     : ThirdPartyTestBase(fixture)

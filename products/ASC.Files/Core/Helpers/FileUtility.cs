@@ -49,6 +49,12 @@ public class FileUtilityConfiguration
     public readonly List<string> ExtsWebCommented = [];
     public readonly List<string> ExtsWebTemplate;
     public readonly List<string> ExtsMustConvert = [];
+
+    /// <summary>
+    /// The extensions each format converts to, by the extension of the format, as the <c>FileFormats</c> section
+    /// lists them. Filled by the constructor and not changed afterwards.
+    /// </summary>
+    public readonly IDictionary<string, List<string>> ExtsConvertible;
     public readonly string MasterFormExtension;
     public readonly List<LogoColor> LogoColors;
     private readonly string _forceSave;
@@ -103,6 +109,8 @@ public class FileUtilityConfiguration
             }
         }
 
+        ExtsConvertible = BuildExtsConvertible(Formats);
+
         ExtsWebTemplate = configuration.GetSection("files:docservice:template-docs").Get<List<string>>() ?? [];
         MasterFormExtension = configuration["files:docservice:internal-form"] ?? ".docxf";
 
@@ -120,6 +128,37 @@ public class FileUtilityConfiguration
             { FileType.Presentation, configuration["files:docservice:internal-ppt"] ?? ".pptx" },
             { FileType.Pdf, configuration["files:docservice:internal-pdf"] ?? ".pdf" }
         };
+    }
+
+    /// <summary>
+    /// The outputs of each format under its extension: lower case with the dot, the outputs with the dot. A format
+    /// listed more than once joins its outputs, and one with no output has no entry.
+    /// </summary>
+    internal static Dictionary<string, List<string>> BuildExtsConvertible(IEnumerable<FileFormatConfig> formats)
+    {
+        var extsConvertible = new Dictionary<string, List<string>>();
+
+        foreach (var format in formats)
+        {
+            var input = $".{format.Name.ToLower().TrimStart('.')}";
+
+            foreach (var output in format.Convert)
+            {
+                if (string.IsNullOrEmpty(output))
+                {
+                    continue;
+                }
+
+                if (!extsConvertible.TryGetValue(input, out var outputs))
+                {
+                    extsConvertible[input] = outputs = [];
+                }
+
+                outputs.Add($".{output.TrimStart('.')}");
+            }
+        }
+
+        return extsConvertible;
     }
 
     internal bool GetCanForcesave()
@@ -222,6 +261,48 @@ public class FileUtility(
     public string GetInternalConvertExtension(string fileName)
     {
         return "ooxml";
+    }
+
+    /// <summary>
+    /// Whether the value is a bare file extension: ASCII letters and digits, with at most one leading dot. A value from a
+    /// request that becomes part of a file name is checked with it, so that no path separator or ".." gets in.
+    /// </summary>
+    public static bool IsBareExtension(string extension)
+    {
+        if (string.IsNullOrEmpty(extension))
+        {
+            return false;
+        }
+
+        var span = extension.AsSpan();
+        if (span[0] == '.')
+        {
+            span = span[1..];
+        }
+
+        if (span.IsEmpty)
+        {
+            return false;
+        }
+
+        foreach (var c in span)
+        {
+            if (!char.IsAsciiLetterOrDigit(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Whether a requested target format may go into a file name: no format at all (the file is not converted), or
+    /// a bare extension (<see cref="IsBareExtension"/>).
+    /// </summary>
+    public static bool IsAllowedTargetFormat(string extension)
+    {
+        return string.IsNullOrEmpty(extension) || IsBareExtension(extension);
     }
 
     public static string ReplaceFileExtension(string fileName, string newExtension)
@@ -406,46 +487,22 @@ public class FileUtility(
 
     #region member
 
-    private static readonly SemaphoreSlim _semaphoreSlim = new(1);
-    private static ConcurrentDictionary<string, List<string>> _extsConvertible;
+    private static readonly Task<IDictionary<string, List<string>>> _noExtsConvertible =
+        Task.FromResult<IDictionary<string, List<string>>>(new Dictionary<string, List<string>>());
 
-    public async Task<IDictionary<string, List<string>>> GetExtsConvertibleAsync()
+    private static Task<IDictionary<string, List<string>>> _extsConvertible;
+
+    /// <summary>
+    /// The extensions a file of each extension converts to, and no extension at all when the conversion service has
+    /// no address. Which of the two it is, the first call decides for the process.
+    /// </summary>
+    public Task<IDictionary<string, List<string>>> GetExtsConvertibleAsync()
     {
-        if (_extsConvertible != null)
-        {
-            return _extsConvertible;
-        }
-
-        await _semaphoreSlim.WaitAsync();
-
-        _extsConvertible = new ConcurrentDictionary<string, List<string>>();
-        if (string.IsNullOrEmpty(filesLinkUtility.DocServiceConverterUrl))
-        {
-            return _extsConvertible;
-        }
-
-        foreach (var inputFormat in fileUtilityConfiguration.Formats)
-        {
-            foreach (var output in inputFormat.Convert)
-            {
-                var input = $".{inputFormat.Name.ToLower().TrimStart('.')}";
-
-                if (string.IsNullOrEmpty(input) || string.IsNullOrEmpty(output))
-                {
-                    continue;
-                }
-
-                if (!_extsConvertible.ContainsKey(input))
-                {
-                    _extsConvertible[input] = [];
-                }
-
-                _extsConvertible[input].Add($".{output.TrimStart('.')}");
-            }
-        }
-
-        _semaphoreSlim.Release();
-        return _extsConvertible;
+        // Both tables are filled before the first call: a caller gets one of them as it is, with no table to fill
+        // and no lock to wait for.
+        return _extsConvertible ??= string.IsNullOrEmpty(filesLinkUtility.DocServiceConverterUrl)
+            ? _noExtsConvertible
+            : Task.FromResult(fileUtilityConfiguration.ExtsConvertible);
     }
 
     public List<string> ExtsUploadable
@@ -597,7 +654,7 @@ public class FileUtility(
                 ".bmp", ".cod", ".gif", ".ief", ".jpe", ".jpeg", ".jpg",
                 ".jfif", ".tiff", ".tif", ".cmx", ".ico", ".pnm", ".pbm",
                 ".png", ".ppm", ".rgb", ".svg", ".xbm", ".xpm", ".xwd",
-                ".svgt", ".svgy", ".gdraw", ".webp", ".heic"
+                ".svgt", ".svgy", ".gdraw", ".webp", ".heic", ".heif"
             }.ToImmutableList();
 
     public static readonly ImmutableList<string> ExtsSpreadsheet = new List<string>

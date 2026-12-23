@@ -53,6 +53,7 @@ public sealed class PortalClients : PortalClientsBase
     public FilesApi FilesApi { get; }
     public OperationsApi OperationsApi { get; }
     public RoomsApi RoomsApi { get; }
+    public DocSpace.API.SDK.Api.Rooms.AIApi RoomsAiApi { get; }
     public GroupsApi RoomGroupsApi { get; }
     public SettingsApi SettingsApi { get; }
     public QuotaApi QuotaApi { get; }
@@ -67,14 +68,18 @@ public sealed class PortalClients : PortalClientsBase
     public UserStatusApi UserStatusApi { get; }
     public UserDataApi UserDataApi { get; }
     public PhotosApi PhotosApi { get; }
+    public UserTypeApi UserTypeApi { get; }
 
     // WebApi service
     public AuthenticationApi AuthenticationApi { get; }
     public CommonSettingsApi CommonSettingsApi { get; }
     public UsersApi PortalUsersApi { get; }
     public DocSpace.API.SDK.Api.Settings.QuotaApi SettingsQuotaApi { get; }
+    public DocSpace.API.SDK.Api.Portal.QuotaApi PortalQuotaApi { get; }
     public PaymentApi PaymentApi { get; }
     public DocSpace.API.SDK.Api.Security.AuditTrailDataApi AuditTrailDataApi { get; }
+    public DocSpace.API.SDK.Api.Security.CSPApi CspApi { get; }
+    public DocSpace.API.SDK.Api.Settings.WebhooksApi WebhooksApi { get; }
 
     public PortalClients(PortalContext context) : base(context)
     {
@@ -87,6 +92,7 @@ public sealed class PortalClients : PortalClientsBase
         FilesApi = new FilesApi(FilesHttpClient, filesConfig);
         OperationsApi = new OperationsApi(FilesHttpClient, filesConfig);
         RoomsApi = new RoomsApi(FilesHttpClient, filesConfig);
+        RoomsAiApi = new DocSpace.API.SDK.Api.Rooms.AIApi(FilesHttpClient, filesConfig);
         RoomGroupsApi = new GroupsApi(FilesHttpClient, filesConfig);
         SettingsApi = new SettingsApi(FilesHttpClient, filesConfig);
         QuotaApi = new QuotaApi(FilesHttpClient, filesConfig);
@@ -101,13 +107,33 @@ public sealed class PortalClients : PortalClientsBase
         UserStatusApi = new UserStatusApi(PeopleHttpClient, peopleConfig);
         UserDataApi = new UserDataApi(PeopleHttpClient, peopleConfig);
         PhotosApi = new PhotosApi(PeopleHttpClient, peopleConfig);
+        UserTypeApi = new UserTypeApi(PeopleHttpClient, peopleConfig);
 
         var webApiConfig = new Configuration { BasePath = BasePathOf(ResourceNames.WebApi) };
         AuthenticationApi = new AuthenticationApi(WebApiHttpClient, webApiConfig);
         CommonSettingsApi = new CommonSettingsApi(WebApiHttpClient, webApiConfig);
         PortalUsersApi = new UsersApi(WebApiHttpClient, webApiConfig);
         SettingsQuotaApi = new DocSpace.API.SDK.Api.Settings.QuotaApi(WebApiHttpClient, webApiConfig);
+        PortalQuotaApi = new DocSpace.API.SDK.Api.Portal.QuotaApi(WebApiHttpClient, webApiConfig);
         PaymentApi = new PaymentApi(WebApiHttpClient, webApiConfig);
         AuditTrailDataApi = new DocSpace.API.SDK.Api.Security.AuditTrailDataApi(WebApiHttpClient, webApiConfig);
+        CspApi = new DocSpace.API.SDK.Api.Security.CSPApi(WebApiHttpClient, webApiConfig);
+        WebhooksApi = new DocSpace.API.SDK.Api.Settings.WebhooksApi(WebApiHttpClient, webApiConfig);
+    }
+
+    /// <summary>
+    /// A second, independent set of Files clients on this portal. The shared clients carry one identity at a time
+    /// (<c>Authenticate</c> replaces it), so a request of one person racing a request of another needs a client of its own.
+    /// It is disposed with the bundle.
+    /// </summary>
+    public FilesSession CreateFilesSession()
+    {
+        var client = CreateClient(ResourceNames.Files);
+        var config = new Configuration { BasePath = BasePathOf(ResourceNames.Files) };
+
+        return new FilesSession(client, new FilesApi(client, config), new PrivacyRoomApi(client, config), new RoomsApi(client, config));
     }
 }
+
+/// <summary>The Files clients of <see cref="PortalClients.CreateFilesSession"/>.</summary>
+public sealed record FilesSession(HttpClient Client, FilesApi Files, PrivacyRoomApi PrivacyRoom, RoomsApi Rooms);

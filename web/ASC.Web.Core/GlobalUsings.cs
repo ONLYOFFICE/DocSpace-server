@@ -35,6 +35,7 @@ global using System.Collections.Concurrent;
 global using System.ComponentModel;
 global using System.ComponentModel.DataAnnotations;
 global using System.Globalization;
+global using System.IO.Compression;
 global using System.Net;
 global using System.Net.Http.Headers;
 global using System.Net.Mail;
@@ -60,6 +61,7 @@ global using ASC.Common.Security;
 global using ASC.Common.Security.Authorizing;
 global using ASC.Common.Threading;
 global using ASC.Common.Threading.DistributedLock.Abstractions;
+global using ASC.Common.Threading.DistributedLock.Common;
 global using ASC.Common.Utils;
 global using ASC.Common.Web;
 global using ASC.Core;
@@ -119,8 +121,6 @@ global using ASC.Web.Studio.Utility;
 
 global using Google.Authenticator;
 
-global using ICSharpCode.SharpZipLib.Zip;
-
 global using ImageMagick;
 
 global using Microsoft.AspNetCore.Builder;
@@ -142,4 +142,5 @@ global using Twilio.Types;
 
 global using ZiggyCreatures.Caching.Fusion;
 
+global using ACL = ASC.Data.Storage.Configuration.ACL;
 global using SecurityContext = ASC.Core.SecurityContext;

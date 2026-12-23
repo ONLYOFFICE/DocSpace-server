@@ -83,7 +83,9 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
     ExternalShare externalShare,
     EntryManager entryManager,
     IPSecurity.IPSecurity ipSecurity,
-    FileDtoHelper fileDtoHelper)
+    FileDtoHelper fileDtoHelper,
+    FormFillingReportCreator formFillingReportCreator,
+    PrivateRoomsGate privateRoomsGate)
 {
     public async Task InvokeAsync(HttpContext context)
     {
@@ -178,7 +180,17 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
         }
         else
         {
-            filename = await instanceCrypto.DecryptAsync(Uri.UnescapeDataString(filename));
+            try
+            {
+                filename = await instanceCrypto.DecryptAsync(Uri.UnescapeDataString(filename), InstanceCryptoPurpose.DownloadName);
+            }
+            catch (Exception e) when (e is CryptographicException or FormatException)
+            {
+                // Not a name this installation wrote into a download address in the current format. The status is
+                // set here as for the refusals below: the exception handler answers an HttpException with 500.
+                context.Response.StatusCode = (int)HttpStatusCode.BadRequest;
+                return;
+            }
         }
 
         string path;
@@ -487,6 +499,15 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
             return true;
         }
 
+        // The fallback below reads the share record the check above left on the file, not the outcome of its link check
+        // (proof, expiry, the portal setting), and lets a DocSpace admin in without the room. For an entry of a private
+        // room it asks the read check instead, which decides on all of that and on the app switch: a picture or a video
+        // is still shown to whoever may read it in a room that restricts downloading, and to nobody else.
+        if (file.Encrypted || await DocSpaceHelper.IsOrLocatedInPrivateRoomAsync(file, daoFactory.GetCacheFolderDao<T>()))
+        {
+            return (fileUtility.CanImageView(file.Title) || fileUtility.CanMediaView(file.Title)) && await fileSecurity.CanReadAsync(file);
+        }
+
         return (fileUtility.CanImageView(file.Title) || fileUtility.CanMediaView(file.Title)) &&
                (file.ShareRecord is
                     { IsLink: true, Share: not FileShare.Restrict } or
@@ -682,7 +703,8 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
                 }
             }
 
-            if (file == null)
+            // A signed stream address handed out while the private rooms app was on serves nothing once it is off.
+            if (file == null || await privateRoomsGate.IsHiddenAsync(file))
             {
                 context.Response.StatusCode = (int)HttpStatusCode.NotFound;
                 return;
@@ -948,7 +970,7 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
                            : await fileDao.GetFileAsync(id);
             }
 
-            if (file == null)
+            if (file == null || await privateRoomsGate.IsHiddenAsync(file))
             {
                 context.Response.StatusCode = (int)HttpStatusCode.NotFound;
                 return;
@@ -1282,7 +1304,7 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
             var fileDao = daoFactory.GetFileDao<T>();
             var properties = await fileDao.GetProperties(file.Id) ?? new EntryProperties<T> { FormFilling = new FormFillingProperties<T>() };
             properties.CopyToFillOut = true;
-            await fileDao.SaveProperties(file.Id, properties);
+            await formFillingReportCreator.SaveFormPropertiesAsync(file.Id, properties);
 
             if (responseMessage)
             {

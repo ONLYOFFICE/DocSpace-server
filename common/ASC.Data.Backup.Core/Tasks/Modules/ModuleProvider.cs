@@ -45,12 +45,14 @@ public class ModuleProvider(ILogger<ModuleProvider> logger, Helpers helpers, Cor
         new FilesModuleSpecifics2(helpers),
         new WebStudioModuleSpecifics(logger, helpers),
         new CoreModuleSpecifics(helpers),
-        new IdentityModuleSpecifics(helpers),
+        new IdentityModuleSpecifics(logger, helpers),
         new AiModuleSpecifics(helpers),
         new AiIntegrationModuleSpecifics(logger, helpers)
     };
 
     private IModuleSpecifics RoomLogosModule { get; } = new RoomLogosModuleSpecifics(helpers);
+
+    private IModuleSpecifics PersonalWebPluginsModule { get; } = new PersonalWebPluginsModuleSpecifics(helpers);
 
     public IModuleSpecifics GetByStorageModule(string storageModuleName, string storageDomainName = null)
     {
@@ -58,6 +60,7 @@ public class ModuleProvider(ILogger<ModuleProvider> logger, Helpers helpers, Cor
         {
             "files" => AllModules.FirstOrDefault(m => m.ModuleName == ModuleName.Files),
             "room_logos" => RoomLogosModule,
+            "personalwebplugins" => PersonalWebPluginsModule,
             _ => null
         };
     }

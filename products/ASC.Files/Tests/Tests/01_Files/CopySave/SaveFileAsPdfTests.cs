@@ -46,8 +46,9 @@ namespace ASC.Files.Tests.Tests._01_Files.CopySave;
 [Trait("Category", "CRUD")]
 [Trait("Feature", "Files")]
 public class SaveFileAsPdfTests(
-    AspireAppFixture fixture)
-    : SaveFileAsPdfTestBase(fixture)
+    AspireAppFixture fixture,
+    SharedPortal shared)
+    : SaveFileAsPdfTestBase(fixture, shared)
 {
     [Fact]
     public async Task SaveFileAsPdf_NonExistentSource_Returns404AndCreatesNothing()
@@ -105,5 +106,28 @@ public class SaveFileAsPdfTests(
         // Assert
         exception.ErrorCode.Should().Be(403);
         (await GetFileTitles(room.Id)).Should().BeEmpty();
+    }
+
+    /// <remarks>
+    /// Bug 80743: the converted PDF was not stored in the folder the request names.
+    /// </remarks>
+    [Fact]
+    [Trait("Bug", "80743")]
+    public async Task SaveFileAsPdf_IntoAnotherFolder_StoresThePdfThereUnderTheGivenTitle()
+    {
+        // Arrange
+        await Fixture.WaitForDocumentServerAsync().WaitAsync(TestContext.Current.CancellationToken);
+        await _filesClient.Authenticate(Owner);
+        var source = await CreateFileInMy("Autotest Source File For PDF.docx", Owner);
+        var room = await CreateCustomRoom("Autotest Room For PDF");
+
+        // Act
+        var saved = (await _filesApi.SaveFileAsPdfAsync(
+            source.Id, new SaveAsPdfRequest(room.Id, "Autotest Saved As PDF"), TestContext.Current.CancellationToken)).Response;
+
+        // Assert
+        var pdf = saved.Should().BeOfType<FileDto>().Subject;
+        pdf.Title.Should().Be("Autotest Saved As PDF.pdf");
+        pdf.FolderId.Should().Be(room.Id);
     }
 }

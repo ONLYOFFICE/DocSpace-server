@@ -299,6 +299,7 @@ internal static class OpenapiSplitter
                 var operation = method.Value!.DeepClone();
                 kept[method.Key] = operation;
 
+                KeepFirstTag(operation);
                 CollectTags(operation, usedTags);
                 CollectSchemaRefs(operation, joinedSchemas, usedSchemas);
             }
@@ -451,6 +452,25 @@ internal static class OpenapiSplitter
         return groups;
     }
 
+    /// <summary>
+    /// Leaves an operation the first of its tags only: the one <see cref="SectionOf"/> files it
+    /// under.
+    /// </summary>
+    /// <remarks>
+    /// openapi-generator writes an operation once for every tag it states, so a second tag would
+    /// put the operation on the section's pages twice. The call examples are rendered from the
+    /// joined document, which this method does not touch; they take the API class of the first tag
+    /// too, because the snippet mode of each generator keeps an operation in that API only
+    /// (<c>CallSnippets.attach</c> in the SDK generator).
+    /// </remarks>
+    private static void KeepFirstTag(JsonNode operation)
+    {
+        if (operation["tags"] is JsonArray { Count: > 1 } tags)
+        {
+            operation["tags"] = new JsonArray(tags[0]?.DeepClone());
+        }
+    }
+
     private static void CollectTags(JsonNode operation, HashSet<string> usedTags)
     {
         if (operation["tags"] is not JsonArray tags)
@@ -479,6 +499,21 @@ internal static class OpenapiSplitter
                     {
                         AddSchemaRef(property.Value.ToString(), schemas, usedSchemas);
                         continue;
+                    }
+
+                    // A discriminator names its subtypes in `mapping` as plain strings, not as `$ref`
+                    // (FileEntryBaseDto maps entryKind to FileDto, FolderDto and their third-party twins).
+                    // A section that keeps the base but drops a mapped subtype makes openapi-generator
+                    // fail to look the subtype up, so the mapping targets travel with the base.
+                    if (property.Key == "discriminator" && property.Value?["mapping"] is JsonObject mapping)
+                    {
+                        foreach (var target in mapping)
+                        {
+                            if (target.Value?.GetValueKind() == JsonValueKind.String)
+                            {
+                                AddSchemaRef(target.Value.ToString(), schemas, usedSchemas);
+                            }
+                        }
                     }
 
                     CollectSchemaRefs(property.Value, schemas, usedSchemas);

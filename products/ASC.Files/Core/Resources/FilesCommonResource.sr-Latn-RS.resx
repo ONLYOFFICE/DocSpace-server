@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Greška u početku uređivanja datoteke</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Galerija predložaka je privremeno nedostupna. Pokušajte ponovo kasnije.</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>U povezanom skladištu treće strane nema dovoljno slobodnog prostora. Oslobodite prostor u njemu i pokušajte ponovo.</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>Ne možete urediti arhivirane sobe</value>
   </data>
@@ -614,7 +620,7 @@ Najviša kompatibilnost sa docx, xlsx, pptx.</value>
     <value>Skladište ne može biti isključeno dok ga soba koristi. Umesto toga izbrišite sobu</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Ova radnja je dostupna samo u privatnoj sobi</value>
+    <value>Ova radnja je dostupna samo u šifrovanoj sobi</value>
   </data>
   <data name="IndexTitleFileMetadata" xml:space="preserve">
     <value>Pretraži u metapodacima datoteke</value>
@@ -645,5 +651,53 @@ Najviša kompatibilnost sa docx, xlsx, pptx.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Naziv veštine mora da ima od 1 do 64 znaka, da sadrži samo mala slova, cifre i pojedinačne crtice i ne sme da počinje ili da se završava crticom</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Veština sa nazivom {0} već postoji u ovoj sobi. Koristite drugi naziv</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Server dokumenata povezan sa ovim portalom ne može da radi sa šifrovanim fajlovima</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Šifrovana soba ne može da se kreira na spoljnom skladištu</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Grupa ne može biti pozvana u šifrovanu sobu: ključevi fajlova se izdaju svakom korisniku</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>U sobi nema fajla koji baza znanja prihvata</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Nijedan fajl iz sobe nije mogao da bude kopiran u bazu znanja</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Soba štiti svoj sadržaj, a baza znanja ne zadržava tu zaštitu. Potvrdite da biste nastavili</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Metapodaci nisu mogli da budu primenjeni na sve stavke. Pokušajte ponovo kasnije.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Link je opozvan dok se menjao</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Šifrovana soba ne može da se napravi od šablona: fajlovi šablona nisu šifrovani</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} je vlasnik arhivirane šifrovane sobe. Vratite je iz arhive, a zatim promenite tip</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} je vlasnik šifrovanih soba ({1}). Pre deaktivacije naloga svakoj sobi je potreban drugi vlasnik: vlasnika može promeniti vlasnik sobe ili superadministrator koji je član sobe</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} je vlasnik šifrovanih soba ({1}). Da biste nalog pretvorili u gosta, promenite njegov tip uz primaoca koji preuzima sobe</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Šifrovane sobe su isključene na ovom portalu</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} ne može da preuzme šifrovane sobe ovog naloga. Primaocu su potrebni ključ za šifrovanje i ključevi svakog šifrovanog fajla u tim sobama</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Javna soba, soba za popunjavanje formulara ili AI agent ne mogu da se šifruju</value>
   </data>
 </root>

@@ -49,6 +49,7 @@ const openApiSchemas = createRequire(import.meta.url)(
 import { textToDocxController } from "./controllers/textToDocxController.js";
 import { metaController } from "./controllers/metaController.js";
 import { skillsController } from "./controllers/skillsController.js";
+import { templatesController } from "./controllers/templatesController.js";
 import { aiController } from "./controllers/aiController.js";
 import { assignmentsController } from "./controllers/assignmentsController.js";
 import { attachmentsController } from "./controllers/attachmentsController.js";
@@ -60,12 +61,16 @@ import { byokKeysController } from "./controllers/byokKeysController.js";
 import { profilesController } from "./controllers/profilesController.js";
 import { promptsController } from "./controllers/promptsController.js";
 import { settingsController } from "./controllers/settingsController.js";
+import { documentAgentController } from "./controllers/documentAgentController.js";
 import { threadsController } from "./controllers/threadsController.js";
 import { toolsController } from "./controllers/toolsController.js";
 import { vectorizationController } from "./controllers/vectorizationController.js";
 import { webSearchController } from "./controllers/webSearchController.js";
 import { webSearchPassthroughController } from "./controllers/webSearchPassthroughController.js";
 import { registerDocumentAgentFiles } from "./tools/documentAgentFiles.js";
+import { registerPluginAgentRegistry } from "./pluginAgent/npmRegistry.js";
+import { pluginAgentController } from "./controllers/pluginAgentController.js";
+import { roundQueueController } from "./controllers/roundQueue.js";
 
 export { API_PREFIX };
 
@@ -205,6 +210,13 @@ export default function registerRoutes(app: Application): void {
   // description for an Instructions room; the client saves it after review
   // (see skillsController).
   router.post("/skills/generate", skillsController.generate);
+  // Skill creation: saves a new Markdown skill, written from a template
+  // and named by its title, into an Instructions room.
+  router.post("/skills/create", skillsController.create);
+  // Templates shipped with the service: agents, skill sets and knowledge
+  // bases, and their installation into the portal through the Files API.
+  router.get("/templates", templatesController.list);
+  router.post("/templates/install", templatesController.install);
 
   router.get("/config", settingsController.getAiSettings);
   router.get("/config/vectorization", settingsController.getVectorizationSettings);
@@ -213,6 +225,9 @@ export default function registerRoutes(app: Application): void {
   router.put("/config/user", settingsController.setUserSettings);
   router.get("/config/tool-mode", settingsController.getToolMode);
   router.put("/config/tool-mode", settingsController.setToolMode);
+  router.get("/document-agent/settings", documentAgentController.getSettings);
+  router.put("/document-agent/settings", documentAgentController.setSettings);
+  router.get("/plugin-agent", pluginAgentController.get);
 
   router.post("/vectorization/tasks", vectorizationController.startTask);
 
@@ -223,8 +238,8 @@ export default function registerRoutes(app: Application): void {
 
   // OpenAI-compatible passthrough for the document editor's AI plugin
   // (external-provider transport). Explicit sub-paths only — the allowlist
-  // is the registration itself. The request body is raw here: `app.ts`
-  // skips the JSON body parser for `/openai/*`.
+  // is the registration itself. The request body is raw here: `app/createApp.ts`
+  // runs no body parser for `/openai/*`.
   router.post(
     "/openai/:profileId/v1/chat/completions",
     openaiPassthroughController.chatCompletions,
@@ -246,6 +261,10 @@ export default function registerRoutes(app: Application): void {
   router.post("/websearch/v1/search", webSearchPassthroughController.search);
   router.post("/websearch/v1/contents", webSearchPassthroughController.contents);
 
+  // A message the user queues while a reply runs, handed to that reply's round (see
+  // roundQueue.ts). Not an engine method: the round it feeds runs in another request.
+  router.post("/ai/queue-messages", roundQueueController.queueMessages);
+
   let total = 0;
   for (const binding of ENGINE_DOCS) {
     bindEngine(router, binding);
@@ -258,11 +277,14 @@ export default function registerRoutes(app: Application): void {
   // The document agent's file-link server, outside the API prefix and its
   // catalog: a machine endpoint with its own token, not a route of the chat.
   registerDocumentAgentFiles(app);
+  // The package registry a plugin task's sandbox installs from: outside the API prefix for the
+  // same reason, with the token of a running task as its gate.
+  registerPluginAgentRegistry(app);
 
   app.use(API_PREFIX, router);
 
   app.use((req, res) => {
     logger.warn(`Route not found: ${req.method} ${req.originalUrl}`);
-    res.sendStatus(404);
+    res.status(404).json({ error: "Not Found" });
   });
 }

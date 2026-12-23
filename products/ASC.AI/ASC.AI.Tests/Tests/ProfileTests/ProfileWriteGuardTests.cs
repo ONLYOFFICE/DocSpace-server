@@ -67,7 +67,7 @@ public class ProfileWriteGuardTests(AspireAppFixture fixture) : ProfileTestBase(
     public async Task Update_ForbiddenBaseUrl_IsRefusedBeforeConnectAndTheProfileIsUnchanged(string baseUrl)
     {
         var created = await CreateProfileAsync();
-        var update = (await _aiProfiles.AiProfilesListAsync(TestContext.Current.CancellationToken)).Single();
+        var update = await SingleListedForUpdateAsync();
         update.BaseUrl = baseUrl;
         // The key-reuse variant of the attack: a new URL and no new key must not send the stored key anywhere.
         update.Key = null!;
@@ -111,7 +111,7 @@ public class ProfileWriteGuardTests(AspireAppFixture fixture) : ProfileTestBase(
     {
         var profile = await CreateProfileAsync();
         var before = await CatalogueSnapshotAsync();
-        var renamed = (await _aiProfiles.AiProfilesListAsync(TestContext.Current.CancellationToken)).Single();
+        var renamed = await SingleListedForUpdateAsync();
         renamed.Name = "Autotest member rename";
 
         await ActAsAsync(role);
@@ -134,7 +134,7 @@ public class ProfileWriteGuardTests(AspireAppFixture fixture) : ProfileTestBase(
         await ActAsAsync(EmployeeType.DocSpaceAdmin);
 
         var created = (await _aiProfiles.AiProfilesCreateAsync(BuildProfileInput("Autotest admin create"), TestContext.Current.CancellationToken)).Profile;
-        var update = (await _aiProfiles.AiProfilesListAsync(TestContext.Current.CancellationToken)).Single();
+        var update = await SingleListedForUpdateAsync();
         update.Name = "Autotest admin rename";
         var updated = await _aiProfiles.AiProfilesUpdateAsync(update, TestContext.Current.CancellationToken);
         var deleted = await _aiProfiles.AiProfilesDeleteAsync(created.Id, TestContext.Current.CancellationToken);

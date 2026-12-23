@@ -189,4 +189,7 @@
   <data name="ServerAlreadyAdded" xml:space="preserve">
     <value>서버가 이미 에이전트에 추가되었습니다</value>
   </data>
+  <data name="ModelNotAvailableForProvider" xml:space="preserve">
+    <value>선택한 모델은 이 공급자에서 사용할 수 없습니다. 다른 모델 또는 공급자를 선택하세요</value>
+  </data>
 </root>

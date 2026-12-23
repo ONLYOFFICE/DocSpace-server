@@ -111,10 +111,24 @@ public class BillingClientTests
         body.GetProperty("ShopUrl")[0].GetString().Should().Be("https://portal/back");
         // Omitted optional parameters must not be sent at all.
         body.TryGetProperty("AffiliateId", out _).Should().BeFalse();
+        // The billing service no longer tells partners apart, and its oldest API version refuses a partner id.
         body.TryGetProperty("PartnerId", out _).Should().BeFalse();
         body.TryGetProperty("Language", out _).Should().BeFalse();
         body.TryGetProperty("CustomerEmail", out _).Should().BeFalse();
         body.TryGetProperty("Quantity", out _).Should().BeFalse();
+        body.TryGetProperty("SiteName", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetPaymentUrl_SiteName_IsSentToNameTheCustomer()
+    {
+        var (client, handler) = CreateBillingClient(_ => Reply(HttpStatusCode.OK, "\"https://pay.example.com/setup\""));
+
+        await client.GetPaymentUrlAsync("portal-1", [], siteName: "__SiteName__");
+
+        // The portal domain names the billing customer created when the payment method is saved.
+        JsonDocument.Parse(handler.LastRequestBody!).RootElement
+            .GetProperty("SiteName").EnumerateArray().Select(e => e.GetString()).Should().Equal("__SiteName__");
     }
 
     [Fact]
@@ -126,7 +140,7 @@ public class BillingClientTests
             "admin@example.com", "https://portal.example.com", "John Smith", null, "en", "");
         var result = await client.GetDocsCloudTrialAsync("portal-1", customer);
 
-        result.Should().BeTrue();
+        result.Granted.Should().BeTrue();
         handler.LastUri!.AbsolutePath.Should().Be("/billing/getwdocstrial");
 
         var body = JsonDocument.Parse(handler.LastRequestBody!).RootElement;
@@ -194,12 +208,13 @@ public class BillingClientTests
         var (client, handler) = CreateBillingClient(_ => Reply(HttpStatusCode.OK,
             """{"11":{"product-1":{"USD":10.5}}}"""));
 
-        var prices = await client.GetProductPriceInfoAsync(null, wallet: true, ["product-1", "product-2"]);
+        var prices = await client.GetProductPriceInfoAsync(wallet: true, ["product-1", "product-2"]);
 
         handler.LastUri!.AbsolutePath.Should().Be("/billing/GetProductsPrices");
 
         var body = JsonDocument.Parse(handler.LastRequestBody!).RootElement;
         body.TryGetProperty("PortalId", out _).Should().BeFalse();
+        body.TryGetProperty("PartnerId", out _).Should().BeFalse();
         body.GetProperty("PaymentSystemId")[0].GetString().Should().Be("11");
 
         prices.Should().HaveCount(2);
@@ -266,6 +281,26 @@ public class BillingClientTests
         (await act.Should().ThrowExactlyAsync<BillingNotFoundException>())
             .Which.Message.Should().Contain("cannot find portal");
         handler.CallCount.Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.NotFound, true)]
+    [InlineData(HttpStatusCode.RequestTimeout, false)]
+    [InlineData(HttpStatusCode.TooManyRequests, false)]
+    [InlineData(HttpStatusCode.InternalServerError, false)]
+    [InlineData(HttpStatusCode.BadGateway, false)]
+    public async Task CannotFindErrorBody_IsAnAnswerUnlessTheOutcomeIsUnknown(HttpStatusCode status, bool answer)
+    {
+        // The callers take "cannot find" as "no customer, no payments, no invoice" and act on it. Billing gives it with
+        // 200 OK, and a 4xx is billing's answer too; under a 5xx, a timeout or a rate limit the body says nothing
+        // certain about the portal.
+        var (client, _) = CreateBillingClient(_ => Reply(status, """{"Message":"error: cannot find portal"}"""));
+
+        var act = async () => await client.GetCustomerInfoAsync("portal-1");
+
+        var thrown = (await act.Should().ThrowAsync<BillingException>()).Which;
+        thrown.Should().BeOfType(answer ? typeof(BillingNotFoundException) : typeof(BillingException));
     }
 
     [Fact]

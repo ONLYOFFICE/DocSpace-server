@@ -34,12 +34,12 @@
 namespace ASC.Files.ApiModels.RequestDto;
 
 /// <summary>
-/// Rooms to link to the AI project.
+/// Rooms to link to the AI agent.
 /// </summary>
 public class LinkAiProjectSourcesRequest
 {
     /// <summary>
-    /// IDs of the Instructions and Knowledge rooms to link. Each must be an active room the caller can read; rooms already linked are skipped.
+    /// IDs of the skill sets and knowledge bases to link. Each must be an active room the caller can read; rooms already linked are skipped.
     /// </summary>
     /// <example>[17001, 17020]</example>
     [MinLength(1)]
@@ -48,12 +48,12 @@ public class LinkAiProjectSourcesRequest
 }
 
 /// <summary>
-/// Request to link rooms to an AI project.
+/// Request to link rooms to an AI agent.
 /// </summary>
 public class LinkAiProjectSourcesRequestDto
 {
     /// <summary>
-    /// ID of the project.
+    /// ID of the agent.
     /// </summary>
     /// <example>1</example>
     [FromRoute(Name = "id")]

@@ -32,10 +32,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("../../log.js", () => ({
-  default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
-}));
+import logger from "../../log.js";
 
 const filesApiGet = vi.fn();
 const resolveAiProjectEntityId = vi.fn();
@@ -69,7 +66,7 @@ const { DocspaceApiHttpError } = await import("../docspaceFilesApi.js");
 const projectRoom = (overrides: Record<string, unknown> = {}) => ({
   id: 42,
   title: "Sales",
-  access: 2,
+  access: 11,
   inRoom: true,
   ...overrides,
 });
@@ -116,19 +113,19 @@ describe("applyAiProjectChatContext outside a project", () => {
     expect(getRoomsSkills).toHaveBeenCalledWith(["7"]);
   });
 
-  it("keeps the skills sent for a room the catalog leaves out", async () => {
+  it("gives no skills to a room the catalog leaves out, whatever was sent", async () => {
     getRoomsSkills.mockResolvedValue(new Map());
     const sent = [{ id: "f1", name: "old", description: "" }];
     const body = { actionArgs: { contextRooms: [{ cloud: "docspace", id: "7", skills: sent }] } };
     expect(await applyAiProjectChatContext(body)).toBeNull();
-    expect(body.actionArgs.contextRooms[0]?.skills).toEqual(sent);
+    expect(body.actionArgs.contextRooms[0]?.skills).toEqual([]);
   });
 
-  it("keeps the skills sent when the catalog cannot be read", async () => {
+  it("fails the round when the catalog cannot be read", async () => {
     getRoomsSkills.mockRejectedValue(new Error("500"));
     const sent = [{ id: "f1", name: "old", description: "" }];
     const body = { actionArgs: { contextRooms: [{ cloud: "docspace", id: "7", skills: sent }] } };
-    expect(await applyAiProjectChatContext(body)).toBeNull();
+    await expect(applyAiProjectChatContext(body)).rejects.toThrow("500");
     expect(body.actionArgs.contextRooms[0]?.skills).toEqual(sent);
   });
 
@@ -192,7 +189,6 @@ describe("applyAiProjectChatContext inside a project", () => {
         { cloud: "docspace", id: "7", skills: [{ id: "f1", name: "tone", description: "Tone." }] },
       ],
       knowledgeRooms: [{ cloud: "docspace", id: "9" }],
-      folderContext: { id: "1001" },
     });
     // The project, its sources, its model and the skills all come from the Files API.
     expect(filesApiGet).toHaveBeenCalledWith("rooms/42");
@@ -201,7 +197,7 @@ describe("applyAiProjectChatContext inside a project", () => {
     expect(filesApiGet).toHaveBeenCalledWith("rooms/42/skills");
   });
 
-  it("runs the round without the skills when the catalog cannot be read", async () => {
+  it("fails the round when the skills catalog of the project cannot be read", async () => {
     filesApiGet.mockImplementation(async (path: string) => {
       if (path === "rooms/42") return projectRoom();
       if (path === "rooms/42/sources") return sources;
@@ -209,10 +205,7 @@ describe("applyAiProjectChatContext inside a project", () => {
       throw new Error("500");
     });
     const body: Record<string, unknown> = { entityId: "42", actionArgs: {} };
-    expect(await applyAiProjectChatContext(body)).toBeNull();
-    expect((body["actionArgs"] as Record<string, unknown>)["contextRooms"]).toEqual([
-      { cloud: "docspace", id: "7", skills: [] },
-    ]);
+    await expect(applyAiProjectChatContext(body)).rejects.toThrow("500");
   });
 
   it("keeps the folder the caller picked as the scope", async () => {
@@ -229,6 +222,17 @@ describe("applyAiProjectChatContext inside a project", () => {
     expect(getMyDocumentsFolderId).not.toHaveBeenCalled();
   });
 
+  it("scopes the round to the first of several picked context folders and keeps them all", async () => {
+    const folderContexts = [{ id: "555" }, { id: "777", name: "Reports" }];
+    const body: Record<string, unknown> = { entityId: "42", actionArgs: { folderContexts } };
+    expect(await applyAiProjectChatContext(body)).toBeNull();
+    expect(body["contextEntityId"]).toBe("555");
+    expect((body["actionArgs"] as Record<string, unknown>)["folderContexts"]).toEqual(
+      folderContexts,
+    );
+    expect(getMyDocumentsFolderId).not.toHaveBeenCalled();
+  });
+
   it("runs without a folder context when My documents cannot be resolved", async () => {
     getMyDocumentsFolderId.mockResolvedValue(undefined);
     const body: Record<string, unknown> = { entityId: "42", contextEntityId: "7", actionArgs: {} };
@@ -240,10 +244,14 @@ describe("applyAiProjectChatContext inside a project", () => {
   it("refuses an admin outside the project, and a portal whose Chat model is gone", async () => {
     filesApiGet.mockResolvedValueOnce(projectRoom({ access: 0, inRoom: false }));
     expect(await applyAiProjectChatContext({ entityId: "42" })).toMatchObject({ status: 403 });
+    // A model no profile carries any more is an unknown profile (Bug 84301).
     readById.mockResolvedValueOnce(undefined);
     expect(await applyAiProjectChatContext({ entityId: "42" })).toMatchObject({
-      status: 409,
-      body: { code: "projectModelUnavailable" },
+      status: 400,
+      body: {
+        error: expect.stringMatching(/^unknown profileId: /),
+        code: "projectModelUnavailable",
+      },
     });
   });
 
@@ -259,8 +267,39 @@ describe("applyAiProjectChatContext inside a project", () => {
   it("refuses the round when the portal's Chat model cannot chat or none is assigned", async () => {
     readById.mockResolvedValueOnce({ id: "p1", capabilities: 2 });
     expect(await applyAiProjectChatContext({ entityId: "42" })).toMatchObject({ status: 409 });
-    readByType.mockResolvedValueOnce(null);
+    // Neither the Chat action nor the Default slot is bound.
+    readByType.mockResolvedValue(null);
     expect(await applyAiProjectChatContext({ entityId: "42" })).toMatchObject({ status: 409 });
+    expect(readByType.mock.calls.map(([type]) => type)).toEqual(["Chat", "Chat", "Default"]);
+  });
+
+  it("runs on a model that names no capabilities, as the Files service accepts one", async () => {
+    readById.mockResolvedValue({ id: "p1", capabilities: 0 });
+    expect(await applyAiProjectChatContext({ entityId: "42", actionArgs: {} })).toBeNull();
+  });
+
+  it("fails the round when the portal's model cannot be read, instead of calling it unavailable", async () => {
+    readByType.mockRejectedValue(Object.assign(new Error("AI service down"), { status: 503 }));
+    await expect(applyAiProjectChatContext({ entityId: "42" })).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+
+  it("fails the round when the profile itself cannot be read, instead of calling the model unavailable", async () => {
+    readById.mockRejectedValue(Object.assign(new Error("AI service down"), { status: 503 }));
+    await expect(applyAiProjectChatContext({ entityId: "42" })).rejects.toMatchObject({
+      status: 503,
+    });
+  });
+
+  // A portal nobody picked a Chat model on still has the model it fills the
+  // Default slot with: a project without a model of its own runs on that.
+  it("runs on the portal's Default model when the Chat action has none", async () => {
+    readByType.mockImplementation(async (type: string) => (type === "Default" ? "d1" : null));
+    readById.mockImplementation(async (id: string) => ({ id, capabilities: 1 }));
+    const body: Record<string, unknown> = { entityId: "42", profileId: "composer", actionArgs: {} };
+    expect(await applyAiProjectChatContext(body)).toBeNull();
+    expect(body["profileId"]).toBe("d1");
   });
 
   it("runs on the project's own model ahead of the portal's", async () => {
@@ -277,9 +316,38 @@ describe("applyAiProjectChatContext inside a project", () => {
     readById.mockImplementation(async (id: string) =>
       id === "own" ? undefined : { id, capabilities: 1 },
     );
-    expect(await applyAiProjectChatContext({ entityId: "42" })).toMatchObject({
-      status: 409,
-      body: { code: "projectModelUnavailable" },
+    expect(await applyAiProjectChatContext({ entityId: "42" })).toEqual({
+      status: 400,
+      body: { error: "unknown profileId: own", code: "projectModelUnavailable" },
     });
+  });
+
+  // The Files service answers no model for a project whose own model was restricted after it was
+  // chosen (it reads the profile through the same catalogue), so the round falls back to the
+  // portal's Chat binding. When that binding names the restricted model too - the api-test of
+  // Bug 84301 assigns the same profile to the project and to Chat - the round answers 400
+  // unknown profileId instead of running on it.
+  it("answers 400 unknown profileId when the binding the round falls back to is restricted", async () => {
+    projectModel = null;
+    readByType.mockResolvedValue("restricted");
+    readById.mockImplementation(async (id: string) =>
+      id === "restricted" ? undefined : { id, capabilities: 1 },
+    );
+    const body: Record<string, unknown> = { entityId: "42" };
+    expect(await applyAiProjectChatContext(body)).toEqual({
+      status: 400,
+      body: { error: "unknown profileId: restricted", code: "projectModelUnavailable" },
+    });
+    expect(body["profileId"]).toBeUndefined();
+  });
+
+  it("runs on the portal's model when only the project's own model is gone", async () => {
+    // What the Files service answers for a restricted own model: none.
+    projectModel = null;
+    readByType.mockResolvedValue("portal");
+    readById.mockResolvedValue({ id: "portal", capabilities: 1 });
+    const body: Record<string, unknown> = { entityId: "42", actionArgs: {} };
+    expect(await applyAiProjectChatContext(body)).toBeNull();
+    expect(body["profileId"]).toBe("portal");
   });
 });

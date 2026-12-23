@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Ошибка запуска редактирования файла</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Галерея шаблонов временно недоступна. Повторите попытку позже.</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>В подключенном стороннем хранилище недостаточно свободного места. Освободите в нем место и повторите попытку.</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>Вы не можете редактировать заархивированные комнаты</value>
   </data>
@@ -608,7 +614,7 @@
     <value>Инструкция ИИ-агента не может превышать {0} символов</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Это действие доступно только в приватной комнате</value>
+    <value>Это действие доступно только в зашифрованной комнате</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Ответы чата</value>
@@ -645,5 +651,53 @@
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Имя навыка должно содержать от 1 до 64 символов, только строчные буквы, цифры и одиночные дефисы, и не должно начинаться или заканчиваться дефисом</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Навык с именем {0} уже есть в этой комнате. Используйте другое имя</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Сервер документов, подключённый к этому порталу, не может работать с зашифрованными файлами</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Зашифрованную комнату нельзя создать в стороннем хранилище</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Группу нельзя пригласить в зашифрованную комнату: ключи файлов выдаются каждому пользователю</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>В комнате нет файла, который принимает база знаний</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Ни один файл комнаты не удалось скопировать в базу знаний</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Комната защищает свое содержимое, а база знаний эту защиту не сохраняет. Подтвердите, чтобы продолжить</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Не удалось применить метаданные ко всем записям. Повторите попытку позже.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Ссылка была отозвана во время ее изменения</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Зашифрованную комнату нельзя создать из шаблона: файлы шаблона не зашифрованы</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>Пользователь {0} владеет архивной зашифрованной комнатой. Восстановите ее из архива, затем измените тип</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>Пользователь {0} владеет зашифрованными комнатами ({1}). Чтобы сделать аккаунт гостем, измените его тип, указав получателя, который примет комнаты</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Зашифрованные комнаты отключены на этом портале</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>Пользователь {0} не может принять зашифрованные комнаты этого аккаунта. Получателю нужны ключ шифрования и ключи каждого зашифрованного файла в этих комнатах</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Публичную комнату, комнату для заполнения форм или ИИ-агента нельзя зашифровать</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>Пользователь {0} владеет зашифрованными комнатами ({1}). Перед отключением аккаунта каждой комнате нужен другой владелец: сменить владельца может ее владелец или суперадминистратор, являющийся участником комнаты</value>
   </data>
 </root>

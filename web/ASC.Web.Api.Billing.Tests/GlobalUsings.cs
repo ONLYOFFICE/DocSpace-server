@@ -39,6 +39,7 @@ global using System.Collections.Concurrent;
 global using System.Collections.Specialized;
 global using System.Globalization;
 global using System.Net;
+global using System.Net.Http.Headers;
 global using System.Reflection;
 global using System.Security.Cryptography;
 global using System.Text;
@@ -59,6 +60,12 @@ global using DocSpace.API.SDK.Model;
 
 global using FluentAssertions;
 
+global using Medallion.Threading.Redis;
+
+global using Microsoft.Extensions.Caching.StackExchangeRedis;
+
+global using StackExchange.Redis;
+
 global using WireMock;
 global using WireMock.Matchers;
 global using WireMock.RequestBuilders;
@@ -70,9 +77,15 @@ global using WireMock.Util;
 
 global using Xunit;
 
+global using ZiggyCreatures.Caching.Fusion;
+global using ZiggyCreatures.Caching.Fusion.Serialization.SystemTextJson;
+
+global using AuditTrailDataApi = DocSpace.API.SDK.Api.Security.AuditTrailDataApi;
+global using CSPApi = DocSpace.API.SDK.Api.Security.CSPApi;
 global using HttpMethodAttribute = Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute;
 global using PaymentApi = DocSpace.API.SDK.Api.Portal.PaymentApi;
 global using PaymentController = ASCWebApi::ASC.Web.Api.Controllers.PaymentController;
 global using PortalQuotaApi = DocSpace.API.SDK.Api.Portal.QuotaApi;
+global using PortalUsersApi = DocSpace.API.SDK.Api.Portal.UsersApi;
 global using Task = System.Threading.Tasks.Task;
 global using User = ASC.Tests.Common.Data.User;

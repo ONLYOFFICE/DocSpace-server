@@ -71,10 +71,14 @@ global using RabbitMQ.Client;
 
 global using SocketIOClient;
 global using SocketIOClient.Common;
+global using SocketIOClient.Exceptions;
 
 global using Xunit;
+global using Xunit.Sdk;
+global using Xunit.v3;
 
 // Aliased, not imported: the AppHost namespace also has a `Constants` that would collide.
 global using AppHostConstants = ASC.AppHost.Configuration.Constants;
 global using AppPaths = ASC.AppHost.Configuration.AppPaths;
+global using HostPorts = ASC.AppHost.Configuration.HostPorts;
 global using TestArtifacts = ASC.AppHost.Configuration.TestArtifacts;

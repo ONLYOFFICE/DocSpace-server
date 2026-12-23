@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Gebruikersmigratie {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>{0} overgeslagen: items van het type {1} worden niet uitgepakt</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>Foto van {0} overgeslagen: {1}x{2} pixels is meer dan een profielfoto mag hebben</value>
+  </data>
 </root>

@@ -312,4 +312,10 @@ $__AuthorName がAIエージェントを削除しました： $RoomTitle</value>
   <data name="subject_AgentRemoved" xml:space="preserve">
     <value>${LetterLogoText}の通知。AIエージェントが削除されました</value>
   </data>
+  <data name="PrivateFolderTitle" xml:space="preserve">
+    <value>プライベートフォルダー</value>
+  </data>
+  <data name="PrivateRoomTitle" xml:space="preserve">
+    <value>暗号化ルーム</value>
+  </data>
 </root>

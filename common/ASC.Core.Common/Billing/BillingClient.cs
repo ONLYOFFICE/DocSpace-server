@@ -1,4 +1,4 @@
-// Copyright (C) Ascensio System SIA, 2009-2026
+﻿// Copyright (C) Ascensio System SIA, 2009-2026
 //
 // This program is a free software product. You can redistribute it and/or
 // modify it under the terms of the GNU Affero General Public License (AGPL)
@@ -36,6 +36,7 @@ namespace ASC.Core.Billing;
 [Scope]
 public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillingApi billingApi)
 {
+    private const string OkAnswer = "ok";
     private const int StripePaymentSystemId = 9;
     private const int AccountingPaymentSystemId = 11;
 
@@ -110,9 +111,9 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     }
 
     public async Task<string> GetPaymentUrlAsync(string portalId, IEnumerable<string> products,
-        string affiliateId = null, string partnerId = null, string campaign = null, string currency = null,
+        string affiliateId = null, string campaign = null, string currency = null,
         string language = null, string customerEmail = null, string quantity = null, string backUrl = null,
-        string successUrl = null)
+        string successUrl = null, string siteName = null)
     {
         EnsureConfigured();
 
@@ -122,7 +123,6 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
             ProductId = Multi(products?.Distinct()),
             PaymentSystemId = [StripePaymentSystemId.ToString()],
             AffiliateId = Optional(affiliateId),
-            PartnerId = Optional(partnerId),
             Campaign = Optional(campaign),
             Currency = Optional(currency),
             Language = Optional(language),
@@ -131,7 +131,8 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
             // BackRef - redirect url after payment
             BackRef = Optional(successUrl),
             // ShopUrl - redirect url when canceling a purchase (back to the shop)
-            ShopUrl = Optional(backUrl)
+            ShopUrl = Optional(backUrl),
+            SiteName = Optional(siteName)
         };
 
         var result = await billingApi.GetSinglePaymentUrlAsync(requestDto);
@@ -163,6 +164,17 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
         var result = await billingApi.DepositAsync(requestDto);
 
         return IsOk(result, "POST /billing/Deposit");
+    }
+
+    /// <summary>
+    /// Asks whether the portal has a wallet top-up that is not closed yet, so a manual top-up can warn about it.
+    /// Not cached: the answer changes right after a top-up. Does not block <see cref="TopUpDepositAsync"/>.
+    /// </summary>
+    public async Task<OpenDepositInfo> GetOpenDepositAsync(string portalId)
+    {
+        EnsureConfigured();
+
+        return await billingApi.GetOpenDepositAsync(new BillingPortalRequestDto { PortalId = [portalId] });
     }
 
     public async Task<bool> ChangePaymentAsync(string portalId, IEnumerable<string> products, IEnumerable<int> quantity,
@@ -236,8 +248,8 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
         return await billingApi.CalculateSubscriptionAsync(requestDto);
     }
 
-    public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(string partnerId,
-        bool wallet, List<string> productIds)
+    public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(bool wallet,
+        List<string> productIds)
     {
         ArgumentNullException.ThrowIfNull(productIds);
 
@@ -248,8 +260,7 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
         var requestDto = new GetProductsPricesRequestDto
         {
             ProductId = Multi(productIds),
-            PaymentSystemId = [paymentSystemId.ToString()],
-            PartnerId = Optional(partnerId)
+            PaymentSystemId = [paymentSystemId.ToString()]
         };
 
         var prices = await billingApi.GetProductsPricesAsync(requestDto);
@@ -287,7 +298,31 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
             new BillingProductRequestDto { PortalId = [portalId], ProductId = [productId] });
     }
 
-    public async Task<bool> GetDocsCloudTrialAsync(string portalId, DocsCloudTrialCustomer customer)
+    /// <summary>
+    /// Redeems a promo code for the portal; the billing service credits its bonus to the customer, at once or later,
+    /// and returns what it credits. A code it refuses comes back as a <see cref="BillingPromoCodeException"/>.
+    /// </summary>
+    /// <param name="portalId">The portal the code is redeemed for.</param>
+    /// <param name="promoCode">The promo code as the user entered it.</param>
+    /// <param name="initiator">The id of the user who redeems the code.</param>
+    /// <param name="siteName">The portal domain; it names the billing customer if the bonus creates it.</param>
+    public async Task<PromoCodeResult> ApplyPromoCodeAsync(string portalId, string promoCode, string initiator, string siteName = null)
+    {
+        EnsureConfigured();
+
+        var requestDto = new PromoCodeRequestDto
+        {
+            PortalId = [portalId],
+            Code = [promoCode],
+            Initiator = Optional(initiator),
+            SiteName = Optional(siteName)
+        };
+
+        return await billingApi.ApplyPromoCodeAsync(requestDto);
+    }
+
+    // Returns the answer of billing with the decision, so the caller can name its refusal.
+    public async Task<(bool Granted, string Answer)> GetDocsCloudTrialAsync(string portalId, DocsCloudTrialCustomer customer)
     {
         EnsureConfigured();
 
@@ -304,7 +339,9 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
 
         var result = await billingApi.GetDocsCloudTrialAsync(requestDto);
 
-        return IsOk(result, "POST /billing/getwdocstrial");
+        var answer = ReadAnswer(result, "POST /billing/getwdocstrial");
+
+        return (answer == OkAnswer, answer);
     }
 
     // A deposit and a trial are answered with the JSON string "ok" when billing did what was asked; another string is
@@ -313,11 +350,14 @@ public class BillingClient(IOptions<PaymentConfiguration> configuration, IBillin
     // after a refusal could pay twice.
     private static bool IsOk(string answer, string operation)
     {
-        var value = ReadJsonString(answer, operation)
+        return ReadAnswer(answer, operation) == OkAnswer;
+    }
+
+    private static string ReadAnswer(string answer, string operation)
+    {
+        return ReadJsonString(answer, operation)
             ?? throw new PaymentServiceContractException(BillingHttpClientExtension.ServiceName, operation, null,
                 new JsonException("The answer is null, not a JSON string"));
-
-        return value == "ok";
     }
 
     // The links come back as a JSON string the client reads itself, past the deserialization factory of Refit, so an
@@ -430,7 +470,6 @@ public class GetPaymentUrlRequestDto : BillingPortalRequestDto
     public List<string> ProductId { get; set; }
     public List<string> PaymentSystemId { get; set; }
     public List<string> AffiliateId { get; set; }
-    public List<string> PartnerId { get; set; }
 
     /// <summary>The marketing campaign identifier. The billing service expects the lowercase <c>campaign</c> key.</summary>
     [JsonPropertyName("campaign")]
@@ -446,6 +485,9 @@ public class GetPaymentUrlRequestDto : BillingPortalRequestDto
 
     /// <summary>The redirect URL when the purchase is cancelled (back to the shop).</summary>
     public List<string> ShopUrl { get; set; }
+
+    /// <summary>The portal domain; the billing customer created when the payment method is saved is named by it.</summary>
+    public List<string> SiteName { get; set; }
 }
 
 /// <summary>Request to top up the customer wallet (deposit).</summary>
@@ -458,6 +500,19 @@ public class DepositRequestDto : BillingPortalRequestDto
 
     /// <summary>Operation metadata serialized as a single JSON object string.</summary>
     public List<string> Metadata { get; set; }
+}
+
+/// <summary>Request to redeem a promo code for the portal.</summary>
+public class PromoCodeRequestDto : BillingPortalRequestDto
+{
+    /// <summary>The promo code as the user entered it, without surrounding spaces.</summary>
+    public List<string> Code { get; set; }
+
+    /// <summary>The id of the user who redeems the code.</summary>
+    public List<string> Initiator { get; set; }
+
+    /// <summary>The portal domain; it names the billing customer if the bonus creates it.</summary>
+    public List<string> SiteName { get; set; }
 }
 
 /// <summary>Request to change (up/downgrade) the current subscription quantities.</summary>
@@ -510,7 +565,6 @@ public class GetProductsPricesRequestDto
 {
     public List<string> ProductId { get; set; }
     public List<string> PaymentSystemId { get; set; }
-    public List<string> PartnerId { get; set; }
 }
 
 public static class BillingHttpClientExtension
@@ -523,6 +577,14 @@ public static class BillingHttpClientExtension
 
     private const string ErrorMarker = "{\"Message\":\"error";
     private const string NotFoundMarker = "{\"Message\":\"error: cannot find ";
+    private const string PromoCodeErrorMarker = "{\"Message\":\"error: promo_";
+
+    // A failure of the billing service itself, reported in the shape of a refusal: whether the code was redeemed and the
+    // bonus credited is unknown, so it is no refusal.
+    private const string PromoCodeFailedReason = "promo_failed";
+
+    // The reason codes of a refused promo code: promo_ and lower-case words.
+    private static readonly Regex _promoCodeReason = new("promo_[a-z_]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     public static void AddBillingHttpClient(this IServiceCollection services, IConfiguration configuration)
     {
@@ -615,22 +677,77 @@ public static class BillingHttpClientExtension
 
         if (string.IsNullOrEmpty(content))
         {
-            return new BillingNotConfiguredException("Billing response is null");
+            // an empty answer under a status that leaves the outcome unknown is a failure of the service all the same
+            return new BillingNotConfiguredException("Billing response is null") { ServiceFailed = !IsAnswerStatus(response.StatusCode) };
         }
 
+        // Only a successful answer refuses a code: a failing status or promo_failed leaves the outcome unknown, and it stays
+        // an ordinary billing failure below.
+        if (response.IsSuccessStatusCode &&
+            content.StartsWith(PromoCodeErrorMarker, StringComparison.OrdinalIgnoreCase) &&
+            GetPromoCodeReason(content) is { } reason &&
+            reason != PromoCodeFailedReason)
+        {
+            return new BillingPromoCodeException(reason);
+        }
+
+        // Callers take "cannot find" as an answer (no customer, no payments, no invoice). Billing gives it with 200 OK;
+        // a 4xx is still billing's answer about the request, but under a 5xx, a timeout (408) or a rate limit (429) the
+        // outcome is unknown, so the same body is an ordinary billing failure there.
         if (content.StartsWith(ErrorMarker, StringComparison.OrdinalIgnoreCase))
         {
-            return content.Contains(NotFoundMarker)
+            return IsAnswerStatus(response.StatusCode) && content.Contains(NotFoundMarker)
                 ? new BillingNotFoundException(content)
-                : new BillingException(content);
+                : new BillingException(content) { ServiceFailed = !IsAnswerStatus(response.StatusCode) };
         }
 
         if (!response.IsSuccessStatusCode)
         {
-            return new BillingException($"Billing request failed with status code {response.StatusCode} {content}");
+            return new BillingException($"Billing request failed with status code {response.StatusCode} {content}")
+            {
+                ServiceFailed = !IsAnswerStatus(response.StatusCode)
+            };
         }
 
         return null;
+    }
+
+    // Whether a status carries billing's answer about the request rather than an unknown outcome.
+    internal static bool IsAnswerStatus(HttpStatusCode status)
+    {
+        return (int)status < 500 && status is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests);
+    }
+
+    // A refused promo code is answered as {"Message":"error: promo_not_found"}, possibly with the reason in "Code" as well.
+    // Only the reason code itself is returned, never the rest of the body: it reaches the client of the API as the
+    // message. Null when the body names no reason, or does not parse: a body cut short may have named promo_failed, so
+    // what it would have said is unknown and is no refusal.
+    private static string GetPromoCodeReason(string content)
+    {
+        string text = null;
+
+        try
+        {
+            using var document = JsonDocument.Parse(content);
+            var root = document.RootElement;
+
+            if (root.TryGetProperty("Code", out var code) && code.ValueKind == JsonValueKind.String)
+            {
+                text = code.GetString();
+            }
+            else if (root.TryGetProperty("Message", out var message) && message.ValueKind == JsonValueKind.String)
+            {
+                text = message.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        var match = text is null ? Match.Empty : _promoCodeReason.Match(text);
+
+        return match.Success ? match.Value : null;
     }
 }
 
@@ -643,15 +760,47 @@ public class BillingException : Exception
     public BillingException(string message, Exception inner) : base(message, inner)
     {
     }
+
+    /// <summary>
+    /// The service gave no answer (no connection, TLS, timeout) or answered with a status that leaves the outcome
+    /// unknown (a 5xx, 408 or 429): a failure of the billing service, not an answer about the request. False for every
+    /// other failure.
+    /// </summary>
+    public bool ServiceFailed { get; init; }
+
+    /// <summary>
+    /// Whether this failure is to be logged, with <paramref name="serviceFailures"/> the throttle of the failures of the
+    /// service itself (<see cref="ServiceFailed"/>), which lets one through per interval. Any other failure answers one
+    /// request and is logged every time; it does not touch the throttle, so it never hides the start of a failure of the
+    /// service.
+    /// </summary>
+    public bool ShouldLog(WarningThrottle serviceFailures)
+    {
+        return !ServiceFailed || serviceFailures.ShouldLog();
+    }
 }
 
 public class BillingNotFoundException(string message) : BillingException(message);
 
 /// <summary>
+/// The billing service refused a promo code; <see cref="Code"/> says why, e.g. <c>promo_not_found</c>.
+/// </summary>
+public class BillingPromoCodeException(string code) : BillingException($"Promo code refused: {code}")
+{
+    public string Code { get; } = code;
+}
+
+/// <summary>
 /// The billing service gave no answer (DNS, connect, TLS, timeout). Unlike an error response, this does not
 /// mean the request was rejected: a request that timed out may still have been applied on the billing side.
 /// </summary>
-public class BillingTransportException(string message, Exception inner) : BillingException(message, inner);
+public class BillingTransportException : BillingException
+{
+    public BillingTransportException(string message, Exception inner) : base(message, inner)
+    {
+        ServiceFailed = true;
+    }
+}
 
 public class BillingLicenseTypeException(string message) : BillingException(message);
 

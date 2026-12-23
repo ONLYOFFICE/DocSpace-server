@@ -213,4 +213,10 @@
   <data name="UserMigration" xml:space="preserve">
     <value>Migrarea calendarului de utilizator {0} ({1}/{2})</value>
   </data>
+  <data name="ArchiveEntrySkipped" xml:space="preserve">
+    <value>S-a omis {0}: intrările de tip {1} nu sunt dezarhivate</value>
+  </data>
+  <data name="PhotoTooLarge" xml:space="preserve">
+    <value>S-a omis fotografia lui {0}: {1}x{2} pixeli depășește dimensiunea permisă pentru o fotografie de profil</value>
+  </data>
 </root>

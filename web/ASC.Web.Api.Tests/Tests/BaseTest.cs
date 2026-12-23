@@ -43,8 +43,14 @@ public class BaseTest(
     // so the owner Id is always the one belonging to this test's own portal — never shared.
     protected User Owner => _clients.Owner;
 
+    /// <summary>The client bundle of this test's portal, for the harness calls that take one (<c>CreateApiSystemClient</c>).</summary>
+    protected PortalClients Clients => _clients;
+
     /// <summary>The id of this test's own portal.</summary>
     protected int TenantId => _clients.TenantId;
+
+    /// <summary>The name of this test's own portal: on the Standalone stack, the alias the portal was registered with.</summary>
+    protected string PortalName => _clients.PortalName;
 
     /// <summary>The assembly's Aspire host, for the rare test that has to reach past the API.</summary>
     protected AspireAppFixture Fixture => fixture;
@@ -68,6 +74,7 @@ public class BaseTest(
     protected FilesApi _filesApi = null!;
     protected FoldersApi _foldersApi = null!;
     protected OperationsApi _operationsApi = null!;
+    protected DocSpace.API.SDK.Api.Rooms.AIApi _roomsAiApi = null!;
 
     protected HttpClient _identityClient = null!;
     protected ClientManagementApi _clientManagementApi = null!;
@@ -145,6 +152,7 @@ public class BaseTest(
         _filesApi = _clients.FilesApi;
         _foldersApi = _clients.FoldersApi;
         _operationsApi = _clients.OperationsApi;
+        _roomsAiApi = _clients.RoomsAiApi;
 
         _identityClient = _clients.IdentityHttpClient;
         _clientManagementApi = _clients.ClientManagementApi;

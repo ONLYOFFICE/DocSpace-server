@@ -71,6 +71,13 @@ public interface IBillingApi
     [Post("/billing/Deposit")]
     Task<string> DepositAsync([Body] DepositRequestDto requestDto);
 
+    /// <remarks>
+    /// A portal that is no billing customer comes back as a <see cref="BillingNotFoundException"/>; an unanswered check
+    /// at Stripe (<c>error: stripe unavailable</c>) as a <see cref="BillingException"/>.
+    /// </remarks>
+    [Post("/billing/GetOpenDeposit")]
+    Task<OpenDepositInfo> GetOpenDepositAsync([Body] BillingPortalRequestDto requestDto);
+
     [Post("/billing/ChangeSubscription")]
     Task<bool> ChangeSubscriptionAsync([Body] ChangeSubscriptionRequestDto requestDto);
 
@@ -91,6 +98,10 @@ public interface IBillingApi
 
     [Post("/billing/SubscriptionBalanceToWallet")]
     Task<SubscriptionToWalletResult> SubscriptionBalanceToWalletAsync([Body] BillingProductRequestDto requestDto);
+
+    /// <remarks>A code the billing service refuses comes back as a <see cref="BillingPromoCodeException"/>.</remarks>
+    [Post("/billing/applypromocode")]
+    Task<PromoCodeResult> ApplyPromoCodeAsync([Body] PromoCodeRequestDto requestDto);
 
     /// <remarks>Returns the raw response body; the billing service answers with the JSON string <c>"ok"</c> on success.</remarks>
     [Post("/billing/getwdocstrial")]

@@ -74,7 +74,7 @@ public class SendJoinInviteMailTests(
     /// <summary>Every kind of caller the endpoint can see; <c>null</c> is the anonymous visitor.</summary>
     public static TheoryData<EmployeeType?> Callers =>
     [
-        null,
+        (EmployeeType?)null,
         EmployeeType.DocSpaceAdmin,
         EmployeeType.RoomAdmin,
         EmployeeType.User,
@@ -111,35 +111,23 @@ public class SendJoinInviteMailTests(
         exception.ErrorCode.Should().Be(405);
     }
 
-    // Everything below needs the portal to accept a trusted domain first, and the Arrange step that
-    // does it (SaveMailDomainSettings) saves the tenant: on the integration host
-    // (base-domain = localhost) SaveTenantAsync rewrites the portal alias to 'localhost' and dies on
-    // the unique alias index with a 500 — the same constraint as the disabled save/restore cases in
-    // GreetingSaveTests. Re-enable when that is resolved.
-    //
-    // Until then everything this endpoint actually does — the anonymous self-registration the login
-    // page's "Register" link performs, the domain filter, the already-registered rejection — has no
-    // integration coverage, which is worth knowing before touching it again.
-    /*
     [Fact]
+    [Trait("Bug", "79040")]
     public async Task SendJoinInviteMail_Owner_AlreadyRegisteredEmail_ThrowsBadRequest()
     {
         // Arrange
         await _webApiClient.Authenticate(Owner);
-
         // Trusted domains must accept any domain before an invite is even attempted, otherwise
-        // the request is rejected earlier for an unrelated reason. (Ported from TS test titled
-        // "BUG 79040" — that test is a plain `test()`, not `test.fail()`, so it documents the
-        // already-correct behaviour rather than an open bug; no [Trait("Bug", ...)] is added.)
+        // the request is rejected earlier for an unrelated reason.
         await _commonSettingsApi.SaveMailDomainSettingsAsync(
-            new MailDomainSettingsRequestsDto(TenantTrustedDomainsType.All, [], true), TestContext.Current.CancellationToken);
+            new MailDomainSettingsRequestDto(TenantTrustedDomainsType.All, [], true), TestContext.Current.CancellationToken);
 
         var existingUser = await InviteContact(EmployeeType.User);
 
         // Act
         var exception = await Assert.ThrowsAsync<ApiException>(
             async () => await _messagesApi.SendJoinInviteMailAsync(
-                new AdminMessageBaseSettingsRequestsDto(existingUser.Email), TestContext.Current.CancellationToken));
+                new AdminMessageBaseSettingsRequestDto(existingUser.Email), TestContext.Current.CancellationToken));
 
         // Assert
         exception.ErrorCode.Should().Be(400);
@@ -152,14 +140,14 @@ public class SendJoinInviteMailTests(
         // Arrange
         await _webApiClient.Authenticate(Owner);
         await _commonSettingsApi.SaveMailDomainSettingsAsync(
-            new MailDomainSettingsRequestsDto(TenantTrustedDomainsType.All, [], true), TestContext.Current.CancellationToken);
+            new MailDomainSettingsRequestDto(TenantTrustedDomainsType.All, [], true), TestContext.Current.CancellationToken);
 
         await _webApiClient.Authenticate(null);
         var email = Initializer.FakerMember.Generate().Email;
 
         // Act
         var result = await _messagesApi.SendJoinInviteMailAsync(
-            new AdminMessageBaseSettingsRequestsDto(email), TestContext.Current.CancellationToken);
+            new AdminMessageBaseSettingsRequestDto(email), TestContext.Current.CancellationToken);
 
         // Assert
         result.StatusCode.Should().Be(200);
@@ -172,17 +160,16 @@ public class SendJoinInviteMailTests(
         // Arrange
         await _webApiClient.Authenticate(Owner);
         await _commonSettingsApi.SaveMailDomainSettingsAsync(
-            new MailDomainSettingsRequestsDto(TenantTrustedDomainsType.All, [], true), TestContext.Current.CancellationToken);
+            new MailDomainSettingsRequestDto(TenantTrustedDomainsType.All, [], true), TestContext.Current.CancellationToken);
 
         var email = Initializer.FakerMember.Generate().Email;
 
         // Act
         var result = await _messagesApi.SendJoinInviteMailAsync(
-            new AdminMessageBaseSettingsRequestsDto(email, "en-US"), TestContext.Current.CancellationToken);
+            new AdminMessageBaseSettingsRequestDto(email, "en-US"), TestContext.Current.CancellationToken);
 
         // Assert
         result.StatusCode.Should().Be(200);
         result.Response.Should().NotBeNullOrEmpty();
     }
-    */
 }

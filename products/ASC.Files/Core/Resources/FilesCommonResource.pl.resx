@@ -414,6 +414,12 @@
   <data name="ErrorMessage_StartEditing" xml:space="preserve">
     <value>Błąd startu edycji pliku</value>
   </data>
+  <data name="ErrorMessage_TemplateGalleryUnavailable" xml:space="preserve">
+    <value>Galeria szablonów jest tymczasowo niedostępna. Spróbuj ponownie później.</value>
+  </data>
+  <data name="ErrorMessage_ThirdPartyStorageFull" xml:space="preserve">
+    <value>W podłączonym magazynie zewnętrznym brakuje wolnego miejsca. Zwolnij w nim miejsce i spróbuj ponownie.</value>
+  </data>
   <data name="ErrorMessage_UpdateArchivedRoom" xml:space="preserve">
     <value>Nie możesz edytować zarchiwizowanych pokoi</value>
   </data>
@@ -608,7 +614,7 @@ Najwyższy poziom kompatybilności z docx, xlsx, pptx.</value>
     <value>Instrukcja agenta AI nie może być dłuższa niż {0} znaków</value>
   </data>
   <data name="ErrorMessage_PrivateRoomOnly" xml:space="preserve">
-    <value>Ta akcja jest dostępna tylko w prywatnym pokoju</value>
+    <value>Ta akcja jest dostępna tylko w zaszyfrowanym pokoju</value>
   </data>
   <data name="ChatOutputsFolder" xml:space="preserve">
     <value>Wyniki czatu</value>
@@ -645,5 +651,53 @@ Najwyższy poziom kompatybilności z docx, xlsx, pptx.</value>
   </data>
   <data name="ErrorMessage_SkillNameInvalid" xml:space="preserve">
     <value>Nazwa umiejętności musi mieć od 1 do 64 znaków, zawierać tylko małe litery, cyfry i pojedyncze łączniki oraz nie może zaczynać się ani kończyć łącznikiem</value>
+  </data>
+  <data name="ErrorMessage_SkillNameTaken" xml:space="preserve">
+    <value>Umiejętność o nazwie {0} już istnieje w tym pokoju. Użyj innej nazwy</value>
+  </data>
+  <data name="ErrorMessage_DocServiceEncryptionNotSupported" xml:space="preserve">
+    <value>Serwer dokumentów połączony z tym portalem nie może pracować z zaszyfrowanymi plikami</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOnThirdPartyNotSupported" xml:space="preserve">
+    <value>Nie można utworzyć zaszyfrowanego pokoju w pamięci masowej innej firmy</value>
+  </data>
+  <data name="ErrorMessage_GroupInPrivateRoom" xml:space="preserve">
+    <value>Nie można zaprosić grupy do zaszyfrowanego pokoju: klucze plików są wydawane każdemu użytkownikowi</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNoEligibleFiles" xml:space="preserve">
+    <value>W pokoju nie ma pliku akceptowanego przez bazę wiedzy</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseNothingCopied" xml:space="preserve">
+    <value>Nie udało się skopiować żadnego pliku z pokoju do bazy wiedzy</value>
+  </data>
+  <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
+    <value>Pokój chroni swoją zawartość, a baza wiedzy nie zachowuje tej ochrony. Potwierdź, aby kontynuować</value>
+  </data>
+  <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
+    <value>Nie udało się zastosować metadanych do wszystkich wpisów. Spróbuj ponownie później.</value>
+  </data>
+  <data name="ErrorMessage_PrivateLinkRevoked" xml:space="preserve">
+    <value>Link został unieważniony podczas jego zmiany</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomFromTemplate" xml:space="preserve">
+    <value>Nie można utworzyć zaszyfrowanego pokoju z szablonu: pliki szablonu nie są zaszyfrowane</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnedInArchive" xml:space="preserve">
+    <value>{0} jest właścicielem zarchiwizowanego zaszyfrowanego pokoju. Przywróć go z archiwum, a następnie zmień typ</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeDisabled" xml:space="preserve">
+    <value>{0} jest właścicielem zaszyfrowanych pokoi ({1}). Przed dezaktywacją konta każdy pokój wymaga innego właściciela: właściciela może zmienić właściciel pokoju lub superadministrator będący jego członkiem</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomOwnerCannotBeGuest" xml:space="preserve">
+    <value>{0} jest właścicielem zaszyfrowanych pokoi ({1}). Aby zmienić konto w gościa, zmień jego typ, wskazując odbiorcę, który przejmie pokoje</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsAppOff" xml:space="preserve">
+    <value>Zaszyfrowane pokoje są wyłączone w tym portalu</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomsCannotPassTo" xml:space="preserve">
+    <value>{0} nie może przejąć zaszyfrowanych pokoi tego konta. Odbiorca potrzebuje klucza szyfrowania oraz kluczy do każdego zaszyfrowanego pliku w tych pokojach</value>
+  </data>
+  <data name="ErrorMessage_PrivateRoomTypeNotSupported" xml:space="preserve">
+    <value>Pokoju publicznego, pokoju do wypełniania formularzy ani agenta AI nie można zaszyfrować</value>
   </data>
 </root>

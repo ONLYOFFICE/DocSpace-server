@@ -32,12 +32,15 @@
 
 import { composeToolsAdapters } from "@onlyoffice/ai-chat/core";
 
+import logger from "../log.js";
 import { asString, isObject } from "../narrow.js";
-import { markForwardHeadersToProvider } from "../requestContext.js";
+import { markForwardHeadersToProvider, setKnowledgeRoomIds } from "../requestContext.js";
 import {
   DOCSPACE_INTEGRATION_APPROVAL_SERVER_TYPE,
   HttpToolsAdapter,
+  safeGetToolsPrompt,
 } from "../tools/httpToolsAdapter.js";
+import { KNOWLEDGE_ROOMS_LIMIT, parseKnowledgeRoomIds } from "../tools/knowledgeRooms.js";
 import { systemToolsSource } from "../tools/systemTools.js";
 import { asyncHandler } from "./_helpers.js";
 import { assertAiAccess } from "./aiAccess.js";
@@ -57,10 +60,32 @@ import { assertAiAccess } from "./aiAccess.js";
 // engine-built-in web_search / web_crawling via the web-search
 // passthrough, and a second identical search tool would only confuse
 // the model.
+//
+// The knowledge bases the editor's chat has connected ride along as
+// `knowledgeRoomIds` - repeated in the query of `list`, an array in the
+// body of `call` - since the editor's rounds never pass through the chat
+// routes that read them off `actionArgs.knowledgeRooms`. They scope the
+// .NET knowledge search tool exactly as they do for the DocSpace chat:
+// without them the tool is not in the catalog and a call to it is refused.
 
 const EXCLUDED_TOOLS = new Set(["docspace_web_search", "docspace_web_crawling"]);
 
-const adapter = composeToolsAdapters(systemToolsSource, new HttpToolsAdapter());
+const httpTools = new HttpToolsAdapter();
+const adapter = composeToolsAdapters(systemToolsSource, httpTools);
+
+// Put the request's knowledge bases in place for the tool context
+// (`HttpToolsAdapter.toContext` reads them back), cut and validated as the
+// chat rounds cut and validate theirs.
+function applyKnowledgeRooms(value: unknown, route: string): void {
+  const list = Array.isArray(value) ? value : value === undefined ? [] : [value];
+  const { ids, dropped } = parseKnowledgeRoomIds(list);
+  if (dropped > 0) {
+    logger.warn(
+      `editor-tools/${route}: ${dropped} knowledgeRoomIds after the first ${KNOWLEDGE_ROOMS_LIMIT} room ids are ignored`,
+    );
+  }
+  setKnowledgeRoomIds(ids);
+}
 
 // Server types whose tools require an approval dialog before execution —
 // the same policy the DocSpace chat engine applies via systemServerTypes.
@@ -74,12 +99,22 @@ function approvalServerTypes(): Set<string> {
 export const editorToolsController = {
   // Sanitized catalog: exactly four fields per tool. Never forward the
   // raw TMCPItem entries — system-server listings can carry transport
-  // details that must not reach the browser.
+  // details that must not reach the browser. `prompt` is the fragment the
+  // .NET tools ship for this catalog (the knowledge search's "search first,
+  // cite the files" among them), the one the DocSpace chat appends to its
+  // system prompt; empty when it could not be read.
   list: asyncHandler(async (req, res) => {
     markForwardHeadersToProvider();
     const entityId = asString(req.query["entityId"]);
+    // The listing asks the system MCP servers with the caller's credentials: the access gate
+    // comes first (ts-ai-failure-paths.md §3).
+    await assertAiAccess(entityId);
+    applyKnowledgeRooms(req.query["knowledgeRoomIds"], "list");
 
-    const grouped = await adapter.getTools(entityId, { attachmentId: [] });
+    const [grouped, prompt] = await Promise.all([
+      adapter.getTools(entityId, { attachmentId: [] }),
+      safeGetToolsPrompt(httpTools, entityId, []),
+    ]);
     const approval = approvalServerTypes();
 
     const tools: Array<{
@@ -94,31 +129,24 @@ export const editorToolsController = {
         tools.push({
           name: item.name,
           description: item.description ?? "",
-          inputSchema: (item.inputSchema ?? {
-            type: "object",
-            properties: {},
-          }) as Record<string, unknown>,
+          inputSchema: item.inputSchema ?? { type: "object", properties: {} },
           // Server-type policy, overridable per tool: read-only (GET) MCP
           // operations arrive with `requireApproval: false` from
           // systemToolsSource and run without a dialog.
-          requireApproval:
-            approval.has(serverType) && item.requireApproval !== false,
+          requireApproval: approval.has(serverType) && item.requireApproval !== false,
         });
       }
     }
 
-    res.json({ tools });
+    res.json({ tools, prompt });
   }),
 
   call: asyncHandler(async (req, res) => {
     markForwardHeadersToProvider();
     const body = isObject(req.body) ? req.body : {};
     const name = typeof body["name"] === "string" ? body["name"].trim() : "";
-    const args = isObject(body["arguments"])
-      ? (body["arguments"] as Record<string, unknown>)
-      : {};
-    const entityId =
-      typeof body["entityId"] === "string" ? body["entityId"] : undefined;
+    const args = isObject(body["arguments"]) ? body["arguments"] : {};
+    const entityId = typeof body["entityId"] === "string" ? body["entityId"] : undefined;
 
     if (!name || EXCLUDED_TOOLS.has(name)) {
       res.status(400).json({ error: "Unknown tool name" });
@@ -127,7 +155,12 @@ export const editorToolsController = {
     // The system tools run against the MCP server with the caller's own
     // credentials and never pass through the AI service, so with AI switched
     // off a folder still got created and a file deleted (Bugs 84390, 84391).
+    // The name is judged before the gate: that order is contract, pinned by
+    // EditorToolAiDisabledTests (CONTRACT passthrough-13 in the route test).
     await assertAiAccess(entityId);
+    // Before the catalog is read: the knowledge search is offered, and runs,
+    // only for the bases the call names.
+    applyKnowledgeRooms(body["knowledgeRoomIds"], "call");
 
     // A name no adapter owns fell through to the last one, whose "tool not
     // available" came back as a 200 tool result — right for a chat round,

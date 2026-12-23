@@ -36,7 +36,7 @@ using Microsoft.AspNetCore.Http.Extensions;
 namespace ASC.Web.Files.Utils;
 
 [Singleton]
-public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvider distributedLockProvider)
+public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvider distributedLockProvider, ILogger<FileConverterQueue> logger)
 {
     private const string Cache_key_prefix = "asc_file_converter_queue_";
 
@@ -54,9 +54,10 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
     {
         var cacheKey = GetCacheKey<T>();
 
-        await using (await distributedLockProvider.TryAcquireLockAsync($"lock_{cacheKey}"))
+        await using (await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey)))
         {
-            var task = await PeekTask(file, cacheKey);
+            var tasks = await LoadFromCacheAsync(cacheKey);
+            var task = FindLast(tasks, file);
 
             if (task != null)
             {
@@ -65,7 +66,7 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
                     return;
                 }
 
-                await DequeueAsync(task, cacheKey);
+                tasks.RemoveAll(x => IsSameEntry(x, task));
             }
 
             var queueResult = new FileConverterOperationResult
@@ -88,33 +89,33 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
                 OutputType = outputType
             };
 
-            await EnqueueAsync(queueResult, cacheKey);
+            tasks.Add(queueResult);
+
+            await SaveToCacheAsync(tasks, cacheKey);
         }
-    }
-
-    private async Task EnqueueAsync(FileConverterOperationResult val, string cacheKey)
-    {
-        var fromCache = (await LoadFromCacheAsync(cacheKey)).ToList();
-
-        fromCache.Add(val);
-
-        await SaveToCacheAsync(fromCache, cacheKey);
     }
 
     private async Task DequeueAsync(FileConverterOperationResult val, string cacheKey)
     {
-        var fromCache = (await LoadFromCacheAsync(cacheKey)).ToList();
+        await using (await TakeLockOrNoneAsync(cacheKey))
+        {
+            var tasks = await LoadFromCacheAsync(cacheKey);
 
-        fromCache.Remove(val);
-
-        await SaveToCacheAsync(fromCache, cacheKey);
+            if (tasks.RemoveAll(x => IsSameEntry(x, val)) > 0)
+            {
+                await SaveToCacheAsync(tasks, cacheKey);
+            }
+        }
     }
 
     private async Task<FileConverterOperationResult> PeekTask<T>(File<T> file, string cacheKey)
     {
-        var exist = await LoadFromCacheAsync(cacheKey);
+        return FindLast(await LoadFromCacheAsync(cacheKey), file);
+    }
 
-        return exist.LastOrDefault(x =>
+    private static FileConverterOperationResult FindLast<T>(List<FileConverterOperationResult> tasks, File<T> file)
+    {
+        return tasks.LastOrDefault(x =>
                 {
                     var fileId = JsonDocument.Parse(x.Source).RootElement.GetProperty("id").Deserialize<T>();
                     return string.Compare(file.Id?.ToString(), fileId.ToString(), StringComparison.OrdinalIgnoreCase) == 0;
@@ -139,10 +140,97 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
         return queueTasks;
     }
 
-    public async Task SetAllTask<T>(List<FileConverterOperationResult> queueTasks)
+    /// <summary>
+    /// Saves what a pass of the converter did. The pass takes seconds, and requests keep changing the list meanwhile,
+    /// so the pass does not save its own copy: under the lock of the queue, the list as it is stored now takes the
+    /// entries of the pass (see <see cref="Merge"/>). A pass has already stored its converted files when it gets
+    /// here, and a pass whose state is not saved is run again and stores them a second time: when the lock cannot be
+    /// taken, the state is saved without it, as it was before the lock existed.
+    /// </summary>
+    /// <param name="loaded">The entries the pass started with.</param>
+    /// <param name="kept">Those of them the pass keeps, in the state it left them in.</param>
+    public async Task SaveChangesAsync<T>(IReadOnlyCollection<FileConverterOperationResult> loaded, IReadOnlyCollection<FileConverterOperationResult> kept)
     {
         var cacheKey = GetCacheKey<T>();
-        await SaveToCacheAsync(queueTasks, cacheKey);
+
+        await using (await TakeLockOrNoneAsync(cacheKey))
+        {
+            await SaveToCacheAsync(Merge(await LoadFromCacheAsync(cacheKey), loaded, kept), cacheKey);
+        }
+    }
+
+    // 1 from a lock that was not given until the next one that is; the queues of both id types share it
+    private int _lockRefused;
+
+    /// <summary>
+    /// The lock of the queue, or none when it is not given or cannot be asked for (Redis does not answer): the pass of the converter, the read of a finished
+    /// status and the removal of finished entries nobody read then write the queue without it rather than fail, as they
+    /// did before the queue had a lock. The refusal is logged as a warning when it starts and at debug level after
+    /// that, until a lock is given again: the converter passes once a second, and more often while it converts.
+    /// </summary>
+    private async Task<IDistributedLockHandle> TakeLockOrNoneAsync(string cacheKey)
+    {
+        try
+        {
+            var handle = await distributedLockProvider.TryAcquireLockAsync(GetLockKey(cacheKey));
+            Volatile.Write(ref _lockRefused, 0);
+
+            return handle;
+        }
+        catch (Exception e)
+        {
+            if (Interlocked.Exchange(ref _lockRefused, 1) == 0)
+            {
+                logger.WarningConverterQueueSavedWithoutLock(cacheKey, e);
+            }
+            else
+            {
+                logger.DebugConverterQueueStillWithoutLock(cacheKey);
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The stored list after a pass: an entry the pass started with is in the state the pass left it in, or gone when
+    /// the pass dropped it; an entry added during the pass stays as it is; an entry the pass started with that is no
+    /// longer stored (its result was handed out, or a new request for the file replaced it) is not brought back.
+    /// </summary>
+    internal static List<FileConverterOperationResult> Merge(
+        IEnumerable<FileConverterOperationResult> stored,
+        IReadOnlyCollection<FileConverterOperationResult> loaded,
+        IReadOnlyCollection<FileConverterOperationResult> kept)
+    {
+        List<FileConverterOperationResult> result = [];
+
+        foreach (var entry in stored)
+        {
+            if (!loaded.Any(x => IsSameEntry(x, entry)))
+            {
+                result.Add(entry);
+
+                continue;
+            }
+
+            var left = kept.FirstOrDefault(x => IsSameEntry(x, entry));
+
+            if (left != null)
+            {
+                result.Add(left);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// One request for a conversion: the same file and version of the same portal, asked at the same moment. A later
+    /// request for the same file is another entry.
+    /// </summary>
+    internal static bool IsSameEntry(FileConverterOperationResult x, FileConverterOperationResult y)
+    {
+        return x.TenantId == y.TenantId && x.StartDateTime == y.StartDateTime && string.Equals(x.Source, y.Source, StringComparison.Ordinal);
     }
 
 
@@ -201,27 +289,30 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
                                DateTime.UtcNow - x.StopDateTime > TimeSpan.FromMinutes(10));
     }
 
-    private async Task<List<FileConverterOperationResult>> DeleteOrphanCacheItemAsync(IEnumerable<FileConverterOperationResult> queueTasks, string cacheKey)
+    private async Task<List<FileConverterOperationResult>> DeleteOrphanCacheItemAsync(List<FileConverterOperationResult> queueTasks, string cacheKey)
     {
-        var listTasks = queueTasks.ToList();
-
-        if (listTasks.RemoveAll(IsOrphanCacheItem) > 0)
+        if (!queueTasks.Exists(IsOrphanCacheItem))
         {
-            await SaveToCacheAsync(listTasks, cacheKey);
+            return queueTasks;
         }
 
-        return listTasks;
+        await using (await TakeLockOrNoneAsync(cacheKey))
+        {
+            var tasks = await LoadFromCacheAsync(cacheKey);
+
+            if (tasks.RemoveAll(IsOrphanCacheItem) > 0)
+            {
+                await SaveToCacheAsync(tasks, cacheKey);
+            }
+
+            return tasks;
+        }
     }
 
     private async Task SaveToCacheAsync(List<FileConverterOperationResult> queueTasks, string cacheKey)
     {
-        if (queueTasks.Count == 0)
-        {
-            await hybridCache.RemoveAsync(cacheKey);
-
-            return;
-        }
-
+        // Not SetSharedAsync: that one leaves no copy in the memory of this process while the distributed level
+        // answers, and LoadFromCacheAsync falls back on this copy when the level cannot be read.
         await hybridCache.SetAsync(cacheKey, queueTasks, TimeSpan.FromMinutes(15));
     }
 
@@ -230,9 +321,24 @@ public class FileConverterQueue(IFusionCache hybridCache, IDistributedLockProvid
         return $"{Cache_key_prefix}_{typeof(T).Name}".ToLowerInvariant();
     }
 
+    /// <summary>
+    /// A copy of the list as it is stored now. With a distributed level it is read there and not from the copy in the
+    /// memory of this process: another process (the API adds requests and hands results out, the converter saves its
+    /// passes) changes the list at any moment, and the notification of its write is ignored by a process whose own copy
+    /// is newer by its clock, so with the clocks of two hosts apart that copy stayed in place until it expired: the
+    /// converter did not see new requests and the API kept answering progress 0 (BackplaneClockSkewBehaviourTests).
+    /// No entry there is an empty queue. Only when the level cannot be read does the copy in memory stand in.
+    /// </summary>
     private async Task<List<FileConverterOperationResult>> LoadFromCacheAsync(string cacheKey)
     {
-        return await hybridCache.GetOrDefaultAsync<List<FileConverterOperationResult>>(cacheKey) ?? [];
+        var stored = await hybridCache.TryGetSharedAsync<List<FileConverterOperationResult>>(cacheKey);
+
+        return [.. stored.GetValueOrDefault([]) ?? []];
+    }
+
+    private static string GetLockKey(string cacheKey)
+    {
+        return $"lock_{cacheKey}";
     }
 }
 
@@ -272,7 +378,8 @@ public class FileConverter(
     TempStream tempStream,
     IHttpContextAccessor httpContextAccessor,
     WebhookManager webhookManager,
-    NotifyClient notifyClient)
+    NotifyClient notifyClient,
+    ILogger<FileConverter> logger)
 {
     public bool EnableAsUploaded => fileUtility.ExtsMustConvert.Count > 0 && !string.IsNullOrEmpty(filesLinkUtility.DocServiceConverterUrl);
 
@@ -360,14 +467,10 @@ public class FileConverter(
         request.RequestUri = new Uri(convertUri);
 
         var httpClient = clientFactory.CreateClient(nameof(DocumentService));
-        var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
 
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new Exception($"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
-        }
+        var response = await SendToDocServiceAsync(httpClient, request);
 
-        return await ResponseStream.FromMessageAsync(response);
+        return await ResponseStream.FromUpstreamMessageAsync(response, DocServiceReadFailed);
     }
 
     public async Task<FileOperationResult> ExecSynchronouslyAsync<T>(File<T> file, bool updateIfExist, string outputType)
@@ -550,39 +653,12 @@ public class FileConverter(
 
         var httpClient = clientFactory.CreateClient(nameof(DocumentService));
 
-        try
-        {
-            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        using var response = await SendToDocServiceAsync(httpClient, request);
+        await using var convertedFileStream = await ResponseStream.FromUpstreamMessageAsync(response, DocServiceReadFailed);
+        newFile.ContentLength = convertedFileStream.Length;
+        newFile = await fileDao.SaveFileAsync(newFile, convertedFileStream);
 
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new Exception($"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
-            }
-
-            await using var convertedFileStream = await ResponseStream.FromMessageAsync(response);
-            newFile.ContentLength = convertedFileStream.Length;
-            newFile = await fileDao.SaveFileAsync(newFile, convertedFileStream);
-
-            if (!isNewFile)
-            {
-                await socketManager.UpdateFileAsync(newFile);
-            }
-            else
-            {
-                await socketManager.CreateFileAsync(newFile);
-            }
-        }
-        catch (HttpRequestException e)
-        {
-            var errorString = $"HttpRequestException: {e.StatusCode}";
-
-            if (e.StatusCode != HttpStatusCode.NotFound)
-            {
-                errorString += $" Error {e.Message}";
-            }
-
-            throw new Exception(errorString);
-        }
+        await NotifyConvertedFileAsync(newFile, isNewFile);
 
         await filesMessageService.SendAsync(MessageAction.FileConverted, newFile, MessageInitiator.DocsService, newFile.Title);
 
@@ -668,32 +744,45 @@ public class FileConverter(
 
         var httpClient = clientFactory.CreateClient(nameof(DocumentService));
 
+        using var response = await SendToDocServiceAsync(httpClient, request);
+        await using var convertedFileStream = await ResponseStream.FromUpstreamMessageAsync(response, DocServiceReadFailed);
+
+        return await StoreConvertedFileAsync(newFile, isNewFile, convertedFileStream, headers, action);
+    }
+
+    /// <summary>
+    /// Fetches the converted copy from the address the document service gave. A failed send, an answer with an error
+    /// and a body that breaks off were plain exceptions, a 500; they are failures of the document service, a 502, as
+    /// for the conversion itself. Only these steps are: the save of the copy, its audit and its marks keep their own
+    /// statuses. No token is passed, so a cancelled send is the client's timeout. The message of the failure names the
+    /// internal address of the document service: it stays inside.
+    /// </summary>
+    private static async Task<HttpResponseMessage> SendToDocServiceAsync(HttpClient httpClient, HttpRequestMessage request)
+    {
+        HttpResponseMessage response;
         try
         {
-            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new Exception($"{FilesCommonResource.ErrorMessage_DocServiceException} {response.StatusCode}");
-            }
-
-            await using var convertedFileStream = await ResponseStream.FromMessageAsync(response);
-
-            newFile = await StoreConvertedFileAsync(newFile, isNewFile, convertedFileStream, headers, action);
+            response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
         }
-        catch (HttpRequestException e)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
-            var errorString = $"HttpRequestException: {e.StatusCode}";
-
-            if (e.StatusCode != HttpStatusCode.NotFound)
-            {
-                errorString += $" Error {e.Message}";
-            }
-
-            throw new Exception(errorString);
+            throw DocServiceReadFailed(e);
         }
 
-        return newFile;
+        if (!response.IsSuccessStatusCode)
+        {
+            var statusCode = response.StatusCode;
+            response.Dispose();
+
+            throw new CustomHttpException(HttpStatusCode.BadGateway, $"{FilesCommonResource.ErrorMessage_DocServiceException} {statusCode}");
+        }
+
+        return response;
+    }
+
+    private static CustomHttpException DocServiceReadFailed(Exception e)
+    {
+        return new CustomHttpException(HttpStatusCode.BadGateway, FilesCommonResource.ErrorMessage_DocServiceException, e);
     }
 
     /// <summary>
@@ -714,14 +803,7 @@ public class FileConverter(
         newFile.ContentLength = convertedFileStream.Length;
         newFile = await daoFactory.GetFileDao<T>().SaveFileAsync(newFile, convertedFileStream);
 
-        if (!isNewFile)
-        {
-            await socketManager.UpdateFileAsync(newFile);
-        }
-        else
-        {
-            await socketManager.CreateFileAsync(newFile);
-        }
+        await NotifyConvertedFileAsync(newFile, isNewFile);
 
         if (headers != null)
         {
@@ -735,6 +817,29 @@ public class FileConverter(
         await fileMarker.MarkAsNewAsync(newFile);
 
         return newFile;
+    }
+
+    /// <summary>
+    /// Tells the open clients about a converted file that is saved. Best effort: a failure of the socket service once
+    /// the file is stored used to fail the conversion as well; it is logged instead.
+    /// </summary>
+    private async Task NotifyConvertedFileAsync<T>(File<T> newFile, bool isNewFile)
+    {
+        try
+        {
+            if (!isNewFile)
+            {
+                await socketManager.UpdateFileAsync(newFile);
+            }
+            else
+            {
+                await socketManager.CreateFileAsync(newFile);
+            }
+        }
+        catch (Exception e)
+        {
+            logger.WarningConvertedFileNotice($"{newFile.Id}", e);
+        }
     }
 
     /// <summary>

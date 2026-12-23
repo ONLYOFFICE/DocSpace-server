@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using Constants = ASC.Core.Users.Constants;
-
 namespace ASC.Web.Core.Quota;
 
 [Scope]
@@ -50,7 +48,7 @@ public class CountPaidUserChecker(
 
     public override async Task CheckAddAsync(int tenantId, int newValue)
     {
-        if ((await tariffService.GetTariffAsync(tenantId)).State > TariffState.Paid)
+        if ((await tariffService.GetTariffAsync(tenantId)).IsRestricted)
         {
             throw new BillingNotFoundException(Resource.ErrorNotAllowedOption);
         }
@@ -65,7 +63,7 @@ public class CountPaidUserStatistic(IServiceProvider serviceProvider) : ITenantQ
     public async Task<int> GetValueAsync()
     {
         var userManager = serviceProvider.GetService<UserManager>();
-        var adminsCount = (await userManager.GetUsersByGroupAsync(Constants.GroupRoomAdmin.ID)).Length;
+        var adminsCount = await userManager.GetRoomAdminsCountAsync();
 
         return adminsCount;
     }

@@ -62,7 +62,13 @@ public class SecurityContext(
         return await AuthenticateMeAsync(new UserAccount(u, tenantid, userFormatter), funcLoginEvent, additionalClaims);
     }
 
-    public async Task<bool> AuthenticateMeAsync(string cookie)
+    /// <summary>Signs the user of the auth cookie in. False for a cookie that does not authenticate, and also when the check of its user failed, which is logged; a failure to read the portal's cookie settings throws.</summary>
+    public Task<bool> AuthenticateMeAsync(string cookie) => AuthenticateByCookieAsync(cookie, throwOnFailure: false);
+
+    /// <summary>As <see cref="AuthenticateMeAsync(string)"/>, but a check that failed (the database is down) throws: for a caller that must not read it as a refusal.</summary>
+    public Task<bool> AuthenticateMeOrThrowAsync(string cookie) => AuthenticateByCookieAsync(cookie, throwOnFailure: true);
+
+    private async Task<bool> AuthenticateByCookieAsync(string cookie, bool throwOnFailure)
     {
         if (string.IsNullOrEmpty(cookie))
         {
@@ -100,7 +106,7 @@ public class SecurityContext(
                     ipFrom = "from " + httpContextAccessor?.HttpContext.Connection.RemoteIpAddress;
                 }
 
-                logger.WarningCanNotDecrypt(cookie, ipFrom, address);
+                logger.WarningCanNotDecrypt(ipFrom, address);
             }
 
             return false;
@@ -150,15 +156,20 @@ public class SecurityContext(
         }
         catch (InvalidCredentialException ice)
         {
-            logger.AuthenticateDebug(cookie, tenant, userid, ice);
+            logger.AuthenticateDebug(tenant, userid, ice);
         }
         catch (SecurityException se)
         {
-            logger.AuthenticateDebug(cookie, tenant, userid, se);
+            logger.AuthenticateDebug(tenant, userid, se);
         }
-        catch (Exception err)
+        catch (BillingException be) when (throwOnFailure && SocketHandshakeRules.IsRefusal(be))
         {
-            logger.AuthenticateError(cookie, tenant, userid, err);
+            // An LDAP user on a plan without LDAP: a refusal, not a check that failed.
+            logger.AuthenticateDebug(tenant, userid, be);
+        }
+        catch (Exception err) when (!throwOnFailure)
+        {
+            logger.AuthenticateError(tenant, userid, err);
         }
 
 
@@ -289,17 +300,30 @@ public class SecurityContext(
 
     public async Task SetUserPasswordHashAsync(Guid userID, string passwordHash)
     {
+        await DemandNewPasswordHashAsync(userID, passwordHash);
+
+        await authentication.SetUserPasswordHashAsync(userID, passwordHash);
+    }
+
+    /// <summary>
+    /// Refuses a password hash that is the current one of the account with a <see cref="PasswordException"/> (400).
+    /// <see cref="SetUserPasswordHashAsync"/> checks it too; a caller that changes other data before it sets the
+    /// password calls this first, so a refused call changes nothing.
+    /// </summary>
+    public async Task DemandNewPasswordHashAsync(Guid userID, string passwordHash)
+    {
         var tenantid = tenantManager.GetCurrentTenantId();
         var u = await userManager.GetUsersByPasswordHashAsync(tenantid, userID.ToString(), passwordHash);
         if (!Equals(u, Users.Constants.LostUser))
         {
             throw new PasswordException("A new password must be used");
         }
-
-        await authentication.SetUserPasswordHashAsync(userID, passwordHash);
     }
 
-    public class PasswordException(string message) : Exception(message);
+    // Derives from ArgumentException so that every caller answers 400 for a new password equal to the current one:
+    // only PUT people/{userid}/password caught it, the wizard and re-registering an existing account left it as an
+    // exception nothing maps (500).
+    public class PasswordException(string message) : ArgumentException(message);
 }
 
 [Scope]

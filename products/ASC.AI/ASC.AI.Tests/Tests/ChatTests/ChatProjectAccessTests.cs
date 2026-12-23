@@ -62,12 +62,10 @@ public class ChatProjectAccessTests(AspireAppFixture fixture) : ChatProjectTestB
     }
 
     /// <summary>
-    /// An administrator reads every room but is not in the project (<c>inRoom</c> is false), and the chat service's own
-    /// rule is that only members chat there. Measured: the thread is created, so the administrator gets into a project
-    /// they were never invited to.
+    /// A DocSpace administrator outside an AI project does not see it: the entity gate refuses the thread with the
+    /// same <c>Entity "id" is not accessible</c> as for any outsider, and nothing is created.
     /// </summary>
     [Fact]
-    [Trait("Category", "Bug")]
     public async Task Create_DocSpaceAdminNotInTheProject_Returns403()
     {
         var (_, model) = await NewChatModelAsync();
@@ -78,6 +76,9 @@ public class ChatProjectAccessTests(AspireAppFixture fixture) : ChatProjectTestB
         var exception = await Assert.ThrowsAsync<ApiException>(async () => await CreateProjectThreadAsync(projectId));
 
         exception.ErrorCode.Should().Be(403);
+        // ErrorContent is the raw JSON body, where the quotes around the id are escaped: compare the parsed message.
+        using var body = JsonDocument.Parse(exception.ErrorContent!.ToString()!);
+        body.RootElement.GetProperty("error").GetString().Should().Be($"Entity \"{projectId}\" is not accessible");
     }
 
     [Fact]

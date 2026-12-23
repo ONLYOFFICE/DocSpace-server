@@ -33,22 +33,21 @@
 
 namespace ASC.Tests.Common.ApiFactories;
 
-/// <summary>An event the socket service delivered to a <see cref="PortalSocket"/>.</summary>
+/// <summary>An event the socket hub delivered to a <see cref="PortalSocket"/>.</summary>
 /// <param name="Name">The event name, such as <c>s:modify-folder</c>.</param>
 /// <param name="Payload">The first argument of the event; undefined when it came without one.</param>
 public sealed record SocketEvent(string Name, JsonElement Payload);
 
 /// <summary>
-/// A real Socket.IO client connected to the running socket service the way the browser is: it authenticates with
+/// A real Socket.IO client connected to the socket hub of Web.Studio (of the Monolith on its stack) the way the browser is: it authenticates with
 /// the <c>asc_auth_key</c> cookie, joins rooms through <c>subscribe</c> and records what it receives. A test therefore
-/// covers the whole way of an event: the API call, the C# notifier, the route of the Node service, the room and the
-/// delivery.
+/// covers the whole way of an event: the API call, the C# notifier, the hub method, the room and the delivery.
 /// </summary>
 /// <remarks>
-/// It connects past the router and sends the two headers the router would add: the service builds the portal address
-/// it checks the cookie against from them (<c>portalManager.js</c>). The service answers a <c>subscribe</c> with
-/// nothing to wait for, but that frame is on the wire before the test starts the request that causes the event, and
-/// that request has to pass the API, the database and the background sender to come back to the same Node process.
+/// It connects past the router and sends the two headers the router would add: Web.Studio finds the portal the cookie
+/// belongs to by them. The hub answers a <c>subscribe</c> with nothing to wait for, but that frame is on the wire
+/// before the test starts the request that causes the event, and that request has to pass the API, the database and
+/// the background sender to come back to the same Web.Studio process.
 /// </remarks>
 public sealed class PortalSocket : IAsyncDisposable
 {
@@ -64,7 +63,7 @@ public sealed class PortalSocket : IAsyncDisposable
     private readonly Lock _eventsLock = new();
     private readonly List<SocketEvent> _events = [];
 
-    private PortalSocket(string portalName, string? token)
+    private PortalSocket(string portalName, string? token, string? authorization = null)
     {
         var headers = new Dictionary<string, string>
         {
@@ -77,12 +76,18 @@ public sealed class PortalSocket : IAsyncDisposable
             headers["Cookie"] = $"asc_auth_key={token}";
         }
 
+        if (authorization is not null)
+        {
+            headers["Authorization"] = authorization;
+        }
+
         _socket = new SocketIO(
-            new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), AppHostConstants.SocketIoPort).Uri,
+            new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), HostPorts.Of(ServiceLogs.MonolithRequested ? AppHostConstants.MonolithPort : AppHostConstants.WebstudioPort)).Uri,
             new SocketIOOptions
             {
-                Transport = TransportProtocol.WebSocket,
-                AutoUpgrade = false,
+                // A browser cannot put a header on a WebSocket: with one, the client starts by polling.
+                Transport = authorization is null ? TransportProtocol.WebSocket : TransportProtocol.Polling,
+                AutoUpgrade = authorization is not null,
                 Reconnection = false,
                 ConnectionTimeout = _connectionTimeout,
                 ExtraHeaders = headers
@@ -92,21 +97,44 @@ public sealed class PortalSocket : IAsyncDisposable
     }
 
     /// <summary>
-    /// Connects to the socket service and waits until it has finished setting the connection up.
+    /// Connects to the socket hub and waits until it has finished setting the connection up.
     /// </summary>
     /// <param name="portalName">The portal the connection belongs to.</param>
     /// <param name="token">The value of the auth cookie; null connects without one.</param>
     /// <param name="cancellationToken">Cancels the wait.</param>
     public static async Task<PortalSocket> ConnectAsync(string portalName, string? token, CancellationToken cancellationToken)
     {
-        var socket = new PortalSocket(portalName, token);
+        return await ConnectAsync(new PortalSocket(portalName, token), cancellationToken);
+    }
 
+    /// <summary>
+    /// Connects with an Authorization header and no cookie, as the client's SocketHelper does in a frame that has an
+    /// OAuth token: by polling first, then upgraded.
+    /// </summary>
+    /// <param name="portalName">The portal the connection belongs to.</param>
+    /// <param name="authorization">The whole value of the header.</param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    public static async Task<PortalSocket> ConnectWithHeaderAsync(string portalName, string authorization, CancellationToken cancellationToken)
+    {
+        return await ConnectAsync(new PortalSocket(portalName, null, authorization), cancellationToken);
+    }
+
+    private static async Task<PortalSocket> ConnectAsync(PortalSocket socket, CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.StartNew();
         try
         {
             await socket._socket.ConnectAsync(cancellationToken);
             await socket.WaitForAsync(ConnectionInitEvent, _ => true, _connectionTimeout, cancellationToken);
 
             return socket;
+        }
+        catch (ConnectionException e) when (started.Elapsed >= _connectionTimeout - TimeSpan.FromSeconds(1))
+        {
+            // A second of margin: the timer of the client may fire a little before this watch shows the whole timeout.
+            // The client reports a server that never answered as it reports a refusal: a test of a refusal must not pass on it.
+            await socket.DisposeAsync();
+            throw new TimeoutException($"The socket hub did not answer the connection in {_connectionTimeout}.", e);
         }
         catch
         {
@@ -124,6 +152,22 @@ public sealed class PortalSocket : IAsyncDisposable
     public Task SubscribeAsync(bool individual, CancellationToken cancellationToken, params string[] roomParts)
     {
         return _socket.EmitAsync("subscribe", [new { roomParts, individual }], cancellationToken);
+    }
+
+    /// <summary>Joins rooms by their full names (<c>1-backup</c>), as the management client of a server installation does.</summary>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <param name="rooms">The full room names to join.</param>
+    public Task SubscribeInSpacesAsync(CancellationToken cancellationToken, params string[] rooms)
+    {
+        return _socket.EmitAsync("subscribeInSpaces", [new { roomParts = rooms, individual = false }], cancellationToken);
+    }
+
+    /// <summary>Asks to join rooms with each part wrapped in an array, as a crafted client can send it.</summary>
+    /// <param name="cancellationToken">Cancels the send.</param>
+    /// <param name="roomParts">The room parts to wrap.</param>
+    public Task SubscribeWithNestedPartsAsync(CancellationToken cancellationToken, params string[] roomParts)
+    {
+        return _socket.EmitAsync("subscribe", [new { roomParts = roomParts.Select(part => new[] { part }).ToArray(), individual = false }], cancellationToken);
     }
 
     /// <summary>Waits for an event that matches, whether it has already arrived or not.</summary>
@@ -149,6 +193,40 @@ public sealed class PortalSocket : IAsyncDisposable
             {
                 throw new TimeoutException(
                     $"No matching '{name}' event arrived in time. Received: [{string.Join(", ", Received())}]");
+            }
+
+            await Task.Delay(_pollInterval, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Waits until at least <paramref name="count"/> events that match have arrived, counting the ones already there,
+    /// and returns the last of them. For an entry that was announced before the action under test: the action has to
+    /// add an event of its own, an earlier one in flight cannot stand in for it.
+    /// </summary>
+    /// <exception cref="TimeoutException">Too few matched in time; the message lists what did arrive.</exception>
+    public async Task<SocketEvent> WaitForCountAsync(
+        string name,
+        Func<JsonElement, bool> match,
+        int count,
+        TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        var deadline = DateTime.UtcNow.Add(timeout ?? _defaultEventTimeout);
+
+        while (true)
+        {
+            var found = FindAll(name, match);
+
+            if (found.Count >= count)
+            {
+                return found[^1];
+            }
+
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException(
+                    $"{found.Count} of {count} matching '{name}' events arrived in time. Received: [{string.Join(", ", Received())}]");
             }
 
             await Task.Delay(_pollInterval, cancellationToken);
@@ -195,11 +273,25 @@ public sealed class PortalSocket : IAsyncDisposable
         }
     }
 
+    /// <summary>How many events that match have arrived so far.</summary>
+    public int CountOf(string name, Func<JsonElement, bool> match)
+    {
+        return FindAll(name, match).Count;
+    }
+
     private SocketEvent? Find(string name, Func<JsonElement, bool> match)
     {
         lock (_eventsLock)
         {
             return _events.Find(e => e.Name == name && match(e.Payload));
+        }
+    }
+
+    private List<SocketEvent> FindAll(string name, Func<JsonElement, bool> match)
+    {
+        lock (_eventsLock)
+        {
+            return _events.FindAll(e => e.Name == name && match(e.Payload));
         }
     }
 

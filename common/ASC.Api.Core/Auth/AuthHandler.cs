@@ -152,7 +152,10 @@ public class AuthHandler(
         {
             new(ClaimTypes.Sid, account.ID.ToString()),
             new(ClaimTypes.Name, account.Name),
-            new(ClaimTypes.Role, Role.System)
+            new(ClaimTypes.Role, Role.System),
+            // A host built on BaseStartup (the Monolith) asks every caller for this scope (AuthorizationPolicyProvider);
+            // the cookie and the basic schemes give it the same way.
+            AuthConstants.Claim_ScopeGlobalWrite
         };
 
 

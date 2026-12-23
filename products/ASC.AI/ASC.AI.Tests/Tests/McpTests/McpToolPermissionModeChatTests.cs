@@ -41,6 +41,7 @@ namespace ASC.AI.Tests.Tests.McpTests;
 /// </summary>
 [Trait("Category", "Chat")]
 [Trait("Feature", "AI/Mcp")]
+[SlowClass]
 public class McpToolPermissionModeChatTests(AspireAppFixture fixture) : McpTestBase(fixture)
 {
     private static readonly HostTool _requiresApproval = _weatherTool with { RequireApproval = true };
@@ -83,8 +84,8 @@ public class McpToolPermissionModeChatTests(AspireAppFixture fixture) : McpTestB
     }
 
     /// <summary>
-    /// In <c>ask</c> every host tool waits, whatever its own flag says. The last step — a saved allow-always wins even
-    /// here — is split out as a test of its own.
+    /// In <c>ask</c> every host tool waits, whatever its own flag says. A saved allow-always does not change that: it
+    /// is a test of its own.
     /// </summary>
     [Fact]
     [Trait("Bug", "84298")]
@@ -102,19 +103,19 @@ public class McpToolPermissionModeChatTests(AspireAppFixture fixture) : McpTestB
     }
 
     /// <summary>
-    /// What the TypeScript suite recorded as an open failure: with the grant saved, the tool is let through in ask.
-    /// (The chat library's own contract for <c>ask</c> says the list is ignored — "the user asked to be asked" — so the
-    /// expectation here is the TS suite's claim; see the report.)
+    /// Agreed behaviour (bug 84298, closed as WONTFIX on 2026-10-07): <c>ask</c> asks every time and ignores a saved
+    /// allow-always, while <c>auto</c> and <c>allow</c> honour it. The chat library's own contract for <c>ask</c> says
+    /// the same ("the user asked to be asked").
     /// </summary>
     [Fact]
     [Trait("Bug", "84298")]
-    public async Task Ask_ASavedAllowAlways_Wins()
+    public async Task Ask_ASavedAllowAlways_DoesNotSkipTheApproval()
     {
         var chat = await StartChatAsync();
         await SetToolModeAsync(AiChatToolPermissionMode.Ask);
         await SetAllowAlwaysAsync(HostServer, _weatherTool.Name);
 
-        (await AutoAllowAsync(chat, _requiresApproval, "ask, allow-always saved")).Should().BeTrue();
+        (await AutoAllowAsync(chat, _requiresApproval, "ask, allow-always saved")).Should().BeFalse("ask asks every time");
     }
 
     [Fact]

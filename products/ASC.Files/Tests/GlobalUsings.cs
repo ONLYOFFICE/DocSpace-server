@@ -36,7 +36,9 @@ extern alias ASCFilesService;
 extern alias ASCPeople;
 extern alias ASCWebApi;
 
+global using System.Data.Common;
 global using System.Diagnostics;
+global using System.Formats.Tar;
 global using System.Globalization;
 global using System.IO.Compression;
 global using System.Net;
@@ -46,6 +48,7 @@ global using System.Security.Cryptography;
 global using System.Text;
 global using System.Text.Json;
 global using System.Text.Json.Serialization;
+global using System.Text.RegularExpressions;
 global using System.Web;
 
 global using ASC.Files.Core.Text;
@@ -55,6 +58,7 @@ global using ASC.Files.Tests.Tests._03_Rooms;
 global using ASC.Files.Tests.Tests._06_Operations.Statuses;
 global using ASC.Tests.Common.ApiFactories;
 global using ASC.Tests.Common.Data;
+global using ASC.Tests.Common.Ordering;
 
 global using DocSpace.API.SDK.Api.Authentication;
 global using DocSpace.API.SDK.Api.Files;
@@ -67,25 +71,45 @@ global using DocSpace.API.SDK.Model;
 
 global using FluentAssertions;
 
+global using Microsoft.EntityFrameworkCore.Migrations.Operations;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
+
+global using SocketIOClient.Exceptions;
+
 
 global using Xunit;
 
 global using ApiDateTime = DocSpace.API.SDK.Model.ApiDateTime;
+global using BuiltinFormsDbOptions = ASC.Files.Core.ExternalDatabase.BuiltinFormsDbOptions;
 global using CoreConstants = ASC.Core.Users.Constants;
+global using CoreExternalDatabaseType = ASC.FederatedLogin.DatabaseProviders.ExternalDatabaseType;
 global using CoreMetadataFieldType = ASC.Files.Core.MetadataFieldType;
 global using CreateFolder = DocSpace.API.SDK.Model.CreateFolderRequest;
 global using CreateRoomRequestDto = DocSpace.API.SDK.Model.CreateRoomRequestDto;
+global using DbColumnDefinition = ASC.Files.Core.ExternalDatabase.DbColumnDefinition;
+global using DbColumnType = ASC.Files.Core.ExternalDatabase.DbColumnType;
 global using DbFilesMetadataValue = ASC.Files.Core.EF.DbFilesMetadataValue;
+global using DbFormsMetadataSearch = ASC.Files.Core.DbFormsMetadataSearch;
+global using DistributedLockException = ASC.Common.Threading.DistributedLock.Common.DistributedLockException;
+global using ExternalDatabaseClient = ASC.Files.Core.ExternalDatabase.ExternalDatabaseClient;
 global using ExternalShareRequestParam = DocSpace.API.SDK.Model.ExternalShareRequestParam;
 global using FileLinkRequest = DocSpace.API.SDK.Model.FileLinkRequest;
 global using FileOperationDto = DocSpace.API.SDK.Model.FileOperationDto;
 global using FileShare = DocSpace.API.SDK.Model.FileShare;
 global using FolderType = DocSpace.API.SDK.Model.FolderType;
+global using FormEditorFieldRenames = ASC.Files.Core.FormEditorFieldRenames;
+global using FormFieldMatcher = ASC.Files.Core.Helpers.FormFieldMatcher;
+global using FormFieldRename = ASC.Files.Core.FormFieldRename;
+global using FormFillingProperties = ASC.Files.Core.FormFillingProperties<int>;
+global using FormFillingReportBuilder = ASC.Files.Core.Services.DocumentBuilderService.FormFillingReportBuilder;
+global using FormFillingReportCreator = ASC.Files.Core.Helpers.FormFillingReportCreator;
+global using FormMetadata = ASC.Files.Core.Services.OFormService.FormMetadata;
+global using FormVersionLink = ASC.Files.Core.FormVersionLink;
 global using HashHelper = ASC.FederatedLogin.Helpers.HashHelper;
 global using InstanceCrypto = ASC.Security.Cryptography.InstanceCrypto;
 global using LinkType = DocSpace.API.SDK.Model.LinkType;
+global using LockStatus = ASC.Common.Threading.DistributedLock.Common.LockStatus;
 global using MachinePseudoKeys = ASC.Security.Cryptography.MachinePseudoKeys;
 global using MetadataCascadeResolver = ASC.Files.Core.MetadataCascadeResolver;
 global using MetadataField = ASC.Files.Core.MetadataField;
@@ -103,3 +127,4 @@ global using SkillFrontmatter = ASC.Files.Core.Core.AI.SkillFrontmatter;
 global using SkillFrontmatterError = ASC.Files.Core.Core.AI.SkillFrontmatterError;
 global using Task = System.Threading.Tasks.Task;
 global using User = ASC.Tests.Common.Data.User;
+global using UserDisabledIntegrationEvent = ASC.Core.Users.UserDisabledIntegrationEvent;

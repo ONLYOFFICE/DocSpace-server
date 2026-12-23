@@ -54,4 +54,34 @@ internal static partial class TariffServiceLogger
 
     [LoggerMessage(LogLevel.Error, "Billing tenant {tenantId}: {message}")]
     public static partial void ErrorBilling(this ILogger<TariffService> logger, string tenantId, string message);
+
+    [LoggerMessage(LogLevel.Warning, "Docs Connect trial for tenant {tenantId} is not requested: the billing service is not configured")]
+    public static partial void WarningDocsCloudTrialBillingNotConfigured(this ILogger<TariffService> logger, int tenantId);
+
+    [LoggerMessage(LogLevel.Warning, "Docs Connect trial for tenant {tenantId} is declined by billing: {answer}")]
+    public static partial void WarningDocsCloudTrialDeclined(this ILogger<TariffService> logger, int tenantId, string answer);
+
+    [LoggerMessage(LogLevel.Warning, "Docs Connect trial for tenant {tenantId}: the billing answer could not be read, the trial may be granted")]
+    public static partial void WarningDocsCloudTrialAnswerUnreadable(this ILogger<TariffService> logger, int tenantId);
+
+    [LoggerMessage(LogLevel.Warning, "The clients of tenant {tenantId} were not told that the wallet changed")]
+    public static partial void WarningWalletChangeNotSent(this ILogger<TariffService> logger, int tenantId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The clients of tenant {tenantId} could not be told that its tariff changed")]
+    public static partial void WarningTariffChangedNotification(this ILogger<TariffService> logger, int tenantId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The billing customer of tenant {tenantId} could not be read for its grace period; the last answer about a delayed payment method decides")]
+    public static partial void WarningDelayedPaymentMethodRead(this ILogger<TariffService> logger, int tenantId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The answer of billing about a delayed payment method of tenant {tenantId} could not be kept; the earlier one keeps deciding its grace period")]
+    public static partial void WarningDelayedPaymentMethodRemember(this ILogger<TariffService> logger, int tenantId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The last answer about a delayed payment method of tenant {tenantId} could not be read; its clients are told to read the tariff again once the new answer is kept")]
+    public static partial void WarningDelayedPaymentMethodKnownRead(this ILogger<TariffService> logger, int tenantId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The quota values of the tariff of tenant {tenantId} could not be read for its clients; only the tariff change is sent")]
+    public static partial void WarningTariffQuotaValues(this ILogger<TariffService> logger, int tenantId, Exception exception);
+
+    [LoggerMessage(LogLevel.Warning, "The clients of {failedPortals} portal(s) could not be told that the tariff of tenant {tenantId} changed; the first failure follows")]
+    public static partial void WarningTariffChangedNotificationPortals(this ILogger<TariffService> logger, int tenantId, int failedPortals, Exception exception);
 }

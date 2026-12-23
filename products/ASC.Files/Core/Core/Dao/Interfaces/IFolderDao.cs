@@ -65,11 +65,15 @@ public interface IFolderDao<T>
 
     IAsyncEnumerable<Folder<T>> GetRoomsAsync(IEnumerable<T> parentsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders,
         bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, QuotaFilter quotaFilter, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null);
+        // roomTypeOnly: a condition next to filterTypes, the rooms read are of this type. It does not go together with
+        // withSubfolders, where the rows read are not rooms alone.
+        MetadataFilter metadataFilter = null, bool shareFlagsLater = false, FolderType? roomTypeOnly = null);
 
     IAsyncEnumerable<Folder<T>> GetRoomsAsync(IEnumerable<T> roomsIds, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withSubfolders,
         bool withoutTags, bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, IEnumerable<int> parentsIds = null, int? groupId = null, RoomPrivacyFilter privacyFilter = RoomPrivacyFilter.None, bool withAiFolder = false,
-        MetadataFilter metadataFilter = null);
+        MetadataFilter metadataFilter = null, bool excludeAiProjectContent = false, bool shareFlagsLater = false);
+
+    IAsyncEnumerable<Folder<T>> GetAiHubRootProjectsAsync(IEnumerable<T> pinnedIds, int aiHubRootId, Guid userId, int count);
 
     IAsyncEnumerable<Folder<T>> GetProviderBasedRoomsAsync(SearchArea searchArea, IEnumerable<FilterType> filterTypes, IEnumerable<string> tags, Guid subjectId, string searchText, bool withoutTags,
         bool excludeSubject, ProviderFilter provider, Guid subjectOwnerId, IEnumerable<string> subjectEntriesIds, int? groupId = null);
@@ -150,6 +154,15 @@ public interface IFolderDao<T>
 
     Task<T> SaveFolderAsync(Folder<T> folder, IEnumerable<Folder<T>> children);
 
+    Task<T> SaveThreadFolderAsync(Folder<T> folder, Guid threadId, ThreadFolderKind kind);
+
+    /// <summary>
+    /// Converts an AI agent into an AI project in one transaction: the room becomes a Knowledge room, linked to the
+    /// project when it holds knowledge files, and a new project takes the agent's threads, model, members and marks. Returns null when the room is not
+    /// an AI agent, which is how a repeated call sees an agent that is already converted.
+    /// </summary>
+    Task<AiAgentConversion> ConvertAiAgentAsync(T roomId);
+
     /// <summary>
     ///     delete folder
     /// </summary>
@@ -169,6 +182,13 @@ public interface IFolderDao<T>
     Task<TTo> MoveFolderAsync<TTo>(T folderId, TTo toFolderId, string newTitle, CancellationToken? cancellationToken);
     Task<string> MoveFolderAsync(T folderId, string toFolderId, CancellationToken? cancellationToken);
     Task<int> MoveFolderAsync(T folderId, int toFolderId, CancellationToken? cancellationToken);
+
+    /// <summary>
+    /// Moves the folder like <see cref="MoveFolderAsync{TTo}"/> and runs <paramref name="inTransaction"/> on the context of the
+    /// move right before its commit, so what it writes is committed together with the new parent and tree rows of the
+    /// folder. The delegate can run more than once when the database retries the move. Third-party storages do not support it.
+    /// </summary>
+    Task<int> MoveFolderAsync(T folderId, int toFolderId, string newTitle, Func<FilesDbContext, Task> inTransaction);
 
     /// <summary>
     ///     copy folder
@@ -486,6 +506,15 @@ public interface IFolderDao<T>
     /// <returns></returns>
     Task<(T RoomId, string RoomTitle, FolderType)> GetParentRoomInfoFromFileEntryAsync(FileEntry<T> entry);
     Task<Folder<T>> GetFirstParentTypeFromFileEntryAsync(FileEntry<T> entry);
+
+    /// <summary>
+    /// The number of folders directly in <paramref name="parentId"/>, the same for every caller: the count a quota
+    /// is checked against. <see cref="GetFoldersCountAsync"/> is the total of a listing and leaves out the folders
+    /// the caller has a Restrict record on.
+    /// Only in TMFolderDao
+    /// </summary>
+    Task<int> GetChildFoldersCountAsync(T parentId);
+
     Task<int> GetFoldersCountAsync(T parentId, FilterType filterType, bool subjectGroup, Guid subjectId, string searchText, bool withSubfolders = false, bool excludeSubject = false,
         T roomId = default, FolderType parentType = FolderType.DEFAULT, AdditionalFilterOption additionalFilterOption = AdditionalFilterOption.All, List<FolderType> folderType = null,
         MetadataFilter metadataFilter = null);
@@ -524,4 +553,19 @@ public interface IFolderDao<T>
     #endregion
 }
 
-public interface ICacheFolderDao<T> : IFolderDao<T>;
+public interface ICacheFolderDao<T> : IFolderDao<T>
+{
+    /// <summary>
+    /// Reads the parent chains of the given folders that the scope has not read yet with one query, so that
+    /// <see cref="IFolderDao{T}.GetParentFoldersAsync"/> answers each of them without a query of its own. For a page
+    /// whose entries lie in several folders: a search through the subfolders, a view.
+    /// </summary>
+    /// <param name="folderIds">The folders the chains end with; repeated ids and ids of no stored folder are allowed.</param>
+    Task PrefetchParentFoldersAsync(IEnumerable<T> folderIds);
+
+    /// <summary>
+    /// The chain <see cref="IFolderDao{T}.GetParentFoldersAsync"/> returns, as the list the scope keeps for the folder.
+    /// The list is shared by every caller of the scope: it is read, never changed.
+    /// </summary>
+    Task<List<Folder<T>>> GetParentFoldersListAsync(T folderId);
+}

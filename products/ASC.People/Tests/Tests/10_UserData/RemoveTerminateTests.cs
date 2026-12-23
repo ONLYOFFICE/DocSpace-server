@@ -82,7 +82,28 @@ public class RemoveTerminateTests(AspireAppFixture fixture) : UserDataTestBase(f
             await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>
+    /// Only the portal owner may delete the data of a DocSpace admin, so only the owner may cancel that deletion.
+    /// Another DocSpace admin was let through, as it was for the reassignment before bug 79320. The refusal is decided
+    /// by the account's type before the job is looked up, so no job is started: one could delete the profile first.
+    /// </summary>
+    [Fact]
+    public async Task TerminateRemove_AsDocSpaceAdminForAnotherDocSpaceAdminsRemoval_ThrowsAccessDenied()
+    {
+        var (target, _) = await CreateActorWithRoomAndFileAsync(EmployeeType.DocSpaceAdmin, "Autotest Remove Room", "Autotest Remove File");
+        await TerminateUser(target);
+        var otherAdmin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(otherAdmin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -94,5 +115,23 @@ public class RemoveTerminateTests(AspireAppFixture fixture) : UserDataTestBase(f
             await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(Guid.Empty), TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(401);
+    }
+
+    /// <summary>
+    /// The deletion of a People administrator's data is the owner's alone, and so is cancelling it.
+    /// </summary>
+    [Fact]
+    public async Task TerminateRemove_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied()
+    {
+        var target = await CreateDisabledPeopleAdministratorAsync();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.TerminateRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 }

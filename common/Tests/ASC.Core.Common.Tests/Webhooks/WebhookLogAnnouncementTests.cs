@@ -116,7 +116,7 @@ public class WebhookLogAnnouncementTests
         public void Advance(TimeSpan by) => _timestamp += by.Ticks;
     }
 
-    private sealed class CountingSocketManager() : WebhookSocketManager(null!, null!, null!, null!, null!, null!, null!, NullLogger<WebhookSocketManager>.Instance)
+    private sealed class CountingSocketManager() : WebhookSocketManager(null!, null!, null!, null!, NullLogger<WebhookSocketManager>.Instance)
     {
         public ManualClock Clock { get; } = new();
 

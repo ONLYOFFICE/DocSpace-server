@@ -48,6 +48,7 @@ public class FilesLinkUtility
     private readonly IConfiguration _configuration;
     private readonly InstanceCrypto _instanceCrypto;
     private readonly TenantManager _tenantManager;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
     public FilesLinkUtility(
         CommonLinkUtility commonLinkUtility,
@@ -56,8 +57,10 @@ public class FilesLinkUtility
         CoreSettings coreSettings,
         IConfiguration configuration,
         InstanceCrypto instanceCrypto,
-        TenantManager tenantManager)
+        TenantManager tenantManager,
+        IHttpContextAccessor httpContextAccessor = null)
     {
+        _httpContextAccessor = httpContextAccessor;
         _commonLinkUtility = commonLinkUtility;
         _baseCommonLinkUtility = baseCommonLinkUtility;
         _coreBaseSettings = coreBaseSettings;
@@ -371,6 +374,46 @@ public class FilesLinkUtility
         await SetSslVerificationSettingAsync(value);
     }
 
+    /// <summary>
+    /// Returns whether the commands of the portal (the license command among them) go to the editing service the
+    /// deployment configures, not to one at an address the portal sets. See <see cref="IsDeploymentCommandService"/>.
+    /// </summary>
+    public async Task<bool> IsDefaultDocServiceCommandUrlAsync()
+    {
+        var chain = new List<(bool SetByPortal, bool SetByDeployment)>();
+        foreach (var key in (FilesUrlKeys[])[FilesUrlKeys.Command, FilesUrlKeys.Internal, FilesUrlKeys.Public])
+        {
+            chain.Add((!await IsDefaultUrlSettingAsync(key.ToStringLowerFast()), !string.IsNullOrEmpty(GetDefaultUrlSetting(key))));
+        }
+
+        return IsDeploymentCommandService(chain);
+    }
+
+    /// <summary>
+    /// Decides whether the command service is the one the deployment configures, from the addresses that lead to it in
+    /// the order <see cref="DocServiceCommandUrl"/> takes them: the command address, the internal and the public one.
+    /// The first address set, by the portal or by the deployment, is the one used; it is the deployment's unless the
+    /// portal set it. With no address set at all there is no other service either.
+    /// </summary>
+    /// <param name="chain">Per address, in that order: whether the portal sets it and whether the deployment does.</param>
+    public static bool IsDeploymentCommandService(IEnumerable<(bool SetByPortal, bool SetByDeployment)> chain)
+    {
+        foreach (var (setByPortal, setByDeployment) in chain)
+        {
+            if (setByPortal)
+            {
+                return false;
+            }
+
+            if (setByDeployment)
+            {
+                return true;
+            }
+        }
+
+        return true;
+    }
+
     public async Task<bool> IsDefaultAsync()
     {
         if (!await IsDefaultUrlSettingAsync(FilesUrlKeys.Public.ToStringLowerFast()))
@@ -503,13 +546,31 @@ public class FilesLinkUtility
         return _coreBaseSettings.Standalone || defaultTenant ? Tenant.DefaultTenant : _tenantManager.GetCurrentTenantId();
     }
 
+    // An address is asked many times for every file of a page (each list of extensions of FileUtility starts with one),
+    // and every answer is a read of the settings cache with a decryption. An address read while a request is
+    // served is kept for the request; a save made through this instance drops what it keeps.
+    private readonly ConcurrentDictionary<(int Tenant, FilesUrlKeys Key), string> _urlSettingsOfScope = new();
+
     private string GetUrlSetting(FilesUrlKeys key, bool defaultTenant = false)
     {
-        var value = _coreSettings.GetSetting(GetSettingsKey(key.ToStringLowerFast()), GetCurrentTenantId(defaultTenant));
+        var tenant = GetCurrentTenantId(defaultTenant);
+
+        if (_urlSettingsOfScope.TryGetValue((tenant, key), out var known))
+        {
+            return known;
+        }
+
+        var value = _coreSettings.GetSetting(GetSettingsKey(key.ToStringLowerFast()), tenant);
 
         if (string.IsNullOrEmpty(value))
         {
             value = GetDefaultUrlSetting(key);
+        }
+
+        // a scope without a request can run on after another process saved a new address, so it keeps nothing
+        if (_httpContextAccessor?.HttpContext != null)
+        {
+            _urlSettingsOfScope[(tenant, key)] = value;
         }
 
         return value;
@@ -568,6 +629,8 @@ public class FilesLinkUtility
         {
             await _coreSettings.SaveSettingAsync(GetSettingsKey(key.ToStringLowerFast()), value, GetCurrentTenantId());
         }
+
+        _urlSettingsOfScope.Clear();
     }
 
     private string GetSignatureSetting(string key)

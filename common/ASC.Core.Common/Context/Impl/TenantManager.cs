@@ -396,17 +396,15 @@ public class TenantManager(
             .Where(q => !string.IsNullOrEmpty(q.ProductId + q.ServiceName))
             .ToDictionary(q => q.GetPaymentId(), q => q.Name);
 
-        var tenant = GetCurrentTenant(false);
-
-        var prices = await tariffService.GetProductPriceInfoAsync(tenant?.PartnerId, wallet, [.. quotas.Keys]);
+        var prices = await tariffService.GetProductPriceInfoAsync(wallet, [.. quotas.Keys]);
         var result = prices.ToDictionary(price => quotas.GetValueOrDefault(price.Key), price => price.Value);
 
         return result;
     }
 
     /// <summary>
-    /// Returns the prices of the given products for the partner of the current portal, as product id to currency
-    /// code to unit price. All the products go to the payment services in one request.
+    /// Returns the prices of the given products, as product id to currency code to unit price. All the products go
+    /// to the payment services in one request.
     /// </summary>
     public async Task<Dictionary<string, Dictionary<string, decimal>>> GetProductPriceInfoAsync(List<string> productIds, bool wallet)
     {
@@ -415,8 +413,7 @@ public class TenantManager(
             return [];
         }
 
-        var tenant = GetCurrentTenant(false);
-        return await tariffService.GetProductPriceInfoAsync(tenant?.PartnerId, wallet, productIds);
+        return await tariffService.GetProductPriceInfoAsync(wallet, productIds);
     }
 
     public async Task<TenantQuota> SaveTenantQuotaAsync(TenantQuota quota)
@@ -431,6 +428,19 @@ public class TenantManager(
         await using (await distributedLockProvider.TryAcquireFairLockAsync($"quota_{row.TenantId}_{row.Path}_{row.UserId}"))
         {
             await quotaService.SetTenantQuotaRowAsync(row, exchange);
+        }
+    }
+
+    /// <summary>
+    /// Adds the counter of each row to its stored row: one transaction for all of them, and no lock, since the addition
+    /// is one statement per row that the database applies whole. A row that is not stored yet goes the way of
+    /// <see cref="SetTenantQuotaRowAsync"/>, whose lock keeps two first writes from adding the row twice.
+    /// </summary>
+    public async Task AddToTenantQuotaRowsAsync(IReadOnlyList<TenantQuotaRow> rows)
+    {
+        foreach (var row in await quotaService.AddToTenantQuotaRowsAsync(rows))
+        {
+            await SetTenantQuotaRowAsync(row, true);
         }
     }
 

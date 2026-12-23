@@ -34,22 +34,32 @@
 // The skills of the Instructions rooms a user picked in the composer
 // (`actionArgs.contextRooms`), read again for every round. The widget sends
 // the list it read when the room was connected; the server reads the
-// room's Markdown files afresh (`getRoomSkills`, the Files API, which caches
-// on its side), so a skill added, renamed or edited since applies to the
-// next round without reconnecting the room. Best-effort per room: a room
-// that cannot be read keeps the skills the widget sent.
+// rooms' catalogue afresh (`getRoomsSkills`, the Files API), so a skill
+// added, renamed or edited since applies to the next round without
+// reconnecting the room. The catalogue is the only source of a round's
+// skills, as it is for an AI project: a room it does not list (deleted, or
+// no longer readable by the caller) runs without skills, and a catalogue
+// that cannot be read fails the round, which the caller can send again
+// [ts-ai-failure-paths.md §1].
 
 import { CONTEXT_CLOUD, getRoomsSkills } from "./roomSkills.js";
-import type { RoomSkill } from "@onlyoffice/ai-chat/core";
-import { getObjectArray, getString, isObject } from "../narrow.js";
+import { getEntityId, getObjectArray, isObject } from "../narrow.js";
 import type { JsonObject } from "../narrow.js";
-import logger from "../log.js";
+
+// The ids the Files service takes for a room; it answers 400 to a batch that holds any other.
+const ROOM_ID = /^[1-9]\d*$/;
+
+/** The id of a DocSpace room of `actionArgs.contextRooms`; `undefined` for a room of another cloud or without an id. */
+function docspaceRoomId(room: JsonObject): string | undefined {
+  return (room["cloud"] ?? CONTEXT_CLOUD) === CONTEXT_CLOUD ? getEntityId(room, "id") : undefined;
+}
 
 /**
  * Replaces the skills of every DocSpace room in `actionArgs.contextRooms`
- * with the room's current skills. Rooms of another cloud, and entries
- * without an id, are left as sent. A body without context rooms is left
- * alone.
+ * with the room's current skills; a room the catalogue does not list gets
+ * none. Rooms of another cloud, and entries without an id, are left as
+ * sent. A body without context rooms is left alone. Throws what the read of
+ * the catalogue throws.
  */
 export async function refreshContextRoomSkills(body: unknown): Promise<void> {
   if (!isObject(body) || !isObject(body["actionArgs"])) {
@@ -59,32 +69,24 @@ export async function refreshContextRoomSkills(body: unknown): Promise<void> {
   if (!rooms || rooms.length === 0) {
     return;
   }
-  const ids = rooms
-    .filter((room) => (room["cloud"] ?? CONTEXT_CLOUD) === CONTEXT_CLOUD)
-    .map((room) => getString(room, "id"))
-    .filter((id): id is string => !!id);
+  const ids = rooms.map(docspaceRoomId).filter((id): id is string => id !== undefined);
   if (ids.length === 0) {
     return;
   }
-  let catalog: Map<string, RoomSkill[]>;
-  try {
-    catalog = await getRoomsSkills(ids);
-  } catch (err) {
-    logger.warn(
-      `context rooms ${ids.join(",")}: skills not refreshed, the round keeps the ones sent: ${
-        err instanceof Error ? err.message : String(err)
-      }`,
-    );
-    return;
-  }
+  const catalog = await getRoomsSkills(ids.filter((id) => ROOM_ID.test(id)));
   (body["actionArgs"] as JsonObject)["contextRooms"] = rooms.map((room): JsonObject => {
-    const id = getString(room, "id");
-    if (!id || (room["cloud"] ?? CONTEXT_CLOUD) !== CONTEXT_CLOUD) {
+    const id = docspaceRoomId(room);
+    if (id === undefined) {
       return room;
     }
-    const skills = catalog.get(id);
-    return skills
-      ? { ...room, skills: skills.map(({ id: skillId, name, description }) => ({ id: skillId, name, description })) }
-      : room;
+    return {
+      ...room,
+      id,
+      skills: (catalog.get(id) ?? []).map(({ id: skillId, name, description }) => ({
+        id: skillId,
+        name,
+        description,
+      })),
+    };
   });
 }

@@ -81,7 +81,28 @@ public class RemoveProgressTests(AspireAppFixture fixture) : UserDataTestBase(fi
             await _userDataApi.GetRemoveProgressAsync(target.Id, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(403);
-        exception.ErrorContent?.ToString().Should().Contain("Access denied");
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>
+    /// The deletion of a DocSpace admin's data is the owner's alone, and so is its progress. The refusal is decided by
+    /// the account's type before the job is looked up, so no job is started here: a started job could delete the
+    /// profile before the question, and the account would then no longer be a DocSpace admin.
+    /// </summary>
+    [Fact]
+    public async Task GetRemoveProgress_AsDocSpaceAdminForAnotherDocSpaceAdminsRemoval_ThrowsAccessDenied()
+    {
+        var (target, _) = await CreateActorWithRoomAndFileAsync(EmployeeType.DocSpaceAdmin, "Autotest Remove Room", "Autotest Remove File");
+        await TerminateUser(target);
+        var otherAdmin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(otherAdmin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.GetRemoveProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 
     [Fact]
@@ -93,5 +114,51 @@ public class RemoveProgressTests(AspireAppFixture fixture) : UserDataTestBase(fi
             await _userDataApi.GetRemoveProgressAsync(Guid.Empty, TestContext.Current.CancellationToken));
 
         exception.ErrorCode.Should().Be(401);
+    }
+
+    /// <summary>
+    /// The deletion of a People administrator's data is the owner's alone, and so is its progress.
+    /// </summary>
+    [Fact]
+    public async Task GetRemoveProgress_AsDocSpaceAdminForPeopleAdministrator_ThrowsAccessDenied()
+    {
+        var target = await CreateDisabledPeopleAdministratorAsync();
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.GetRemoveProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
+    }
+
+    /// <summary>
+    /// The refusal outlives the owner's job that deleted the profile: a deleted account keeps its administrator group,
+    /// so its finished job stays the owner's.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GetRemoveProgress_AsDocSpaceAdminAfterTheOwnersJobDeletedAnAdministrator_ThrowsAccessDenied(bool peopleAdministrator)
+    {
+        var target = await CreateDisabledAdministratorAsync(peopleAdministrator);
+        var admin = await InviteContact(EmployeeType.DocSpaceAdmin);
+
+        await _peopleClient.Authenticate(Owner);
+        await _userDataApi.StartRemoveAsync(new TerminateRequestDto(target.Id), TestContext.Current.CancellationToken);
+        var finished = await PollUntilAsync(
+            async () => (await _userDataApi.GetRemoveProgressAsync(target.Id, TestContext.Current.CancellationToken)).Response,
+            p => p.IsCompleted);
+        finished.IsCompleted.Should().BeTrue("the removal should end within the poll deadline; last observed: {0}", finished);
+
+        await _peopleClient.Authenticate(admin);
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _userDataApi.GetRemoveProgressAsync(target.Id, TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+        exception.ErrorContent!.ToString().Should().Contain("Access denied");
     }
 }

@@ -226,7 +226,7 @@ public class RoomCreateValidationTests(AspireAppFixture fixture) : BaseTest(fixt
     {
         // Act
         var room = (await _roomsApi.CreateRoomAsync(
-            new CreateRoomRequestDto("Autotest NullTags", roomType: RoomType.CustomRoom, tags: null),
+            new CreateRoomRequestDto("Autotest NullTags", roomType: RoomType.CustomRoom, tags: null!),
             TestContext.Current.CancellationToken)).Response;
 
         // Assert
@@ -253,6 +253,24 @@ public class RoomCreateValidationTests(AspireAppFixture fixture) : BaseTest(fixt
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    /// <remarks>
+    /// The validator of the logo's range converted the width with <c>Convert.ToInt32</c>, so a value above
+    /// <c>int.MaxValue</c> ended as 500 (<c>OverflowException</c>) instead of a validation 400. Sent raw: the
+    /// generated client types the width as an int.
+    /// </remarks>
+    [Fact]
+    public async Task CreateRoom_LogoWidthAboveInt32_BadRequest()
+    {
+        // Act
+        using var response = await CreateRoomRawAsync(
+            """{"title":"Autotest","roomType":5,"logo":{"tmpFile":"logo.png","x":0,"y":0,"width":4294967295,"height":1}}""");
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))
+            .Should().Contain("The field Width must be between 1 and 1280.");
     }
 
     /// <summary>

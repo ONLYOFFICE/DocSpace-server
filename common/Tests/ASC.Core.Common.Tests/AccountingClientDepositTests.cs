@@ -35,7 +35,7 @@ namespace ASC.Core.Common.Tests;
 
 /// <summary>
 /// Contract tests for the balance top-ups of <see cref="AccountingClient"/>: the request line and query of
-/// <c>customer/{portalId}/deposits</c>, the deposit model read from the answer, and the paging over it.
+/// <c>customer/by-name/{portalId}/deposits</c>, the deposit model read from the answer, and the paging over it.
 /// </summary>
 public class AccountingClientDepositTests
 {
@@ -57,7 +57,7 @@ public class AccountingClientDepositTests
         var report = await client.GetCustomerDepositsAsync("portal-1", filter);
 
         handler.LastMethod.Should().Be(HttpMethod.Get);
-        handler.LastUri!.AbsolutePath.Should().Be("/api/customer/portal-1/deposits");
+        handler.LastUri!.AbsolutePath.Should().Be("/api/customer/by-name/portal-1/deposits");
 
         var query = ParseQuery(handler.LastUri);
         query["startDate"].Should().Be("2026-01-01T00:00:00.0000000Z");
@@ -77,6 +77,52 @@ public class AccountingClientDepositTests
         deposit.PaymentRef.Should().Be("pi_3QabcDEF");
         deposit.Metadata.Should().Equal(new Dictionary<string, string> { ["details"] = "Top-up" });
         deposit.HasInvoice.Should().BeTrue();
+        deposit.Initiator.Should().BeNull();
+    }
+
+    // The metadata filter goes out as the usage filter's does: one metadata.key=value pair per entry.
+    [Fact]
+    public async Task GetCustomerDeposits_SendsInitiatorAndMetadataFilters()
+    {
+        var (client, handler) = CreateAccountingClient(_ => DepositsPage([], totalQuantity: 0));
+
+        var filter = new DepositFilter
+        {
+            Initiator = DepositInitiator.Automatic,
+            Metadata = new Dictionary<string, string>
+            {
+                ["details"] = "Automatic top up", ["SourceId"] = "promo", ["null"] = null!, ["empty"] = "", ["blank"] = " "
+            }
+        };
+
+        await client.GetCustomerDepositsAsync("portal-1", filter);
+
+        var query = ParseQuery(handler.LastUri!);
+        query["initiator"].Should().Be("Automatic");
+        query["metadata.details"].Should().Be("Automatic top up");
+        query["metadata.SourceId"].Should().Be("promo");
+        query.Keys.Should().NotContain(["metadata.null", "metadata.empty", "metadata.blank"], "a pair without a value or with a blank one is not sent");
+    }
+
+    // The initiator is for display only: a value this version does not know reads as null, and the page still loads.
+    [Theory]
+    [InlineData("\"Manual\"", DepositInitiator.Manual)]
+    [InlineData("\"automatic\"", DepositInitiator.Automatic)]
+    [InlineData("null", null)]
+    [InlineData("\"System\"", null)]
+    [InlineData("\"7\"", null)]
+    [InlineData("\"Manual,Automatic\"", null)]
+    [InlineData("\" Manual\"", null)]
+    [InlineData("1", null)]
+    [InlineData("{\"kind\":\"Manual\"}", null)]
+    public async Task GetCustomerDeposits_ReadsTheInitiator(string json, DepositInitiator? expected)
+    {
+        var (client, _) = CreateAccountingClient(_ => Reply(HttpStatusCode.OK,
+            $$"""{"collection":[{"id":1,"sum":40.0,"currency":"USD","status":"Completed","initiator":{{json}}}],"totalQuantity":1}"""));
+
+        var report = await client.GetCustomerDepositsAsync("portal-1", new DepositFilter());
+
+        report.Collection.Should().ContainSingle().Which.Initiator.Should().Be(expected);
     }
 
     [Fact]
@@ -98,7 +144,7 @@ public class AccountingClientDepositTests
         }
 
         ids.Should().Equal(1, 2, 3, 4, 5);
-        requests.Should().AllSatisfy(uri => uri.AbsolutePath.Should().Be("/api/customer/portal-1/deposits"));
+        requests.Should().AllSatisfy(uri => uri.AbsolutePath.Should().Be("/api/customer/by-name/portal-1/deposits"));
         requests.Select(uri => ParseQuery(uri)["offset"]).Should().Equal("0", "2", "4");
         requests.Should().AllSatisfy(uri => ParseQuery(uri)["limit"].Should().Be("2"));
     }

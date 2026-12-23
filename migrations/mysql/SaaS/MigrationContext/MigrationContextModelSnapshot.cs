@@ -13,12 +13,17 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
     [DbContext(typeof(MigrationContext))]
     partial class MigrationContextModelSnapshot : ModelSnapshot
     {
+        // If you encounter a merge conflict in the line below, it means you need to
+        // discard one of the migration branches and recreate its migrations on top of
+        // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
+        public override string LastMigrationId => "20261216092314_MigrationContext_Upgrade116";
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
-#pragma warning disable 612, 618
+    #pragma warning disable 612, 618
             modelBuilder
                 .HasAnnotation("MySql:ValueGenerationStrategy", MySqlValueGenerationStrategy.IdentityColumn)
-                .HasAnnotation("ProductVersion", "10.0.13")
+                .HasAnnotation("ProductVersion", "11.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
             modelBuilder.Entity("ASC.AI.Core.Database.Legacy.DbMcpServer", b =>
@@ -86,7 +91,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_tenant_id_name");
 
-                    b.ToTable("ai_mcp_servers", (string)null);
+                    b.ToTable("ai_mcp_servers");
 
                     b
                         .HasAnnotation("MySql:CharSet", "utf8")
@@ -112,7 +117,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "ServerId")
                         .HasName("PRIMARY");
 
-                    b.ToTable("ai_mcp_server_states", (string)null);
+                    b.ToTable("ai_mcp_server_states");
 
                     b
                         .HasAnnotation("MySql:CharSet", "utf8")
@@ -140,7 +145,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex("RoomId");
 
-                    b.ToTable("ai_mcp_room_servers", (string)null);
+                    b.ToTable("ai_mcp_room_servers");
 
                     b
                         .HasAnnotation("MySql:CharSet", "utf8")
@@ -181,10 +186,13 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Id")
                         .HasName("PRIMARY");
 
+                    b.HasIndex("TenantId", "EntryId")
+                        .HasDatabaseName("IX_tenant_id_entry_id");
+
                     b.HasIndex("TenantId", "ActionType", "EntryId")
                         .HasDatabaseName("IX_tenant_id_action_type_entry_id");
 
-                    b.ToTable("ai_integration_assignments", (string)null);
+                    b.ToTable("ai_integration_assignments");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -216,6 +224,10 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .HasColumnName("created_by")
                         .UseCollation("utf8_general_ci")
                         .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime?>("DeletedOn")
+                        .HasColumnType("datetime")
+                        .HasColumnName("deleted_on");
 
                     b.Property<int?>("EntryId")
                         .HasColumnType("int")
@@ -249,6 +261,9 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "Id")
                         .HasName("PRIMARY");
 
+                    b.HasIndex("DeletedOn", "Id")
+                        .HasDatabaseName("IX_deleted_on_id");
+
                     b.HasIndex("MessageId", "CreatedAt")
                         .HasDatabaseName("IX_message_id_created_at");
 
@@ -261,7 +276,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "ThirdpartyEntryId")
                         .HasDatabaseName("IX_tenant_id_thirdparty_entry_id");
 
-                    b.ToTable("ai_integration_attachments", (string)null);
+                    b.ToTable("ai_integration_attachments");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -304,7 +319,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "Id")
                         .HasName("PRIMARY");
 
-                    b.ToTable("ai_integration_byok_keys", (string)null);
+                    b.ToTable("ai_integration_byok_keys");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -348,10 +363,13 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Id")
                         .HasName("PRIMARY");
 
+                    b.HasIndex("TenantId", "EntryId")
+                        .HasDatabaseName("IX_tenant_id_entry_id");
+
                     b.HasIndex("TenantId", "Name", "EntryId")
                         .HasDatabaseName("IX_tenant_id_name_entry_id");
 
-                    b.ToTable("ai_integration_mcp_servers", (string)null);
+                    b.ToTable("ai_integration_mcp_servers");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -389,7 +407,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "ThreadId", "Timestamp", "Id")
                         .HasDatabaseName("IX_tenant_id_thread_id_timestamp_id");
 
-                    b.ToTable("ai_integration_messages", (string)null);
+                    b.ToTable("ai_integration_messages");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -424,10 +442,13 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Id")
                         .HasName("PRIMARY");
 
+                    b.HasIndex("TenantId", "EntryId")
+                        .HasDatabaseName("IX_tenant_id_entry_id");
+
                     b.HasIndex("TenantId", "CreatedBy", "EntryId")
                         .HasDatabaseName("IX_tenant_id_created_by_entry_id");
 
-                    b.ToTable("ai_integration_preferences", (string)null);
+                    b.ToTable("ai_integration_preferences");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -510,7 +531,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "Id")
                         .HasDatabaseName("IX_tenant_id_id");
 
-                    b.ToTable("ai_integration_profiles", (string)null);
+                    b.ToTable("ai_integration_profiles");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -574,7 +595,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "CreatedBy", "FolderId")
                         .HasDatabaseName("IX_tenant_id_created_by_folder_id");
 
-                    b.ToTable("ai_integration_prompts", (string)null);
+                    b.ToTable("ai_integration_prompts");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -620,7 +641,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "CreatedBy", "CreatedAt")
                         .HasDatabaseName("IX_tenant_id_created_by_created_at");
 
-                    b.ToTable("ai_integration_prompt_folders", (string)null);
+                    b.ToTable("ai_integration_prompt_folders");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -637,6 +658,14 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .UseCollation("utf8_general_ci")
                         .HasAnnotation("MySql:CharSet", "utf8");
 
+                    b.Property<int?>("ArtifactsFolderId")
+                        .HasColumnType("int")
+                        .HasColumnName("artifacts_folder_id");
+
+                    b.Property<int?>("AttachmentsFolderId")
+                        .HasColumnType("int")
+                        .HasColumnName("attachments_folder_id");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime")
                         .HasColumnName("created_at");
@@ -646,6 +675,10 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .HasColumnName("created_by")
                         .UseCollation("utf8_general_ci")
                         .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime?>("DeletedOn")
+                        .HasColumnType("datetime")
+                        .HasColumnName("deleted_on");
 
                     b.Property<int?>("EntryId")
                         .HasColumnType("int")
@@ -672,6 +705,12 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "Id")
                         .HasName("PRIMARY");
 
+                    b.HasIndex("DeletedOn", "Id")
+                        .HasDatabaseName("IX_deleted_on_id");
+
+                    b.HasIndex("TenantId", "EntryId")
+                        .HasDatabaseName("IX_tenant_id_entry_id");
+
                     b.HasIndex("TenantId", "LastEditDate")
                         .HasDatabaseName("IX_tenant_id_last_edit_date");
 
@@ -681,7 +720,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "CreatedBy", "EntryId", "LastEditDate", "Id")
                         .HasDatabaseName("IX_tenant_id_created_by_entry_id_last_edit_date_id");
 
-                    b.ToTable("ai_integration_threads", (string)null);
+                    b.ToTable("ai_integration_threads");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -732,10 +771,13 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Id")
                         .HasName("PRIMARY");
 
+                    b.HasIndex("TenantId", "EntryId")
+                        .HasDatabaseName("IX_tenant_id_entry_id");
+
                     b.HasIndex("TenantId", "CreatedBy", "ServerType", "EntryId")
                         .HasDatabaseName("IX_tenant_id_created_by_server_type_entry_id");
 
-                    b.ToTable("ai_integration_tool_preferences", (string)null);
+                    b.ToTable("ai_integration_tool_preferences");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -774,7 +816,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "Subject", "Action", "Object")
                         .HasName("PRIMARY");
 
-                    b.ToTable("core_acl", (string)null);
+                    b.ToTable("core_acl");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -1391,7 +1433,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "ParentId")
                         .HasDatabaseName("parentid");
 
-                    b.ToTable("core_group", (string)null);
+                    b.ToTable("core_group");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -1468,7 +1510,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId")
                         .HasName("PRIMARY");
 
-                    b.ToTable("tenants_quota", (string)null);
+                    b.ToTable("tenants_quota");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -1674,6 +1716,18 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                             ServiceName = "ai-search",
                             Visible = true,
                             Wallet = true
+                        },
+                        new
+                        {
+                            TenantId = -19,
+                            Additional = false,
+                            Features = "audit,ldap,sso,customization,thirdparty,restore,oauth,contentsearch,total_size:268435456000,file_size:1024,manager:1,statistic,year,free_backup:2:fixed,automationapi",
+                            Name = "adminwalletyear",
+                            Price = 220m,
+                            ProductId = "1021",
+                            ServiceName = "adminyear",
+                            Visible = true,
+                            Wallet = true
                         });
                 });
 
@@ -1719,7 +1773,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("LastModified")
                         .HasDatabaseName("last_modified");
 
-                    b.ToTable("tenants_quotarow", (string)null);
+                    b.ToTable("tenants_quotarow");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -1762,7 +1816,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "Source", "Action", "Recipient")
                         .HasName("PRIMARY");
 
-                    b.ToTable("core_subscriptionmethod", (string)null);
+                    b.ToTable("core_subscriptionmethod");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -2065,7 +2119,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant");
 
-                    b.ToTable("tenants_tariff", (string)null);
+                    b.ToTable("tenants_tariff");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -2109,7 +2163,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "TariffId", "Quota")
                         .HasName("PRIMARY");
 
-                    b.ToTable("tenants_tariffrow", (string)null);
+                    b.ToTable("tenants_tariffrow");
                 });
 
             modelBuilder.Entity("ASC.Core.Common.EF.DbUserRelation", b =>
@@ -2133,7 +2187,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "SourceUserId", "TargetUserId")
                         .HasName("PRIMARY");
 
-                    b.ToTable("core_user_relations", (string)null);
+                    b.ToTable("core_user_relations");
                 });
 
             modelBuilder.Entity("ASC.Core.Common.EF.FireBaseUser", b =>
@@ -2179,7 +2233,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "UserId")
                         .HasDatabaseName("user_id");
 
-                    b.ToTable("firebase_users", (string)null);
+                    b.ToTable("firebase_users");
                 });
 
             modelBuilder.Entity("ASC.Core.Common.EF.Model.AccountLinks", b =>
@@ -2222,7 +2276,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("UId")
                         .HasDatabaseName("uid");
 
-                    b.ToTable("account_links", (string)null);
+                    b.ToTable("account_links");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -2271,7 +2325,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "ProviderId")
                         .HasDatabaseName("IX_tenant_id_provider_id");
 
-                    b.ToTable("ai_model_settings", (string)null);
+                    b.ToTable("ai_model_settings");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -2334,7 +2388,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "Id")
                         .HasDatabaseName("IX_tenant_id_id");
 
-                    b.ToTable("ai_providers", (string)null);
+                    b.ToTable("ai_providers");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -2393,7 +2447,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "RoomId", "UserId", "ModifiedOn")
                         .HasDatabaseName("IX_tenant_id_room_id_user_id_modified_on");
 
-                    b.ToTable("ai_chats", (string)null);
+                    b.ToTable("ai_chats");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -2431,7 +2485,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex("ChatId");
 
-                    b.ToTable("ai_chats_messages", (string)null);
+                    b.ToTable("ai_chats_messages");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -2457,7 +2511,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId")
                         .HasName("PRIMARY");
 
-                    b.ToTable("ai_providers_default", (string)null);
+                    b.ToTable("ai_providers_default");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -2531,7 +2585,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "HashedKey")
                         .HasDatabaseName("hashed_key");
 
-                    b.ToTable("core_user_api_key", (string)null);
+                    b.ToTable("core_user_api_key");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -2566,7 +2620,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "Id")
                         .HasName("PRIMARY");
 
-                    b.ToTable("app_settings", (string)null);
+                    b.ToTable("app_settings");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -2596,7 +2650,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "Id")
                         .HasName("PRIMARY");
 
-                    b.ToTable("core_settings", (string)null);
+                    b.ToTable("core_settings");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -2647,7 +2701,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex("AuditEventId");
 
-                    b.ToTable("files_audit_reference", (string)null);
+                    b.ToTable("files_audit_reference");
                 });
 
             modelBuilder.Entity("ASC.Core.Common.EF.Model.DbIPLookup", b =>
@@ -2735,7 +2789,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasKey("AddrType", "IPStart");
 
-                    b.ToTable("dbip_lookup", (string)null);
+                    b.ToTable("dbip_lookup");
 
                     b.HasAnnotation("MySql:CharSet", "utf8mb4");
                 });
@@ -2869,7 +2923,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("Version")
                         .HasDatabaseName("version");
 
-                    b.ToTable("tenants_tenants", (string)null);
+                    b.ToTable("tenants_tenants");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -2916,7 +2970,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Address")
                         .HasName("PRIMARY");
 
-                    b.ToTable("tenants_forbiden", (string)null);
+                    b.ToTable("tenants_forbiden");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -2985,7 +3039,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId")
                         .HasName("PRIMARY");
 
-                    b.ToTable("tenants_partners", (string)null);
+                    b.ToTable("tenants_partners");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -3026,7 +3080,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("tenants_version", (string)null);
+                    b.ToTable("tenants_version");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -3047,7 +3101,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("IndexName")
                         .HasName("PRIMARY");
 
-                    b.ToTable("webstudio_index", (string)null);
+                    b.ToTable("webstudio_index");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -3086,7 +3140,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("Id")
                         .HasDatabaseName("ID");
 
-                    b.ToTable("webstudio_settings", (string)null);
+                    b.ToTable("webstudio_settings");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -3138,7 +3192,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant_id");
 
-                    b.ToTable("invitation_link", (string)null);
+                    b.ToTable("invitation_link");
 
                     b
                         .HasAnnotation("MySql:CharSet", "utf8")
@@ -3171,7 +3225,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("UserEmail", "AppType")
                         .HasName("PRIMARY");
 
-                    b.ToTable("mobile_app_install", (string)null);
+                    b.ToTable("mobile_app_install");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -3210,7 +3264,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("State")
                         .HasDatabaseName("state");
 
-                    b.ToTable("notify_info", (string)null);
+                    b.ToTable("notify_info");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -3300,7 +3354,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex("TenantId");
 
-                    b.ToTable("notify_queue", (string)null);
+                    b.ToTable("notify_queue");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -3358,7 +3412,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant_id");
 
-                    b.ToTable("short_links", (string)null);
+                    b.ToTable("short_links");
 
                     b
                         .HasAnnotation("MySql:CharSet", "utf8")
@@ -3396,7 +3450,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TelegramUsername")
                         .HasDatabaseName("tgUsername");
 
-                    b.ToTable("telegram_users", (string)null);
+                    b.ToTable("telegram_users");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -3430,7 +3484,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant");
 
-                    b.ToTable("tenants_iprestrictions", (string)null);
+                    b.ToTable("tenants_iprestrictions");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -3478,7 +3532,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "Source", "Action", "Recipient", "Object")
                         .HasName("PRIMARY");
 
-                    b.ToTable("core_subscription", (string)null);
+                    b.ToTable("core_subscription");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -3860,7 +3914,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "ActivationStatus", "LastName")
                         .HasDatabaseName("tenant_activation_status_lastname");
 
-                    b.ToTable("core_user", (string)null);
+                    b.ToTable("core_user");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -3898,7 +3952,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "UserId")
                         .HasName("PRIMARY");
 
-                    b.ToTable("core_userdav", (string)null);
+                    b.ToTable("core_userdav");
                 });
 
             modelBuilder.Entity("ASC.Core.Common.EF.UserGroup", b =>
@@ -3939,7 +3993,10 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("LastModified")
                         .HasDatabaseName("last_modified");
 
-                    b.ToTable("core_usergroup", (string)null);
+                    b.HasIndex("TenantId", "UserGroupId", "Removed")
+                        .HasDatabaseName("tenant_groupid");
+
+                    b.ToTable("core_usergroup");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -3979,7 +4036,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant");
 
-                    b.ToTable("core_userphoto", (string)null);
+                    b.ToTable("core_userphoto");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4016,7 +4073,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant");
 
-                    b.ToTable("core_usersecurity", (string)null);
+                    b.ToTable("core_usersecurity");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
 
@@ -4061,7 +4118,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("WorkerTypeName")
                         .HasDatabaseName("worker_type_name");
 
-                    b.ToTable("hosting_instance_registration", (string)null);
+                    b.ToTable("hosting_instance_registration");
                 });
 
             modelBuilder.Entity("ASC.Data.Backup.EF.Model.BackupRecord", b =>
@@ -4156,7 +4213,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant_id");
 
-                    b.ToTable("backup_backup", (string)null);
+                    b.ToTable("backup_backup");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4213,7 +4270,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId")
                         .HasName("PRIMARY");
 
-                    b.ToTable("backup_schedule", (string)null);
+                    b.ToTable("backup_schedule");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4274,7 +4331,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant_id");
 
-                    b.ToTable("event_bus_integration_event_log", (string)null);
+                    b.ToTable("event_bus_integration_event_log");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4418,7 +4475,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "ParentId", "Title")
                         .HasDatabaseName("tenant_id_folder_id_title");
 
-                    b.ToTable("files_file", (string)null);
+                    b.ToTable("files_file");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4462,7 +4519,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "UserId")
                         .HasDatabaseName("tenant_id_user_id");
 
-                    b.ToTable("files_file_keys", (string)null);
+                    b.ToTable("files_file_keys");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4495,7 +4552,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "ParentFolderId", "EntryType")
                         .HasDatabaseName("parent_folder_id");
 
-                    b.ToTable("files_order", (string)null);
+                    b.ToTable("files_order");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4531,7 +4588,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("FileId")
                         .HasDatabaseName("IX_file_id");
 
-                    b.ToTable("files_file_vectorization", (string)null);
+                    b.ToTable("files_file_vectorization");
 
                     b
                         .HasAnnotation("MySql:CharSet", "utf8")
@@ -4558,7 +4615,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "RoomId")
                         .HasDatabaseName("IX_tenant_id_room_id");
 
-                    b.ToTable("files_ai_project_room", (string)null);
+                    b.ToTable("files_ai_project_room");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4590,7 +4647,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("LeftNode")
                         .HasDatabaseName("left_node");
 
-                    b.ToTable("files_bunch_objects", (string)null);
+                    b.ToTable("files_bunch_objects");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4654,7 +4711,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "FormId", "UserId")
                         .HasDatabaseName("tenant_id_form_id_user_id");
 
-                    b.ToTable("files_form_role_mapping", (string)null);
+                    b.ToTable("files_form_role_mapping");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4700,7 +4757,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex("TenantId");
 
-                    b.ToTable("files_group", (string)null);
+                    b.ToTable("files_group");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4738,7 +4795,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "SourceId", "LinkedId", "LinkedFor")
                         .HasDatabaseName("linked_for");
 
-                    b.ToTable("files_link", (string)null);
+                    b.ToTable("files_link");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4812,7 +4869,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "TemplateId")
                         .HasDatabaseName("tenant_id_template_id");
 
-                    b.ToTable("files_metadata_field", (string)null);
+                    b.ToTable("files_metadata_field");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4871,7 +4928,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "EntryId", "EntryType")
                         .HasDatabaseName("entry_id");
 
-                    b.ToTable("files_metadata_link", (string)null);
+                    b.ToTable("files_metadata_link");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -4936,7 +4993,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .IsUnique()
                         .HasDatabaseName("tenant_id_name");
 
-                    b.ToTable("files_metadata_template", (string)null);
+                    b.ToTable("files_metadata_template");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5016,7 +5073,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "FieldId", "ValueNumber")
                         .HasDatabaseName("field_id_value_number");
 
-                    b.ToTable("files_metadata_value", (string)null);
+                    b.ToTable("files_metadata_value");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5052,7 +5109,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "StartFilling", "EntryId")
                         .HasDatabaseName("idx_tenant_start_entry");
 
-                    b.ToTable("files_properties", (string)null);
+                    b.ToTable("files_properties");
                 });
 
             modelBuilder.Entity("ASC.Files.Core.EF.DbFilesRoomGroup", b =>
@@ -5101,7 +5158,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .IsUnique()
                         .HasDatabaseName("uq_roomgroup_thirdparty");
 
-                    b.ToTable("files_roomgroup", (string)null);
+                    b.ToTable("files_roomgroup");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5173,7 +5230,98 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "EntryType", "EntryId", "Owner")
                         .HasDatabaseName("tenant_id");
 
-                    b.ToTable("files_security", (string)null);
+                    b.ToTable("files_security");
+
+                    b.HasAnnotation("MySql:CharSet", "utf8");
+                });
+
+            modelBuilder.Entity("ASC.Files.Core.EF.DbFilesShareLinkKey", b =>
+                {
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("link_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime>("CreateOn")
+                        .HasColumnType("datetime")
+                        .HasColumnName("create_on");
+
+                    b.Property<string>("PrivateKeyEnc")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("private_key_enc")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ProofHash")
+                        .IsRequired()
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("proof_hash")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("PublicKey")
+                        .IsRequired()
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("public_key")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.HasKey("TenantId", "LinkId")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("files_share_link_keys");
+
+                    b.HasAnnotation("MySql:CharSet", "utf8");
+                });
+
+            modelBuilder.Entity("ASC.Files.Core.EF.DbFilesShareLinkSecretWrap", b =>
+                {
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("link_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("user_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime>("CreateOn")
+                        .HasColumnType("datetime")
+                        .HasColumnName("create_on");
+
+                    b.Property<Guid>("PublicKeyId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("public_key_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Wrap")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("wrap")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.HasKey("TenantId", "LinkId", "UserId")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .HasDatabaseName("tenant_id_user_id");
+
+                    b.ToTable("files_share_link_secret_wraps");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5207,7 +5355,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("TenantId", "FileId")
                         .HasName("PRIMARY");
 
-                    b.ToTable("files_skill", (string)null);
+                    b.ToTable("files_skill");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5250,7 +5398,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "Owner", "Name", "Type")
                         .HasDatabaseName("name");
 
-                    b.ToTable("files_tag", (string)null);
+                    b.ToTable("files_tag");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5301,7 +5449,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "EntryId", "EntryType")
                         .HasDatabaseName("entry_id");
 
-                    b.ToTable("files_tag_link", (string)null);
+                    b.ToTable("files_tag_link");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5424,7 +5572,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant_id");
 
-                    b.ToTable("files_thirdparty_account", (string)null);
+                    b.ToTable("files_thirdparty_account");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5463,7 +5611,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex("TenantId");
 
-                    b.ToTable("files_thirdparty_app", (string)null);
+                    b.ToTable("files_thirdparty_app");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5494,7 +5642,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "HashId")
                         .HasDatabaseName("index_1");
 
-                    b.ToTable("files_thirdparty_id_mapping", (string)null);
+                    b.ToTable("files_thirdparty_id_mapping");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5585,7 +5733,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "ParentId", "Title")
                         .HasDatabaseName("tenant_id_parent_id_title");
 
-                    b.ToTable("files_folder", (string)null);
+                    b.ToTable("files_folder");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5610,7 +5758,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("FolderId")
                         .HasDatabaseName("folder_id");
 
-                    b.ToTable("files_folder_tree", (string)null);
+                    b.ToTable("files_folder_tree");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5641,7 +5789,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("ChatProviderId")
                         .HasDatabaseName("IX_chat_provider_id");
 
-                    b.ToTable("files_room_settings", (string)null);
+                    b.ToTable("files_room_settings");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5730,7 +5878,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("RoomId")
                         .IsUnique();
 
-                    b.ToTable("files_room_settings", (string)null);
+                    b.ToTable("files_room_settings");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5768,7 +5916,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("FileId")
                         .HasDatabaseName("IX_file_id");
 
-                    b.ToTable("files_chat_message_attachment", (string)null);
+                    b.ToTable("files_chat_message_attachment");
 
                     b
                         .HasAnnotation("MySql:CharSet", "utf8")
@@ -5816,7 +5964,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ai_mcp_server_settings", (string)null);
+                    b.ToTable("ai_mcp_server_settings");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5854,7 +6002,647 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ai_user_chat_settings", (string)null);
+                    b.ToTable("ai_user_chat_settings");
+
+                    b.HasAnnotation("MySql:CharSet", "utf8");
+                });
+
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthApplication", b =>
+                {
+                    b.Property<string>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar")
+                        .HasColumnName("id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<bool>("AllowPkce")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("allow_pkce");
+
+                    b.Property<string>("AllowedOrigins")
+                        .HasColumnType("text")
+                        .HasColumnName("allowed_origins")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ApplicationType")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("application_type")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ClientId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar")
+                        .HasColumnName("client_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ClientSecret")
+                        .HasColumnType("text")
+                        .HasColumnName("client_secret")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ClientType")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("client_type")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("concurrency_token")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ConsentType")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("consent_type")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasColumnType("varchar(38)")
+                        .HasColumnName("created_by")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_on");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description")
+                        .UseCollation("utf8mb4_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8mb4");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar")
+                        .HasColumnName("display_name")
+                        .UseCollation("utf8mb4_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8mb4");
+
+                    b.Property<string>("DisplayNames")
+                        .HasColumnType("text")
+                        .HasColumnName("display_names")
+                        .UseCollation("utf8mb4_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8mb4");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("EncryptedSecret")
+                        .HasColumnType("text")
+                        .HasColumnName("encrypted_secret")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_public");
+
+                    b.Property<string>("JsonWebKeySet")
+                        .HasColumnType("text")
+                        .HasColumnName("json_web_key_set")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Logo")
+                        .HasColumnType("mediumtext")
+                        .HasColumnName("logo")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("varchar(38)")
+                        .HasColumnName("modified_by")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime?>("ModifiedOn")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("modified_on");
+
+                    b.Property<string>("Permissions")
+                        .HasColumnType("text")
+                        .HasColumnName("permissions")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("PolicyUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("policy_url")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("PostLogoutRedirectUris")
+                        .HasColumnType("text")
+                        .HasColumnName("post_logout_redirect_uris")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Properties")
+                        .HasColumnType("text")
+                        .HasColumnName("properties")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("RedirectUris")
+                        .HasColumnType("text")
+                        .HasColumnName("redirect_uris")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Requirements")
+                        .HasColumnType("text")
+                        .HasColumnName("requirements")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Settings")
+                        .HasColumnType("text")
+                        .HasColumnName("settings")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("TermsUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("terms_url")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("WebsiteUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("website_url")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex("ClientId")
+                        .IsUnique()
+                        .HasDatabaseName("client_id");
+
+                    b.HasIndex("TenantId", "CreatedOn")
+                        .HasDatabaseName("tenant_id_created_on");
+
+                    b.ToTable("identity_oauth_applications");
+
+                    b.HasAnnotation("MySql:CharSet", "utf8");
+                });
+
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthAuthorization", b =>
+                {
+                    b.Property<string>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar")
+                        .HasColumnName("id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ApplicationId")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar")
+                        .HasColumnName("application_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("concurrency_token")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime?>("CreationDate")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("creation_date");
+
+                    b.Property<DateTime>("ModifiedOn")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("modified_on");
+
+                    b.Property<string>("Properties")
+                        .HasColumnType("text")
+                        .HasColumnName("properties")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Scopes")
+                        .HasColumnType("text")
+                        .HasColumnName("scopes")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("status")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(400)
+                        .HasColumnType("varchar")
+                        .HasColumnName("subject")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("int")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("type")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex("CreationDate")
+                        .HasDatabaseName("creation_date");
+
+                    b.HasIndex("Type", "ModifiedOn")
+                        .HasDatabaseName("type_modified_on");
+
+                    b.HasIndex("TenantId", "Subject", "ModifiedOn")
+                        .HasDatabaseName("tenant_id_subject_modified_on");
+
+                    b.HasIndex("ApplicationId", "Status", "Subject", "Type")
+                        .HasDatabaseName("application_id_status_subject_type");
+
+                    b.ToTable("identity_oauth_authorizations");
+
+                    b.HasAnnotation("MySql:CharSet", "utf8");
+                });
+
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthJavaMove", b =>
+                {
+                    b.Property<string>("ClientId")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar")
+                        .HasColumnName("client_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("PrincipalId")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar")
+                        .HasColumnName("principal_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime>("MovedOn")
+                        .HasColumnType("datetime")
+                        .HasColumnName("moved_on");
+
+                    b.HasKey("ClientId", "PrincipalId")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("identity_oauth_java_moves");
+
+                    b.HasAnnotation("MySql:CharSet", "utf8");
+                });
+
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthKey", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar")
+                        .HasColumnName("id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_on");
+
+                    b.Property<string>("Use")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar")
+                        .HasColumnName("use")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("value")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.ToTable("identity_oauth_keys");
+
+                    b.HasAnnotation("MySql:CharSet", "utf8");
+                });
+
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthScope", b =>
+                {
+                    b.Property<string>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar")
+                        .HasColumnName("id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("concurrency_token")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Descriptions")
+                        .HasColumnType("text")
+                        .HasColumnName("descriptions")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar")
+                        .HasColumnName("display_name")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("DisplayNames")
+                        .HasColumnType("text")
+                        .HasColumnName("display_names")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Group")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar")
+                        .HasColumnName("group")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar")
+                        .HasColumnName("name")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Properties")
+                        .HasColumnType("text")
+                        .HasColumnName("properties")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Resources")
+                        .HasColumnType("text")
+                        .HasColumnName("resources")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar")
+                        .HasColumnName("type")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("name");
+
+                    b.ToTable("identity_oauth_scopes");
+
+                    b.HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = "8a3e92c1-a3cf-4c4f-80e7-7ee9b211e11d",
+                            ConcurrencyToken = "8a3e92c1-a3cf-4c4f-80e7-7ee9b211e11d",
+                            Group = "accounts",
+                            Name = "accounts:read",
+                            Type = "read"
+                        },
+                        new
+                        {
+                            Id = "a01a636f-1f6b-4843-bdad-868f9d9d577a",
+                            ConcurrencyToken = "a01a636f-1f6b-4843-bdad-868f9d9d577a",
+                            Group = "accounts",
+                            Name = "accounts:write",
+                            Type = "write"
+                        },
+                        new
+                        {
+                            Id = "dd13ca0c-24d8-4c3b-879a-0f74db58ec19",
+                            ConcurrencyToken = "dd13ca0c-24d8-4c3b-879a-0f74db58ec19",
+                            Group = "profiles",
+                            Name = "accounts.self:read",
+                            Type = "read"
+                        },
+                        new
+                        {
+                            Id = "13cea272-d814-4f16-a253-5a25e09ed985",
+                            ConcurrencyToken = "13cea272-d814-4f16-a253-5a25e09ed985",
+                            Group = "profiles",
+                            Name = "accounts.self:write",
+                            Type = "write"
+                        },
+                        new
+                        {
+                            Id = "6b2af41d-78bc-45da-a325-6fe89ece7733",
+                            ConcurrencyToken = "6b2af41d-78bc-45da-a325-6fe89ece7733",
+                            Group = "ai",
+                            Name = "ai:read",
+                            Type = "read"
+                        },
+                        new
+                        {
+                            Id = "5ed95d9c-d659-48b5-8497-e1aaa796d1cf",
+                            ConcurrencyToken = "5ed95d9c-d659-48b5-8497-e1aaa796d1cf",
+                            Group = "ai",
+                            Name = "ai:write",
+                            Type = "write"
+                        },
+                        new
+                        {
+                            Id = "887bf87f-c9c9-40c2-8a57-d7574ba16ff3",
+                            ConcurrencyToken = "887bf87f-c9c9-40c2-8a57-d7574ba16ff3",
+                            Group = "files",
+                            Name = "files:read",
+                            Type = "read"
+                        },
+                        new
+                        {
+                            Id = "ce3f3a3f-e65a-4be8-9442-e9dcd73c03cc",
+                            ConcurrencyToken = "ce3f3a3f-e65a-4be8-9442-e9dcd73c03cc",
+                            Group = "files",
+                            Name = "files:write",
+                            Type = "write"
+                        },
+                        new
+                        {
+                            Id = "ae870418-7842-411e-a3be-8cbf5d64f000",
+                            ConcurrencyToken = "ae870418-7842-411e-a3be-8cbf5d64f000",
+                            Group = "openid",
+                            Name = "openid",
+                            Type = "openid"
+                        },
+                        new
+                        {
+                            Id = "72794f59-182e-4a0c-997a-d91e93087dd6",
+                            ConcurrencyToken = "72794f59-182e-4a0c-997a-d91e93087dd6",
+                            Group = "rooms",
+                            Name = "rooms:read",
+                            Type = "read"
+                        },
+                        new
+                        {
+                            Id = "cd83f5ad-3f10-4e05-851b-1efb77dbd9cd",
+                            ConcurrencyToken = "cd83f5ad-3f10-4e05-851b-1efb77dbd9cd",
+                            Group = "rooms",
+                            Name = "rooms:write",
+                            Type = "write"
+                        });
+                });
+
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthToken", b =>
+                {
+                    b.Property<string>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar")
+                        .HasColumnName("id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ApplicationId")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar")
+                        .HasColumnName("application_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("AuthorizationId")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar")
+                        .HasColumnName("authorization_id")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("ConcurrencyToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("concurrency_token")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime?>("CreationDate")
+                        .HasColumnType("datetime")
+                        .HasColumnName("creation_date");
+
+                    b.Property<DateTime?>("ExpirationDate")
+                        .HasColumnType("datetime")
+                        .HasColumnName("expiration_date");
+
+                    b.Property<string>("Payload")
+                        .HasColumnType("text")
+                        .HasColumnName("payload")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Properties")
+                        .HasColumnType("text")
+                        .HasColumnName("properties")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<DateTime?>("RedemptionDate")
+                        .HasColumnType("datetime")
+                        .HasColumnName("redemption_date");
+
+                    b.Property<string>("ReferenceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar")
+                        .HasColumnName("reference_id")
+                        .UseCollation("utf8_bin")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar")
+                        .HasColumnName("status")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(400)
+                        .HasColumnType("varchar")
+                        .HasColumnName("subject")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.Property<string>("Type")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar")
+                        .HasColumnName("type")
+                        .UseCollation("utf8_general_ci")
+                        .HasAnnotation("MySql:CharSet", "utf8");
+
+                    b.HasKey("Id")
+                        .HasName("PRIMARY");
+
+                    b.HasIndex("AuthorizationId")
+                        .HasDatabaseName("authorization_id");
+
+                    b.HasIndex("CreationDate")
+                        .HasDatabaseName("creation_date");
+
+                    b.HasIndex("ReferenceId")
+                        .IsUnique()
+                        .HasDatabaseName("reference_id");
+
+                    b.HasIndex("ApplicationId", "Subject", "Status", "Type")
+                        .HasDatabaseName("application_id_subject_status_type");
+
+                    b.ToTable("identity_oauth_tokens");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -5937,7 +6725,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "Date")
                         .HasDatabaseName("date");
 
-                    b.ToTable("audit_events", (string)null);
+                    b.ToTable("audit_events");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -6026,7 +6814,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "UserId")
                         .HasDatabaseName("tenant_id");
 
-                    b.ToTable("login_events", (string)null);
+                    b.ToTable("login_events");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -6215,7 +7003,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex(new[] { "TenantId" }, "idx_identity_authorizations_tenant_id");
 
-                    b.ToTable("identity_authorizations", (string)null);
+                    b.ToTable("identity_authorizations");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityCert", b =>
@@ -6247,7 +7035,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Id")
                         .HasName("PRIMARY");
 
-                    b.ToTable("identity_certs", (string)null);
+                    b.ToTable("identity_certs");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityClient", b =>
@@ -6347,7 +7135,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex(new[] { "TenantId" }, "idx_identity_clients_tenant_id");
 
-                    b.ToTable("identity_clients", (string)null);
+                    b.ToTable("identity_clients");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityClientAllowedOrigin", b =>
@@ -6365,7 +7153,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex(new[] { "ClientId" }, "idx_identity_client_allowed_origins_client_id");
 
-                    b.ToTable("identity_client_allowed_origins", (string)null);
+                    b.ToTable("identity_client_allowed_origins");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityClientAuthenticationMethod", b =>
@@ -6383,7 +7171,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex(new[] { "ClientId" }, "idx_client_authentication_methods_client_id");
 
-                    b.ToTable("identity_client_authentication_methods", (string)null);
+                    b.ToTable("identity_client_authentication_methods");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityClientRedirectUri", b =>
@@ -6401,7 +7189,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex(new[] { "ClientId" }, "idx_identity_client_redirect_uris_client_id");
 
-                    b.ToTable("identity_client_redirect_uris", (string)null);
+                    b.ToTable("identity_client_redirect_uris");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityClientScope", b =>
@@ -6421,7 +7209,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex(new[] { "ScopeName" }, "idx_identity_client_scopes_scope_name");
 
-                    b.ToTable("identity_client_scopes", (string)null);
+                    b.ToTable("identity_client_scopes");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityConsent", b =>
@@ -6467,7 +7255,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex(new[] { "RegisteredClientId" }, "idx_identity_consents_registered_client_id");
 
-                    b.ToTable("identity_consents", (string)null);
+                    b.ToTable("identity_consents");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityConsentScope", b =>
@@ -6491,7 +7279,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex(new[] { "Scopes" }, "idx_identity_consent_scopes_scopes");
 
-                    b.ToTable("identity_consent_scopes", (string)null);
+                    b.ToTable("identity_consent_scopes");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityPendingMessage", b =>
@@ -6545,7 +7333,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
 
                     b.HasIndex(new[] { "DeliverAt" }, "idx_identity_pending_messages_deliver_at");
 
-                    b.ToTable("identity_pending_messages", (string)null);
+                    b.ToTable("identity_pending_messages");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityPurgeCursor", b =>
@@ -6564,7 +7352,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Name")
                         .HasName("PRIMARY");
 
-                    b.ToTable("identity_purge_cursors", (string)null);
+                    b.ToTable("identity_purge_cursors");
                 });
 
             modelBuilder.Entity("ASC.Migrations.Core.Identity.IdentityScope", b =>
@@ -6588,7 +7376,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Name")
                         .HasName("PRIMARY");
 
-                    b.ToTable("identity_scopes", (string)null);
+                    b.ToTable("identity_scopes");
 
                     b.HasData(
                         new
@@ -6613,6 +7401,18 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         {
                             Name = "accounts.self:write",
                             Group = "profiles",
+                            Type = "write"
+                        },
+                        new
+                        {
+                            Name = "ai:read",
+                            Group = "ai",
+                            Type = "read"
+                        },
+                        new
+                        {
+                            Name = "ai:write",
+                            Group = "ai",
                             Type = "write"
                         },
                         new
@@ -6671,7 +7471,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Name")
                         .HasName("PRIMARY");
 
-                    b.ToTable("identity_shedlock", (string)null);
+                    b.ToTable("identity_shedlock");
                 });
 
             modelBuilder.Entity("ASC.Webhooks.Core.EF.Model.DbWebhook", b =>
@@ -6699,7 +7499,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasKey("Id")
                         .HasName("PRIMARY");
 
-                    b.ToTable("webhooks", (string)null);
+                    b.ToTable("webhooks");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -6798,7 +7598,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("tenant_id");
 
-                    b.ToTable("webhooks_config", (string)null);
+                    b.ToTable("webhooks_config");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -6910,7 +7710,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.HasIndex("TenantId", "RetryOf")
                         .HasDatabaseName("tenant_id_retry_of");
 
-                    b.ToTable("webhooks_logs", (string)null);
+                    b.ToTable("webhooks_logs");
 
                     b.HasAnnotation("MySql:CharSet", "utf8");
                 });
@@ -7654,6 +8454,28 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.Navigation("Tenant");
                 });
 
+            modelBuilder.Entity("ASC.Files.Core.EF.DbFilesShareLinkKey", b =>
+                {
+                    b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("ASC.Files.Core.EF.DbFilesShareLinkSecretWrap", b =>
+                {
+                    b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
             modelBuilder.Entity("ASC.Files.Core.EF.DbFilesSkill", b =>
                 {
                     b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
@@ -7835,6 +8657,38 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthApplication", b =>
+                {
+                    b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthAuthorization", b =>
+                {
+                    b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
+                });
+
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthToken", b =>
+                {
+                    b.HasOne("ASC.Identity.Core.EF.Model.OAuthAuthorization", "Authorization")
+                        .WithMany("Tokens")
+                        .HasForeignKey("AuthorizationId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Authorization");
+                });
+
             modelBuilder.Entity("ASC.MessagingSystem.EF.Model.DbAuditEvent", b =>
                 {
                     b.HasOne("ASC.Core.Common.EF.Model.DbTenant", "Tenant")
@@ -8008,6 +8862,11 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ASC.Identity.Core.EF.Model.OAuthAuthorization", b =>
+                {
+                    b.Navigation("Tokens");
+                });
+
             modelBuilder.Entity("ASC.MessagingSystem.EF.Model.DbAuditEvent", b =>
                 {
                     b.Navigation("FilesReferences");
@@ -8022,7 +8881,7 @@ namespace ASC.Migrations.MySql.SaaS.Migrations
                 {
                     b.Navigation("IdentityConsentScopes");
                 });
-#pragma warning restore 612, 618
+    #pragma warning restore 612, 618
         }
     }
 }

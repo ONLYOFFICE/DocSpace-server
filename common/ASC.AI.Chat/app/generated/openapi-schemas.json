@@ -132,16 +132,24 @@
           "items": {
             "$ref": "#/components/schemas/AiKnowledgeRoomRef"
           },
-          "description": "Knowledge rooms connected to the chat; the knowledge search tool of the round is limited to them. Each `id` has to be a DocSpace room id."
+          "description": "Knowledge rooms connected to the chat; the knowledge search tool of the round is limited to them. Each `id` has to be a DocSpace room id. The first 20 distinct ids are used and any further entry is ignored."
         },
         "knowledgeRoom": {
           "$ref": "#/components/schemas/AiKnowledgeRoomRef",
           "description": "A single knowledge room, as an older client sends it. Read only when `knowledgeRooms` is absent; send `knowledgeRooms` instead.",
           "deprecated": true
         },
+        "folderContexts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AiFolderContextRef"
+          },
+          "description": "The folders and rooms connected to the chat as the round's data sources. Each is read again under the caller's credentials, so only its `id` is trusted; one that is gone or that the caller cannot read is left out. The first 20 distinct ids are used and any further entry is ignored."
+        },
         "folderContext": {
           "$ref": "#/components/schemas/AiFolderContextRef",
-          "description": "The folder connected to the chat as the round's context. It becomes the location the model is told the user works in, and the entry the round is attributed to."
+          "description": "A single data source, as an older client sends it. Read as a list of one when `folderContexts` is absent; send `folderContexts` instead.",
+          "deprecated": true
         },
         "entityId": {
           "type": "string",
@@ -209,6 +217,32 @@
         "annotations": {
           "$ref": "#/components/schemas/AiToolAnnotations",
           "description": "The MCP tool annotations as the server declared them in `tools/list`; never sent to the model. Under the `auto` tool permission mode a tool that cannot destroy anything runs without approval - one annotated `readOnlyHint: true`, or one with an explicit `destructiveHint: false`; a destructive tool, and one with no annotations (the protocol's default is destructive), keeps asking."
+        },
+        "strict": {
+          "type": "boolean",
+          "description": "Hold the model's arguments to `inputSchema` (`strict` of OpenAI and Anthropic tools). Set by the chat action for a closed schema on a profile whose provider takes it."
+        },
+        "inputExamples": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Sample arguments of a correct call, each one valid against `inputSchema`. Sent as `input_examples` to a provider that takes them (Anthropic refuses the request when an example does not fit the schema); ignored elsewhere."
+        },
+        "deferLoading": {
+          "type": "boolean",
+          "description": "Hold the tool back from the model until the provider's own tool search finds it. A source may set it either way to overrule the engine's own choice (every tool of an MCP server); the engine clears it on a profile whose provider cannot load a tool on demand."
+        },
+        "allowedCallers": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "direct",
+              "programmatic"
+            ]
+          },
+          "description": "Who may call the tool: the model itself (`\"direct\"`), code it wrote and the provider runs (`\"programmatic\"`), or both. Set by the engine when the host switched programmatic tool calling on, for the tools that run without an approval dialog; cleared on a profile whose provider runs no programs. Absent means direct calls only."
         }
       },
       "required": [
@@ -610,7 +644,7 @@
       "properties": {
         "code": {
           "type": "string",
-          "description": "Stable machine-readable code. One of a canonical set — `\"auth\"`, `\"model_not_found\"`, `\"rate_limit\"`, `\"timeout\"`, `\"network\"`, `\"bad_request\"`, `\"server\"`, `\"not_found\"`, `\"insufficient_funds\"`, `\"aborted\"`, `\"unknown\"` — or a provider-specific string when the SDK supplies one verbatim.",
+          "description": "Stable machine-readable code. One of a canonical set — `\"auth\"`, `\"model_not_found\"`, `\"rate_limit\"`, `\"timeout\"`, `\"network\"`, `\"bad_request\"`, `\"context_length_exceeded\"`, `\"server\"`, `\"not_found\"`, `\"insufficient_funds\"`, `\"aborted\"`, `\"unknown\"` — or a provider-specific string when the SDK supplies one verbatim.",
           "examples": [
             "rate_limit"
           ]
@@ -679,6 +713,19 @@
           "examples": [
             "00000000-0000-0000-0000-000000000000"
           ]
+        },
+        "queuedMessages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AiThreadMessageLike"
+          },
+          "description": "The messages the user queued while a reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores them right after its user message.",
+          "maxItems": 20
+        },
+        "queueId": {
+          "type": "string",
+          "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. Opens no queue on `send-with-stream-openai`, whose stream reports no stored user message. One that a running round of the caller still holds is refused with 409.",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
         }
       },
       "required": [
@@ -719,6 +766,10 @@
             "22222222-2222-2222-2222-222222222222"
           ]
         },
+        "clientMessageId": {
+          "type": "string",
+          "description": "Client `id` of a queued message (see `QueuedMessages`) that was stored: the consumer takes it out of its queue and shows it in the thread. Absent for the round's own `userMessage`."
+        },
         "idx": {
           "type": "number",
           "description": "The zero-based position of the pending tool call within the message."
@@ -737,6 +788,10 @@
         "serverExecuted": {
           "type": "boolean",
           "description": "The tool is run by the service itself: the client must not run it, only ask for approval (unless `autoAllow`) and approve or deny the call - an approval needs no `result`."
+        },
+        "hostCall": {
+          "type": "boolean",
+          "description": "Set for the call a round was opened with through `SendStreamInput.seedCall`: no tool list names it, so the consumer runs the host's own function for it, without an approval dialog or tool middleware."
         },
         "title": {
           "type": "string",
@@ -1001,6 +1056,19 @@
           "examples": [
             "00000000-0000-0000-0000-000000000000"
           ]
+        },
+        "queuedMessages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/AiThreadMessageLike"
+          },
+          "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores them once every tool call of the answer has its result.",
+          "maxItems": 20
+        },
+        "queueId": {
+          "type": "string",
+          "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. One that a running round of the caller still holds is refused with 409.",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
         }
       },
       "required": [
@@ -1130,6 +1198,10 @@
             false
           ]
         },
+        "strictTools": {
+          "type": "boolean",
+          "description": "Whether the provider took a tool sent with `strict: true` in the profile probe. Then tools with a closed schema go out strict. `undefined` (never probed) means no strict."
+        },
         "isCloudProvider": {
           "type": "boolean",
           "description": "Whether this profile uses a cloud-hosted provider (e.g. ONLYOFFICE DocSpace).",
@@ -1171,7 +1243,7 @@
           "type": "string"
         }
       ],
-      "description": "Provider type identifier. Accepts all 17 built-in types with autocomplete, plus any custom `string` for dynamically registered providers."
+      "description": "Provider type identifier. Accepts all 18 built-in types with autocomplete, plus any custom `string` for dynamically registered providers."
     },
     "AiBuiltinProviderType": {
       "type": "string",
@@ -1191,6 +1263,7 @@
         "zhipu",
         "stabilityai",
         "gpt4all",
+        "perplexity",
         "onlyoffice",
         "external"
       ],
@@ -1216,7 +1289,7 @@
         },
         "defaultDepth": {
           "$ref": "#/components/schemas/AiReasoningDepth",
-          "description": "The depth the model runs at when nothing asks for one — what a stored `\"off\"` means on a model that cannot be switched off. Known only where a catalogue reports it (OpenRouter's `default_effort`); otherwise `DEFAULT_REASONING_LEVEL` clamped to `depths` is assumed."
+          "description": "The depth the model runs at when nothing asks for one — where a newly chosen model starts. Known only where a catalogue reports it (OpenRouter's `default_effort`); otherwise `DEFAULT_REASONING_LEVEL` clamped to `depths` is assumed."
         }
       },
       "required": [
@@ -1348,7 +1421,7 @@
         "assignments": {
           "type": "object",
           "additionalProperties": {
-            "$ref": "#/components/schemas/AiProfile"
+            "$ref": "#/components/schemas/AiDocspaceProfile"
           },
           "description": "The bound profiles keyed by action type, as `GET api/2.0/ai/profiles/list` describes them. A binding whose profile no longer exists is left out."
         },
@@ -1368,6 +1441,148 @@
       ],
       "additionalProperties": false,
       "description": "The bindings with `expand=profile`: the bound profiles themselves, plus how many profiles the portal has, so a chat can start on this one read."
+    },
+    "AiDocspaceProfile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "byokProvider": {
+          "type": "string",
+          "description": "BYOK provider id when the profile runs on the portal's own provider key.",
+          "examples": [
+            "openai"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "description": "Unique profile identifier (UUID).",
+          "examples": [
+            "00000000-0000-0000-0000-000000000000"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "description": "User-defined profile display name.",
+          "examples": [
+            "OpenAI GPT-4o"
+          ]
+        },
+        "providerType": {
+          "$ref": "#/components/schemas/AiProviderType",
+          "description": "The provider type of the profile. `external` sends every request through a transport the embedding application supplies while parsing the answers with the provider named in `basedOn`.",
+          "examples": [
+            "openai"
+          ]
+        },
+        "basedOn": {
+          "$ref": "#/components/schemas/AiBuiltinProviderType",
+          "description": "Selects the response-format parser used by the `\"external\"` provider. Ignored for any other `providerType`.\n\nSupported values are `\"openai\"`, `\"anthropic\"`, `\"mistral\"` and `\"openrouter\"`. Remaining values (`\"genai\"`, `\"stabilityai\"`, …) are accepted by the type but not yet implemented; passing one raises an error at request time.",
+          "examples": [
+            "openai"
+          ]
+        },
+        "baseUrl": {
+          "type": "string",
+          "description": "Base URL of the provider API.",
+          "examples": [
+            "https://api.openai.com/v1"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "description": "API key or token. Optional for local providers.",
+          "examples": [
+            "sk-your-provider-api-key"
+          ]
+        },
+        "headers": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra HTTP headers sent with every request to this provider. Merged into the SDK client's default headers; an explicit `Authorization` here wins over the one derived from `key`. Honoured by the OpenAI-family providers.",
+          "examples": [
+            {
+              "X-Organization": "acme"
+            }
+          ]
+        },
+        "modelId": {
+          "type": "string",
+          "description": "Selected model ID within this provider.",
+          "examples": [
+            "gpt-4o"
+          ]
+        },
+        "reasoning": {
+          "type": "boolean",
+          "description": "Whether extended thinking is enabled for this profile's model.",
+          "examples": [
+            false
+          ]
+        },
+        "reasoningSupport": {
+          "$ref": "#/components/schemas/AiReasoningSupport",
+          "description": "What the model can do with extended thinking, as the provider's catalogue reported it when the profile was saved; the effort choices in the chat follow it. When absent, the abilities are taken from the model ID."
+        },
+        "contextWindow": {
+          "type": "number",
+          "description": "Size of the selected model's context window in tokens, as the provider's catalogue reported it at save time (see `Model.contextWindow`). The engine's history compaction measures the thread against it; when absent the id-based table answers, and when that has no row either, `CompactionOptions.defaultContextWindow`. Hosts persist it with the rest of the profile."
+        },
+        "capabilities": {
+          "type": "number",
+          "description": "Bitmask of capabilities supported by the selected model.",
+          "examples": [
+            7
+          ]
+        },
+        "canUseTool": {
+          "type": "boolean",
+          "description": "Result of the live tool-capability probe performed at create time and on changes to `modelId` / `providerType` / `baseUrl`. `undefined` means the probe has never run for this profile (legacy record).",
+          "examples": [
+            true
+          ]
+        },
+        "useResponsesApi": {
+          "type": "boolean",
+          "description": "Result of the live Responses-API probe (parallel to `canUseTool`). `true` means the model speaks `/v1/responses` and the OpenAI provider must route through `client.responses.create` — required for gpt-5+ reasoning models that reject `reasoning_effort` together with `tools` on `/v1/chat/completions`. Probed at create time and whenever `modelId` / `providerType` / `baseUrl` change. `undefined` means the probe never ran (legacy record) — readers treat that as `false`.",
+          "examples": [
+            false
+          ]
+        },
+        "strictTools": {
+          "type": "boolean",
+          "description": "Whether the provider took a tool sent with `strict: true` in the profile probe. Then tools with a closed schema go out strict. `undefined` (never probed) means no strict."
+        },
+        "isCloudProvider": {
+          "type": "boolean",
+          "description": "Whether this profile uses a cloud-hosted provider (e.g. ONLYOFFICE DocSpace).",
+          "examples": [
+            true
+          ]
+        },
+        "useProxy": {
+          "type": "boolean",
+          "description": "Whether the chat client sends this profile's provider requests through the portal's proxy instead of directly. Has no effect when no proxy is configured.",
+          "examples": [
+            false
+          ]
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Creation timestamp (ms since epoch). Used to sort the AI models list newest-first.",
+          "examples": [
+            1767225600000
+          ]
+        }
+      },
+      "required": [
+        "baseUrl",
+        "id",
+        "modelId",
+        "name",
+        "providerType"
+      ]
     },
     "AiAttachment": {
       "type": "object",
@@ -1597,6 +1812,14 @@
           "examples": [
             "Contract templates"
           ]
+        },
+        "path": {
+          "type": "string",
+          "description": "Where the folder sits, as the host shows it (\"My documents / Reports\"): a folder's pill names it in full."
+        },
+        "kind": {
+          "$ref": "#/components/schemas/AiContextRoomKind",
+          "description": "Whether a connected data source is a room or a folder, for a host that tells them apart: the composer draws its icon and words its remove control by it. Optional - an entry without one (saved before the field existed, or from a host that does not say) is drawn as a folder."
         }
       },
       "required": [
@@ -1605,6 +1828,14 @@
       ],
       "additionalProperties": false,
       "description": "A room the caller can connect to a chat as context."
+    },
+    "AiContextRoomKind": {
+      "type": "string",
+      "enum": [
+        "room",
+        "folder"
+      ],
+      "description": "What a `ContextRoom` connected as a data source is."
     },
     "AiCreateProfileInput": {
       "type": "object",
@@ -1698,6 +1929,10 @@
           "examples": [
             false
           ]
+        },
+        "strictTools": {
+          "type": "boolean",
+          "description": "Whether the provider took a tool sent with `strict: true` in the profile probe. Then tools with a closed schema go out strict. `undefined` (never probed) means no strict."
         },
         "isCloudProvider": {
           "type": "boolean",
@@ -2587,50 +2822,6 @@
       ],
       "additionalProperties": false
     },
-    "AiProjectModel": {
-      "type": "object",
-      "properties": {
-        "profile": {
-          "type": [
-            "object",
-            "null"
-          ],
-          "properties": {
-            "id": {
-              "type": "string",
-              "description": "The profile id."
-            },
-            "name": {
-              "type": "string",
-              "description": "The profile name; empty when the profile is gone."
-            },
-            "provider": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "description": "The provider type of the profile; `null` when the profile is gone."
-            },
-            "available": {
-              "type": "boolean",
-              "description": "`false` when the profile is gone or cannot chat: the project's rounds are refused."
-            }
-          },
-          "required": [
-            "id",
-            "name",
-            "provider",
-            "available"
-          ],
-          "additionalProperties": false
-        }
-      },
-      "required": [
-        "profile"
-      ],
-      "additionalProperties": false,
-      "description": "The project's own model; `null` when the project runs on the portal default."
-    },
     "AiToolPermissionModeWrapper": {
       "type": "object",
       "properties": {
@@ -3174,6 +3365,19 @@
           "profileId": {
             "type": "string",
             "description": "Session-level profile override for this request only."
+          },
+          "queuedMessages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiThreadMessageLike"
+            },
+            "description": "The messages the user queued while the reply ran, as they stood when this request left, oldest first. Each is a user message with a client `id` of 1 to 64 letters, digits, `-` or `_`, and text or an attachment within the limit. The round stores them once every tool call of the answer has its result.",
+            "maxItems": 20
+          },
+          "queueId": {
+            "type": "string",
+            "description": "Names the round for `POST api/2.0/ai/ai/queue-messages`, which hands it the messages the user queues while it runs. One that a running round of the caller still holds is refused with 409.",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
           }
         },
         "required": [
@@ -3355,92 +3559,6 @@
               ],
               "additionalProperties": false,
               "description": "A file attachment draft to persist."
-            }
-          },
-          "entityId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "inputs"
-        ],
-        "additionalProperties": false
-      },
-      "response": {
-        "type": "array",
-        "items": {
-          "$ref": "#/components/schemas/AiAttachment"
-        }
-      }
-    },
-    "aiAttachmentsSaveImage": {
-      "request": {
-        "type": "object",
-        "properties": {
-          "input": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "description": "Image name."
-              },
-              "base64": {
-                "type": "string",
-                "description": "Full `data:image/...;base64,…` data URL."
-              },
-              "title": {
-                "type": "string",
-                "description": "Optional display title."
-              }
-            },
-            "required": [
-              "name",
-              "base64"
-            ],
-            "additionalProperties": false,
-            "description": "An image attachment draft to persist."
-          },
-          "entityId": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "input"
-        ],
-        "additionalProperties": false
-      },
-      "response": {
-        "$ref": "#/components/schemas/AiAttachment"
-      }
-    },
-    "aiAttachmentsSaveImagesMany": {
-      "request": {
-        "type": "object",
-        "properties": {
-          "inputs": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "description": "Image name."
-                },
-                "base64": {
-                  "type": "string",
-                  "description": "Full `data:image/...;base64,…` data URL."
-                },
-                "title": {
-                  "type": "string",
-                  "description": "Optional display title."
-                }
-              },
-              "required": [
-                "name",
-                "base64"
-              ],
-              "additionalProperties": false,
-              "description": "An image attachment draft to persist."
             }
           },
           "entityId": {
@@ -3726,8 +3844,13 @@
           {
             "type": "object",
             "properties": {
+              "field": {
+                "type": "string",
+                "description": "The field of the profile the provider refused, when the engine can tell."
+              },
               "message": {
-                "type": "string"
+                "type": "string",
+                "description": "Why the test failed."
               }
             },
             "additionalProperties": false
@@ -3787,6 +3910,10 @@
             "type": "boolean",
             "description": "Result of the live Responses-API probe (parallel to `canUseTool`). `true` means the model speaks `/v1/responses` and the OpenAI provider must route through `client.responses.create` — required for gpt-5+ reasoning models that reject `reasoning_effort` together with `tools` on `/v1/chat/completions`. Probed at create time and whenever `modelId` / `providerType` / `baseUrl` change. `undefined` means the probe never ran (legacy record) — readers treat that as `false`."
           },
+          "strictTools": {
+            "type": "boolean",
+            "description": "Whether the provider took a tool sent with `strict: true` in the profile probe. Then tools with a closed schema go out strict. `undefined` (never probed) means no strict."
+          },
           "isCloudProvider": {
             "type": "boolean",
             "description": "Whether this profile uses a cloud-hosted provider (e.g. ONLYOFFICE DocSpace)."
@@ -3798,6 +3925,10 @@
           "createdAt": {
             "type": "number",
             "description": "Creation timestamp (ms since epoch). Used to sort the AI models list newest-first."
+          },
+          "byokProvider": {
+            "type": "string",
+            "description": "BYOK provider id when the profile runs on the portal's own provider key."
           }
         },
         "required": [
@@ -3814,7 +3945,7 @@
       "response": {
         "type": "array",
         "items": {
-          "$ref": "#/components/schemas/AiProfile"
+          "$ref": "#/components/schemas/AiDocspaceProfile"
         }
       }
     },
@@ -4517,8 +4648,13 @@
           {
             "type": "object",
             "properties": {
+              "field": {
+                "type": "string",
+                "description": "The field of the configuration the provider refused, when the engine can tell."
+              },
               "message": {
-                "type": "string"
+                "type": "string",
+                "description": "Why the test failed."
               }
             },
             "additionalProperties": false
@@ -4751,7 +4887,7 @@
           },
           "title": {
             "type": "string",
-            "description": "The skill's title, at most 64 characters; its kebab-case form is the skill's name."
+            "description": "The skill's title, at most 64 characters; its kebab-case form is the skill's name. Optional: the model titles the skill when it is absent or empty."
           },
           "description": {
             "type": "string",
@@ -4760,7 +4896,6 @@
         },
         "required": [
           "destId",
-          "title",
           "description"
         ],
         "additionalProperties": false
@@ -4768,6 +4903,10 @@
       "response": {
         "type": "object",
         "properties": {
+          "title": {
+            "type": "string",
+            "description": "The skill's title: the one given, or the one the model chose."
+          },
           "name": {
             "type": "string",
             "description": "The skill's name as written in the frontmatter; the file is saved as `<name>.md`."
@@ -4778,10 +4917,365 @@
           }
         },
         "required": [
+          "title",
           "name",
           "content"
         ],
         "additionalProperties": false
+      }
+    },
+    "aiSkillsCreate": {
+      "request": {
+        "type": "object",
+        "properties": {
+          "destId": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "The integer id of the Instructions room the skill is created in."
+          },
+          "title": {
+            "type": "string",
+            "description": "The file's title without the extension, at most 165 characters, with a letter or a digit."
+          }
+        },
+        "required": [
+          "destId",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The ID of the new skill file."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title the file was saved under, extension included."
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "aiSettingsGetPluginAgent": {
+      "response": {
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "description": "Whether the chat offers the caller its plugin tools."
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "aiTemplatesList": {
+      "response": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The template's id: its path in the catalog."
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "agent"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string",
+                  "description": "The category the template is listed under."
+                },
+                "color": {
+                  "type": "string",
+                  "description": "The colour the room is drawn in, six hexadecimal digits without `#`, as `POST api/2.0/files/rooms` takes it."
+                },
+                "cover": {
+                  "type": "string",
+                  "description": "The id of the built-in room cover drawn on the room, one of `GET api/2.0/files/rooms/covers`."
+                },
+                "instructions": {
+                  "type": "string",
+                  "description": "The agent's instructions to the chat."
+                },
+                "skills": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The ids of the skill set templates the agent is linked to."
+                },
+                "knowledges": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The ids of the knowledge base templates the agent is linked to."
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "name",
+                "description",
+                "category",
+                "instructions",
+                "skills",
+                "knowledges"
+              ],
+              "additionalProperties": false,
+              "description": "An agent of the catalog."
+            }
+          },
+          "skillSets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The template's id: its path in the catalog."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "skillSet",
+                    "knowledgeBase"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string",
+                  "description": "The category the template is listed under."
+                },
+                "color": {
+                  "type": "string",
+                  "description": "The colour the room is drawn in, six hexadecimal digits without `#`, as `POST api/2.0/files/rooms` takes it."
+                },
+                "cover": {
+                  "type": "string",
+                  "description": "The id of the built-in room cover drawn on the room, one of `GET api/2.0/files/rooms/covers`."
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The names of the files the template holds, in the order they are uploaded."
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "name",
+                "description",
+                "category",
+                "files"
+              ],
+              "additionalProperties": false,
+              "description": "A skill set or a knowledge base of the catalog."
+            }
+          },
+          "knowledgeBases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "The template's id: its path in the catalog."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "skillSet",
+                    "knowledgeBase"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string",
+                  "description": "The category the template is listed under."
+                },
+                "color": {
+                  "type": "string",
+                  "description": "The colour the room is drawn in, six hexadecimal digits without `#`, as `POST api/2.0/files/rooms` takes it."
+                },
+                "cover": {
+                  "type": "string",
+                  "description": "The id of the built-in room cover drawn on the room, one of `GET api/2.0/files/rooms/covers`."
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The names of the files the template holds, in the order they are uploaded."
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "name",
+                "description",
+                "category",
+                "files"
+              ],
+              "additionalProperties": false,
+              "description": "A skill set or a knowledge base of the catalog."
+            }
+          }
+        },
+        "required": [
+          "agents",
+          "skillSets",
+          "knowledgeBases"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "aiTemplatesInstall": {
+      "request": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The id of the template to install, as the catalog lists it."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "skillSet",
+              "knowledgeBase"
+            ]
+          },
+          "skillSets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "templateId": {
+                  "type": "string",
+                  "description": "The id of the template the room was made from."
+                },
+                "id": {
+                  "type": "string",
+                  "description": "The ID of the new room."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The title the room was created with."
+                }
+              },
+              "required": [
+                "templateId",
+                "id",
+                "title"
+              ],
+              "additionalProperties": false,
+              "description": "A room an installation made."
+            },
+            "description": "The Instructions rooms made for an agent's skill sets; empty for the other kinds."
+          },
+          "knowledgeBases": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "templateId": {
+                  "type": "string",
+                  "description": "The id of the template the room was made from."
+                },
+                "id": {
+                  "type": "string",
+                  "description": "The ID of the new room."
+                },
+                "title": {
+                  "type": "string",
+                  "description": "The title the room was created with."
+                }
+              },
+              "required": [
+                "templateId",
+                "id",
+                "title"
+              ],
+              "additionalProperties": false,
+              "description": "A room an installation made."
+            },
+            "description": "The Knowledge rooms made for an agent's knowledge bases; empty for the other kinds."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What was skipped: `modelNotSaved` when the agent could not be given the portal's chat model, `modelUnconfirmed` when the write of that model got no usable answer (a timeout, a dropped connection, a 5xx) and the model may be stored, `instructionsNotSaved` for every agent, as its instructions are not installed yet."
+          },
+          "templateId": {
+            "type": "string",
+            "description": "The id of the template the room was made from."
+          },
+          "id": {
+            "type": "string",
+            "description": "The ID of the new room."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title the room was created with."
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "knowledgeBases",
+          "skillSets",
+          "templateId",
+          "title",
+          "warnings"
+        ]
       }
     },
     "aiMetaFill": {
@@ -4954,55 +5448,6 @@
           "unresolved",
           "sources",
           "skipped"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "aiProjectsSetModel": {
-      "request": {
-        "type": "object",
-        "properties": {
-          "profileId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The UUID of a chat profile, or `null` for the portal default."
-          }
-        },
-        "required": [
-          "profileId"
-        ],
-        "additionalProperties": false
-      },
-      "response": {
-        "$ref": "#/components/schemas/Res_aiProjectsGetModel"
-      }
-    },
-    "aiProjectsGetModel": {
-      "response": {
-        "type": "object",
-        "properties": {
-          "response": {
-            "$ref": "#/components/schemas/AiProjectModel"
-          },
-          "count": {
-            "type": "number"
-          },
-          "status": {
-            "type": "number",
-            "description": "0 on success."
-          },
-          "statusCode": {
-            "type": "number",
-            "description": "The HTTP status, 200 on success."
-          }
-        },
-        "required": [
-          "response",
-          "count",
-          "status",
-          "statusCode"
         ],
         "additionalProperties": false
       }

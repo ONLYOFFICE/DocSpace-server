@@ -69,8 +69,8 @@ public class FilesStatisticsResultDto
     public FilesStatisticsFolder RoomsUsedSpace { get; set; }
 
     /// <summary>
-    /// The space taken by the content of the "AI agents" section, which exists only in a portal where the AI agents
-    /// feature is active; creating an AI room is not enough to bring the section into being.
+    /// The space taken by the content of the AI rooms section: the AI agents, knowledge bases and skill sets. It is
+    /// absent while the portal has not created the root folder of that section yet.
     /// </summary>
     /// <example>{"title": "AI agents", "usedSpace": 1024}</example>
     public FilesStatisticsFolder AiAgentsUsedSpace { get; set; }
