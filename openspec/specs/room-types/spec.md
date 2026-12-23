@@ -160,7 +160,12 @@ also attached and detached with `addRoomTags` and `deleteRoomTags`, and rooms ar
 - **WHEN** `getRoomsFolder` is called with `tags=AutotestFilterTag` or `tags=A,B` instead of a JSON array
 - **THEN** the system rejects the request (400)
 - **AND** a JSON array of names returns the rooms carrying any of them, and `withoutTags` returns the rooms carrying none
-- **AND** an array of more than 100 names is rejected (400)
+
+#### Scenario: Length of the tag filter
+
+- **WHEN** `getRoomsFolder` is called with a `tags` array of 101 names, with `matchAllTags` or without
+- **THEN** the system rejects the request (400), and an array of 100 names is accepted
+- **AND** an empty array filters nothing
 
 #### Scenario: Rooms carrying every named tag
 

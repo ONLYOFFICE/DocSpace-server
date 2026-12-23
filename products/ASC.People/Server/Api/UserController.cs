@@ -2253,7 +2253,8 @@ public class UserController(
     [HttpPut("{userId}", Order = 1)]
     public async Task<EmployeeFullDto> UpdateMember(UpdateMemberByIdRequestDto inDto)
     {
-        var user = await GetUserInfoAsync(inDto.UserId);
+        // A copy: the instance GetUserInfoAsync answers is the one the user cache holds, so a value written to it before a refused call would be answered to later reads though it was never saved.
+        var user = (UserInfo)(await GetUserInfoAsync(inDto.UserId)).Clone();
 
         if (_userManager.IsSystemUser(user.Id))
         {
@@ -2283,10 +2284,9 @@ public class UserController(
             }
         }
 
-        // Another account keeps its names once activated. While it is Pending (an invitation, or a profile an admin created that has not confirmed its email yet) an admin may still correct them. A name equal to the stored one is no change, so a client that sends the whole profile with `disable` or `isUser` is not refused for the empty names of an invitation.
-        string pendingFirstName = null;
-        string pendingLastName = null;
+        var changed = false;
 
+        // Another account keeps its names once activated. While it is Pending (an invitation, or a profile an admin created that has not confirmed its email yet) an admin may still correct them. A name equal to the stored one is no change, so a client that sends the whole profile with `disable` or `isUser` is not refused for the empty names of an invitation.
         if (!self && user.ActivationStatus == EmployeeActivationStatus.Pending && !user.IsLDAP() && !user.IsSSO())
         {
             var firstName = inDto.UpdateMember.FirstName ?? user.FirstName ?? "";
@@ -2299,12 +2299,12 @@ public class UserController(
                     throw new ArgumentException(Resource.ErrorIncorrectUserName);
                 }
 
-                pendingFirstName = firstName;
-                pendingLastName = lastName;
+                user.FirstName = firstName;
+                user.LastName = lastName;
+                changed = true;
             }
         }
 
-        var changed = false;
         var statusChanged = false;
 
         if (self)
@@ -2426,14 +2426,6 @@ public class UserController(
                     changed = true;
                 }
             }
-        }
-
-        // Set only once nothing above can refuse the call: `user` is the instance the user cache holds, so a name set earlier would be answered to later reads though it was never saved.
-        if (pendingFirstName != null)
-        {
-            user.FirstName = pendingFirstName;
-            user.LastName = pendingLastName;
-            changed = true;
         }
 
         if (changed)

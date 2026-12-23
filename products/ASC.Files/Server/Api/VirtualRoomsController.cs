@@ -1396,10 +1396,10 @@ public class VirtualRoomsCommonController(
     /// Without `sortBy`, the call uses the stored order. The rooms come in `folders`, and `files` stays empty. The
     /// `current` field describes the section, and `total` counts all matching rooms before paging. A room matches
     /// `tags` when it carries any of the names. With `matchAllTags` set to true, it must carry each name. A repeated
-    /// name counts once. Without `tags`, `matchAllTags` filters nothing. With `withoutTags` set to true, the call
-    /// ignores `tags` and `matchAllTags`. To read one room, use `GET api/2.0/files/rooms/{id}`. The call returns 400 if
-    /// `tags` is not a JSON array or holds more than 100 names. It also returns 400 for an unknown `sortBy` or an
-    /// invalid metadata filter.
+    /// name counts once. Without `tags`, `matchAllTags` filters nothing. With `withoutTags` set to true, the call does
+    /// not filter by `tags` and `matchAllTags`. To read one room, use `GET api/2.0/files/rooms/{id}`. The call returns
+    /// 400 if `tags` is not a JSON array or holds more than 100 names. This limit counts repeated names and applies
+    /// with `withoutTags` too. The call also returns 400 for an unknown `sortBy` or an invalid metadata filter.
     /// </remarks>
     /// <summary>Get rooms</summary>
     /// <path>api/2.0/files/rooms</path>

@@ -19,7 +19,7 @@ While a room that is not private is archived, a link of the room or of an item i
 #### Scenario: Existing links blocked for rooms
 
 - **WHEN** external sharing is off for rooms with the existing links blocked, and an anonymous visitor resolves a link of an archived room or of a file in it
-- **THEN** `getExternalShareData` answers `status` ExternalAccessDenied and the content is refused, while a signed-in account still gets Ok
+- **THEN** `getExternalShareData` answers `status` ExternalAccessDenied and `getFileInfo` of the file is refused, while a signed-in account still gets Ok
 
 #### Scenario: Room restored
 

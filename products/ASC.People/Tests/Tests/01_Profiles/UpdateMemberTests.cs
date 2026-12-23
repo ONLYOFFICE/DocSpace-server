@@ -209,6 +209,31 @@ public class UpdateMemberTests(AspireAppFixture fixture) : BaseTest(fixture)
         events.Should().NotBeEmpty();
     }
 
+    [Fact]
+    public async Task UpdateMember_OwnNamesWithARefusedPhotoUrl_ShouldThrowAccessDeniedAndKeepNames()
+    {
+        var user = await InviteContact(EmployeeType.User);
+        await _peopleClient.Authenticate(user);
+        var before = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+
+        var exception = await Assert.ThrowsAsync<ApiException>(async () =>
+            await _profilesApi.UpdateMemberAsync(
+                user.Id.ToString(),
+                new UpdateMemberRequestDto
+                {
+                    FirstName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz"),
+                    LastName = Initializer.Faker.Random.String2(8, "abcdefghijklmnopqrstuvwxyz"),
+                    Files = "http://169.254.169.254/"
+                },
+                TestContext.Current.CancellationToken));
+
+        exception.ErrorCode.Should().Be(403);
+
+        var after = (await _profilesApi.GetProfileByUserIdAsync(user.Id.ToString(), TestContext.Current.CancellationToken)).Response;
+        after.FirstName.Should().Be(before.FirstName);
+        after.LastName.Should().Be(before.LastName);
+    }
+
     /// <remarks>
     /// Defect PG-1 of the register, its other field: <c>department</c> joined the names of the groups HTML-encoded while <c>groups</c> did not.
     /// </remarks>

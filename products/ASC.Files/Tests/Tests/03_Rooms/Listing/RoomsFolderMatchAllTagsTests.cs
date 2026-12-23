@@ -34,7 +34,7 @@
 namespace ASC.Files.Tests.Tests._03_Rooms.Listing;
 
 /// <summary>
-/// GET /files/rooms with <c>matchAllTags</c> in the sections other than the active rooms, each read by the DocSpace owner and by a member of the rooms: the two come through different queries. The active rooms are in <see cref="RoomsFolderFilterTests"/>.
+/// GET /files/rooms with <c>matchAllTags</c> in the sections other than the active rooms, each read by the DocSpace owner and by a member of the rooms: the two come through different queries. The active rooms are in <see cref="RoomsFolderFilterTests"/>. The length limit of <c>tags</c> and its empty array are here too.
 /// </summary>
 /// <remarks>
 /// The parameter is not in the SDK until the SDKs are regenerated, so the listing is read through <see cref="RawApiClient"/>.
@@ -100,6 +100,42 @@ public class RoomsFolderMatchAllTagsTests(
         // Assert
         any.Should().BeEquivalentTo([withA, withBoth]);
         all.Should().BeEquivalentTo([withBoth]);
+    }
+
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    [InlineData(101, true)]
+    public async Task GetRoomsFolder_TagsFilterLength_IsLimitedTo100Names(int count, bool matchAllTags)
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var tags = JsonSerializer.Serialize(Enumerable.Range(0, count).Select(i => $"AutotestTag{i}"));
+        var raw = new RawApiClient(_filesClient);
+
+        // Act
+        using var response = await raw.GetAsync(
+            $"api/2.0/files/rooms?tags={Uri.EscapeDataString(tags)}&matchAllTags={(matchAllTags ? "true" : "false")}", TestContext.Current.CancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(count > 100 ? HttpStatusCode.BadRequest : HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task GetRoomsFolder_EmptyTagsArray_FiltersNothing()
+    {
+        // Arrange
+        await _filesClient.Authenticate(Owner);
+        var (tagA, _) = NewTags();
+        var tagged = await CreateRoom(new CreateRoomRequestDto("Autotest Tagged", roomType: RoomType.CustomRoom, tags: [tagA]));
+        var untagged = await CreateCustomRoom("Autotest Untagged");
+
+        // Act
+        var ids = await ListRoomIdsAsync(SearchArea.Active, [], matchAllTags: true);
+
+        // Assert
+        ids.Should().Contain([tagged.Id, untagged.Id]);
     }
 
     private static (string TagA, string TagB) NewTags()
