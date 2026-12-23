@@ -729,7 +729,7 @@ $TrulyYours
   <data name="pattern_migration_start" xml:space="preserve">
     <value>h1.Toisen alueportaalin siirto aloitettu
 
-Portaalin siirto $RegionName-alueeseen on aloitettu. Toimenpide voi viedä jonkin aikaa riippuen tiedon määrästä.
+Portaalin siirto ${RegionName}-alueeseen on aloitettu. Toimenpide voi viedä jonkin aikaa riippuen tiedon määrästä.
 
 *Huom*: Portaali ei ole käytettävissä siirron aikana. Kun siirto on valmis, portaalin URL vaihtuu ja jaettuihin asiakirjoihin ei enää pääse.
 
@@ -1060,7 +1060,7 @@ ${LetterLogoText} -tukitiimi
 
 Hyvä $UserDisplayName,
 
-$PortalUrl- portaalisi osoite vaihdettiin uuteen "${__VirtualRootPath}":"${__VirtualRootPath}" -osoitteeseen.
+${PortalUrl}- portaalisi osoite vaihdettiin uuteen "${__VirtualRootPath}":"${__VirtualRootPath}" -osoitteeseen.
 
 *Huom*: DNS-asetukset ja yksivaiheinen sisäänkirjautumisvaihtoehto eivät toimi enää ennen kuin muutat ne.</value>
   </data>
