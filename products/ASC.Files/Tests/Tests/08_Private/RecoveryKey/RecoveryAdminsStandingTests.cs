@@ -161,6 +161,60 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
         (await StoredAdmins()).Should().Equal(kept.Id);
     }
 
+    /// <summary>
+    /// The account loses its standing while a call that lists it is being stored: the list is held for a few seconds by a
+    /// trigger of the test database, and the account is changed meanwhile.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAdministratorWhoLosesTheStandingWhileTheyAreBeingListed_IsNotListed(bool disabled)
+    {
+        var (first, second) = await TwoListedAdmins();
+        var added = await InviteMember(EmployeeType.DocSpaceAdmin);
+        await _peopleClient.Authenticate(Owner);
+
+        await WhileTheAdminsSaveIsHeld(async saveStarted =>
+        {
+            var save = SetAdmins(first.Id, second.Id, added.Id);
+            await saveStarted();
+
+            await (disabled ? ChangeStatus(added, EmployeeStatus.Terminated) : ChangeType(added, EmployeeType.RoomAdmin));
+
+            (await save).Status.Should().Be(200);
+        });
+
+        (await StoredAdminsUntil(ids => !ids.Contains(added.Id))).Should().BeEquivalentTo([first.Id, second.Id]);
+    }
+
+    /// <summary>
+    /// The caller is an administrator when the call starts and no more when its turn comes: the owner's change of the list
+    /// is held by a trigger of the test database, and the call waits for it.
+    /// </summary>
+    [Fact]
+    public async Task ACallerTakenOffTheListWhileTheirCallWaits_Is403_AndChangesNothing()
+    {
+        var (removed, kept) = await TwoListedAdmins();
+        // signed in before, so the switch below asks the server for nothing
+        await _filesClient.Authenticate(removed);
+        await _filesClient.Authenticate(Owner);
+
+        await WhileTheAdminsSaveIsHeld(async saveStarted =>
+        {
+            var ownersCall = SetAdmins(kept.Id);
+            await saveStarted();
+
+            await _filesClient.Authenticate(removed);
+            RecoveryCaller = removed;
+            var removedOnesCall = SetAdmins(removed.Id);
+
+            (await ownersCall).Status.Should().Be(200);
+            (await removedOnesCall).Status.Should().Be(403);
+        });
+
+        (await StoredAdmins()).Should().Equal(kept.Id);
+    }
+
     [Fact]
     public async Task TheListIsShortened_OnWhatTheStoreHolds()
     {
@@ -180,7 +234,7 @@ public class RecoveryAdminsStandingTests(AspireAppFixture fixture) : RecoveryKey
             VALUES ({TenantId}, '{promoted.Id}', '{DocSpaceAdminGroupId}', 0, 0, UTC_TIMESTAMP())
             ON DUPLICATE KEY UPDATE removed = 0, last_modified = UTC_TIMESTAMP();
             UPDATE webstudio_settings SET Data = JSON_SET(Data, '$.UserIds', JSON_ARRAY('{promoted.Id}', '{kept.Id}'))
-            WHERE TenantID = {TenantId} AND ID = 'f2374c64-6b8c-48d8-b8ca-13936f959d13';
+            WHERE TenantID = {TenantId} AND ID = '{RecoveryKeyAdminsSettingsId}';
             """);
 
         (await ReadAdmins()).UserIds.Should().Equal(kept.Id);

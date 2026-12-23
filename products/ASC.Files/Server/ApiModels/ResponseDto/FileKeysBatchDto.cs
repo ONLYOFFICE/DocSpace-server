@@ -101,20 +101,6 @@ public static partial class FileKeysBatchWrittenDtoMapper
     public static partial FileKeysBatchWrittenDto Map(this FileStorageService.FileKeysWriteResult source, int fileId);
 }
 
-[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
-[UseStaticMapper(typeof(FileKeysDtoMapper))]
-public static partial class OwnFileKeysBatchDtoMapper
-{
-    [MapProperty(nameof(FileStorageService.OwnFileKeysOfFile.Keys), nameof(OwnFileKeysBatchDto.FileKeys))]
-    [MapPropertyFromSource(nameof(OwnFileKeysBatchDto.Error), Use = nameof(MapRefusal))]
-    public static partial OwnFileKeysBatchDto Map(this FileStorageService.OwnFileKeysOfFile source);
-
-    private static FileKeysBatchErrorDto MapRefusal(FileStorageService.OwnFileKeysOfFile source)
-    {
-        return source.RefusalStatus is { } status ? new FileKeysBatchErrorDto { StatusCode = status, Message = source.Refusal } : null;
-    }
-}
-
 /// <summary>
 /// The caller's own file keys of one file in a call that reads several files.
 /// </summary>
@@ -155,4 +141,18 @@ public class OwnFileKeysBatchDto
     /// Set only when the file was refused.
     /// </summary>
     public FileKeysBatchErrorDto Error { get; set; }
+}
+
+[Mapper(RequiredMappingStrategy = RequiredMappingStrategy.Target)]
+[UseStaticMapper(typeof(FileKeysDtoMapper))]
+public static partial class OwnFileKeysBatchDtoMapper
+{
+    [MapProperty(nameof(FileStorageService.OwnFileKeysOfFile.Keys), nameof(OwnFileKeysBatchDto.FileKeys))]
+    [MapPropertyFromSource(nameof(OwnFileKeysBatchDto.Error), Use = nameof(MapRefusal))]
+    public static partial OwnFileKeysBatchDto Map(this FileStorageService.OwnFileKeysOfFile source);
+
+    private static FileKeysBatchErrorDto MapRefusal(FileStorageService.OwnFileKeysOfFile source)
+    {
+        return source.RefusalStatus is { } status ? new FileKeysBatchErrorDto { StatusCode = status, Message = source.Refusal } : null;
+    }
 }

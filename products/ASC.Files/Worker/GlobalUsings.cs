@@ -31,7 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-global using System.Collections.Concurrent;
 global using System.Globalization;
 global using System.Text.Json;
 global using System.Threading.Channels;
@@ -40,6 +39,7 @@ global using ASC.AI.Integration.Extensions;
 global using ASC.Api.Core;
 global using ASC.Api.Core.Extensions;
 global using ASC.Common;
+global using ASC.Common.Caching;
 global using ASC.Common.DependencyInjection;
 global using ASC.Common.Log;
 global using ASC.Common.Threading;
@@ -100,5 +100,7 @@ global using Microsoft.AspNetCore.Builder;
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.Extensions.Hosting.WindowsServices;
 global using Microsoft.Extensions.Logging;
+
+global using ZiggyCreatures.Caching.Fusion;
 
 global using static ASC.Files.Core.Helpers.DocumentService;

@@ -350,6 +350,11 @@ version history to Editor and above; restoring and deleting the room to the Room
 - **THEN** the operation succeeds (see `user-type-permissions`); a Guest cannot copy out to My documents, having no such section
 - **AND** an archived private room is the exception: such an administrator gets 403 (see `private-rooms`)
 
+#### Scenario: The organization assigns an owner to an archived private room
+
+- **WHEN** a recovery administrator assigns an owner to an archived private room by `PUT privacyroom/recoveryKey/rooms/{roomId}/owner`
+- **THEN** the owner is changed and the room stays archived (see `private-rooms`)
+
 #### Scenario: Editor cannot edit in an archived room
 
 - **WHEN** an Editor attempts to edit, comment on, rename, delete or lock a file in an archived room

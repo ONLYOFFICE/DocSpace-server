@@ -5860,6 +5860,27 @@ public class FileStorageService //: IFileStorageService
     }
 
     /// <summary>
+    /// Puts the access records of <paramref name="subjects"/> in a room back as <paramref name="records"/> holds them, when
+    /// its new owner was not stored: the change of the owner writes the records first. A failure is logged, so the caller
+    /// throws the first one.
+    /// </summary>
+    private async Task RestoreRecordsAsync(int roomId, List<Guid> subjects, List<FileShareRecord<int>> records)
+    {
+        try
+        {
+            foreach (var subject in subjects)
+            {
+                var record = records.Find(r => r.Subject == subject);
+                await fileSecurity.ShareAsync(roomId, FileEntryType.Folder, subject, record?.Share ?? FileShare.None, record?.SubjectType ?? SubjectType.User, record?.Options, record?.Owner);
+            }
+        }
+        catch (Exception e)
+        {
+            _logger.WarningOrganizationRecordsNotRestored(roomId, e);
+        }
+    }
+
+    /// <summary>
     /// Makes <paramref name="userId"/> the owner of a private room for a recovery administrator, whatever the state of the
     /// present owner's account, after the checks of <see cref="RecoveryKeyManager.DemandRecoveryKeyAsync"/> and
     /// <see cref="RecoveryKeyManager.DemandRecoveryRoomAsync"/>, in this order: a user with no
@@ -5891,7 +5912,8 @@ public class FileStorageService //: IFileStorageService
                 return false;
             }
 
-            if (!active || !await fileSecurity.GetPureSharesAsync(room, [userId]).AnyAsync(r => r.Share is not (FileShare.Restrict or FileShare.None)))
+            var records = await fileSecurity.GetPureSharesAsync(room, [userId, formerOwnerId]).ToListAsync();
+            if (!active || !records.Exists(r => r.Subject == userId && r.Share is not (FileShare.Restrict or FileShare.None)))
             {
                 throw new ArgumentException(FilesCommonResource.ErrorMessage_UserNotFound, nameof(userId));
             }
@@ -5916,6 +5938,7 @@ public class FileStorageService //: IFileStorageService
             {
                 if (!await IsStoredAsync(async () => (await daoFactory.GetFolderDao<int>().GetFolderAsync(roomId)).CreateBy == userId))
                 {
+                    await RestoreRecordsAsync(roomId, [userId, formerOwnerId], records);
                     throw;
                 }
 

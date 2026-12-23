@@ -87,20 +87,20 @@ public class PrivacyRoomControllerCommon(
     /// Replaces the recovery key of the portal with a new key made from `publicKey`. The answer holds the new `id`. The
     /// wraps for the former key stay stored under its `id`, and the new key has none yet. File keys issued with the
     /// former key still open their files. But their files need recovery for the user again. Set `phraseMayBeKnown` to
-    /// true if somebody who should not know the recovery phrase of the replaced key may know it. Only the portal owner
-    /// or a recovery administrator can call it. Other callers get 403. A sign-in with an API key, an OAuth token, or
-    /// basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The call
-    /// changes data. If `publicKey` equals the current one, the call changes nothing and returns the current key. So
-    /// you can repeat it with the same body. If the last change of the key is not finished, the call returns 409. The
-    /// portal owner finishes it with `DELETE api/2.0/privacyroom/recoveryKey/former`. The call also returns 409 while
-    /// the key is disabled. A portal without a recovery key returns 404. The call returns 400 if `publicKey` is missing
-    /// or is not 32 bytes in canonical base64. A point of small order also returns 400. The field `passwordHash` holds
-    /// the caller's own password, hashed as for the sign-in. A missing or empty one returns 400. A wrong one returns
-    /// 403, including the owner's password sent by an administrator. Wrong attempts are limited per caller, whatever
-    /// address they come from. While they are blocked, the call returns 403. If the new key cannot be saved, the call
-    /// returns 500, and you can repeat it. To store wraps for the new key, use
-    /// `PUT api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`. To create the first key, use
-    /// `POST api/2.0/privacyroom/recoveryKey`.
+    /// true if somebody who should not know the recovery phrase of the replaced key may know it. The mark then stays
+    /// with the replaced key in `formerKeys`. Only the portal owner or a recovery administrator can call it. Other
+    /// callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an
+    /// installation that is not self-hosted, every caller gets 403. The call changes data. If `publicKey` equals the
+    /// current one, the call changes nothing and returns the current key. So you can repeat it with the same body. If
+    /// the last change of the key is not finished, the call returns 409. The portal owner finishes it with
+    /// `DELETE api/2.0/privacyroom/recoveryKey/former`. The call also returns 409 while the key is disabled. A portal without a
+    /// recovery key returns 404. The call returns 400 if `publicKey` is missing or is not 32 bytes in canonical base64.
+    /// A point of small order also returns 400. The field `passwordHash` holds the caller's own password, hashed as for
+    /// the sign-in. A missing or empty one returns 400. A wrong one returns 403, including the owner's password sent by
+    /// an administrator. Wrong attempts are limited per caller, whatever address they come from. While they are
+    /// blocked, the call returns 403. If the new key cannot be saved, the call returns 500, and you can repeat it. To
+    /// store wraps for the new key, use `PUT api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`. To create the first
+    /// key, use `POST api/2.0/privacyroom/recoveryKey`.
     /// </remarks>
     /// <summary>
     /// Replace the recovery key
@@ -267,12 +267,13 @@ public class PrivacyRoomControllerCommon(
     /// lists the rooms that still have files without one, in ascending order of `roomId`. The totals cover all private
     /// rooms, archived ones included, whatever the page. The files whose wrap is newer than the last verification are
     /// counted in `uncheckedFiles`. The files that have a wrap for the former key only are counted in `formerKeyFiles`.
-    /// They are also part of `uncoveredFiles`. Use `startIndex` and `count` to read the list in pages. The list shows
-    /// room titles. It shows them also when the caller is not a member. Only a recovery administrator can call it, the
-    /// portal owner included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication
-    /// also gets 403. On an installation that is not self-hosted, every caller gets 403. The call is read-only. A
-    /// portal without an active recovery key returns 404. It also returns 404 while the end-to-end encrypted rooms app
-    /// is turned off. The call returns 400 if `count` or `startIndex` is out of range or not a number.
+    /// They are also part of `uncoveredFiles`. Use `startIndex` and `count` to read the list in pages. A room leaves
+    /// the list when its last file gets a wrap. So read all pages before you store wraps. The list shows room titles.
+    /// It shows them also when the caller is not a member. Only a recovery administrator can call it, the portal owner
+    /// included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets
+    /// 403. On an installation that is not self-hosted, every caller gets 403. The call is read-only. A portal without
+    /// an active recovery key returns 404. It also returns 404 while the end-to-end encrypted rooms app is turned off.
+    /// The call returns 400 if `count` or `startIndex` is out of range or not a number.
     /// </remarks>
     /// <summary>
     /// Get recovery key coverage
@@ -350,13 +351,14 @@ public class PrivacyRoomControllerCommon(
     /// user holds no file key for it under a current key pair. This happens, for example, after the user creates a new
     /// key pair. A file key issued with a former recovery key does not count. Each room has its title and the number of
     /// such files with a wrap for the recovery key. Only those files can be restored. Archived rooms are listed too,
-    /// with `archived` true. Rooms the user cannot read are not listed. The caller need not be a member of the room.
-    /// Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an
-    /// API key, an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted,
-    /// every caller gets 403. The call returns 404 while the private rooms app is off. It also returns 404 if the
-    /// portal has no active recovery key or `userId` is not an active user. A `count` or `startIndex` out of range
-    /// returns 400. A key set of the user that cannot be read returns 409. The call is read-only. Then, to list the
-    /// files of a room, use `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`.
+    /// with `archived` true. Rooms the user cannot read are not listed. A room leaves the list when it has no files to
+    /// recover. So read all pages before you restore files. The caller need not be a member of the room. Only a
+    /// recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key,
+    /// an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller
+    /// gets 403. The call returns 404 while the private rooms app is off. It also returns 404 if the portal has no
+    /// active recovery key or `userId` is not an active user. A `count` or `startIndex` out of range returns 400. A key
+    /// set of the user that cannot be read returns 409. The call is read-only. Then, to list the files of a room, use
+    /// `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`.
     /// </remarks>
     /// <summary>
     /// Get rooms to recover
@@ -470,16 +472,17 @@ public class PrivacyRoomControllerCommon(
     /// one item per file, in the order sent. An item that was not stored has `error`, and its `statusCode` is the HTTP
     /// status that says why. It is Not Found when the file is no encrypted file of the room. It is also Not Found when
     /// the file has no wrap for the recovery key. It is Conflict when the file needs no recovery for the user. This
-    /// includes a key the user stored during the call. It is also Conflict when `privateKeyEnc` was issued with a former
-    /// recovery key. Issue it again with the current one. It is Forbidden when the user lost the room during the call.
-    /// It is Bad Request when `publicKeyId` is no current key pair of the user. It is also Bad Request when
-    /// `privateKeyEnc` is empty or too long. It is Internal Server Error when the store failed. The call still handles
-    /// the other items. The list holds 0 to 200 items, each with a numeric `fileId` named once. Otherwise the call
-    /// returns 400 and stores nothing. Only a recovery administrator can call it, the portal owner included. Other
-    /// callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an
-    /// installation that is not self-hosted, every caller gets 403. The checks of the user and the room are those of
-    /// `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`. So the call returns 404 when the user
-    /// is not an active user or the room is not found. A user without a readable key pair returns 409, and nothing is
+    /// includes a key the user stored during the call. It is also Conflict when `privateKeyEnc` was issued with a
+    /// former recovery key. Issue it again with the current one. It is Forbidden when the user lost the room during the
+    /// call. It is also Forbidden when the account was disabled or removed during the call. It is Bad Request when
+    /// `publicKeyId` is no current key pair of the user. It is also Bad Request when `privateKeyEnc` is empty or too
+    /// long. It is Internal Server Error when the store failed. The call still handles the other items. The list holds
+    /// 0 to 200 items, each with a numeric `fileId` named once. Otherwise the call returns 400 and stores nothing. Only
+    /// a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API
+    /// key, an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every
+    /// caller gets 403. The checks of the user and the room are those of
+    /// `GET api/2.0/privacyroom/recoveryKey/users/{userId}/rooms/{roomId}/files`. So the call returns 404 when the user is
+    /// not an active user or the room is not found. A user without a readable key pair returns 409, and nothing is
     /// stored. The call changes data. Repeating it stores nothing new.
     /// </remarks>
     /// <summary>
@@ -568,19 +571,20 @@ public class PrivacyRoomControllerCommon(
     }
 
     /// <remarks>
-    /// Makes a member of a private room its owner. The account of the current owner can be active, disabled, or removed.
-    /// An active former owner stays in the room as a room manager and gets a letter. If `userId` has no role in the room
-    /// or no active account, the call returns 400. The new owner must be a room admin or a DocSpace admin with a
-    /// personal key. Anybody else returns 403. The new owner must also hold the key of every file of the room that has
-    /// a wrap. A wrap for the former recovery key counts too. The key of a file counts only under a key pair the new
-    /// owner holds now. If one is missing, the call returns 409. For a file with a wrap for the former key only, first
-    /// store one for the current key with `PUT api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`. Then restore the access
-    /// of the new owner. The call also returns 409 when the key set of the new owner cannot be read. Only a recovery
-    /// administrator can call it, the portal owner included. Other callers get 403. A sign-in with an API key, an OAuth
-    /// token, or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403.
-    /// The call changes data. If `userId` already owns the room, the call returns 200 and changes nothing. An archived
-    /// room is taken too. The call returns 400 for a room that is not private. It returns 404 while the private rooms
-    /// app is off. It also returns 404 for an unknown room or a portal without an active recovery key.
+    /// Makes a member of a private room its owner. The account of the current owner can be active, disabled, or
+    /// removed. An active former owner stays in the room as a room manager and gets a letter. If `userId` has no role
+    /// in the room or no active account, the call returns 400. The new owner must be a room admin or a DocSpace admin
+    /// with a personal key. Anybody else returns 403. A key set that cannot be decrypted also returns 403. The new
+    /// owner must also hold the key of every file of the room that has a wrap. A wrap for the former recovery key
+    /// counts too. The key of a file counts only under a key pair the new owner holds now. If one is missing, the call
+    /// returns 409. For a file with a wrap for the former key only, first store one for the current key with
+    /// `PUT api/2.0/privacyroom/recoveryKey/rooms/{roomId}/wraps`. Then restore the access of the new owner. The call also
+    /// returns 409 when the decrypted key set of the new owner is not valid. Only a recovery administrator can call it,
+    /// the portal owner included. Other callers get 403. A sign-in with an API key, an OAuth token, or basic
+    /// authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The call
+    /// changes data. If `userId` already owns the room, the call returns 200 and changes nothing. An archived room is
+    /// taken too. The call returns 400 for a room that is not private. It returns 404 while the private rooms app is
+    /// off. It also returns 404 for an unknown room or a portal without an active recovery key.
     /// </remarks>
     /// <summary>
     /// Assign a room owner for the organization
@@ -588,9 +592,9 @@ public class PrivacyRoomControllerCommon(
     /// <path>api/2.0/privacyroom/recoveryKey/rooms/{roomId}/owner</path>
     [SwaggerResponse(200, "The user owns the room now", typeof(RecoveryRoomOwnerDto))]
     [SwaggerResponse(400, "The body cannot be read, `userId` has no role in the room or no active account, or the room is not private")]
-    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the user is no room admin or DocSpace admin with a personal key, or the installation is not self-hosted")]
+    [SwaggerResponse(403, "The caller is not a recovery administrator or is signed in with an API key, an OAuth token, or basic authentication, the user is no room admin or DocSpace admin with a personal key that can be decrypted, or the installation is not self-hosted")]
     [SwaggerResponse(404, "The private rooms app is off, the portal has no active recovery key, or the room is not found")]
-    [SwaggerResponse(409, "The user holds no key of a file of the room that has a wrap, or their key set cannot be read")]
+    [SwaggerResponse(409, "The user holds no key of a file of the room that has a wrap, or their decrypted key set is not valid")]
     [RaisesWebhook(WebhookTrigger.RoomUpdated, When = "only when the owner changes")]
     [SessionOnly]
     [HttpPut("recoveryKey/rooms/{roomId:int}/owner")]
@@ -711,17 +715,17 @@ public class PrivacyRoomControllerCommon(
     /// that key there as `keyId`. It is the `id` of `formerKey` in the `recoveryKey` of `GET api/2.0/files/settings`.
     /// Open the wraps with that key, and encrypt what they hold for the current key. Then send the new wraps here. The
     /// wraps of the former key stay. The answer has one item per file, in the order sent. An item that was not stored
-    /// has `error`, and its `statusCode` is the HTTP status that says why. It is Not Found when the file is no encrypted
-    /// file of the room. It is also Not Found when the file has no wrap for the former key. It is Conflict when the file
-    /// already has a wrap for the current key. It is Bad Request when `privateKeyEnc` is no wrap made by the caller. It
+    /// has `error`, and its `statusCode` is the HTTP status that says why. It is Not Found when the file is no
+    /// encrypted file of the room. It is also Not Found when the file has no wrap for the former key. It is Conflict
+    /// when the file has a wrap for both keys. It is Bad Request when `privateKeyEnc` is no wrap made by the caller. It
     /// is Internal Server Error when the store failed. The call still handles the other items. The list `wraps` holds 0
     /// to 200 items, each with a `fileId` named once. Otherwise the call returns 400 and stores nothing. A missing `id`
     /// or a room that is not private also returns 400. If `id` is not the current recovery key, the call returns 409.
     /// Only a recovery administrator can call it, the portal owner included. Other callers get 403. A sign-in with an
-    /// API key, an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted, every
-    /// caller gets 403. The call returns 404 while the private rooms app is off. It also returns 404 for an unknown room
-    /// or a portal without an active recovery key. The call changes data. Repeating it stores nothing new. To finish the
-    /// change after all rooms, use `DELETE api/2.0/privacyroom/recoveryKey/former`.
+    /// API key, an OAuth token, or basic authentication also gets 403. On an installation that is not self-hosted,
+    /// every caller gets 403. The call returns 404 while the private rooms app is off. It also returns 404 for an
+    /// unknown room or a portal without an active recovery key. The call changes data. Repeating it stores nothing new.
+    /// To finish the change after all rooms, use `DELETE api/2.0/privacyroom/recoveryKey/former`.
     /// </remarks>
     /// <summary>
     /// Store room wraps for the recovery key
@@ -750,16 +754,17 @@ public class PrivacyRoomControllerCommon(
 
     /// <remarks>
     /// Deletes every wrap of the last former recovery key. This finishes the change to the current key. Send the last
-    /// `id` of `formerKeys`, which is in the `recoveryKey` of `GET api/2.0/files/settings`. After this call, the current
-    /// key can be disabled or replaced again. A file that has a wrap for the former key only is then covered by no
-    /// recovery key. So first check `formerKeyFiles` and `uncoveredFiles` of
-    /// `GET api/2.0/privacyroom/recoveryKey/coverage`. No other file key is deleted, and users keep the keys they
-    /// received. Only the portal owner can call it. Other callers get 403. A sign-in with an API key, an OAuth token,
-    /// or basic authentication also gets 403. On an installation that is not self-hosted, every caller gets 403. The
-    /// call changes data and cannot be undone. A repeated call returns 204 and deletes nothing. If `id` is another id,
-    /// the call returns 409. A portal without a recovery key returns 404. The call returns 400 if `id` or
-    /// `passwordHash` is missing. The field `passwordHash` holds the caller's own password, hashed as for the sign-in.
-    /// A wrong one returns 403. While wrong attempts are blocked, the call also returns 403.
+    /// `id` of `formerKeys`, which is in the `recoveryKey` of `GET api/2.0/files/settings`. After this call, the
+    /// current key can be disabled or replaced again. A file that has a wrap for the former key only is then covered by
+    /// no recovery key. So first check `formerKeyFiles` and `uncoveredFiles` of
+    /// `GET api/2.0/privacyroom/recoveryKey/coverage`. Files in Trash lose these wraps too, but the numbers do not count
+    /// them. No other file key is deleted, and users keep the keys they received. Only the portal owner can call it.
+    /// Other callers get 403. A sign-in with an API key, an OAuth token, or basic authentication also gets 403. On an
+    /// installation that is not self-hosted, every caller gets 403. The call changes data and cannot be undone. A
+    /// repeated call returns 204 and deletes nothing. If `id` is another id, the call returns 409. A portal without a
+    /// recovery key returns 404. The call returns 400 if `id` or `passwordHash` is missing. The field `passwordHash`
+    /// holds the caller's own password, hashed as for the sign-in. A wrong one returns 403. While wrong attempts are
+    /// blocked, the call also returns 403.
     /// </remarks>
     /// <summary>
     /// Delete the wraps of the former recovery key

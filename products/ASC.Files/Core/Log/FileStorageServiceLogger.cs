@@ -52,6 +52,9 @@ internal static partial class FileStorageServiceLogger
     [LoggerMessage(LogLevel.Warning, "A step after the change of the members of the room {roomId} by the organization failed; the change is stored")]
     public static partial void WarningOrganizationChangeStored(this ILogger logger, int roomId, Exception exception);
 
+    [LoggerMessage(LogLevel.Warning, "The access records of the room {roomId} were not put back after the organization's change of its owner failed")]
+    public static partial void WarningOrganizationRecordsNotRestored(this ILogger logger, int roomId, Exception exception);
+
     [LoggerMessage(LogLevel.Warning, "Could not tell the clients that the organization assigned an owner to the room {roomId}")]
     public static partial void WarningOrganizationOwnerNotAnnounced(this ILogger logger, int roomId, Exception exception);
 

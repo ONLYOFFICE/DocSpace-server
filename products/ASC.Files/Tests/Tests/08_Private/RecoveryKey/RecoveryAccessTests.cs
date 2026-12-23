@@ -65,11 +65,11 @@ public class RecoveryAccessTests(AspireAppFixture fixture) : RecoveryKeyTestBase
     [Fact]
     public async Task ADocSpaceAdminOutsideTheList_Is403()
     {
-        var (roomId, _, member, _) = await RoomOfAnother();
+        var (roomId, _, member, fileId) = await RoomOfAnother();
         var admin = await InviteMember(EmployeeType.DocSpaceAdmin);
 
         await _filesClient.Authenticate(admin);
-        (await Files(member.Id, roomId)).Should().Be(403);
+        (await RoomRoutes(member.Id, roomId, fileId)).Should().Equal(403, 403, 403);
         (await Rooms(member.Id)).Should().Be(403);
         (await Keys(member.Id)).Should().Be(403);
     }
@@ -77,17 +77,17 @@ public class RecoveryAccessTests(AspireAppFixture fixture) : RecoveryKeyTestBase
     [Fact]
     public async Task TheRoomOwner_AMember_AndAGuest_Are403_AndAnonymous401()
     {
-        var (roomId, roomOwner, member, _) = await RoomOfAnother();
+        var (roomId, roomOwner, member, fileId) = await RoomOfAnother();
         var guest = await InviteGuest();
 
         foreach (var caller in new[] { roomOwner, member, guest })
         {
             await _filesClient.Authenticate(caller);
-            (await Files(member.Id, roomId)).Should().Be(403);
+            (await RoomRoutes(member.Id, roomId, fileId)).Should().Equal(403, 403, 403);
         }
 
         await _filesClient.Authenticate(null);
-        (await Files(member.Id, roomId)).Should().Be(401);
+        (await RoomRoutes(member.Id, roomId, fileId)).Should().Equal(401, 401, 401);
     }
 
     [Fact]
@@ -120,14 +120,14 @@ public class RecoveryAccessTests(AspireAppFixture fixture) : RecoveryKeyTestBase
     [Fact]
     public async Task AnUnknownRoom_APlainRoom_AndARoomTheUserDoesNotRead_Are404_400_403()
     {
-        var (roomId, _, member, _) = await RoomOfAnother();
+        var (roomId, _, member, fileId) = await RoomOfAnother();
         var outsider = await InviteWithKeys(EmployeeType.User);
         await _filesClient.Authenticate(Owner);
         var plainRoomId = (await _roomsApi.CreateRoomAsync(new CreateRoomRequestDto("Autotest plain room", roomType: RoomType.CustomRoom), TestContext.Current.CancellationToken)).Response.Id;
 
         (await Files(member.Id, int.MaxValue)).Should().Be(404);
         (await Files(member.Id, plainRoomId)).Should().Be(400);
-        (await Files(outsider.Id, roomId)).Should().Be(403);
+        (await RoomRoutes(outsider.Id, roomId, fileId)).Should().Equal(403, 403, 403);
     }
 
     [Fact]
@@ -216,6 +216,14 @@ public class RecoveryAccessTests(AspireAppFixture fixture) : RecoveryKeyTestBase
             return exception.ErrorCode;
         }
     }
+
+    /// <summary>The statuses of the three routes of a user's room: the files to recover, their wraps and the write.</summary>
+    private async Task<int[]> RoomRoutes(Guid userId, int roomId, int fileId) =>
+    [
+        await Files(userId, roomId),
+        (await RecoveryWraps(userId, roomId, fileId)).Status,
+        (await RecoveryWrite(userId, roomId, (fileId, Guid.NewGuid(), "restored"))).Status
+    ];
 
     // The recovery routes are not in the pinned SDK yet.
     private Task<int> Files(Guid userId, int roomId) => Route($"users/{userId}/rooms/{roomId}/files");

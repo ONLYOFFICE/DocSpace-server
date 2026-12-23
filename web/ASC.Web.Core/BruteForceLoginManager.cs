@@ -80,7 +80,7 @@ public class BruteForceLoginManager(
             if (history.Count > settings.AttemptCount)
             {
                 await SetToCache(blockCacheKey, "block", settings.BlockTime);
-                await hybridCache.RemoveAsync(historyCacheKey);
+                await hybridCache.RemoveSharedAsync(historyCacheKey);
 
                 if (throwException)
                 {
@@ -154,7 +154,7 @@ public class BruteForceLoginManager(
                 if (history.Count > settings.AttemptCount)
                 {
                     await SetToCache(blockCacheKey, "block", settings.BlockTime);
-                    await hybridCache.RemoveAsync(historyCacheKey);
+                    await hybridCache.RemoveSharedAsync(historyCacheKey);
                     throw new BruteForceCredentialException();
                 }
 
@@ -204,12 +204,12 @@ public class BruteForceLoginManager(
 
     private async Task<T> GetFromCache<T>(string key)
     {
-        return await hybridCache.GetOrDefaultAsync<T>(key);
+        return (await hybridCache.TryGetSharedAsync<T>(key)).GetValueOrDefault();
     }
 
     private async Task SetToCache<T>(string key, T value, TimeSpan expirationPeriod)
     {
-        await hybridCache.SetAsync(key, value, expirationPeriod);
+        await hybridCache.SetSharedAsync(key, value, expirationPeriod);
     }
 
     /// <summary>

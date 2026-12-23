@@ -235,6 +235,7 @@ for own rooms and the DocSpace admin type or the Owner for any room.
 
 - **WHEN** any user, including the DocSpace Owner, attempts to invite a user to an archived room, change a member role or remove a member
 - **THEN** the system rejects the request (403)
+- **AND** a recovery administrator can still assign an owner to an archived private room (see `private-rooms`)
 
 #### Scenario: Room admin restores own archived room
 

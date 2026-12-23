@@ -122,7 +122,7 @@ public class EncryptionLoginProvider(
         catch (Exception ex)
         {
             // The mark lives in this process: each process logs the failure once per interval.
-            var markKey = $"encryption_keys_failure_{tenantManager.GetCurrentTenantId()}_{userId}";
+            var markKey = GetDecryptFailureCacheKey(tenantManager.GetCurrentTenantId(), userId);
             if (!(await _cache.TryGetAsync<bool>(markKey)).HasValue)
             {
                 logger.ErrorDecrypt(ProviderConstants.Encryption, userId, ex);
@@ -132,6 +132,8 @@ public class EncryptionLoginProvider(
             return null;
         }
     }
+
+    private static string GetDecryptFailureCacheKey(int tenantId, Guid userId) => $"encryption_keys_failure_{tenantId}_{userId}";
 
     public async Task ThrowIfKeysAreNotSetAsync(Guid userId)
     {

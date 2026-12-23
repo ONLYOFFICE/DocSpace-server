@@ -130,6 +130,10 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
     private Task<string> RecordsOf(int roomId, Guid userId) =>
         Scalar($"SELECT COUNT(*) FROM files_security WHERE tenant_id = {TenantId} AND entry_id = '{roomId}' AND entry_type = 1 AND subject = '{userId}';");
 
+    /// <summary>The stored role of the account in the room, empty without one.</summary>
+    private Task<string> RoleOf(int roomId, Guid userId) =>
+        Scalar($"SELECT security FROM files_security WHERE tenant_id = {TenantId} AND entry_id = '{roomId}' AND entry_type = 1 AND subject = '{userId}';");
+
     private async Task<string> Scalar(string sql)
     {
         await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
@@ -216,6 +220,40 @@ public class RecoveryOwnerAssignTests(AspireAppFixture fixture) : RecoveryKeyTes
         (await StoreRoomWraps(s.Room.RoomId, currentId, (s.FileId, Wrap(Owner.Id)))).Items.Should().Equal((s.FileId, null));
         (await RecoveryWrite(s.Successor.Id, s.Room.RoomId, (s.FileId, s.SuccessorKeyId, Wrap(currentId)))).Items.Should().Equal((s.FileId, null));
         (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
+    }
+
+    /// <summary>A trigger of the test database refuses the new owner of this one room, so parallel tests are not touched.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnOwnerWhoCannotBeStored_StaysAMember_AndTheCallCanBeRepeated(bool actingOwner)
+    {
+        var s = await SceneWithoutOwner(actingOwner: actingOwner, successorHoldsTheKey: true);
+        var trigger = $"test_refuse_room_owner_{TenantId}";
+        await ExecuteSql($"""
+            CREATE TRIGGER {trigger} BEFORE UPDATE ON files_folder FOR EACH ROW
+            BEGIN
+                IF OLD.id = {s.Room.RoomId} AND NEW.create_by <> OLD.create_by THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'store failure of the test';
+                END IF;
+            END
+            """);
+        try
+        {
+            (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(500);
+        }
+        finally
+        {
+            await ExecuteSql($"DROP TRIGGER IF EXISTS {trigger};");
+        }
+
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Former.Id.ToString());
+        (await RoleOf(s.Room.RoomId, s.Successor.Id)).Should().Be(((int)FileShare.RoomManager).ToString(CultureInfo.InvariantCulture));
+        (await RecordsOf(s.Room.RoomId, s.Former.Id)).Should().Be("0", "the owner holds the room without a record");
+        (await AuditRecordsOf(OwnerAssigned)).Should().Be(0);
+
+        (await Assign(s.Room.RoomId, s.Successor.Id)).Status.Should().Be(200);
+        (await StoredOwner(s.Room.RoomId)).Should().Be(s.Successor.Id.ToString());
     }
 
     [Fact]

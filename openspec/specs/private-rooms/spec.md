@@ -2675,6 +2675,11 @@ administrators and answer 200 with `ownerId` and the stored `userIds`. Anybody b
 - **WHEN** a listed recovery administrator sends a list without their own id, and then sends a list again
 - **THEN** the first answer is 200 and the second is 403
 
+#### Scenario: Administrator taken off the list while their call waits
+
+- **WHEN** a listed recovery administrator sends a list while the portal owner's list without them is being stored
+- **THEN** their answer is 403 and the owner's list stays
+
 #### Scenario: Owner in the list of an administrator
 
 - **WHEN** a listed recovery administrator sends an empty list
@@ -2764,6 +2769,11 @@ background, or at the next read of the list. A promotion after that does not bri
 
 - **WHEN** a listed DocSpace admin is made a room admin, the background removal has run, and the user is made a DocSpace admin again without the list being read in between
 - **THEN** `GET privacyroom/recoveryKey/admins` does not name them and their recovery calls answer 403, until a list that holds their id is saved
+
+#### Scenario: Demoted or disabled while being listed
+
+- **WHEN** a DocSpace admin is made a room admin, or disabled, while the call that puts them on the list is being stored
+- **THEN** the stored list does not hold their id once the call has answered and the background removal has run
 
 ### Requirement: Changing the list of recovery administrators is recorded and announced
 
@@ -3555,6 +3565,12 @@ a current key pair of every file of the room with a wrap for the current or the 
 
 - **WHEN** `userId` names the present owner of the room
 - **THEN** the answer is 200 and nothing is changed, recorded or sent
+
+#### Scenario: The new owner is not stored
+
+- **WHEN** the store refuses the new owner
+- **THEN** the answer is 500, the room keeps its owner, `userId` keeps their role in it, and the same call answers 200
+  once the store works again
 
 #### Scenario: Former owner disabled afterwards
 

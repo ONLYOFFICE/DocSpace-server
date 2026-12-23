@@ -744,6 +744,8 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
 
     protected const string RecoveryKeySettingsId = "2ce5ddbb-26c8-455b-9af3-d63f26a8e02a";
 
+    protected const string RecoveryKeyAdminsSettingsId = "f2374c64-6b8c-48d8-b8ca-13936f959d13";
+
     /// <summary><c>deleteRecoveryKey</c> as the current caller, with the password of <see cref="PrivacyRoomTestBase.RecoveryCaller"/>.</summary>
     protected async Task<int> DeleteKey(Guid id, string? password = null)
     {
@@ -791,14 +793,19 @@ public abstract class RecoveryKeyTestBase(AspireAppFixture fixture) : PrivateRoo
     /// Runs <paramref name="act"/> while each save of the portal's recovery key takes 4 seconds. The function it gets ends
     /// once such a save has started. The trigger names one portal, so parallel tests are not touched.
     /// </summary>
-    protected async Task WhileTheKeySaveIsHeld(Func<Func<Task>, Task> act)
+    protected Task WhileTheKeySaveIsHeld(Func<Func<Task>, Task> act) => WhileASaveIsHeld(RecoveryKeySettingsId, act);
+
+    /// <summary>The same for the list of the recovery administrators.</summary>
+    protected Task WhileTheAdminsSaveIsHeld(Func<Func<Task>, Task> act) => WhileASaveIsHeld(RecoveryKeyAdminsSettingsId, act);
+
+    private async Task WhileASaveIsHeld(string settingsId, Func<Func<Task>, Task> act)
     {
         var trigger = $"test_hold_key_save_{TenantId}";
         var marker = $"test_key_save_started_{TenantId}";
         await ExecuteSql($"""
             CREATE TRIGGER {trigger} BEFORE UPDATE ON webstudio_settings FOR EACH ROW
             BEGIN
-                IF NEW.TenantID = {TenantId} AND NEW.ID = '{RecoveryKeySettingsId}' AND NEW.UserID = '{Guid.Empty}' THEN
+                IF NEW.TenantID = {TenantId} AND NEW.ID = '{settingsId}' AND NEW.UserID = '{Guid.Empty}' THEN
                     DO GET_LOCK('{marker}', 0);
                     DO SLEEP(4);
                     DO RELEASE_LOCK('{marker}');

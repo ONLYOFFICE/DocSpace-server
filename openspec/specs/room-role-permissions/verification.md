@@ -153,6 +153,7 @@ names another member removes only the caller (new scenario "Leave request naming
 | Claim | Source | Status |
 |---|---|---|
 | Non-member administrator gets 403 on an archived private room; an archived ordinary room is unchanged | `08_Private/ArchivedPrivateRoomSecurityTests.cs::NonMemberAdmin_CannotReadTheContent, PortalOwnerNotAMember_CannotReadTheContent, NonMemberAdmin_CannotDeleteTheRoom, NonMemberAdmin_CannotUnarchiveTheRoom, OrdinaryArchivedRoom_AdminBypassIsUnchanged` as cited in `private-rooms/verification.md`; `3b9c527a6e` | TEST-CONFIRMED [run: PASS] by that spec's citation, assertions not re-read here |
+| A recovery administrator assigns an owner to an archived private room; the room stays in the archive | `08_Private/RecoveryKey/RecoveryOwnerAssignTests.cs::AnArchivedRoom_GetsItsOwner_AndStaysArchived` | TEST-CONFIRMED (run 2026-12-23: PASS) |
 
 ## Where the server differs from the product matrix (spec follows the server)
 

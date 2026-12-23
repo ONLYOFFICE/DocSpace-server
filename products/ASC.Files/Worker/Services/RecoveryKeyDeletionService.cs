@@ -40,11 +40,11 @@ namespace ASC.Files.Worker.Services;
 /// installation that is not self-hosted, and leaves a portal that is not active until it is.
 /// </summary>
 [Singleton]
-public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogger<RecoveryKeyDeletionService> logger, IConfiguration configuration)
+public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogger<RecoveryKeyDeletionService> logger, IConfiguration configuration, IFusionCacheProvider cacheProvider)
     : ActivePassiveBackgroundService<RecoveryKeyDeletionService>(logger, scopeFactory)
 {
     private readonly IServiceScopeFactory _scopeFactory = scopeFactory;
-    private readonly ConcurrentDictionary<int, WarningThrottle> _failures = new();
+    private readonly IFusionCache _cache = cacheProvider.GetMemoryCache();
 
     // d.hh:mm:ss, from 5 seconds to 1 hour; one minute is "0.00:01:00"
     protected override TimeSpan ExecuteTaskPeriod { get; set; } =
@@ -78,11 +78,16 @@ public class RecoveryKeyDeletionService(IServiceScopeFactory scopeFactory, ILogg
 
     private void LogFailure(int tenantId, Exception exception)
     {
-        if (_failures.GetOrAdd(tenantId, _ => new WarningThrottle(TimeSpan.FromHours(1))).ShouldLog())
+        // The mark lives in this process: each process logs the failure once an hour.
+        var markKey = GetFailureCacheKey(tenantId);
+        if (!_cache.TryGet<bool>(markKey).HasValue)
         {
             logger.ErrorRecoveryKeyDeletion(tenantId, exception);
+            _cache.Set(markKey, true, TimeSpan.FromHours(1));
         }
     }
+
+    private static string GetFailureCacheKey(int tenantId) => $"recovery_key_deletion_failure_{tenantId}";
 
     private async Task RunAsync(int tenantId)
     {

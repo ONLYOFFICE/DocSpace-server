@@ -1504,14 +1504,14 @@ public class RecoveryKeyManager(
     private const string UnreadableKeySet = "The key set of the user cannot be read";
 
     /// <summary>
-    /// Takes a user whose account was disabled, deleted or demoted out of the stored list, under the lock of the key, and
-    /// announces the change to the owner and to the users of the former list. Does nothing on an installation that is not
-    /// self-hosted or when the list does not name the user, and with <paramref name="unlessAdmin"/> when the store has the
-    /// user as a DocSpace admin by then.
+    /// Takes a user whose account was disabled, deleted or demoted out of the stored list, and announces the change to the
+    /// owner and to the users of the former list. The list is read under the lock of the key only, so one that is being
+    /// stored meanwhile is seen. Does nothing on an installation that is not self-hosted or when the list does not name the
+    /// user, and with <paramref name="unlessAdmin"/> when the store has the user as a DocSpace admin by then.
     /// </summary>
     public async Task DropAdminAsync(Guid userId, bool unlessAdmin = false)
     {
-        if (!coreBaseSettings.Standalone || !(await ReadAdminsAsync()).Contains(userId))
+        if (!coreBaseSettings.Standalone)
         {
             return;
         }
@@ -1519,12 +1519,12 @@ public class RecoveryKeyManager(
         await RunLockedAsync(async () =>
         {
             var latest = await ReadAdminsAsync();
-            if (unlessAdmin && (await StoredAdminsAsync()).Contains(userId))
+            if (!latest.Contains(userId) || (unlessAdmin && (await StoredAdminsAsync()).Contains(userId)))
             {
                 return (latest, false);
             }
 
-            return (latest, latest.Contains(userId) && await SaveAdminsAsync([.. latest.Where(id => id != userId)]));
+            return (latest, await SaveAdminsAsync([.. latest.Where(id => id != userId)]));
         }, latest => AnnounceAdminsAsync([tenantManager.GetCurrentTenant().OwnerId, .. latest]));
     }
 
