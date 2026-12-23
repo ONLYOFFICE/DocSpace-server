@@ -84,6 +84,7 @@ global using Xunit;
 
 global using ActiveConnectionsApi = DocSpace.API.SDK.Api.Security.ActiveConnectionsApi;
 global using ApiKeysApi = DocSpace.API.SDK.Api.ApiKeys.ApiKeysApi;
+global using ApiSystemPortalApi = DocSpace.API.SDK.Api.APISystem.PortalApi;
 global using AuditTrailDataApi = DocSpace.API.SDK.Api.Security.AuditTrailDataApi;
 global using AuthorizationApi = DocSpace.API.SDK.Api.Settings.AuthorizationApi;
 global using CSPApi = DocSpace.API.SDK.Api.Security.CSPApi;

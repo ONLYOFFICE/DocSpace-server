@@ -55,10 +55,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// </summary>
     private static readonly TimeSpan _startUpBudget = TimeSpan.FromMinutes(15);
 
-    private static readonly JsonSerializerOptions _apiSystemJsonOptions = new(JsonSerializerDefaults.Web);
-
     private DistributedApplication _app = null!;
     private HttpClient _apiSystemClient = null!;
+    private ApiSystemPortalApi _apiSystemPortalApi = null!;
 
     private readonly Dictionary<string, Uri> _baseAddresses = [];
 
@@ -373,7 +372,8 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
 
             // A single ApiSystem client is enough: portal registration is tenant-agnostic and only
             // issues stateless POSTs, so it is safe to share across parallel tests.
-            _apiSystemClient = CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], origin: null);
+            _apiSystemClient = CreateApiSystemClient();
+            _apiSystemPortalApi = new ApiSystemPortalApi(_apiSystemClient, ApiSystemConfiguration);
 
             // Before the first request of the run — see the method for why the order matters.
             await DisableStartDocsAsync();
@@ -480,20 +480,11 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
             using var clients = await CreatePortalAsync(TestContext.Current.CancellationToken);
             await clients.WebApiHttpClient.Authenticate(clients.Owner);
 
-            using var apiSystem = CreateRawClient(_baseAddresses[ResourceNames.ApiSystem], $"http://{clients.PortalName}");
-            apiSystem.DefaultRequestHeaders.Authorization = clients.WebApiHttpClient.DefaultRequestHeaders.Authorization;
+            using var apiSystem = CreateApiSystemClient(clients);
 
-            using var response = await apiSystem.PostAsJsonAsync(
-                "settings/save",
-                new { tenantId = -1, key = "BaseDomain", value = BaseDomain },
+            await new ApiSystemSettingsApi(apiSystem, ApiSystemConfiguration).SaveApiSystemSettingsAsync(
+                new SettingsModel(tenantId: DefaultTenantId, key: "BaseDomain", value: BaseDomain),
                 TestContext.Current.CancellationToken);
-
-            if (!response.IsSuccessStatusCode)
-            {
-                var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-
-                throw new HttpRequestException($"Setting the base domain failed ({(int)response.StatusCode}): {body}");
-            }
         });
     }
 
@@ -556,12 +547,12 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// <paramref name="configure"/> change the registration first - e.g. drop the password, which leaves the
     /// first-run wizard of a server installation pending. The bundle's owner keeps the suite's credentials.
     /// </summary>
-    public async Task<TClients> CreatePortalAsync(Action<RegisterPortalModel>? configure, CancellationToken cancellationToken = default)
+    public async Task<TClients> CreatePortalAsync(Action<TenantModel>? configure, CancellationToken cancellationToken = default)
     {
         // Lowercase, starts with a letter, 13 chars (> 6) — a valid portal alias and Origin host.
         var portalName = "t" + Guid.NewGuid().ToString("N")[..12];
 
-        var model = new RegisterPortalModel
+        var model = new TenantModel
         {
             PortalName = portalName,
             FirstName = "Portal",
@@ -580,7 +571,7 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
         if (model.Password == Initializer.OwnerPassword && model.PasswordHash is null)
         {
             model.PasswordHash = Initializer.GetClientPassword(Initializer.OwnerPassword);
-            model.Password = null;
+            model.Password = null!;
         }
 
         var registration = await Timing.Measure("portal.register", () => RegisterPortalAsync(model, cancellationToken));
@@ -604,7 +595,13 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     }
 
     /// <summary>
-    /// A raw client of ASC.ApiSystem, which has no SDK. Without <paramref name="portal"/> it is anonymous; with
+    /// The configuration of the SDK clients of ASC.ApiSystem (<c>Api.APISystem</c>), which go over a client of
+    /// <see cref="CreateApiSystemClient"/>.
+    /// </summary>
+    public Configuration ApiSystemConfiguration => new() { BasePath = _baseAddresses[ResourceNames.ApiSystem].ToString().TrimEnd('/') };
+
+    /// <summary>
+    /// An HTTP client of ASC.ApiSystem for its SDK clients. Without <paramref name="portal"/> it is anonymous; with
     /// it, it is bound to that portal and carries the sign-in of its Web.Api client (the <c>auth:portal</c>
     /// scheme), as the server-only methods (<c>portal/status</c>, <c>portal/remove</c>, <c>portal/get</c>) need.
     /// The caller disposes it.
@@ -625,21 +622,9 @@ public abstract class AspireHostFixture<TClients> : IAsyncLifetime where TClient
     /// <summary>
     /// Registers a new portal through the ASC.ApiSystem <c>portal/register</c> endpoint.
     /// </summary>
-    public async Task<PortalRegistrationResult> RegisterPortalAsync(RegisterPortalModel model, CancellationToken cancellationToken = default)
+    public Task<PortalRegistrationResponseDto> RegisterPortalAsync(TenantModel model, CancellationToken cancellationToken = default)
     {
-        var json = JsonSerializer.Serialize(model, _apiSystemJsonOptions);
-
-        using var content = new StringContent(json, Encoding.UTF8, "application/json");
-        using var response = await _apiSystemClient.PostAsync("portal/register", content, cancellationToken);
-
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException($"Portal registration failed ({(int)response.StatusCode}): {body}");
-        }
-
-        return JsonSerializer.Deserialize<PortalRegistrationResult>(body, _apiSystemJsonOptions)!;
+        return _apiSystemPortalApi.RegisterAsync(model, cancellationToken);
     }
 
     private async Task InitializePasswordSaltAsync()
