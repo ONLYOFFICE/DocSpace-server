@@ -739,20 +739,21 @@ public abstract class VirtualRoomsController<T>(
     /// Changes the members of a room in one call, and returns the access of the listed subjects. The call can add,
     /// change, and remove members. Each entry names an account, a group, or the email of a person without an account.
     /// An `access` of `None` removes the subject from the room. A member removed from an AI project also loses the chat
-    /// threads they created there, with their files. A new member finds the room marked as new, `newRoom`, until they
-    /// open it. Losing the room ends the mark. Requires the room manager role in the room. Other
-    /// callers get 403. The call changes data, and you can repeat it with the same body. It skips a subject that
-    /// already has the listed access, so a repeat sends no email. If `notify` is true, the portal emails the invitation
-    /// with `message`. A person who got the same invitation or access email for this room recently gets no new one. A
-    /// new `message` does not change this. The call ignores an entry without an access level. If a subject is listed
-    /// twice, the last level wins. An empty list changes nothing. The call skips subjects that the caller cannot see,
-    /// except current members that the room owner changes. So compare the answer with the request. Without `force`, the
-    /// call does not remove a member who has a form role. It reports this in `error` instead. The answer can also carry
-    /// a `warning`. The call returns 400 for an invalid or too long `email`, too many email invitations, or an invalid
-    /// `culture`. It returns 403 if an entry has an email and the portal forbids guest invitations. It also returns 403
-    /// if a subject cannot get the access, such as a user or guest as room manager. In a private room, a new member
-    /// without encryption keys also returns 403. A group also returns 403 there, but removing a group works. Such a
-    /// refusal changes nothing. If the room does not exist, the call returns 404.
+    /// threads they created there, with their files. The room is marked as new, `newRoom`, for a new member until they
+    /// open it. Only the `Rooms`, `Forms` and private rooms sections use this mark. Losing the room ends the mark.
+    /// Requires the room manager role in the room. Other callers get 403. The call changes data, and you can repeat it
+    /// with the same body. It skips a subject that already has the listed access, so a repeat sends no email. If
+    /// `notify` is true, the portal emails the invitation with `message`. A person who got the same invitation or
+    /// access email for this room recently gets no new one. A new `message` does not change this. The call ignores an
+    /// entry without an access level. If a subject is listed twice, the last level wins. An empty list changes nothing.
+    /// The call skips subjects that the caller cannot see, except current members that the room owner changes. So
+    /// compare the answer with the request. Without `force`, the call does not remove a member who has a form role. It
+    /// reports this in `error` instead. The answer can also carry a `warning`. The call returns 400 for an invalid or
+    /// too long `email`, too many email invitations, or an invalid `culture`. It returns 403 if an entry has an email
+    /// and the portal forbids guest invitations. It also returns 403 if a subject cannot get the access, such as a user
+    /// or guest as room manager. In a private room, a new member without encryption keys also returns 403. A group also
+    /// returns 403 there, but removing a group works. Such a refusal changes nothing. If the room does not exist, the
+    /// call returns 404.
     /// </remarks>
     /// <summary>Set the room access rights</summary>
     /// <path>api/2.0/files/rooms/{id}/share</path>

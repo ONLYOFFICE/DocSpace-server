@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Files.Tests.Tests._05_Features.Socket;
-
 namespace ASC.Files.Tests.Tests._03_Rooms.NewRoom;
 
 /// <summary>
@@ -44,8 +42,6 @@ namespace ASC.Files.Tests.Tests._03_Rooms.NewRoom;
 [Trait("Bug", "76802")]
 public class RoomNewMarkLostRoomSocketTests(AspireAppFixture fixture) : SocketTestBase(fixture)
 {
-    private const string ChangeAccessRights = "s:change-access-rights-folder";
-
     protected override bool PlantsAiProfile => true;
 
     [Theory]
@@ -153,21 +149,49 @@ public class RoomNewMarkLostRoomSocketTests(AspireAppFixture fixture) : SocketTe
         (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.Read);
     }
 
+    [Theory]
+    [InlineData(EmployeeType.DocSpaceAdmin)]
+    [InlineData(EmployeeType.User)]
+    public async Task RemovedGroup_ThatWasNotInTheRoom_SendsNothing(EmployeeType type)
+    {
+        var room = await CreateCustomRoom("Autotest Lost Never Held");
+        var member = await InviteMember(type);
+        var groupId = await CreateGroupOf(member);
+        await using var socket = await ConnectAndWatch(member, room.ParentId, room.Id);
+
+        await SetAccess(room.Id, groupId, FileShare.None);
+
+        (await socket.ArrivesWithinAsync(ModifyFolder, OfFolder(room.Id), _noDeliveryWindow, TestContext.Current.CancellationToken))
+            .Should().BeFalse("the group had no access to lose");
+        (await socket.ArrivesWithinAsync(ChangeAccessRights, _ => true, TimeSpan.Zero, TestContext.Current.CancellationToken))
+            .Should().BeFalse("no role changed");
+    }
+
+    [Fact]
+    public async Task InvitedAndRemoved_InOneRequest_ReceivesDeleteFolder()
+    {
+        var room = await CreateCustomRoom("Autotest Lost In One Request");
+        var member = await InviteMember(EmployeeType.User);
+        await using var socket = await ConnectAndWatch(member, room.ParentId);
+
+        await _roomsApi.SetRoomSecurityAsync(
+            room.Id,
+            new RoomInvitationRequest
+            {
+                Invitations = [new RoomInvitation { Id = member.Id, Access = FileShare.Read }, new RoomInvitation { Id = member.Id, Access = FileShare.None }],
+                Notify = false
+            },
+            TestContext.Current.CancellationToken);
+
+        await WaitForModified(socket, "delete", "folder", room.Id);
+    }
+
     /// <summary>The client is told to read the room again, and is not told to take it off the list.</summary>
     private static async Task AssertStaysListedAsync(PortalSocket socket, int roomId)
     {
         await WaitForModified(socket, "update", "folder", roomId);
         (await socket.ArrivesWithinAsync(ModifyFolder, Modified("delete", "folder", roomId), _noDeliveryWindow, TestContext.Current.CancellationToken))
             .Should().BeFalse("the room list of the account still holds the room");
-    }
-
-    /// <summary>The role the client is told it has in the room now: <c>data</c> maps the account to its access.</summary>
-    private static async Task<int> RoleToldAsync(PortalSocket socket, User account)
-    {
-        var told = await socket.WaitForAsync(ChangeAccessRights, _ => true, cancellationToken: TestContext.Current.CancellationToken);
-        using var data = DataOf(told);
-
-        return data.RootElement.GetProperty(account.Id.ToString()).GetInt32();
     }
 
     private async Task<int> GetSectionIdAsync(SearchArea area)

@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.Files.Tests.Tests._05_Features.Socket;
-
 namespace ASC.Files.Tests.Tests._03_Rooms.NewRoom;
 
 /// <summary>
@@ -43,8 +41,6 @@ namespace ASC.Files.Tests.Tests._03_Rooms.NewRoom;
 [Trait("Bug", "76802")]
 public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(fixture)
 {
-    private const string ChangeAccessRights = "s:change-access-rights-folder";
-
     [Fact]
     public async Task InvitedAdmin_WhoAlreadyListsTheRoom_ReceivesCreateFolder()
     {
@@ -161,9 +157,70 @@ public class RoomNewMarkSocketTests(AspireAppFixture fixture) : SocketTestBase(f
 
         await SetGroupAccess(room.Id, groupId, FileShare.Editing);
 
-        await socket.WaitForAsync(ChangeAccessRights, _ => true, cancellationToken: TestContext.Current.CancellationToken);
+        (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.Editing);
         (await personalSocket.ArrivesWithinAsync(ChangeAccessRights, _ => true, _noDeliveryWindow, TestContext.Current.CancellationToken))
             .Should().BeFalse("the personal role of the other member stands above the role of the group");
+    }
+
+    [Fact]
+    public async Task ChangedRoleOfAGroup_BelowTheRoleOfAnotherGroup_TellsTheRoleThatApplies()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Two Groups");
+        var member = await InviteMember(EmployeeType.User);
+        var higher = await CreateGroupOf(member);
+        var lower = await CreateGroupOf(member);
+        await SetGroupAccess(room.Id, higher, FileShare.ContentCreator);
+        await SetGroupAccess(room.Id, lower, FileShare.Read);
+        await using var socket = await ConnectAndWatch(member, room.Id);
+
+        await SetGroupAccess(room.Id, lower, FileShare.Comment);
+
+        (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.ContentCreator, "the higher role of the two groups applies");
+    }
+
+    [Fact]
+    public async Task InvitedGroup_WithAHigherRole_TellsItToAMemberWhoHeldTheRoom()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Higher Group");
+        var member = await InviteMember(EmployeeType.User);
+        var first = await CreateGroupOf(member);
+        var second = await CreateGroupOf(member);
+        await SetGroupAccess(room.Id, first, FileShare.Read);
+        await using var socket = await ConnectAndWatch(member, room.Id);
+
+        await SetGroupAccess(room.Id, second, FileShare.ContentCreator);
+
+        (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.ContentCreator);
+    }
+
+    [Fact]
+    public async Task InvitedGroup_WithALowerRole_TellsNothingToAMemberWhoHeldTheRoom()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Lower Group");
+        var member = await InviteMember(EmployeeType.User);
+        var first = await CreateGroupOf(member);
+        var second = await CreateGroupOf(member);
+        await SetGroupAccess(room.Id, first, FileShare.ContentCreator);
+        await using var socket = await ConnectAndWatch(member, room.Id);
+
+        await SetGroupAccess(room.Id, second, FileShare.Read);
+
+        (await socket.ArrivesWithinAsync(ChangeAccessRights, _ => true, _noDeliveryWindow, TestContext.Current.CancellationToken))
+            .Should().BeFalse("the role of the first group still applies");
+    }
+
+    [Fact]
+    public async Task InvitedPersonally_AMemberWhoHeldTheRoomThroughAGroup_IsToldTheirOwnRole()
+    {
+        var room = await CreateCustomRoom("Autotest New Room Socket Own Role");
+        var member = await InviteMember(EmployeeType.User);
+        var groupId = await CreateGroupOf(member);
+        await SetGroupAccess(room.Id, groupId, FileShare.ContentCreator);
+        await using var socket = await ConnectAndWatch(member, room.Id);
+
+        await InviteToRoom(room.Id, member, FileShare.Read);
+
+        (await RoleToldAsync(socket, member)).Should().Be((int)FileShare.Read, "a personal role stands above the role of a group");
     }
 
     [Fact]

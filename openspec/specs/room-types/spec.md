@@ -700,9 +700,9 @@ page. A pin SHALL NOT survive archive and unarchive. Anybody who can read the ro
 ### Requirement: New-room mark
 
 A room of the `Rooms`, `Forms` or private rooms section SHALL be reported with `newRoom: true` in the room list
-of an account that an invitation (`setRoomSecurity`) added to it and that has not opened it since. The mark is
-personal and has no expiry. Opening the room SHALL end it and send `update-folder` for the room to that account's
-clients. Being removed from the room, becoming its owner or its archiving SHALL end the mark as well.
+of an account that `setRoomSecurity`, `setFolderSecurityInfo` or `setSecurityInfo` added to it and that has not
+opened it since. The mark is personal and has no expiry. Opening the room SHALL end it and send `update-folder` to
+that account's clients. Losing the room, becoming its owner or its archiving SHALL end the mark as well.
 
 #### Scenario: An invited member finds the room marked
 
@@ -733,7 +733,21 @@ clients. Being removed from the room, becoming its owner or its archiving SHALL 
 - **WHEN** `setRoomSecurity` removes a member or a group from a room or gives a group another role in it, or `setPublicSettings` closes a public template
 - **THEN** a removed account receives `delete-folder` when its room list no longer holds the room, and `update-folder` when the list still does
 - **AND** the list still holds the room for an account with another record on it, for one that joined it through an external link, and for a DocSpace admin unless the room is private, a template or a room of the AI rooms section
-- **AND** an account whose role comes from a group or a link after the removal, a removed DocSpace admin, and the members of a group with another role who have no role of their own receive `change-access-rights-folder`
+- **AND** the visit of a removed member through a link of a private room does not count: that account receives `delete-folder`
+- **AND** an account whose role comes from a group or a link after the removal, a removed DocSpace admin, and the members of a group with another role who have no role of their own receive `change-access-rights-folder` with the role that applies now
+- **AND** removing a member or a group that had no access sends nothing
+
+#### Scenario: Role of a member who already held the room
+
+- **WHEN** a member who holds the room through a group is invited personally, or a second group with a higher role that holds them is invited
+- **THEN** they receive `change-access-rights-folder` with the new role
+- **AND** a second group with a lower role sends them nothing
+
+#### Scenario: Clients of a room template
+
+- **WHEN** `setPublicSettings` opens or closes a template to everyone, or a template is shared with a group
+- **THEN** a Room admin it concerns receives `create-folder` or `delete-folder`, and a User or a Guest receives nothing
+- **AND** closing a template that was not public sends nothing
 
 #### Scenario: Groups and roles
 

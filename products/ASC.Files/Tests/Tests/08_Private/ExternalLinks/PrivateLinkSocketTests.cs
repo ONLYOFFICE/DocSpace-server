@@ -71,6 +71,38 @@ public class PrivateLinkSocketTests(AspireAppFixture fixture) : PrivateLinkTestB
         await socket.WaitForCountAsync("s:modify-folder", FolderUpdated(folderId), 2, cancellationToken: cancellationToken);
     }
 
+    /// <summary>The private rooms section lists the members' rooms only, so a visit through a link does not keep the room there.</summary>
+    [Fact]
+    [Trait("Bug", "76802")]
+    public async Task ARemovedMember_WhoOpenedALinkOfTheRoomBefore_IsToldToDropTheRoom()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var member = await InviteWithKeys(EmployeeType.User);
+        var proof = Proof.New();
+        var room = await CreateRoomAsOwner();
+        using var response = await PutRoomLink(room.Id, new LinkBody { LinkProofHash = proof.Hash });
+        ((int)response.StatusCode).Should().Be(200);
+        var token = (await SharedLinkOf(response)).GetProperty("requestToken").GetString()!;
+        await _filesClient.Authenticate(member);
+        var cookies = await OpenLinkSession(token, proof);
+        await CallOnLink(token, cookies, () => _sharingApi.GetExternalShareDataAsync(token, null, null, cancellationToken));
+        await _filesClient.Authenticate(Owner);
+        await InviteToRoom(room.Id, member, FileShare.Read);
+        await using var socket = await ConnectSocket(member);
+        await socket.SubscribeAsync(true, cancellationToken, $"DIR-{room.ParentId}");
+
+        await InviteToRoom(room.Id, member, FileShare.None);
+
+        await _filesClient.Authenticate(member);
+        var listed = await _roomsApi.GetRoomsFolderAsync(searchArea: SearchArea.PrivateRooms, cancellationToken: cancellationToken);
+        listed.Response.Folders.OfType<FolderDto>().Should().NotContain(f => f.Id == room.Id, "the section lists the rooms of its members only");
+        await socket.WaitForAsync(
+            "s:modify-folder",
+            payload => payload.GetProperty("cmd").GetString() == "delete"
+                       && payload.GetProperty("id").GetRawText() == room.Id.ToString(CultureInfo.InvariantCulture),
+            cancellationToken: cancellationToken);
+    }
+
     [Fact]
     public async Task ThePortalSettingForTheLinks_ReachesTheQuotaRoom_WithItsValue()
     {
