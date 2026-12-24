@@ -51,7 +51,7 @@ public static class AiWorkerServiceExtensions
         services.AddDocumentServiceHttpClient(configuration);
 
         services.RegisterQueue<VectorizationTask>(20, timeUntilUnregisterInSeconds: 60 * 10);
-        services.RegisterQueue<KnowledgeWebsiteVectorizationTask>(10);
+        services.RegisterQueue<KnowledgeWebsiteVectorizationTask>(10, timeUntilUnregisterInSeconds: 60 * 10);
         services.RegisterQueue<MdTextToDocxTask>(10);
         services.RegisterQueue<AsyncTaskData<int>>();
         services.RegisterQueue<AsyncTaskData<string>>();

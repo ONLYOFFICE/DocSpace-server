@@ -623,11 +623,12 @@ A duplicate of a Knowledge room had the files of the original and none of its we
   file.
 - [A website stays `InProgress` when its worker stops] → Nobody indexes it again until a user does; its flag tells them
   so (§10).
-- [An indexing silent for more than 60 s is cancelled] → The queue cancels a running task that has published nothing
-  for 60 s (`DefaultDistributedTaskQueueFactory.cs::RegisterQueue`, `DistributedTaskQueueService`). This task
-  publishes when it is queued and after each batch of chunks, so its wait in the queue, the reading of the page and
-  the first batch share the first 60 s. A slow provider or gateway, or a short wait in a busy queue, can so end a
-  website `Failed`. It holds for every task queue and is not solved here (decided by the branch author).
+- [An indexing silent for more than 10 minutes is cancelled] → The queue cancels a running task that has published
+  nothing for the time of its registration, 10 minutes here as for the files (`AiWorkerServiceExtensions`,
+  CODE-ONLY). This task publishes when it is queued and after each batch of chunks, so its wait in the queue, the
+  reading of the page and the first batch share the first 10 minutes. A slow provider or gateway, or a wait in a busy
+  queue, can so end a website `Failed`. The cancellation itself belongs to the task queues and is not solved here
+  (decided by the branch author).
 - [A room deleted at the moment of an add] → A deletion that marks the room's websites before the row is stored, and
   commits after the add has read the room again, leaves a website without a room. Not closed (§3). A duplicate deleted
   before its websites are stored leaves them so too; their indexing ends `Failed` before the page is read
