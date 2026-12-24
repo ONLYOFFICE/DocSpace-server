@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Սենյակը պաշտպանում է իր բովանդակությունը, իսկ գիտելիքների բազան այդ պաշտպանությունը չի պահպանում։ Շարունակելու համար հաստատեք</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Վեբ կայքը չհաջողվեց ավելացնել։ Ստուգեք, որ հասցեն ճիշտ է, և կայքը հասանելի է համացանցից</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Մետատվյալները հնարավոր չեղավ կիրառել բոլոր գրառումների համար։ Փորձեք կրկին ավելի ուշ։</value>
   </data>

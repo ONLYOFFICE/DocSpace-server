@@ -673,6 +673,9 @@ Compatibilitate garantată 100% cu formatele MS Office.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Camera își protejează conținutul, iar o bază de cunoștințe nu păstrează această protecție. Confirmați pentru a continua</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Pagina web nu a putut fi adăugată. Verificați dacă adresa este corectă și dacă pagina este accesibilă public</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Metadatele nu au putut fi aplicate tuturor intrărilor. Încercați din nou mai târziu.</value>
   </data>

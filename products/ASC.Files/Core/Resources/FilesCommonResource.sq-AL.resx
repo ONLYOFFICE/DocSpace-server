@@ -673,6 +673,9 @@ Përputhshmëria më e lartë me docx, xlsx, pptx.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Dhoma e mbron përmbajtjen e saj, ndërsa baza e njohurive nuk e ruan këtë mbrojtje. Konfirmoni për të vazhduar</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Faqja e internetit nuk mund të shtohej. Kontrolloni që adresa është e saktë dhe që faqja është e aksesueshme publikisht</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Metadatat nuk mund të zbatoheshin për çdo hyrje. Provoni përsëri më vonë.</value>
   </data>

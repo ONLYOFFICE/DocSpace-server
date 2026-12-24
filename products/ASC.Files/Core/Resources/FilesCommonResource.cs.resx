@@ -673,6 +673,9 @@ Je garantována 100% kompatibilita s MS Office formáty.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Místnost chrání svůj obsah, ale znalostní báze tuto ochranu nezachovává. Pro pokračování potvrďte</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Webovou stránku se nepodařilo přidat. Zkontrolujte, zda je adresa správná a zda je stránka veřejně přístupná</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Metadata se nepodařilo použít u všech položek. Zkuste to později znovu.</value>
   </data>

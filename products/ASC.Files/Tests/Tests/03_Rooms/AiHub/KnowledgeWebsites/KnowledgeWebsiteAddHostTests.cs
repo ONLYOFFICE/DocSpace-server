@@ -55,7 +55,7 @@ public class KnowledgeWebsiteAddHostTests(AspireAppFixture fixture) : KnowledgeW
         using var response = await AddWebsiteResponseAsync(roomId, url);
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await ErrorMessageAsync(response)).Should().Be(HostNotAllowedMessage);
+        (await ErrorMessageAsync(response)).Should().Be(HostRefusedMessage);
         (await StoredUrlsAsync(roomId)).Should().Equal("https://203.0.113.1/pricing");
     }
 }

@@ -673,6 +673,9 @@ docx, xlsx, pptx ile en yüksek uyumluluk.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Oda içeriğini korur, ancak bilgi bankası bu korumayı sürdürmez. Devam etmek için onaylayın</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>İnternet sitesi eklenemedi. Adresin doğru olduğunu ve siteye herkesin erişebildiğini kontrol edin</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Meta veriler tüm girdilere uygulanamadı. Daha sonra tekrar deneyin.</value>
   </data>

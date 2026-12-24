@@ -76,8 +76,7 @@ public class UrlValidationOptions
 /// <param name="ParsedUri">Parsed URI object if validation succeeded.</param>
 /// <param name="ResolvedAddresses">IP addresses resolved during validation. Populated on success so callers can pin TCP connections to the already-checked IPs, preventing DNS rebinding.</param>
 /// <param name="Transient">True when the URL itself was not rejected, but its host could not be resolved (a failure or timeout of DNS): the same URL may pass a later validation.</param>
-/// <param name="HostNotFound">True when DNS answered that the host does not exist or has no addresses (<see cref="UrlValidator.IsHostNotFound"/>, or an empty answer). <paramref name="Transient"/> is true as well.</param>
-public record UrlValidationResult(bool IsValid, string ErrorMessage = null, bool Blacklisted = false, Uri ParsedUri = null, IPAddress[] ResolvedAddresses = null, bool Transient = false, bool HostNotFound = false);
+public record UrlValidationResult(bool IsValid, string ErrorMessage = null, bool Blacklisted = false, Uri ParsedUri = null, IPAddress[] ResolvedAddresses = null, bool Transient = false);
 
 [Singleton(typeof(IUrlValidator))]
 public class UrlValidator(
@@ -193,8 +192,7 @@ public class UrlValidator(
         }
         catch (Exception ex)
         {
-            var hostNotFound = IsHostNotFound(ex);
-            if (hostNotFound)
+            if (IsHostNotFound(ex))
             {
                 logger.WarningHostNotFound(parsedUri.Host, ex);
             }
@@ -203,13 +201,13 @@ public class UrlValidator(
                 logger.ErrorDnsResolutionFailed(parsedUri.Host, ex);
             }
 
-            return new UrlValidationResult(false, $"DNS resolution failed for {parsedUri.Host}", Transient: true, HostNotFound: hostNotFound);
+            return new UrlValidationResult(false, $"DNS resolution failed for {parsedUri.Host}", Transient: true);
         }
 
         if (addresses.Length == 0)
         {
             logger.WarningHostNotFound(parsedUri.Host, null);
-            return new UrlValidationResult(false, $"DNS resolution returned no addresses for {parsedUri.Host}", Transient: true, HostNotFound: true);
+            return new UrlValidationResult(false, $"DNS resolution returned no addresses for {parsedUri.Host}", Transient: true);
         }
 
         // 6. Check all resolved addresses against the blacklist

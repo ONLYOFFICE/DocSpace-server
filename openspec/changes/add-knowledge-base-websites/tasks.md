@@ -128,7 +128,7 @@ Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
   checked through DNS": `http://127.0.0.1/`, `http://10.0.0.1/`, `http://[::1]/` answer 400 and add nothing,
   red without 12.2 (`prove-red.sh`); not `127.0.0.2`, which the Monolith's test blacklist lets through
 - [ ] 12.4 At archive, the `verification.md` rows of the new requirement: the blocked literals by their tests; a
-  host that does not exist, the one text and the 400 with its own text on a DNS failure as CODE-ONLY
+  host that does not exist, the same 400 on a DNS failure as CODE-ONLY
   (`AiHubService.cs::AddKnowledgeWebsiteAsync`); the platform's mapping of NXDOMAIN and NoData checked by hand
   on Windows and in a Linux container and written under Known limitations of the PR. Checked by hand on
   2026-12-20 with .NET 11.0.1: on Windows 11 `nothing.invalid` came as `HostNotFound` and `a.example.com` (a name
@@ -138,6 +138,11 @@ Depends on: 2. Added on 2026-12-20, after groups 1-10 were done.
   `ErrorMessage_KnowledgeWebsiteHostNotChecked` and stores nothing (`AiHubService.AddKnowledgeWebsiteAsync`); the
   remarks and the 400 response text of `addKnowledgeWebsite`. `UrlValidator` is unchanged. No automated test: it
   needs a DNS server that does not answer
+- [x] 12.6 Added on 2026-12-23: every refusal of the host answers 400 with one text,
+  `ErrorMessage_KnowledgeWebsiteHostRefused`, in place of the two texts of 12.2 and 12.5, translated in each culture
+  file of `FilesCommonResource`; the flag of 12.1 leaves `UrlValidationResult`, as only the choice between the two texts read it, while
+  `UrlValidator.IsHostNotFound` still picks the log level. `KnowledgeWebsiteAddHostTests` asserts the text for the
+  blocked literals
 
 ## 13. Indexing state and deletion with the room
 
@@ -317,7 +322,7 @@ Depends on: 18. Added on 2026-12-21: the single-website action is replaced by on
 - [x] 19.2 `KnowledgeWebsiteRetryTests` and `KnowledgeWebsiteIndexingEventsTests.cs::Retry_FailedWebsites_ReachAViewerWithInProgress`
   on the new action: every scenario of "Indexing a failed website again", the mixed list and "The list" included.
   Done 2026-12-21: the two classes, 17 of 17 passed; the bound by 100 ids (404) and 101 ids (400); the queueing of
-  the websites moved before an update that throws is CODE-ONLY (`AiHubService.cs::RetryKnowledgeWebsitesVectorizationAsync`);
+  the websites moved before an update that throws is CODE-ONLY (`KnowledgeWebsiteManager.cs::RetryVectorizationAsync`);
   not proven red (decided by the branch author, 2026-12-21)
 
 ## 20. The knowledge search reads the websites' pages
@@ -459,6 +464,21 @@ Depends on: 15. Added on 2026-12-23.
   PostgreSQL 18, 200 000 rows: the same index and the same rows read for one room, for 50 rooms and for a room of 20 000 websites
 - [x] 24.2 `KnowledgeRoomWebsitesCountTests` 7 of 7, `AiHubRoomsInfoProviderTests` 25 of 25. Not proven red
 - [ ] 24.3 At archive, the `verification.md` rows of "Number of websites of a Knowledge room"
+
+## 25. The websites of a duplicated room
+
+Depends on: 22-24. Added on 2026-12-23 (design.md §14).
+
+- [x] 25.1 `KnowledgeWebsiteManager`: the store and the queueing of a website moved out of `AiHubService`, used by the add, the
+  retry and `CopyAsync`, which `FileMoveCopyOperation` calls; `AiProjectRoomDao.CopyKnowledgeWebsitesAsync` stores the
+  copies in one transaction
+- [x] 25.2 The remarks of `duplicateBatchItems`, the texts of `KnowledgeWebsiteDto`
+- [x] 25.3 `KnowledgeWebsiteDuplicateTests`, 4 tests. Done 2026-12-23: green with the classes of the add, the retry, the history
+  and the indexing events and with `RoomDuplicateTests`, 59 of 59. Three were seen red without the call in
+  `FileMoveCopyOperation`; `Duplicate_ManyWebsites_KeepsTheirOrder` not yet, it is left to the one `prove-red.sh` run
+  of the change
+- [ ] 25.4 At archive, the `verification.md` rows of "Websites of a duplicated Knowledge room"; CODE-ONLY: websites that
+  cannot be stored, a cancellation, a room deleted during the copy
 
 ## Workflow follow-up
 

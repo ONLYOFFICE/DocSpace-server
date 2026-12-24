@@ -34,8 +34,8 @@
 namespace ASC.Files.Core.Core.AI;
 
 /// <summary>
-/// A website of a Knowledge room. <see cref="Title"/> is the title of the page the last completed indexing read, and the
-/// address while there is none.
+/// A website of a Knowledge room. <see cref="Title"/> is the title of the page the last completed indexing read, in a
+/// duplicate of the room the one of the original until then, and the address while there is none.
 /// </summary>
 public record KnowledgeWebsite(int Id, int RoomId, string Url, string Title, Guid CreateBy, DateTime CreateOn, VectorizationStatus VectorizationStatus)
 {

@@ -131,9 +131,9 @@ fail the call.
 ### Requirement: The host of an added website is checked through DNS
 
 `addKnowledgeWebsite` SHALL resolve the host of a well-formed address after the room and the right are checked
-and before the address is stored, and SHALL NOT request the address itself. A host that does not exist and a
-host that is or resolves to a blocked address (`webhooks:blacklist`) SHALL answer 400 with one text for both.
-When DNS does not answer within 3 s or fails otherwise, the call SHALL answer 400 with a text of its own.
+and before the address is stored, and SHALL NOT request the address itself. A host that does not exist, a
+host that is or resolves to a blocked address (`webhooks:blacklist`) and a host for which DNS does not answer
+within 3 s or fails otherwise SHALL answer 400 with one text for all of them.
 
 #### Scenario: Loopback and private addresses
 
@@ -150,7 +150,7 @@ When DNS does not answer within 3 s or fails otherwise, the call SHALL answer 40
 #### Scenario: DNS without an answer
 
 - **WHEN** the owner adds an address whose host DNS does not resolve within 3 s
-- **THEN** the system answers 400 with the text that the host could not be checked and nothing is added
+- **THEN** the system answers 400 with the text of a blocked address and nothing is added
 
 ### Requirement: Listing the websites of a Knowledge room
 
@@ -402,6 +402,35 @@ their pages, so a restored website SHALL be `Failed`, which allows indexing it a
 - **THEN** `getKnowledgeWebsites` of the restored room lists the same two addresses with the same creators,
   each with `vectorizationStatus` `Failed`
 
+### Requirement: Websites of a duplicated Knowledge room
+
+Duplicating a Knowledge room with `duplicateBatchItems` SHALL add each website of the original to the copy, after its
+files, with the account that duplicates as `createdBy`, and queue its indexing whatever the state of the original. While web search is off the copies SHALL be `Failed` and none is
+queued. When the websites cannot be stored, the copy SHALL hold none of them and the operation ends with an `error`.
+
+#### Scenario: Room with websites in different states
+
+- **WHEN** a Room manager duplicates a Knowledge room with an indexed website titled `Pricing`, one whose indexing failed,
+  one being indexed and a deleted one
+- **THEN** the copy holds the first three in the order they were added, the first with `title` `Pricing`, each with the
+  Room manager as `createdBy`, and each is indexed again
+- **AND** the websites of the original keep their ids and states
+
+#### Scenario: Web search off
+
+- **WHEN** web search is off and the owner duplicates a Knowledge room that holds an indexed website
+- **THEN** the copy holds the website with its `title` and `vectorizationStatus` `Failed`, and no indexing is queued
+
+#### Scenario: Many websites
+
+- **WHEN** the owner duplicates a Knowledge room with 60 websites
+- **THEN** the copy lists the 60 websites in the order the originals were added
+
+#### Scenario: History of the copy
+
+- **WHEN** a Room manager duplicates a Knowledge room with two websites
+- **THEN** the history of the copy holds `KnowledgeWebsiteAdded` of each by the Room manager, with the `id` the website has in the copy
+
 ### Requirement: Vectorization of a website
 
 `addKnowledgeWebsite` SHALL queue the indexing of the page, read through the portal's web-search provider, and answer
@@ -461,7 +490,8 @@ background delete of a deleted website removes them.
 
 `getKnowledgeWebsites`, `addKnowledgeWebsite`, `retryKnowledgeWebsitesVectorization` and the listing of the room SHALL
 carry a `title` of each website: the title of its page as the last indexing that ended `Completed` read it, without
-surrounding spaces and cut to 400 characters. While there is none, `title` SHALL be the website's `url`.
+surrounding spaces and cut to 400 characters. While there is none, `title` SHALL be the website's `url`, or in a
+duplicated room the `title` of the original.
 
 #### Scenario: Page with a title
 

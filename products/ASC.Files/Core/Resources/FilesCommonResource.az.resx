@@ -673,6 +673,9 @@ docx, xlsx, pptx ilə ən yüksək uyğunluq.</value>
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Otaq məzmununu qoruyur, bilik bazası isə bu qorumanı saxlamır. Davam etmək üçün təsdiqləyin</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Veb-saytı əlavə etmək mümkün olmadı. Ünvanın düzgün olduğunu və sayta internetdən daxil olmağın mümkün olduğunu yoxlayın</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Metadata bütün qeydlərə tətbiq edilə bilmədi. Daha sonra yenidən cəhd edin.</value>
   </data>

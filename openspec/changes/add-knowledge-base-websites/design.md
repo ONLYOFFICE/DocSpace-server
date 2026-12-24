@@ -152,10 +152,10 @@ more.
   People use, with its blacklist (`webhooks:blacklist`) and its 3 s DNS timeout. A host that does not exist and a
   blocked address (an IP literal or any resolved address) answer 400 with one text, so the route does not tell an
   internal name from a missing one. Any other DNS failure, the timeout included, is an unknown answer: it
-  answers 400 too, with a text of its own that asks to try again later, and nothing is stored. The check follows
+  answers 400 with the same text, and nothing is stored. The check follows
   the right, so a caller without it cannot use the route to resolve names. A duplicate is found by the insert, so
   adding a stored address again resolves it again.
-  - `UrlValidator` reports every DNS failure as `Transient` today. It gains a flag for a host that does not
+  - `UrlValidator` reports every DNS failure as `Transient` today. It gains a check for a host that does not
     exist (`SocketError.HostNotFound`, `SocketError.NoData`, an empty answer), decided by a pure function over
     the resolver's exception. `Transient` stays true for it, so webhooks keep retrying such a host and People
     keep refusing it. The validator logs such a host as a warning and other DNS failures as errors, as today;
@@ -163,6 +163,10 @@ more.
   - Why an unknown answer is not stored (decided 2026-12-22, it was stored before): a resolver may need longer than
     3 s to say that a name does not exist, so such names were stored. Measured on a Windows machine with one of its
     DNS servers not answering: about 11 s for each of six missing names, under 0.1 s for two existing ones.
+  - Why one text for all of them (decided 2026-12-23, an unknown answer had a text that asked to try again later): a
+    missing name often ends in the timeout (the measurement above), so that text told the user to repeat an add that
+    cannot succeed. The one text asks to check the address and that the site is publicly accessible; the log still
+    tells the cases apart.
   - The validator resolves the host in its ASCII form (`Uri.IdnHost`, decided 2026-12-20). It passed `Uri.Host`,
     which keeps an internationalized name in Unicode: Windows resolves such a name, Linux answers that it does not
     exist (checked by hand with `пример.рф`), so every such website would have been refused. Webhooks and People
@@ -175,7 +179,7 @@ more.
     over `http` only still exist.
 - **The room deleted meanwhile.** The DNS check gives a deletion of the room time to end, so the add reads the room again
   after the insert; when it is gone, the row is marked deleted (§9) and the answer is 404, with no audit record, event
-  or indexing (`AiHubService.cs::AddKnowledgeWebsiteAsync`, CODE-ONLY). A window stays (Risks).
+  or indexing (`KnowledgeWebsiteManager.cs::AddAsync`, CODE-ONLY). A window stays (Risks).
 - **Audit.** New `MessageAction` values for add and delete, written after the change. The event's description is
   the room title, the website id and the address; the audit text uses the first two, so the portal audit trail
   shows the id, not the address (decided 2026-12-17).
@@ -312,7 +316,7 @@ knowledge search reads the chunks (§5).
 
 - **Where the code lives.** `ASC.AI.Core` references `ASC.Files.Core`, not the other way. In `ASC.Files.Core`: the
   integration event `KnowledgeWebsiteVectorizationIntegrationEvent` (`WebsiteId`, `RoomId`; tenant and creator from
-  the base event), published by `AiHubService`; the event `KnowledgeWebsiteVectorsDeletionIntegrationEvent`
+  the base event), published by `KnowledgeWebsiteManager`; the event `KnowledgeWebsiteVectorsDeletionIntegrationEvent`
   (`WebsiteId`, §9); the chunk class `WebsiteChunk`; `KnowledgeWebsiteVectors`; the queries of the status. In
   `ASC.AI.Core`: `KnowledgeWebsiteVectorizationTask : DistributedTaskProgress`, which needs `WebCrawlClient` (§7). In
   `ASC.AI.Worker`: the handler and `RegisterQueue<KnowledgeWebsiteVectorizationTask>(10)` (fewer than the 20 of files:
@@ -549,6 +553,46 @@ title, and the wallet history has a title for it in every culture
 outside a Knowledge room keeps the source it had. That the gateway passes the source of an embedding request on to the
 recorded charge is not proven: the test stands run no gateway.
 
+### 14. Duplicating a room (added 2026-12-23)
+
+A duplicate of a Knowledge room had the files of the original and none of its websites, and nothing said so.
+
+- **One place.** `duplicateBatchItems` runs `FileMoveCopyOperation`, which calls `KnowledgeWebsiteManager.CopyAsync` after the files of the room. That class stores
+  and queues the websites for the add, the retry and the duplicate; `AiHubService` keeps the rights and the address
+  checks of the API, so that a background operation does not depend on a service of the API. No other way makes a
+  Knowledge room out of one with websites: the section has no templates, and a knowledge base is not made out of a
+  Knowledge room. `copyBatchItems` refuses the section as a destination with 403, a room included: it also checks the
+  empty list of third-party items, which has no room in it (seen on the test stack 2026-12-23, left as it is).
+- **The page is read again** (decided 2026-12-23), as a copied file is indexed again: the reading and the embeddings are
+  charged once more, and a page that no longer opens is `Failed` in the copy. Rejected: copying the chunks of the
+  original, free and possible without web search, but it needs a read of the vector store that does not exist, a guard
+  against a delete of the original meanwhile, and the reading anyway for a website that is not `Completed`. Rejected:
+  storing every copy `Failed` for the user to retry, since the copy looks broken until then.
+- **Which websites.** Every one that is not deleted, a `Failed` one too: its failure may have passed, and a file is
+  treated the same (decided 2026-12-23). In the order they were added, with the title of the original, so the list does
+  not fall back to addresses; a null title stays null (§11). No DNS check: it was made at the add, and the server
+  requests no address (Risks).
+- **Rights.** The operation has read both rooms and checked the right to copy, and the caller owns the copy, so nothing
+  of that is read again (decided 2026-12-23). Only web search is asked, once per room, as the operation does not know it
+  (§12). While it is off the websites are stored `Failed` and not queued (decided 2026-12-23): the addresses are kept,
+  and `retryKnowledgeWebsitesVectorization` indexes them once web search is on.
+- **All at once** (decided 2026-12-23). A website is one row, so the copies are stored in one transaction, all or none, in
+  the order the originals were added (`AiProjectRoomDao.cs::CopyKnowledgeWebsitesAsync`). Then each gets its audit record,
+  with the headers of the request, and its indexing is queued. No created-website event and no `update-folder`: nobody has
+  the copy open yet, and the operation sends `create-folder` of the room when it ends. No webhook besides
+  `knowledgeBase.copied`.
+
+| Step | It throws | The process stops after it |
+|---|---|---|
+| Read web search, store the websites | the operation ends with the error; the copy has its files and no website | they stay `InProgress` and can be retried (§10) |
+| Audit record | logged, the next step runs | as above |
+| Publish | the website is `Failed` (§8), the operation has no `error` | the published ones are indexed, the others can be retried |
+
+  CODE-ONLY: the cells of this table. A cancellation is looked at once, before the websites: they are copied whole or not
+  at all.
+- **No cap** (decided 2026-12-23), as for an add: a room with many websites queues one task for each, and the ones that
+  wait can be retried (Risks, "A task that waits in the queue").
+
 ## Risks / Trade-offs
 
 - [The listing of a Knowledge room gets one more query per page] → Only that branch; the query is on an index
@@ -585,7 +629,9 @@ recorded charge is not proven: the test stands run no gateway.
   the first batch share the first 60 s. A slow provider or gateway, or a short wait in a busy queue, can so end a
   website `Failed`. It holds for every task queue and is not solved here (decided by the branch author).
 - [A room deleted at the moment of an add] → A deletion that marks the room's websites before the row is stored, and
-  commits after the add has read the room again, leaves a website without a room. Not closed (§3).
+  commits after the add has read the room again, leaves a website without a room. Not closed (§3). A duplicate deleted
+  before its websites are stored leaves them so too; their indexing ends `Failed` before the page is read
+  (`KnowledgeWebsiteVectorizationTask`, CODE-ONLY).
 - [Two spellings of one address are two websites] → Accepted for now (no normalization).
 - [The AI chat service to AI service hop may not be a trusted proxy] → `forwardedHeadersOptions` trusts
   `127.0.0.1` only (`buildtools/config/appsettings.json`, `knownNetworks` empty). Where the AI chat service

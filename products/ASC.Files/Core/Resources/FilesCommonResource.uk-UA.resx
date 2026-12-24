@@ -673,6 +673,9 @@
   <data name="ErrorMessage_KnowledgeBaseProtectedRoom" xml:space="preserve">
     <value>Кімната захищає свій вміст, а база знань цього захисту не зберігає. Підтвердьте, щоб продовжити</value>
   </data>
+  <data name="ErrorMessage_KnowledgeWebsiteHostRefused" xml:space="preserve">
+    <value>Не вдалося додати веб-сайт. Перевірте, чи правильно вказано адресу та чи доступний сайт з інтернету</value>
+  </data>
   <data name="ErrorMessage_MetadataCascadeFailed" xml:space="preserve">
     <value>Не вдалося застосувати метадані до всіх записів. Спробуйте пізніше.</value>
   </data>
