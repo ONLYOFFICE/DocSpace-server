@@ -146,4 +146,17 @@ public abstract class RoomNewItemsTestBase(
             await Task.Delay(200, TestContext.Current.CancellationToken);
         }
     }
+
+    /// <summary>The "new" marks of the portal as they are stored, each as "member type id count".</summary>
+    protected async Task<List<string>> MarksAsync()
+    {
+        await using var db = await Fixture.CreateDbContextAsync<FilesDbContext>(TestContext.Current.CancellationToken);
+
+        var marks = await db.Tag
+            .Where(t => t.TenantId == TenantId && t.Type == TagType.New)
+            .Join(db.TagLink, t => new { t.TenantId, TagId = t.Id }, l => new { l.TenantId, l.TagId }, (t, l) => new { t.Owner, l.EntryType, l.EntryId, l.Count })
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        return marks.Select(m => $"{m.Owner} {m.EntryType} {m.EntryId} {m.Count}").ToList();
+    }
 }

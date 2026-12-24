@@ -108,8 +108,7 @@ public static class FilesWorkerServiceExtensions
         services.RegisterQueue<EncryptionOperation>(timeUntilUnregisterInSeconds: 60 * 60 * 24);
         services.RegisterQueue<CustomerOperationsReportTask>();
         services.RegisterQueue<AuditReportTask>();
-        services.RegisterQueue<AsyncTaskData<int>>();
-        services.RegisterQueue<AsyncTaskData<string>>();
+        services.RegisterFileMarkerQueues();
 
         services.RegisterQuotaFeature();
         services.AddBaseDbContextPool<FilesDbContext>();

@@ -156,12 +156,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task<int> DeleteTagLinksByTypeAsync(int tenantId, string entryId, FileEntryType entryType, TagType type, string name = null)
-    {
-        return FileQueries.DeleteTagLinksByTypeAsync(this, tenantId, entryId, entryType, type, name);
-    }
-
-    [PreCompileQuery]
     public IAsyncEnumerable<int> PdfTenantFileIdsAsync(int tenantId)
     {
         return FileQueries.PdfTenantFileIdsAsync(this, tenantId);
@@ -485,7 +479,7 @@ static file class FileQueries
                         UserShared = ctx.Security.Where(x =>
                                 x.TenantId == tenantId &&
                                 x.InternalEntryId == r.Id && x.EntryType == FileEntryType.File)
-                            .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
+                            .Select(s => new { s.SubjectType, s.Options }).Distinct().Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                         ParentShared = ctx.Security.Any(x =>
                             x.TenantId == tenantId &&
                             (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
@@ -538,7 +532,7 @@ static file class FileQueries
                         UserShared = ctx.Security.Where(x =>
                                 x.TenantId == tenantId &&
                                 x.InternalEntryId == r.Id && x.EntryType == FileEntryType.File)
-                            .Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
+                            .Select(s => new { s.SubjectType, s.Options }).Distinct().Select(s => new UserShareInfo { SubjectType = s.SubjectType, Internal = s.Options.Internal }).ToList(),
                         ParentShared = ctx.Security.Any(x =>
                             x.TenantId == tenantId &&
                             (x.SubjectType == SubjectType.ExternalLink || x.SubjectType == SubjectType.PrimaryExternalLink) &&
@@ -796,18 +790,6 @@ static file class FileQueries
                     .Where(r => r.Id == fileId)
                     .Select(a => a.ParentId)
                     .Distinct());
-
-    public static readonly Func<FilesDbContext, int, string, FileEntryType, TagType, string, Task<int>> DeleteTagLinksByTypeAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, string entryId, FileEntryType entryType, TagType type, string name) =>
-                ctx.Tag
-                    .Where(t => t.TenantId == tenantId)
-                    .Where(t => t.Type == type)
-                    .Where(r => string.IsNullOrEmpty(name) || r.Name == name)
-                    .Join(ctx.TagLink, t => t.Id, l => l.TagId, (t, l) => l)
-                    .Where(l => l.EntryId == entryId)
-                    .Where(l => l.EntryType == entryType)
-                    .ExecuteDelete());
 
     public static readonly Func<FilesDbContext, int, IAsyncEnumerable<int>> PdfTenantFileIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

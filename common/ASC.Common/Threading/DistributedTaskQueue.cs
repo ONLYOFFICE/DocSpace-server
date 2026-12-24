@@ -83,6 +83,14 @@ public class DistributedTaskQueue<T>(
 
         distributedTask.Status = DistributedTaskStatus.Running;
 
+        if (!distributedTask.KeepsRecord)
+        {
+            await channelWriter.WriteAsync(distributedTask);
+            logger.TraceEnqueueTask(distributedTask.Id, INSTANCE_ID);
+
+            return;
+        }
+
         // Everything the enqueue writes comes before the task is in the channel: a worker can run a short job to its end
         // before this method goes on, and a state written after that would replace the final one, which nothing
         // publishes again. A failed publication reaches the caller and still leaves the task to run.
@@ -411,6 +419,11 @@ public class DistributedTaskQueueService<T>(
         if (task.IsCanceled)
         {
             distributedTask.Status = DistributedTaskStatus.Canceled;
+        }
+
+        if (!distributedTask.KeepsRecord)
+        {
+            return;
         }
 
         await distributedTask.PublishChanges();

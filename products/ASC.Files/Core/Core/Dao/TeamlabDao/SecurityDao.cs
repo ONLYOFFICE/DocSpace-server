@@ -207,8 +207,7 @@ internal abstract class SecurityBaseDao<T>(
 
                 if (r.SubjectType is SubjectType.PrimaryExternalLink or SubjectType.ExternalLink)
                 {
-                    await context.DeleteTagLinksByTypeAsync(tenantId, entryId, r.EntryType, TagType.RecentByLink, r.Subject != Guid.Empty ? r.Subject.ToString() : null);
-                    await context.DeleteTagsAsync(tenantId);
+                    await context.DeleteTagsOfEntryAsync(tenantId, entryId, r.EntryType, TagType.RecentByLink, r.Subject != Guid.Empty ? r.Subject.ToString() : null);
                 }
 
                 await context.SaveChangesAsync();
@@ -739,7 +738,7 @@ internal abstract class SecurityBaseDao<T>(
     /// The share records of groups with the group name. The system group Everyone has no row in
     /// <c>core_group</c>, so its records are matched by subject and named from the constant.
     /// </summary>
-    // Not precompiled on purpose: composed per filterType on top of GetPureSharesQuery, whose source can be FromSqlRaw
+    // Not precompiled on purpose: a dynamic predicate, composed per filterType on top of GetPureSharesQuery
     private static IQueryable<SecurityOrderRecord> GetGroupShareRecords(IQueryable<DbFilesSecurity> q, FilesDbContext filesDbContext, int order)
     {
         var everyoneId = Constants.GroupEveryone.ID;
@@ -1386,48 +1385,9 @@ internal abstract class SecurityBaseDao<T>(
         var (entryId, _) = await daoFactory.GetMapping<T>().MappingIdAsync(entry.Id);
         var (_, entryParentId) = await daoFactory.GetMapping<T>().MappingIdAsync(entry.ParentId);
 
-        var q = filesDbContext.Security
-            .Where(s => s.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) && s.EntryId == entryId && s.EntryType == Microsoft.EntityFrameworkCore.EF.Constant(entry.FileEntryType));
-
-        if (filterType is ShareFilterType.User or ShareFilterType.Group or ShareFilterType.UserOrGroup)
-        {
-            var candidates = filesDbContext.Security
-                .Where(s => s.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) && s.EntryId == entryId && s.EntryType == Microsoft.EntityFrameworkCore.EF.Constant(entry.FileEntryType) ||
-                            !filesDbContext.Security.Any(f => f.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) && f.EntryId == entryId && f.EntryType == Microsoft.EntityFrameworkCore.EF.Constant(entry.FileEntryType) && f.Subject == s.Subject) &&
-                            s.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) &&
-                            s.EntryType == FileEntryType.Folder &&
-                            filesDbContext.Tree.Where(r =>
-                                    r.FolderId == Microsoft.EntityFrameworkCore.EF.Constant(entryParentId) &&
-                                    filesDbContext.Folders.Any(f =>
-                                        f.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) &&
-                                        f.Id == r.ParentId &&
-                                        f.FolderType != FolderType.AiAgents && f.FolderType != FolderType.AiHub && f.FolderType != FolderType.VirtualRooms && f.FolderType != FolderType.USER) &&
-                                    filesDbContext.Security.Any(b => b.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) && b.InternalEntryId == r.ParentId && b.EntryType == FileEntryType.Folder))
-                                .OrderBy(r => r.Level)
-                                .Select(r => r.ParentId)
-                                .Contains(s.InternalEntryId));
-
-            // Not precompiled on purpose: the shape depends on filterType, and on MySQL the query goes through
-            // FromSqlRaw. One record per subject: the entry's own one, or that of the ancestor with the highest
-            // InternalEntryId (a subject with a record of its own on the entry has no other candidate).
-            if (filesDbContext.Database.IsNpgsql())
-            {
-                // The FromSqlRaw round trip does not work on PostgreSQL: ToQueryString leaves the parameters as
-                // comments, and @entryId reached the server unbound ("column entryid does not exist"). Nor can the
-                // GroupBy below be composed further there ("EmptyProjectionMember"), so the same record is picked by
-                // NOT EXISTS. The candidates appear twice in that SQL, once inside the NOT EXISTS; how PostgreSQL plans
-                // it for an entry with many shares has not been measured.
-                q = candidates.Where(s => !candidates.Any(o => o.Subject == s.Subject && o.InternalEntryId > s.InternalEntryId));
-            }
-            else
-            {
-                var q1 = candidates
-                    .GroupBy(s => s.Subject)
-                    .Select(s => s.OrderBy(r=> r.InternalEntryId).LastOrDefault());
-
-                q = filesDbContext.Security.FromSqlRaw(q1.ToQueryString());
-            }
-        }
+        var q = filterType is ShareFilterType.User or ShareFilterType.Group or ShareFilterType.UserOrGroup
+            ? filesDbContext.SharesWithInherited(tenantId, entryId, entry.FileEntryType, entryParentId)
+            : filesDbContext.SharesOfEntry(tenantId, entryId, entry.FileEntryType);
 
         q = filterType switch
         {

@@ -70,6 +70,7 @@ global using DocSpace.API.SDK.Client;
 global using DocSpace.API.SDK.Model;
 
 global using FluentAssertions;
+global using FluentAssertions.Execution;
 
 global using Microsoft.EntityFrameworkCore;
 global using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -103,6 +104,8 @@ global using DbColumnType = ASC.Files.Core.ExternalDatabase.DbColumnType;
 global using DbFileKeys = ASC.Files.Core.EF.DbFileKeys;
 global using DbFilesMetadataValue = ASC.Files.Core.EF.DbFilesMetadataValue;
 global using DbFilesSecurity = ASC.Files.Core.EF.DbFilesSecurity;
+global using DbFilesTag = ASC.Files.Core.EF.DbFilesTag;
+global using DbFilesTagLink = ASC.Files.Core.EF.DbFilesTagLink;
 global using DbFilesThirdpartyAccount = ASC.Files.Core.EF.DbFilesThirdpartyAccount;
 global using DbFileVectorization = ASC.Files.Core.EF.DbFileVectorization;
 global using DbFormsMetadataSearch = ASC.Files.Core.DbFormsMetadataSearch;
@@ -143,6 +146,7 @@ global using PrefixedStream = ASC.Web.Files.Core.PrefixedStream;
 global using RoomType = DocSpace.API.SDK.Model.RoomType;
 global using SkillFrontmatter = ASC.Files.Core.Core.AI.SkillFrontmatter;
 global using SkillFrontmatterError = ASC.Files.Core.Core.AI.SkillFrontmatterError;
+global using TagType = ASC.Files.Core.TagType;
 global using Task = System.Threading.Tasks.Task;
 global using UrlShortenerDbContext = ASC.Core.Common.EF.Context.UrlShortenerDbContext;
 global using User = ASC.Tests.Common.Data.User;
