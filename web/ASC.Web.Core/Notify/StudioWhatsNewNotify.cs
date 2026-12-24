@@ -132,6 +132,8 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
             var client = workContext.RegisterClient(serviceProvider, studioNotifyHelper.NotifySource);
 
             _log.InformationStartSendWhatsNewIn(tenant.GetTenantDomain(coreSettings), tenantId);
+            var portalData = new WhatsNewPortalData();
+
             foreach (var user in await userManager.GetUsersAsync(EmployeeStatus.Active))
             {
                 _log.Debug($"SendMsgWhatsNew start checking subscription: {user.Email}");//temp
@@ -154,7 +156,7 @@ public class StudioWhatsNewNotify(TenantManager tenantManager,
 
                 foreach (var p in products)
                 {
-                    auditEvents.AddRange(await p.GetAuditEventsAsync(scheduleDate, user.Id, tenant, whatsNewType, culture));
+                    auditEvents.AddRange(await p.GetAuditEventsAsync(scheduleDate, user.Id, tenant, whatsNewType, culture, portalData));
                 }
 
                 _log.Debug($"SendMsgWhatsNew auditEvents count : {auditEvents.Count}");//temp
