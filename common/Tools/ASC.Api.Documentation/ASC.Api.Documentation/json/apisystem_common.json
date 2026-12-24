@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "ONLYOFFICE DocSpace API",
     "description": "REST API of ONLYOFFICE DocSpace - a multi-tenant platform for document management, collaboration and file sharing. Requests are authenticated with the portal session cookie, an API key, Basic credentials, or an OAuth 2.0 / OpenID Connect token; see the security schemes of this document.",
@@ -47,7 +47,7 @@
     "/portal/register": {
       "post": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Register a portal",
         "description": "Creates a portal with its owner account from the request body. The answer has a sign-in link for the owner in\r\n`reference` and the new portal in `tenant`. The call changes data. Do not repeat it. A repeated call with the\r\nsame `portalName` returns 400. The call returns 400 if a field is invalid or too long. A password that breaks\r\nthe password policy also returns 400. It also returns 400 for a taken portal name or a wrong reCAPTCHA\r\nresponse. Too many registrations from one network address also return 400. If the server fails while saving\r\nthe portal or after it, the call returns 500. A portal saved before that failure stays registered.",
@@ -86,7 +86,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "Universal response for all portal registration operations",
+                  "$ref": "#/components/schemas/PortalRegistrationResponseDto"
                 }
               }
             }
@@ -142,7 +143,7 @@
     "/portal/registerbyemail": {
       "post": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Register a portal by email",
         "description": "Registers a new portal by email with the parameters specified in the request.",
@@ -181,7 +182,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "Universal response for all portal registration operations",
+                  "$ref": "#/components/schemas/PortalRegistrationResponseDto"
                 }
               }
             }
@@ -237,7 +239,7 @@
     "/portal/registerbyoauth": {
       "post": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Register a portal by OAuth",
         "description": "Registers a new portal by OAuth with the parameters specified in the request.",
@@ -276,7 +278,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "Universal response for all portal registration operations",
+                  "$ref": "#/components/schemas/PortalRegistrationResponseDto"
                 }
               }
             }
@@ -332,7 +335,7 @@
     "/portal/provision": {
       "post": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Provision a portal with an OAuth provider",
         "description": "Registers a new portal and immediately configures the specified OAuth provider, so the owner can sign in\r\nwithout a password. Supports any provider registered in the system.\r\nProvider keys are matched to the consumer's managed keys by conventional suffix (clientId, clientSecret,\r\nbaseUrl, redirectUrl/redirectUri).",
@@ -371,7 +374,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "Universal response for all portal registration operations",
+                  "$ref": "#/components/schemas/PortalRegistrationResponseDto"
                 }
               }
             }
@@ -428,7 +432,7 @@
     "/portal/remove": {
       "delete": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Remove a portal",
         "description": "Deletes a portal with a name specified in the request.",
@@ -781,7 +785,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The result of a request to remove a portal.",
+                  "$ref": "#/components/schemas/PortalRemovalResponseDto"
                 }
               }
             }
@@ -847,7 +852,7 @@
     "/portal/status": {
       "put": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Change a portal status",
         "description": "Changes a portal activation status with a value specified in the request.",
@@ -886,7 +891,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The result of a change of the portal status.",
+                  "$ref": "#/components/schemas/PortalStatusResponseDto"
                 }
               }
             }
@@ -952,7 +958,7 @@
     "/portal/validateportalname": {
       "post": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Validate the portal name",
         "description": "Checks if the specified name is available to create a portal.",
@@ -991,7 +997,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The result of a successful check of a portal name.",
+                  "$ref": "#/components/schemas/PortalNameValidationResponseDto"
                 }
               }
             }
@@ -1045,7 +1052,7 @@
     "/portal/get": {
       "get": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Get portals",
         "description": "Returns a list of all the portals registered for the user with the email address specified in the request.",
@@ -1405,7 +1412,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The active portals that match the request.",
+                  "$ref": "#/components/schemas/PortalListResponseDto"
                 }
               }
             }
@@ -1464,7 +1472,7 @@
     "/portal/signin": {
       "post": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Sign in to the portal",
         "description": "Returns the portals of the installation where an account has the email address and password hash of the body.\r\nEach item has a sign-in link for that portal. With a third-party profile in the body, the call lists the portals\r\nof that profile instead. Anyone can call it without signing in. The call changes no data and does not sign the\r\ncaller in. It counts each call as an attempt of the network address. After too many attempts, the call needs a\r\nreCAPTCHA response. Without\r\none, the call returns 403. With a wrong one, it returns 401. If no portal has an account with these\r\ncredentials, the call returns 401. If `email` or `passwordHash` is empty, the call returns 400.",
@@ -1503,7 +1511,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The portals where the account can sign in.",
+                  "$ref": "#/components/schemas/PortalSignInResponseDto"
                 }
               }
             }
@@ -1556,7 +1565,7 @@
     "/portal/licensequota": {
       "get": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Get an Document Server license quota",
         "description": "Returns an Document Server license quota.",
@@ -1577,7 +1586,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The use of the Document Server license.",
+                  "$ref": "#/components/schemas/LicenseQuotaResponseDto"
                 }
               }
             }
@@ -1650,7 +1660,7 @@
     "/portal/licensequota/report": {
       "post": {
         "tags": [
-          "Portal"
+          "API System / Portal"
         ],
         "summary": "Generate the Document Server license quota report",
         "description": "Generates the Document Server license quota report.\n\nRaises the `file.created` webhook for the report file it saves into the caller's personal section, unless there is no license quota data to report.",
@@ -1671,7 +1681,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The result of the license quota report.",
+                  "$ref": "#/components/schemas/LicenseQuotaReportResponseDto"
                 }
               }
             }
@@ -1750,11 +1761,11 @@
     "/settings/get": {
       "get": {
         "tags": [
-          "Settings"
+          "API System / Settings"
         ],
         "summary": "Get settings",
-        "description": "Returns the portal settings by the parameters specified in the request.",
-        "operationId": "getSettings",
+        "description": "Returns the stored value of one portal setting by its `key`. Name the portal by `portalName` or `tenantId`.\r\nA `tenantId` of -1 means the whole installation. Otherwise, `portalName` wins over `tenantId`.\r\nThe call works on a server installation only. On other installations it returns 403.\r\nRequires a DocSpace admin of the portal at the request address, or a request signed with the machine key.\r\nOther callers get 401. The portal you name can be a different one.\r\nThe call is read-only. If the setting is not stored, the answer has no `settings` field.\r\nThe call returns 400 if `portalName` or `key` is too long, or no portal is named or found.\r\nIt also returns 400 if `key` is empty.",
+        "operationId": "getApiSystemSettings",
         "parameters": [
           {
             "name": "portalName",
@@ -1812,7 +1823,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The value of one portal setting.",
+                  "$ref": "#/components/schemas/PortalSettingResponseDto"
                 }
               }
             }
@@ -1820,18 +1832,11 @@
           "400": {
             "description": "A query value is longer than 255 characters, neither `portalName` nor `tenantId` is given, no portal matches them, or `key` is empty"
           },
+          "401": {
+            "description": "The caller is not a DocSpace admin of the portal at the request address, and the request is not signed with the machine key"
+          },
           "403": {
             "description": "The method is available on a server installation only"
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
           },
           "500": {
             "description": "Internal Server Error.",
@@ -1878,11 +1883,11 @@
     "/settings/save": {
       "post": {
         "tags": [
-          "Settings"
+          "API System / Settings"
         ],
         "summary": "Save settings",
-        "description": "Saves the settings specified in the request for the current portal.",
-        "operationId": "saveSettings",
+        "description": "Saves the value of one portal setting by its `key` and returns the saved value.\r\nName the portal by `portalName` or `tenantId`. A `tenantId` of -1 means the whole installation.\r\nOtherwise, `portalName` wins over `tenantId`.\r\nThe call works on a server installation only. On other installations it returns 403.\r\nRequires a DocSpace admin of the portal at the request address, or a request signed with the machine key.\r\nOther callers get 401. The portal you name can be a different one.\r\nThe call replaces the stored value, and you can repeat it with the same body.\r\nThe call returns 400 if the body cannot be read, or `portalName` or `key` is too long.\r\nIt also returns 400 if no portal is named or found, or `key` or `value` is empty.\r\nIt also returns 400 if `key` is `BaseDomain` and `value` is not a DNS host name.",
+        "operationId": "saveApiSystemSettings",
         "requestBody": {
           "content": {
             "application/json": {
@@ -1917,7 +1922,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The value of one portal setting.",
+                  "$ref": "#/components/schemas/PortalSettingResponseDto"
                 }
               }
             }
@@ -1925,18 +1931,11 @@
           "400": {
             "description": "The request body cannot be read or a field is longer than 255 characters, neither `portalName` nor `tenantId` is given, no portal matches them, `key` or `value` is empty, or the `value` of `BaseDomain` is not a DNS host name"
           },
+          "401": {
+            "description": "The caller is not a DocSpace admin of the portal at the request address, and the request is not signed with the machine key"
+          },
           "403": {
             "description": "The method is available on a server installation only"
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
           },
           "500": {
             "description": "Internal Server Error.",
@@ -1983,11 +1982,11 @@
     "/settings/checkdomain": {
       "post": {
         "tags": [
-          "Settings"
+          "API System / Settings"
         ],
         "summary": "Check the domain name",
-        "description": "Checks the domain with the name specified in the request.",
-        "operationId": "checkDomain",
+        "description": "Checks whether a host name points to this server.\r\nThe call resolves `hostName` through DNS and compares the addresses with the addresses of the server.\r\nIt returns `value` as true if any address matches. If a lookup fails, `value` is false.\r\nThe call works on a server installation only. On other installations it returns 403.\r\nRequires a DocSpace admin of the portal at the request address, or a request signed with the machine key.\r\nOther callers get 401. The call is read-only. The call returns 400 if the body cannot be read.\r\nIt also returns 400 if `hostName` is empty, too long, or not a DNS host name.",
+        "operationId": "checkApiSystemDomain",
         "requestBody": {
           "content": {
             "application/json": {
@@ -2022,7 +2021,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/IActionResultWrapper"
+                  "description": "The result of a domain name check.",
+                  "$ref": "#/components/schemas/DomainCheckResponseDto"
                 }
               }
             }
@@ -2030,18 +2030,11 @@
           "400": {
             "description": "The request body cannot be read, or `hostName` is empty, longer than 255 characters or not a DNS host name"
           },
+          "401": {
+            "description": "The caller is not a DocSpace admin of the portal at the request address, and the request is not signed with the machine key"
+          },
           "403": {
             "description": "The method is available on a server installation only"
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorApiResponse"
-                }
-              }
-            }
           },
           "500": {
             "description": "Internal Server Error.",
@@ -2088,6 +2081,147 @@
   },
   "components": {
     "schemas": {
+      "DocumentServerLicenseDto": {
+        "type": "object",
+        "properties": {
+          "originalLicense": {
+            "examples": [
+              "{\"customer_id\":\"customer123\"}"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The text of the license file. Missing if only the license fields are known."
+          },
+          "branding": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Whether the license allows branding."
+          },
+          "customization": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "Whether the license allows customization."
+          },
+          "timeLimited": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "The `timelimited` flag of the license. It can be false for a license that has an end date, such as a trial."
+          },
+          "start_date": {
+            "examples": [
+              "2026-01-01T00:00:00Z"
+            ],
+            "type": "string",
+            "description": "The date when the license starts, in UTC.",
+            "format": "date-time"
+          },
+          "end_date": {
+            "examples": [
+              "2027-01-01T00:00:00Z"
+            ],
+            "type": "string",
+            "description": "The date when the license ends, in UTC.",
+            "format": "date-time"
+          },
+          "trial": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Whether the license is a trial."
+          },
+          "customer_id": {
+            "examples": [
+              "customer123"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The ID of the customer that owns the license."
+          },
+          "resource_key": {
+            "examples": [
+              "resource123"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The key that identifies the license."
+          },
+          "users_count": {
+            "examples": [
+              100
+            ],
+            "type": "integer",
+            "description": "The number of users the license allows. 0 if the license does not count users.",
+            "format": "int32"
+          },
+          "users_expire": {
+            "examples": [
+              30
+            ],
+            "type": "integer",
+            "description": "The number of days after which a user frees the place in the license.",
+            "format": "int32"
+          },
+          "connections": {
+            "examples": [
+              0
+            ],
+            "type": "integer",
+            "description": "The number of simultaneous connections the license allows. 0 if the license does not count them.",
+            "format": "int32"
+          },
+          "signature": {
+            "examples": [
+              "c2lnbmF0dXJl"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The signature of the license."
+          },
+          "docspace_dev": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "The `docspace_dev` flag of the license. False if the license has no such flag, which can be the case for\r\na Docs Developer license too."
+          },
+          "advanced_api": {
+            "examples": [
+              false
+            ],
+            "type": "boolean",
+            "description": "Whether the license allows the Automation API."
+          }
+        },
+        "description": "The license of the Document Server."
+      },
+      "DomainCheckResponseDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "True if an address of the host name is an address of this server. False if none is, or a lookup failed."
+          }
+        },
+        "description": "The result of a domain name check."
+      },
       "DomainModel": {
         "type": "object",
         "properties": {
@@ -2145,55 +2279,281 @@
         },
         "description": "The error body returned with every failed request."
       },
-      "IActionResult": {
-        "type": "object"
-      },
-      "IActionResultWrapper": {
+      "LicenseQuotaReportResponseDto": {
         "type": "object",
         "properties": {
-          "response": {
-            "description": "The IActionResult object returned by the operation.",
-            "$ref": "#/components/schemas/IActionResult"
-          },
-          "count": {
-            "type": "integer",
-            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
-            "format": "int32"
-          },
-          "total": {
-            "type": "integer",
-            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
-            "format": "int64"
-          },
-          "links": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "href": {
-                  "type": "string",
-                  "description": "URL of the link"
-                },
-                "action": {
-                  "type": "string",
-                  "description": "Action associated with the link"
-                }
-              }
-            },
-            "description": "List of links related to the response"
-          },
-          "status": {
-            "type": "integer",
-            "description": "HTTP status code of the response",
-            "format": "int32"
-          },
-          "statusCode": {
-            "type": "integer",
-            "description": "HTTP status code of the response (duplicate of status)",
-            "format": "int32"
+          "result": {
+            "examples": [
+              "https://myportal.example.com/doceditor?fileId=10"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The link that opens the report file in the editor."
           }
         },
-        "description": "The successful API response containing the IActionResult object."
+        "description": "The result of the license quota report."
+      },
+      "LicenseQuotaResponseDto": {
+        "type": "object",
+        "properties": {
+          "userQuota": {
+            "examples": [
+              {
+                "00000000-0000-0000-0000-000000000000": "2026-01-31T00:00:00Z"
+              }
+            ],
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "description": "The users that take a place in the license: the user ID and the date when the place becomes free, in UTC.\r\nEmpty if there are none or the Document Server gave no data."
+          },
+          "license": {
+            "description": "The Document Server license. Missing if the Document Server gave no license data.",
+            "$ref": "#/components/schemas/DocumentServerLicenseDto"
+          },
+          "totalUsers": {
+            "examples": [
+              12
+            ],
+            "type": "integer",
+            "description": "The number of entries in `userQuota`.",
+            "format": "int32"
+          },
+          "portalUsers": {
+            "examples": [
+              10
+            ],
+            "type": "integer",
+            "description": "The number of `userQuota` entries whose ID is a GUID, as the IDs of portal accounts are.",
+            "format": "int32"
+          },
+          "externalUsers": {
+            "examples": [
+              2
+            ],
+            "type": "integer",
+            "description": "The number of `userQuota` entries with any other ID, such as anonymous users of an external link.",
+            "format": "int32"
+          },
+          "licenseTypeByUsers": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "True if the license sets a number of users and no number of connections. False in every other case,\r\nalso when there is no license data."
+          }
+        },
+        "description": "The use of the Document Server license."
+      },
+      "PortalListResponseDto": {
+        "type": "object",
+        "properties": {
+          "tenants": {
+            "examples": [
+              [
+                {
+                  "tenantId": 1,
+                  "portalName": "myportal"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "Tenant information response",
+              "$ref": "#/components/schemas/TenantResponseDto"
+            },
+            "description": "The portals, ordered by tenant ID. Empty if no active portal matches."
+          }
+        },
+        "description": "The active portals that match the request."
+      },
+      "PortalNameValidationResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "examples": [
+              "portalNameReadyToRegister"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The result code. The only value is `portalNameReadyToRegister`: the name is valid and not taken."
+          }
+        },
+        "description": "The result of a successful check of a portal name."
+      },
+      "PortalRegistrationResponseDto": {
+        "required": [
+          "reference",
+          "tenant"
+        ],
+        "type": "object",
+        "properties": {
+          "reference": {
+            "examples": [
+              "http://localhost"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The portal reference."
+          },
+          "tenant": {
+            "description": "The registered tenant information.",
+            "$ref": "#/components/schemas/TenantResponseDto"
+          },
+          "referenceWelcome": {
+            "examples": [
+              "http://localhost/welcome"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The portal welcome email reference."
+          },
+          "autoGeneratedEmail": {
+            "examples": [
+              false
+            ],
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Indicates whether the email was automatically generated."
+          },
+          "providerConfigured": {
+            "examples": [
+              true
+            ],
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "The portal provider configuration status."
+          },
+          "providerConfigurationError": {
+            "examples": [
+              "Error message"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The portal provider configuration error."
+          }
+        },
+        "description": "Universal response for all portal registration operations"
+      },
+      "PortalRemovalResponseDto": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "The portal the request names.",
+            "$ref": "#/components/schemas/TenantResponseDto"
+          },
+          "removed": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "True if the portal is removed: its setup wizard was not completed yet. False if the portal still works\r\nand was asked to send its owner a letter with the removal instructions. A failure to send is not reported."
+          }
+        },
+        "description": "The result of a request to remove a portal."
+      },
+      "PortalSettingResponseDto": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "examples": [
+              "sample value"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The stored value of the setting. The field is missing if the setting is not stored."
+          }
+        },
+        "description": "The value of one portal setting."
+      },
+      "PortalSignInLinkDto": {
+        "required": [
+          "portalLink",
+          "portalName"
+        ],
+        "type": "object",
+        "properties": {
+          "portalName": {
+            "examples": [
+              "https://myportal.example.com"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address of the portal with its scheme, not its short name."
+          },
+          "portalLink": {
+            "examples": [
+              "https://myportal.example.com/confirm"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The link that signs the account in to this portal."
+          }
+        },
+        "description": "A portal with a sign-in link for the account."
+      },
+      "PortalSignInResponseDto": {
+        "type": "object",
+        "properties": {
+          "tenants": {
+            "examples": [
+              [
+                {
+                  "portalName": "https://myportal.example.com",
+                  "portalLink": "https://myportal.example.com/confirm"
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "A portal with a sign-in link for the account.",
+              "$ref": "#/components/schemas/PortalSignInLinkDto"
+            },
+            "description": "The portals with their sign-in links. Empty if no portal has an account of the third-party profile."
+          }
+        },
+        "description": "The portals where the account can sign in."
+      },
+      "PortalStatusResponseDto": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "description": "The portal with its new status.",
+            "$ref": "#/components/schemas/TenantResponseDto"
+          }
+        },
+        "description": "The result of a change of the portal status."
       },
       "ProvisionPortalRequestDto": {
         "allOf": [
@@ -2280,6 +2640,120 @@
           }
         },
         "description": "The OAuth provider configuration for portal provisioning."
+      },
+      "QuotaUsageDto": {
+        "type": "object",
+        "properties": {
+          "tenantId": {
+            "examples": [
+              1
+            ],
+            "type": "integer",
+            "description": "The ID of the portal.",
+            "format": "int32"
+          },
+          "tenantAlias": {
+            "examples": [
+              "myportal"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The short name of the portal."
+          },
+          "tenantDomain": {
+            "examples": [
+              "myportal.example.com"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The domain name of the portal: the custom domain if one is mapped to the portal."
+          },
+          "storageSize": {
+            "examples": [
+              10737418240
+            ],
+            "type": "integer",
+            "description": "The storage limit of the portal, in bytes. 9223372036854775807 if the plan sets no limit.",
+            "format": "int64"
+          },
+          "usedSize": {
+            "examples": [
+              1048576
+            ],
+            "type": "integer",
+            "description": "The storage the portal uses, in bytes.",
+            "format": "int64"
+          },
+          "maxRoomAdminsCount": {
+            "examples": [
+              10
+            ],
+            "type": "integer",
+            "description": "The largest allowed number of paid users: the owner, DocSpace admins and room admins.\r\n2147483647 if the plan sets no limit.",
+            "format": "int32"
+          },
+          "roomAdminCount": {
+            "examples": [
+              3
+            ],
+            "type": "integer",
+            "description": "The number of paid users: the owner, DocSpace admins and room admins. Disabled accounts are not counted.",
+            "format": "int32"
+          },
+          "maxUsers": {
+            "examples": [
+              -1
+            ],
+            "type": "integer",
+            "description": "The largest allowed number of guests. -1 means no limit.",
+            "format": "int64"
+          },
+          "usersCount": {
+            "examples": [
+              12
+            ],
+            "type": "integer",
+            "description": "The number of guests. Disabled accounts are not counted, and neither are accounts of the user type.",
+            "format": "int64"
+          },
+          "maxRoomsCount": {
+            "examples": [
+              -1
+            ],
+            "type": "integer",
+            "description": "The largest allowed number of rooms. -1 means no limit.",
+            "format": "int32"
+          },
+          "roomsCount": {
+            "examples": [
+              5
+            ],
+            "type": "integer",
+            "description": "The number of rooms, form rooms and private rooms included.\r\nArchived rooms, room templates and the rooms counted in `aiAgentsCount` are left out.",
+            "format": "int32"
+          },
+          "maxAIAgentsCount": {
+            "examples": [
+              -1
+            ],
+            "type": "integer",
+            "description": "The largest allowed value of `aiAgentsCount`. -1 means no limit.",
+            "format": "int32"
+          },
+          "aiAgentsCount": {
+            "examples": [
+              2
+            ],
+            "type": "integer",
+            "description": "The number of AI projects, Knowledge rooms and Instructions rooms.\r\nThe agents of the AI Agents section are not counted.",
+            "format": "int32"
+          }
+        },
+        "description": "The quota of a portal and how much of it is used."
       },
       "RecaptchaType": {
         "oneOf": [
@@ -2369,6 +2843,83 @@
           }
         },
         "description": "The request parameters for managing portal settings."
+      },
+      "TenantIndustry": {
+        "oneOf": [
+          {
+            "examples": [
+              "Other"
+            ],
+            "enum": [
+              "Other",
+              "Accounting",
+              "AdvertisingMarketingPR",
+              "Banking",
+              "Consulting",
+              "Design",
+              "Education",
+              "Environment",
+              "FinancialServices",
+              "HealthCare",
+              "IT",
+              "Legal",
+              "Manufacturing",
+              "PublicSector",
+              "Publishing",
+              "RetailSales",
+              "Telecommunications"
+            ],
+            "type": "string",
+            "description": "[Other - Other, Accounting - Accounting, AdvertisingMarketingPR - Advertising marketing PR, Banking - Banking, Consulting - Consulting, Design - Design, Education - Education, Environment - Environment, FinancialServices - Financial services, HealthCare - Health care, IT - IT, Legal - Legal, Manufacturing - Manufacturing, PublicSector - Public sector, Publishing - Publishing, RetailSales - Retail sales, Telecommunications - Telecommunications]"
+          },
+          {
+            "examples": [
+              0
+            ],
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15,
+              16
+            ],
+            "type": "integer",
+            "description": "[0 - Other, 1 - Accounting, 2 - Advertising marketing PR, 3 - Banking, 4 - Consulting, 5 - Design, 6 - Education, 7 - Environment, 8 - Financial services, 9 - Health care, 10 - IT, 11 - Legal, 12 - Manufacturing, 13 - Public sector, 14 - Publishing, 15 - Retail sales, 16 - Telecommunications]",
+            "x-enum-varnames": [
+              "Other",
+              "Accounting",
+              "AdvertisingMarketingPR",
+              "Banking",
+              "Consulting",
+              "Design",
+              "Education",
+              "Environment",
+              "FinancialServices",
+              "HealthCare",
+              "IT",
+              "Legal",
+              "Manufacturing",
+              "PublicSector",
+              "Publishing",
+              "RetailSales",
+              "Telecommunications"
+            ]
+          }
+        ],
+        "description": "The tenant industry.",
+        "x-enum-type": "integer"
       },
       "TenantModel": {
         "type": "object",
@@ -2664,6 +3215,218 @@
         },
         "description": "The request parameters for managing a portal."
       },
+      "TenantOwnerDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "examples": [
+              "00000000-0000-0000-0000-000000000000"
+            ],
+            "type": "string",
+            "description": "The ID of the account of the portal owner.",
+            "format": "uuid"
+          },
+          "email": {
+            "examples": [
+              "john.doe@example.com"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The email address of the portal owner."
+          },
+          "displayName": {
+            "examples": [
+              "John Doe"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The name of the portal owner, as the portal shows it."
+          }
+        },
+        "description": "The owner of a portal."
+      },
+      "TenantResponseDto": {
+        "required": [
+          "created",
+          "customQuota",
+          "domain",
+          "industry",
+          "language",
+          "name",
+          "ownerId",
+          "portalName",
+          "status",
+          "tenantId",
+          "timeZoneId",
+          "timeZoneName"
+        ],
+        "type": "object",
+        "properties": {
+          "created": {
+            "examples": [
+              "2023-01-01T00:00:00Z"
+            ],
+            "type": "string",
+            "description": "Gets the date and time when the tenant was created, in UTC.",
+            "format": "date-time"
+          },
+          "domain": {
+            "examples": [
+              "localhost"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the tenant domain name."
+          },
+          "mappedDomain": {
+            "examples": [
+              "mydomain.com"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets or initializes the custom domain name that is mapped to this tenant."
+          },
+          "hostedRegion": {
+            "examples": [
+              "localhost"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets or initializes the region where the tenant is hosted."
+          },
+          "industry": {
+            "description": "Gets the industry type associated with the tenant.\r\nRepresents the business or organizational sector that the tenant operates in.",
+            "$ref": "#/components/schemas/TenantIndustry"
+          },
+          "language": {
+            "examples": [
+              "en-US"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the language code of the tenant."
+          },
+          "name": {
+            "examples": [
+              "my portal"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets or sets the name of the tenant."
+          },
+          "ownerId": {
+            "examples": [
+              "00000000-0000-0000-0000-000000000000"
+            ],
+            "type": "string",
+            "description": "Gets the unique identifier of the tenant owner.",
+            "format": "uuid"
+          },
+          "paymentId": {
+            "examples": [
+              "1234567890"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets or sets the unique identifier for the payment associated with the tenant."
+          },
+          "partnerId": {
+            "examples": [
+              "partner123"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets or initializes the identifier of the partner associated with the tenant."
+          },
+          "portalName": {
+            "examples": [
+              "myportal"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the portal alias name used to identify and access the tenant.\r\nThis is the subdomain or unique identifier portion of the portal URL."
+          },
+          "status": {
+            "examples": [
+              "Active"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the tenant status."
+          },
+          "tenantId": {
+            "examples": [
+              1
+            ],
+            "type": "integer",
+            "description": "Gets the unique identifier of the tenant.",
+            "format": "int32"
+          },
+          "timeZoneId": {
+            "examples": [
+              "UTC"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets or initializes the IANA time zone identifier for the tenant."
+          },
+          "timeZoneName": {
+            "examples": [
+              "UTC"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the display name of the tenant's time zone."
+          },
+          "quotaUsage": {
+            "description": "Gets or sets the quota usage information for the tenant.\r\nContains details about storage, paid users, guests, rooms, AI rooms, and their respective limits.\r\nFilled only when `portal/get` is called with `statistics` set to true; missing otherwise.",
+            "$ref": "#/components/schemas/QuotaUsageDto"
+          },
+          "customQuota": {
+            "examples": [
+              10737418240
+            ],
+            "type": "integer",
+            "description": "Gets the custom quota value for the tenant in bytes.\r\nReturns -1 if the quota is unlimited (when MaxTotalSize is long.MaxValue).\r\nReturns the custom quota if it's enabled and less than or equal to the tariff's maximum total size.\r\nOtherwise, returns the tariff's maximum total size.",
+            "format": "int64"
+          },
+          "owner": {
+            "description": "Gets or initializes the tenant owner information.\r\nFilled only when `portal/get` is called with `statistics` set to true; missing otherwise.\r\nAlso missing if the account of the owner is not found.",
+            "$ref": "#/components/schemas/TenantOwnerDto"
+          },
+          "wizardSettings": {
+            "description": "Gets or initializes the wizard settings for the tenant.\r\nContains the completion status of the setup wizard and its date.\r\nFilled only when `portal/get` is called with `statistics` set to true; missing otherwise.",
+            "$ref": "#/components/schemas/TenantWizardSettingsDto"
+          }
+        },
+        "description": "Tenant information response"
+      },
       "TenantStatus": {
         "oneOf": [
           {
@@ -2713,6 +3476,27 @@
         ],
         "description": "The tenant status.",
         "x-enum-type": "integer"
+      },
+      "TenantWizardSettingsDto": {
+        "type": "object",
+        "properties": {
+          "completed": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "False while the setup wizard waits for the owner. True if the owner completed it, or the portal was\r\nregistered without it."
+          },
+          "lastModified": {
+            "examples": [
+              "2026-01-15T10:30:00Z"
+            ],
+            "type": "string",
+            "description": "The date and time when the state was saved, in UTC, while `completed` is false. If `completed` is true, no state\r\nis stored, and this is the time when the server read it, not the time of completion. The first portal of a new\r\nserver installation has no saved date until then: 0001-01-01T00:00:00Z.",
+            "format": "date-time"
+          }
+        },
+        "description": "The state of the setup wizard of a portal."
       }
     },
     "securitySchemes": {
@@ -2762,27 +3546,22 @@
   },
   "tags": [
     {
-      "name": "Portal",
-      "description": "Operations for working with portal",
+      "name": "API System / Portal",
+      "description": "Operations of the system API for working with portals.",
       "x-displayName": "Portal"
     },
     {
-      "name": "Settings",
-      "description": "Operations for working with settings",
+      "name": "API System / Settings",
+      "description": "Operations of the system API for working with the settings of a portal.",
       "x-displayName": "Settings"
     }
   ],
   "x-tagGroups": [
     {
-      "name": "Portal",
+      "name": "API System",
       "tags": [
-        "Portal"
-      ]
-    },
-    {
-      "name": "Settings",
-      "tags": [
-        "Settings"
+        "API System / Portal",
+        "API System / Settings"
       ]
     }
   ]

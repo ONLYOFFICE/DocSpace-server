@@ -76,7 +76,7 @@ public class CommonMethods(
                 ? tenantQuotaSettings.Quota
                 : tariffMaxTotalSize == long.MaxValue ? -1 : tariffMaxTotalSize,
             Owner = owner,
-            WizardSettings = wizardSettings
+            WizardSettings = wizardSettings?.Map()
         };
     }
 

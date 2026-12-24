@@ -48,7 +48,7 @@ Everything that is not specific to one product is there, and every suite referen
 | `RawApiClient` / `RawApiResponse<T>` | raw JSON access for endpoints the SDK does not expose |
 | `PortalSocket` | a real Socket.IO client on the socket hub of the running Web.Studio, for tests of what an API call pushes to clients (`products/ASC.Files/Tests/Tests/05_Features/Socket/`); wait for the hub first (`WaitForSocketHubAsync`), a suite may start before Web.Studio is up |
 | `FindSocketHubRefusalsAsync` | the notifications the socket hub of Web.Studio had no method for in this run, read from its log; `SocketContractTests` of each suite asks at the end, in a collection with `DisableParallelization`, because a failure in the fixture's disposal is reported once per test |
-| `User`, `Timing`, `RegisterPortalModel` … | the small shared data types |
+| `User`, `Timing`, `FakeMember` … | the small shared data types |
 
 A suite adds only its own two files: an `AspireAppFixture` (naming the Aspire resources it needs in
 `Resources`, building its bundle in `CreateClients`, touching its hot path in `WarmUpAsync`) and a

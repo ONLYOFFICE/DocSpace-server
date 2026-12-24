@@ -49,7 +49,9 @@
     <ProjectReference Include="..\..\..\migrations\postgre\SaaS\ASC.Migrations.PostgreSql.SaaS.csproj" />
     <ProjectReference Include="..\..\..\migrations\postgre\Standalone\ASC.Migrations.PostgreSql.Standalone.csproj" />
     <!-- ASC.Api.Documentation puts the call and webhook examples on the API reference pages: ExampleTabsTests and
-         WebhookExamplesTests check how it reads the snippet files and the webhook templates. -->
+         WebhookExamplesTests check how it reads the snippet files and the webhook templates. It also joins the documents of
+         the services: OpenapiJoinerPathPrefixTests and OpenapiSplitterExcludedSectionsTests check that API System gets
+         its path prefix and stays out of the reference. -->
     <ProjectReference Include="..\..\Tools\ASC.Api.Documentation\ASC.Api.Documentation\ASC.Api.Documentation.csproj" />
     <!-- ASC.People and ASC.AI.Worker carry the service extensions that register the document service clients, and
          ASC.Files (Files.Server) the one that registers the template gallery client:
@@ -66,6 +68,9 @@
     <!-- ASC.Web.Studio carries SocketHost, the hub of each Web.Studio process: SocketMultiNodeTests runs two of them on one
          transport. -->
     <ProjectReference Include="..\..\..\web\ASC.Web.Studio\ASC.Web.Studio.csproj" />
+    <!-- ASC.ApiSystem: ApiSystemPathBaseTests runs the first step of its Startup, ApiSystemAnswerTypeTests checks the answer
+         types its actions declare, ApiSystemAnswerDateTests writes the dates of those answers. -->
+    <ProjectReference Include="..\..\services\ASC.ApiSystem\ASC.ApiSystem.csproj" />
     <!-- ASC.Migration.Core carries the data import: MigrationFolderCleanerTests runs the pass that deletes its
          abandoned upload folders, ProtoContractSubTypesTests checks its events and contracts. -->
     <ProjectReference Include="..\..\ASC.Migration\ASC.Migration.Core.csproj" />

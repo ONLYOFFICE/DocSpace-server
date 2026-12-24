@@ -39,10 +39,15 @@ namespace ASC.ApiSystem.Models;
 public sealed record TenantResponseDto
 {
     /// <summary>
-    /// Gets the date and time when the tenant was created.
+    /// Gets the date and time when the tenant was created, in UTC.
     /// </summary>
     /// <example>2023-01-01T00:00:00Z</example>
-    public required DateTime Created { get; init; }
+    public required DateTime Created
+    {
+        get;
+        // stored in UTC, but MySQL gives it back without a kind, and it would be written without the Z
+        init => field = BillingTime.AsUtc(value);
+    }
 
     /// <summary>
     /// Gets the tenant domain name.
@@ -132,7 +137,8 @@ public sealed record TenantResponseDto
 
     /// <summary>
     /// Gets or sets the quota usage information for the tenant.
-    /// Contains details about storage, users, rooms, AI agents, and their respective limits.
+    /// Contains details about storage, paid users, guests, rooms, AI rooms, and their respective limits.
+    /// Filled only when `portal/get` is called with `statistics` set to true; missing otherwise.
     /// </summary>
     /// <example>{}</example>
     public QuotaUsageDto QuotaUsage { get; init; }
@@ -148,14 +154,17 @@ public sealed record TenantResponseDto
 
     /// <summary>
     /// Gets or initializes the tenant owner information.
+    /// Filled only when `portal/get` is called with `statistics` set to true; missing otherwise.
+    /// Also missing if the account of the owner is not found.
     /// </summary>
     /// <example>{}</example>
     public TenantOwnerDto Owner { get; init; }
 
     /// <summary>
     /// Gets or initializes the wizard settings for the tenant.
-    /// Contains information about the initial setup wizard completion status and configuration.
+    /// Contains the completion status of the setup wizard and its date.
+    /// Filled only when `portal/get` is called with `statistics` set to true; missing otherwise.
     /// </summary>
     /// <example>{}</example>
-    public WizardSettings WizardSettings { get; init; }
+    public TenantWizardSettingsDto WizardSettings { get; init; }
 }

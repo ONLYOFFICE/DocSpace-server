@@ -57,8 +57,6 @@ public sealed class LetterStackFixture : AspireHostFixture<LetterPortalClients>
                 + "[assembly: AssemblyFixture] and starts before any letter test runs.");
     }
 
-    private static readonly JsonSerializerOptions _apiSystemJsonOptions = new(JsonSerializerDefaults.Web);
-
     private MailPitInbox? _inbox;
 
     // Held rather than passed straight into the inbox: MailPitInbox does not take ownership of the
@@ -145,27 +143,14 @@ public sealed class LetterStackFixture : AspireHostFixture<LetterPortalClients>
     /// </summary>
     private async Task SaveBaseDomainAsync(CancellationToken cancellationToken)
     {
-        using var apiSystem = CreateHttpClient(ResourceNames.ApiSystem, "http");
-
-        var body = JsonSerializer.Serialize(
-            new { TenantId = -1, Key = "BaseDomain", Value = LetterEnvironment.BaseDomain },
-            _apiSystemJsonOptions);
-
-        using var request = new HttpRequestMessage(HttpMethod.Post, "settings/save")
-        {
-            Content = new StringContent(body, Encoding.UTF8, "application/json")
-        };
+        using var apiSystem = CreateApiSystemClient();
 
         // Unlike portal registration, saving a setting is never let through unsigned.
-        request.Headers.TryAddWithoutValidation("Authorization", CreateApiSystemAuthToken());
+        apiSystem.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", CreateApiSystemAuthToken());
 
-        using var response = await apiSystem.SendAsync(request, cancellationToken);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException(
-                $"Saving the BaseDomain setting failed ({(int)response.StatusCode}): {await response.Content.ReadAsStringAsync(cancellationToken)}");
-        }
+        await new ApiSystemSettingsApi(apiSystem, ApiSystemConfiguration).SaveApiSystemSettingsAsync(
+            new ApiSystemSettingsModel(tenantId: Tenant.DefaultTenant, key: "BaseDomain", value: LetterEnvironment.BaseDomain),
+            cancellationToken);
     }
 
     /// <summary>

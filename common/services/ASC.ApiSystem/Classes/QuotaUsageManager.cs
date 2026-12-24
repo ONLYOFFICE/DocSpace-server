@@ -84,27 +84,113 @@ public class QuotaUsageManager(
 }
 
 
+/// <summary>
+/// The quota of a portal and how much of it is used.
+/// </summary>
 public class QuotaUsageDto
 {
+    /// <summary>
+    /// The ID of the portal.
+    /// </summary>
+    /// <example>1</example>
     public int TenantId { get; set; }
+
+    /// <summary>
+    /// The short name of the portal.
+    /// </summary>
+    /// <example>myportal</example>
     public string TenantAlias { get; set; }
+
+    /// <summary>
+    /// The domain name of the portal: the custom domain if one is mapped to the portal.
+    /// </summary>
+    /// <example>myportal.example.com</example>
     public string TenantDomain { get; set; }
 
+    /// <summary>
+    /// The storage limit of the portal, in bytes. 9223372036854775807 if the plan sets no limit.
+    /// </summary>
+    /// <example>10737418240</example>
     public ulong StorageSize { get; set; }
+
+    /// <summary>
+    /// The storage the portal uses, in bytes.
+    /// </summary>
+    /// <example>1048576</example>
     public ulong UsedSize { get; set; }
+
+    /// <summary>
+    /// The largest allowed number of paid users: the owner, DocSpace admins and room admins.
+    /// 2147483647 if the plan sets no limit.
+    /// </summary>
+    /// <example>10</example>
     public int MaxRoomAdminsCount { get; set; }
+
+    /// <summary>
+    /// The number of paid users: the owner, DocSpace admins and room admins. Disabled accounts are not counted.
+    /// </summary>
+    /// <example>3</example>
     public int RoomAdminCount { get; set; }
+
+    /// <summary>
+    /// The largest allowed number of guests. -1 means no limit.
+    /// </summary>
+    /// <example>-1</example>
     public long MaxUsers { get; set; }
+
+    /// <summary>
+    /// The number of guests. Disabled accounts are not counted, and neither are accounts of the user type.
+    /// </summary>
+    /// <example>12</example>
     public long UsersCount { get; set; }
+
+    /// <summary>
+    /// The largest allowed number of rooms. -1 means no limit.
+    /// </summary>
+    /// <example>-1</example>
     public int MaxRoomsCount { get; set; }
+
+    /// <summary>
+    /// The number of rooms, form rooms and private rooms included.
+    /// Archived rooms, room templates and the rooms counted in `aiAgentsCount` are left out.
+    /// </summary>
+    /// <example>5</example>
     public int RoomsCount { get; set; }
+
+    /// <summary>
+    /// The largest allowed value of `aiAgentsCount`. -1 means no limit.
+    /// </summary>
+    /// <example>-1</example>
     public int MaxAIAgentsCount { get; set; }
+
+    /// <summary>
+    /// The number of AI projects, Knowledge rooms and Instructions rooms.
+    /// The agents of the AI Agents section are not counted.
+    /// </summary>
+    /// <example>2</example>
     public int AIAgentsCount { get; set; }
 }
 
+/// <summary>
+/// The owner of a portal.
+/// </summary>
 public class TenantOwnerDto
 {
+    /// <summary>
+    /// The ID of the account of the portal owner.
+    /// </summary>
+    /// <example>00000000-0000-0000-0000-000000000000</example>
     public Guid Id { get; set; }
+
+    /// <summary>
+    /// The email address of the portal owner.
+    /// </summary>
+    /// <example>john.doe@example.com</example>
     public string Email { get; set; }
+
+    /// <summary>
+    /// The name of the portal owner, as the portal shows it.
+    /// </summary>
+    /// <example>John Doe</example>
     public string DisplayName { get; set; }
 }

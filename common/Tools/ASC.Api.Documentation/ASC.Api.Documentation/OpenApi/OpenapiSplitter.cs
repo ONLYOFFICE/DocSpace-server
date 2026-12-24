@@ -61,6 +61,12 @@ internal static class OpenapiSplitter
     };
 
     /// <summary>
+    /// What a path of API System starts with in the joined document: the value of its `pathPrefix` in appsettings.json,
+    /// stated here as well so that an edit of the settings does not change what the reference is checked for.
+    /// </summary>
+    internal const string ApiSystemPathPrefix = "/apisystem";
+
+    /// <summary>
     /// One sub-document per section, named by <paramref name="nameFor"/>: the caller decides what
     /// a section is called on disk, because that name is also the published file name.
     /// </summary>
@@ -132,6 +138,313 @@ internal static class OpenapiSplitter
         await File.WriteAllTextAsync(outputPath, document.ToJsonString(_writeOptions), cancellationToken);
 
         return new SplitDocument(name, string.Empty, outputPath);
+    }
+
+    /// <summary>
+    /// The joined document without the sections the reference does not publish, written to
+    /// <paramref name="outputDirectory"/> under <paramref name="name"/>; the joined document itself when
+    /// <paramref name="excludedSections"/> is empty. Throws, before anything is written, when an excluded section is
+    /// not in the joined document, or when an operation of API System would be published: one with an ID of
+    /// <paramref name="apiSystemOperations"/> or with a path under <see cref="ApiSystemPathPrefix"/>.
+    /// </summary>
+    /// <remarks>
+    /// The joined document is also the input of the SDKs and the published contract, which keep those sections, so
+    /// the reference reads a copy. A section is matched the way <see cref="SectionOf"/> files an operation, ignoring
+    /// case. With an operation the copy loses the schemas nothing else in the document refers to, its tags that no
+    /// other operation states, and a group of `x-tagGroups` left without tags, so no model page, tag or sidebar entry
+    /// reached from those operations is left behind. The copy keeps everything else: a schema those operations never
+    /// reach, the other components (`responses`, `parameters`, `securitySchemes`), and the order of the joined
+    /// document, so a schema they share with another section stays where the join met it first.
+    /// <para>
+    /// The run can be a step of an unattended publication, where nobody reads a warning, so a section left in the
+    /// reference by mistake has to stop it. A name that matches no section is such a mistake: the section was renamed,
+    /// or the name is misspelled, and its pages would be published.
+    /// </para>
+    /// </remarks>
+    public static async Task<string> WithoutSectionsAsync(
+        string joinedPath,
+        string outputDirectory,
+        string name,
+        IReadOnlyCollection<string> excludedSections,
+        IReadOnlySet<string> apiSystemOperations,
+        CancellationToken cancellationToken = default)
+    {
+        var joined = LoadObject(joinedPath);
+        var joinedPaths = joined["paths"]?.AsObject()
+            ?? throw new Exception($"Joined document has no paths: {joinedPath}");
+
+        if (excludedSections.Count == 0)
+        {
+            RequireNoApiSystemOperations(joinedPaths, apiSystemOperations);
+
+            return joinedPath;
+        }
+
+        var joinedSchemas = joined["components"]?["schemas"] as JsonObject;
+
+        var sections = CollectSections(joined, joinedPaths);
+
+        RequireKnownSections(excludedSections, sections);
+
+        var excluded = new HashSet<string>(excludedSections, StringComparer.OrdinalIgnoreCase);
+        var removedKeys = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var section in excluded)
+        {
+            removedKeys.UnionWith(sections[section]);
+        }
+
+        var removedOperations = new List<JsonNode>();
+        var removedTags = new HashSet<string>(StringComparer.Ordinal);
+        var keptTags = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var path in joinedPaths.ToList())
+        {
+            if (path.Value is not JsonObject methods)
+            {
+                continue;
+            }
+
+            var removedHere = false;
+
+            foreach (var method in methods.ToList())
+            {
+                if (!IsHttpMethod(method.Key) || method.Value == null)
+                {
+                    continue;
+                }
+
+                if (!removedKeys.Contains(OperationKey(path.Key, method.Key)))
+                {
+                    CollectTags(method.Value, keptTags);
+                    continue;
+                }
+
+                CollectTags(method.Value, removedTags);
+                methods.Remove(method.Key);
+                removedOperations.Add(method.Value);
+                removedHere = true;
+            }
+
+            // what is left of a path without operations (its shared parameters) describes nothing
+            if (removedHere && !methods.Any(method => IsHttpMethod(method.Key)))
+            {
+                joinedPaths.Remove(path.Key);
+            }
+        }
+
+        RequireNoApiSystemOperations(joinedPaths, apiSystemOperations);
+
+        RemoveUnreferencedSchemas(joined, joinedSchemas, removedOperations);
+        RemoveTags(joined, removedTags.Except(keptTags).ToHashSet(StringComparer.Ordinal));
+
+        Directory.CreateDirectory(outputDirectory);
+
+        var outputPath = Path.Combine(outputDirectory, $"{name}.json");
+
+        await File.WriteAllTextAsync(outputPath, joined.ToJsonString(_writeOptions), cancellationToken);
+
+        return outputPath;
+    }
+
+    /// <summary>
+    /// The operation IDs of API System: those of <paramref name="apiSystemDocument"/>, the document its build writes, and
+    /// those of every one of the <paramref name="joinedInputs"/> that has an ID in common with it, such as a newer copy
+    /// joined from another place. Throws when such a document has no operations or one without an ID.
+    /// </summary>
+    /// <remarks>
+    /// The join takes an ID over as it is and refuses a second operation with the same one, so an ID says which service
+    /// an operation of the joined document comes from, while its path and its section depend on `pathPrefix`, on the
+    /// `join` entry and on a tag. A second document of API System that shares no ID with
+    /// <paramref name="apiSystemDocument"/> is not found here. Its operations are recognized by their path as long as
+    /// they are joined under <see cref="ApiSystemPathPrefix"/>; joined without that prefix, they are not recognized.
+    /// </remarks>
+    public static IReadOnlySet<string> ReadApiSystemOperations(string apiSystemDocument, IEnumerable<string> joinedInputs)
+    {
+        // ignoring case, as the join compares them
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var document in joinedInputs.Prepend(apiSystemDocument))
+        {
+            var operations = ReadOperations(LoadObject(document)["paths"] as JsonObject).ToList();
+
+            if (ids.Count > 0 && !operations.Exists(operation => operation.Id != null && ids.Contains(operation.Id)))
+            {
+                continue;
+            }
+
+            if (operations.Count == 0 || operations.Exists(operation => string.IsNullOrWhiteSpace(operation.Id)))
+            {
+                throw new Exception(
+                    $"The operations of API System cannot be kept out of the Markdown reference: {document} has no operations, or one without an operationId");
+            }
+
+            ids.UnionWith(operations.Select(operation => operation.Id!));
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// Fails when an excluded section is not in the joined document, naming the sections that are.
+    /// </summary>
+    private static void RequireKnownSections(
+        IReadOnlyCollection<string> excludedSections,
+        SortedDictionary<string, HashSet<string>> sections)
+    {
+        var unknown = excludedSections.Where(section => !sections.ContainsKey(section)).ToList();
+
+        if (unknown.Count > 0)
+        {
+            throw new Exception(
+                $"'markdown:excludeSections' in appsettings.json names {Quote(unknown)}, which the joined document does not hold. " +
+                $"Its sections are {Quote(sections.Keys)}. Correct the name, or remove it if the API no longer has that section");
+        }
+    }
+
+    /// <summary>
+    /// Fails when the document of the reference holds an operation of API System, by its ID or by its path, whatever its
+    /// section is: an action of that service tagged with a section the site publishes would go out with it.
+    /// </summary>
+    private static void RequireNoApiSystemOperations(JsonObject paths, IReadOnlySet<string> apiSystemOperations)
+    {
+        var left = ReadOperations(paths)
+            .Where(operation => IsApiSystemPath(operation.Path) || (operation.Id != null && apiSystemOperations.Contains(operation.Id)))
+            .Select(operation => $"{operation.Method} {operation.Path} (tag '{operation.Tag}')")
+            .ToList();
+
+        if (left.Count > 0)
+        {
+            throw new Exception(
+                $"The Markdown reference must not publish API System, but its document holds {string.Join(", ", left)}. " +
+                "Give each operation a first tag of the 'API System' group, such as 'API System / Portal', " +
+                "and keep that group in 'markdown:excludeSections' of appsettings.json");
+        }
+    }
+
+    private static bool IsApiSystemPath(string path)
+    {
+        return path.Equals(ApiSystemPathPrefix, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith($"{ApiSystemPathPrefix}/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IEnumerable<(string Method, string Path, string? Id, string? Tag)> ReadOperations(JsonObject? paths)
+    {
+        return
+            from path in paths ?? []
+            from method in path.Value as JsonObject ?? []
+            where IsHttpMethod(method.Key)
+            select (
+                method.Key.ToUpperInvariant(),
+                path.Key,
+                method.Value?["operationId"]?.ToString(),
+                (method.Value?["tags"] as JsonArray)?.FirstOrDefault()?.ToString());
+    }
+
+    private static string Quote(IEnumerable<string> names)
+    {
+        return string.Join(", ", names.Select(name => $"'{name}'"));
+    }
+
+    /// <summary>
+    /// Removes the schemas the removed operations refer to that nothing left in the document refers to. A schema
+    /// the removed operations never reached stays, referenced or not, and so does everything it refers to: the
+    /// document keeps resolving, and what the join brought in for the other sections stays as it was.
+    /// </summary>
+    private static void RemoveUnreferencedSchemas(
+        JsonObject document,
+        JsonObject? schemas,
+        IReadOnlyList<JsonNode> removedOperations)
+    {
+        if (schemas == null)
+        {
+            return;
+        }
+
+        var removed = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var operation in removedOperations)
+        {
+            CollectSchemaRefs(operation, schemas, removed);
+        }
+
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var property in document)
+        {
+            if (property.Key != "components")
+            {
+                CollectSchemaRefs(property.Value, schemas, kept);
+            }
+        }
+
+        if (document["components"] is JsonObject components)
+        {
+            foreach (var section in components)
+            {
+                if (section.Key != "schemas")
+                {
+                    CollectSchemaRefs(section.Value, schemas, kept);
+                }
+            }
+        }
+
+        foreach (var schema in schemas)
+        {
+            if (!removed.Contains(schema.Key))
+            {
+                AddSchemaRef($"#/components/schemas/{schema.Key}", schemas, kept);
+            }
+        }
+
+        foreach (var schema in removed.Except(kept).ToList())
+        {
+            schemas.Remove(schema);
+        }
+    }
+
+    /// <summary>
+    /// Removes <paramref name="tags"/> from `tags` and `x-tagGroups`, and a group left without tags.
+    /// </summary>
+    private static void RemoveTags(JsonObject document, HashSet<string> tags)
+    {
+        if (tags.Count == 0)
+        {
+            return;
+        }
+
+        if (document["tags"] is JsonArray declared)
+        {
+            foreach (var tag in declared.Where(tag => tags.Contains(tag?["name"]?.ToString() ?? string.Empty)).ToList())
+            {
+                declared.Remove(tag);
+            }
+        }
+
+        if (document["x-tagGroups"] is not JsonArray groups)
+        {
+            return;
+        }
+
+        foreach (var group in groups.ToList())
+        {
+            if (group?["tags"] is not JsonArray groupTags)
+            {
+                continue;
+            }
+
+            var before = groupTags.Count;
+
+            foreach (var tag in groupTags.Where(tag => tags.Contains(tag?.ToString() ?? string.Empty)).ToList())
+            {
+                groupTags.Remove(tag);
+            }
+
+            if (groupTags.Count == 0 && before > 0)
+            {
+                groups.Remove(group);
+            }
+        }
     }
 
     /// <summary>
@@ -459,7 +772,7 @@ internal static class OpenapiSplitter
     /// <remarks>
     /// openapi-generator writes an operation once for every tag it states, so a second tag would
     /// put the operation on the section's pages twice. The call examples are rendered from the
-    /// joined document, which this method does not touch; they take the API class of the first tag
+    /// document the reference reads, which this method does not touch; they take the API class of the first tag
     /// too, because the snippet mode of each generator keeps an operation in that API only
     /// (<c>CallSnippets.attach</c> in the SDK generator).
     /// </remarks>

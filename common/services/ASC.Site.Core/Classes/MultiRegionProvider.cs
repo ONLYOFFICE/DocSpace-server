@@ -311,7 +311,9 @@ public class MultiRegionProvider(
 
         var auditEvent = await userDbContext.AuditEvents
             .Where(a => a.TenantId == tenantId && a.Target == target && a.Action == (int)MessageAction.UserSentPasswordChangeInstructions)
-            .OrderByDescending(a => a.Id)
+            // By date, not by id: the (tenant_id, date) index then serves both the filter and the order.
+            // Ordered by id, MySQL walks the primary key backwards over every portal's events until a match.
+            .OrderByDescending(a => a.Date)
             .FirstOrDefaultAsync();
 
         var auditDate = auditEvent?.Date ?? DateTime.MinValue;
