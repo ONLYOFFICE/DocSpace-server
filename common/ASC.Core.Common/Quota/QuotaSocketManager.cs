@@ -53,13 +53,6 @@ public class QuotaSocketManager(
         await MakeRequest("change-user-quota-used-value", new { room, customQuotaFeature, enableQuota, usedSpace, quotaLimit, userIds });
     }
 
-    public async Task ChangeQuotaFeatureValueAsync<T>(string featureId, T value)
-    {
-        var room = GetQuotaRoom();
-
-        await MakeRequest("change-quota-feature-value", new { room, featureId, value });
-    }
-
     /// <summary>
     /// Sends a quota value of a portal whose tariff was just written. The portal is passed explicitly: a background job
     /// that writes the tariff has no current tenant.

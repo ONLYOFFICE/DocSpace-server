@@ -305,12 +305,6 @@ public class TenantManager(
         return result;
     }
 
-    public async Task SetCurrentTenantAsync(string domain)
-    {
-        var result = await GetTenantAsync(domain);
-        SetCurrentTenant(result);
-    }
-
     public async Task CheckTenantAddressAsync(string address)
     {
         await tenantService.ValidateDomainAsync(address);

@@ -50,28 +50,6 @@ public class SubscriptionMethod
 
     [ProtoMember(5)]
     public string[] Methods { get; set; }
-    
-    public static implicit operator SubscriptionMethod(SubscriptionMethodCache cache)
-    {
-        return new SubscriptionMethod
-        {
-            Tenant = cache.Tenant,
-            Source = cache.SourceId,
-            Action = cache.ActionId,
-            Recipient = cache.RecipientId
-        };
-    }
-
-    public static implicit operator SubscriptionMethodCache(SubscriptionMethod cache)
-    {
-        return new SubscriptionMethodCache
-        {
-            Tenant = cache.Tenant,
-            SourceId = cache.Source,
-            ActionId = cache.Action,
-            RecipientId = cache.Recipient
-        };
-    }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.None, PropertyNameMappingStrategy = PropertyNameMappingStrategy.CaseInsensitive)]

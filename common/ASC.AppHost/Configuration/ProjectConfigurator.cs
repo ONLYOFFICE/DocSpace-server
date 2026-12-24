@@ -165,6 +165,9 @@ public class ProjectConfigurator(
                 .WithEnvironment("migration:maxExtractedSize", Constants.MigrationTestMaxExtractedSize.ToString(CultureInfo.InvariantCulture))
                 .WithEnvironment("migration:maxExtractedEntries", Constants.MigrationTestMaxExtractedEntries.ToString(CultureInfo.InvariantCulture))
 
+                // The trusted address of the template gallery's files, see Constants.TemplateGalleryTrustedUrl.
+                .WithEnvironment("files:oform:trustedUrl", Constants.TemplateGalleryTrustedUrl)
+
                 // Without an absolute authority IdentityClient calls {ServerRootPath}/api/2.0/oauth2/, the
                 // portal's own host on the calling service's port: <alias>.docspace.localhost, which Windows
                 // does not resolve, so deleting a user failed. Before the tests had a base domain that host was

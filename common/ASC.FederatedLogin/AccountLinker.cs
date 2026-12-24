@@ -142,15 +142,6 @@ public class AccountLinker(
                 .ConvertAll(r => new LoginProfile(r));
     }
 
-    private async Task<IDictionary<string, LoginProfile>> GetLinkedProfilesAsync(IEnumerable<string> objects)
-    {
-        await using var accountLinkContext = await accountLinkContextManager.CreateDbContextAsync();
-
-        return await accountLinkContext.AccountLinks.Where(r => objects.Contains(r.Id))
-            .Select(r => new { r.Id, r.Profile })
-            .ToDictionaryAsync(k => k.Id, v => new LoginProfile(v.Profile));
-    }
-
     private static string CacheKey(int tenantId) => $"tenant_profiles_{tenantId}";
 
     public async Task RemoveFromCacheAsync(string obj)

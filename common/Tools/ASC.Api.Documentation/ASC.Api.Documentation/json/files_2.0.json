@@ -1,5 +1,5 @@
 {
-  "openapi": "3.1.1",
+  "openapi": "3.1.2",
   "info": {
     "title": "ONLYOFFICE DocSpace API",
     "description": "REST API of ONLYOFFICE DocSpace - a multi-tenant platform for document management, collaboration and file sharing. Requests are authenticated with the portal session cookie, an API key, Basic credentials, or an OAuth 2.0 / OpenID Connect token; see the security schemes of this document.",
@@ -290,6 +290,268 @@
           {
             "trigger": "file.updated",
             "when": "for each existing file the queued script replaces"
+          }
+        ]
+      }
+    },
+    "/api/2.0/docs/fillform": {
+      "post": {
+        "tags": [
+          "Docs"
+        ],
+        "summary": "Fill a form",
+        "description": "Queues the fill of a PDF form with field values. The fill saves a new version or submits the form. The form can\r\nlie in \"My documents\", a form filling room or a virtual data room. Requires the right to fill the form, or\r\nownership of a form in \"My documents\". Other callers get 403. Only the fields in `fields` change. Without\r\n`submit`, the portal saves the values as a new version. Required fields may then stay empty. With `submit`, the\r\nportal then submits the form as the Submit button of the editor does. The document service signs the completed\r\nPDF. In a form filling room, the portal fills your draft of the form. It creates the draft in \"In progress\" when\r\nyou have none. Name the form or your draft. A submission adds a completed form to the room. The portal then\r\ndeletes the draft when it is not open in the editor. In a virtual data room with roles, only the role whose turn\r\nit is can fill. It fills only its own fields. The submission of the last role completes the form. A submission\r\nof a form with roles needs document service 10.0.5 or later. With an earlier version, `error` reports error -3.\r\nA submission that completes the form also needs a signing key store in the document service. Without one,\r\n`error` reports error -3 too.\r\nA caller runs one fill or builder script at a time. Poll `GET api/2.0/files/fileops` with the returned `id` until `finished`\r\nis true. Then `files` holds the filled form, or `error` gives the reason. The fill fails for an unknown key, a\r\nfield of another role, or a value that does not fit. A value for a button or a read-only field also fails it.\r\nThe fill also fails if the form is moved, saved or renamed, or opens in the editor meanwhile. A change of the turn of\r\nthe roles meanwhile also fails it. Do not repeat a submission that succeeded. A PDF from another editor has no\r\nroles, and its keys are the full names of its fields. Text field length limits count UTF-16 code units. Only a form stored in the portal can be filled. A form in\r\na connected third-party storage has a text id, which `fileId` does not take. The call returns 400 for empty or\r\ntoo long `fields`, more than 1000 values, or a blank key. It also returns 400 for a file that is not a PDF. A\r\nsubmitted form in \"Done\" or a filled-out form also returns 400. A submission in \"My documents\" also returns 400.\r\nThe call returns 403 if filling has not started or was stopped. It also returns 403 when another role has the\r\nturn. A form in the trash, in a private room or outside the three places above also returns 403. A locked or\r\nedited form, an obsolete draft or a draft not yours also returns 403. Another fill or script of yours still\r\nrunning also returns 403. It returns 404 for an unknown file.\n\nRaises the `file.updated` webhook when the queued fill saves the values without `submit`, or before a submission in a virtual data room that does not complete the form. Raises the `form.submit` webhook when the queued fill submits the form with `submit`. Raises the `form.filled.out` webhook when the last role of a form in a virtual data room submits it with `submit`.",
+        "operationId": "fillForm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "A form in \"My documents\", a form filling room or a virtual data room, and the values to fill its fields with.",
+                "$ref": "#/components/schemas/FillFormRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The queued form filling operation to poll",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileOperationWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`fields` is empty or too long, has more than 1000 values or a blank key; the file is not a PDF; the form is submitted to \"Done\" or filled out already; or a form in \"My documents\" is to be submitted"
+          },
+          "403": {
+            "description": "You cannot fill the form, filling has not started or was stopped, another role has the turn, the form is in the trash, in a private room or outside \"My documents\", a form filling room and a virtual data room, locked or being edited, the draft is obsolete or not yours, or another fill or script of yours is still queued or running"
+          },
+          "404": {
+            "description": "The form does not exist"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
+          }
+        ],
+        "x-docspace-webhooks": [
+          {
+            "trigger": "file.updated",
+            "when": "when the queued fill saves the values without `submit`, or before a submission in a virtual data room that does not complete the form"
+          },
+          {
+            "trigger": "form.submit",
+            "when": "when the queued fill submits the form with `submit`"
+          },
+          {
+            "trigger": "form.filled.out",
+            "when": "when the last role of a form in a virtual data room submits it with `submit`"
+          }
+        ]
+      }
+    },
+    "/api/2.0/docs/formfields/{fileId}": {
+      "get": {
+        "tags": [
+          "Docs"
+        ],
+        "summary": "Get form fields",
+        "description": "Returns the fields of a PDF form, described the way `POST api/2.0/docs/fillForm` takes their values. Call it\r\nbefore a fill to learn the keys. With `mine`, the call returns only the fields you are to fill. In a virtual\r\ndata room whose role of yours has the turn, these are the fields of that role. With no turn of yours, they are\r\nthe fields of all your roles. Elsewhere, every field is yours. The `canFill` field says whether a save without\r\n`submit` would be accepted now. Requires read access to the form. Other callers get 403. Without the right to\r\ncopy the file, every `value` is null. A form in a room with a watermark also returns no values. The call is\r\nread-only, and you can repeat it. The document service gets at most 2 minutes to read the form while the call\r\nwaits. Of your calls that read a form, one runs at a time. Another such call waits, and returns 429 if the wait\r\nruns out. Another listing of the same form makes the call wait. The wait lasts up to 3 minutes. If that\r\nlisting read the same version, the call returns its fields. In a form filling room, name your draft to see\r\nyour own values. Only a form stored in the\r\nportal is listed. A form in a connected third-party storage has a text id, which `fileId` does not take. A PDF\r\nfrom another editor has no ONLYOFFICE form layer. A form signed on its final submission loses it too. Such a PDF\r\nlists its fields by their full names, with no roles and no date format. The call returns 400 for a file that is\r\nnot a PDF or that the document service cannot open. It returns 403 for a form in a private room. It returns 404\r\nfor an unknown file. If the document service fails or answers too late, the call returns 502.",
+        "operationId": "getFormFields",
+        "parameters": [
+          {
+            "name": "fileId",
+            "in": "path",
+            "description": "The id of the form, as reported by a listing of its folder such as `GET api/2.0/files/{folderId}`.",
+            "required": true,
+            "schema": {
+              "examples": [
+                1234
+              ],
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "mine",
+            "in": "query",
+            "description": "True lists only the fields the caller is to fill; false lists every field of the form.",
+            "schema": {
+              "examples": [
+                true
+              ],
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The fields of the form, your roles and whether you can fill it now",
+            "headers": {
+              "X-RateLimit-Limit": {
+                "$ref": "#/components/headers/X-RateLimit-Limit"
+              },
+              "X-RateLimit-Remaining": {
+                "$ref": "#/components/headers/X-RateLimit-Remaining"
+              },
+              "X-RateLimit-Reset": {
+                "$ref": "#/components/headers/X-RateLimit-Reset"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormFieldsWrapper"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The file is not a PDF, or the document service cannot open it"
+          },
+          "403": {
+            "description": "You cannot read the file, or it lies in a private room"
+          },
+          "404": {
+            "description": "The file does not exist"
+          },
+          "429": {
+            "description": "Another listing of form fields of yours, or of the same form, did not end while the call waited",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The document service failed to read the form or did not read it within 2 minutes"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorApiResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
+          }
+        },
+        "security": [
+          {
+            "asc_auth_key": [ ]
+          },
+          {
+            "Bearer": [ ]
+          },
+          {
+            "ApiKeyBearer": [ ]
+          },
+          {
+            "Basic": [ ]
+          },
+          {
+            "OAuth2": [
+              "read",
+              "write"
+            ]
+          },
+          {
+            "OpenId": [ ]
           }
         ]
       }
@@ -2825,7 +3087,7 @@
           "Files / Files"
         ],
         "summary": "Create a file",
-        "description": "Creates a file in a folder and returns the stored file. The extension in `title` decides the format. The call\r\nchanges a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. It adds DOCX to a title\r\nwithout an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With\r\n`enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.\r\nIf `templateId` is set, the call copies that file, which the caller must be able to read. A numeric `templateId`\r\nis set even when it is 0. Otherwise, `formId` copies a template from the template gallery. Without both, the\r\ncall uses the blank template of the format in the caller's language. Requires the right to create files in the\r\nfolder. Other callers get 403. The call changes data. Do not repeat it. Each call creates another file. The call\r\nreturns 403 in the Rooms root, the archive, and the template sections, even for a DocSpace admin. It also\r\nreturns 403 for a missing or unreadable `templateId` file. The call returns 404 for an unknown `formId` or a\r\ngallery template without a file of this format. With a `formId`, it also returns 404 when no template gallery is\r\nconfigured. A string `templateId` that matches no third-party file also returns 404. The call returns 502 if the\r\ntemplate gallery is unreachable, takes over 30 seconds, or answers with an error. It also returns 502 if the\r\ngallery sends no template list or a list over 1 MB. A gallery or file address the server cannot request also\r\nreturns 502. A file over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns\r\n502. A DOCX, XLSX, or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 list\r\nrequests and 3 file requests. The server counts download requests per gallery host over 30 seconds. A request\r\nfails if it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests.\r\nA template file's error status is not a failure. The server stops asking that host for 30 seconds after a failed\r\nrequest. This happens when at least half of 5 or more requests failed. Meanwhile, requests to that host fail\r\nimmediately, and the call returns 502. This holds for all portals of the server process. The gallery\r\navailability check can still return `true` then. If the new file exceeds the storage quota, the call returns\r\n402. The call returns 400 if `title` is missing, empty, or too long. It also returns 400 if `templateId` is a\r\nnumber that is not a 32-bit integer. A folder id of 0 means My documents of the caller. A guest without My\r\ndocuments gets 404 for it. To create the file in your own section, use\r\n`POST api/2.0/files/@my/file`.\r\nIf the folder is in a full connected storage other than SharePoint, the call returns 400.\r\nThe user has to free up space there first. If the form gallery does not answer or fails, the call returns 502.\n\nRaises the `file.created` webhook.",
+        "description": "Creates a file in a folder and returns the stored file. The extension in `title` decides the format. The call\r\nchanges a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. It adds DOCX to a title\r\nwithout an extension. It keeps an unknown extension and the few formats that the portal stores as they are. With\r\n`enableExternalExt=true`, the call keeps the extension of `title` in lower case and does not change the format.\r\nIf `templateId` is set, the call copies that file, which the caller must be able to read. A numeric `templateId`\r\nis set even when it is 0. Otherwise, `formUrl` copies a template file from the template gallery. Without both,\r\nthe call uses the blank template of the format in the caller's language. Requires the right to create files in\r\nthe folder. Other callers get 403. The call changes data. Do not repeat it. Each call creates another file. The\r\ncall returns 403 in the Rooms root, the archive, and the template sections, even for a DocSpace admin. It also\r\nreturns 403 for a missing or unreadable `templateId` file. The server downloads `formUrl` only under the address\r\nthe installation trusts for the gallery's files. It must have the same scheme, host, and port. Its path must\r\nlie inside the trusted path. It must have no user info. Its path must end with the extension of the stored\r\ntitle. Any other address, or one that is too long, returns 400, and the server does not request it. An empty\r\n`formUrl` counts as none. With a `templateId`, `formUrl` is not checked, but one over 2048 characters still\r\nreturns 400. A `formId` other than 0 returns 400. Send the address of the template file in `formUrl` instead.\r\nWith a `formUrl`, the call returns 404 when the installation trusts no address for the gallery's files. It also returns 404 when the host of the file says it has no such file. A string `templateId` that\r\nmatches no third-party file also returns 404. The call returns 502 if the host of the file is unreachable or\r\ntakes over 30 seconds. It also returns 502 if the host answers with another error or a redirect. The server does\r\nnot follow redirects. A file over 50 MB also returns 502. A PDF without\r\na PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX, or PPTX without a ZIP signature also\r\nreturns 502. A failed creation can make up to 3 attempts to get the file. The server counts download requests\r\nper host over 30 seconds. A request fails if it times out or fails before a valid answer. An error status of a\r\ntemplate file is not a failure. The server stops asking that host for 30 seconds after a failed request. This happens when at\r\nleast half of 5 or more requests failed. Meanwhile, requests to that host fail immediately, and the call\r\nreturns 502. This holds for all portals of the server process. The gallery availability check can still return\r\n`true` then. If the new file exceeds the storage quota, the call returns 402. The call returns 400 if `title` is\r\nmissing, empty, or too long. It also returns 400 if `templateId` is a number that is not a 32-bit integer. A\r\nfolder id of 0 means My documents of the caller. A guest without My documents gets 404 for it. To create the\r\nfile in your own section, use `POST api/2.0/files/@my/file`.\r\nIf the folder is in a full connected storage other than SharePoint, the call returns 400.\r\nThe user has to free up space there first.\n\nRaises the `file.created` webhook.",
         "operationId": "createFile",
         "parameters": [
           {
@@ -2877,7 +3139,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, or the connected storage other than SharePoint that holds the folder has no free space left in its own account; free up space there and repeat the call"
+            "description": "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, `formId` is not 0, `formUrl` is longer than 2048 characters, is not an absolute address, has user info, lies outside the address the installation trusts for the gallery's files or does not end with the extension of the stored title, or the connected storage other than SharePoint that holds the folder has no free space left in its own account; free up space there and repeat the call"
           },
           "402": {
             "description": "The new file does not fit into the storage quota of the portal, the room or the user"
@@ -2886,10 +3148,10 @@
             "description": "The caller may not create files in the folder, the folder does not exist or is a section where files cannot be created, the `templateId` file does not exist or cannot be read, or the file is not a PDF and the folder lies in a form-filling room"
           },
           "404": {
-            "description": "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured"
+            "description": "The folder id is 0 and the caller is a guest without My documents, the folder id or `templateId` is a string that is not the id of an item in a known third-party storage, or a `formUrl` is given and the installation trusts no address for the gallery's files or the host of the file said it has no such file"
           },
           "502": {
-            "description": "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds"
+            "description": "The host of the `formUrl` file cannot be reached, took more than 30 seconds, answered with another error status or with a redirect, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or a failed download request left at least half of 5 or more requests to that host within 30 seconds failed (timed out or failed before a valid answer), so the server stops asking it for 30 seconds"
           },
           "401": {
             "description": "Unauthorized",
@@ -6163,7 +6425,7 @@
           "Files / Files"
         ],
         "summary": "Perform form filling action",
-        "description": "Changes the filling state of a PDF form as `action` sets. In a form-filling room, `Start` (2) opens the form\r\nfor filling to members who may only fill forms. If the form version differs from the one that `Edit`\r\nremembered, `Start` also deletes the drafts of the previous round. The action `Stop` (0) stops the filling.\r\nIn a virtual data room, it records who stopped it and at which role. It also notifies the users of the other\r\nroles. In a form-filling room, `Stop` closes the form for filling. The action `Resume` (1) continues a stopped\r\nfilling and clears that record. The action `Edit` (3) returns the form to editing, closes it for filling, and\r\nremembers the version.\r\nThe call reads the form id only from `formId` in the body. Send the same value in the route. The form must be\r\na PDF in a room. The action `Start` requires the right to start the filling, which a room manager and a\r\ncontent creator have. Other callers get 403. Only a room manager can stop a filling that another user started.\r\nA content creator gets 403 there. In a form-filling room, `Edit` requires editing access to the form. The call\r\nchanges data. You can repeat `Resume` and `Edit` with the same body. A repeated `Stop` returns 403 in a\r\nvirtual data room and changes nothing in a form-filling room. Do not repeat `Start` in a form-filling room. A\r\nrepeat can delete the drafts that users started after the first call. If the body has no `formId`, the call\r\nreturns 400. If `action` is not a known value, the call returns 403. To read the resulting state, use\r\n`GET api/2.0/files/file/{fileId}/formroles`.\n\nRaises the `form.stopped` webhook for every `Stop`, even a repeated one, and for `Edit` that ends a started filling.",
+        "description": "Changes the filling state of a PDF form as `action` sets. In a form-filling room, `Start` (2) opens the form\r\nfor filling to members who may only fill forms. If the form version differs from the one that `Edit`\r\nremembered, `Start` also deletes the drafts of the previous round. The action `Stop` (0) stops the filling.\r\nIn a virtual data room, it records who stopped it and at which role. It also notifies the users of the other\r\nroles. In a form-filling room, `Stop` closes the form for filling. The action `Resume` (1) continues a stopped\r\nfilling and clears that record. The action `Edit` (3) returns the form to editing, closes it for filling, and\r\nremembers the version.\r\nThe call reads the form id only from `formId` in the body. Send the same value in the route. The form must be\r\na PDF in a room. The action `Start` requires the right to start the filling, which a room manager and a\r\ncontent creator have. Other callers get 403. Only a room manager can stop a filling that another user started.\r\nA content creator gets 403 there. In a form-filling room, `Edit` requires editing access to the form. The call\r\nchanges data. You can repeat `Resume` and `Edit` with the same body. A repeated `Stop` returns 403 in a\r\nvirtual data room and changes nothing in a form-filling room. Do not repeat `Start` in a form-filling room. A\r\nrepeat can delete the drafts that users started after the first call. In a virtual data room the action waits\r\nfor the active fill. If the lock wait expires (30 seconds by default), the call returns 503 and can be retried. If the body has no `formId`, the call\r\nreturns 400. If `action` is not a known value, the call returns 403. To read the resulting state, use\r\n`GET api/2.0/files/file/{fileId}/formroles`.\n\nRaises the `form.stopped` webhook for every `Stop`, even a repeated one, and for `Edit` that ends a started filling.",
         "operationId": "manageFormFilling",
         "parameters": [
           {
@@ -6207,6 +6469,9 @@
           "403": {
             "description": "The form does not exist, is not a PDF or lies outside a room, the caller may not start or stop its filling or, in a form-filling room, put it back into editing, or `action` is not one of the known values"
           },
+          "503": {
+            "description": "The virtual data room form is busy. Try again later."
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -6244,9 +6509,6 @@
           },
           "502": {
             "description": "Bad Gateway. Returned by the server when a service it depends on fails, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
-          },
-          "503": {
-            "description": "Service Unavailable. Returned by the server, with a Retry-After header, when another request holds the same data, or by the reverse proxy; a response from the proxy may have an HTML body and not JSON."
           }
         },
         "security": [
@@ -6844,7 +7106,7 @@
           "Files / Files"
         ],
         "summary": "Create a file in My documents",
-        "description": "Creates a file in the \"My documents\" section of the caller and returns it. The extension in the title sets the\r\nformat. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title\r\nwithout an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If\r\n`enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,\r\nthe portal copies that file and ignores `formId`. A numeric `templateId` is set even when it is 0. Otherwise, a\r\nnonzero `formId` makes the portal copy that template from the template gallery. If neither is set, the portal\r\nuses its blank template for the format and the language of the caller. If there is no such template, or\r\n`enableExternalExt` is true, the file is empty. Any signed-in user can call it, except a guest. A guest who has\r\nMy documents gets 403. A guest without it gets 404. The call changes data. Do not repeat it. Each call creates\r\nanother file. The returned title shows the extension that the portal stored. To create a file in a room or\r\nanother folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is missing, empty, or\r\ntoo long. A `templateId` number that is not a 32-bit integer also returns 400. It returns 402 if the file does\r\nnot fit into a storage quota. It returns 403 if the `templateId` file does not exist or the caller cannot read\r\nit. It returns 404 for an unknown `formId` or a gallery template without a file of the title's format. A\r\n`formId` without a configured gallery also returns 404. If a string `templateId` is not a file of a connected\r\nthird-party storage, the call also returns 404. The call returns 502 if the template gallery is unreachable,\r\ntakes over 30 seconds, or answers with an error. It also returns 502 if the gallery sends no template list or a\r\nlist over 1 MB. A gallery or file address the server cannot request also returns 502. A file over 50 MB also\r\nreturns 502. A PDF without a PDF header in its first 1024 bytes also returns 502. A DOCX, XLSX, or PPTX without\r\na ZIP signature also returns 502. A failed creation can make up to 3 list requests and 3 file requests. The\r\nserver counts download requests per gallery host over 30 seconds. A request fails if it cannot connect or times\r\nout. It also fails on a server error, Request Timeout, or Too Many Requests. A template file's error status is\r\nnot a failure. The server stops asking that host for 30 seconds after a failed request. This happens when at\r\nleast half of 5 or more requests failed. Meanwhile, requests to that host fail immediately, and the call returns\r\n502. This holds for all portals of the server process. The gallery availability check can still return `true`\r\nthen.\n\nRaises the `file.created` webhook.",
+        "description": "Creates a file in the \"My documents\" section of the caller and returns it. The extension in the title sets the\r\nformat. The portal changes a known text, spreadsheet, or presentation extension to DOCX, XLSX, or PPTX. A title\r\nwithout an extension gets DOCX. The portal keeps an unknown extension and a few other formats. If\r\n`enableExternalExt` is true, the portal keeps the extension of the title in lower case. If `templateId` is set,\r\nthe portal copies that file and ignores `formUrl`. A numeric `templateId` is set even when it is 0. Otherwise, a\r\n`formUrl` makes the portal copy that template file from the template gallery. If neither is set, the portal\r\nuses its blank template for the format and the language of the caller. If there is no such template, or\r\n`enableExternalExt` is true, the file is empty. Any signed-in user can call it, except a guest. A guest who has\r\nMy documents gets 403. A guest without it gets 404. The call changes data. Do not repeat it. Each call creates\r\nanother file. The returned title shows the extension that the portal stored. To create a file in a room or\r\nanother folder, use `POST api/2.0/files/{folderId}/file`. The call returns 400 if `title` is missing, empty, or\r\ntoo long. A `templateId` number that is not a 32-bit integer also returns 400. The portal downloads `formUrl`\r\nonly under the address the installation trusts for the gallery's files. It must have the same scheme, host, and\r\nport. Its path must lie inside the trusted path. It must have no user info. Its path must end with the extension\r\nof the stored title. Any other address, or one that is too long, returns 400, and the portal does not request it.\r\nAn empty `formUrl` counts as none. With a `templateId`, `formUrl` is not checked, but one over 2048 characters\r\nstill returns 400. A `formId` other than 0 returns 400. Send the address of the template file in `formUrl`\r\ninstead. It returns 402 if the file does not fit into a storage quota. It returns 403\r\nif the `templateId` file does not exist or the caller cannot read it. A `formUrl` returns 404 when the\r\ninstallation trusts no address for the gallery's files. It also returns 404 when the host of the file says it\r\nhas no such file. If a string `templateId` is not a file of a connected third-party storage, the call also returns\r\n404. The call returns 502 if the host of the file is unreachable or takes over 30 seconds. It also returns 502\r\nif the host answers with another error or a redirect. The portal does not follow redirects. A file over 50 MB also returns 502. A PDF without a PDF header in its first 1024 bytes also returns 502.\r\nA DOCX, XLSX, or PPTX without a ZIP signature also returns 502. A failed creation can make up to 3 attempts to\r\nget the file. The server counts download requests per host over 30 seconds. A request fails if it times out or\r\nfails before a valid answer. An error status of a template file is not a failure. The server stops asking that host for 30\r\nseconds after a failed request. This happens when at least half of 5 or more requests failed. Meanwhile,\r\nrequests to that host fail immediately, and the call returns 502. This holds for all portals of the server\r\nprocess. The gallery availability check can still return `true` then.\n\nRaises the `file.created` webhook.",
         "operationId": "createFileInMyDocuments",
         "requestBody": {
           "content": {
@@ -6879,7 +7141,7 @@
             }
           },
           "400": {
-            "description": "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, or `templateId` is a number that is not a 32-bit integer"
+            "description": "The request body cannot be read or has no `title`, the title is empty or longer than 165 characters, `templateId` is a number that is not a 32-bit integer, `formId` is not 0, or `formUrl` is longer than 2048 characters, is not an absolute address, has user info, lies outside the address the installation trusts for the gallery's files or does not end with the extension of the stored title"
           },
           "402": {
             "description": "The new file does not fit into the storage quota of the portal, the room or the user"
@@ -6888,10 +7150,10 @@
             "description": "The caller is a guest whose My documents still exists, or the `templateId` file does not exist or cannot be read"
           },
           "404": {
-            "description": "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or the template gallery has no template with this `formId` or no file of the title's format for it, or a `formId` is given and no template gallery is configured"
+            "description": "The caller is a guest without My documents, `templateId` is a string that is not the id of a file in a known third-party storage, or a `formUrl` is given and the installation trusts no address for the gallery's files or the host of the file said it has no such file"
           },
           "502": {
-            "description": "The template gallery that `formId` refers to cannot be reached, took more than 30 seconds, answered with an error, without its template list or with a list over 1 MB, named a file at an address the server cannot request, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or the configured gallery address is not an http or https address; or a failed download request left at least half of 5 or more requests to the gallery host within 30 seconds failed (could not connect, timed out, or got a server error, Request Timeout or Too Many Requests), so the server stops asking it for 30 seconds"
+            "description": "The host of the `formUrl` file cannot be reached, took more than 30 seconds, answered with another error status or with a redirect, or returned a file over 50 MB, a PDF without a PDF header in its first 1024 bytes, or a DOCX, XLSX, or PPTX without a ZIP signature; or a failed download request left at least half of 5 or more requests to that host within 30 seconds failed (timed out or failed before a valid answer), so the server stops asking it for 30 seconds"
           },
           "401": {
             "description": "Unauthorized",
@@ -8131,7 +8393,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"Recent\" section",
-        "description": "Returns one page of the files that the caller opened recently. Each account has its own history, and the\r\nsection holds files only, so `folders` is empty. Any signed-in user can call it. The call is read-only, but\r\na valid `sortBy` becomes the account's default order. The call always sorts the list by the last\r\nopening time, newest first. So `sortBy` and `sortOrder` do not change the order here. Without `searchArea`, or\r\nwith `Active`, the call lists files from personal sections and rooms, except form-filling rooms. With\r\n`searchArea` set to `Forms`, it lists only files from form-filling rooms. If `searchArea` is `PrivateRooms`,\r\nthe call returns 400. Any other `searchArea` value lists all recent files. The call ignores\r\n`applyFilterOption`. The `total` field counts all matching files. The call also\r\nreturns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a\r\nmalformed condition. The portal adds a file to the section when the caller opens it. To add a file without\r\nopening it, use `POST api/2.0/files/file/{fileId}/recent`. To clear the history, use\r\n`DELETE api/2.0/files/recent`. This call works whether `PUT api/2.0/files/displayrecent` shows or hides the\r\nsection.",
+        "description": "Returns one page of the files that the caller opened recently. Each account has its own history, and the\r\nsection holds files only, so `folders` is empty. Any signed-in user can call it. The call is read-only, but\r\na valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved. The call always\r\nsorts the list by the last opening time, newest first. So `sortBy` and `sortOrder` do not change the order here.\r\nWithout `searchArea`, or with `Active`, the call lists files from personal sections and rooms, except\r\nform-filling rooms. With `searchArea` set to `Forms`, it lists only files from form-filling rooms. If\r\n`searchArea` is `PrivateRooms`, the call returns 400. Any other `searchArea` value lists all recent files. The\r\ncall ignores `applyFilterOption`. The `total` field counts all matching files. The call also returns 400 if\r\n`metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. The\r\nportal adds a file to the section when the caller opens it. To add a file without opening it, use `POST\r\napi/2.0/files/file/{fileId}/recent`. To clear the history, use `DELETE api/2.0/files/recent`. This call works\r\nwhether `PUT api/2.0/files/displayrecent` shows or hides the section.",
         "operationId": "getRecentFolder",
         "parameters": [
           {
@@ -8388,11 +8650,11 @@
           "Files / Files"
         ],
         "summary": "Check the template gallery",
-        "description": "Returns whether the template gallery answers the server with its template list. Call it when the gallery opens.\r\nIf it returns `false`, show the gallery as unavailable and do not offer its templates. The check does not ask\r\nfor the template files, which can be on another host. Any signed-in user can call it. Other callers get 401. The\r\ncall is read-only. The server keeps a `true` for 10 minutes for all portals of the installation. A failed check\r\nkeeps a known `true` for a day after the gallery last answered, however many checks fail. Without a shared\r\ncache, each server process keeps its own answers, and a restart forgets them. With nothing known, a failed check\r\nreturns `false`. The server process that checked keeps that `false` for up to 1 minute. After 200 ms of waiting\r\nfor a refresh, the call can return an expired answer of the last day. A process may then return its own `false`\r\nwhile another process got `true` more than 10 minutes ago. The request to the gallery times out after 4 seconds.\r\nWithout a configured gallery, the call returns `false`. The answer is not a promise that a template can be\r\ncreated. The server counts the requests of the downloads to each gallery host over 30 seconds. A request fails\r\nif it cannot connect or times out. It also fails on a server error, Request Timeout, or Too Many Requests. The\r\nserver stops asking that host for 30 seconds after a failed request. This happens when at least half of 5 or\r\nmore requests failed. Meanwhile, `POST api/2.0/files/{folderId}/file` with a `formId` fails, while this call can\r\nstill return `true`.",
+        "description": "Returns whether the catalog page of the template gallery answers the server with a success status. Call it when\r\nthe gallery opens. If it returns `false`, show the gallery as\r\nunavailable and do not offer its templates. The check does not ask for the template files. They can be on\r\nanother host. Any signed-in user can call it. Other callers get 401. The\r\ncall is read-only. The server keeps a `true` for 10 minutes for all portals of the installation. A failed check\r\nkeeps a known `true` for a day after the gallery last answered, however many checks fail. Without a shared\r\ncache, each server process keeps its own answers, and a restart forgets them. With nothing known, a failed check\r\nreturns `false`. The server process that checked keeps that `false` for up to 1 minute. After 200 ms of waiting\r\nfor a refresh, the call can return an expired answer of the last day. A process may then return its own `false`\r\nwhile another process got `true` more than 10 minutes ago. The request to the gallery times out after 4 seconds.\r\nWithout a configured gallery, the call returns `false` without asking. The same holds without a trusted address\r\nfor the gallery's files. The answer is not a promise that a template can be created. The server counts\r\ndownload requests per host of the template files over 30 seconds. A request fails if it times out\r\nor fails before a valid answer. The server stops asking that host for 30 seconds after a failed request. This happens when\r\nat least half of 5 or more requests failed. Meanwhile, `POST api/2.0/files/{folderId}/file` with a `formUrl`\r\nfails, while this call can still return `true`.",
         "operationId": "getTemplateGalleryAvailable",
         "responses": {
           "200": {
-            "description": "`true` when the gallery answered with its template list, `false` when no gallery is configured or the server has failed to get the list and knows no `true` from the last day; while a slow check runs, also a process's own earlier `false`",
+            "description": "`true` when the catalog page of the gallery answered with a success status, `false` when no gallery or no trusted address of its files is configured, or the page has failed to answer and the server knows no `true` from the last day; while a slow check runs, also a process's own earlier `false`",
             "headers": {
               "X-RateLimit-Limit": {
                 "$ref": "#/components/headers/X-RateLimit-Limit"
@@ -10355,7 +10617,7 @@
           "Files / Folders"
         ],
         "summary": "Get a folder by ID",
-        "description": "Returns one page of the contents of a folder. The response has the subfolders in `folders`, the files in\r\n`files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read access\r\nto the folder. Other callers get 403. Without signing in, a caller needs an external link to the folder. The\r\ncall changes data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy`\r\nand `sortOrder` as the default order of the account. You can repeat it. With a filter, the call searches the\r\nwhole subtree by default. The AI rooms root, and the rooms root with `searchArea` AiHub, list rooms only. An AI\r\nproject lists no files or folders, with a `total` of 0. The text filter also searches indexed document content.\r\nIndexing runs in the background, so a new file can be missing from the results at first. Use `count` and\r\n`startIndex` to page through the result. The `total` field counts all matching entries. To filter by metadata\r\nwith a typed body, use `POST api/2.0/files/{folderId}/search`. The call returns 400 for a wrong parameter type,\r\na `count` out of range, or a negative `startIndex`. An invalid metadata filter also returns 400. It also returns\r\n400 if `roomId` is not a number but the folder ID is. It also returns 403 for a folder in the trash. If the\r\nfolder does not exist, the call returns 404. For an anonymous caller, it returns 403 instead. While the\r\nend-to-end encrypted rooms app is off, a private room and its items also return 404. If the connected storage of\r\nthe folder does not answer or fails, the call returns 502.",
+        "description": "Returns one page of the contents of a folder. The response has the subfolders in `folders`, the files in\r\n`files`, and the folder itself in `current`. The chain of parent folders is in `pathParts`. Requires read access\r\nto the folder. Other callers get 403. Without signing in, a caller needs an external link to the folder. The\r\ncall changes data of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy`\r\nand `sortOrder` as the default order of the account. The `CustomOrder` value is not saved. It sorts by title\r\noutside a room with indexing. You can repeat the call.\r\nWith a filter, the call searches the whole subtree by default. The AI rooms root, and the rooms root with\r\n`searchArea` AiHub, list rooms only. An AI project lists no files or folders, with a `total` of 0. The text\r\nfilter also searches indexed document content. Indexing runs in the background, so a new file can be missing\r\nfrom the results at first. Use `count` and `startIndex` to page through the result. The `total` field counts all\r\nmatching entries. To filter by metadata with a typed body, use `POST api/2.0/files/{folderId}/search`. The call\r\nreturns 400 for a wrong parameter type, a `count` out of range, or a negative `startIndex`. An invalid metadata\r\nfilter also returns 400. It also returns 400 if `roomId` is not a number but the folder ID is. It also returns\r\n403 for a folder in the trash. If the folder does not exist, the call returns 404. For an anonymous caller, it\r\nreturns 403 instead. While the end-to-end encrypted rooms app is off, a private room and its items also return\r\n404. If the connected storage of the folder does not answer or fails, the call returns 502.",
         "operationId": "getFolderByFolderId",
         "parameters": [
           {
@@ -10663,7 +10925,7 @@
           {
             "name": "sortBy",
             "in": "query",
-            "description": "The name of the field the entries are ordered by, matched case-insensitively against the file sort fields:\r\n`DateAndTime`, `AZ`, `Size`, `Author`, `Type`, `New`, `DateAndTimeCreation`, `RoomType`, `Tags`, `Room`,\r\n`CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value is also saved as the default order of the\r\naccount and reused by later listings that omit the parameter, while a value matching none of the fields leaves\r\nthat saved order in place.",
+            "description": "The name of the field the entries are ordered by, matched case-insensitively against the file sort fields:\r\n`DateAndTime`, `AZ`, `Size`, `Author`, `Type`, `New`, `DateAndTimeCreation`, `RoomType`, `Tags`, `Room`,\r\n`CustomOrder`, `LastOpened` and `UsedSpace`. A recognized value other than `CustomOrder` is also saved as\r\nthe default order of the account and reused by later listings that omit the parameter. `CustomOrder` and a\r\nvalue matching none of the fields leave that saved order in place.",
             "schema": {
               "examples": [
                 "DateAndTime"
@@ -10674,7 +10936,7 @@
           {
             "name": "sortOrder",
             "in": "query",
-            "description": "The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order\r\nof the account.",
+            "description": "The direction in which the `sortBy` field is ordered. It is saved together with `sortBy` as the default order\r\nof the account, unless `sortBy` is `CustomOrder`.",
             "schema": {
               "$ref": "#/components/schemas/SortOrder"
             },
@@ -10880,7 +11142,7 @@
           "Files / Folders"
         ],
         "summary": "Search a folder by metadata",
-        "description": "Returns one page of the contents of a folder, filtered by metadata. The response has the same shape as for\r\n`GET api/2.0/files/{folderId}`. Requires read access to the folder. Other callers get 403. The call changes\r\ndata of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the\r\ndefault order of the account. The call ignores an unknown `sortBy`. You can repeat it. All conditions of\r\n`metadataFilters` must match. Without a template, conditions, and `filterValue`, the call lists the folder\r\nunfiltered. By default, the search covers the whole subtree. The AI rooms root lists rooms only. Use `count`\r\nand `startIndex` to page through the result. The `total` field counts all matches. Take the template and\r\nfield IDs from\r\n`GET api/2.0/files/metadata/templates`. A folder of a connected storage has no metadata, so a filter there\r\nreturns an empty page. The call returns 400 for an unknown template or field, or a field outside the named\r\ntemplate. It also returns 400 for more than 20 conditions or a filter in the Templates or Private section. If\r\nthe folder does not exist, the call returns 404. To combine metadata with the user, extension, or form filters,\r\nuse `GET api/2.0/files/{folderId}`. If the connected storage of the folder does not answer or fails, the call\r\nreturns 502.",
+        "description": "Returns one page of the contents of a folder, filtered by metadata. The response has the same shape as for\r\n`GET api/2.0/files/{folderId}`. Requires read access to the folder. Other callers get 403. The call changes\r\ndata of the caller only. It clears the new-item marks of the folder. It also saves a valid `sortBy` as the\r\ndefault order of the account. The `CustomOrder` value is not saved. The call ignores an unknown `sortBy`. You\r\ncan repeat it. All conditions of `metadataFilters` must match. Without a template, conditions, and\r\n`filterValue`, the call lists the folder unfiltered. By default, the search covers the whole subtree. The AI\r\nrooms root lists rooms only. Use `count` and `startIndex` to page through the result. The `total` field counts\r\nall matches. Take the template and field IDs from `GET api/2.0/files/metadata/templates`. A folder of a\r\nconnected storage has no metadata, so a filter there returns an empty page. The call returns 400 for an unknown\r\ntemplate or field, or a field outside the named template. It also returns 400 for more than 20 conditions or a\r\nfilter in the Templates or Private section. If the folder does not exist, the call returns 404. To combine\r\nmetadata with the user, extension, or form filters, use `GET api/2.0/files/{folderId}`. If the connected storage\r\nof the folder does not answer or fails, the call returns 502.",
         "operationId": "searchFolder",
         "parameters": [
           {
@@ -12179,7 +12441,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"Favorites\" section",
-        "description": "Returns one page of the files and folders that the caller marked as favorite. Each account has its own\r\nfavorites, so the marks of other members do not show here. Any signed-in user can call it. The call is\r\nread-only, but a valid `sortBy` becomes the account's default order. The list shows folders\r\nfirst, then files, each in the `sortBy` order or the saved default. The `total` field\r\ncounts all matching entries. The list skips entries in the trash and entries that the caller can no longer\r\nread. Their favorite marks stay. The call returns 400 if `metadataTemplateId` or `metadataFilters` names an\r\nunknown template or field, or has a malformed condition. To add or remove favorites, use\r\n`POST api/2.0/files/favorites` or `DELETE api/2.0/files/favorites`. To mark one file, you can also use\r\n`GET api/2.0/files/favorites/{fileId}`.",
+        "description": "Returns one page of the files and folders that the caller marked as favorite. Each account has its own\r\nfavorites, so the marks of other members do not show here. Any signed-in user can call it. The call is\r\nread-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved. The\r\nlist shows folders first, then files, each in the `sortBy` order or the saved default. The `total` field counts\r\nall matching entries. The list skips entries in the trash and entries that the caller can no longer read. Their\r\nfavorite marks stay. The call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template\r\nor field, or has a malformed condition. To add or remove favorites, use `POST api/2.0/files/favorites` or\r\n`DELETE api/2.0/files/favorites`. To mark one file, you can also use `GET api/2.0/files/favorites/{fileId}`.",
         "operationId": "getFavoritesFolder",
         "parameters": [
           {
@@ -12393,7 +12655,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"My documents\" section",
-        "description": "Returns one page of the caller's personal \"My documents\" section. Other members\r\ndo not see its entries until the owner shares them. Any signed-in user can call it. A guest usually has no\r\npersonal section, and the call then returns 404. The call is read-only, but a valid `sortBy` becomes\r\nthe account's default order. Without filters, the call lists only the top level of the section. With\r\n`filterType`, `userIdOrGroupId`, `filterValue`, or a metadata filter, it searches the whole section. It\r\nmatches `filterValue` against titles and indexed document content. A new file can be missing from that\r\nsearch until the portal indexes it. The `total` field counts all matching entries.\r\nThe call returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has\r\na malformed condition. To open a folder of the section, use `GET api/2.0/files/{folderId}`.",
+        "description": "Returns one page of the caller's personal \"My documents\" section. Other members\r\ndo not see its entries until the owner shares them. Any signed-in user can call it. A guest usually has no\r\npersonal section, and the call then returns 404. The call is read-only, but a valid `sortBy` becomes\r\nthe account's default order. The `CustomOrder` value is not saved. Without filters, the call lists only the top\r\nlevel of the section. With `filterType`, `userIdOrGroupId`, `filterValue`, or a metadata filter, it searches the\r\nwhole section. It matches `filterValue` against titles and indexed document content. A new file can be missing\r\nfrom that search until the portal indexes it. The `total` field counts all matching entries. The call returns\r\n400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed\r\ncondition. To open a folder of the section, use `GET api/2.0/files/{folderId}`.",
         "operationId": "getMyFolder",
         "parameters": [
           {
@@ -12619,7 +12881,7 @@
           "Files / Folders"
         ],
         "summary": "Get filtered sections",
-        "description": "Returns every top-level section that the caller can see, each with its first page of content. Sections come\r\nin this order: \"Favorites\", \"Recent\", \"Shared with me\", \"My documents\", \"Trash\", \"Rooms\", \"Forms\", and\r\n\"Archive\". While the private rooms app is on, \"Private rooms\" comes before \"Archive\". While AI access is on for\r\nthe portal, the AI agents and AI hub sections follow. AI hub lists at most five AI projects that the caller\r\ncreated or was invited to. Pinned projects come first, then the others. Each group is sorted by `updated`,\r\nnewest first. The list has\r\n\"Recent\" only after `PUT api/2.0/files/displayrecent` turns it on. It skips \"My documents\" if the account has\r\nnone, which is usual for a guest. To skip \"Trash\", set `withoutTrash` to `true`. Any signed-in user can call\r\nit. The call is read-only, but a valid `sortBy` becomes the account's default order. It does not clear\r\nnew-item marks. The filters, `count`, and `startIndex` apply to each section except AI hub. So `count=1`\r\nreturns one entry per other section, each with its own `total`. For AI hub, `total` is the number of listed\r\nprojects. This is the most expensive listing of the module. When you\r\nneed one section, read it directly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count`\r\nis outside its allowed range.",
+        "description": "Returns every top-level section that the caller can see, each with its first page of content. Sections come\r\nin this order: \"Favorites\", \"Recent\", \"Shared with me\", \"My documents\", \"Trash\", \"Rooms\", \"Forms\", and\r\n\"Archive\". While the private rooms app is on, \"Private rooms\" comes before \"Archive\". While AI access is on for\r\nthe portal, the AI agents and AI hub sections follow. AI hub lists at most five AI projects that the caller\r\ncreated or was invited to. Pinned projects come first, then the others. Each group is sorted by `updated`,\r\nnewest first. The list has\r\n\"Recent\" only after `PUT api/2.0/files/displayrecent` turns it on. It skips \"My documents\" if the account has\r\nnone, which is usual for a guest. To skip \"Trash\", set `withoutTrash` to `true`. Any signed-in user can call\r\nit. The call is read-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is\r\nnot saved. It does not clear new-item marks. The filters, `count`, and `startIndex` apply to each section except\r\nAI hub. So `count=1` returns one entry per other section, each with its own `total`. For AI hub, `total` is the\r\nnumber of listed projects. This is the most expensive listing of the module. When you need one section, read it\r\ndirectly, for example with `GET api/2.0/files/@my`. The call returns 400 if `count` is outside its allowed\r\nrange.",
         "operationId": "getRootFolders",
         "parameters": [
           {
@@ -12810,7 +13072,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"Trash\" section",
-        "description": "Returns one page of the caller's \"Trash\" section, which holds the entries that this account deleted. Each\r\naccount has its own trash. Any signed-in user can call it. An account without its own trash gets 404. The call\r\nis read-only, but a valid `sortBy` becomes the account's default order. The call lists only the\r\ntop level, so it does not expand deleted folders. It matches `filterValue` against titles only, not document\r\ncontent. The `total` field counts all matching entries. The call returns 400 if `metadataTemplateId` or\r\n`metadataFilters` names an unknown template or field, or has a malformed condition. To restore an entry, move\r\nit with `PUT api/2.0/files/fileops/move`. To delete all entries for good, use\r\n`PUT api/2.0/files/fileops/emptytrash`. Both calls start a background job. Then repeat\r\n`GET api/2.0/files/fileops` until `finished` is true.",
+        "description": "Returns one page of the caller's \"Trash\" section, which holds the entries that this account deleted. Each\r\naccount has its own trash. Any signed-in user can call it. An account without its own trash gets 404. The call\r\nis read-only, but a valid `sortBy` becomes the account's default order. The `CustomOrder` value is not saved.\r\nThe call lists only the top level, so it does not expand deleted folders. It matches `filterValue` against\r\ntitles only, not document content. The `total` field counts all matching entries. The call returns 400 if\r\n`metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. To\r\nrestore an entry, move it with `PUT api/2.0/files/fileops/move`. To delete all entries for good, use `PUT\r\napi/2.0/files/fileops/emptytrash`. Both calls start a background job. Then repeat `GET api/2.0/files/fileops`\r\nuntil `finished` is true.",
         "operationId": "getTrashFolder",
         "parameters": [
           {
@@ -13036,7 +13298,7 @@
           "Files / Folders"
         ],
         "summary": "Get the \"Forms\" section",
-        "description": "Returns one page of the \"Forms\" section, the list of form-filling rooms that the caller can read. The\r\ncall does not open the rooms, so `files` is empty. To read a room, use `GET api/2.0/files/{folderId}` with\r\nits ID. Any signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the\r\naccount's default order. The `total` field counts all matching rooms. The call returns 400 if\r\n`metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a malformed condition. In\r\n`GET api/2.0/files/rooms`, these rooms show only when `searchArea` is `Forms`.",
+        "description": "Returns one page of the \"Forms\" section, the list of form-filling rooms that the caller can read. The\r\ncall does not open the rooms, so `files` is empty. To read a room, use `GET api/2.0/files/{folderId}` with\r\nits ID. Any signed-in user can call it. The call is read-only, but a valid `sortBy` becomes the\r\naccount's default order. The `CustomOrder` value is not saved. The `total` field counts all matching rooms. The\r\ncall returns 400 if `metadataTemplateId` or `metadataFilters` names an unknown template or field, or has a\r\nmalformed condition. In `GET api/2.0/files/rooms`, these rooms show only when `searchArea` is `Forms`.",
         "operationId": "getFormsFolder",
         "parameters": [
           {
@@ -13244,13 +13506,13 @@
         ]
       }
     },
-    "/api/2.0/files/@private": {
+    "/api/2.0/files/@encrypted": {
       "get": {
         "tags": [
           "Files / Folders"
         ],
         "summary": "Get the private rooms section",
-        "description": "Returns the private rooms section: the flat list of end-to-end encrypted rooms the caller is a member of. Such\r\nrooms are stored under the \"Rooms\" tree but are surfaced only here, so `GET api/2.0/files/rooms` leaves them out of\r\nthe active area and lists them when `searchArea` names the private rooms area instead. An administrator who is not\r\na member does not see a private room here either. The section is not expanded into room content, so `folders`\r\ncarries the rooms while `files` comes back empty; to read what is inside one of them, call\r\n`GET api/2.0/files/{folderId}` with the room identifier. Nothing is modified, though passing `sortBy` saves the\r\nrequested order as the default order for this account. `filterType`, `filterValue`, `userIdOrGroupId` and the\r\nsorting parameters narrow and order the room list, `metadataTemplateId` and `metadataFilters` keep only the rooms\r\ncarrying the template and matching the conditions, `count` and `startIndex` page through it, `total` reports how\r\nmany rooms match the request in full, and `current` describes the section folder itself. Archived private rooms\r\nstay in the archive area; narrow it with `privacyFilter` of `GET api/2.0/files/rooms`.",
+        "description": "Returns the private rooms section: the flat list of end-to-end encrypted rooms the caller is a member of. Such\r\nrooms are stored under the \"Rooms\" tree but are surfaced only here, so `GET api/2.0/files/rooms` leaves them out of\r\nthe active area and lists them when `searchArea` names the private rooms area instead. An administrator who is not\r\na member does not see a private room here either. The section is not expanded into room content, so `folders`\r\ncarries the rooms while `files` comes back empty; to read what is inside one of them, call\r\n`GET api/2.0/files/{folderId}` with the room identifier. Nothing is modified, though passing `sortBy` saves the\r\nrequested order as the default order for this account. The `CustomOrder` value is not saved. `filterType`,\r\n`filterValue`, `userIdOrGroupId` and the sorting parameters narrow and order the room list, `metadataTemplateId`\r\nand `metadataFilters` keep only the rooms carrying the template and matching the conditions, `count` and\r\n`startIndex` page through it, `total` reports how many rooms match the request in full, and `current` describes\r\nthe section folder itself. Archived private rooms stay in the archive area; narrow it with `privacyFilter` of\r\n`GET api/2.0/files/rooms`.",
         "operationId": "getPrivateRoomsFolder",
         "parameters": [
           {
@@ -22177,7 +22439,7 @@
         ]
       }
     },
-    "/api/2.0/files/settings/external/private": {
+    "/api/2.0/files/settings/external/encrypted": {
       "put": {
         "tags": [
           "Files / Settings"
@@ -28482,7 +28744,7 @@
           "Rooms"
         ],
         "summary": "Get rooms",
-        "description": "Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the\r\nactive rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,\r\nprivacy, and metadata. A room must match all filters. Any signed-in user can call it. If the caller cannot read\r\nthe section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace\r\nadmin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has\r\nno private room. So an empty list means that the caller sees no matching room. The call is read-only, except\r\nthat it stores a `sortBy` value as the default sort order of the account. Without `sortBy`, the call uses the\r\nstored order. The rooms come in `folders`, and `files` stays empty. The `current` field describes the section,\r\nand `total` counts all matching rooms before paging. To read one room, use `GET api/2.0/files/rooms/{id}`. The\r\ncall returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or the metadata filter is invalid.",
+        "description": "Returns one page of the rooms of a portal section. The `searchArea` parameter picks the section, by default the\r\nactive rooms. The other parameters filter the rooms by type, title, tags, member, owner, storage, quota,\r\nprivacy, and metadata. A room must match all filters. Any signed-in user can call it. If the caller cannot read\r\nthe section, the call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace\r\nadmin sees all rooms but the private rooms they are not in. While the encrypted rooms app is off, the list has\r\nno private room. So an empty list means that the caller sees no matching room. The call is read-only, except\r\nthat it stores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved.\r\nWithout `sortBy`, the call uses the stored order. The rooms come in `folders`, and `files` stays empty. The\r\n`current` field describes the section, and `total` counts all matching rooms before paging. To read one room,\r\nuse `GET api/2.0/files/rooms/{id}`. The call returns 400 if `tags` is not a JSON array, `sortBy` is unknown, or\r\nthe metadata filter is invalid.",
         "operationId": "getRoomsFolder",
         "parameters": [
           {
@@ -28642,7 +28904,7 @@
           {
             "name": "sortBy",
             "in": "query",
-            "description": "The field to order the rooms by, named as in the file listings: `AZ` for the title, `DateAndTime` for the last\r\nchange, `DateAndTimeCreation`, `Author`, `Size`, `Type`, `RoomType`, `Tags`, `UsedSpace`, `LastOpened`. The\r\nname is matched ignoring case, an unknown one is rejected rather than ignored, and the accepted one also\r\nbecomes this account's stored order.",
+            "description": "The field to order the rooms by, named as in the file listings: `AZ` for the title, `DateAndTime` for the last\r\nchange, `DateAndTimeCreation`, `Author`, `Size`, `Type`, `RoomType`, `Tags`, `UsedSpace`, `LastOpened`. The\r\nname is matched ignoring case, an unknown one is rejected rather than ignored, and the accepted one, other\r\nthan `CustomOrder`, also becomes this account's stored order.",
             "schema": {
               "examples": [
                 "DateAndTime"
@@ -29275,14 +29537,14 @@
               }
             }
           },
+          "400": {
+            "description": "The portal has no external database configured"
+          },
           "403": {
             "description": "The room is not a form filling room, or the caller cannot edit it"
           },
           "404": {
             "description": "No folder with this ID exists"
-          },
-          "400": {
-            "description": "The portal has no external database configured"
           },
           "401": {
             "description": "Unauthorized",
@@ -32942,7 +33204,7 @@
           "Rooms"
         ],
         "summary": "Search the rooms by metadata",
-        "description": "Returns one page of the rooms of a portal section that match a metadata filter. The `searchArea` field picks\r\nthe section, by default the active rooms, and `type` limits the room types. The `searchArea` field can also\r\npick the private rooms section. The active rooms do not include private rooms. With only `metadataTemplateId`,\r\nthe call keeps the rooms that have this template. A room must match every condition of `metadataFilters`. The\r\ncall searches the `filterValue` text in room titles and metadata values. All given filters combine, and a body\r\nwithout them lists the whole section. Take the template and field IDs from\r\n`GET api/2.0/files/metadata/templates`. Any signed-in user can call it. If the caller cannot read the section,\r\nthe call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace admin sees all\r\nrooms. So an empty list means that the caller sees no matching room. The call is read-only, except that it\r\nstores a `sortBy` value as the default sort order of the account. Without `sortBy`, the call uses the stored\r\norder. You can repeat it with the same body. The rooms come in `folders`, and `files` stays empty. The `total`\r\nfield counts all matching rooms before paging. To filter by tags, member, owner, storage, quota, or privacy,\r\nuse `GET api/2.0/files/rooms`. The call returns 400 for an unknown template or field, a field outside the\r\ntemplate, or more than 20 conditions. It also returns 400 for an unknown `sortBy`.",
+        "description": "Returns one page of the rooms of a portal section that match a metadata filter. The `searchArea` field picks\r\nthe section, by default the active rooms, and `type` limits the room types. The `searchArea` field can also\r\npick the private rooms section. The active rooms do not include private rooms. With only `metadataTemplateId`,\r\nthe call keeps the rooms that have this template. A room must match every condition of `metadataFilters`. The\r\ncall searches the `filterValue` text in room titles and metadata values. All given filters combine, and a body\r\nwithout them lists the whole section. Take the template and field IDs from\r\n`GET api/2.0/files/metadata/templates`. Any signed-in user can call it. If the caller cannot read the section,\r\nthe call returns 403. A caller sees only the rooms they created or were invited to. A DocSpace admin sees all\r\nrooms. So an empty list means that the caller sees no matching room. The call is read-only, except that it\r\nstores a `sortBy` value as the default sort order of the account. The `CustomOrder` value is not saved. Without\r\n`sortBy`, the call uses the stored order. You can repeat it with the same body. The rooms come in `folders`, and\r\n`files` stays empty. The `total` field counts all matching rooms before paging. To filter by tags, member,\r\nowner, storage, quota, or privacy, use `GET api/2.0/files/rooms`. The call returns 400 for an unknown template\r\nor field, a field outside the template, or more than 20 conditions. It also returns 400 for an unknown `sortBy`.",
         "operationId": "searchRooms",
         "requestBody": {
           "content": {
@@ -35620,13 +35882,13 @@
           "Rooms / AI"
         ],
         "summary": "Get the knowledge base source summary",
-        "description": "Returns what a knowledge base made from a room would take and what it would leave out.\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\nThe call is read-only. Call it before `POST api/2.0/files/rooms/{id}/knowledgebase`.\nIt counts the files at every depth of the room.\nFiles in the form filling folders of a Form filling room or a Virtual Data Room are left out.\nEach skipped file is counted under one reason.\nA file the caller cannot read is neither counted nor listed.\nIf the caller may not copy or download files of the room, every readable file counts as `noAccess`.\nThe call reads no more than 2000 files of the room, for no more than 20 seconds.\nIf it stops before the last file, `complete` is false and the counts cover only the files it looked at.\nThe `files` list names at most 1000 of the counted files, those with the lowest IDs.\nThe numbers describe the room at the moment of the call. The job counts again when it copies.\nIt also returns 403 if AI features are turned off on the portal.\nIf no room has this id, the call returns 404.\nIt returns 402 if the tariff of the portal is restricted.",
+        "description": "Returns what a knowledge base made from a room would take and what it would leave out.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call is read-only. Call it before `POST api/2.0/files/rooms/{id}/knowledgebase`.\r\nIt counts the files at every depth of the room.\r\nFiles in the form filling folders of a Form filling room or a Virtual Data Room are left out.\r\nEach skipped file is counted under one reason.\r\nA file the caller cannot read is neither counted nor listed.\r\nIf the caller may not copy or download files of the room, every readable file counts as `noAccess`.\r\nThe call reads no more than 2000 files of the room, for no more than 20 seconds.\r\nIf it stops before the last file, `complete` is false and the counts cover only the files it looked at.\r\nThe `files` list names at most 1000 of the counted files, those with the lowest IDs.\r\nThe numbers describe the room at the moment of the call. The job counts again when it copies.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.\r\nIt returns 402 if the tariff of the portal is restricted.",
         "operationId": "getKnowledgeBaseSourceSummary",
         "parameters": [
           {
             "name": "id",
             "in": "path",
-            "description": "The room to act on, named by the identifier that `GET api/2.0/files/rooms` reports for it. Rooms kept in the\nportal itself use whole numbers, while a room backed by a connected third-party account uses the string form\nof the same listing.",
+            "description": "The room to act on, named by the identifier that `GET api/2.0/files/rooms` reports for it. Rooms kept in the\r\nportal itself use whole numbers, while a room backed by a connected third-party account uses the string form\r\nof the same listing.",
             "required": true,
             "schema": {
               "examples": [
@@ -35751,7 +36013,7 @@
           "Rooms / AI"
         ],
         "summary": "Create knowledge base from a room",
-        "description": "Starts a job that makes a knowledge base from a room and returns the progress record of the job.\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\nThe call queues work. The knowledge base does not exist yet when the response arrives.\nPass `id` of the answer to `GET api/2.0/files/rooms/knowledgebase/status` and repeat it until `isCompleted` is true.\nA non-null `error` means that the job failed or stopped. A failed job deletes its copies and the knowledge base.\nIt keeps the knowledge base if it holds a folder or a file the job did not copy.\nThe job fails if the room has no eligible file when it runs. It then creates no knowledge base.\nThe job copies the current version of every eligible file into the root of the knowledge base.\nFolders are not kept. A copy whose name is taken gets a free name.\nThe source room is not changed. Its members, links, tags, logo, and settings are not carried over.\nThe job skips a file that it cannot copy and counts it in `skippedCount`.\nEach copied file is queued for indexing.\nEach call starts a new job, even while other jobs of yours are queued or running.\nThe job checks the AI agent limit again when it creates the knowledge base. Past the limit, it ends with an `error`.\nThe call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.\nIt also returns 400 for a protected room without `confirmProtected`.\nCall `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see whether the room is protected and has eligible files.\nIt returns 402 if the portal reached the AI agent limit of its plan.\nIt also returns 402 if the tariff of the portal is restricted.\nIt also returns 403 if AI features are turned off on the portal.\nIf no room has this id, the call returns 404.\n\nRaises the `knowledgeBase.created` webhook once the queued job creates the knowledge base. Raises the `file.copied` webhook for each file the queued job copies. Raises the `file.deleted` webhook for each copy a failed job deletes from a knowledge base it keeps. Raises the `knowledgeBase.deleted` webhook when a failed job deletes the knowledge base it created.",
+        "description": "Starts a job that makes a knowledge base from a room and returns the progress record of the job.\r\nRequires `security.CreateKnowledgeBase` of the room to be true for the caller. Other callers get 403.\r\nThe call queues work. The knowledge base does not exist yet when the response arrives.\r\nPass `id` of the answer to `GET api/2.0/files/rooms/knowledgebase/status` and repeat it until `isCompleted` is true.\r\nA non-null `error` means that the job failed or stopped. A failed job deletes its copies and the knowledge base.\r\nIt keeps the knowledge base if it holds a folder or a file the job did not copy.\r\nThe job fails if the room has no eligible file when it runs. It then creates no knowledge base.\r\nThe job copies the current version of every eligible file into the root of the knowledge base.\r\nFolders are not kept. A copy whose name is taken gets a free name.\r\nThe source room is not changed. Its members, links, tags, logo, and settings are not carried over.\r\nThe job skips a file that it cannot copy and counts it in `skippedCount`.\r\nEach copied file is queued for indexing.\r\nEach call starts a new job, even while other jobs of yours are queued or running.\r\nThe job checks the AI agent limit again when it creates the knowledge base. Past the limit, it ends with an `error`.\r\nThe call returns 400 if the body cannot be read, or if `title` is missing, blank or too long.\r\nIt also returns 400 for a protected room without `confirmProtected`.\r\nCall `GET api/2.0/files/rooms/{id}/knowledgebase/summary` first to see whether the room is protected and has eligible files.\r\nIt returns 402 if the portal reached the AI agent limit of its plan.\r\nIt also returns 402 if the tariff of the portal is restricted.\r\nIt also returns 403 if AI features are turned off on the portal.\r\nIf no room has this id, the call returns 404.\n\nRaises the `knowledgeBase.created` webhook once the queued job creates the knowledge base. Raises the `file.copied` webhook for each file the queued job copies. Raises the `file.deleted` webhook for each copy a failed job deletes from a knowledge base it keeps. Raises the `knowledgeBase.deleted` webhook when a failed job deletes the knowledge base it created.",
         "operationId": "createKnowledgeBaseFromRoom",
         "parameters": [
           {
@@ -35905,13 +36167,13 @@
           "Rooms / AI"
         ],
         "summary": "Get the knowledge base creation progress",
-        "description": "Returns the progress of the jobs that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.\nPass `id` to read one job. Without it, the call lists all your jobs, oldest first.\nAny signed-in user can call it. The call shows only the jobs of your own account.\nThe call is read-only. This is the call to poll.\nRepeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.\nA non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.\nIf `roomId` still names a room next to an `error`, the job kept that room.\nIt keeps a room it cannot delete, or one that holds a folder or a file it did not copy.\nFrom a room it keeps, it deletes the copies it can name. A stopped job may leave some copies.\nIf the job fails while it creates the knowledge base, `roomId` stays -1, even if the room was saved.\nIf the worker stops before the job ends, the job deletes nothing, and its record is gone within 1 minute.\nThe record is kept for about 1 minute after the job ends.\nA job that waits in the queue for more than 1 minute is missing from the list until it ends.\nRead with its `id`, it is shown again once it starts.\nIf you have no job, or none with this `id`, the list is empty.\nIt returns 403 if AI features are turned off on the portal.\nIt also returns 402 if the tariff of the portal is restricted.",
+        "description": "Returns the progress of the jobs that `POST api/2.0/files/rooms/{id}/knowledgebase` started for your account.\r\nPass `id` to read one job. Without it, the call lists all your jobs, oldest first.\r\nAny signed-in user can call it. The call shows only the jobs of your own account.\r\nThe call is read-only. This is the call to poll.\r\nRepeat it until `isCompleted` is true. Then pass `roomId` to `GET api/2.0/files/rooms/{id}` to read the room.\r\nA non-null `error` means that the job failed. The job then deletes the knowledge base and sets `roomId` to -1.\r\nIf `roomId` still names a room next to an `error`, the job kept that room.\r\nIt keeps a room it cannot delete, or one that holds a folder or a file it did not copy.\r\nFrom a room it keeps, it deletes the copies it can name. A stopped job may leave some copies.\r\nIf the job fails while it creates the knowledge base, `roomId` stays -1, even if the room was saved.\r\nIf the worker stops before the job ends, the job deletes nothing. Its record is gone within about 11 minutes.\r\nThe record is kept for about 11 minutes after the job ends.\r\nA job that waits in the queue for more than 11 minutes is missing from the list until it ends.\r\nRead with its `id`, it is shown again once it starts.\r\nIf you have no job, or none with this `id`, the list is empty.\r\nIt returns 403 if AI features are turned off on the portal.\r\nIt also returns 402 if the tariff of the portal is restricted.",
         "operationId": "getKnowledgeBaseCreatingStatus",
         "parameters": [
           {
             "name": "id",
             "in": "query",
-            "description": "The job to report on, as `id` of the answer that started it. Without it, every job of the caller is reported.\nAn ID that is not among the caller's jobs gives an empty list, not an error.",
+            "description": "The job to report on, as `id` of the answer that started it. Without it, every job of the caller is reported.\r\nAn ID that is not among the caller's jobs gives an empty list, not an error.",
             "schema": {
               "examples": [
                 "3f2a9c1e5b7d4e8fa0c6b1d2e3f4a5b6"
@@ -40477,12 +40739,24 @@
             "type": "boolean",
             "description": "Whether the extension of the title is kept as it is: `true` stores the title verbatim, `false` rewrites a\r\nknown foreign format to the format the portal edits itself."
           },
+          "formUrl": {
+            "examples": [
+              "https://static-oforms.onlyoffice.com/files/en/pdf/83312.pdf?v=4.pdf"
+            ],
+            "maxLength": 2048,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The absolute address of a template file of the template gallery of the installation. It comes from the\r\ngallery's catalog, which names it when a template is picked there."
+          },
           "formId": {
             "examples": [
-              21
+              0
             ],
             "type": "integer",
-            "description": "A template of the template gallery of the installation to copy, named by the identifier the gallery reports for\r\nit; 0 means none.",
+            "description": "Not used: the id of a template of the template gallery, which older versions took. A value other than 0\r\nreturns 400; send the address of the template file in `formUrl` instead.",
             "format": "int32"
           }
         },
@@ -43508,6 +43782,16 @@
               "theme": {
                 "description": "The user theme settings.",
                 "$ref": "#/components/schemas/DarkThemeSettingsType"
+              },
+              "pluginTheme": {
+                "examples": [
+                  "sepia-theme:sepia"
+                ],
+                "type": [
+                  "null",
+                  "string"
+                ],
+                "description": "The plugin theme drawn over `theme`, as the web client writes it: the plugin name and the key of one of its\r\nthemes joined by a colon. Only `GET api/2.0/people/@self` fills it. Null in other answers and when the account uses `theme` alone."
               },
               "quotaLimit": {
                 "examples": [
@@ -48363,6 +48647,52 @@
         },
         "description": "The successful API response containing the FilesStatisticsResultDto object."
       },
+      "FillFormRequestDto": {
+        "required": [
+          "fields",
+          "fileId"
+        ],
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "examples": [
+              1234
+            ],
+            "type": "integer",
+            "description": "The id of the form, as reported by a listing of its folder such as `GET api/2.0/files/{folderId}`. In a form\r\nfilling room, the form the room offers or the caller's own draft of it in the \"In progress\" folder.",
+            "format": "int32"
+          },
+          "fields": {
+            "examples": [
+              {
+                "applicant": "Robert Brown",
+                "start": "2026-10-01",
+                "kind": "Paid",
+                "approved": "true"
+              }
+            ],
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "Values keyed by the key of each field, as the form author set it. Text as it should appear; a date as\r\n`yyyy-MM-dd` or an ISO 8601 date and time, read in the time zone of the document service when it has no offset; a list item or a radio button by its name; a check box as `true` or\r\n`false`; a field made of several parts as one text per part, as many as it has, joined by dots, with no dot\r\ninside a part, or an empty text for none."
+          },
+          "submit": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "True submits the filled form, as the Submit button of the editor does; false only saves the values."
+          }
+        },
+        "description": "A form in \"My documents\", a form filling room or a virtual data room, and the values to fill its fields with."
+      },
       "FillingFormResultDto": {
         "required": [
           "formNumber",
@@ -49454,6 +49784,140 @@
         },
         "description": "The successful API response containing the FolderDto object."
       },
+      "FormFieldDto": {
+        "required": [
+          "key",
+          "required",
+          "type"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "examples": [
+              "applicant"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The key the form author gave the field: the key of its value in the `fields` of a fill."
+          },
+          "type": {
+            "description": "What kind of field it is, which decides what value it takes.",
+            "$ref": "#/components/schemas/FormFieldType"
+          },
+          "fillable": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "True when a fill can set the field; false for a picture, a signature, a button, a kind the portal does not know,\r\na field that a PDF from another editor marks read-only, and a field with a blank key."
+          },
+          "role": {
+            "examples": [
+              "Employee"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The role the field belongs to; null for a field of no role and for every field of a PDF without the ONLYOFFICE\r\nform layer."
+          },
+          "mine": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "True when the field is the caller's to fill: the form is filled without assigned roles, or the field belongs to\r\nthe caller's role whose turn it is. With no turn of the caller's roles, a field of any of them."
+          },
+          "required": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "True when a submission needs a value in the field."
+          },
+          "tip": {
+            "examples": [
+              "Your full name as in your passport"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The hint the form author wrote for the field, which tells what to enter; null when there is none."
+          },
+          "placeholder": {
+            "examples": [
+              "Enter your name"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The text an empty field shows; null when there is none."
+          },
+          "options": {
+            "examples": [
+              [
+                "Paid",
+                "Unpaid"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The names a list or a group of radio buttons offers, one of which is the value; null for other kinds. A PDF\r\nwithout the ONLYOFFICE form layer lists every item it stores, which may include the hint an empty list shows."
+          },
+          "format": {
+            "examples": [
+              "dd.MM.yyyy"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The display format of a date field, such as `dd.MM.yyyy`; null for other kinds."
+          },
+          "maxLength": {
+            "examples": [
+              50
+            ],
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The most characters a text field takes; null when it has no limit.",
+            "format": "int32"
+          },
+          "parts": {
+            "examples": [
+              3
+            ],
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The number of parts of a field made of several parts, whose value is the parts joined by dots; null for other\r\nkinds.",
+            "format": "int32"
+          },
+          "value": {
+            "examples": [
+              "Robert Brown"
+            ],
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The value the field holds now: text as shown, a date in its display format, `true` or `false` for a check box,\r\nthe chosen name for a list or radio buttons. Null when the field is empty, for a picture or a signature, and for\r\nevery field when the caller may not copy the file or its room puts a watermark on it."
+          }
+        },
+        "description": "One field of a PDF form, described the way `POST api/2.0/docs/fillForm` takes its value."
+      },
       "FormFieldKeyChangeRequest": {
         "required": [
           "newKey",
@@ -49481,6 +49945,166 @@
           }
         },
         "description": "A field whose key the user changed in the editor."
+      },
+      "FormFieldType": {
+        "oneOf": [
+          {
+            "examples": [
+              "Other"
+            ],
+            "enum": [
+              "Other",
+              "Text",
+              "Complex",
+              "CheckBox",
+              "RadioButton",
+              "ComboBox",
+              "DropDown",
+              "Date",
+              "Picture",
+              "Signature"
+            ],
+            "type": "string",
+            "description": "[Other - Other, Text - Text, Complex - Complex, CheckBox - Check box, RadioButton - Radio button, ComboBox - Combo box, DropDown - Drop-down list, Date - Date, Picture - Picture, Signature - Signature]"
+          },
+          {
+            "examples": [
+              0
+            ],
+            "enum": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9
+            ],
+            "type": "integer",
+            "description": "[0 - Other, 1 - Text, 2 - Complex, 3 - Check box, 4 - Radio button, 5 - Combo box, 6 - Drop-down list, 7 - Date, 8 - Picture, 9 - Signature]",
+            "x-enum-varnames": [
+              "Other",
+              "Text",
+              "Complex",
+              "CheckBox",
+              "RadioButton",
+              "ComboBox",
+              "DropDown",
+              "Date",
+              "Picture",
+              "Signature"
+            ]
+          }
+        ],
+        "description": "The kind of a PDF form field, which decides the value it takes.",
+        "x-enum-type": "integer"
+      },
+      "FormFieldsDto": {
+        "required": [
+          "canFill",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "yourRoles": {
+            "examples": [
+              [
+                "Employee"
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles of the form assigned to the caller in a virtual data room, whatever their turn. Empty when the form\r\nhas roles and none is the caller's; null when the form is filled without assigned roles, so every field is the\r\ncaller's."
+          },
+          "canFill": {
+            "examples": [
+              true
+            ],
+            "type": "boolean",
+            "description": "True when `POST api/2.0/docs/fillForm` without `submit` would accept this form from the caller now; false when it\r\nwould refuse it, for example when the caller has no right to fill it, another role has the turn, the filling is\r\nstopped or done, the form is locked or open in the editor, or the form is a PDF from another editor whose roles the\r\nfill cannot tell apart."
+          },
+          "fields": {
+            "examples": [
+              [
+                {
+                  "key": "applicant",
+                  "type": 1,
+                  "fillable": true,
+                  "role": "Employee",
+                  "mine": true,
+                  "required": true,
+                  "tip": "Your full name",
+                  "value": null
+                }
+              ]
+            ],
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "description": "One field of a PDF form, described the way `POST api/2.0/docs/fillForm` takes its value.",
+              "$ref": "#/components/schemas/FormFieldDto"
+            },
+            "description": "The fields in the order the form lays them out; empty for a PDF without form fields."
+          }
+        },
+        "description": "The fields of a PDF form, and whether the caller can fill it now."
+      },
+      "FormFieldsWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "description": "The FormFieldsDto object returned by the operation.",
+            "$ref": "#/components/schemas/FormFieldsDto"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the FormFieldsDto object."
       },
       "FormFillingManageAction": {
         "oneOf": [
@@ -50723,6 +51347,56 @@
         },
         "description": "The successful API response containing the ItemKeyValuePairBooleanString object."
       },
+      "KnowledgeBaseCreatingStatusArrayWrapper": {
+        "type": "object",
+        "properties": {
+          "response": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusDto"
+            },
+            "description": "The list of KnowledgeBaseCreatingStatusDto objects returned by the operation."
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
+            "format": "int64"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "href": {
+                  "type": "string",
+                  "description": "URL of the link"
+                },
+                "action": {
+                  "type": "string",
+                  "description": "Action associated with the link"
+                }
+              }
+            },
+            "description": "List of links related to the response"
+          },
+          "status": {
+            "type": "integer",
+            "description": "HTTP status code of the response",
+            "format": "int32"
+          },
+          "statusCode": {
+            "type": "integer",
+            "description": "HTTP status code of the response (duplicate of status)",
+            "format": "int32"
+          }
+        },
+        "description": "The successful API response containing the list of KnowledgeBaseCreatingStatusDto objects."
+      },
       "KnowledgeBaseCreatingStatusDto": {
         "required": [
           "copiedCount",
@@ -50766,7 +51440,7 @@
               75.5
             ],
             "type": "number",
-            "description": "How far the job has got, in percent. It grows with every file handled and reaches 100 only after a\nsuccessful job.",
+            "description": "How far the job has got, in percent. It grows with every file handled and reaches 100 only after a\r\nsuccessful job.",
             "format": "double"
           },
           "error": {
@@ -50777,7 +51451,7 @@
               "null",
               "string"
             ],
-            "description": "Why the job failed or stopped, as a text you can show to the user. Null while the job runs and after a\nsuccessful one."
+            "description": "Why the job failed or stopped, as a text you can show to the user. Null while the job runs and after a\r\nsuccessful one."
           },
           "isCompleted": {
             "examples": [
@@ -50799,7 +51473,7 @@
               6
             ],
             "type": "integer",
-            "description": "The number of files of the room left out so far: those a knowledge base does not accept, those the caller\nmay not copy, and those whose copy failed.",
+            "description": "The number of files of the room left out so far: those a knowledge base does not accept, those the caller\r\nmay not copy, and those whose copy failed.",
             "format": "int32"
           }
         },
@@ -50919,7 +51593,7 @@
               0
             ],
             "type": "integer",
-            "description": "The number of files the calling account may read in a room whose files it may not copy or download. They are\ncounted here whatever their format and size. A file the account may not read is not counted anywhere.",
+            "description": "The number of files the calling account may read in a room whose files it may not copy or download. They are\r\ncounted here whatever their format and size. A file the account may not read is not counted anywhere.",
             "format": "int32"
           }
         },
@@ -50952,7 +51626,7 @@
             "description": "The title of the file, with its extension."
           },
           "reason": {
-            "description": "`None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,\nthe first that applies in this order: `NoAccess` (the calling account may read it but may not copy or download\nfiles of the room), `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size\nlimit of a knowledge base).",
+            "description": "`None` when the knowledge base would take the file; otherwise the one reason it would leave the file out,\r\nthe first that applies in this order: `NoAccess` (the calling account may read it but may not copy or download\r\nfiles of the room), `UnsupportedFormat` (a knowledge base does not index the format), `TooLarge` (over the size\r\nlimit of a knowledge base).",
             "$ref": "#/components/schemas/KnowledgeBaseSkipReason"
           }
         },
@@ -50974,7 +51648,7 @@
               42
             ],
             "type": "integer",
-            "description": "The number of files the knowledge base would take, at any depth of the room. Zero with `complete` true means\nthat the knowledge base cannot be made from this room.",
+            "description": "The number of files the knowledge base would take, at any depth of the room. Zero with `complete` true means\r\nthat the knowledge base cannot be made from this room.",
             "format": "int32"
           },
           "eligibleSize": {
@@ -50986,7 +51660,7 @@
             "format": "int64"
           },
           "skipped": {
-            "description": "The files the knowledge base would leave out, counted by the reason. A file with several reasons is counted\nonce.",
+            "description": "The files the knowledge base would leave out, counted by the reason. A file with several reasons is counted\r\nonce.",
             "$ref": "#/components/schemas/KnowledgeBaseSkippedFilesDto"
           },
           "protected": {
@@ -50994,7 +51668,7 @@
               false
             ],
             "type": "boolean",
-            "description": "Whether the room protects its content with a watermark, a download restriction or the Virtual Data Room type.\nThe knowledge base keeps none of them, so `POST api/2.0/files/rooms/{id}/knowledgebase` asks for\n`confirmProtected` when this is true."
+            "description": "Whether the room protects its content with a watermark, a download restriction or the Virtual Data Room type.\r\nThe knowledge base keeps none of them, so `POST api/2.0/files/rooms/{id}/knowledgebase` asks for\r\n`confirmProtected` when this is true."
           },
           "files": {
             "examples": [
@@ -51019,7 +51693,7 @@
               "description": "A file of the source room and whether a knowledge base made from the room would take it.",
               "$ref": "#/components/schemas/KnowledgeBaseSourceFileDto"
             },
-            "description": "The counted files, at any depth of the room, each with the decision for it. It holds at most 1000 of them, those\nwith the lowest IDs."
+            "description": "The counted files, at any depth of the room, each with the decision for it. It holds at most 1000 of them, those\r\nwith the lowest IDs."
           },
           "complete": {
             "examples": [
@@ -60792,56 +61466,6 @@
           }
         },
         "description": "The successful API response containing the XlsxReportResponseDto object."
-      },
-      "KnowledgeBaseCreatingStatusArrayWrapper": {
-        "type": "object",
-        "properties": {
-          "response": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/KnowledgeBaseCreatingStatusDto"
-            },
-            "description": "The list of KnowledgeBaseCreatingStatusDto objects returned by the operation."
-          },
-          "count": {
-            "type": "integer",
-            "description": "How many items this response carries: the length of the page for a list, 1 for a single object",
-            "format": "int32"
-          },
-          "total": {
-            "type": "integer",
-            "description": "How many items the whole list holds across all pages, for working out how many pages to request. Sent only by the operations that page their results, and left out of every other response",
-            "format": "int64"
-          },
-          "links": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "href": {
-                  "type": "string",
-                  "description": "URL of the link"
-                },
-                "action": {
-                  "type": "string",
-                  "description": "Action associated with the link"
-                }
-              }
-            },
-            "description": "List of links related to the response"
-          },
-          "status": {
-            "type": "integer",
-            "description": "HTTP status code of the response",
-            "format": "int32"
-          },
-          "statusCode": {
-            "type": "integer",
-            "description": "HTTP status code of the response (duplicate of status)",
-            "format": "int32"
-          }
-        },
-        "description": "The successful API response containing the list of KnowledgeBaseCreatingStatusDto objects."
       }
     },
     "headers": {

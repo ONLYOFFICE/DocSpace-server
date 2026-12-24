@@ -52,7 +52,7 @@ public class SubscriptionServiceCacheTests
     {
         // Arrange
         await using var provider = CreateServices();
-        var (cache, records, _) = CreateCache(provider);
+        var (cache, records) = CreateCache(provider);
         var store = await FillAsync(cache, [Record("user", "first")]);
 
         // Act
@@ -61,7 +61,8 @@ public class SubscriptionServiceCacheTests
 
         // Assert
         read.Should().BeSameAs(store);
-        read.GetSubscriptions("user", null).Select(r => r.ObjectId).Should().BeEquivalentTo("first", "second");
+        read.GetSubscriptions().Select(r => r.ObjectId).Should().BeEquivalentTo("first", "second");
+        read.GetSubscription("user", "second").Should().NotBeNull();
     }
 
     [Fact]
@@ -69,7 +70,7 @@ public class SubscriptionServiceCacheTests
     {
         // Arrange
         await using var provider = CreateServices();
-        var (cache, records, _) = CreateCache(provider);
+        var (cache, records) = CreateCache(provider);
         var store = await FillAsync(cache, [Record("user", "first")]);
 
         // Act
@@ -80,62 +81,14 @@ public class SubscriptionServiceCacheTests
     }
 
     [Fact]
-    public async Task RemovedSubscriptions_OfAnObject_LeaveTheOtherObjects()
-    {
-        // Arrange
-        await using var provider = CreateServices();
-        var (cache, records, _) = CreateCache(provider);
-        var store = await FillAsync(cache, [Record("user", "first"), Record("other", "first"), Record("user", "second")]);
-
-        // Act
-        await records.PublishAsync(new SubscriptionRecord { Tenant = TenantId, SourceId = Source, ActionId = Action, ObjectId = "first" }, CacheNotifyAction.Remove);
-
-        // Assert
-        store.GetSubscriptions().Should().ContainSingle().Which.ObjectId.Should().Be("second");
-    }
-
-    [Fact]
-    public async Task RemovedSubscriptions_OfTheWholeAction_EmptyTheStore()
-    {
-        // Arrange
-        await using var provider = CreateServices();
-        var (cache, records, _) = CreateCache(provider);
-        var store = await FillAsync(cache, [Record("user", "first"), Record("user", "second")]);
-
-        // Act
-        await records.PublishAsync(new SubscriptionRecord { Tenant = TenantId, SourceId = Source, ActionId = Action }, CacheNotifyAction.Remove);
-
-        // Assert
-        store.GetSubscriptions().Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task ChangedMethod_OfARecipient_DropsTheKeptOnes()
-    {
-        // Arrange
-        await using var provider = CreateServices();
-        var (cache, _, methods) = CreateCache(provider);
-        var kept = new SubscriptionMethod { Tenant = TenantId, Source = Source, Action = Action, Recipient = "user", Methods = ["email.sender"] };
-        var store = await FillAsync(cache, [], [kept]);
-
-        // Act: the notification names the recipient and not the methods, so the kept ones are dropped
-        await methods.PublishAsync(new SubscriptionMethod { Tenant = TenantId, Source = Source, Action = Action, Recipient = "user", Methods = ["telegram.sender"] }, CacheNotifyAction.Any);
-
-        // Assert
-        store.GetSubscriptionMethods("user").Should().BeEmpty();
-    }
-
-    [Fact]
     public async Task Notification_AboutAnActionWithNoKeptStore_KeepsNone()
     {
         // Arrange
         await using var provider = CreateServices();
-        var (cache, records, methods) = CreateCache(provider);
+        var (cache, records) = CreateCache(provider);
 
         // Act
         await records.PublishAsync(Record("user", "first"), CacheNotifyAction.InsertOrUpdate);
-        await records.PublishAsync(Record("user", "first"), CacheNotifyAction.Remove);
-        await methods.PublishAsync(new SubscriptionMethod { Tenant = TenantId, Source = Source, Action = Action, Recipient = "user" }, CacheNotifyAction.Any);
 
         // Assert: the next read takes the stored rows
         (await cache.Cache.TryGetAsync<SubscriptionsStore>(Key, token: TestContext.Current.CancellationToken)).HasValue.Should().BeFalse();
@@ -146,12 +99,12 @@ public class SubscriptionServiceCacheTests
     {
         // Arrange
         await using var provider = CreateServices();
-        var (cache, records, _) = CreateCache(provider);
+        var (cache, records) = CreateCache(provider);
         var store = await FillAsync(cache, [Record("user", "first")]);
 
         // Act
-        await records.PublishAsync(new SubscriptionRecord { Tenant = TenantId + 1, SourceId = Source, ActionId = Action }, CacheNotifyAction.Remove);
-        await records.PublishAsync(new SubscriptionRecord { Tenant = TenantId, SourceId = Source, ActionId = "another" }, CacheNotifyAction.Remove);
+        await records.PublishAsync(new SubscriptionRecord { Tenant = TenantId + 1, SourceId = Source, ActionId = Action, RecipientId = "user", ObjectId = "second", Subscribed = true }, CacheNotifyAction.InsertOrUpdate);
+        await records.PublishAsync(new SubscriptionRecord { Tenant = TenantId, SourceId = Source, ActionId = "another", RecipientId = "user", ObjectId = "second", Subscribed = true }, CacheNotifyAction.InsertOrUpdate);
 
         // Assert
         store.GetSubscriptions().Should().ContainSingle();
@@ -165,9 +118,9 @@ public class SubscriptionServiceCacheTests
     }
 
     // The fill of CachedSubscriptionService, with the stored rows replaced by the rows of the test.
-    private static async Task<SubscriptionsStore> FillAsync(SubscriptionServiceCache cache, SubscriptionRecord[] records, SubscriptionMethod[]? methods = null)
+    private static async Task<SubscriptionsStore> FillAsync(SubscriptionServiceCache cache, SubscriptionRecord[] records)
     {
-        return await cache.Cache.GetOrSetAsync(Key, _ => Task.FromResult(new SubscriptionsStore(records, methods ?? [])), _duration, token: TestContext.Current.CancellationToken);
+        return await cache.Cache.GetOrSetAsync(Key, _ => Task.FromResult(new SubscriptionsStore(records, [])), _duration, token: TestContext.Current.CancellationToken);
     }
 
     private static ServiceProvider CreateServices()
@@ -179,11 +132,10 @@ public class SubscriptionServiceCacheTests
         return services.BuildServiceProvider();
     }
 
-    private static (SubscriptionServiceCache Cache, ICacheNotify<SubscriptionRecord> Records, ICacheNotify<SubscriptionMethodCache> Methods) CreateCache(ServiceProvider provider)
+    private static (SubscriptionServiceCache Cache, ICacheNotify<SubscriptionRecord> Records) CreateCache(ServiceProvider provider)
     {
         var records = new MemoryCacheNotify<SubscriptionRecord>();
-        var methods = new MemoryCacheNotify<SubscriptionMethodCache>();
 
-        return (new SubscriptionServiceCache(records, methods, provider.GetRequiredService<IFusionCacheProvider>()), records, methods);
+        return (new SubscriptionServiceCache(records, provider.GetRequiredService<IFusionCacheProvider>()), records);
     }
 }

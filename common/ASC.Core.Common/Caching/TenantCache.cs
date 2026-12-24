@@ -69,34 +69,6 @@ internal class TenantCache(IFusionCacheProvider cacheProvider, CoreBaseSettings 
         return GetOrLoadByKeyAsync(GetTenantCacheKey(name), load);
     }
 
-    public Tenant GetOrLoad(string name, Func<Tenant> load)
-    {
-        var key = GetTenantCacheKey(name);
-
-        Func<FusionCacheFactoryExecutionContext<Tenant>, CancellationToken, Tenant> factory = (ctx, token) =>
-        {
-            var tenant = load();
-            if (tenant == null)
-            {
-                ctx.Options.SetSkipMemoryCacheWrite();
-
-                return null;
-            }
-
-            var tags = GetTags(tenant.Id);
-            ctx.Tags = tags;
-
-            foreach (var otherKey in GetOtherCacheKeys(tenant, key))
-            {
-                _cache.Set(otherKey, tenant, _expiration, tags, token);
-            }
-
-            return tenant;
-        };
-
-        return _cache.GetOrSet(key, factory, _expiration, token: CancellationToken.None);
-    }
-
     public ValueTask ResetAsync(int tenantId)
     {
         return _cache.RemoveByTagAndNotifyAsync(GetTags(tenantId)[0]);

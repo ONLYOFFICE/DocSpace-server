@@ -75,6 +75,7 @@ global using FluentAssertions;
 global using Microsoft.EntityFrameworkCore.Migrations.Operations;
 global using Microsoft.Extensions.Configuration;
 global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Logging.Abstractions;
 
 global using SocketIOClient.Exceptions;
 

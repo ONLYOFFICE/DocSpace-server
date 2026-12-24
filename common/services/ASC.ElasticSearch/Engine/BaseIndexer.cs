@@ -316,11 +316,6 @@ public abstract class BaseIndexer<T>(Client client,
         return response;
     }
 
-    public void Flush()
-    {
-        client.Instance.Indices.Flush(new FlushRequest(IndexName));
-    }
-
     public async Task RefreshAsync()
     {
         await client.Instance.Indices.RefreshAsync(new RefreshRequest(IndexName));
@@ -830,15 +825,6 @@ public abstract class BaseIndexer<T>(Client client,
         var descriptor = func(selector).Where(r => r.TenantId, tenantId);
 
         return descriptor.GetDescriptorForUpdate(this, GetScriptUpdateByQuery(data, fields), immediately);
-    }
-
-    private Func<UpdateByQueryDescriptor<T>, IUpdateByQueryRequest> GetDescriptorForUpdate(T data, Expression<Func<Selector<T>, Selector<T>>> expression, int tenantId, UpdateAction action, Expression<Func<T, IList>> fields, bool immediately = true)
-    {
-        var func = expression.Compile();
-        var selector = new Selector<T>(serviceProvider);
-        var descriptor = func(selector).Where(r => r.TenantId, tenantId);
-
-        return descriptor.GetDescriptorForUpdate(this, GetScriptForUpdate(data, action, fields), immediately);
     }
 }
 

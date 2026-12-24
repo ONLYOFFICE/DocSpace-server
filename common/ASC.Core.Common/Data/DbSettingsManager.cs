@@ -49,14 +49,6 @@ public class SettingsManager(
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault
     };
 
-    public async Task ClearCacheAsync<T>() where T : class, ISettings<T>
-    {
-        var tenantId = tenantManager.GetCurrentTenantId();
-        var key = $"{T.ID}{tenantId}{Guid.Empty}";
-
-        await fusionCache.RemoveAsync(key);
-    }
-
     public T GetDefault<T>() where T : class, ISettings<T>
     {
         var settingsInstance = ActivatorUtilities.CreateInstance<T>(serviceProvider);

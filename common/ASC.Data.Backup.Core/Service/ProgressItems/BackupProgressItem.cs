@@ -395,11 +395,6 @@ public class BackupProgressItem : BaseBackupProgressItem, IDisposable
         return expire - now < _billingSessionExtendBefore && now >= retryAfter;
     }
 
-    public override object Clone()
-    {
-        return MemberwiseClone();
-    }
-
     public void Dispose()
     {
         _billingSessionSemaphore.Dispose();

@@ -39,11 +39,10 @@ internal class ProviderFileDao(
     TenantManager tenantManager,
     CrossDao crossDao,
     SelectorFactory selectorFactory,
-    ISecurityDao<string> securityDao,
     IDbContextFactory<FilesDbContext> dbContextFactory,
     IProviderDao providerDao,
     TenantUtil tenantUtil)
-    : ProviderDaoBase(serviceProvider, tenantManager, crossDao, selectorFactory, securityDao), IFileDao<string>
+    : ProviderDaoBase(serviceProvider, tenantManager, crossDao, selectorFactory), IFileDao<string>
 {
     public async Task InvalidateCacheAsync(string fileId)
     {
@@ -618,15 +617,6 @@ internal class ProviderFileDao(
         var fileDao = selector.GetFileDao(fileId);
 
         return await fileDao.UpdateCommentAsync(selector.ConvertId(fileId), fileVersion, comment);
-    }
-
-    public async Task CompleteVersionAsync(string fileId, int fileVersion)
-    {
-        var selector = _selectorFactory.GetSelector(fileId);
-
-        var fileDao = selector.GetFileDao(fileId);
-
-        await fileDao.CompleteVersionAsync(selector.ConvertId(fileId), fileVersion);
     }
 
     public async Task ContinueVersionAsync(string fileId, int fileVersion)

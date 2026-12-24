@@ -268,23 +268,6 @@ public sealed class UserInfo : IDirectRecipient, ICloneable
         return MemberwiseClone();
     }
 
-
-    internal string ContactsToString()
-    {
-        if (ContactsList == null || ContactsList.Count == 0)
-        {
-            return null;
-        }
-
-        var sBuilder = new StringBuilder();
-        foreach (var contact in ContactsList)
-        {
-            sBuilder.Append($"{contact}|");
-        }
-
-        return sBuilder.ToString();
-    }
-
     internal UserInfo ContactsFromString(string contacts)
     {
         if (string.IsNullOrEmpty(contacts))

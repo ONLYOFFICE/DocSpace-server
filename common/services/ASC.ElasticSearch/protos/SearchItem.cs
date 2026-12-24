@@ -41,23 +41,3 @@ public record ClearIndexAction
     [ProtoMember(1)]
     public string Id { get; set; }
 }
-
-[ProtoContract]
-public record ReIndexAction
-{
-    [ProtoMember(1)]
-    public int Tenant { get; set; }
-
-    [ProtoMember(2)]
-    public List<string> Names { get; set; }
-}
-
-[ProtoContract]
-public record IndexAction
-{
-    [ProtoMember(1)]
-    public string Indexing { get; set; }
-
-    [ProtoMember(2)]
-    public long LastIndexed { get; set; }
-}

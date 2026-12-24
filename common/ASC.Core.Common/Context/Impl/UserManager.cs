@@ -897,11 +897,6 @@ public class UserManager(
         return await userService.GetInvitationLinkAsync(Tenant.Id, employeeType);
     }
 
-    public async Task<List<InvitationLink>> GetInvitationLinksAsync()
-    {
-        return await userService.GetInvitationLinksAsync(Tenant.Id);
-    }
-
     public async Task UpdateInvitationLinkAsync(Guid id, DateTime expiration, int? maxUseCount)
     {
         await userService.UpdateInvitationLinkAsync(Tenant.Id, id, expiration, maxUseCount);

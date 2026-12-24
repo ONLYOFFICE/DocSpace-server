@@ -51,10 +51,7 @@ public class PortalImmediateDeletionTests(AspireAppFixture fixture) : PortalLife
 
         // Not through Web.Api: the alias is renamed at once, and a server installation answers an address it does
         // not know as its default portal. The system API tells it: the old name is free to register again.
-        var (status, body) = await ApiSystemAsync(HttpMethod.Post, "portal/validateportalname", new { portalName = Clients.PortalName });
-
-        status.Should().Be(HttpStatusCode.OK, "the old name can be registered again");
-        body.GetProperty("message").GetString().Should().Be("portalNameReadyToRegister");
+        (await ValidatePortalNameAsync(Clients.PortalName)).Message.Should().Be("portalNameReadyToRegister", "the old name can be registered again");
     }
 
     [Fact]

@@ -61,7 +61,5 @@ public class PeopleProduct : Product
             AdminOpportunities = () => PeopleResource.ProductAdminOpportunities.Split('|').ToList(),
             UserOpportunities = () => PeopleResource.ProductUserOpportunities.Split('|').ToList()
         };
-
-        //SearchHandlerManager.Registry(new SearchHandler());
     }
 }

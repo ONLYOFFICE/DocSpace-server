@@ -69,11 +69,6 @@ public interface ICompress : IDisposable
     Task CloseEntry();
 
     /// <summary>
-    /// Returns the resource title (does not affect the work of the class).
-    /// </summary>
-    Task<string> GetTitle();
-
-    /// <summary>
     /// Returns the archive extension (does not affect the work of the class).
     /// </summary>
     Task<string> GetArchiveExtension();

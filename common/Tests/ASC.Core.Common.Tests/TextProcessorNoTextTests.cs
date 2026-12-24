@@ -110,11 +110,47 @@ public class TextProcessorNoTextTests
         chunks.Should().NotBeEmpty();
     }
 
-    private static TextProcessor CreateProcessor(string? extracted)
+    [Theory]
+    [InlineData(".txt")]
+    [InlineData(".md")]
+    public async Task ProcessAsync_BinaryBytesUnderATextName_Throws(string extension)
+    {
+        // The extractor would answer with text: the plain-text path refuses the file before it.
+        var processor = CreateProcessor("Hello knowledge base");
+
+        var act = () => ReadAllAsync(processor, "PK\u0003\u0004 binary content", extension);
+
+        await act.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    [Theory]
+    [InlineData(".csv")]
+    [InlineData(".json")]
+    public async Task ProcessAsync_BinaryBytesUnderACsvOrJsonName_DoNotReachTheBinaryCheck(string extension)
+    {
+        var processor = CreateProcessor(null);
+
+        var chunks = await ReadAllAsync(processor, "PK\u0003\u0004 binary content", extension);
+
+        chunks.Should().NotBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(".txt")]
+    [InlineData(".md")]
+    public async Task ProcessAsync_TextFileOverTheSizeLimit_Throws(string extension)
+    {
+        var processor = CreateProcessor("Hello knowledge base", maxInputBytes: 8);
+
+        var act = () => ReadAllAsync(processor, "plain text", extension);
+
+        await act.Should().ThrowAsync<InvalidDataException>();
+    }
+
+    private static TextProcessor CreateProcessor(string? extracted, long maxInputBytes = 1024 * 1024)
     {
         var services = new ServiceCollection()
-            .AddSingleton<ITextExtractor>(new FixedTextExtractor(extracted))
-            .AddSingleton<DocumentTextExtractor>()
+            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FixedTextExtractor(extracted), maxInputBytes, TimeSpan.FromMinutes(5), 3, NullLogger<DocumentTextExtractor>.Instance))
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<CsvDocumentProcessingStrategy>()
             .AddSingleton<JsonDocumentProcessingStrategy>()
@@ -136,7 +172,7 @@ public class TextProcessorNoTextTests
         };
 
         var chunks = new List<string>();
-        await foreach (var chunk in processor.ProcessAsync(stream, stream.Length, extension, settings, TestContext.Current.CancellationToken))
+        await foreach (var chunk in processor.ProcessAsync(new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, extension), settings, TestContext.Current.CancellationToken))
         {
             chunks.Add(chunk);
         }
@@ -146,7 +182,7 @@ public class TextProcessorNoTextTests
 
     private sealed class FixedTextExtractor(string? text) : ITextExtractor
     {
-        public Task<string?> ExtractAsync(Stream content, long contentLength)
+        public Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
         {
             return Task.FromResult(text);
         }

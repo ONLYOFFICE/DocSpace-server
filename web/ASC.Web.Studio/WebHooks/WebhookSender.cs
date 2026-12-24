@@ -32,7 +32,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 using ASC.Core.Common.Security;
-using ASC.MessagingSystem.Core;
 using ASC.MessagingSystem.EF.Model;
 using ASC.Webhooks.Core.EF.Model;
 

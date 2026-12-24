@@ -708,11 +708,6 @@ public class FileSecurity(
         return await CanShareAsync(entry, authContext.CurrentAccount.ID);
     }
 
-    public Task<bool> CanConvertAsync<T>(FileEntry<T> entry, Guid userId)
-    {
-        return CanAsync(entry, userId, FilesSecurityActions.Convert);
-    }
-
     public Task<bool> CanConvertAsync<T>(FileEntry<T> entry)
     {
         return CanAsync(entry, authContext.CurrentAccount.ID, FilesSecurityActions.Convert);
@@ -940,28 +935,6 @@ public class FileSecurity(
                 {
                     return ([entry.RootCreateBy], sharedAccess);
                 }
-                break;
-
-            case FolderType.BUNCH:
-                if (action == FilesSecurityActions.Read)
-                {
-                    var folderDao = daoFactory.GetFolderDao<T>();
-                    var root = await folderDao.GetFolderAsync(entry.RootId);
-                    if (root != null)
-                    {
-                        var path = await folderDao.GetBunchObjectIDAsync(root.Id);
-
-                        var adapter = FilesIntegration.GetFileSecurity(path);
-
-                        if (adapter != null)
-                        {
-                            return (await adapter.WhoCanReadAsync(entry), sharedAccess);
-                        }
-                    }
-                }
-
-                // TODO: For Projects and other
-                defaultRecords = null;
                 break;
 
             case FolderType.VirtualRooms:

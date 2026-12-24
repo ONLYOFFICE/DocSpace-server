@@ -73,7 +73,7 @@ public class PortalRenameTests(AspireAppFixture fixture) : PortalLifecycleTestBa
     [Fact]
     public async Task Rename_AliasOfAnotherPortal_ReturnsBadRequest()
     {
-        var other = await Fixture.RegisterPortalAsync(new RegisterPortalModel
+        var other = await Fixture.RegisterPortalAsync(new TenantModel
         {
             PortalName = FreePortalName(),
             FirstName = "Portal",

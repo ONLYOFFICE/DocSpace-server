@@ -31,8 +31,6 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using ASC.AI.Integration.Messages;
-
 namespace ASC.AI.Models.RequestDto.Messages;
 
 public class MessagesCursorDto

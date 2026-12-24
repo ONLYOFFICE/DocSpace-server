@@ -73,11 +73,6 @@ public class LogoDto
     /// </summary>
     /// <example>{"id": "default_cover", "data": "base64-image-data..."}</example>
     public LogoCoverDto Cover { get; set; }
-
-    public bool IsDefault()
-    {
-        return string.IsNullOrEmpty(Original);
-    }
 }
 
 /// <summary>

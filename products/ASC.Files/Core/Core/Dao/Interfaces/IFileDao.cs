@@ -390,12 +390,6 @@ public interface IFileDao<T>
     /// <param name="comment">new comment</param>
     Task<string> UpdateCommentAsync(T fileId, int fileVersion, string comment);
     /// <summary>
-    ///   Complete file version
-    /// </summary>
-    /// <param name="fileId">file id</param>
-    /// <param name="fileVersion">file version</param>
-    Task CompleteVersionAsync(T fileId, int fileVersion);
-    /// <summary>
     ///   Continue file version
     /// </summary>
     /// <param name="fileId">file id</param>
@@ -502,14 +496,6 @@ public interface IFileDao<T>
     /// <returns></returns>
     IAsyncEnumerable<File<T>> GetFilesAsync(IEnumerable<T> parentIds, FilterType filterType, bool subjectGroup, Guid subjectID, string searchText, string[] extension,
         bool searchInContent);
-    /// <summary>
-    /// Search the list of files containing text
-    /// Only in TMFileDao
-    /// </summary>
-    /// <param name="text">search text</param>
-    /// <param name="bunch"></param>
-    /// <returns>list of files</returns>
-    IAsyncEnumerable<File<T>> SearchAsync(string text, bool bunch = false);
     /// <summary>
     ///   Checks whether file exists on storage
     /// </summary>

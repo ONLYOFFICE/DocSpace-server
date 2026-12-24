@@ -623,11 +623,6 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         return Task.FromResult(string.Empty);
     }
 
-    public Task CompleteVersionAsync(string fileId, int fileVersion)
-    {
-        return Task.CompletedTask;
-    }
-
     public Task ContinueVersionAsync(string fileId, int fileVersion)
     {
         return Task.FromResult(0);
@@ -727,11 +722,6 @@ internal abstract class ThirdPartyFileDao<TFile, TFolder, TItem>(
         bool searchInContent)
     {
         return AsyncEnumerable.Empty<File<string>>();
-    }
-
-    public IAsyncEnumerable<File<string>> SearchAsync(string text, bool bunch)
-    {
-        return null;
     }
 
     public Task<bool> IsExistOnStorageAsync(File<string> file)

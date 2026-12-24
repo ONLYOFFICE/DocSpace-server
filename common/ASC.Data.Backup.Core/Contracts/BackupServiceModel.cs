@@ -80,13 +80,6 @@ public class StartTransferRequest
     public bool NotifyUsers { get; init; }
 }
 
-public class TransferRegion
-{
-    public string Name { get; set; }
-    public string BaseDomain { get; set; }
-    public bool IsCurrentRegion { get; set; }
-}
-
 public class StartRestoreRequest
 {
     public int TenantId { get; set; }

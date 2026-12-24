@@ -51,16 +51,4 @@ internal static partial class EntryManagerLogger
 
     [LoggerMessage(LogLevel.Error, "Error on update {fileId} to version {version}")]
     public static partial void ErrorUpdateFile(this ILogger<EntryManager> logger, string fileId, int version, Exception exception);
-
-    [LoggerMessage(LogLevel.Information, "Delete folder {folderId} in {parentId}")]
-    public static partial void InformationDeleteFolder(this ILogger<EntryManager> logger, string folderId, string parentId);
-
-    [LoggerMessage(LogLevel.Information, "Delete file {fileId} in {parentId}")]
-    public static partial void InformationDeletefile(this ILogger<EntryManager> logger, string fileId, string parentId);
-
-    [LoggerMessage(LogLevel.Information, "Move shared folder {folderId} from {parentId} to {toId}")]
-    public static partial void InformationMoveSharedFolder(this ILogger<EntryManager> logger, string folderId, string parentId, string toId);
-
-    [LoggerMessage(LogLevel.Information, "Move shared folder {fileId} from {parentId} to {toId}")]
-    public static partial void InformationMoveSharedFile(this ILogger<EntryManager> logger, string fileId, string parentId, string toId);
 }

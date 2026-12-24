@@ -66,12 +66,6 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public Task ClearFileOrderAsync(int tenantId, int parentFolderId, FileEntryType entryType)
-    {
-        return AbstractQueries.ClearFileOrderAsync(this, tenantId, parentFolderId, entryType);
-    }
-
-    [PreCompileQuery]
     public Task<int> GetLastFileOrderAsync(int tenantId, int parentFolderId)
     {
         return AbstractQueries.GetLastFileOrderAsync(this, tenantId, parentFolderId);
@@ -641,13 +635,6 @@ static file class AbstractQueries
             ctx.FileOrder
                 .AsTracking()
                 .FirstOrDefault(r => r.TenantId == tenantId && r.EntryId == entryId && r.EntryType == entryType));
-
-    public static readonly Func<FilesDbContext, int, int, FileEntryType, Task> ClearFileOrderAsync =
-    Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-        (FilesDbContext ctx, int tenantId, int parentFolderId, FileEntryType entryType) =>
-            ctx.FileOrder
-                .Where(r => r.TenantId == tenantId && r.EntryType == entryType && r.ParentFolderId == parentFolderId)
-                .ExecuteDelete());
 
 
     public static readonly Func<FilesDbContext, int, int, Task<int>> GetLastFileOrderAsync =
