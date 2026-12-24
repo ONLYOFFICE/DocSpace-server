@@ -238,11 +238,13 @@ public class MultiRegionController(
 
             var tenantUsers = await multiRegionProvider.FindTenantsByEmailAsync(inDto.Email);
 
+            var passwordStamps = await multiRegionProvider.GetUserPasswordStampsAsync(tenantUsers);
+
             var result = new List<TenantLinksResponseDto>();
 
             foreach (var tenantUser in tenantUsers)
             {
-                var passwordStamp = await multiRegionProvider.GetUserPasswordStampAsync(tenantUser.TenantRegion, tenantUser.TenantId, tenantUser.UserId);
+                var passwordStamp = passwordStamps[(tenantUser.TenantRegion, tenantUser.TenantId, tenantUser.UserId)];
                 var portalDomain = GetPortalDomain(commonConstants.BaseDomain, tenantUser.TenantAlias, tenantUser.TenantMappedDomain);
                 var passwordPath = GetPasswordPath(tenantUser.TenantId, tenantUser.UserEmail, tenantUser.UserId, passwordStamp.ToString("s"));
                 result.Add(new TenantLinksResponseDto(portalDomain, passwordPath));
