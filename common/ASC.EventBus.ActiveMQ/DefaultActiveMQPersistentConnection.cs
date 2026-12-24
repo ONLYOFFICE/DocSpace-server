@@ -46,11 +46,6 @@ public class DefaultActiveMQPersistentConnection(IConnectionFactory connectionFa
 
     public bool IsConnected => _connection is { IsStarted: true } && !_disposed;
 
-    public async Task<ISession> CreateSessionAsync()
-    {
-        return await CreateSessionAsync(AcknowledgementMode.AutoAcknowledge);
-    }
-
     public void Dispose()
     {
         if (_disposed)

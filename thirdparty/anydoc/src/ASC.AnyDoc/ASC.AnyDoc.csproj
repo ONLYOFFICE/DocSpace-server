@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>ASC.AnyDoc</PackageId>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0</AssemblyVersion>
+    <FileVersion>1.0.0</FileVersion>
+    <Authors>Ascensio System SIA</Authors>
+    <Description>Converts a document to Markdown with anydoc compiled to WebAssembly and run in-process under Wasmtime, with a memory limit, a timeout and cancellation per conversion.</Description>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ASC.AnyDoc.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="contentFiles/any/any/ASC.AnyDoc.THIRD-PARTY-NOTICES.txt" PackageCopyToOutput="true" />
+    <None Include="runtimes\**\native\*" Exclude="runtimes\**\*.pdb" Pack="true" PackagePath="runtimes" />
+    <None Update="runtimes\$(NETCoreSdkPortableRuntimeIdentifier)\native\*" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AnyDocNative Include="runtimes\win-x64\native\anydoc_host.dll" />
+    <AnyDocNative Include="runtimes\linux-x64\native\libanydoc_host.so" />
+    <AnyDocNative Include="runtimes\linux-arm64\native\libanydoc_host.so" />
+    <AnyDocNative Include="runtimes\osx-arm64\native\libanydoc_host.dylib" />
+  </ItemGroup>
+
+  <Target Name="CheckAnyDocNatives" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('%(AnyDocNative.FullPath)')" Text="%(AnyDocNative.Identity) is missing: build it with cargo xtask build-native before packing." />
+  </Target>
+
+</Project>

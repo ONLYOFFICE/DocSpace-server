@@ -7,6 +7,8 @@ ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
 COPY ["Directory.Packages.props", "."]
+COPY ["NuGet.Config", "."]
+COPY [".nuget/packages/", ".nuget/packages/"]
 COPY ["common/services/ASC.Monolith/ASC.Monolith.csproj", "common/services/ASC.Monolith/"]
 # Core
 COPY ["common/ASC.Api.Core/ASC.Api.Core.csproj", "common/ASC.Api.Core/"]
@@ -44,6 +46,7 @@ COPY ["web/ASC.Web.Api/ASC.Web.Api.csproj", "web/ASC.Web.Api/"]
 COPY ["web/ASC.Web.Studio/ASC.Web.Studio.csproj", "web/ASC.Web.Studio/"]
 # Products
 COPY ["products/ASC.Files/Core/ASC.Files.Core.csproj", "products/ASC.Files/Core/"]
+COPY ["products/ASC.Files/TextExtraction/ASC.Files.TextExtraction.csproj", "products/ASC.Files/TextExtraction/"]
 COPY ["products/ASC.Files/Server/ASC.Files.csproj", "products/ASC.Files/Server/"]
 COPY ["products/ASC.Files/Worker/ASC.Files.Worker.csproj", "products/ASC.Files/Worker/"]
 COPY ["products/ASC.People/Server/ASC.People.csproj", "products/ASC.People/Server/"]

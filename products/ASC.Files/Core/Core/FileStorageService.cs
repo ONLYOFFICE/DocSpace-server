@@ -2095,9 +2095,9 @@ public class FileStorageService //: IFileStorageService
             file.Title = FileUtility.ReplaceFileExtension(title, fileExt);
         }
 
-        if (fileWrapper.FormId != 0)
+        if (!string.IsNullOrEmpty(fileWrapper.FormUrl))
         {
-            await using var stream = await oFormRequestManager.Get(fileWrapper.FormId, fileExt);
+            await using var stream = await oFormRequestManager.Get(fileWrapper.FormUrl, fileExt);
             file.ContentLength = stream.Length;
 
             if (FileUtility.GetFileTypeByExtention(fileExt) == FileType.Pdf)
@@ -4548,21 +4548,6 @@ public class FileStorageService //: IFileStorageService
         await Task.WhenAll(tasks);
     }
 
-    public async IAsyncEnumerable<FileEntry<T>> GetTemplatesAsync<T>(FilterType filter, int from, int count, bool subjectGroup, Guid? subjectId, string searchText, string[] extension,
-        bool searchInContent)
-    {
-        subjectId ??= Guid.Empty;
-        var folderDao = daoFactory.GetFolderDao<T>();
-        var fileDao = daoFactory.GetFileDao<T>();
-
-        var result = entryManager.GetTemplatesAsync(folderDao, fileDao, filter, subjectGroup, subjectId.Value, searchText, extension, searchInContent);
-
-        await foreach (var r in result.Skip(from).Take(count))
-        {
-            yield return r;
-        }
-    }
-
     #endregion
 
     public async Task<bool> IsPublicAsync<T>(T entryId)
@@ -5423,95 +5408,6 @@ public class FileStorageService //: IFileStorageService
         room.Pinned = pin;
 
         await socketManager.UpdateFolderAsync(room);
-
-        return room;
-    }
-
-    public async Task<Folder<T>> SetRoomSettingsAsync<T>(T folderId, bool? indexing, bool? denyDownload)
-    {
-        var folderDao = daoFactory.GetFolderDao<T>();
-        var room = await folderDao.GetFolderAsync(folderId);
-
-        if (room == null)
-        {
-            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_FolderNotFound);
-        }
-
-        if (!await fileSecurity.CanEditAsync(room))
-        {
-            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
-        }
-
-        if (!room.IsRoom)
-        {
-            return room;
-        }
-
-        if (indexing.HasValue && room.SettingsIndexing != indexing)
-        {
-            if (indexing.Value)
-            {
-                await ReOrderAsync(room.Id, true, true);
-            }
-
-            room.SettingsIndexing = indexing.Value;
-            await folderDao.SaveFolderAsync(room);
-
-            await filesMessageService.SendAsync(indexing.Value
-                ? MessageAction.RoomIndexingEnabled
-                : MessageAction.RoomIndexingDisabled, room);
-        }
-
-        if (denyDownload.HasValue && room.SettingsDenyDownload != denyDownload)
-        {
-            room.SettingsDenyDownload = denyDownload.Value;
-            await folderDao.SaveFolderAsync(room);
-
-            await filesMessageService.SendAsync(denyDownload.Value
-                ? MessageAction.RoomDenyDownloadEnabled
-                : MessageAction.RoomDenyDownloadDisabled, room, room.Title);
-        }
-
-        return room;
-    }
-
-    public async Task<Folder<T>> SetRoomLifetimeSettingsAsync<T>(T folderId, RoomDataLifetime lifetime)
-    {
-        var folderDao = daoFactory.GetFolderDao<T>();
-        var room = await folderDao.GetFolderAsync(folderId);
-
-        if (room == null)
-        {
-            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_FolderNotFound);
-        }
-
-        if (!await fileSecurity.CanEditAsync(room))
-        {
-            throw new InvalidOperationException(FilesCommonResource.ErrorMessage_SecurityException);
-        }
-
-        if (!room.IsRoom)
-        {
-            return room;
-        }
-
-        if (Equals(room.SettingsLifetime, lifetime))
-        {
-            return room;
-        }
-
-        room.SettingsLifetime = lifetime;
-        await folderDao.SaveFolderAsync(room);
-
-        if (lifetime != null)
-        {
-            await filesMessageService.SendAsync(MessageAction.RoomLifeTimeSet, room, lifetime.Value.ToString(), lifetime.Period.ToStringFast(),
-                lifetime.DeletePermanently.ToString());
-        }
-        else
-        {
-            await filesMessageService.SendAsync(MessageAction.RoomLifeTimeDisabled, room);
-        }
 
         return room;
     }
@@ -7329,5 +7225,5 @@ public class FileModel<T, TTempate>
     public T ParentId { get; init; }
     public string Title { get; set; }
     public TTempate TemplateId { get; init; }
-    public int FormId { get; init; }
+    public string FormUrl { get; init; }
 }

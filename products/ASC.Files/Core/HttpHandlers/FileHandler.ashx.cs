@@ -674,24 +674,6 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
                         var stringPayload = JsonWebToken.Decode(header, signatureSecret);
 
                         logger.DebugDocServiceStreamFilePayload(stringPayload);
-                        //var data = JObject.Parse(stringPayload);
-                        //if (data == null)
-                        //{
-                        //    throw new ArgumentException("DocService StreamFile header is incorrect");
-                        //}
-
-                        //var signedStringUrl = data["url"] ?? (data["payload"] != null ? data["payload"]["url"] : null);
-                        //if (signedStringUrl == null)
-                        //{
-                        //    throw new ArgumentException("DocService StreamFile header url is incorrect");
-                        //}
-                        //var signedUrl = new Uri(signedStringUrl.ToString());
-
-                        //var signedQuery = signedUrl.Query;
-                        //if (!context.Request.Url.Query.Equals(signedQuery))
-                        //{
-                        //    throw new SecurityException(string.Format("DocService StreamFile header id not equals: {0} and {1}", context.Request.Url.Query, signedQuery));
-                        //}
                     }
                     catch (Exception ex)
                     {
@@ -799,24 +781,6 @@ public class FileHandlerService(FilesLinkUtility filesLinkUtility,
                     var stringPayload = JsonWebToken.Decode(header, signatureSecret);
 
                     logger.DebugDocServiceStreamFilePayload(stringPayload);
-                    //var data = JObject.Parse(stringPayload);
-                    //if (data == null)
-                    //{
-                    //    throw new ArgumentException("DocService EmptyFile header is incorrect");
-                    //}
-
-                    //var signedStringUrl = data["url"] ?? (data["payload"] != null ? data["payload"]["url"] : null);
-                    //if (signedStringUrl == null)
-                    //{
-                    //    throw new ArgumentException("DocService EmptyFile header url is incorrect");
-                    //}
-                    //var signedUrl = new Uri(signedStringUrl.ToString());
-
-                    //var signedQuery = signedUrl.Query;
-                    //if (!context.Request.Url.Query.Equals(signedQuery))
-                    //{
-                    //    throw new SecurityException(string.Format("DocService EmptyFile header id not equals: {0} and {1}", context.Request.Url.Query, signedQuery));
-                    //}
                 }
                 catch (Exception ex)
                 {

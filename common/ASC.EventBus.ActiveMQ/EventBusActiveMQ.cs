@@ -37,8 +37,6 @@ namespace ASC.EventBus.ActiveMQ;
 
 public class EventBusActiveMQ : IEventBus, IDisposable
 {
-    const string AUTOFAC_SCOPE_NAME = "asc_event_bus";
-
     private readonly ILogger<EventBusActiveMQ> _logger;
     private readonly IEventBusSubscriptionsManager _subsManager;
     private readonly IServiceProvider _serviceProvider;
@@ -149,17 +147,6 @@ public class EventBusActiveMQ : IEventBus, IDisposable
         _logger.InformationSubscribing(eventName, typeof(TH).GetGenericTypeName());
 
         _subsManager.AddSubscription<T, TH>();
-
-        await StartBasicConsumeAsync(eventName);
-    }
-
-    public async Task SubscribeDynamicAsync<TH>(string eventName) where TH : IDynamicIntegrationEventHandler
-    {
-        await _initializeTask;
-
-        _logger.InformationSubscribingDynamic(eventName, typeof(TH).GetGenericTypeName());
-
-        _subsManager.AddDynamicSubscription<TH>(eventName);
 
         await StartBasicConsumeAsync(eventName);
     }
@@ -290,11 +277,6 @@ public class EventBusActiveMQ : IEventBus, IDisposable
         _subsManager.RemoveSubscription<T, TH>();
     }
 
-    public void UnsubscribeDynamic<TH>(string eventName) where TH : IDynamicIntegrationEventHandler
-    {
-        _subsManager.RemoveDynamicSubscription<TH>(eventName);
-    }
-
     private static void PreProcessEvent(IntegrationEvent @event)
     {
         if (_rejectedEvents.IsEmpty)
@@ -321,31 +303,17 @@ public class EventBusActiveMQ : IEventBus, IDisposable
 
             foreach (var subscription in subscriptions)
             {
-                if (subscription.IsDynamic)
+                var handler = scope.ServiceProvider.GetService(subscription.HandlerType);
+                if (handler == null)
                 {
-                    if (scope.ServiceProvider.GetService(subscription.HandlerType) is not IDynamicIntegrationEventHandler handler)
-                    {
-                        continue;
-                    }
-
-                    using dynamic eventData = @event;
-                    await Task.Yield();
-                    await handler.Handle(eventData);
+                    continue;
                 }
-                else
-                {
-                    var handler = scope.ServiceProvider.GetService(subscription.HandlerType);
-                    if (handler == null)
-                    {
-                        continue;
-                    }
 
-                    var eventType = _subsManager.GetEventTypeByName(eventName);
-                    var concreteType = typeof(IIntegrationEventHandler<>).MakeGenericType(eventType);
+                var eventType = _subsManager.GetEventTypeByName(eventName);
+                var concreteType = typeof(IIntegrationEventHandler<>).MakeGenericType(eventType);
 
-                    await Task.Yield();
-                    await (Task)concreteType.GetMethod("Handle").Invoke(handler, [@event]);
-                }
+                await Task.Yield();
+                await (Task)concreteType.GetMethod("Handle").Invoke(handler, [@event]);
             }
         }
         else

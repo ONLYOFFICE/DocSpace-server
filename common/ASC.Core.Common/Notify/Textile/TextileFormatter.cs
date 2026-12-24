@@ -188,16 +188,5 @@ public partial class TextileFormatter
         return s.GetFormattedText();
     }
 
-    /// <summary>
-    /// Utility method for formatting a text with a given outputter.
-    /// </summary>
-    /// <param name="input">The string to format</param>
-    /// <param name="outputter">The IOutputter to use</param>
-    public static void FormatString(string input, IOutputter outputter)
-    {
-        var f = new TextileFormatter(outputter);
-        f.Format(input);
-    }
-
     #endregion
 }

@@ -83,12 +83,6 @@ internal sealed class RecordingEventBus : IEventBus
         where T : IntegrationEvent
         where TH : IIntegrationEventHandler<T> => throw NotUsed();
 
-    public Task SubscribeDynamicAsync<TH>(string eventName)
-        where TH : IDynamicIntegrationEventHandler => throw NotUsed();
-
-    public void UnsubscribeDynamic<TH>(string eventName)
-        where TH : IDynamicIntegrationEventHandler => throw NotUsed();
-
     public void Unsubscribe<T, TH>()
         where TH : IIntegrationEventHandler<T>
         where T : IntegrationEvent => throw NotUsed();

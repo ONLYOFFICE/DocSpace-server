@@ -33,29 +33,9 @@
 
 namespace ASC.ElasticSearch;
 
-[Singleton]
-public class FactoryIndexerHelper
-{
-    public DateTime LastIndexed { get; set; }
-    public string Indexing { get; set; }
-
-    public FactoryIndexerHelper(ICacheNotify<IndexAction> cacheNotify)
-    {
-        cacheNotify.Subscribe(a =>
-        {
-            if (a.LastIndexed != 0)
-            {
-                LastIndexed = new DateTime(a.LastIndexed);
-            }
-            Indexing = a.Indexing;
-        }, CacheNotifyAction.Any);
-    }
-}
-
 public interface IFactoryIndexer
 {
     string IndexName { get; }
-    string SettingsTitle { get; }
     Task IndexAllAsync();
     Task ReIndexAsync();
     Task DeleteAsync(int tenantId, bool immediately = true);
@@ -72,7 +52,6 @@ public abstract class FactoryIndexer<T>(ILoggerFactory loggerFactory,
 {
     protected ILogger Logger { get; } = loggerFactory.CreateLogger("ASC.Indexer");
     public string IndexName => _indexer.IndexName;
-    public virtual string SettingsTitle => string.Empty;
 
     protected readonly BaseIndexer<T> _indexer = baseIndexer;
 
@@ -421,24 +400,15 @@ public class FactoryIndexer
     private static readonly TimeSpan _stateCacheDuration = TimeSpan.FromMinutes(15);
 
     private readonly IFusionCache _cache;
-    private readonly IServiceProvider _serviceProvider;
-    private readonly FactoryIndexerHelper _factoryIndexerHelper;
     private readonly Client _client;
-    private readonly CoreBaseSettings _coreBaseSettings;
 
     public FactoryIndexer(
-        IServiceProvider serviceProvider,
-        FactoryIndexerHelper factoryIndexerHelper,
         Client client,
         ILoggerFactory loggerFactory,
-        CoreBaseSettings coreBaseSettings,
         IFusionCacheProvider cacheProvider)
     {
         _cache = cacheProvider.GetMemoryCache();
-        _serviceProvider = serviceProvider;
-        _factoryIndexerHelper = factoryIndexerHelper;
         _client = client;
-        _coreBaseSettings = coreBaseSettings;
 
         try
         {
@@ -448,13 +418,6 @@ public class FactoryIndexer
         {
             Log.CriticalFactoryIndexer(e);
         }
-    }
-
-    public bool CheckState(bool cacheState = true)
-    {
-        return cacheState
-            ? _cache.GetOrSet(GetStateCacheKey(), _ => Ping(), _stateCacheDuration)
-            : Ping();
     }
 
     public async ValueTask<bool> CheckStateAsync(bool cacheState = true)
@@ -468,20 +431,6 @@ public class FactoryIndexer
     private static string GetStateCacheKey()
     {
         return "elasticsearch";
-    }
-
-    private bool Ping()
-    {
-        try
-        {
-            return _client.Ping();
-        }
-        catch (Exception e)
-        {
-            Log.ErrorPingFalse(e);
-
-            return false;
-        }
     }
 
     private async Task<bool> PingAsync()
@@ -506,69 +455,6 @@ public class FactoryIndexer
             Log.ErrorPingFalse(e);
 
             return false;
-        }
-    }
-
-    public object GetState(TenantUtil tenantUtil)
-    {
-        State state = null;
-        IEnumerable<object> indices = null;
-        Dictionary<string, long> count = null;
-
-        if (!_coreBaseSettings.Standalone)
-        {
-            return new
-            {
-                state,
-                indices,
-                status = CheckState()
-            };
-        }
-
-        state = new State
-        {
-            Indexing = _factoryIndexerHelper.Indexing,
-            LastIndexed = _factoryIndexerHelper.LastIndexed != DateTime.MinValue ? _factoryIndexerHelper.LastIndexed : null
-        };
-
-        if (state.LastIndexed.HasValue)
-        {
-            state.LastIndexed = tenantUtil.DateTimeFromUtc(state.LastIndexed.Value);
-        }
-
-        indices = _client.Instance.Cat.Indices(new CatIndicesRequest { SortByColumns = ["index"] }).Records
-            .Select(r => new
-            {
-                r.Index,
-                Count = count.GetValueOrDefault(r.Index, 0),
-                DocsCount = _client.Instance.Count(new CountRequest(r.Index)).Count,
-                r.StoreSize
-            })
-            .Where(r => r.Count > 0);
-
-        return new
-        {
-            state,
-            indices,
-            status = CheckState()
-        };
-    }
-
-    public async Task ReindexAsync(string name)
-    {
-        if (!_coreBaseSettings.Standalone)
-        {
-            return;
-        }
-
-        var generic = typeof(BaseIndexer<>);
-        var indexers = _serviceProvider.GetService<IEnumerable<IFactoryIndexer>>()
-            .Where(r => string.IsNullOrEmpty(name) || r.IndexName == name)
-            .Select(r => (IFactoryIndexer)Activator.CreateInstance(generic.MakeGenericType(r.GetType()), r));
-
-        foreach (var indexer in indexers)
-        {
-            await indexer.ReIndexAsync();
         }
     }
 }

@@ -134,25 +134,6 @@ public abstract class PeopleControllerBase(
     private static readonly TimeSpan _photoDownloadTimeout = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// Reads at most <paramref name="limit"/> bytes and one more of a body whose length was not announced, so a body
-    /// over the limit is refused by the length check after the read without being read whole.
-    /// </summary>
-    private static async Task<byte[]> ReadLimitedAsync(HttpContent content, long limit, CancellationToken cancellationToken)
-    {
-        await using var body = await content.ReadAsStreamAsync(cancellationToken);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-
-        while (buffer.Length <= limit && (read = await body.ReadAsync(chunk, cancellationToken)) > 0)
-        {
-            buffer.Write(chunk, 0, read);
-        }
-
-        return buffer.ToArray();
-    }
-
-    /// <summary>
     /// Downloads photo from a validated URL and saves it.
     /// Uses the already-resolved IP addresses from <paramref name="photoValidation"/> to pin the TCP
     /// connection, preventing DNS rebinding between validation and download.
@@ -194,7 +175,9 @@ public abstract class PeopleControllerBase(
                 throw new ArgumentException(PeopleResource.ErrorImageSizetLimit);
             }
 
-            imageByteArray = await ReadLimitedAsync(response.Content, _setupInfo.MaxImageUploadSize, cts.Token);
+            await using var body = await response.Content.ReadAsStreamAsync(cts.Token);
+            await using var buffer = await body.ReadAtMostAsync(_setupInfo.MaxImageUploadSize, cts.Token);
+            imageByteArray = buffer.ToArray();
         }
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {

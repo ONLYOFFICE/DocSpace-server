@@ -433,6 +433,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "The tokens of a grant.",
                   "$ref": "#/components/schemas/TokenResponseDto"
                 }
               }
@@ -503,6 +504,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "The claims of an access token, as it was issued, but for the ones the server keeps for itself.",
                   "$ref": "#/components/schemas/UserInfoDto"
                 }
               }
@@ -576,6 +578,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "The claims of an access token, as it was issued, but for the ones the server keeps for itself.",
                   "$ref": "#/components/schemas/UserInfoDto"
                 }
               }
@@ -650,6 +653,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "The whole stored record of an OAuth 2.0 client.",
                   "$ref": "#/components/schemas/ClientDto"
                 }
               }
@@ -759,6 +763,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "One page of a client list, newest first.",
                   "$ref": "#/components/schemas/ClientPageDtoClientDto"
                 }
               }
@@ -934,6 +939,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "One page of a client list, newest first.",
                   "$ref": "#/components/schemas/ClientPageDtoClientInfoDto"
                 }
               }
@@ -1026,6 +1032,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "The whole stored record of an OAuth 2.0 client.",
                   "$ref": "#/components/schemas/ClientDto"
                 }
               }
@@ -1324,6 +1331,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "What a consent page shows of a client: no secret, no redirect addresses, no origins.",
                   "$ref": "#/components/schemas/ClientInfoDto"
                 }
               }
@@ -1426,6 +1434,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "A newly issued client secret.",
                   "$ref": "#/components/schemas/ClientSecretDto"
                 }
               }
@@ -1710,6 +1719,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "One page of the caller's consents, last changed first.",
                   "$ref": "#/components/schemas/ConsentPageDto"
                 }
               }
@@ -1887,6 +1897,7 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "description": "What a consent page shows of a client: no secret, no redirect addresses, no origins.",
                   "$ref": "#/components/schemas/ClientInfoDto"
                 }
               }
@@ -1973,6 +1984,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
+                    "description": "A scope a client may ask for.",
                     "$ref": "#/components/schemas/ScopeDto"
                   }
                 }

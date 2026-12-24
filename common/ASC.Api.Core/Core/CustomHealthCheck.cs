@@ -54,7 +54,6 @@ public static class CustomHealthCheck
                  .AddDatabase(configuration)
                  .AddDistibutedCache(configuration)
                  .AddEventBusConsumer(configuration);
-        //.AddMessageQueue(configuration);
 
         return services;
     }
@@ -115,50 +114,12 @@ public static class CustomHealthCheck
 
         public IHealthChecksBuilder AddEventBusConsumer(IConfiguration configuration)
         {
-            // reads the consumer state only, unlike AddMessageQueue below,
-            // whose probe waits inside TryConnectAsync while the connection recovers.
+            // reads the consumer state only.
             // Not tagged "services": a pod without its consumer still serves requests, so taking it out of
             // the load balancer (readiness) helps nothing, only a restart does; the signal is on /health only
             if (ServiceCollectionExtension.IsRabbitMqEnabled(configuration))
             {
                 hcBuilder.AddCheck<EventBusConsumerHealthCheck>("rabbitMQConsumer", tags: ["rabbitMQ"]);
-            }
-
-            return hcBuilder;
-        }
-
-        public IHealthChecksBuilder AddMessageQueue(IConfiguration configuration)
-        {
-            var rabbitMqEnabled = !string.Equals(configuration["RabbitMQ:Enabled"], "false", StringComparison.OrdinalIgnoreCase);
-            var rabbitMQConfiguration = configuration.GetSection("RabbitMQ").Get<RabbitMQSettings>();
-
-            if (rabbitMQConfiguration != null && rabbitMqEnabled)
-            {
-                hcBuilder.AddRabbitMQ(async sp =>
-                    {
-                        var rabbitMqPersistentConnection = sp.GetRequiredService<IRabbitMQPersistentConnection>();
-
-                        return await rabbitMqPersistentConnection.GetConnection();
-                    },
-                    name: "rabbitMQ",
-                    tags: ["rabbitMQ", "services"],
-                    timeout: new TimeSpan(0, 0, 30));
-            }
-            else
-            {
-                var kafkaSettings = configuration.GetSection("kafka").Get<KafkaSettings>();
-
-                if (kafkaSettings != null && !string.IsNullOrEmpty(kafkaSettings.BootstrapServers))
-                {
-                    var clientConfig = new ClientConfig { BootstrapServers = kafkaSettings.BootstrapServers };
-
-                    hcBuilder.AddKafka(new ProducerConfig(clientConfig),
-                        name: "kafka",
-                        tags: ["kafka", "services"],
-                        timeout: new TimeSpan(0, 0, 15)
-                    );
-
-                }
             }
 
             return hcBuilder;

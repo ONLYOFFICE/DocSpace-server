@@ -33,15 +33,4 @@
 
 namespace ASC.Web.Core;
 
-public class ProductContext : WebItemContext
-{
-    public new IProductSubscriptionManager SubscriptionManager
-    {
-        get;
-        set
-        {
-            field = value;
-            base.SubscriptionManager = value;
-        }
-    }
-}
+public class ProductContext : WebItemContext;

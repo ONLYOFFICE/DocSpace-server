@@ -80,17 +80,15 @@ public class TenantCacheTests
         var byAlias = await cache.GetOrLoadAsync("first", () => Task.FromResult(portal));
         var byId = await cache.GetOrLoadAsync(1, NoRead);
         var byDomain = await cache.GetOrLoadAsync("docs.example.com", NoRead);
-        var byDomainSync = cache.GetOrLoad("docs.example.com", () => throw new InvalidOperationException("read"));
 
         // Assert
         byAlias.Should().BeSameAs(portal);
         byId.Should().BeSameAs(portal);
         byDomain.Should().BeSameAs(portal);
-        byDomainSync.Should().BeSameAs(portal);
     }
 
     [Fact]
-    public async Task GetOrLoad_PortalReadByAnAddress_IsKeptUnderTheAddressAndItsOwnNames()
+    public async Task GetOrLoadAsync_PortalReadByAnAddress_IsKeptUnderTheAddressAndItsOwnNames()
     {
         // Arrange: a standalone installation answers an IP address with one of its portals
         await using var provider = CreateServices();
@@ -98,8 +96,8 @@ public class TenantCacheTests
         var portal = new Tenant(1, "first");
 
         // Act
-        var byAddress = cache.GetOrLoad("192.168.0.1", () => portal);
-        var again = cache.GetOrLoad("192.168.0.1", () => throw new InvalidOperationException("read"));
+        var byAddress = await cache.GetOrLoadAsync("192.168.0.1", () => Task.FromResult(portal));
+        var again = await cache.GetOrLoadAsync("192.168.0.1", NoRead);
         var byAlias = await cache.GetOrLoadAsync("first", NoRead);
         var byId = await cache.GetOrLoadAsync(1, NoRead);
 
@@ -111,7 +109,7 @@ public class TenantCacheTests
     }
 
     [Fact]
-    public async Task GetOrLoad_PortalNotFound_IsAskedForAgain()
+    public async Task GetOrLoadAsync_PortalNotFound_IsAskedForAgain()
     {
         // Arrange: a portal registered a moment after it was asked for must be found at once
         await using var provider = CreateServices();
@@ -119,15 +117,13 @@ public class TenantCacheTests
         var portal = new Tenant(1, "first");
 
         // Act
-        var missingAsync = await cache.GetOrLoadAsync("first", () => Task.FromResult<Tenant>(null!));
-        var missingSync = cache.GetOrLoad("first", () => null!);
+        var missing = await cache.GetOrLoadAsync("first", () => Task.FromResult<Tenant>(null!));
         var missingById = await cache.GetOrLoadAsync(1, () => Task.FromResult<Tenant>(null!));
         var found = await cache.GetOrLoadAsync("first", () => Task.FromResult(portal));
         var foundById = await cache.GetOrLoadAsync(1, NoRead);
 
         // Assert
-        missingAsync.Should().BeNull();
-        missingSync.Should().BeNull();
+        missing.Should().BeNull();
         missingById.Should().BeNull();
         found.Should().BeSameAs(portal);
         foundById.Should().BeSameAs(portal);
@@ -186,13 +182,13 @@ public class TenantCacheTests
         var second = new Tenant(2, "second");
         var other = new Tenant(2, "second");
         await cache.GetOrLoadAsync(1, () => Task.FromResult(first));
-        cache.GetOrLoad("192.168.0.1", () => second);
+        await cache.GetOrLoadAsync("192.168.0.1", () => Task.FromResult(second));
 
         // Act
         await cache.ResetAsync(1);
 
         // Assert
-        cache.GetOrLoad("192.168.0.1", () => other).Should().BeSameAs(other);
+        (await cache.GetOrLoadAsync("192.168.0.1", () => Task.FromResult(other))).Should().BeSameAs(other);
         (await cache.GetOrLoadAsync(2, NoRead)).Should().BeSameAs(other);
     }
 

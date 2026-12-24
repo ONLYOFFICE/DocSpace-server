@@ -96,20 +96,6 @@ public class RestoreDbModuleTask : PortalTaskBase
         _logger.DebugEndRestoreDataForModule(_module.ModuleName);
     }
 
-    private string[] ExecuteArray(DbCommand command)
-    {
-        var list = new List<string>();
-        using (var result = command.ExecuteReader())
-        {
-            while (result.Read())
-            {
-                list.Add(result.GetString(0));
-            }
-        }
-
-        return list.ToArray();
-    }
-
     private async Task RestoreTable(DbConnection connection, TableInfo tableInfo, TransactionData transactionData)
     {
         SetColumns(connection, tableInfo);

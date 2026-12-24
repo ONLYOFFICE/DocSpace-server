@@ -43,7 +43,7 @@ public class Client(ILogger<Client> logger, Settings settings)
     /// Whether the settings name an OpenSearch. <see cref="Instance"/> is null without one, and also while the one they
     /// name cannot be reached.
     /// </summary>
-    public bool IsConfigured => !string.IsNullOrEmpty(settings.Scheme) && !string.IsNullOrEmpty(settings.Host) && settings.Port.HasValue;
+    public bool IsConfigured => settings.IsConfigured;
 
     public OpenSearchClient Instance
     {
@@ -61,7 +61,7 @@ public class Client(ILogger<Client> logger, Settings settings)
                     return _client;
                 }
 
-                if (!IsConfigured)
+                if (!settings.IsConfigured)
                 {
                     return null;
                 }
@@ -128,11 +128,6 @@ public class Client(ILogger<Client> logger, Settings settings)
                 return null;
             }
         }
-    }
-
-    public bool Ping()
-    {
-        return Ping(Instance);
     }
 
     private bool Ping(OpenSearchClient elasticClient)

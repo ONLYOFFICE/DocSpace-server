@@ -69,23 +69,11 @@ public partial class FilesDbContext
         return ShareLinkKeyQueries.DeleteShareLinkKeyAsync(this, tenantId, linkId);
     }
 
-    [PreCompileQuery]
-    public IAsyncEnumerable<DbFilesShareLinkSecretWrap> ShareLinkSecretWrapsOfUserAsync(int tenantId, IEnumerable<Guid> linkIds, Guid userId)
-    {
-        return ShareLinkKeyQueries.ShareLinkSecretWrapsOfUserAsync(this, tenantId, linkIds, userId);
-    }
-
     /// <summary>Every wrap of the secrets of the given links, for whichever user each was made.</summary>
     [PreCompileQuery]
     public IAsyncEnumerable<DbFilesShareLinkSecretWrap> ShareLinkSecretWrapsOfLinksAsync(int tenantId, IEnumerable<Guid> linkIds)
     {
         return ShareLinkKeyQueries.ShareLinkSecretWrapsOfLinksAsync(this, tenantId, linkIds);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<Guid> ShareLinkSecretWrapUsersAsync(int tenantId, Guid linkId)
-    {
-        return ShareLinkKeyQueries.ShareLinkSecretWrapUsersAsync(this, tenantId, linkId);
     }
 
     [PreCompileQuery]
@@ -188,26 +176,12 @@ static file class ShareLinkKeyQueries
                     .Where(r => r.TenantId == tenantId && r.LinkId == linkId)
                     .ExecuteDelete());
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, Guid, IAsyncEnumerable<DbFilesShareLinkSecretWrap>> ShareLinkSecretWrapsOfUserAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, IEnumerable<Guid> linkIds, Guid userId) =>
-                ctx.ShareLinkSecretWraps
-                    .AsNoTracking()
-                    .Where(r => r.TenantId == tenantId && r.UserId == userId && linkIds.Contains(r.LinkId)));
-
     public static readonly Func<FilesDbContext, int, IEnumerable<Guid>, IAsyncEnumerable<DbFilesShareLinkSecretWrap>> ShareLinkSecretWrapsOfLinksAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<Guid> linkIds) =>
                 ctx.ShareLinkSecretWraps
                     .AsNoTracking()
                     .Where(r => r.TenantId == tenantId && linkIds.Contains(r.LinkId)));
-
-    public static readonly Func<FilesDbContext, int, Guid, IAsyncEnumerable<Guid>> ShareLinkSecretWrapUsersAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, Guid linkId) =>
-                ctx.ShareLinkSecretWraps
-                    .Where(r => r.TenantId == tenantId && r.LinkId == linkId)
-                    .Select(r => r.UserId));
 
     public static readonly Func<FilesDbContext, int, Guid, Task<int>> DeleteShareLinkSecretWrapsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

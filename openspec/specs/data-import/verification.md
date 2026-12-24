@@ -167,8 +167,8 @@ and Google Workspace rows that need a valid archive of their format, the welcome
 - **The wizard** (steps, the "Select user types" screen, the quota warning dialog, the 4-days-until-cleanup
   hint): client behaviour (`../client/packages/client/src/store/ImportAccountsStore.ts`), not the server.
 - **LDAP import of users and groups** (v2.6 notes line 51): a different feature with its own endpoints.
-- **The database-migration tools** (`common/Tools/ASC.Migration.Runner`, `ASC.Migration.Creator`,
-  `ASC.MigrationPersonalToDocspace`): schema and personal-portal migrations, unrelated to data import.
+- **The database-migration tools** (`common/Tools/ASC.Migration.Runner`, `ASC.Migration.Creator`):
+  schema migrations, unrelated to data import.
 - **The storage migration** (`common/ASC.Data.Storage/Migration`): moving files between storage providers.
 - **How each migrator reads its format** beyond what the caller sees (Workspace XML table dumps and
   `files/folder_<n>/file_<id>/v<n>/content`, Nextcloud `INSERT INTO` and `COPY` parsing of `oc_accounts`,

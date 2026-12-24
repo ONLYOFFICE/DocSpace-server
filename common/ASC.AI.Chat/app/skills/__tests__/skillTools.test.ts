@@ -461,7 +461,7 @@ describe("create_skill", () => {
   });
 
   // A room at its limit of skills: `FileDao.EnsureSkillsLimitAsync` throws an `ArgumentException`
-  // with `ErrorMessage_InstructionsRoomSkillsLimit`, which `UnhandledExceptionMiddleware` answers
+  // with `ErrorMessage_InstructionsRoomSkillsLimit`, which `CustomExceptionHandler` answers
   // as a 400.
   it("names the status of a save the portal refused", async () => {
     vi.spyOn(logger, "warn").mockImplementation(() => logger);
