@@ -741,7 +741,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         if (withoutTags)
         {
             q1 = q.Join(filesDbContext.ThirdpartyIdMapping, a => a.FolderId, m => m.Id, (a, m) => new { a, m.HashId })
-                .Where(a => filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
+                .Where(a => filesDbContext.TagLink.Where(l => l.TenantId == tenantId).Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
                     .Where(r => r.tag.Type == TagType.Custom)
                     .Any(t => t.EntryId == a.HashId))
                 .Select(r => new { Account = r.a, Hash = r.HashId });
@@ -749,7 +749,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         else if (tags != null && tags.Any())
         {
             q1 = q.Join(filesDbContext.ThirdpartyIdMapping, f => f.FolderId, m => m.Id, (account, map) => new { account, map.HashId })
-                .Join(filesDbContext.TagLink, r => r.HashId, t => t.EntryId, (result, tag) => new { result.account, result.HashId, tag.TagId })
+                .Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), r => r.HashId, t => t.EntryId, (result, tag) => new { result.account, result.HashId, tag.TagId })
                 .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.account, result.HashId, tagInfo.Name })
                 .Where(r => tags.Contains(r.Name))
                 .Select(r => new { Account = r.account, Hash = r.HashId });

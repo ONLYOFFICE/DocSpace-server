@@ -142,7 +142,7 @@ public class ProductEntryPoint : Product
             ? (StudioWhatsNewNotify.RoomsActivityActions, scheduleDate.AddHours(-1), scheduleDate.AddSeconds(-1))
             : (StudioWhatsNewNotify.DailyActions, scheduleDate.Date.AddDays(-1), scheduleDate.Date.AddSeconds(-1));
 
-        var events = await portalData.GetEventsAsync(userId, cultureInfo.Name, (withoutUserId, limit) =>
+        var events = await portalData.GetEventsAsync(ProductID, userId, cultureInfo.Name, (withoutUserId, limit) =>
             _auditEventsRepository.GetByFilterWithActionsAsync(withoutUserId: withoutUserId, actions: actions, from: from, to: to, limit: limit));
 
         if (events.Count == 0)

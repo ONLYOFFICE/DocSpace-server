@@ -105,6 +105,35 @@ public sealed class FileMarkerQueueTests : IDisposable
         options.Get(typeof(ASC.Web.Files.Utils.AsyncTaskData<string>).FullName).MaxThreadsCount.Should().Be(5);
     }
 
+    /// <summary>
+    /// A process that hosts several services registers the queue once for each of them: the options are configured in
+    /// the order of the registrations, so the last one decides.
+    /// </summary>
+    [Fact]
+    public void RegisterQueue_TwiceWithDifferentThreads_TheLastRegistrationDecides()
+    {
+        ThreadsOfMarks([], services => ASC.Common.Threading.DefaultDistributedTaskQueueFactoryExtension.RegisterQueue<FileMarkerTask>(services, 7)).Should().Be(7);
+    }
+
+    /// <summary>The configuration key of the queue wins over the registered number.</summary>
+    [Fact]
+    public void RegisterFileMarkerQueues_ThreadsOfTheConfiguration_AreUsed()
+    {
+        ThreadsOfMarks(new() { ["core:queue:AsyncTaskData`1:maxThreadsCount"] = "8" }, _ => { }).Should().Be(8);
+    }
+
+    private static int ThreadsOfMarks(Dictionary<string, string?> configuration, Action<IServiceCollection> registerMore)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(configuration).Build());
+        ASC.Web.Files.Utils.FileMarkerQueueExtension.RegisterFileMarkerQueues(services);
+        registerMore(services);
+        using var provider = services.BuildServiceProvider();
+
+        return provider.GetRequiredService<IOptionsMonitor<DistributedTaskQueueFactoryOptions>>().Get(typeof(FileMarkerTask).FullName).MaxThreadsCount;
+    }
+
     private async Task ShouldLeaveNoTrace(ASC.Common.Threading.DistributedTaskQueue<FileMarkerTask> queue, FileMarkerTask task)
     {
         _locks.Taken.Should().Be(0);

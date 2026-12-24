@@ -61,6 +61,35 @@ public class TagQueriesTests
             .Should().BeTrue(recorded.Sql);
     }
 
+    /// <summary>
+    /// The entry has one tag per account that opened it by a link, so the ids go to the database in portions; each
+    /// portion first loses its links to the entry, then the tags without any link are deleted.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(1000, 1)]
+    [InlineData(1001, 2)]
+    public async Task DeleteTagsOfEntryAsync_ManyTags_AreDeletedInPortions(int tags, int portions)
+    {
+        var ids = new DataTable();
+        ids.Columns.Add("id", typeof(int));
+        for (var i = 1; i <= tags; i++)
+        {
+            ids.Rows.Add(i);
+        }
+
+        var commands = await RecordedFilesCommand.RunAsync(_ => ids, context => context.DeleteTagsOfEntryAsync(1, "5", FileEntryType.File, TagType.RecentByLink));
+
+        commands.Select(c => c.Sql.Split(' ')[0]).Should().Equal(Enumerable.Repeat("DELETE", 2 * portions).Prepend("SELECT"));
+
+        for (var i = 1; i < commands.Count; i += 2)
+        {
+            commands[i].Sql.Should().Contain("`files_tag_link`").And.Contain("`entry_id` = @");
+            commands[i + 1].Sql.Should().Contain("`files_tag`").And.Contain("NOT EXISTS");
+        }
+    }
+
     [Fact]
     public async Task AnyNewTagAsync_AnAccount_AsksForALinkedTagOfThatAccountOnly()
     {

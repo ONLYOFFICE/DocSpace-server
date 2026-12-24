@@ -503,9 +503,11 @@ public class FileMarker(
             {
                 await tagDao.IncrementNewTagsAsync(updateTags, obj.CurrentAccountId);
             }
-        }
 
-        await SendChangeNoticeAsync(updateTags.Concat(newTags).ToList(), socketManager);
+            // Under the lock too: the notice carries the count, and the marks of one portal are worked on by several
+            // threads, so a notice sent after the lock could overtake the one of a later write. It is only queued here.
+            await SendChangeNoticeAsync(updateTags.Concat(newTags).ToList(), socketManager);
+        }
 
         return;
 
@@ -1535,8 +1537,10 @@ public class FileMarker(
 public static class FileMarkerQueueExtension
 {
     /// <summary>
-    /// How many "new" marks one process works on at once. The marks of all portals go through this queue, and the
-    /// writes of one portal still take turns, under its lock in <see cref="FileMarker"/>.
+    /// How many "new" marks each of the two queues, of internal and of third-party entries, works on at once in one
+    /// process, unless the configuration sets another number (<c>core:queue:AsyncTaskData`1:maxThreadsCount</c>). The
+    /// marks of all portals go through these queues, and the writes of one portal still take turns, under its lock in
+    /// <see cref="FileMarker"/>.
     /// </summary>
     public const int MaxThreadsCount = 5;
 

@@ -158,40 +158,40 @@ public partial class FilesDbContext
     }
 
     /// <summary>The share records of the entry itself.</summary>
-    // Not precompiled on purpose: the caller composes its filter, order and page on top of it.
+    // Not precompiled on purpose: a dynamic predicate, the caller adds its filter, order and page by the kind of the list.
     public IQueryable<DbFilesSecurity> SharesOfEntry(int tenantId, string entryId, FileEntryType entryType)
     {
         return Security.Where(s =>
-            s.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) &&
+            s.TenantId == tenantId &&
             s.EntryId == entryId &&
-            s.EntryType == Microsoft.EntityFrameworkCore.EF.Constant(entryType));
+            s.EntryType == entryType);
     }
 
     /// <summary>
     /// The share records of the entry and, for a subject without one, the record of the folder above it with the
     /// greatest id. The folders are those of the parent's chain, the sections themselves left out.
     /// </summary>
-    // Not precompiled on purpose: the caller composes its filter, order and page on top of it.
+    // Not precompiled on purpose: a dynamic predicate, the caller adds its filter, order and page by the kind of the list.
     // The two kinds of records are two statements of a union, not one condition with OR: no index answers the OR, and
     // the database read every share record of the portal for it.
     public IQueryable<DbFilesSecurity> SharesWithInherited(int tenantId, string entryId, FileEntryType entryType, int parentId)
     {
         var folders = Tree
-            .Where(r => r.FolderId == Microsoft.EntityFrameworkCore.EF.Constant(parentId) &&
+            .Where(r => r.FolderId == parentId &&
                         Folders.Any(f =>
-                            f.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) &&
+                            f.TenantId == tenantId &&
                             f.Id == r.ParentId &&
                             f.FolderType != FolderType.AiAgents && f.FolderType != FolderType.AiHub && f.FolderType != FolderType.VirtualRooms && f.FolderType != FolderType.USER))
             .Select(r => r.ParentId);
 
         var candidates = Security
-            .Where(s => s.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) &&
+            .Where(s => s.TenantId == tenantId &&
                         s.EntryType == FileEntryType.Folder &&
                         folders.Contains(s.InternalEntryId))
             .Where(s => !Security.Any(d =>
-                d.TenantId == Microsoft.EntityFrameworkCore.EF.Constant(tenantId) &&
+                d.TenantId == tenantId &&
                 d.EntryId == entryId &&
-                d.EntryType == Microsoft.EntityFrameworkCore.EF.Constant(entryType) &&
+                d.EntryType == entryType &&
                 d.Subject == s.Subject));
 
         var greatest = candidates

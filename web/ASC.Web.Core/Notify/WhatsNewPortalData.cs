@@ -49,22 +49,24 @@ public class WhatsNewPortalData
     /// </summary>
     public const int EventsPerPortal = 2 * EventsPerLetter;
 
-    // By language: the title of a private room is replaced in the events by a text in the language of the recipient.
-    private readonly Dictionary<string, List<AuditEvent>> _events = [];
+    // By product, which chooses the actions, and by language: the title of a private room is replaced in the events by a
+    // text in the language of the recipient.
+    private readonly Dictionary<(Guid ProductId, string Language), List<AuditEvent>> _events = [];
     private readonly Dictionary<int, int?> _roomTypes = [];
 
     /// <summary>
     /// The newest events of others for the recipient, at most <see cref="EventsPerLetter"/>.
     /// </summary>
+    /// <param name="productId">The product whose events they are.</param>
     /// <param name="userId">The recipient.</param>
     /// <param name="language">The language of the recipient, which the events are read in.</param>
     /// <param name="read">Reads the newest events, at most the given number, without those of the given user when there is one.</param>
-    public async Task<List<AuditEvent>> GetEventsAsync(Guid userId, string language, Func<Guid?, int, Task<IEnumerable<AuditEvent>>> read)
+    public async Task<List<AuditEvent>> GetEventsAsync(Guid productId, Guid userId, string language, Func<Guid?, int, Task<IEnumerable<AuditEvent>>> read)
     {
-        if (!_events.TryGetValue(language, out var newest))
+        if (!_events.TryGetValue((productId, language), out var newest))
         {
             newest = (await read(null, EventsPerPortal)).ToList();
-            _events[language] = newest;
+            _events[(productId, language)] = newest;
         }
 
         var ofOthers = newest.Where(e => e.UserId != userId).Take(EventsPerLetter).ToList();

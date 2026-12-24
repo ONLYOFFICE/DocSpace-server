@@ -219,8 +219,12 @@ public partial class FilesDbContext
             return;
         }
 
-        await DeleteTagLinksAsync(tenantId, tagsIds, entryId, entryType);
-        await DeleteUnlinkedTagsAsync(tenantId, tagsIds);
+        // an entry has one such tag per account that opened it by a link, and each id is a parameter
+        foreach (var portion in tagsIds.Chunk(1000))
+        {
+            await DeleteTagLinksAsync(tenantId, portion, entryId, entryType);
+            await DeleteUnlinkedTagsAsync(tenantId, portion);
+        }
     }
 
     [PreCompileQuery]

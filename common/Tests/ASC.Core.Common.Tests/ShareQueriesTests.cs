@@ -34,8 +34,10 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The statements of the share reads whose cost must not grow with the portal or with the members of a room. That they
-/// return the right records is tested end to end by <c>InheritedAccessListTests</c> of the Files suite.
+/// The statements of the share reads whose cost must not grow with the portal or with the members of a room. What they
+/// return is tested end to end by the Files suite: the records of <c>SharesWithInherited</c> by
+/// <c>InheritedAccessListTests</c>, the flags the others are read for by <c>ShareFlagsOfManyRecordsTests</c> and
+/// <c>RoomsFolderPageShareFlagsTests</c>.
 /// </summary>
 public class ShareQueriesTests
 {
@@ -61,6 +63,22 @@ public class ShareQueriesTests
     public async Task DbFolderQueryWithSharedAsync_ReturnsEachKindOfRecordOnce()
     {
         var recorded = await RecordedFilesCommand.RecordAsync(context => context.DbFolderQueryWithSharedAsync(1, 2));
+
+        recorded.Sql.Should().Contain("SELECT DISTINCT");
+    }
+
+    [Fact]
+    public async Task DbFileQueryAsync_ReturnsEachKindOfRecordOnce()
+    {
+        var recorded = await RecordedFilesCommand.RecordAsync(context => context.DbFileQueryAsync(1, Guid.NewGuid(), 2));
+
+        recorded.Sql.Should().Contain("SELECT DISTINCT");
+    }
+
+    [Fact]
+    public async Task DbFileQueryByFileVersionAsync_ReturnsEachKindOfRecordOnce()
+    {
+        var recorded = await RecordedFilesCommand.RecordAsync(context => context.DbFileQueryByFileVersionAsync(1, Guid.NewGuid(), 2, 1));
 
         recorded.Sql.Should().Contain("SELECT DISTINCT");
     }

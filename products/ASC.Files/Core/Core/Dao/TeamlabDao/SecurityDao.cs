@@ -738,7 +738,7 @@ internal abstract class SecurityBaseDao<T>(
     /// The share records of groups with the group name. The system group Everyone has no row in
     /// <c>core_group</c>, so its records are matched by subject and named from the constant.
     /// </summary>
-    // Not precompiled on purpose: composed per filterType on top of GetPureSharesQuery, whose source can be FromSqlRaw
+    // Not precompiled on purpose: a dynamic predicate, composed per filterType on top of GetPureSharesQuery
     private static IQueryable<SecurityOrderRecord> GetGroupShareRecords(IQueryable<DbFilesSecurity> q, FilesDbContext filesDbContext, int order)
     {
         var everyoneId = Constants.GroupEveryone.ID;

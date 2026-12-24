@@ -40,6 +40,7 @@ namespace ASC.Core.Common.Tests;
 public class WhatsNewPortalDataTests
 {
     private static readonly Guid _author = Guid.NewGuid();
+    private static readonly Guid _product = Guid.NewGuid();
 
     [Fact]
     public async Task GetEvents_ManyRecipients_AreReadOnce()
@@ -50,7 +51,7 @@ public class WhatsNewPortalDataTests
         for (var i = 0; i < 50; i++)
         {
             var recipient = Guid.NewGuid();
-            (await data.GetEventsAsync(recipient, "en-US", portal.ReadAsync)).Should().Equal(portal.Expected(recipient));
+            (await data.GetEventsAsync(_product, recipient, "en-US", portal.ReadAsync)).Should().Equal(portal.Expected(recipient));
         }
 
         portal.Reads.Should().Be(1);
@@ -71,7 +72,7 @@ public class WhatsNewPortalDataTests
         var recipient = Guid.NewGuid();
         var portal = new Portal(Enumerable.Repeat(recipient, own).Concat(Enumerable.Repeat(_author, ofOthers)));
 
-        var events = await new WhatsNewPortalData().GetEventsAsync(recipient, "en-US", portal.ReadAsync);
+        var events = await new WhatsNewPortalData().GetEventsAsync(_product, recipient, "en-US", portal.ReadAsync);
 
         events.Should().Equal(portal.Expected(recipient));
         portal.Reads.Should().Be(reads);
@@ -84,11 +85,24 @@ public class WhatsNewPortalDataTests
         var portal = new Portal([_author]);
         var data = new WhatsNewPortalData();
 
-        await data.GetEventsAsync(Guid.NewGuid(), "en-US", portal.ReadAsync);
-        await data.GetEventsAsync(Guid.NewGuid(), "de-DE", portal.ReadAsync);
-        await data.GetEventsAsync(Guid.NewGuid(), "en-US", portal.ReadAsync);
+        await data.GetEventsAsync(_product, Guid.NewGuid(), "en-US", portal.ReadAsync);
+        await data.GetEventsAsync(_product, Guid.NewGuid(), "de-DE", portal.ReadAsync);
+        await data.GetEventsAsync(_product, Guid.NewGuid(), "en-US", portal.ReadAsync);
 
         portal.Reads.Should().Be(2);
+    }
+
+    /// <summary>Each product reads the events of its own actions, so one of them never gets the events of another.</summary>
+    [Fact]
+    public async Task GetEvents_AnotherProduct_GetsItsOwnEvents()
+    {
+        var recipient = Guid.NewGuid();
+        var first = new Portal(Enumerable.Repeat(_author, 3));
+        var second = new Portal(Enumerable.Repeat(_author, 5));
+        var data = new WhatsNewPortalData();
+
+        (await data.GetEventsAsync(_product, recipient, "en-US", first.ReadAsync)).Should().Equal(first.Expected(recipient));
+        (await data.GetEventsAsync(Guid.NewGuid(), recipient, "en-US", second.ReadAsync)).Should().Equal(second.Expected(recipient));
     }
 
     [Theory]
