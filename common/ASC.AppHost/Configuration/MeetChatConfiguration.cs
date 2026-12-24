@@ -62,6 +62,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     private const string MeetContainer = "onlyoffice-meet";
     private const string GateContainer = "onlyoffice-meet-gate";
     private const string GatePostgresContainer = "onlyoffice-meet-postgres";
+    private const string RecorderContainer = "onlyoffice-meet-recorder";
+    private const string TracksContainer = "onlyoffice-meet-tracks";
     private const string ChatContainer = "onlyoffice-chat";
     private const string ChatMigrateContainer = "onlyoffice-chat-migrate";
     private const string ChatPostgresContainer = "onlyoffice-chat-postgres";
@@ -75,7 +77,26 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     private static readonly string MeetingUrl = $"https://localhost:{MeetHttpsPort}";
 
+    // The names the services have in the Docker installation (meet.yml), so that its files (config/meet) serve here too.
+    private const string MeetAlias = "meet-web";
+    private const string GateAlias = "meet-gate";
+    private const string TracksAlias = "meet-tracks";
+
+    private const string RecordingsVolume = "onlyoffice-meet-recordings";
+    private const string TracksVolume = "onlyoffice-meet-tracks";
+    private const string TranscriptsVolume = "onlyoffice-meet-transcripts";
+    private const string ModelsVolume = "onlyoffice-meet-models";
+
+    private const string RecorderPassword = "devonlymeetrecorder";
+    private const string TranscriberToken = "devonlymeettranscribertoken0123456789";
+
     private IResourceBuilder<ContainerResource>? _keys;
+
+    /// <summary>The settings of the Docker installation, shared with this stack.</summary>
+    private string DockerDir => Path.Combine(basePath, "buildtools", "install", "docker");
+
+    /// <summary>A file of the Docker installation's meetings (buildtools/install/docker/config/meet).</summary>
+    private string MeetFile(params string[] path) => Path.Combine([DockerDir, "config", "meet", .. path]);
 
     /// <summary>Where the generated configuration of the services is written; mounted read-only into their containers.</summary>
     private string GeneratedDir => Directory.CreateDirectory(Path.Combine(basePath, "Data", "apphost", "meet-chat")).FullName;
@@ -103,7 +124,18 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             return null;
         }
 
-        var env = Path.Combine(basePath, "buildtools", "install", "docker", ".env");
+        return PinnedImage(service, imageKey, $"{imageKey} or {pathKey}");
+    }
+
+    /// <summary>The image <paramref name="imageKey"/> names, or else the one buildtools/install/docker/.env pins.</summary>
+    private string PinnedImage(string service, string imageKey, string settings)
+    {
+        if (builder.Configuration[imageKey] is { Length: > 0 } image)
+        {
+            return image;
+        }
+
+        var env = Path.Combine(DockerDir, ".env");
         var prefix = $"{imageKey}_NAME=";
         var pinned = File.Exists(env)
             ? File.ReadLines(env).Select(line => line.Trim()).FirstOrDefault(line => line.StartsWith(prefix, StringComparison.Ordinal))?[prefix.Length..]
@@ -112,7 +144,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
         if (string.IsNullOrEmpty(pinned))
         {
             throw new InvalidOperationException(
-                $"{service}: no {prefix} in {env}. Switch buildtools to a branch that has it, or set {imageKey} or {pathKey}.");
+                $"{service}: no {prefix} in {env}. Switch buildtools to a branch that has it, or set {settings}.");
         }
 
         Console.WriteLine($"{service}: image {pinned} ({env})");
@@ -127,6 +159,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     {
         return _keys ??= builder.AddContainer(KeysContainer, "alpine", "3.22")
             .WithVolume("onlyoffice-meet-chat-keys", "/keys")
+            .WithVolume(RecordingsVolume, "/recordings")
+            .WithVolume(TracksVolume, "/tracks")
+            .WithVolume(TranscriptsVolume, "/transcripts")
             .WithEntrypoint("/bin/sh")
             .WithArgs("-c",
                 "set -e; apk add --no-cache openssl >/dev/null; mkdir -p /keys/meet /keys/chat; " +
@@ -139,7 +174,11 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 "[ -f /keys/meet/room-names.key ] || openssl rand -hex 32 | tr -d '\\n' > /keys/meet/room-names.key; " +
                 "mkdir -p /keys/shared; [ -f /keys/shared/chat-admin.token ] || openssl rand -hex 32 | tr -d '\\n' > /keys/shared/chat-admin.token; " +
                 "chown -R 1000:1000 /keys/meet; chown -R 65532:65532 /keys/chat; chmod 600 /keys/meet/*.key /keys/chat/*.key; " +
-                "chmod 644 /keys/shared/chat-admin.token");
+                "chmod 644 /keys/shared/chat-admin.token; " +
+                $"printf '%s' {TranscriberToken} > /keys/shared/transcriber.token; " +
+                "chown 1000:1000 /keys/shared/transcriber.token; chmod 600 /keys/shared/transcriber.token; " +
+                // the recorder writes there and the gate deletes what it saved, both as 1000
+                "chown 1000:1000 /recordings /tracks /transcripts");
     }
 
     /// <summary>
@@ -147,11 +186,16 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// the bridge (MEET_SERVICE=all), a second one the portal gate with its PostgreSQL. The published image is the
     /// default; MEET_IMAGE names another one (compose.yml of the repository builds meetings-web:local), MEET_PATH a
     /// checkout to build, which compiles the whole interface and the Rust services and takes a while the first time.
+    /// Meetings are recorded on the server and saved into their rooms (MEET_RECORDING=false: into a file on the
+    /// person's computer instead), and videos are transcribed in the meeting container (MEET_TRANSCRIPTS=false: not at
+    /// all); the first transcript fetches the speech models, 2.5 GB, into a volume, and each needs 3 GB of free memory.
     /// </summary>
     public MeetChatConfiguration AddMeet(bool chat)
     {
         var containerfile = Path.Combine("resources", "web-image", "Containerfile");
         var image = ServiceImage("meet", "MEET_IMAGE", "MEET_PATH", containerfile);
+        var recording = builder.Configuration.GetValue("MEET_RECORDING", true);
+        var transcripts = builder.Configuration.GetValue("MEET_TRANSCRIPTS", true);
 
         var password = builder.AddParameter("onlyoffice-meet-postgres-password", "dev-only-meet-postgres", secret: true);
         // kept between runs, as the portals are: a portal keeps its tenant and its meetings
@@ -165,7 +209,12 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 .WithImage(MeetContainer).WithImageTag("dev"))
             .WaitFor(postgres)
             .WaitForCompletion(Keys())
+            .WithContainerNetworkAlias(GateAlias)
             .WithVolume("onlyoffice-meet-chat-keys", "/keys", isReadOnly: true)
+            .WithVolume(RecordingsVolume, "/recordings")
+            .WithVolume(TranscriptsVolume, "/transcripts")
+            // the finished recordings, saved into the portal with the session of the person who started them
+            .WithEnvironment("MEET_GATE_RECORDINGS_DIR", "/recordings")
             .WithEnvironment("MEET_SERVICE", "gate")
             .WithEnvironment("MEET_GATE_MIGRATE_DATABASE_URL", owner)
             .WithEnvironment("MEET_GATE_APP_PASSWORD", "dev-only-gate-app")
@@ -197,6 +246,13 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("MEET_GATE_GUEST_START", "true")
             .WithEnvironment("MEET_GATE_ROOM_NAME_KEY_FILE", "/keys/meet/room-names.key");
 
+        if (transcripts)
+        {
+            gate
+                .WithEnvironment("MEET_GATE_TRANSCRIPTS_DIR", "/transcripts")
+                .WithEnvironment("MEET_GATE_TRANSCRIBER_TOKEN_FILE", "/keys/shared/transcriber.token");
+        }
+
         // the invitations go through the chat's bot: only when there is a chat
         if (chat)
         {
@@ -215,34 +271,19 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             $$"""
             /* global config */
             // Written by the DocSpace AppHost (MeetChatConfiguration): sign-in with the portal's session through the portal gate.
-            config.tokenAuthUrl = '{{MeetingUrl}}/gate/v1/authorize?room={room}&state={state}'
-                + '&code_challenge_method=S256&code_challenge={code_challenge}';
-            config.tokenAuthInline = true;
-            config.sso = {
-                tokenService: 'localhost:{{MeetHttpsPort}}/gate/v1',
-                clientId: 'meet'
-            };
-            // A portal's meetings on its own host (/meet/): the XMPP connection, the sign-in and the code exchange stay
-            // on that host; the bridge channel runs over the media connection, so this host's certificate is never needed.
-            if (location.pathname.startsWith('/meet/')) {
-                config.bosh = '/meet/http-bind';
-                config.websocket = (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/meet/xmpp-websocket';
-                config.tokenAuthUrl = '/gate/v1/sign-in?return=portal&room={room}&state={state}'
+            if (location.host === 'localhost:{{MeetHttpsPort}}') {
+                config.tokenAuthUrl = '{{MeetingUrl}}/gate/v1/authorize?room={room}&state={state}'
                     + '&code_challenge_method=S256&code_challenge={code_challenge}';
+                config.tokenAuthInline = true;
                 config.sso = {
-                    tokenService: location.host + '/gate/v1',
+                    tokenService: 'localhost:{{MeetHttpsPort}}/gate/v1',
                     clientId: 'meet'
                 };
-                config.bridgeChannel = Object.assign({}, config.bridgeChannel, { preferSctp: true });
-                // the portal's session gives the token before the meeting connects; without one the person is a guest
-                config.portalSessionToken = '/gate/v1/session-token';
-                // the meetings page is for the portal's people: a person without a session signs in first
-                config.portalSignInUrl = '/login?referenceUrl=%2Fmeet%2F';
-                // a portal's meeting is entered by the portal's session or a moderator's leave, never by a password
-                config.securityUi = Object.assign({}, config.securityUi, { disableLobbyPassword: true, enableLobbyLock: true });
             }
 
-            """);
+            """
+            // a portal's meetings under /meet/ on its own host, and the recorder's page: the Docker installation's own
+            + File.ReadAllText(MeetFile("custom-config.js")));
 
         // The portal's meetings page has a header of its own, with the meeting's name: no watermark in the corner, whose
         // link would leave the portal for the product's site.
@@ -286,11 +327,12 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
         var certDir = DevCertificateGenerator.EnsureCertificate(basePath);
         var gateKeys = $"http://{GateContainer}:8101/gate/v1";
 
-        Image(MeetContainer, image ?? $"{MeetContainer}:dev", null)
+        var meet = Image(MeetContainer, image ?? $"{MeetContainer}:dev", null)
             // its image is the gate's, and the web server's routes name the gate: it resolves them at its start
             .WaitFor(gate)
+            .WithContainerNetworkAlias(MeetAlias)
             .WithEnvironment("TZ", "UTC")
-            .WithEnvironment("MEET_SERVICE", "all")
+            .WithEnvironment("MEET_SERVICE", transcripts ? "all,transcriber" : "all")
             .WithEnvironment("PUBLIC_URL", MeetingUrl)
             .WithEnvironment("JVB_PORT", MeetMediaPort.ToString(CultureInfo.InvariantCulture))
             // the addresses the browser sends media to: this computer, by its loopback address and by its address in the
@@ -312,16 +354,19 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("MAX_PARTICIPANTS", "500")
             .WithEnvironment("GLOBAL_MODULES", "muc_end_meeting")
             // a room's meeting card: who is in it (the gate asks /room); a room's admin joins as its moderator
-            .WithEnvironment("XMPP_MODULES", "muc_size,persistent_lobby")
+            // with recording, cws_identity names the person who started one, whose portal session saves it
+            .WithEnvironment("XMPP_MODULES", recording ? "muc_size,persistent_lobby,cws_identity" : "muc_size,persistent_lobby")
             // Guests: without a session of the portal a person joins under the name they give, and waits in the
             // meeting's lobby, which every meeting opens, until a moderator lets them in; a token of the portal's
             // people says lobby_bypass and goes straight in. A guest cannot start a meeting: they wait for its host.
             .WithEnvironment("ENABLE_GUESTS", "1")
             // moderator_succession: a meeting whose last moderator is gone for 10 seconds gets the portal's person
             // who has been in it longest as its moderator, never a guest
-            .WithEnvironment("XMPP_MUC_MODULES", "token_affiliation,token_lobby_autostart,token_lobby_bypass,moderator_succession")
-            // a guest has no token: the room check of a portal's tokens leaves the guests' host alone
-            .WithEnvironment("XMPP_MUC_CONFIGURATION", "token_verification_allowlist = { \"guest.meet.jitsi\" }")
+            // cws_tracks: each participant's own sound is sent to the tracks service while a recorder is in the meeting
+            .WithEnvironment("XMPP_MUC_MODULES", "token_affiliation,token_lobby_autostart,token_lobby_bypass,moderator_succession"
+                + (recording && transcripts ? ",cws_tracks" : ""))
+            // the guests and the recorder have no token: the room check of a portal's tokens leaves their hosts alone
+            .WithEnvironment("XMPP_MUC_CONFIGURATION", "token_verification_allowlist = { \"guest.meet.jitsi\"; \"hidden.meet.jitsi\" }")
             .WithEnvironment("GLOBAL_CONFIG", $"prosody_password_public_key_repo_url = \"{gateKeys}/system-keys\"")
             .WithBindMount(config, "/config/custom-config.js", isReadOnly: true)
             .WithBindMount(interfaceConfig, "/config/custom-interface_config.js", isReadOnly: true)
@@ -333,7 +378,79 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
                 // on every interface: the address in the local network has to reach the bridge too
                 "-p", $"{MeetMediaPort}:{MeetMediaPort}/udp");
 
+        if (transcripts)
+        {
+            meet
+                .WithVolume(ModelsVolume, "/models")
+                .WithEnvironment("MEET_TRANSCRIBER_TOKEN", TranscriberToken);
+        }
+
+        if (recording)
+        {
+            AddRecorder(meet, transcripts);
+        }
+
         return this;
+    }
+
+    /// <summary>
+    /// Recording on the server, as in meet-recorder.yml and meet-tracks.yml of the Docker installation: a browser that
+    /// joins the meeting and writes an .mp4, which the gate saves into the meeting's room, and, for the names in a
+    /// transcript, each participant's own sound. One meeting is recorded at a time.
+    /// </summary>
+    private void AddRecorder(IResourceBuilder<ContainerResource> meet, bool transcripts)
+    {
+        meet
+            .WithEnvironment("ENABLE_RECORDING", "true")
+            // the recording into a file on the person's computer is then off
+            .WithEnvironment("DISABLE_LOCAL_RECORDING", "true")
+            .WithEnvironment("JIBRI_XMPP_PASSWORD", RecorderPassword)
+            .WithEnvironment("JIBRI_RECORDER_PASSWORD", RecorderPassword)
+            // it would empty the name cws_identity gives
+            .WithEnvironment("PROSODY_ENABLE_RECORDING_METADATA", "0");
+
+        var page = $"http://{MeetAlias}:8000";
+        var recorder = Image(RecorderContainer, PinnedImage("meet recorder", "MEET_RECORDER_IMAGE", "MEET_RECORDER_IMAGE"), null)
+            .WaitFor(meet)
+            // its browser needs 2 GB of shared memory, the recorder does not start with less
+            .WithContainerRuntimeArgs("--shm-size", "2gb")
+            .WithEnvironment("TZ", "UTC")
+            .WithEnvironment("DISPLAY", ":0")
+            .WithEnvironment("ENABLE_RECORDING", "1")
+            .WithEnvironment("XMPP_SERVER", MeetAlias)
+            .WithEnvironment("JIBRI_XMPP_PASSWORD", RecorderPassword)
+            .WithEnvironment("JIBRI_RECORDER_PASSWORD", RecorderPassword)
+            // it opens the meetings inside the stack's network, at an address its browser takes for a secure one
+            .WithEnvironment("PUBLIC_URL", page)
+            .WithEnvironment("CHROMIUM_FLAGS", "--use-fake-ui-for-media-stream,--start-maximized,--kiosk,--enabled,"
+                + $"--autoplay-policy=no-user-gesture-required,--unsafely-treat-insecure-origin-as-secure={page}")
+            .WithEnvironment("JIBRI_RECORDING_DIR", "/recordings")
+            .WithEnvironment("JIBRI_FINALIZE_RECORDING_SCRIPT_PATH", "/finalize.sh")
+            .WithVolume(RecordingsVolume, "/recordings")
+            .WithVolume(TracksVolume, "/tracks")
+            .WithBindMount(MeetFile("recorder-finalize.sh"), "/finalize.sh", isReadOnly: true)
+            .WithBindMount(MeetFile("recorder-tracks.py"), "/recorder-tracks.py", isReadOnly: true);
+
+        if (!transcripts)
+        {
+            return;
+        }
+
+        recorder.WithEnvironment("MEET_TRANSCRIPTS", "true");
+        // where the bridge sends each participant's sound
+        meet.WithBindMount(MeetFile("custom-jicofo.conf"), "/config/custom-jicofo.conf", isReadOnly: true);
+
+        Image(TracksContainer, PinnedImage("meet tracks", "MEET_TRACKS_IMAGE", "MEET_TRACKS_IMAGE"), null)
+            .WaitForCompletion(Keys())
+            .WithContainerNetworkAlias(TracksAlias)
+            .WithContainerRuntimeArgs("--memory", "512m")
+            .WithEnvironment("TZ", "UTC")
+            .WithEnvironment("JMR_DIRECTORY", "/tracks")
+            .WithEnvironment("JMR_FORMAT", "mka")
+            .WithEnvironment("JMR_FINALIZE_SCRIPT", "/tracks-done.sh")
+            .WithEnvironment("JAVA_TOOL_OPTIONS", "-XX:MaxRAMPercentage=50")
+            .WithVolume(TracksVolume, "/tracks")
+            .WithBindMount(MeetFile("tracks-done.sh"), "/tracks-done.sh", isReadOnly: true);
     }
 
     /// <summary>
@@ -362,6 +479,11 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
         if (image is null)
         {
             return build!();
+        }
+
+        if (image.Split("@sha256:") is [var repository, var digest])
+        {
+            return builder.AddContainer(name, repository).WithImageSHA256(digest);
         }
 
         var colon = image.LastIndexOf(':');
@@ -437,55 +559,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
         if (meet)
         {
-            routes.Append(
-                $$"""
-                # the portal gate: a person's portal session to the meetings of the portal
-                location = /gate/v1/sign-in {
-                    set $meet_gate http://{{GateContainer}}:8100;
-                    proxy_pass $meet_gate;
-                }
-                location = /gate/v1/home {
-                    set $meet_gate http://{{GateContainer}}:8100;
-                    proxy_pass $meet_gate;
-                }
-                # a room's or a file's meeting and its invitations (the plugin meet)
-                location = /gate/v1/meeting {
-                    set $meet_gate http://{{GateContainer}}:8100;
-                    proxy_pass $meet_gate;
-                }
-                location = /gate/v1/meeting/invite {
-                    set $meet_gate http://{{GateContainer}}:8100;
-                    proxy_pass $meet_gate;
-                }
-                # the settings of a room's meeting, from its card
-                location = /gate/v1/meeting/settings {
-                    set $meet_gate http://{{GateContainer}}:8100;
-                    proxy_pass $meet_gate;
-                }
-                # the code exchange of the sign-in page of /meet/
-                location = /gate/v1/token {
-                    set $meet_gate http://{{GateContainer}}:8100;
-                    proxy_pass $meet_gate;
-                }
-                # the token of the portal's session, asked by a meeting of /meet/ before it connects
-                location = /gate/v1/session-token {
-                    set $meet_gate http://{{GateContainer}}:8100;
-                    proxy_pass $meet_gate;
-                }
-                # the portal's meetings on its own host: the meeting web server asks the gate which portal the host is
-                location = /meet {
-                    # relative: a scheme or a port in front of the router stays the browser's
-                    absolute_redirect off;
-                    return 301 /meet/;
-                }
-                location ^~ /meet/ {
-                    set $meet_web http://{{MeetContainer}}:8000;
-                    proxy_pass $meet_web;
-                    proxy_read_timeout 1h;
-                    proxy_buffering off;
-                }
-
-                """);
+            // the Docker installation's own routes: the services have the same names here
+            routes.Append(File.ReadAllText(MeetFile("router", "server-meet.conf"))).Append('\n');
         }
 
         if (chat)
