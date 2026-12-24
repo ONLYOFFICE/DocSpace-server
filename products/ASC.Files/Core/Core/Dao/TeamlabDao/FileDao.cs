@@ -3754,7 +3754,8 @@ internal class FileDao(
             .Join(filesDbContext.TagLink, t => t.Id, l => l.TagId, (t, l) => new { t, l })
             .Where(x => x.l.TenantId == tenantId && x.l.EntryType == FileEntryType.File)
             .Join(filesDbContext.Files,
-                x => Convert.ToInt32(x.l.EntryId),
+                // The id of a third-party entry is no number: PostgreSQL refuses to cast it, MySQL gives 0.
+                x => Regex.IsMatch(x.l.EntryId, "^[0-9]+$") ? Convert.ToInt32(x.l.EntryId) : -1,
                 f => f.Id,
                 (x, f) => new { f, x.l, x.t })
             .Where(x => x.f.CurrentVersion && x.f.TenantId == tenantId);

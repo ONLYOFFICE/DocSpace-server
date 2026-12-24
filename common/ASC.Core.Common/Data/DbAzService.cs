@@ -122,7 +122,12 @@ internal class DbAzService(IDbContextFactory<UserDbContext> dbContextFactory) : 
     private async Task InsertRecordAsync(AzRecord r)
     {
         await using var userDbContext = await dbContextFactory.CreateDbContextAsync();
-        await userDbContext.AddOrUpdateAsync(q => q.Acl, r.Map());
+
+        var acl = r.Map();
+        // Part of the primary key: only the MySQL model has a default for it, and EF refuses to track a null key.
+        acl.Object ??= string.Empty;
+
+        await userDbContext.AddOrUpdateAsync(q => q.Acl, acl);
         await userDbContext.SaveChangesAsync();
     }
 }

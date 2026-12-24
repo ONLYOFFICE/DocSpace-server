@@ -1227,7 +1227,8 @@ internal class FolderDao(
         var initQuery = filesDbContext.Tag
             .Where(x => x.TenantId == tenantId && x.Owner == tagOwner && tagType.Contains(x.Type))
             .Join(filesDbContext.TagLink, t => new { t.Id, EntryType = FileEntryType.Folder, TenantId = tenantId }, l => new { Id = l.TagId, l.EntryType, l.TenantId }, (t, l) => new { t, l })
-            .Join(filesDbContext.Folders, x => new { Id = Convert.ToInt32(x.l.EntryId), TenantId = tenantId }, f => new { f.Id, f.TenantId }, (x, f) => new { f, x.l, x.t });
+            // The id of a third-party entry is no number: PostgreSQL refuses to cast it, MySQL gives 0.
+            .Join(filesDbContext.Folders, x => new { Id = Regex.IsMatch(x.l.EntryId, "^[0-9]+$") ? Convert.ToInt32(x.l.EntryId) : -1, TenantId = tenantId }, f => new { f.Id, f.TenantId }, (x, f) => new { f, x.l, x.t });
 
         if (trashId != 0)
         {

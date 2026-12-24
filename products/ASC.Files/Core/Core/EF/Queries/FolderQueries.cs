@@ -1059,7 +1059,7 @@ static file class FolderQueries
             (FilesDbContext ctx, int tenantId, IEnumerable<int> entriesIds) =>
                 ctx.TagLink
                     .Where(l => l.TenantId == tenantId)
-                    .Where(l => entriesIds.Contains(Convert.ToInt32(l.EntryId)))
+                    .Where(l => entriesIds.Contains(Regex.IsMatch(l.EntryId, "^[0-9]+$") ? Convert.ToInt32(l.EntryId) : -1))
                     .Join(ctx.Tag.Where(t => t.Type == TagType.Origin && t.TenantId == tenantId), l => l.TagId, t => t.Id,
                         (l, t) => new { t.Name, t.Type, l.EntryType, l.EntryId })
                     .GroupBy(r => r.Name, r => new { r.EntryId, r.EntryType })
