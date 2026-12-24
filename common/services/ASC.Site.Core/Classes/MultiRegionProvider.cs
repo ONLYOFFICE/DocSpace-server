@@ -128,16 +128,24 @@ public class MultiRegionProvider(
         }
     }
 
-    public async Task<DateTime> GetUserPasswordStampAsync(TenantRegion tenantRegion, int tenantId, Guid userId)
+    /// <summary>
+    /// The password stamp of every given account, see <see cref="PasswordStamps"/>: two queries per region for all
+    /// its accounts, the regions side by side.
+    /// </summary>
+    public async Task<Dictionary<(TenantRegion Region, int TenantId, Guid UserId), DateTime>> GetUserPasswordStampsAsync(IReadOnlyCollection<TenantUser> tenantUsers)
     {
-        if (tenantRegion == TenantRegion.Eu)
-        {
-            await using var euRegionDbContext = await euRegionDbContextFactory.CreateDbContextAsync();
-            return await GetUserPasswordStampAsync(euRegionDbContext, tenantId, userId);
-        }
+        var euUsers = tenantUsers.Where(u => u.TenantRegion == TenantRegion.Eu).ToList();
+        var usUsers = tenantUsers.Where(u => u.TenantRegion != TenantRegion.Eu).ToList();
 
+        await using var euRegionDbContext = await euRegionDbContextFactory.CreateDbContextAsync();
         await using var usRegionDbContext = await usRegionDbContextFactory.CreateDbContextAsync();
-        return await GetUserPasswordStampAsync(usRegionDbContext, tenantId, userId);
+
+        var euTask = GetUserPasswordStampsAsync(euRegionDbContext, euUsers);
+        var usTask = GetUserPasswordStampsAsync(usRegionDbContext, usUsers);
+
+        await Task.WhenAll(euTask, usTask);
+
+        return PasswordStamps.ByRegion(euTask.Result, usTask.Result);
     }
 
     private static Task<DbTenant> GetTenantByDomainAsync(HostedRegionDbContext userDbContext, string domain)
@@ -305,25 +313,48 @@ public class MultiRegionProvider(
                 .SetProperty(u => u.LastModified, now));
     }
 
-    private static async Task<DateTime> GetUserPasswordStampAsync(HostedRegionDbContext userDbContext, int tenantId, Guid userId)
+    private static async Task<Dictionary<(int TenantId, Guid UserId), DateTime>> GetUserPasswordStampsAsync(HostedRegionDbContext userDbContext, List<TenantUser> users)
     {
-        var target = userId.ToString();
+        if (users.Count == 0)
+        {
+            return [];
+        }
 
-        var auditEvent = await userDbContext.AuditEvents
-            .Where(a => a.TenantId == tenantId && a.Target == target && a.Action == (int)MessageAction.UserSentPasswordChangeInstructions)
-            // By date, not by id: the (tenant_id, date) index then serves both the filter and the order.
-            // Ordered by id, MySQL walks the primary key backwards over every portal's events until a match.
-            .OrderByDescending(a => a.Date)
-            .FirstOrDefaultAsync();
+        var tenantIds = users.Select(u => u.TenantId).Distinct().ToList();
+        var userIds = users.Select(u => u.UserId).Distinct().ToList();
+        var targets = userIds.Select(id => id.ToString()).ToList();
+        var action = (int)MessageAction.UserSentPasswordChangeInstructions;
 
-        var auditDate = auditEvent?.Date ?? DateTime.MinValue;
+        // The two lists are not pairs: PasswordStamps matches the rows to the accounts.
+        var changes = (await userDbContext.UserSecurity
+                .Where(us => tenantIds.Contains(us.TenantId) && userIds.Contains(us.UserId))
+                .Select(us => new { us.TenantId, us.UserId, us.LastModified })
+                .ToListAsync())
+            .Select(c => new PasswordChange(c.TenantId, c.UserId, c.LastModified))
+            .ToList();
 
-        var securityDate = await userDbContext.UserSecurity
-            .Where(us => us.TenantId == tenantId && us.UserId == userId)
-            .Select(us => us.LastModified)
-            .FirstOrDefaultAsync();
+        // One statement for all portals of the region. Its filter starts with tenant_id, so MySQL can take the
+        // (tenant_id, date) index; without a lower date it reads every event of the listed portals.
+        var eventsQuery = userDbContext.AuditEvents
+            .Where(a => a.Action == action && tenantIds.Contains(a.TenantId) && targets.Contains(a.Target));
 
-        return securityDate == null || auditDate.CompareTo(securityDate.Value) > 0 ? auditDate : securityDate.Value;
+        var since = PasswordStamps.EventsOfInterestSince(users, changes);
+
+        if (since.HasValue)
+        {
+            var sinceDate = since.Value;
+            eventsQuery = eventsQuery.Where(a => a.Date > sinceDate);
+        }
+
+        var events = await eventsQuery
+            .GroupBy(a => new { a.TenantId, a.Target })
+            .Select(g => new { g.Key.TenantId, g.Key.Target, Date = g.Max(a => a.Date) })
+            .ToListAsync();
+
+        return PasswordStamps.Resolve(
+            users,
+            events.Select(e => new PasswordInstructionsEvent(e.TenantId, e.Target, e.Date)),
+            changes);
     }
 }
 
