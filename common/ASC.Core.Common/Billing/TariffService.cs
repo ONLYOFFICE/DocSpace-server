@@ -1591,7 +1591,13 @@ public class TariffService(
                 {
                     answered |= error is BillingNotFoundException;
                     LogError(error, tenantId.ToString());
-                    await hybridCache.SetAsync(cacheKey, new CustomerInfo(), TimeSpan.FromMinutes(10));
+
+                    // A failure is no answer: a customer known from before stays in the cache for the rest of its time
+                    var known = answered ? null : await GetFromCache<CustomerInfo>(cacheKey);
+                    if (known == null || known.IsDefault())
+                    {
+                        await hybridCache.SetAsync(cacheKey, new CustomerInfo(), TimeSpan.FromMinutes(10));
+                    }
                 }
 
                 // Only an answer of billing is remembered: after a failure the last answer keeps deciding the grace period
@@ -1883,8 +1889,8 @@ public class TariffService(
 
         // A delayed payment method accepts the deposit right away, but the money is credited only
         // once the transfer settles, so the balance cannot reflect it within this call and the loop below would
-        // charge the customer again on every attempt. Such wallets are topped up manually - only report whether
-        // what is already there covers the cost.
+        // charge the customer again on every attempt. Such wallets are topped up manually, and one without a valid
+        // payment method has nothing to charge - only report whether what is already there covers the cost.
         if (!allowTopUp)
         {
             return balanceAmount >= requiredAmount;

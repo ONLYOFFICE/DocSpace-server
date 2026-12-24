@@ -371,6 +371,35 @@ public class WalletRenewalRulesTests
         JsonSerializer.Deserialize<List<WalletRenewalJournalEntry>>(json).Should().ContainSingle().Which.PaymentRequestedAt.Should().BeNull();
     }
 
+    // --- the top-up
+
+    [Theory]
+    [InlineData(PaymentMethodStatus.Set, false, true)]
+    [InlineData(PaymentMethodStatus.Set, true, false)]
+    [InlineData(PaymentMethodStatus.None, false, false)]
+    [InlineData(PaymentMethodStatus.Expired, false, false)]
+    [InlineData(PaymentMethodStatus.Expired, true, false)]
+    public void AllowsTopUp_OnlyFromASetMethodThatIsNotDelayed(PaymentMethodStatus status, bool delayed, bool expected)
+    {
+        WalletRenewalRules.AllowsTopUp(Customer(status, delayed)).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(PaymentMethodStatus.Set, false, "Insufficient balance")]
+    [InlineData(PaymentMethodStatus.Set, true, "Insufficient balance, the wallet is not topped up: the payment method is a delayed one")]
+    [InlineData(PaymentMethodStatus.None, false, "Insufficient balance, the wallet is not topped up: the customer has no payment method")]
+    [InlineData(PaymentMethodStatus.Expired, false, "Insufficient balance, the wallet is not topped up: the payment method has expired")]
+    [InlineData(PaymentMethodStatus.Expired, true, "Insufficient balance, the wallet is not topped up: the payment method has expired")]
+    public void NotCoveredMessage_NamesWhyTheWalletWasNotToppedUp(PaymentMethodStatus status, bool delayed, string expected)
+    {
+        WalletRenewalRules.NotCoveredMessage(Customer(status, delayed)).Should().Be(expected);
+    }
+
+    private static CustomerInfo Customer(PaymentMethodStatus status, bool delayed)
+    {
+        return new CustomerInfo { PortalId = "portal", Email = "payer@example.com", PaymentMethodStatus = status, IsDelayedPaymentMethod = delayed };
+    }
+
     [Fact]
     public void PendingRenewal_WrittenWithoutAQuota_IsTheSameRenewalAsOneWithIt()
     {

@@ -239,6 +239,37 @@ public sealed class TariffServiceDelayedPaymentMethodTests : IDisposable
     }
 
     [Fact]
+    public async Task GetCustomerInfoAsync_RefreshFails_KeepsTheCachedCustomer()
+    {
+        _billingAnswer = () => Customer(delayed: false);
+        await _tariffService.GetCustomerInfoAsync(TenantId, refresh: true);
+
+        _billingAnswer = Failure;
+        (await _tariffService.GetCustomerInfoAsync(TenantId, refresh: true)).Should().BeNull("billing did not give the customer");
+        var callsBefore = _billing.CallCount;
+
+        var customer = await _tariffService.GetCustomerInfoAsync(TenantId);
+
+        customer.Should().NotBeNull("a failure is no answer, so the customer known before it stays");
+        customer.Email.Should().Be("owner@example.com");
+        _billing.CallCount.Should().Be(callsBefore, "the customer comes from the cache");
+    }
+
+    [Fact]
+    public async Task GetCustomerInfoAsync_RefreshFindsNoCustomer_ForgetsTheCachedOne()
+    {
+        _billingAnswer = () => Customer(delayed: false);
+        await _tariffService.GetCustomerInfoAsync(TenantId, refresh: true);
+
+        _billingAnswer = () => Reply(HttpStatusCode.OK, """{"Message":"error: cannot find portal"}""");
+        await _tariffService.GetCustomerInfoAsync(TenantId, refresh: true);
+        var callsBefore = _billing.CallCount;
+
+        (await _tariffService.GetCustomerInfoAsync(TenantId)).Should().BeNull("billing answered that the portal is not its customer");
+        _billing.CallCount.Should().Be(callsBefore, "the answer comes from the cache");
+    }
+
+    [Fact]
     public async Task GetCustomerInfoAsync_EarlierAnswerCannotBeRead_KeepsTheNewAnswerAndTellsTheClients()
     {
         // A card is remembered and billing answers card again, so only a failed read of the earlier answer can tell the
