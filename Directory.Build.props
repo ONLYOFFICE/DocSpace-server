@@ -170,9 +170,10 @@
     instead of writing through it, with or without UseHardlinksIfPossible, so neither a package update
     nor a rebuilt library changes the NuGet cache or another project's bin/. Only the reference
     copies (CopyLocal) are linked: a project's own output is still copied from obj/. Off on CI, in
-    `dotnet publish` and in a build with its own output folder (-o): packages want real files. Also off with -p:DocSpaceUseHardLinks=false. Where a link cannot
-    be made (a NuGet cache on another volume) the Copy task documents a fallback to a plain copy; the
-    test below does not cover that case.
+    `dotnet publish` and in a build with its own output folder (-o): packages want real files. Also off
+    with -p:DocSpaceUseHardLinks=false, which switches DocSpaceTrimNativeRuntimes below off as well.
+    Where a link cannot be made (a NuGet cache on another volume) the Copy task documents a fallback to a
+    plain copy; the test below does not cover that case.
     Pinned, with DocSpaceTrimNativeRuntimes below, by .claude/scripts/test-bin-size-targets.sh.
   -->
   <PropertyGroup Condition="'$(DocSpaceUseHardLinks)' == ''">
@@ -193,29 +194,36 @@
     Local builds: native runtime assets only for the platforms this machine runs them on. A build with
     no RuntimeIdentifier copies runtimes/<rid>/ of every package for every platform the package ships
     (38 folders in ASC.Web.Api: android, ios, browser-wasm, s390x, loongarch64...), 27 GB of the 40 GB
-    of bin/ in one tree (measured 2026-12-21). Kept: the SDK's own platform (win-x64 on a Windows x64 machine) with its family (win, unix,
-    osx...), and linux-<same arch> with linux and unix, because the docker mode of the AppHost
-    (Docker=true, ProjectConfigurator.AddProjectDocker) runs bin/Debug of each service in a Debian
-    container (mcr.microsoft.com/dotnet/aspnet). deps.json still lists every platform; the host
-    resolves only the assets of the platform it runs on, and those are kept.
-    Off when a RuntimeIdentifier is set (the SDK already picks one platform), in `dotnet publish`, on
-    CI, in a build with its own output folder (-o), and with -p:DocSpaceTrimNativeRuntimes=false, e.g. to run a bin/ copied to another platform.
+    of bin/ in one tree (measured 2026-12-21). Kept: the SDK's own platform (win-x64 on a Windows x64
+    machine) with its family (win, osx, linux-musl...), and linux-<same arch> with linux, unix-<same arch>
+    and unix, because the docker mode of the AppHost (Docker=true, ProjectConfigurator.AddProjectDocker)
+    runs bin/Debug of each service in a Debian container (mcr.microsoft.com/dotnet/aspnet). The platform
+    is the portable one: an SDK built by a distribution can name its own (alpine.3.20-x64) while the
+    packages ship linux-musl-x64; the distribution's name is kept too. deps.json still lists every platform.
+    The target takes the files out of ReferenceCopyLocalPaths, the list of what goes into bin/, not out of
+    the package assets: publishing reads those, so the Publish target copies every platform however it is
+    called (`dotnet build -t:Publish`, an IDE), also when _IsPublishing is not set.
+    Off when a RuntimeIdentifier is set (the SDK already picks one platform), whenever
+    DocSpaceUseHardLinks is off (`dotnet publish`, CI, a build with -o, -p:DocSpaceUseHardLinks=false),
+    unless DocSpaceTrimNativeRuntimes is set itself, and with -p:DocSpaceTrimNativeRuntimes=false, e.g. to
+    run a bin/ copied to another platform.
   -->
   <PropertyGroup Condition="'$(DocSpaceTrimNativeRuntimes)' == ''">
     <DocSpaceTrimNativeRuntimes>$(DocSpaceUseHardLinks)</DocSpaceTrimNativeRuntimes>
     <DocSpaceTrimNativeRuntimes Condition="'$(RuntimeIdentifier)' != ''">false</DocSpaceTrimNativeRuntimes>
   </PropertyGroup>
-  <Target Name="DocSpaceTrimNativeRuntimes" AfterTargets="ResolvePackageAssets"
-          Condition="'$(DocSpaceTrimNativeRuntimes)' == 'true' AND '$(NETCoreSdkRuntimeIdentifier)' != ''">
+  <Target Name="DocSpaceTrimNativeRuntimes" AfterTargets="ResolveLockFileCopyLocalFiles"
+          Condition="'$(DocSpaceTrimNativeRuntimes)' == 'true' AND '$(NETCoreSdkPortableRuntimeIdentifier)' != ''">
     <PropertyGroup>
-      <_DocSpaceSdkRid>$(NETCoreSdkRuntimeIdentifier)</_DocSpaceSdkRid>
+      <_DocSpaceSdkRid>$(NETCoreSdkPortableRuntimeIdentifier)</_DocSpaceSdkRid>
       <_DocSpaceSdkOs>$(_DocSpaceSdkRid.Substring(0, $(_DocSpaceSdkRid.LastIndexOf('-'))))</_DocSpaceSdkOs>
       <_DocSpaceSdkArch>$(_DocSpaceSdkRid.Substring($([MSBuild]::Add($(_DocSpaceSdkRid.LastIndexOf('-')), 1))))</_DocSpaceSdkArch>
-      <_DocSpaceKeptRids>;$(_DocSpaceSdkRid);$(_DocSpaceSdkOs);linux-$(_DocSpaceSdkArch);linux;unix;any;</_DocSpaceKeptRids>
+      <_DocSpaceKeptRids>;$(_DocSpaceSdkRid);$(NETCoreSdkRuntimeIdentifier);$(_DocSpaceSdkOs);linux-$(_DocSpaceSdkArch);linux;unix-$(_DocSpaceSdkArch);unix;any;</_DocSpaceKeptRids>
     </PropertyGroup>
     <ItemGroup>
-      <RuntimeTargetsCopyLocalItems Remove="@(RuntimeTargetsCopyLocalItems)"
-                                    Condition="'%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != '' AND !$(_DocSpaceKeptRids.Contains(';%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier);'))" />
+      <_DocSpaceForeignRuntimes Include="@(RuntimeTargetsCopyLocalItems)"
+                                Condition="'%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier)' != '' AND !$(_DocSpaceKeptRids.Contains(';%(RuntimeTargetsCopyLocalItems.RuntimeIdentifier);'))" />
+      <ReferenceCopyLocalPaths Remove="@(_DocSpaceForeignRuntimes)" />
     </ItemGroup>
   </Target>
 </Project>
