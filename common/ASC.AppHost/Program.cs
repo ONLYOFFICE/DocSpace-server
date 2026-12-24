@@ -39,13 +39,13 @@ var basePath = AppPaths.GetBasePath(builder.AppHostDirectory);
 var isDocker = string.Compare(builder.Configuration["Docker"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 var skipClient = string.Compare(builder.Configuration["SKIP_CLIENT"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 var storybook = string.Compare(builder.Configuration["STORYBOOK"], "true", StringComparison.OrdinalIgnoreCase) == 0;
-// Meetings and the team chat of the portals, from their published images (MeetChatConfiguration).
-var meet = string.Compare(builder.Configuration["MEET"], "true", StringComparison.OrdinalIgnoreCase) == 0;
-var chat = string.Compare(builder.Configuration["CHAT"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 
 var launchProfile = builder.Configuration["DOTNET_LAUNCH_PROFILE"];
 var otelFileLogging = string.Compare(builder.Configuration["OTEL_FILE_LOGGING"], "true", StringComparison.OrdinalIgnoreCase) == 0;
 var isIntegrationTest = launchProfile is "integration-test" or "integration-test-monolith" or "notify-test" or "integration-test-billing";
+// Meetings and the team chat of the portals, from their published images (MeetChatConfiguration); not in a test run.
+var meet = MeetChatConfiguration.Runs(builder.Configuration, "MEET", isIntegrationTest);
+var chat = MeetChatConfiguration.Runs(builder.Configuration, "CHAT", isIntegrationTest);
 // The test stack of the single-process host: the Monolith in place of the services, given no Redis and no RabbitMQ.
 var isMonolithTest = launchProfile == "integration-test-monolith";
 

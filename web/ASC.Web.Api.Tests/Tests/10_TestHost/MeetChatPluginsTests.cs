@@ -45,6 +45,8 @@ public sealed class MeetChatPluginsTests : IDisposable
 
     private string WebPlugins => Path.Combine(_root.FullName, "Data", "Studio", "webplugins");
 
+    private string Work => Path.Combine(_root.FullName, "Data", "apphost", "meet-chat", "plugins");
+
     public void Dispose()
     {
         _root.Delete(recursive: true);
@@ -74,7 +76,7 @@ public sealed class MeetChatPluginsTests : IDisposable
         error.Should().BeNull();
         Manifest("meet").Should().Contain("\"version\": \"2\"");
         File.Exists(Path.Combine(WebPlugins, "meet", "old.js")).Should().BeFalse();
-        Directory.GetDirectories(_root.FullName, "staging*").Should().BeEmpty();
+        Directory.GetDirectories(Work).Should().BeEmpty();
     }
 
     [Theory]
@@ -124,31 +126,113 @@ public sealed class MeetChatPluginsTests : IDisposable
     }
 
     [Fact]
-    public void RemovePlugins_PluginTheAppHostHasNotInstalled_Stays()
+    public void PluginTheAppHostHasNotInstalled_IsNeitherReplacedNorRemoved()
     {
         // Arrange
         var folder = Directory.CreateDirectory(Path.Combine(WebPlugins, "meet")).FullName;
-        File.WriteAllText(Path.Combine(folder, "config.json"), "{}");
+        File.WriteAllText(Path.Combine(folder, "config.json"), """{"version":"own"}""");
 
         // Act
-        ASC.AppHost.Configuration.MeetChatConfiguration.RemovePlugins(_root.FullName, meet: false, chat: false);
+        var error = Install("meet", Archive("""{"version":"2"}"""));
+        var removed = ASC.AppHost.Configuration.MeetChatPlugins.Remove(WebPlugins, Work, "meet");
 
         // Assert
-        File.Exists(Path.Combine(folder, "config.json")).Should().BeTrue();
+        error.Should().NotBeNullOrEmpty();
+        removed.Should().BeFalse();
+        Manifest("meet").Should().Be("""{"version":"own"}""");
     }
 
     [Fact]
-    public void RemovePlugins_NothingInstalled_DoesNothing()
+    public void Remove_NothingInstalled_SaysSo()
     {
         // Act
-        var remove = () => ASC.AppHost.Configuration.MeetChatConfiguration.RemovePlugins(_root.FullName, meet: false, chat: false);
+        var removed = ASC.AppHost.Configuration.MeetChatPlugins.Remove(WebPlugins, Work, "meet");
 
         // Assert
-        remove.Should().NotThrow();
+        removed.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Remove_LeavesNothingBehind()
+    {
+        // Arrange
+        Install("meet", Archive("{}")).Should().BeNull();
+
+        // Act
+        var removed = ASC.AppHost.Configuration.MeetChatPlugins.Remove(WebPlugins, Work, "meet");
+
+        // Assert
+        removed.Should().BeTrue();
+        Directory.GetDirectories(WebPlugins).Should().BeEmpty();
+        Directory.GetDirectories(Work).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Install_AfterAStartStoppedBetweenTheTwoRenames_BrokenArchiveStillKeepsTheEarlierCopy()
+    {
+        // Arrange
+        Install("meet", Archive("""{"version":"1"}""")).Should().BeNull();
+        Directory.Move(Path.Combine(WebPlugins, "meet"), Path.Combine(Work, "meet.new.previous"));
+
+        // Act
+        var error = Install("meet", NotAnArchive());
+
+        // Assert
+        error.Should().NotBeNullOrEmpty();
+        Manifest("meet").Should().Contain("\"version\": \"1\"");
+    }
+
+    [Fact]
+    public void Recover_NewCopyInPlace_DeletesWhatIsLeft()
+    {
+        // Arrange
+        Install("meet", Archive("""{"version":"2"}""")).Should().BeNull();
+        Directory.CreateDirectory(Path.Combine(Work, "meet.new.previous"));
+        Directory.CreateDirectory(Path.Combine(Work, "meet.removed-1"));
+
+        // Act
+        ASC.AppHost.Configuration.MeetChatPlugins.Recover(WebPlugins, Work, "meet");
+
+        // Assert
+        Manifest("meet").Should().Contain("\"version\": \"2\"");
+        Directory.GetDirectories(Work).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("NoPlugin", "Built", "Built", "second")]
+    [InlineData("Built", "Built", "Built", "first")]
+    [InlineData("Failed", "Built", "Failed", "first")]
+    [InlineData("NoPlugin", "NoPlugin", "NoPlugin", "first, second")]
+    public void BuildFirst_GoesOnOnlyWhenTheRefHasNoPlugin(string first, string second, string outcome, string reference)
+    {
+        // Act
+        var result = ASC.AppHost.Configuration.MeetChatPlugins.BuildFirst(["first", "second"],
+            name => Enum.Parse<ASC.AppHost.Configuration.MeetChatPlugins.BuildOutcome>(name == "first" ? first : second));
+
+        // Assert
+        result.Outcome.ToString().Should().Be(outcome);
+        result.Reference.Should().Be(reference);
+    }
+
+    [Fact]
+    public void Run_CommandThatHangs_IsStoppedAtTheLimit()
+    {
+        // Arrange
+        var hangs = OperatingSystem.IsWindows()
+            ? new ProcessStartInfo("ping", "-n 60 127.0.0.1")
+            : new ProcessStartInfo("sleep", "60");
+        var watch = Stopwatch.StartNew();
+
+        // Act
+        var exitCode = ASC.AppHost.Configuration.MeetChatPlugins.Run(hangs, TimeSpan.FromMilliseconds(200));
+
+        // Assert
+        exitCode.Should().BeNull();
+        watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(30));
     }
 
     private string? Install(string name, string archive) =>
-        ASC.AppHost.Configuration.MeetChatPlugins.Install(archive, WebPlugins, name, Path.Combine(_root.FullName, "staging"));
+        ASC.AppHost.Configuration.MeetChatPlugins.Install(archive, WebPlugins, Work, name);
 
     private string Manifest(string name) => File.ReadAllText(Path.Combine(WebPlugins, name, "config.json"));
 

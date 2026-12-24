@@ -307,16 +307,18 @@ The settings are environment variables or appsettings values of the AppHost. A r
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `MEET`, `CHAT` | off | `true` starts the service and installs its plugin; a start without the key removes the plugin again |
+| `MEET`, `CHAT` | off | `true` (or `1`, `yes`, `on`) starts the service and installs its plugin; a start without the key removes the plugin again. A folder `Data/Studio/webplugins/meet` or `chat` that the AppHost has not installed is neither replaced nor removed. The `integration-test*` and `notify-test` profiles ignore both keys |
 | `MEET_IMAGE`, `CHAT_IMAGE` | the tags in `buildtools/install/docker/.env` | The image to run |
 | `MEET_PATH`, `CHAT_PATH` | — | A checkout of `onlyoffice-meet` / `onlyoffice-chat` to build the image from; the image keys go first |
 | `MEET_RECORDING` | `true` | Record meetings on the server into their rooms. `false`: into a file on the person's computer |
 | `MEET_TRANSCRIPTS` | `true` | Transcribe videos in the meeting container |
 | `MEET_RECORDER_IMAGE`, `MEET_TRACKS_IMAGE` | the tags in `buildtools/install/docker/.env` | The images of the recorder and of the service that keeps each participant's sound |
 | `PLUGINS_PATH` | `docspace-plugins` next to the DocSpace folder | A checkout of `docspace-plugins` with built `meet/dist/plugin.zip` and `chat/dist/plugin.zip` |
-| `PLUGINS_REF` | `develop`, then `feature/meet-chat` | The branch, tag or commit the plugins are built from on GitHub when there is no built archive |
+| `PLUGINS_REF` | `develop`, or `feature/meet-chat` while `develop` has no such plugin | The branch, tag or commit the plugins are built from on GitHub when there is no built archive |
 
 > **Memory:** the 8 GB Docker Desktop default is meant for the stack without these services. The recorder gets 2 GB of shared memory, and a transcript needs 3 GB of free memory; the first one also downloads 2.5 GB of speech models. Give Docker more memory, or start with `MEET_RECORDING=false MEET_TRANSCRIPTS=false`.
+
+> **Network:** the router listens on every interface of the computer, so with these keys `/meet/`, `/chat/` and the routes of `/gate/v1/` can be reached from the local network, like the portals themselves. The passwords and the transcriber's token are written in the source code. The gate answers 404 to a transcriber that comes through the router. Do not turn the keys on in a network you do not trust.
 
 The data is kept between runs in the Docker volumes `onlyoffice-meet-postgres-data`, `onlyoffice-meet-recordings`, `onlyoffice-meet-tracks`, `onlyoffice-meet-transcripts`, `onlyoffice-meet-models`, `onlyoffice-chat-postgres-data`, `onlyoffice-chat-files` and `onlyoffice-meet-chat-keys`.
 

@@ -35,8 +35,13 @@ namespace ASC.AppHost.Configuration;
 
 /// <summary>
 /// The folders of the plugins `meet` and `chat` among the system plugins of a development stack
-/// (Data/Studio/webplugins). A folder installed here holds a marker, so a start without the service's key removes only
-/// what an earlier start has put there, never a plugin of the same name that came another way.
+/// (Data/Studio/webplugins). A folder installed here holds a marker, and only such a folder is replaced or removed: a
+/// plugin of the same name that came another way stays as it is.
+/// <para>
+/// A folder is put in place and taken away by renames, in a work folder on the same disk, so a start that was
+/// interrupted leaves a whole copy: `name.new` is not finished, `name.new.previous` is the installed copy while the new
+/// one takes its place (<see cref="Recover"/> puts it back), and `name.removed-*` is only left to delete.
+/// </para>
 /// </summary>
 public static class MeetChatPlugins
 {
@@ -45,18 +50,115 @@ public static class MeetChatPlugins
 
     private static readonly System.Text.Json.JsonSerializerOptions _manifestOptions = new() { WriteIndented = true };
 
+    /// <summary>What a build of a plugin from one ref of its repository gave.</summary>
+    public enum BuildOutcome
+    {
+        Built,
+
+        /// <summary>The ref was read, and the plugin is not in it.</summary>
+        NoPlugin,
+
+        /// <summary>Anything else: whether the ref has the plugin is not known.</summary>
+        Failed
+    }
+
     /// <summary>
-    /// Unpacks <paramref name="archive"/> into <paramref name="staging"/>, switches the plugin on there and only then
-    /// puts it in the place of the installed copy. Returns null, or why the plugin was not installed: the earlier copy,
-    /// when there is one, is then left as it was.
+    /// Builds the plugin from the first of <paramref name="references"/> that has it, and says which one that was. A
+    /// build that failed ends the search: the next ref may hold an older plugin.
     /// </summary>
-    public static string? Install(string archive, string webPlugins, string name, string staging)
+    public static (BuildOutcome Outcome, string Reference) BuildFirst(IReadOnlyList<string> references, Func<string, BuildOutcome> build)
+    {
+        foreach (var reference in references)
+        {
+            var outcome = build(reference);
+
+            if (outcome != BuildOutcome.NoPlugin)
+            {
+                return (outcome, reference);
+            }
+        }
+
+        return (BuildOutcome.NoPlugin, string.Join(", ", references));
+    }
+
+    /// <summary>
+    /// Runs a command to its end and returns its exit code, or null when it did not end within <paramref name="limit"/>
+    /// and was stopped.
+    /// </summary>
+    public static int? Run(ProcessStartInfo start, TimeSpan limit)
+    {
+        using var process = Process.Start(start)!;
+
+        if (process.WaitForExit(limit))
+        {
+            return process.ExitCode;
+        }
+
+        process.Kill(entireProcessTree: true);
+        return null;
+    }
+
+    /// <summary>Whether a plugin of this name is there that the AppHost has not installed.</summary>
+    public static bool IsForeign(string webPlugins, string name)
     {
         var folder = Path.Combine(webPlugins, name);
-        var previous = staging + ".previous";
+
+        return Directory.Exists(folder)
+            && !File.Exists(Path.Combine(folder, MarkerFileName))
+            && Directory.EnumerateFileSystemEntries(folder).Any();
+    }
+
+    /// <summary>
+    /// Finishes what an interrupted start has left in <paramref name="work"/>: puts the installed copy back when the new
+    /// one has not taken its place, and deletes the rest.
+    /// </summary>
+    public static void Recover(string webPlugins, string work, string name)
+    {
+        var folder = Path.Combine(webPlugins, name);
+        var previous = Previous(work, name);
+
+        if (Directory.Exists(previous))
+        {
+            if (Directory.Exists(folder))
+            {
+                Discard(previous, work, name);
+            }
+            else
+            {
+                Directory.CreateDirectory(webPlugins);
+                Directory.Move(previous, folder);
+            }
+        }
+
+        if (Directory.Exists(work))
+        {
+            foreach (var removed in Directory.GetDirectories(work, $"{name}.removed-*"))
+            {
+                DeleteRemoved(removed, name);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Unpacks <paramref name="archive"/> into <paramref name="work"/>, switches the plugin on there and only then puts
+    /// it in the place of the installed copy. Returns null, or why the plugin was not installed: the earlier copy, when
+    /// there is one, is then left as it was.
+    /// </summary>
+    public static string? Install(string archive, string webPlugins, string work, string name)
+    {
+        var folder = Path.Combine(webPlugins, name);
+        var staging = Path.Combine(work, $"{name}.new");
+        var previous = Previous(work, name);
 
         try
         {
+            Recover(webPlugins, work, name);
+
+            if (IsForeign(webPlugins, name))
+            {
+                return "the AppHost has not installed the plugin that is there";
+            }
+
             DeleteFolder(staging);
             ZipFile.ExtractToDirectory(archive, staging);
 
@@ -72,7 +174,6 @@ public static class MeetChatPlugins
             File.WriteAllText(Path.Combine(staging, MarkerFileName), "");
 
             Directory.CreateDirectory(webPlugins);
-            DeleteFolder(previous);
 
             if (Directory.Exists(folder))
             {
@@ -88,7 +189,6 @@ public static class MeetChatPlugins
                 Directory.Move(previous, folder);
                 throw;
             }
-
         }
         // ArgumentException: a manifest with the same key twice is parsed, and refused only when it is changed
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
@@ -99,28 +199,60 @@ public static class MeetChatPlugins
         // the new copy is in place: what is left of the earlier one does not make it a failure
         try
         {
-            DeleteFolder(previous);
+            if (Directory.Exists(previous))
+            {
+                Discard(previous, work, name);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine($"{name}: the earlier copy was not deleted from {previous}: {e.Message}");
+            Console.Error.WriteLine($"{name}: the earlier copy stays in {previous} until the next start: {e.Message}");
         }
 
         return null;
     }
 
-    /// <summary>Removes the plugin when the AppHost has installed it. Returns whether it did.</summary>
-    public static bool Remove(string webPlugins, string name)
+    /// <summary>
+    /// Removes the plugin when the AppHost has installed it. Returns whether it did. The folder goes as a whole or, when
+    /// a file of it is in use and the system refuses the rename, stays as a whole with its marker, for the next start.
+    /// </summary>
+    public static bool Remove(string webPlugins, string work, string name)
     {
         var folder = Path.Combine(webPlugins, name);
+
+        Recover(webPlugins, work, name);
 
         if (!File.Exists(Path.Combine(folder, MarkerFileName)))
         {
             return false;
         }
 
-        Directory.Delete(folder, recursive: true);
+        Discard(folder, work, name);
         return true;
+    }
+
+    private static string Previous(string work, string name) => Path.Combine(work, $"{name}.new.previous");
+
+    /// <summary>Takes a folder away with one rename and then deletes it; what is not deleted now, the next start deletes.</summary>
+    private static void Discard(string folder, string work, string name)
+    {
+        var removed = Path.Combine(work, $"{name}.removed-{Guid.NewGuid():N}");
+
+        Directory.CreateDirectory(work);
+        Directory.Move(folder, removed);
+        DeleteRemoved(removed, name);
+    }
+
+    private static void DeleteRemoved(string removed, string name)
+    {
+        try
+        {
+            DeleteFolder(removed);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"{name}: {removed} is not deleted yet, the next start tries again: {e.Message}");
+        }
     }
 
     private static void DeleteFolder(string folder)

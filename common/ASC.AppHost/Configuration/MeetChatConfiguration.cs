@@ -54,9 +54,13 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     /// <summary>
     /// Where the plugins `meet` and `chat` are built from without PLUGINS_REF, the first that has them: develop of
-    /// docspace-plugins, or their own branch until it is merged there.
+    /// docspace-plugins, or their own branch until it is merged there. A build that fails for another reason does not
+    /// go on to the next one (<see cref="MeetChatPlugins.BuildFirst"/>).
     /// </summary>
     private static readonly string[] _defaultPluginsRefs = ["develop", "feature/meet-chat"];
+
+    /// <summary>How long a build of a plugin may hold the start; the first one takes about a minute.</summary>
+    private static readonly TimeSpan _pluginBuildLimit = TimeSpan.FromMinutes(10);
 
     /// <summary>The services, by the names of their plugins and of their folders in buildtools/install/docker/config.</summary>
     private static readonly string[] _services = ["meet", "chat"];
@@ -98,6 +102,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
     private static string WebPlugins(string basePath) => Path.Combine(basePath, "Data", "Studio", "webplugins");
 
+    /// <summary>Where the plugins are built and unpacked, on the disk of <see cref="WebPlugins"/>.</summary>
+    private static string PluginsWork(string basePath) => Path.Combine(basePath, "Data", "apphost", "meet-chat", "plugins");
+
     /// <summary>The settings of the Docker installation, shared with this stack.</summary>
     private string DockerDir => Path.Combine(basePath, "buildtools", "install", "docker");
 
@@ -118,28 +125,55 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     private string GeneratedDir => Directory.CreateDirectory(Path.Combine(basePath, "Data", "apphost", "meet-chat")).FullName;
 
     /// <summary>The folder a setting names, absolute, or null when the setting is missing or empty.</summary>
-    private string? ConfiguredPath(string key) =>
-        builder.Configuration[key] is { Length: > 0 } path ? Path.GetFullPath(path, builder.AppHostDirectory) : null;
+    private string? ConfiguredPath(string key) => ConfiguredPath(builder.Configuration, key, builder.AppHostDirectory);
 
-    /// <summary>An optional switch that is on by default; a value that says neither on nor off leaves it on, with a warning.</summary>
-    private bool OnUnlessSwitchedOff(string key)
+    /// <summary>The folder a setting names, a relative one taken from <paramref name="from"/>, or null when it is missing or empty.</summary>
+    public static string? ConfiguredPath(IConfiguration configuration, string key, string from) =>
+        configuration[key] is { Length: > 0 } path ? Path.GetFullPath(path, from) : null;
+
+    /// <summary>
+    /// A switch with the values of <see cref="Constants.IsOn"/>; one that says neither on nor off gives
+    /// <paramref name="byDefault"/>, with a warning.
+    /// </summary>
+    public static bool Switch(IConfiguration configuration, string key, bool byDefault)
     {
-        switch (builder.Configuration[key]?.Trim().ToLowerInvariant())
+        if (Constants.IsOn(configuration, key))
         {
-            case null or "" or "true" or "1" or "yes" or "on":
-                return true;
+            return true;
+        }
+
+        switch (configuration[key]?.Trim().ToLowerInvariant())
+        {
+            case null or "":
+                return byDefault;
             case "false" or "0" or "no" or "off":
                 return false;
             default:
-                Console.Error.WriteLine($"{key}: \"{builder.Configuration[key]}\" is neither true nor false, taken as true");
-                return true;
+                Console.Error.WriteLine($"{key}: \"{configuration[key]}\" is neither true nor false, taken as {(byDefault ? "true" : "false")}");
+                return byDefault;
         }
     }
 
-    /// <summary>The router's files of a service: its routes (server-*.conf) and what it adds to the router's maps.</summary>
-    private string[] RouterFiles(string service)
+    /// <summary>
+    /// Whether a service (MEET, CHAT) runs. Never in a test run: its databases are on named volumes and its ports are
+    /// fixed, so it would share them with a development stack next to it.
+    /// </summary>
+    public static bool Runs(IConfiguration configuration, string key, bool isIntegrationTest)
     {
-        var folder = Path.Combine(DockerDir, "config", service, "router");
+        var on = Switch(configuration, key, byDefault: false);
+
+        if (on && isIntegrationTest)
+        {
+            Console.WriteLine($"{key}: is on, but a test run does not start it");
+        }
+
+        return on && !isIntegrationTest;
+    }
+
+    /// <summary>The router's files of a service: its routes (server-*.conf) and what it adds to the router's maps.</summary>
+    private static string[] RouterFiles(string basePath, string service)
+    {
+        var folder = Path.Combine(basePath, "buildtools", "install", "docker", "config", service, "router");
 
         return Directory.Exists(folder) ? [.. Directory.GetFiles(folder, "*.conf"), .. Directory.GetFiles(folder, "*.map")] : [];
     }
@@ -148,11 +182,11 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// Stops the start when the buildtools checkout is on a branch without the service: its containers would run with no
     /// route to them.
     /// </summary>
-    private void RequireRoutes(string service)
+    public static void RequireRoutes(string basePath, string service)
     {
         var conf = Path.Combine(basePath, "buildtools", "config", "nginx", "onlyoffice.conf");
 
-        if (RouterFiles(service).Length == 0
+        if (RouterFiles(basePath, service).Length == 0
             || !File.Exists(conf)
             || !File.ReadLines(conf).Any(line => line.TrimStart().StartsWith("include /etc/nginx/includes/services/server-", StringComparison.Ordinal)))
         {
@@ -262,12 +296,12 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// </summary>
     public MeetChatConfiguration AddMeet(bool chat)
     {
-        RequireRoutes("meet");
+        RequireRoutes(basePath, "meet");
 
         var containerfile = Path.Combine("resources", "web-image", "Containerfile");
         var image = ServiceImage("meet", "MEET_IMAGE", "MEET_PATH", containerfile);
-        var recording = OnUnlessSwitchedOff("MEET_RECORDING");
-        var transcripts = OnUnlessSwitchedOff("MEET_TRANSCRIPTS");
+        var recording = Switch(builder.Configuration, "MEET_RECORDING", byDefault: true);
+        var transcripts = Switch(builder.Configuration, "MEET_TRANSCRIPTS", byDefault: true);
 
         var password = builder.AddParameter("onlyoffice-meet-postgres-password", "dev-only-meet-postgres", secret: true);
         // kept between runs, as the portals are: a portal keeps its tenant and its meetings
@@ -308,7 +342,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("MEET_GATE_TOKEN_ISSUER", "meet-gate")
             .WithEnvironment("MEET_GATE_TOKEN_AUDIENCE", "meet")
             .WithEnvironment("MEET_GATE_MEETING_URL", _meetingUrl)
-            // the portals are http://<alias>.docspace.localhost:8092 on a development stack
+            // the portals are http://<alias>.docspace.localhost:8092 on a development stack; the gate knows one scheme,
+            // so it sends a person who came through the router's HTTPS port to the http address too
             .WithEnvironment("MEET_GATE_PORTAL_SCHEME", "http")
             .WithEnvironment("MEET_GATE_SIGNAL_API_URL", $"http://{MeetContainer}:5280")
             .WithEnvironment("MEET_GATE_MUC_DOMAIN", "muc.meet.jitsi")
@@ -537,7 +572,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// </summary>
     public MeetChatConfiguration AddChat()
     {
-        RequireRoutes("chat");
+        RequireRoutes(basePath, "chat");
 
         var image = ServiceImage("chat", "CHAT_IMAGE", "CHAT_PATH", Path.Combine("rust", "Dockerfile"));
 
@@ -581,7 +616,9 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
             .WithEnvironment("CHAT_ADMIN_TOKEN_FILE", "/keys/shared/chat-admin.token")
             // attachments: uploaded from the device or saved from the portal's files, kept between runs
             .WithVolume("onlyoffice-chat-files", "/var/lib/onlyoffice-chat/files")
-            .WithEnvironment("CHAT_FILES_DIR", "/var/lib/onlyoffice-chat/files");
+            .WithEnvironment("CHAT_FILES_DIR", "/var/lib/onlyoffice-chat/files")
+            // as in chat.yml: the router's file of the chat (server-chat.conf) takes a body of the same size
+            .WithEnvironment("CHAT_MAX_FILE_BYTES", "52428800");
 
         return this;
     }
@@ -593,7 +630,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// </summary>
     public void Route(IResourceBuilder<ContainerResource> openResty, bool meet, bool chat)
     {
-        foreach (var file in Enabled(meet, chat).SelectMany(RouterFiles))
+        foreach (var file in Enabled(meet, chat).SelectMany(service => RouterFiles(basePath, service)))
         {
             openResty.WithBindMount(file, $"/etc/nginx/includes/services/{Path.GetFileName(file)}", isReadOnly: true);
         }
@@ -610,7 +647,7 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
         {
             try
             {
-                if (MeetChatPlugins.Remove(WebPlugins(basePath), name))
+                if (MeetChatPlugins.Remove(WebPlugins(basePath), PluginsWork(basePath), name))
                 {
                     Console.WriteLine($"{name}: is off, its plugin is removed");
                 }
@@ -627,7 +664,8 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// plugins of the stack and switched on there, before the services start: they keep the list of plugins they read.
     /// The archive a checkout has built (`yarn install && yarn build` in the plugin's folder; PLUGINS_PATH, or the
     /// folder next to the stack's) goes first; without one the plugin is built in Docker from GitHub, at PLUGINS_REF.
-    /// A plugin that cannot be installed does not stop the start, and its copy of an earlier start stays.
+    /// A file, an archive or a build that fails does not stop the start, and the plugin's copy of an earlier start stays.
+    /// So does a plugin of the same name that the AppHost has not installed.
     /// </summary>
     public void InstallPlugins(bool meet, bool chat)
     {
@@ -636,42 +674,80 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
         foreach (var name in Enabled(meet, chat))
         {
-            var local = Path.Combine(plugins, name, "dist", "plugin.zip");
-            var archive = File.Exists(local) ? local : BuildPlugin(name);
-            var error = archive is null
-                ? "the docker build above failed"
-                : MeetChatPlugins.Install(archive, target, name, Path.Combine(GeneratedDir, "plugins", $"{name}.new"));
+            string? error;
 
-            if (error is null)
+            try
             {
-                Console.WriteLine($"{name}: plugin {archive}");
-                continue;
+                error = InstallPlugin(plugins, target, name);
+            }
+            // a file of the last build that is in use, a folder that cannot be written
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                error = e.Message;
             }
 
-            var state = Directory.Exists(Path.Combine(target, name))
-                ? "the plugin is not updated, the copy installed earlier stays"
-                : "THE PLUGIN IS NOT INSTALLED";
-            Console.Error.WriteLine(
-                $"{name}: {state} ({archive ?? "no archive"}: {error}). Restart, or build it in {Path.Combine(plugins, name)} (yarn install && yarn build)");
+            if (error is not null)
+            {
+                var state = Directory.Exists(Path.Combine(target, name))
+                    ? "the plugin is not updated, the copy installed earlier stays"
+                    : "THE PLUGIN IS NOT INSTALLED";
+                Console.Error.WriteLine(
+                    $"{name}: {state} ({error}). Restart, or build it in {Path.Combine(plugins, name)} (yarn install && yarn build)");
+            }
         }
     }
 
-    /// <summary>The archive of a plugin built in Docker from GitHub, or null when the build failed.</summary>
-    private string? BuildPlugin(string name)
+    /// <summary>Installs one plugin and says where it came from. Returns null, or why it was not installed.</summary>
+    private string? InstallPlugin(string plugins, string target, string name)
     {
-        var references = builder.Configuration["PLUGINS_REF"] is { Length: > 0 } set ? new[] { set } : _defaultPluginsRefs;
+        var work = PluginsWork(basePath);
 
-        return references.Select(reference => BuildPlugin(name, reference)).FirstOrDefault(archive => archive is not null);
+        // before the build: an interrupted start is put right even when there is nothing to install now
+        MeetChatPlugins.Recover(target, work, name);
+
+        if (MeetChatPlugins.IsForeign(target, name))
+        {
+            Console.Error.WriteLine(
+                $"{name}: {Path.Combine(target, name)} was not installed by the AppHost and stays as it is. Delete it to get the plugin from the AppHost");
+            return null;
+        }
+
+        var archive = Path.Combine(plugins, name, "dist", "plugin.zip");
+        var source = archive;
+
+        if (!File.Exists(archive))
+        {
+            archive = Path.Combine(work, name, "plugin.zip");
+            var references = builder.Configuration["PLUGINS_REF"] is { Length: > 0 } set ? [set] : _defaultPluginsRefs;
+            var (outcome, reference) = MeetChatPlugins.BuildFirst(references, candidate => BuildPlugin(name, candidate, Path.Combine(work, name)));
+            source = $"docspace-plugins {reference} on GitHub";
+
+            if (outcome != MeetChatPlugins.BuildOutcome.Built)
+            {
+                return outcome == MeetChatPlugins.BuildOutcome.NoPlugin ? $"there is no such plugin in {source}" : $"the build from {source} failed";
+            }
+        }
+
+        if (MeetChatPlugins.Install(archive, target, work, name) is { } error)
+        {
+            return $"{source}: {error}";
+        }
+
+        Console.WriteLine($"{name}: plugin from {source}");
+        return null;
     }
 
-    private string? BuildPlugin(string name, string reference)
+    /// <summary>Builds a plugin in Docker from GitHub into plugin.zip of <paramref name="output"/>.</summary>
+    private MeetChatPlugins.BuildOutcome BuildPlugin(string name, string reference, string output)
     {
-        var output = Path.Combine(GeneratedDir, "plugins", name);
         var archive = Path.Combine(output, "plugin.zip");
+        // the Dockerfile writes it instead of the archive when the ref has no such plugin
+        var noPlugin = Path.Combine(output, "no-plugin");
 
-        // an archive of an earlier run must not pass for this one's
+        // the result of an earlier run must not pass for this one's
         Directory.CreateDirectory(output);
         File.Delete(archive);
+        File.Delete(noPlugin);
         Console.WriteLine($"{name}: building the plugin from GitHub, docspace-plugins {reference} (about a minute the first time)");
 
         var start = new ProcessStartInfo("docker") { UseShellExecute = false };
@@ -684,15 +760,23 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
 
         try
         {
-            using var process = Process.Start(start)!;
-            process.WaitForExit();
+            var exitCode = MeetChatPlugins.Run(start, _pluginBuildLimit);
 
-            return process.ExitCode == 0 && File.Exists(archive) ? archive : null;
+            if (exitCode is null)
+            {
+                Console.Error.WriteLine($"{name}: the build did not end in {_pluginBuildLimit.TotalMinutes} minutes and was stopped");
+            }
+
+            return exitCode != 0 ? MeetChatPlugins.BuildOutcome.Failed
+                : File.Exists(archive) ? MeetChatPlugins.BuildOutcome.Built
+                : File.Exists(noPlugin) ? MeetChatPlugins.BuildOutcome.NoPlugin
+                : MeetChatPlugins.BuildOutcome.Failed;
         }
-        catch (System.ComponentModel.Win32Exception e)
+        // AggregateException: a process of the build that could not be stopped
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or AggregateException)
         {
-            Console.Error.WriteLine($"{name}: docker did not start: {e.Message}");
-            return null;
+            Console.Error.WriteLine($"{name}: docker did not start or did not stop: {e.Message}");
+            return MeetChatPlugins.BuildOutcome.Failed;
         }
     }
 }
