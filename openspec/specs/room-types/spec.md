@@ -726,14 +726,14 @@ clients. Being removed from the room, becoming its owner or its archiving SHALL 
 
 - **WHEN** a marked member holds the room through a portal group only, and the group is deleted or the member leaves it
 - **THEN** the mark is no longer reported and no event is sent
-- **AND** the mark is reported again once the account holds the room again, as long as it has not opened it
+- **AND** the mark is kept until somebody is removed from the room or it is archived: until then it is reported again once the account holds the room again, as long as it has not opened it
 
 #### Scenario: Clients of the members
 
-- **WHEN** a member or a group is removed from a room, or a group gets another role in it
-- **THEN** each account that lost the room receives `delete-folder`, and one that still holds it through another record receives `update-folder` instead
-- **AND** a DocSpace admin who lost it goes on listing it, and receives `change-access-rights-folder` instead of `delete-folder`
-- **AND** the members of the group without a role of their own receive `change-access-rights-folder`
+- **WHEN** `setRoomSecurity` removes a member or a group from a room or gives a group another role in it, or `setPublicSettings` closes a public template
+- **THEN** a removed account receives `delete-folder` when its room list no longer holds the room, and `update-folder` when the list still does
+- **AND** the list still holds the room for an account with another record on it, for one that joined it through an external link, and for a DocSpace admin unless the room is private, a template or a room of the AI rooms section
+- **AND** an account whose role comes from a group or a link after the removal, a removed DocSpace admin, and the members of a group with another role who have no role of their own receive `change-access-rights-folder`
 
 #### Scenario: Groups and roles
 

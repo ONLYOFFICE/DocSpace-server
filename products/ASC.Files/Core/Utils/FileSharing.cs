@@ -172,7 +172,7 @@ public class FileSharingAceHelper(
 
         // The accounts that held the room before this request: whoever the request adds besides them finds it new
         var roomHolders = room != null && (markAsNew || socket) && aceWrappers.Exists(w => !w.IsLink && w.Access != FileShare.None && !shares.ContainsKey(w.Id))
-            ? await TryGetRoomHoldersAsync(room)
+            ? (await TryGetRoomHoldersAsync(room))?.Keys.ToHashSet()
             : null;
 
         // Every refusal of a link of a private item comes before the first write of the request.
@@ -774,25 +774,31 @@ public class FileSharingAceHelper(
 
     /// <summary>
     /// The accounts that hold the room: its owner, the members invited personally and the members of the groups invited
-    /// into it. Best effort for the marks and events it decides on: a failure is logged and answers null, so that nobody
-    /// is marked and no mark is cleared, and the change of the members goes on.
+    /// into it, each with the record its role comes from (none for the owner): its own one, otherwise the one of the group
+    /// with the highest role, as the access check chooses it. Best effort for the marks and events it decides on: a failure
+    /// is logged and answers null, so that nobody is marked and no mark is cleared, and the change of the members goes on.
     /// </summary>
-    private async Task<HashSet<Guid>> TryGetRoomHoldersAsync<T>(Folder<T> room)
+    private async Task<Dictionary<Guid, FileShareRecord<T>>> TryGetRoomHoldersAsync<T>(Folder<T> room)
     {
         try
         {
-            var holders = new HashSet<Guid> { room.CreateBy };
+            var holders = new Dictionary<Guid, FileShareRecord<T>> { { room.CreateBy, null } };
             var records = await fileSecurity.GetPureSharesAsync(room, ShareFilterType.UserOrGroup, null, null).ToListAsync();
 
-            foreach (var record in records)
+            foreach (var record in records
+                         .OrderBy(r => r.SubjectType == SubjectType.Group)
+                         .ThenBy(r => r.Share, new FileShareRecord<T>.ShareComparer(room.RootFolderType)))
             {
                 if (record.SubjectType == SubjectType.Group)
                 {
-                    holders.UnionWith((await userManager.GetUsersByGroupAsync(record.Subject)).Select(u => u.Id));
+                    foreach (var user in await userManager.GetUsersByGroupAsync(record.Subject))
+                    {
+                        holders.TryAdd(user.Id, record);
+                    }
                 }
                 else
                 {
-                    holders.Add(record.Subject);
+                    holders.TryAdd(record.Subject, record);
                 }
             }
 
@@ -872,15 +878,17 @@ public class FileSharingAceHelper(
 
     /// <summary>
     /// Ends what the removed members and groups had on the room, by who holds it now: clears the new-room marks and tells
-    /// the clients. Whoever lost the room gets <c>delete-folder</c>, a DocSpace admin, who goes on listing it,
-    /// <c>change-access-rights-folder</c>, and whoever still holds it by another record <c>update-folder</c>. When the
-    /// holders cannot be read, every removed account counts as gone. Best effort: a failure is logged.
+    /// the clients. An account whose room list no longer holds the room gets <c>delete-folder</c>, the others
+    /// <c>update-folder</c>: they hold it by another record, joined it through a link, or are DocSpace admins who list
+    /// every room of the kind (<see cref="IsListedToAdmins"/>). Whoever has another role now also gets
+    /// <c>change-access-rights-folder</c>. When the holders cannot be read, every removed account counts as gone. Best
+    /// effort: a failure is logged.
     /// </summary>
     private async Task FinishRemovalAsync<T>(Folder<T> room, List<AceWrapper> removed, bool socket)
     {
         if (room.RootFolderType == FolderType.VirtualRooms)
         {
-            await RemoveNewRoomMarksOfFormerMembersAsync(room);
+            await ClearNewRoomMarksOfFormerMembersAsync(room);
         }
 
         if (!socket)
@@ -897,13 +905,31 @@ public class FileSharingAceHelper(
             }
 
             var holders = await TryGetRoomHoldersAsync(room) ?? [];
+            var linkRoles = await GetLinkRolesAsync(room);
             var gone = new List<Guid>();
+            var listing = new List<Guid>();
 
-            foreach (var id in accounts.Where(id => !holders.Contains(id)))
+            foreach (var id in accounts)
             {
-                if (await userManager.IsDocSpaceAdminAsync(id))
+                if (holders.TryGetValue(id, out var record))
                 {
+                    listing.Add(id);
+
+                    // The role of a member with a record of their own did not change: that record stands above the group
+                    if (record is { SubjectType: SubjectType.Group })
+                    {
+                        await socketManager.ChangeAccessRightsAsync(room, id, record.Share);
+                    }
+                }
+                else if (await userManager.IsDocSpaceAdminAsync(id))
+                {
+                    (IsListedToAdmins(room) ? listing : gone).Add(id);
                     await socketManager.ChangeAccessRightsAsync(room, id, FileShare.None);
+                }
+                else if (linkRoles.TryGetValue(id, out var linkRole))
+                {
+                    listing.Add(id);
+                    await socketManager.ChangeAccessRightsAsync(room, id, linkRole);
                 }
                 else
                 {
@@ -912,12 +938,54 @@ public class FileSharingAceHelper(
             }
 
             await socketManager.DeleteFolder(room, gone);
-            await socketManager.UpdateFolderAsync(room, accounts.Where(holders.Contains).ToList());
+            await socketManager.UpdateFolderAsync(room, listing);
         }
         catch (Exception e)
         {
             logger.WarningNotifyMembers(room.Id.ToString(), e);
         }
+    }
+
+    /// <summary>
+    /// Whether the room list of a DocSpace admin holds the room without a membership. A private room, a room of the AI rooms
+    /// section and a room template are listed to their members only (<see cref="FileSecurity"/>, the room listing).
+    /// </summary>
+    private static bool IsListedToAdmins<T>(Folder<T> room)
+    {
+        return !room.SettingsPrivate && room.RootFolderType is FolderType.VirtualRooms or FolderType.Archive or FolderType.AiAgents;
+    }
+
+    /// <summary>
+    /// The accounts that joined the room through an external link it still has, with the access of the link. The room list
+    /// holds the room for them without a membership, until it is archived.
+    /// </summary>
+    private async Task<Dictionary<Guid, FileShare>> GetLinkRolesAsync<T>(Folder<T> room)
+    {
+        var roles = new Dictionary<Guid, FileShare>();
+
+        if (room.RootFolderType != FolderType.VirtualRooms)
+        {
+            return roles;
+        }
+
+        var links = await fileSecurity.GetPureSharesAsync(room, ShareFilterType.ExternalLink, null, null)
+            .Where(r => r.Share != FileShare.Restrict)
+            .ToDictionaryAsync(r => r.Subject.ToString(), r => r.Share);
+
+        if (links.Count == 0)
+        {
+            return roles;
+        }
+
+        await foreach (var visit in daoFactory.GetTagDao<T>().GetTagsAsync(room.Id, FileEntryType.Folder, TagType.RecentByLink))
+        {
+            if (links.TryGetValue(visit.Name, out var share))
+            {
+                roles[visit.Owner] = share;
+            }
+        }
+
+        return roles;
     }
 
     /// <summary>
@@ -930,32 +998,14 @@ public class FileSharingAceHelper(
     {
         try
         {
-            // The marks before the holders: an invitation writes the access before the mark, so whoever is marked by now
-            // is among the holders read next, also when invited by another request at the same time
-            var tagDao = daoFactory.GetTagDao<T>();
-            var marks = await tagDao.GetTagsAsync(room.Id, FileEntryType.Folder, TagType.NewRoom).ToListAsync();
-            var holders = marks.Count > 0 ? await TryGetRoomHoldersAsync(room) : null;
+            var former = await ClearNewRoomMarksOfFormerMembersAsync(room);
 
-            if (holders == null)
+            if (former.Count == 0 || !IsListedToAdmins(room))
             {
                 return;
             }
 
-            marks.RemoveAll(mark => holders.Contains(mark.Owner));
-
-            if (marks.Count == 0)
-            {
-                return;
-            }
-
-            await tagDao.RemoveTagLinksAsync(marks);
-
-            if (room.SettingsPrivate)
-            {
-                return;
-            }
-
-            var admins = await marks.Select(mark => mark.Owner)
+            var admins = await former
                 .ToAsyncEnumerable()
                 .Where(async (id, _) => await userManager.IsDocSpaceAdminAsync(id))
                 .ToListAsync();
@@ -964,7 +1014,43 @@ public class FileSharingAceHelper(
         }
         catch (Exception e)
         {
+            logger.WarningNotifyMembers(room.Id.ToString(), e);
+        }
+    }
+
+    /// <summary>
+    /// Clears the new-room marks of the accounts that no longer hold the room and answers these accounts. Best effort: a
+    /// failure is logged and answers nobody.
+    /// </summary>
+    private async Task<List<Guid>> ClearNewRoomMarksOfFormerMembersAsync<T>(Folder<T> room)
+    {
+        try
+        {
+            // The marks before the holders: an invitation writes the access before the mark, so whoever is marked by now
+            // is among the holders read next, also when invited by another request at the same time
+            var tagDao = daoFactory.GetTagDao<T>();
+            var marks = await tagDao.GetTagsAsync(room.Id, FileEntryType.Folder, TagType.NewRoom).ToListAsync();
+            var holders = marks.Count > 0 ? await TryGetRoomHoldersAsync(room) : null;
+
+            if (holders == null)
+            {
+                return [];
+            }
+
+            marks.RemoveAll(mark => holders.ContainsKey(mark.Owner));
+
+            if (marks.Count > 0)
+            {
+                await tagDao.RemoveTagLinksAsync(marks);
+            }
+
+            return [.. marks.Select(mark => mark.Owner)];
+        }
+        catch (Exception e)
+        {
             logger.WarningRemoveNewRoomMark(room.Id.ToString(), e);
+
+            return [];
         }
     }
 
