@@ -49,6 +49,7 @@ import {
   startStreamHeartbeat,
 } from "./_helpers.js";
 import { hasCacheBreakpoints, markCacheBreakpoints } from "./cacheBreakpoints.js";
+import { googleImageResponse } from "./googleImages.js";
 import { isObject } from "../narrow.js";
 import {
   cancelReader,
@@ -68,7 +69,8 @@ import { providerFetch } from "../storage/httpClient.js";
 // `/api/2.0/ai/openai/{profileId}/v1`. This controller resolves the
 // profile server-side and forwards the request body to the provider
 // verbatim — the wire format is owned by the plugin's SDK on one end and
-// the provider on the other, so no translation happens here.
+// the provider on the other, so no translation happens here. The one exception
+// is the images of a Google profile (`googleImages.ts`).
 //
 // `app/createApp.ts` leaves the body to this controller so it can forward
 // raw payloads, including multipart image edits decoded from the editor bridge.
@@ -861,16 +863,26 @@ function passthrough(subPath: string, cacheBreakpoints = false, alwaysJson = fal
     // rejection reaching the race unhandled would take the process down. No
     // timeout of the client's own: the reply is relayed as a stream that may
     // run for minutes, and ends when the client hangs up.
-    const upstreamResult = providerFetch(
-      target,
-      {
-        method: "POST",
-        headers: providerHeaders(requestContentType, profile, sessionIdParam),
-        body,
-        signal: clientGone,
-      },
-      "none",
-    ).then(
+    // Google has no OpenAI-style image routes: those two are translated.
+    const answered =
+      profile.providerType === "genai" && subPath.startsWith("images/")
+        ? googleImageResponse(profile, {
+            edit: imageEdit,
+            body,
+            contentType: requestContentType,
+            signal: clientGone,
+          })
+        : providerFetch(
+            target,
+            {
+              method: "POST",
+              headers: providerHeaders(requestContentType, profile, sessionIdParam),
+              body,
+              signal: clientGone,
+            },
+            "none",
+          );
+    const upstreamResult = answered.then(
       (response): UpstreamOutcome => ({ response }),
       (error: unknown): UpstreamOutcome => ({ error }),
     );
