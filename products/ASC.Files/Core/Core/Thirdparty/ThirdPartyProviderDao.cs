@@ -330,12 +330,13 @@ internal abstract class ThirdPartyProviderDao
         throw new NotImplementedException();
     }
 
-    protected static IAsyncEnumerable<Folder<string>> FilterByTags(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext filesDbContext, int tenantId)
+    internal static IAsyncEnumerable<Folder<string>> FilterByTags(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext filesDbContext, int tenantId)
     {
         if (withoutTags)
         {
-            return rooms.Join(Queries.ThirdPartyIdMappingsOfTenantAsync(filesDbContext, tenantId), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
-                .Where(async (r, _) => !await Queries.AnyTagLinksAsync(filesDbContext, tenantId, r.HashId))
+            // a room has no mapping until it is tagged or shared
+            return rooms.LeftJoin(Queries.ThirdPartyIdMappingsOfTenantAsync(filesDbContext, tenantId), f => f.Id, m => m.Id, (folder, map) => new { folder, map?.HashId })
+                .Where(async (r, _) => r.HashId == null || !await Queries.AnyTagLinksAsync(filesDbContext, tenantId, r.HashId))
                 .Select(r => r.folder);
         }
 

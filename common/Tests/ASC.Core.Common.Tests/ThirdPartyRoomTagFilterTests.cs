@@ -34,8 +34,8 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The filter of third-party rooms by tag, in the two copies the DAOs have: the ids, the links and the tags are read for
-/// the portal only, not for the whole installation.
+/// The filter of third-party rooms by tag that the DAOs of the connected storages share: the ids, the links and the tags
+/// are read for the portal only, not for the whole installation.
 /// </summary>
 public class ThirdPartyRoomTagFilterTests
 {
@@ -43,23 +43,11 @@ public class ThirdPartyRoomTagFilterTests
     private const string Hash = "0123456789abcdef0123456789abcdef";
 
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(false, false)]
-    public async Task FilterByTags_ReadsTheTagsOfThePortalOnly(bool ofProviderDao, bool withoutTags)
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FilterByTags_ReadsTheTagsOfThePortalOnly(bool withoutTags)
     {
-        var rooms = new List<string>();
-
-        var commands = await RecordedFilesCommand.RunAsync(Answer, async context =>
-        {
-            var all = new[] { new Folder<string>(null) { Id = RoomId } }.ToAsyncEnumerable();
-            var filtered = ofProviderDao
-                ? ProviderDaoFilter.Filter(all, withoutTags, ["name"], context, 1)
-                : new FolderDaoFilter().Filter(all, withoutTags, ["name"], context, 1);
-
-            rooms = await filtered.Select(r => r.Id).ToListAsync();
-        });
+        var (rooms, commands) = await FilterAsync(RoomId, withoutTags);
 
         rooms.Should().Equal(RoomId);
         commands.Should().HaveCount(withoutTags ? 2 : 3);
@@ -69,6 +57,44 @@ public class ThirdPartyRoomTagFilterTests
         {
             Regex.IsMatch(command.Sql, @"`tenant_id` = @\w+").Should().BeTrue(command.Sql);
         }
+    }
+
+    /// <summary>
+    /// Whether a room has a tag is asked for that room, so the answer does not read the other tag links of the portal.
+    /// </summary>
+    [Fact]
+    public async Task FilterByTags_WithoutTags_AsksForTheLinksOfTheRoomOnly()
+    {
+        var (_, commands) = await FilterAsync(RoomId, true);
+
+        var links = commands.Should().ContainSingle(c => c.Sql.Contains("`files_tag_link`")).Subject;
+        links.Sql.Should().Contain("EXISTS").And.MatchRegex(@"`entry_id` = @\w+");
+    }
+
+    /// <summary>A room gets its row of the id mapping with its first tag or share, so one without a row has no tags.</summary>
+    [Fact]
+    public async Task FilterByTags_WithoutTags_KeepsARoomThatHasNoMapping()
+    {
+        const string unmapped = "webdav-2-room";
+
+        var (rooms, commands) = await FilterAsync(unmapped, true);
+
+        rooms.Should().Equal(unmapped);
+        commands.Should().NotContain(c => c.Sql.Contains("`files_tag_link`"));
+    }
+
+    private static async Task<(List<string> Rooms, List<RecordedCommandException> Commands)> FilterAsync(string roomId, bool withoutTags)
+    {
+        var rooms = new List<string>();
+
+        var commands = await RecordedFilesCommand.RunAsync(Answer, async context =>
+        {
+            var all = new[] { new Folder<string>(null) { Id = roomId } }.ToAsyncEnumerable();
+
+            rooms = await ThirdPartyProviderDao.FilterByTags(all, withoutTags, ["name"], context, 1).Select(r => r.Id).ToListAsync();
+        });
+
+        return (rooms, commands);
     }
 
     /// <summary>One mapped room with one tag; a question for a tag of a room without tags is answered with none.</summary>
@@ -105,21 +131,5 @@ public class ThirdPartyRoomTagFilterTests
         table.Rows.Add(row);
 
         return table;
-    }
-
-    private abstract class ProviderDaoFilter : ThirdPartyProviderDao
-    {
-        public static IAsyncEnumerable<Folder<string>> Filter(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext context, int tenantId)
-        {
-            return FilterByTags(rooms, withoutTags, tags, context, tenantId);
-        }
-    }
-
-    private sealed class FolderDaoFilter : BaseFolderDao
-    {
-        public IAsyncEnumerable<Folder<string>> Filter(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext context, int tenantId)
-        {
-            return FilterByTags(rooms, withoutTags, tags, context, tenantId);
-        }
     }
 }
