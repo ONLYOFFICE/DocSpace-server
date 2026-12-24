@@ -275,6 +275,18 @@ describe("an unknown path", () => {
     expect(reply.status).toBe(404);
     expect(calledOut()).toEqual([]);
   });
+
+  // The account of another portal, read with a key the caller names, is not served either.
+  it("answers 404 to profiles/portal-account", async () => {
+    const reply = await request(app)
+      .post(`${API_PREFIX}/profiles/portal-account`)
+      .set(AUTH)
+      .set(JSON_TYPE)
+      .send("{}");
+
+    expect(reply.status).toBe(404);
+    expect(calledOut()).toEqual([]);
+  });
 });
 
 describe("the body parsers", () => {

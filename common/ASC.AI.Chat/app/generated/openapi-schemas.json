@@ -1172,6 +1172,10 @@
             true
           ]
         },
+        "fromConnectedCloud": {
+          "type": "boolean",
+          "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
+        },
         "useProxy": {
           "type": "boolean",
           "description": "Whether the chat client sends this profile's provider requests through the portal's proxy instead of directly. Has no effect when no proxy is configured.",
@@ -1523,6 +1527,10 @@
           "examples": [
             true
           ]
+        },
+        "fromConnectedCloud": {
+          "type": "boolean",
+          "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
         },
         "useProxy": {
           "type": "boolean",
@@ -1903,6 +1911,10 @@
           "examples": [
             true
           ]
+        },
+        "fromConnectedCloud": {
+          "type": "boolean",
+          "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
         },
         "useProxy": {
           "type": "boolean",
@@ -3880,6 +3892,10 @@
           "isCloudProvider": {
             "type": "boolean",
             "description": "Whether this profile uses a cloud-hosted provider (e.g. ONLYOFFICE DocSpace)."
+          },
+          "fromConnectedCloud": {
+            "type": "boolean",
+            "description": "A model of an ONLYOFFICE portal the host connected as a cloud (see `PlatformClouds`), stored when picked in the chat's model picker, which lists it under its portal. Kept out of Settings, the model assignments and the name check of the user's own models; stored without the credential check or the capability probe."
           },
           "useProxy": {
             "type": "boolean",

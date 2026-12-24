@@ -76,6 +76,11 @@ const ATTACHMENTS_ROUTES: Readonly<Record<string, RouteSpec>> = {
   getSuggestedQuestions: { method: "POST", path: "attachments/suggested-questions" },
 };
 
+// Not served: the account of another DocSpace portal, read from an address and with a key the
+// caller names. The library asks for it for a profile that points at a bare portal, which hosts
+// outside DocSpace have; its widget shows no wallet notice when the call fails.
+const { getPortalAccount: _getPortalAccount, ...PROFILES_ROUTES } = DEFAULT_PROFILES_ROUTES;
+
 // `search` and `crawl` call the portal's web-search provider on the portal's key with no model
 // round, so they are not served under the prefix, where any member of the portal could reach
 // them. The server crawls a page through `POST /internal/web-search/crawl` instead
@@ -121,7 +126,7 @@ export const ENGINE_DOCS: ReadonlyArray<EngineDoc> = [
     name: "profiles",
     tag: "Profiles",
     description: "AI provider profiles and model discovery.",
-    routes: DEFAULT_PROFILES_ROUTES,
+    routes: PROFILES_ROUTES,
   },
   {
     name: "prompts",
