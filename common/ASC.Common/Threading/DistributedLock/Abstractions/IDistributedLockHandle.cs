@@ -36,5 +36,4 @@ namespace ASC.Common.Threading.DistributedLock.Abstractions;
 public interface IDistributedLockHandle : IDisposable, IAsyncDisposable
 {
     ValueTask ReleaseAsync();
-    void Release();
 }

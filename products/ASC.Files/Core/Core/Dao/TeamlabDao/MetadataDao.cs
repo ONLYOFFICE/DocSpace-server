@@ -544,18 +544,6 @@ internal class MetadataDao(
         }
     }
 
-    public async IAsyncEnumerable<MetadataTemplateLink> GetLinksAsync(IEnumerable<int> entryIds, FileEntryType entryType)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        await foreach (var link in filesDbContext.MetadataLinksByEntriesAsync(tenantId, entryIds, entryType))
-        {
-            yield return ToLink(link);
-        }
-    }
-
     public async IAsyncEnumerable<MetadataTemplateLink> GetLinksAsync(IEnumerable<int> fileIds, IEnumerable<int> folderIds)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
@@ -565,34 +553,6 @@ internal class MetadataDao(
         await foreach (var link in filesDbContext.MetadataLinksByFilesAndFoldersAsync(tenantId, fileIds, folderIds))
         {
             yield return ToLink(link);
-        }
-    }
-
-    public async IAsyncEnumerable<int> GetCascadeTemplateIdsForAncestorsAsync(int folderId)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        await foreach (var templateId in filesDbContext.MetadataCascadeTemplateIdsAsync(tenantId, folderId))
-        {
-            yield return templateId;
-        }
-    }
-
-    public async Task DeleteLinksAsync(int entryId, FileEntryType entryType, int? templateId = null)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        if (templateId.HasValue)
-        {
-            await filesDbContext.DeleteMetadataLinkAsync(tenantId, entryId, entryType, templateId.Value);
-        }
-        else
-        {
-            await filesDbContext.DeleteMetadataLinksByEntriesAsync(tenantId, [entryId], entryType);
         }
     }
 
@@ -799,22 +759,6 @@ internal class MetadataDao(
         await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
 
         return await filesDbContext.MetadataEntriesWithFieldsAsync(tenantId, fileIds, folderIds).ToListAsync();
-    }
-
-    public async Task DeleteValuesAsync(int entryId, FileEntryType entryType, IEnumerable<int> fieldIds = null)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        if (fieldIds != null)
-        {
-            await filesDbContext.DeleteMetadataValuesByFieldsAsync(tenantId, entryId, entryType, fieldIds);
-        }
-        else
-        {
-            await filesDbContext.DeleteMetadataValuesByEntriesAsync(tenantId, [entryId], entryType);
-        }
     }
 
     public async Task<bool> CopyMetadataAsync(int fromEntryId, int toEntryId, FileEntryType entryType)

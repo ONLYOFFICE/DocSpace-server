@@ -33,12 +33,10 @@
 
 global using System.ComponentModel;
 global using System.ComponentModel.DataAnnotations;
-global using System.Configuration;
 global using System.Data;
 global using System.Data.Common;
 global using System.Diagnostics;
 global using System.Globalization;
-global using System.Reflection;
 global using System.Security.Cryptography;
 global using System.ServiceModel;
 global using System.Text;
@@ -50,7 +48,6 @@ global using System.Xml.Linq;
 
 global using ASC.AI.Integration.DocumentAgent;
 global using ASC.AI.Integration.WebSearch;
-global using ASC.Api.Utils;
 global using ASC.Common;
 global using ASC.Common.Caching;
 global using ASC.Common.Log;

@@ -226,18 +226,6 @@ public class Tenant
 
         return string.Join("|", TrustedDomains.ToArray());
     }
-
-    internal void SetTrustedDomains(string trustedDomains)
-    {
-        if (string.IsNullOrEmpty(trustedDomains))
-        {
-            TrustedDomains.Clear();
-        }
-        else
-        {
-            TrustedDomains.AddRange(trustedDomains.Split(['|'], StringSplitOptions.RemoveEmptyEntries));
-        }
-    }
 }
 
 [Mapper(RequiredMappingStrategy = RequiredMappingStrategy.None, PropertyNameMappingStrategy = PropertyNameMappingStrategy.CaseInsensitive)]

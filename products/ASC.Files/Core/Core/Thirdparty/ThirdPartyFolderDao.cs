@@ -431,16 +431,6 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         return moved;
     }
 
-    public Task<IDictionary<string, string>> CanMoveOrCopyAsync<TTo>(IEnumerable<string> folderIds, TTo to)
-    {
-        return to switch
-        {
-            int tId => CanMoveOrCopyAsync(folderIds, tId),
-            string tsId => CanMoveOrCopyAsync(folderIds, tsId),
-            _ => throw new NotImplementedException()
-        };
-    }
-
     public Task<IDictionary<string, string>> CanMoveOrCopyAsync(IEnumerable<string> folderIds, string to)
     {
         return Task.FromResult<IDictionary<string, string>>(new Dictionary<string, string>());
@@ -567,23 +557,8 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         return Task.CompletedTask;
     }
 
-    public IAsyncEnumerable<Folder<string>> SearchFoldersAsync(string text, bool bunch)
-    {
-        return null;
-    }
-
 
     public Task<string> GetFolderIDAsync(string module, string bunch, string data, bool createIfNotExists)
-    {
-        return Task.FromResult<string>(null);
-    }
-
-    public IAsyncEnumerable<string> GetFolderIDsAsync(string module, string bunch, IEnumerable<string> data, bool createIfNotExists)
-    {
-        return AsyncEnumerable.Empty<string>();
-    }
-
-    public Task<string> GetFolderIDCommonAsync(bool createIfNotExists)
     {
         return Task.FromResult<string>(null);
     }
@@ -787,11 +762,6 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         throw new NotImplementedException();
     }
 
-    public Task<WatermarkSettings> GetWatermarkSettings(Folder<string> room)
-    {
-        throw new NotImplementedException();
-    }
-
     public async Task<bool> IsExistAsync(string title, string folderId)
     {
         var items = await dao.GetItemsAsync(folderId, true);
@@ -802,11 +772,6 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
     public async Task<string> GetAvailableTitleAsync(string requestTitle, string parentFolderId)
     {
         return await global.GetAvailableTitleAsync(requestTitle, parentFolderId, IsExistAsync, FileEntryType.Folder);
-    }
-
-    public Task<Folder<string>> DeleteWatermarkSettings(Folder<string> room)
-    {
-        throw new NotImplementedException();
     }
 
     public Task<Folder<string>> DeleteLifetimeSettings(Folder<string> room)

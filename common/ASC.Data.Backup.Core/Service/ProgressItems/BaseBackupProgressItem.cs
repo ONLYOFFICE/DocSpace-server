@@ -85,6 +85,4 @@ public abstract class BaseBackupProgressItem : DistributedTaskProgress
 
         return progress;
     }
-
-    public abstract object Clone();
 }

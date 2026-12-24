@@ -49,9 +49,6 @@ public static partial class CommonLogger
     [LoggerMessage(LogLevel.Information, "{message}")]
     public static partial void Information(this ILogger logger, string message);
 
-    [LoggerMessage(LogLevel.Warning, "{message}")]
-    public static partial void Warning(this ILogger logger, string message);
-
     [LoggerMessage(LogLevel.Warning)]
     public static partial void WarningWithException(this ILogger logger, Exception exception);
 

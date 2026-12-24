@@ -83,7 +83,6 @@ public static partial class Selectors
     public static readonly Selector OneDrive = new() { Name = "OneDrive", Id = "onedrive" };
 
     public static readonly List<Selector> All = [WebDav, SharePoint, GoogleDrive, Box, Dropbox, OneDrive];
-    public static readonly List<Selector> StoredCache = [GoogleDrive, Box, Dropbox, OneDrive, WebDav];
 }
 
 public class Selector

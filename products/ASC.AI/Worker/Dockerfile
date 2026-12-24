@@ -5,12 +5,16 @@ EXPOSE 5124
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
+COPY ["Directory.Packages.props", "."]
+COPY ["NuGet.Config", "."]
+COPY [".nuget/packages/", ".nuget/packages/"]
 COPY ["products/ASC.AI/Worker/ASC.AI.Worker.csproj", "products/ASC.AI/Worker/"]
 COPY ["products/ASC.AI/Core/ASC.AI.Core.csproj", "products/ASC.AI/Core/"]
 COPY ["common/ASC.Common/ASC.Common.csproj", "common/ASC.Common/"]
 COPY ["common/ASC.EventBus/ASC.EventBus.csproj", "common/ASC.EventBus/"]
 COPY ["common/ASC.Core.Common/ASC.Core.Common.csproj", "common/ASC.Core.Common/"]
 COPY ["products/ASC.Files/Core/ASC.Files.Core.csproj", "products/ASC.Files/Core/"]
+COPY ["products/ASC.Files/TextExtraction/ASC.Files.TextExtraction.csproj", "products/ASC.Files/TextExtraction/"]
 COPY ["common/ASC.Api.Core/ASC.Api.Core.csproj", "common/ASC.Api.Core/"]
 COPY ["web/ASC.Web.Core/ASC.Web.Core.csproj", "web/ASC.Web.Core/"]
 COPY ["common/ASC.Data.Encryption/ASC.Data.Encryption.csproj", "common/ASC.Data.Encryption/"]

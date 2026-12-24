@@ -102,6 +102,8 @@ global using Microsoft.Extensions.Hosting.WindowsServices;
 global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Options;
 
+global using Riok.Mapperly.Abstractions;
+
 global using Swashbuckle.AspNetCore.Annotations;
 
 global using DisableResponseWrapperAttribute = ASC.Api.Core.Middleware.DisableResponseWrapperAttribute;

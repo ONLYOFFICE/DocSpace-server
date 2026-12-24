@@ -35,18 +35,6 @@ namespace ASC.Data.Backup.Worker.Log;
 
 internal static partial class BackupCleanerServiceLogger
 {
-    [LoggerMessage(LogLevel.Debug, "BackupCleanerService is starting.")]
-    public static partial void DebugBackupCleanerServiceStarting(this ILogger<BackupCleanerService> logger);
-
-    [LoggerMessage(LogLevel.Debug, "BackupCleanerService background task is stopping.")]
-    public static partial void DebugBackupCleanerServiceStopping(this ILogger<BackupCleanerService> logger);
-
-    [LoggerMessage(LogLevel.Debug, "BackupCleanerService background task is doing background work.")]
-    public static partial void DebugBackupCleanerServiceDoingWork(this ILogger<BackupCleanerService> logger);
-
-    [LoggerMessage(LogLevel.Debug, "BackupCleanerService background task with instance id {instanceId} is't active.")]
-    public static partial void DebugBackupCleanerServiceIsNotActive(this ILogger<BackupCleanerService> logger, string instanceId);
-
     [LoggerMessage(LogLevel.Debug, "started to clean expired backups")]
     public static partial void DebugStartedClean(this ILogger<BackupCleanerService> logger);
 

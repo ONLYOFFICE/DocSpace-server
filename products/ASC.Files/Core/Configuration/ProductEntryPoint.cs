@@ -54,8 +54,6 @@ public class ProductEntryPoint : Product
     private readonly GlobalFolder _globalFolder;
     private readonly ILogger<ProductEntryPoint> _logger;
 
-    //public SubscriptionManager SubscriptionManager { get; }
-
     public ProductEntryPoint() { }
 
     public ProductEntryPoint(
@@ -73,9 +71,7 @@ public class ProductEntryPoint : Product
         FileSecurity fileSecurity,
         GlobalFolder globalFolder,
         CommonLinkUtility commonLinkUtility,
-        ILogger<ProductEntryPoint> logger
-        //            SubscriptionManager subscriptionManager
-        )
+        ILogger<ProductEntryPoint> logger)
     {
         _filesSpaceUsageStatManager = filesSpaceUsageStatManager;
         _coreBaseSettings = coreBaseSettings;
@@ -92,7 +88,6 @@ public class ProductEntryPoint : Product
         _globalFolder = globalFolder;
         _commonLinkUtility = commonLinkUtility;
         _logger = logger;
-        //SubscriptionManager = subscriptionManager;
     }
 
     public static readonly Guid ID = WebItemManager.DocumentsProductID;
@@ -111,7 +106,6 @@ public class ProductEntryPoint : Product
                 IconFileName = "images/files.menu.svg",
                 LargeIconFileName = "images/files.svg",
                 DefaultSortOrder = 10,
-                //SubscriptionManager = SubscriptionManager,
                 SpaceUsageStatManager = _filesSpaceUsageStatManager,
                 AdminOpportunities = AdminOpportunities,
                 UserOpportunities = UserOpportunities,
@@ -125,7 +119,6 @@ public class ProductEntryPoint : Product
             ? CustomModeResource.ProductUserOpportunitiesCustomMode
             : FilesCommonResource.ProductUserOpportunities).Split('|').ToList();
 
-        //SearchHandlerManager.Registry(new SearchHandler());
         List<string> AdminOpportunities() => (_coreBaseSettings.CustomMode
             ? CustomModeResource.ProductAdminOpportunitiesCustomMode
             : FilesCommonResource.ProductAdminOpportunities).Split('|').ToList();

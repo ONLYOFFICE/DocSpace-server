@@ -61,64 +61,12 @@ public class SearchSettings : ISettings<SearchSettings>
     }
 
     public DateTime LastModified { get; set; }
-
-    internal bool IsEnabled(string name)
-    {
-        var wrapper = Items.FirstOrDefault(r => r.ID == name);
-
-        return wrapper is { Enabled: true };
-    }
 }
 
 [Scope]
 public class SearchSettingsHelper(TenantManager tenantManager,
-    SettingsManager settingsManager,
-    CoreBaseSettings coreBaseSettings,
-    ICacheNotify<ReIndexAction> cacheNotify,
-    IServiceProvider serviceProvider)
+    CoreBaseSettings coreBaseSettings)
 {
-    internal IEnumerable<IFactoryIndexer> AllItems =>
-        field ??= serviceProvider.GetService<IEnumerable<IFactoryIndexer>>();
-
-    public async Task<List<SearchSettingsItem>> GetAllItemsAsync()
-    {
-        if (!coreBaseSettings.Standalone)
-        {
-            return [];
-        }
-
-        var settings = await settingsManager.LoadAsync<SearchSettings>();
-
-        return AllItems.Select(r => new SearchSettingsItem
-        {
-            ID = r.IndexName,
-            Enabled = settings.IsEnabled(r.IndexName),
-            Title = r.SettingsTitle
-        }).ToList();
-    }
-
-    public async Task SetAsync(List<SearchSettingsItem> items)
-    {
-        if (!coreBaseSettings.Standalone)
-        {
-            return;
-        }
-
-        var settings = await settingsManager.LoadAsync<SearchSettings>();
-
-        var settingsItems = settings.Items;
-        var toReIndex = settingsItems.Count == 0 ? items.Where(r => r.Enabled).ToList() : items.Where(item => settingsItems.Any(r => r.ID == item.ID && r.Enabled != item.Enabled)).ToList();
-
-        settings.Items = items;
-        settings.Data = JsonSerializer.Serialize(items);
-        await settingsManager.SaveAsync(settings);
-
-        var action = new ReIndexAction { Tenant = tenantManager.GetCurrentTenantId() };
-        action.Names.AddRange(toReIndex.Select(r => r.ID).ToList());
-
-        await cacheNotify.PublishAsync(action, CacheNotifyAction.Any);
-    }
-
     public async Task<bool> CanIndexByContentAsync<T>() where T : class, ISearchItem
     {
         return await CanIndexByContentAsync(typeof(T));
@@ -132,20 +80,6 @@ public class SearchSettingsHelper(TenantManager tenantManager,
         }
 
         return Task.FromResult(true);
-
-        //if (Convert.ToBoolean(_configuration["core:search-by-content"] ?? "false"))
-        //{
-        //    return true;
-        //}
-
-        //if (!_coreBaseSettings.Standalone)
-        //{
-        //    return true;
-        //}
-
-        //var settings = _settingsManager.Load<SearchSettings>(tenantId);
-
-        //return settings.IsEnabled(((ISearchItemDocument)_serviceProvider.GetService(t)).IndexName);
     }
 
     public async Task<bool> CanSearchByContentAsync<T>() where T : class, ISearchItem

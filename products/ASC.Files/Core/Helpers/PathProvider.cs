@@ -42,7 +42,6 @@ public class PathProvider(WebImageSupplier webImageSupplier,
     GlobalStore globalStore,
     ExternalShare externalShare)
 {
-    public static readonly string ProjectVirtualPath = "~/Products/Projects/TMDocs.aspx";
     public static readonly string StartURL = FilesLinkUtility.FilesBaseVirtualPath;
 
     public string GetImagePath(string imgFileName)

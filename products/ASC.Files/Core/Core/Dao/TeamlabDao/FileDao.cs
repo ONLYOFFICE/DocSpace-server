@@ -2297,15 +2297,6 @@ internal class FileDao(
         return comment;
     }
 
-    public async Task CompleteVersionAsync(int fileId, int fileVersion)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        await filesDbContext.UpdateDbFilesVersionGroupAsync(tenantId, fileId, fileVersion);
-    }
-
     public async Task ContinueVersionAsync(int fileId, int fileVersion)
     {
         var tenantId = _tenantManager.GetCurrentTenantId();
@@ -2716,42 +2707,6 @@ internal class FileDao(
         await foreach (var e in FromQuery(filesDbContext, q).AsAsyncEnumerable())
         {
             yield return mapper.MapDbFileQueryToDbFileInternal(e);
-        }
-    }
-
-    public async IAsyncEnumerable<File<int>> SearchAsync(string searchText, bool bunch = false)
-    {
-        var tenantId = _tenantManager.GetCurrentTenantId();
-
-        await using var filesDbContext = await _dbContextFactory.CreateDbContextAsync();
-
-        var (success, ids) = await factoryIndexer.TrySelectIdsAsync(s => s.MatchAll(searchText));
-        if (success)
-        {
-            var files = filesDbContext.DbFileQueriesByFileIdsAsync(tenantId, ids)
-                .Select(mapper.MapDbFileQueryToDbFileInternal)
-                .Where(
-                    f =>
-                    bunch
-                        ? f.RootFolderType == FolderType.BUNCH
-                        : f.RootFolderType is FolderType.USER or FolderType.COMMON);
-            await foreach (var file in files)
-            {
-                yield return file;
-            }
-        }
-        else
-        {
-            var files = filesDbContext.DbFileQueriesByTextAsync(tenantId, GetSearchText(searchText))
-                .Select(mapper.MapDbFileQueryToDbFileInternal)
-                .Where(f =>
-                       bunch
-                            ? f.RootFolderType == FolderType.BUNCH
-                            : f.RootFolderType is FolderType.USER or FolderType.COMMON);
-            await foreach (var file in files)
-            {
-                yield return file;
-            }
         }
     }
 
@@ -4057,12 +4012,6 @@ public class FileByTagQuery : IQueryResult<DbFile>
     public DbFolder OriginRoom { get; set; }
     public DateTime? LastOpened { get; set; }
     public DbFilesSecurity Security { get; set; }
-}
-
-public class DbFileQueryWithSecurity
-{
-    public DbFileQuery DbFileQuery { get; init; }
-    public DbFilesSecurity Security { get; init; }
 }
 
 public record FileReassignInfo

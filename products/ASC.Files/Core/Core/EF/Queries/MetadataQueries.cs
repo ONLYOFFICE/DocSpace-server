@@ -42,21 +42,9 @@ public partial class FilesDbContext
     }
 
     [PreCompileQuery]
-    public IAsyncEnumerable<DbFilesMetadataLink> MetadataLinksByEntriesAsync(int tenantId, IEnumerable<int> entryIds, FileEntryType entryType)
-    {
-        return MetadataQueries.MetadataLinksByEntriesAsync(this, tenantId, entryIds, entryType);
-    }
-
-    [PreCompileQuery]
     public IAsyncEnumerable<DbFilesMetadataLink> MetadataLinksByFilesAndFoldersAsync(int tenantId, IEnumerable<int> fileIds, IEnumerable<int> folderIds)
     {
         return MetadataQueries.MetadataLinksByFilesAndFoldersAsync(this, tenantId, fileIds, folderIds);
-    }
-
-    [PreCompileQuery]
-    public IAsyncEnumerable<int> MetadataCascadeTemplateIdsAsync(int tenantId, int folderId)
-    {
-        return MetadataQueries.MetadataCascadeTemplateIdsAsync(this, tenantId, folderId);
     }
 
     [PreCompileQuery]
@@ -569,12 +557,6 @@ static file class MetadataQueries
                 ctx.MetadataLinks
                     .Where(r => r.TenantId == tenantId && r.EntryId == entryId && r.EntryType == entryType));
 
-    public static readonly Func<FilesDbContext, int, IEnumerable<int>, FileEntryType, IAsyncEnumerable<DbFilesMetadataLink>> MetadataLinksByEntriesAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, IEnumerable<int> entryIds, FileEntryType entryType) =>
-                ctx.MetadataLinks
-                    .Where(r => r.TenantId == tenantId && r.EntryType == entryType && entryIds.Contains(r.EntryId)));
-
     /// <summary>
     /// The links of the files and the folders of one listing page in a single round trip (the listing used to query the two kinds separately).
     /// </summary>
@@ -585,18 +567,6 @@ static file class MetadataQueries
                     .Where(r => r.TenantId == tenantId &&
                         ((r.EntryType == FileEntryType.File && fileIds.Contains(r.EntryId)) ||
                          (r.EntryType == FileEntryType.Folder && folderIds.Contains(r.EntryId)))));
-
-    public static readonly Func<FilesDbContext, int, int, IAsyncEnumerable<int>> MetadataCascadeTemplateIdsAsync =
-        Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
-            (FilesDbContext ctx, int tenantId, int folderId) =>
-                ctx.Tree
-                    .Where(t => t.FolderId == folderId)
-                    .Join(ctx.MetadataLinks
-                            .Where(l => l.TenantId == tenantId && l.Cascade && l.EntryType == FileEntryType.Folder),
-                        t => t.ParentId,
-                        l => l.EntryId,
-                        (t, l) => l.TemplateId)
-                    .Distinct());
 
     public static readonly Func<FilesDbContext, int, int, Task<bool>> MetadataCascadeLinksExistAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(

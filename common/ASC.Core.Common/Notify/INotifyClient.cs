@@ -33,8 +33,6 @@
 
 namespace ASC.Notify;
 
-public delegate void SendNoticeCallback(INotifyAction action, string objectID, IRecipient recipient, NotifyResult result);
-
 public interface INotifyClient
 {
     void AddInterceptor(ISendInterceptor interceptor);

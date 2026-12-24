@@ -33,33 +33,6 @@
 
 namespace ASC.Core.Common.Notify.Push;
 
-public enum PushAction
-{
-    Unknown,
-    Created,
-    Assigned,
-    InvitedTo,
-    Closed,
-    Resumed,
-    Deleted
-}
-
-public enum PushItemType
-{
-    Unknown,
-    Task,
-    Subtask,
-    Milestone,
-    Project,
-    Message
-}
-
-public enum PushModule
-{
-    Unknown,
-    Projects
-}
-
 /// <summary>
 /// The target mobile platform or application type.
 /// </summary>

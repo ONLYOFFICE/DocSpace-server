@@ -599,6 +599,7 @@ webhooks:
         Raised by these REST API operations:
 
         - `POST api/2.0/docs/builder` (Run a document builder script), for each existing file the queued script replaces
+        - `POST api/2.0/docs/fillform` (Fill a form), when the queued fill saves the values without `submit`, or before a submission in a virtual data room that does not complete the form
         - `PUT api/2.0/files/file/{fileId}` (Update a file), for a rename that takes effect, and again for a switch to `lastVersion`
         - `PUT api/2.0/files/file/{fileId}/comment` (Update a comment)
         - `PUT api/2.0/files/file/{fileId}/lock` (Lock a file), on every call, even one that changes nothing, and twice for an unlock in portal storage
@@ -1735,7 +1736,11 @@ webhooks:
       description: |
         Sent on the `form.submit` event. The body is a FormSubmitDelivery, whose `payload` is a FormSubmitPayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`, `User`.
 
-        No REST API operation raises it; it is raised by the editor when a user submits a filled form.
+        Raised by these REST API operations:
+
+        - `POST api/2.0/docs/fillform` (Fill a form), when the queued fill submits the form with `submit`
+
+        Also raised by the editor when a user submits a filled form.
       tags:
         - form
       parameters:
@@ -1784,7 +1789,11 @@ webhooks:
       description: |
         Sent on the `form.filled.out` event. The body is a FileDelivery, whose `payload` is a FilePayload. Roles that may subscribe to it: `DocSpaceAdmin`, `RoomAdmin`, `User`.
 
-        No REST API operation raises it; it is raised by the editor when the last role of a form in a virtual data room submits it.
+        Raised by these REST API operations:
+
+        - `POST api/2.0/docs/fillform` (Fill a form), when the last role of a form in a virtual data room submits it with `submit`
+
+        Also raised by the editor when the last role of a form in a virtual data room submits it.
       tags:
         - form
       parameters:

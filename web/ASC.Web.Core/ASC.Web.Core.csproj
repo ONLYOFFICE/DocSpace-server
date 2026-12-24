@@ -9,11 +9,6 @@
     <InternalsVisibleTo Include="ASC.Notify.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Remove="ModuleManagement\Module.cs" />
-    <Compile Remove="Utility\SearchHandlerManager.cs" />
-    <Compile Remove="WebZones\IRenderCustomNavigation.cs" />
-  </ItemGroup>
-  <ItemGroup>
     <None Remove="PublicResources\logo.png" />
     <None Remove="PublicResources\logozh-cn.png" />
     <None Remove="PublicResources\webstudio_patterns.xml" />

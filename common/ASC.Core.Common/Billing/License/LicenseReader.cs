@@ -78,7 +78,6 @@ public class LicenseReader(
     public readonly string LicensePath = licenseReaderConfig.LicensePath;
     private readonly string _licensePathTemp = licenseReaderConfig.LicensePathTemp;
     private readonly string _licensePathBcp = licenseReaderConfig.LicensePathBcp;
-    private readonly LicenseType _licenseType = licenseReaderConfig.LicenseType;
 
     public const string CustomerIdKey = "CustomerId";
 
@@ -350,11 +349,6 @@ public class LicenseReader(
         // The edition check (docspace_dev flag against license:type) is disabled: Docs Developer Edition licenses
         // are issued without docspace_dev, so DocSpace could not be added to an existing Docs DE installation
         // even though Docs itself accepts the same license file (Bug 84212).
-        //var invalidLicenseType = _licenseType == LicenseType.Enterprise ? license.Developer : !license.Developer;
-        //if (invalidLicenseType)
-        //{
-        //    throw new BillingLicenseTypeException("License type is not correct");
-        //}
 
         return license.DueDate.Date;
     }

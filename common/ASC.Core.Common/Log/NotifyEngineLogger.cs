@@ -36,29 +36,14 @@ using ASC.Core.Common.Notify.Engine;
 namespace ASC.Core.Common.Log;
 public static partial class NotifyEngineLogger
 {
-    [LoggerMessage(LogLevel.Debug, "NotifySchedulerService is starting.")]
-    public static partial void DebugNotifySchedulerServiceStarting(this ILogger<NotifyEngine> logger);
-
-    [LoggerMessage(LogLevel.Debug, "NotifySchedulerService background task is stopping.")]
-    public static partial void DebugNotifySchedulerServiceStopping(this ILogger<NotifyEngine> logger);
-
-    [LoggerMessage(LogLevel.Debug, "NotifySchedulerService background task with instance id {instanceId} is't active.")]
-    public static partial void DebugNotifySchedulerServiceIsNotActive(this ILogger<NotifyEngine> logger, string instanceId);
-
     [LoggerMessage(LogLevel.Warning, "error styling message")]
     public static partial void WarningErrorStyling(this ILogger logger, Exception exception);
 
     [LoggerMessage(LogLevel.Error, "InvokeSendMethod")]
     public static partial void ErrorInvokeSendMethod(this ILogger logger, Exception exception);
 
-    [LoggerMessage(LogLevel.Error, "NotifyScheduler")]
-    public static partial void ErrorNotifyScheduler(this ILogger<NotifySenderService> logger, Exception exception);
-
     [LoggerMessage(LogLevel.Error, "SendNotify")]
     public static partial void ErrorSendNotify(this ILogger<NotifySenderService> logger, Exception exception);
-
-    [LoggerMessage(LogLevel.Error, "NotifySender")]
-    public static partial void ErrorNotifySender(this ILogger<NotifySenderService> logger, Exception exception);
 
     [LoggerMessage(LogLevel.Error, "Prepare {action} {recipient}")]
     public static partial void ErrorPrepare(this ILogger logger, Exception exception, string action, string recipient);

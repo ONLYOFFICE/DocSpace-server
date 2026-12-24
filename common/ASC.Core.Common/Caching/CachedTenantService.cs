@@ -104,20 +104,6 @@ internal class CachedTenantService : ITenantService
             : await _tenantCache.GetOrLoadAsync(domain, () => _service.GetTenantAsync(domain));
     }
 
-    public Tenant GetTenant(string domain)
-    {
-        return string.IsNullOrEmpty(domain)
-            ? _service.GetTenant(domain)
-            : _tenantCache.GetOrLoad(domain, () => _service.GetTenant(domain));
-    }
-
-    public Tenant GetTenantForStandaloneWithoutAlias(string ip)
-    {
-        return string.IsNullOrEmpty(ip)
-            ? _service.GetTenantForStandaloneWithoutAlias(ip)
-            : _tenantCache.GetOrLoad(ip, () => _service.GetTenantForStandaloneWithoutAlias(ip));
-    }
-
     public async Task<Tenant> GetTenantForStandaloneWithoutAliasAsync(string ip)
     {
         return string.IsNullOrEmpty(ip)

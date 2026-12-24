@@ -47,14 +47,8 @@ internal static partial class EventBusRedisMQLogger
     [LoggerMessage(LogLevel.Information, "Subscribing to event {eventName} with handler {handlerName}")]
     public static partial void InformationSubscribing(this ILogger<EventBusRedisMQ> logger, string eventName, string handlerName);
 
-    [LoggerMessage(LogLevel.Information, "Subscribing to dynamic event {eventName} with handler {handlerName}")]
-    public static partial void InformationSubscribingDynamic(this ILogger<EventBusRedisMQ> logger, string eventName, string handlerName);
-
     [LoggerMessage(LogLevel.Information, "Unsubscribing from event {eventName}")]
     public static partial void InformationUnsubscribing(this ILogger<EventBusRedisMQ> logger, string eventName);
-
-    [LoggerMessage(LogLevel.Information, "Unsubscribing from dynamic event {eventName}")]
-    public static partial void InformationUnsubscribingDynamic(this ILogger<EventBusRedisMQ> logger, string eventName);
 
     [LoggerMessage(LogLevel.Trace, "Created consumer group {groupName} for stream {streamName}")]
     public static partial void TraceCreatedConsumerGroup(this ILogger<EventBusRedisMQ> logger, string groupName, string streamName);

@@ -122,10 +122,5 @@ public sealed class TenantQuotaRowsTests
         {
             throw new NotSupportedException();
         }
-
-        public Task RemoveTenantQuotaAsync(int id)
-        {
-            throw new NotSupportedException();
-        }
     }
 }

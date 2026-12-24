@@ -43,8 +43,6 @@ public interface IProduct : IWebItem
 
     void Init();
 
-    void Shutdown();
-
     /// <summary>
     /// The events of others the user may see, for a digest letter. <paramref name="portalData"/> is what the letters of
     /// the portal share during one mailing.

@@ -133,37 +133,14 @@ public class ZoomLoginProvider : BaseLoginProvider<ZoomLoginProvider>
             throw new Exception("Login failed");
         }
 
-        var (loginProfile, _) = RequestProfile(accessToken);
-
-        return loginProfile;
+        return RequestProfile(accessToken);
     }
 
-    public (LoginProfile, ZoomProfile) GetLoginProfileAndRaw(string accessToken)
-    {
-        if (string.IsNullOrEmpty(accessToken))
-        {
-            throw new Exception("Login failed");
-        }
-
-        var (loginProfile, raw) = RequestProfile(accessToken);
-
-        return (loginProfile, raw);
-    }
-
-    public LoginProfile GetMinimalProfile(string uid)
-    {
-        return new LoginProfile
-        {
-            Id = uid,
-            Provider = ProviderConstants.Zoom
-        };
-    }
-
-    private (LoginProfile, ZoomProfile) ProfileFromZoom(string zoomProfile)
+    private LoginProfile ProfileFromZoom(string zoomProfile)
     {
         var jsonProfile = JsonSerializer.Deserialize<ZoomProfile>(zoomProfile);
 
-        var profile = new LoginProfile
+        return new LoginProfile
         {
             Id = jsonProfile.Id,
             Avatar = jsonProfile.PicUrl?.ToString(),
@@ -175,16 +152,13 @@ public class ZoomLoginProvider : BaseLoginProvider<ZoomLoginProvider>
             DisplayName = jsonProfile.DisplayName,
             Provider = ProviderConstants.Zoom
         };
-
-        return (profile, jsonProfile);
     }
 
-    private (LoginProfile, ZoomProfile) RequestProfile(string accessToken)
+    private LoginProfile RequestProfile(string accessToken)
     {
         var json = _requestHelper.PerformRequest(UserProfileUrl, headers: new Dictionary<string, string> { { "Authorization", "Bearer " + accessToken } });
-        var (loginProfile, jsonProfile) = ProfileFromZoom(json);
 
-        return (loginProfile, jsonProfile);
+        return ProfileFromZoom(json);
     }
 
     public class ZoomProfile

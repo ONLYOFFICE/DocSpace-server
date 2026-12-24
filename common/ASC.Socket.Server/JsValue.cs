@@ -45,8 +45,6 @@ public static class JsValue
     public static JsonElement Get(JsonElement value, string name) =>
         value.ValueKind == JsonValueKind.Object && value.TryGetProperty(name, out var property) ? property : default;
 
-    public static bool IsUndefined(JsonElement value) => value.ValueKind == JsonValueKind.Undefined;
-
     /// <summary>JavaScript truthiness: undefined, null, false, 0, NaN and "" are false.</summary>
     public static bool IsTruthy(JsonElement value) => value.ValueKind switch
     {
