@@ -35,7 +35,7 @@ namespace ASC.Files.Tests.Tests._03_Rooms.Listing;
 
 /// <summary>
 /// The tag filters of a rooms list look at the tag links of the portal only: a link of another portal with the same entry
-/// id, which the API does not produce and is written to the database here, neither finds nor hides a room.
+/// id neither finds nor hides a room.
 /// </summary>
 [Trait("Category", "Rooms")]
 public class RoomsFolderForeignTagTests(AspireAppFixture fixture) : RoomsFolderTestBase(fixture)
@@ -45,34 +45,13 @@ public class RoomsFolderForeignTagTests(AspireAppFixture fixture) : RoomsFolderT
     {
         await _filesClient.Authenticate(Owner);
         var room = await CreateCustomRoom("Autotest Foreign Tag");
-        var tag = $"Foreign{Guid.NewGuid():N}";
-        await LinkForeignTagAsync(room.Id, tag);
+        await using var tag = await ForeignTagLink.CreateAsync(Fixture, TenantId, room.Id);
 
-        var byTag = await ListRoomsAsync(tags: JsonSerializer.Serialize(new[] { tag }));
+        var byTag = await ListRoomsAsync(tags: JsonSerializer.Serialize(new[] { tag.Name }));
         var withoutTags = await ListRoomsAsync(withoutTags: true);
 
         using var both = new AssertionScope();
         byTag.Folders.Should().BeEmpty();
         withoutTags.Folders.Select(f => f.Id).Should().Contain(room.Id);
-    }
-
-    private async Task LinkForeignTagAsync(int roomId, string tag)
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-
-        command.CommandText =
-            """
-            INSERT INTO files_tag (tenant_id, name, owner, flag) SELECT MIN(id), @tag, @owner, @custom FROM tenants_tenants WHERE id > 0 AND id <> @tenant;
-            INSERT INTO files_tag_link (tenant_id, tag_id, entry_type, entry_id, create_by, create_on, tag_count)
-            SELECT tenant_id, id, 1, @room, @owner, UTC_TIMESTAMP(), 0 FROM files_tag WHERE id = LAST_INSERT_ID();
-            """;
-        command.Parameters.AddWithValue("@tenant", TenantId);
-        command.Parameters.AddWithValue("@tag", tag);
-        command.Parameters.AddWithValue("@owner", Guid.NewGuid().ToString());
-        command.Parameters.AddWithValue("@custom", (int)TagType.Custom);
-        command.Parameters.AddWithValue("@room", roomId.ToString(CultureInfo.InvariantCulture));
-
-        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(2);
     }
 }

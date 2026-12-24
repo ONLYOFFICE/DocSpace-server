@@ -34,8 +34,8 @@
 namespace ASC.Core.Common.Tests;
 
 /// <summary>
-/// The notice of a "new" mark carries the count of the folder, so the notices of a portal are queued in the order of the
-/// writes: before the lock that orders the writes is released.
+/// The notice of a "new" mark carries the count of the folder, so the notices a process sends for a portal are queued in the
+/// order of its writes: after the write and before the lock that orders the writes is released.
 /// </summary>
 public class FileMarkerNoticeOrderTests
 {
@@ -48,6 +48,7 @@ public class FileMarkerNoticeOrderTests
     public async Task ExecMarkFileAsNew_TheNotice_IsQueuedUnderTheLockOfThePortal()
     {
         var sockets = Channel.CreateUnbounded<SocketData>();
+        var queuedAtWrite = new List<int>();
         var queuedAtRelease = new List<int>();
         var file = new File<int>(null) { Id = 7, ParentId = 5, Title = "Notice.docx", RootFolderType = FolderType.DEFAULT };
 
@@ -69,7 +70,12 @@ public class FileMarkerNoticeOrderTests
         var tagDao = StubProxy<ITagDaos>.Create(new()
         {
             [nameof(ITagDao<>.GetNewTagsAsync)] = _ => AsyncEnumerable.Empty<Tag>(),
-            [nameof(ITagDao<>.SaveTagsAsync)] = args => Task.FromResult((IEnumerable<Tag>)args![0]!)
+            [nameof(ITagDao<>.SaveTagsAsync)] = args =>
+            {
+                queuedAtWrite.Add(sockets.Reader.Count);
+
+                return Task.FromResult((IEnumerable<Tag>)args![0]!);
+            }
         });
         var daoFactory = StubProxy<IDaoFactory>.Create(new()
         {
@@ -87,6 +93,7 @@ public class FileMarkerNoticeOrderTests
             new FileMarkerTask { TenantId = TenantId, FileEntryId = file.Id, FileEntryType = FileEntryType.File, UserIDs = [Guid.NewGuid()], CurrentAccountId = ASC.Core.Configuration.Constants.Guest.ID },
             socketManager);
 
+        queuedAtWrite.Should().Equal(0);
         queuedAtRelease.Should().Equal(1);
         sockets.Reader.TryRead(out var notice).Should().BeTrue();
         notice!.Method.Should().Be("mark-as-new-file");

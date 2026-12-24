@@ -48,10 +48,10 @@ public class ThirdPartyRoomTagFilterTests(AspireAppFixture fixture) : ThirdParty
     {
         RequireNextcloud();
         await _filesClient.Authenticate(Owner);
-        var tag = $"Tag{Guid.NewGuid():N}";
+        string[] tags = [$"Tag{Guid.NewGuid():N}", $"Tag{Guid.NewGuid():N}"];
         var (_, _, tagged) = await CreateNextcloudRoom(UniqueTitle("TP Tagged"));
         var (_, _, untagged) = await CreateNextcloudRoom(UniqueTitle("TP Untagged"));
-        await _roomsApi.AddRoomTagsAsync(tagged, new BatchTagsRequestDto([tag]), TestContext.Current.CancellationToken);
+        await _roomsApi.AddRoomTagsAsync(tagged, new BatchTagsRequestDto([.. tags]), TestContext.Current.CancellationToken);
 
         if (asMember)
         {
@@ -63,17 +63,18 @@ public class ThirdPartyRoomTagFilterTests(AspireAppFixture fixture) : ThirdParty
 
         var all = await ListRoomIdsAsync();
         var withoutTags = await ListRoomIdsAsync(withoutTags: true);
-        var byTag = await ListRoomIdsAsync(tag: tag);
+        var byTag = await ListRoomIdsAsync(tags: [tags[0]]);
+        var byBothTags = await ListRoomIdsAsync(tags: tags);
 
         using var scope = new AssertionScope();
         all.Should().BeEquivalentTo(tagged, untagged);
         withoutTags.Should().Equal(untagged);
         byTag.Should().Equal(tagged);
+        byBothTags.Should().Equal(tagged);
     }
 
     /// <summary>
-    /// A tag link of another portal with the entry id of the room, which the API does not produce and is written to the
-    /// database here, neither finds nor hides the room.
+    /// A tag link of another portal with the entry id of the room neither finds nor hides the room.
     /// </summary>
     [Fact]
     public async Task GetRoomsFolder_TagLinkOfAnotherPortal_IsNotCountedForAThirdPartyRoom()
@@ -81,13 +82,12 @@ public class ThirdPartyRoomTagFilterTests(AspireAppFixture fixture) : ThirdParty
         RequireNextcloud();
         await _filesClient.Authenticate(Owner);
         var (_, _, roomId) = await CreateNextcloudRoom(UniqueTitle("TP Foreign Tag"));
-        var tag = $"Foreign{Guid.NewGuid():N}";
         // the share gives the room the hashed id that a tag link names
         await ShareWithAsync(roomId, await InviteContact(EmployeeType.User));
-        await LinkForeignTagAsync(roomId, tag);
+        await using var tag = await ForeignTagLink.CreateForThirdPartyAsync(Fixture, TenantId, roomId);
 
         var withoutTags = await ListRoomIdsAsync(withoutTags: true);
-        var byTag = await ListRoomIdsAsync(tag: tag);
+        var byTag = await ListRoomIdsAsync(tags: [tag.Name]);
 
         using var scope = new AssertionScope();
         withoutTags.Should().Equal(roomId);
@@ -102,33 +102,16 @@ public class ThirdPartyRoomTagFilterTests(AspireAppFixture fixture) : ThirdParty
             TestContext.Current.CancellationToken);
     }
 
-    private async Task<List<string>> ListRoomIdsAsync(bool? withoutTags = null, string? tag = null)
+    private async Task<List<string>> ListRoomIdsAsync(bool? withoutTags = null, string[]? tags = null)
     {
         var rooms = (await _roomsApi.GetRoomsFolderAsync(
             withoutTags: withoutTags,
-            tags: tag == null ? null : JsonSerializer.Serialize(new[] { tag }),
+            tags: tags == null ? null : JsonSerializer.Serialize(tags),
             cancellationToken: TestContext.Current.CancellationToken)).Response;
 
-        return (rooms.Folders ?? []).OfType<ThirdPartyFolderDto>().Select(f => f.Id).ToList();
-    }
+        var ids = (rooms.Folders ?? []).OfType<ThirdPartyFolderDto>().Select(f => f.Id).ToList();
+        rooms.Total.Should().Be(ids.Count, "the total counts a room once, however many of the tags it has");
 
-    private async Task LinkForeignTagAsync(string roomId, string tag)
-    {
-        await using var connection = await Fixture.OpenDatabaseAsync(TestContext.Current.CancellationToken);
-        await using var command = connection.CreateCommand();
-
-        command.CommandText =
-            """
-            INSERT INTO files_tag (tenant_id, name, owner, flag) SELECT MIN(id), @tag, @owner, @custom FROM tenants_tenants WHERE id > 0 AND id <> @tenant;
-            INSERT INTO files_tag_link (tenant_id, tag_id, entry_type, entry_id, create_by, create_on, tag_count)
-            SELECT t.tenant_id, t.id, 1, m.hash_id, @owner, UTC_TIMESTAMP(), 0 FROM files_tag t JOIN files_thirdparty_id_mapping m ON m.id = @room WHERE t.id = LAST_INSERT_ID();
-            """;
-        command.Parameters.AddWithValue("@tenant", TenantId);
-        command.Parameters.AddWithValue("@tag", tag);
-        command.Parameters.AddWithValue("@owner", Guid.NewGuid().ToString());
-        command.Parameters.AddWithValue("@custom", (int)TagType.Custom);
-        command.Parameters.AddWithValue("@room", roomId);
-
-        (await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken)).Should().Be(2);
+        return ids;
     }
 }

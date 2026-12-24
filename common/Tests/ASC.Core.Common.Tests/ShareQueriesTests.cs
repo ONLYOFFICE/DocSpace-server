@@ -50,6 +50,16 @@ public class ShareQueriesTests
         recorded.Sql.Should().Contain("UNION ALL").And.NotContain(" OR ");
     }
 
+    /// <summary>The text of the statement is the same for every entry: what differs between two entries is a parameter.</summary>
+    [Fact]
+    public async Task SharesWithInherited_TakesThePortalAndTheEntryAsParameters()
+    {
+        var recorded = await RecordedFilesCommand.RecordAsync(context => context.SharesWithInherited(1001, "1002", FileEntryType.File, 1003).ToListAsync());
+
+        recorded.Sql.Should().NotContain("1001").And.NotContain("1002").And.NotContain("1003");
+        recorded.Sql.Should().NotContain($"`entry_type` = {(int)FileEntryType.File}");
+    }
+
     [Fact]
     public async Task FolderShareInfosAsync_ReturnsEachKindOfRecordOnce()
     {

@@ -213,7 +213,7 @@ public partial class FilesDbContext
             return;
         }
 
-        // an entry has one such tag per account that opened it by a link, and each id is a parameter
+        // an entry has one such tag per account that opened it by a link, and MySQL gets the ids in the text of the statement
         foreach (var portion in tagsIds.Chunk(1000))
         {
             await DeleteTagLinksAsync(tenantId, portion, entryId, entryType);

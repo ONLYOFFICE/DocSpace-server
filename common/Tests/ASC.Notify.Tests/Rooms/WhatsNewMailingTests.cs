@@ -45,13 +45,13 @@ public class WhatsNewMailingTests
         var stack = await LetterStackFixture.CurrentAsync();
         using var scope = await LetterScope.OpenAsync(stack, CultureInfo.GetCultureInfo(LetterCultures.DefaultCultureName));
 
-        // an hour no other test has events in, so the mailing concerns this portal only
+        // an hour no other test has events in; the calls are read for this portal only all the same
         var scheduleDate = new DateTime(2003, 5, 6, 10, 30, 0, DateTimeKind.Utc);
         await AddEventAsync(scope, scheduleDate.AddMinutes(-10));
         var member = await CreateMemberAsync(scope);
 
-        var first = new RecordingProduct();
-        var second = new RecordingProduct();
+        var first = new RecordingProduct(scope.Tenant.Id);
+        var second = new RecordingProduct(scope.Tenant.Id);
         var products = new WebItemManager(
             new ServiceCollection().AddSingleton<IWebItem>(first).AddSingleton<IWebItem>(second).BuildServiceProvider(),
             new ConfigurationBuilder().Build(),
@@ -106,8 +106,8 @@ public class WhatsNewMailingTests
         return await scope.Services.GetRequiredService<UserManager>().SaveUserInfo(user, EmployeeType.RoomAdmin, paidUserQuotaCheck: false);
     }
 
-    /// <summary>A product with nothing to report: no letter goes out, only what it is asked with is kept.</summary>
-    private sealed class RecordingProduct : Product
+    /// <summary>A product with nothing to report: no letter goes out, only what it is asked with for the portal is kept.</summary>
+    private sealed class RecordingProduct(int tenantId) : Product
     {
         public List<(Guid UserId, WhatsNewPortalData PortalData)> Calls { get; } = [];
 
@@ -127,7 +127,10 @@ public class WhatsNewMailingTests
 
         public override Task<IEnumerable<ActivityInfo>> GetAuditEventsAsync(DateTime scheduleDate, Guid userId, Tenant tenant, WhatsNewType whatsNewType, CultureInfo cultureInfo, WhatsNewPortalData portalData)
         {
-            Calls.Add((userId, portalData));
+            if (tenant.Id == tenantId)
+            {
+                Calls.Add((userId, portalData));
+            }
 
             return Task.FromResult<IEnumerable<ActivityInfo>>([]);
         }

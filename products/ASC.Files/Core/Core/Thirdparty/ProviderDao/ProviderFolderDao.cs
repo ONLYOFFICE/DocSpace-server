@@ -728,8 +728,11 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
             q = BuildSearch(q, searchText, SearchType.Any);
         }
 
+        // the index of the mapping starts with the portal, not with the id
+        var mappings = filesDbContext.ThirdpartyIdMapping.Where(m => m.TenantId == tenantId);
+
         var q1 = from account in q
-                 join mapping in filesDbContext.ThirdpartyIdMapping on account.FolderId equals mapping.Id into result
+                 join mapping in mappings on account.FolderId equals mapping.Id into result
                  from mapping in result.DefaultIfEmpty()
                  select new
                  {
@@ -746,7 +749,7 @@ internal class ProviderFolderDao(SetupInfo setupInfo,
         }
         else if (tags != null && tags.Any())
         {
-            q1 = q.Join(filesDbContext.ThirdpartyIdMapping, f => f.FolderId, m => m.Id, (account, map) => new { account, map.HashId })
+            q1 = q.Join(mappings, f => f.FolderId, m => m.Id, (account, map) => new { account, map.HashId })
                 .Join(filesDbContext.TagLink.Where(l => l.TenantId == tenantId), r => r.HashId, t => t.EntryId, (result, tag) => new { result.account, result.HashId, tag.TagId })
                 .Join(filesDbContext.Tag, r => r.TagId, t => t.Id, (result, tagInfo) => new { result.account, result.HashId, tagInfo.Name })
                 .Where(r => tags.Contains(r.Name))

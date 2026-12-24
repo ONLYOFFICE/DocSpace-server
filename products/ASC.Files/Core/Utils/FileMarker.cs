@@ -505,7 +505,8 @@ public class FileMarker(
             }
 
             // Under the lock too: the notice carries the count, and the marks of one portal are worked on by several
-            // threads, so a notice sent after the lock could overtake the one of a later write. It is only queued here.
+            // threads, so a notice sent after the lock could overtake the one of a later write. It is only queued here, in
+            // the queue of this process: the notices of two processes still reach the clients in any order.
             await SendChangeNoticeAsync(updateTags.Concat(newTags).ToList(), socketManager);
         }
 

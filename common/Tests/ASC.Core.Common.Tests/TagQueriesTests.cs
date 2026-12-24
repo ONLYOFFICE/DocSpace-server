@@ -62,8 +62,9 @@ public class TagQueriesTests
     }
 
     /// <summary>
-    /// The entry has one tag per account that opened it by a link, so the ids go to the database in portions; each
-    /// portion first loses its links to the entry, then the tags without any link are deleted.
+    /// The entry has one tag per account that opened it by a link, and the ids are written into the text of the
+    /// statement, so they go to the database in portions; each portion first loses its links to the entry, then the tags
+    /// without any link are deleted.
     /// </summary>
     [Theory]
     [InlineData(0, 0)]
@@ -87,7 +88,22 @@ public class TagQueriesTests
         {
             commands[i].Sql.Should().Contain("`files_tag_link`").And.Contain("`entry_id` = @");
             commands[i + 1].Sql.Should().Contain("`files_tag`").And.Contain("NOT EXISTS");
+
+            // the tenant, the entry and its type; the ids are in the text
+            commands[i].Parameters.Should().Be(3);
+            commands[i + 1].Parameters.Should().Be(1);
+            IdsInText(commands[i].Sql).Should().Be(Math.Min(1000, tags - (i / 2 * 1000)));
+            IdsInText(commands[i + 1].Sql).Should().Be(IdsInText(commands[i].Sql));
         }
+    }
+
+    /// <summary>The number of ids the condition on the tag names: a list, or a single value for one id.</summary>
+    private static int IdsInText(string sql)
+    {
+        var list = Regex.Match(sql, @"`(tag_id|id)` (IN \(|= )(?<ids>\d+(, \d+)*)");
+        list.Success.Should().BeTrue(sql);
+
+        return list.Groups["ids"].Value.Split(',').Length;
     }
 
     [Fact]

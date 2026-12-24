@@ -71,6 +71,14 @@ public class ThirdPartyRoomTagFilterTests
         links.Sql.Should().Contain("EXISTS").And.MatchRegex(@"`entry_id` = @\w+");
     }
 
+    [Fact]
+    public async Task FilterByTags_WithoutTags_LeavesOutARoomWithATag()
+    {
+        var (rooms, _) = await FilterAsync(RoomId, true, hasTag: true);
+
+        rooms.Should().BeEmpty();
+    }
+
     /// <summary>A room gets its row of the id mapping with its first tag or share, so one without a row has no tags.</summary>
     [Fact]
     public async Task FilterByTags_WithoutTags_KeepsARoomThatHasNoMapping()
@@ -83,11 +91,11 @@ public class ThirdPartyRoomTagFilterTests
         commands.Should().NotContain(c => c.Sql.Contains("`files_tag_link`"));
     }
 
-    private static async Task<(List<string> Rooms, List<RecordedCommandException> Commands)> FilterAsync(string roomId, bool withoutTags)
+    private static async Task<(List<string> Rooms, List<RecordedCommandException> Commands)> FilterAsync(string roomId, bool withoutTags, bool hasTag = false)
     {
         var rooms = new List<string>();
 
-        var commands = await RecordedFilesCommand.RunAsync(Answer, async context =>
+        var commands = await RecordedFilesCommand.RunAsync(sql => Answer(sql, hasTag), async context =>
         {
             var all = new[] { new Folder<string>(null) { Id = roomId } }.ToAsyncEnumerable();
 
@@ -97,8 +105,8 @@ public class ThirdPartyRoomTagFilterTests
         return (rooms, commands);
     }
 
-    /// <summary>One mapped room with one tag; a question for a tag of a room without tags is answered with none.</summary>
-    private static DataTable Answer(string sql)
+    /// <summary>One mapped room with one tag; whether a room has a tag at all is answered with <paramref name="hasTag"/>.</summary>
+    private static DataTable Answer(string sql, bool hasTag)
     {
         if (sql.Contains("`files_thirdparty_id_mapping`"))
         {
@@ -107,7 +115,7 @@ public class ThirdPartyRoomTagFilterTests
 
         if (sql.Contains("EXISTS"))
         {
-            return Table([typeof(bool)], [false]);
+            return Table([typeof(bool)], [hasTag]);
         }
 
         if (sql.Contains("JOIN"))
