@@ -69,12 +69,11 @@ public class BackupSqlDialectTests
     }
 
     [Fact]
-    public void MySqlPageDeleteAndText_AreTheStatementsOfBefore()
+    public void MySqlPageAndText_AreTheStatementsOfBefore()
     {
         var table = new TableInfo("files_tag", "tenant_id", "id");
 
         BackupSqlDialect.MySql.Page(null!, table, 10, 5).Should().Be("limit 10,5");
-        BackupSqlDialect.MySql.Delete(table, "where t.tenant_id = 1").Should().Be("delete t.* from files_tag as t where t.tenant_id = 1;");
         BackupSqlDialect.MySql.AsText("t.id").Should().Be("t.id");
         BackupSqlDialect.MySql.LastInsertIdQuery.Should().Be("select Last_Insert_Id();");
     }
@@ -160,13 +159,11 @@ public class BackupSqlDialectTests
     }
 
     [Fact]
-    public void PostgreSqlPageDeleteAndText_AreOrderedPortable()
+    public void PostgreSqlPageAndText_AreOrderedPortable()
     {
         var table = PostgreSqlTable(InsertMethod.Insert);
 
         BackupSqlDialect.PostgreSql.Page(null!, table, 10, 5).Should().Be("order by t.\"tenant_id\",t.\"id\" limit 5 offset 10");
-        BackupSqlDialect.PostgreSql.Delete(table, "inner join files_folder as t1 on t1.id = t.folder_id where t1.tenant_id = 1")
-            .Should().Be("delete from \"files_tag\" where ctid in (select t.ctid from \"files_tag\" as t inner join files_folder as t1 on t1.id = t.folder_id where t1.tenant_id = 1);");
         BackupSqlDialect.PostgreSql.AsText("t.id").Should().Be("t.id::text");
         BackupSqlDialect.PostgreSql.LastInsertIdQuery.Should().Be("select lastval();");
     }

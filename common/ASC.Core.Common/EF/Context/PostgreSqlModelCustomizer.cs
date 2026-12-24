@@ -46,7 +46,8 @@ namespace ASC.Core.Common.EF;
 /// rounded when it is stored, never in the code, so a parameter compared with such a column is compared unrounded.
 /// A MySQL text column compares, sorts and indexes letters whatever their case (utf8_general_ci and the other _ci
 /// collations), so a text column is citext here: EF passes a value compared with it as citext too, which makes =, IN,
-/// LIKE (StartsWith, Contains, EndsWith), ORDER BY and a unique index ignore the case as on MySQL. The columns that
+/// LIKE (StartsWith, Contains, EndsWith), ORDER BY and a unique index ignore the case as on MySQL. It ignores the case only: utf8_general_ci also takes
+/// letters that differ in an accent, and values that differ in trailing spaces, as equal, citext does not. The columns that
 /// tell the case apart on MySQL (<see cref="CaseSensitive"/>) keep their type, and so do json and jsonb ones. citext
 /// has no length, so the database here does not refuse a value longer than the MySQL column allows.
 /// </summary>

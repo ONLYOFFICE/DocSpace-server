@@ -43,7 +43,7 @@ internal static class ServiceDbContexts
 
     public const string MySql = "MySql.Data.MySqlClient";
 
-    public static TContext Create<TContext>(string providerName, string? migrationsAssembly = null) where TContext : DbContext
+    public static TContext Create<TContext>(string providerName, string? migrationsAssembly = null, params IInterceptor[] interceptors) where TContext : DbContext
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -68,6 +68,7 @@ internal static class ServiceDbContexts
 
         var optionsBuilder = new DbContextOptionsBuilder<TContext>();
         new ASC.Core.Common.EF.InstallerOptionsAction("current", "default").OptionsAction(services, optionsBuilder);
+        optionsBuilder.AddInterceptors(interceptors);
 
         return (TContext)Activator.CreateInstance(typeof(TContext), optionsBuilder.Options)!;
     }

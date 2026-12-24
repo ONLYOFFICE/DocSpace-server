@@ -57,13 +57,15 @@ public class PostgreSqlSubstringIndexTests
     [Fact]
     public void LastPart_IsTheFieldAfterTheLastDelimiter()
     {
-        using var context = ServiceDbContexts.Create<ASC.Core.Common.EF.Context.WebstudioDbContext>(ServiceDbContexts.PostgreSql);
+        // split_part takes no negative count on citext (its own overload answers NULL) nor on text before PostgreSQL 14
+        using var context = ServiceDbContexts.Create<FilesDbContext>(ServiceDbContexts.PostgreSql);
 
-        var sql = context.WebstudioSettings
-            .OrderBy(r => ASC.Core.Common.EF.DbFunctionsExtension.SubstringIndex(r.Data, '.', -1))
+        var sql = context.Files
+            .OrderBy(r => ASC.Core.Common.EF.DbFunctionsExtension.SubstringIndex(r.Title, '.', -1))
             .ToQueryString();
 
-        sql.Should().Contain("split_part(w.data, '.', -1)");
+        sql.Should().Contain(@"ORDER BY substring(f.title, '[^\.]*$')::citext");
+        sql.Should().NotContain("split_part");
         sql.Should().NotContain("COALESCE");
     }
 }

@@ -105,15 +105,20 @@ public abstract class ModuleSpecificsBase(Helpers helpers) : IModuleSpecifics
         }
 
         var dialect = BackupSqlDialect.For(connection);
-        var columns = valuesForInsert.Keys.Intersect(table.Columns).ToArray();
+
+        // the insert takes the names of the table: the case of a name in the archive can differ from it
+        var values = valuesForInsert
+            .Select(value => (Column: table.Columns.FirstOrDefault(column => string.Equals(column, value.Key, StringComparison.OrdinalIgnoreCase)), value.Value))
+            .Where(value => value.Column != null)
+            .ToList();
 
         var command = connection.CreateCommand();
-        command.CommandText = dialect.Insert(table, columns);
+        command.CommandText = dialect.Insert(table, values.Select(value => value.Column).ToArray());
 
-        foreach (var parameter in valuesForInsert)
+        foreach (var (column, value) in values)
         {
-            AddParameter(command, parameter.Key, parameter.Value);
-            command.Parameters[^1].Value = dialect.ConvertValue(table, parameter.Key, command.Parameters[^1].Value);
+            AddParameter(command, column, value);
+            command.Parameters[^1].Value = dialect.ConvertValue(table, column, command.Parameters[^1].Value);
         }
 
         return command;

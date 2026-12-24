@@ -36,10 +36,13 @@ global using System.Data.Common;
 global using System.Text;
 
 global using ASC.Core.Billing;
+global using ASC.Core.Common.Tests;
 global using ASC.Core.Tenants;
 global using ASC.Data.Backup.Contracts;
 global using ASC.Data.Backup.Core.IntegrationEvents.Events;
 global using ASC.Data.Backup.Services;
+global using ASC.Data.Backup.EF.Context;
+global using ASC.Data.Backup.Storage;
 global using ASC.Data.Backup.Tasks;
 global using ASC.Data.Backup.Tasks.Data;
 global using ASC.Data.Backup.Tasks.Modules;
@@ -51,7 +54,10 @@ global using ASC.Webhooks.Core;
 global using FluentAssertions;
 
 global using Microsoft.EntityFrameworkCore;
+global using Microsoft.EntityFrameworkCore.Diagnostics;
 global using Microsoft.Extensions.Configuration;
+global using Microsoft.Extensions.DependencyInjection;
+global using Microsoft.Extensions.Logging;
 global using Microsoft.Extensions.Logging.Abstractions;
 
 global using Polly;

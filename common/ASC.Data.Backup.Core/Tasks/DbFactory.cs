@@ -104,13 +104,13 @@ public class DbFactory(IConfiguration configuration, ConfigurationExtension conf
         return command;
     }
 
-    private string EnsureConnectionTimeout(string connectionString)
+    internal string EnsureConnectionTimeout(string connectionString)
     {
         if (Dialect == BackupSqlDialect.PostgreSql)
         {
             // Npgsql knows the key as Timeout and refuses Connection Timeout; a substring check would take
             // Command Timeout for it
-            var builder = new DbConnectionStringBuilder { ConnectionString = connectionString };
+            var builder = new DbConnectionStringBuilder { ConnectionString = InstallerOptionsAction.InUtc(connectionString) };
             if (!builder.ContainsKey("Timeout"))
             {
                 builder["Timeout"] = 90;

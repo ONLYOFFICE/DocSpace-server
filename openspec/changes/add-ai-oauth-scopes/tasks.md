@@ -17,7 +17,7 @@
 ## 3. Server
 
 - [x] 3.1 Add the four AI rows to the route map of scopes (GET and write rows for the storage prefix and the public prefix, bounded, PATCH in the write rows)
-- [x] 3.2 Add `ai:read` and `ai:write` (group `ai`) to the EF seed of `identity_scopes` for both providers and generate the MySQL SaaS migration with `ASC.Migration.Creator` (`db-migrations` skill); no PostgreSQL migration — that tree is not maintained (design, decision 5)
+- [x] 3.2 Add `ai:read` and `ai:write` (group `ai`) to the EF seed of `identity_scopes` for both providers and generate the MySQL SaaS migration with `ASC.Migration.Creator` (`db-migrations` skill); no PostgreSQL migration in this change (design, decision 5)
 - [x] 3.3 Identity service: a Flyway migration with the two rows and the two values in the list behind `scopes_supported`. The test `init.sql` fixtures are left as they are: they hold a set of their own (`openid`, `profile`, `email`, `files`, `accounts` with type `resource`), not a copy of the seed
 - [x] 3.4 Run the tests of group 2 green; build `ASC.Web.slnx` with no new warning
 

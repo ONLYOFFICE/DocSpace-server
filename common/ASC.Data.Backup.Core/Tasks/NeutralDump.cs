@@ -38,8 +38,8 @@ namespace ASC.Data.Backup.Tasks;
 /// the portal backup writes a table (DataTable XML), and a manifest naming the database it was taken on, the tables,
 /// their pages and the migrations the database had applied. The schema is not in the archive: the restoring database
 /// has it from its own migrations. Only PostgreSQL writes and restores such a dump: the EF migrations of MySQL have
-/// ids of their own, so a dump cannot be checked against its schema; a database that lacks a migration of the dump
-/// refuses it. A dump of MySQL statements (<see cref="KeyHelper.GetDatabaseSchema()"/>) is the kind MySQL writes.
+/// ids of their own, so a dump cannot be checked against its schema; a database whose applied migrations are not
+/// those of the dump refuses it. A dump of MySQL statements (<see cref="KeyHelper.GetDatabaseSchema()"/>) is the kind MySQL writes.
 /// </summary>
 public static class NeutralDump
 {
@@ -51,6 +51,15 @@ public static class NeutralDump
     private const string Root = "dbdump";
 
     private static readonly System.Text.Json.JsonSerializerOptions _jsonOptions = new() { WriteIndented = true };
+
+    private static readonly XmlWriterSettings _pageSettings = new()
+    {
+        CheckCharacters = false,
+        CloseOutput = false,
+        Encoding = new UTF8Encoding(false),
+        Indent = true,
+        NewLineHandling = NewLineHandling.Entitize
+    };
 
     public static string ManifestKey => $"{Root}/manifest.json";
 
@@ -71,14 +80,23 @@ public static class NeutralDump
 
     /// <summary>
     /// The migrations the dump was taken after and the restoring database has not applied, in the order of the
-    /// dump. A dump is restored only when this is empty: its rows may need a column or a table that only such a
-    /// migration creates. A restoring database further on is accepted.
+    /// dump: its rows may need a column or a table that only such a migration creates.
     /// </summary>
     public static List<string> MissingMigrations(IEnumerable<string> dumped, IEnumerable<string> applied)
     {
         var target = applied.ToHashSet(StringComparer.Ordinal);
 
         return dumped.Where(migration => !target.Contains(migration)).ToList();
+    }
+
+    /// <summary>
+    /// The migrations the restoring database has applied and the dump was taken before. The load would undo the rows
+    /// such a migration wrote or changed, and it does not run again; a table only it creates would keep the rows of the
+    /// portals the restore replaces.
+    /// </summary>
+    public static List<string> LaterMigrations(IEnumerable<string> dumped, IEnumerable<string> applied)
+    {
+        return MissingMigrations(applied, dumped);
     }
 
     /// <summary>
@@ -97,6 +115,17 @@ public static class NeutralDump
     public static int RowsPerInsert(int columns)
     {
         return Math.Clamp(30_000 / Math.Max(columns, 1), 1, 500);
+    }
+
+    /// <summary>
+    /// Writes a page of a table with its schema, as a portal backup and a dump keep it. A carriage return is written as an
+    /// entity, since a reader of XML turns a bare one, or one before a line feed, into a line feed; so is a character XML
+    /// does not allow, which <see cref="DataRowInfoReader"/> accepts.
+    /// </summary>
+    internal static void WritePage(DataTable data, Stream stream)
+    {
+        using var writer = XmlWriter.Create(stream, _pageSettings);
+        data.WriteXml(writer, XmlWriteMode.WriteSchema);
     }
 
     public static async Task<Stream> WriteManifestAsync(NeutralDumpManifest manifest, TempStream tempStream)

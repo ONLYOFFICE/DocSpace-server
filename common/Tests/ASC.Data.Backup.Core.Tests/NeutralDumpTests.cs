@@ -54,6 +54,19 @@ public class NeutralDumpTests
     }
 
     [Fact]
+    public void LaterMigrations_DatabaseFurtherOn_NamesWhatTheDumpWasTakenBefore()
+    {
+        NeutralDump.LaterMigrations(["a"], ["a", "c", "b"]).Should().Equal("c", "b");
+    }
+
+    [Fact]
+    public void LaterMigrations_DatabaseOnTheSameMigrationsOrBehind_IsEmpty()
+    {
+        NeutralDump.LaterMigrations(["a", "b"], ["b", "a"]).Should().BeEmpty();
+        NeutralDump.LaterMigrations(["a", "b"], ["a"]).Should().BeEmpty();
+    }
+
+    [Fact]
     public void MissingMigrations_DumpFurtherOn_NamesWhatTheDatabaseLacksInTheOrderOfTheDump()
     {
         NeutralDump.MissingMigrations(["a", "c", "b"], ["a"]).Should().Equal("c", "b");
@@ -96,6 +109,49 @@ public class NeutralDumpTests
     public void MissingMigrations_IdsDifferingInCase_AreDifferentMigrations()
     {
         NeutralDump.MissingMigrations(["Upgrade1"], ["upgrade1"]).Should().Equal("Upgrade1");
+    }
+
+    [Theory]
+    [InlineData("l1\r\nl2\rl3\nl4")]
+    [InlineData("a\u0001b\tc <&> 'd' \"e\"")]
+    [InlineData("  padded  ")]
+    [InlineData("")]
+    public void WritePage_TextOfAValue_IsReadBackAsItWas(string value)
+    {
+        using var data = new DataTable("files_file");
+        data.Columns.Add("title", typeof(string));
+        data.Rows.Add(value);
+        using var stream = new MemoryStream();
+
+        NeutralDump.WritePage(data, stream);
+
+        stream.Position = 0;
+        DataRowInfoReader.ReadFromStream(stream).Should().ContainSingle().Which["title"].Should().Be(value);
+    }
+
+    [Fact]
+    public void MoveSequenceForward_SequencePastTheRestoredIds_IsLeftAsItIs()
+    {
+        ((PostgreSqlBackupSqlDialect)BackupSqlDialect.PostgreSql).MoveSequenceForward("files_file", "id").Should().Contain("m.top > coalesce(q.last_value, 0)");
+    }
+
+    [Fact]
+    public void EnsureConnectionTimeout_PostgreSqlConnection_RunsInUtc()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:default:name"] = "default",
+                ["ConnectionStrings:default:connectionString"] = "Host=localhost;Database=docspace",
+                ["ConnectionStrings:default:providerName"] = "Npgsql"
+            })
+            .Build();
+        var factory = new DbFactory(configuration, new ASC.Common.Utils.ConfigurationExtension(configuration));
+
+        var builder = new Npgsql.NpgsqlConnectionStringBuilder(factory.EnsureConnectionTimeout("Host=localhost;Database=docspace"));
+
+        builder.Timezone.Should().Be("UTC");
+        builder.Timeout.Should().Be(90);
     }
 
     [Theory]

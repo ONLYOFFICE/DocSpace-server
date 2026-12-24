@@ -67,9 +67,6 @@ public abstract class BackupSqlDialect
     /// <summary>The clause that picks one page of a table.</summary>
     public abstract string Page(DbConnection connection, TableInfo table, int offset, int limit);
 
-    /// <summary>A delete of the rows of a table that its select condition picks.</summary>
-    public abstract string Delete(TableInfo table, string condition);
-
     /// <summary>An insert of one row by the table's <see cref="TableInfo.InsertMethod"/>, one parameter per column.</summary>
     public abstract string Insert(TableInfo table, IReadOnlyCollection<string> columns);
 
@@ -181,11 +178,6 @@ internal sealed class MySqlBackupSqlDialect : BackupSqlDialect
         return $"limit {offset},{limit}";
     }
 
-    public override string Delete(TableInfo table, string condition)
-    {
-        return $"delete t.* from {table.Name} as t {condition};";
-    }
-
     public override string Insert(TableInfo table, IReadOnlyCollection<string> columns)
     {
         var insert = table.InsertMethod != InsertMethod.Ignore ? table.InsertMethod.ToString().ToLower() : "insert ignore";
@@ -265,12 +257,6 @@ internal sealed class PostgreSqlBackupSqlDialect : BackupSqlDialect
         var orderBy = order.Length > 0 ? "order by " + string.Join(",", order.Select(c => "t." + Quote(c))) + " " : "";
 
         return $"{orderBy}limit {limit} offset {offset}";
-    }
-
-    public override string Delete(TableInfo table, string condition)
-    {
-        // the condition may join a parent (inner join ... where ...), which a PostgreSQL delete cannot
-        return $"delete from {Quote(table.Name)} where ctid in (select t.ctid from {Quote(table.Name)} as t {condition});";
     }
 
     public override string Insert(TableInfo table, IReadOnlyCollection<string> columns)
@@ -477,16 +463,22 @@ internal sealed class PostgreSqlBackupSqlDialect : BackupSqlDialect
             }
 
             await using var command = connection.CreateCommand();
-            command.CommandText =
-                "select setval(s.seq, greatest(m.top, coalesce(q.last_value, 1), 1)) " +
-                "from (select pg_get_serial_sequence(quote_ident(@table), @column) as seq) s " +
-                $"cross join (select max({Quote(column)}) as top from {Quote(table.Name)}) m " +
-                "left join pg_sequences q on quote_ident(q.schemaname) || '.' || quote_ident(q.sequencename) = s.seq " +
-                "where s.seq is not null and m.top is not null;";
+            command.CommandText = MoveSequenceForward(table.Name, column);
             AddParameter(command, "table", table.Name);
             AddParameter(command, "column", column);
             await command.WithTimeout(120).ExecuteNonQueryAsync();
         }
+    }
+
+    // Only past a restored id the sequence has not reached: setting it to the value just read would take back the ids
+    // another portal was given in between.
+    internal string MoveSequenceForward(string table, string column)
+    {
+        return "select setval(s.seq, m.top) " +
+            "from (select pg_get_serial_sequence(quote_ident(@table), @column) as seq) s " +
+            $"cross join (select max({Quote(column)}) as top from {Quote(table)}) m " +
+            "left join pg_sequences q on quote_ident(q.schemaname) || '.' || quote_ident(q.sequencename) = s.seq " +
+            "where s.seq is not null and m.top > coalesce(q.last_value, 0);";
     }
 
     private static string[] ReadPrimaryKey(DbConnection connection, TableInfo table)

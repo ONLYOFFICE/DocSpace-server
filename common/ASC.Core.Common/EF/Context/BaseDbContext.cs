@@ -45,6 +45,15 @@ public class InstallerOptionsAction(string region, string nameConnectionString)
 {
     private static readonly MySqlServerVersionCache _serverVersions = new(ServerVersion.AutoDetect);
 
+    /// <summary>
+    /// The PostgreSQL connection string with the session in UTC, whatever the time zone of the server: a date without a
+    /// zone in a statement or in a JSON column is read in the time zone of the session, and the services keep UTC.
+    /// </summary>
+    public static string InUtc(string postgreSqlConnectionString)
+    {
+        return new Npgsql.NpgsqlConnectionStringBuilder(postgreSqlConnectionString) { Timezone = "UTC" }.ConnectionString;
+    }
+
     public void OptionsAction(IServiceProvider sp, DbContextOptionsBuilder optionsBuilder)
     {
         var configuration = new ConfigurationExtension(sp.GetRequiredService<IConfiguration>());
@@ -86,7 +95,7 @@ public class InstallerOptionsAction(string region, string nameConnectionString)
                 break;
             case Provider.PostgreSql:
                 optionsBuilder.UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking);
-                optionsBuilder.UseNpgsql(connectionString.ConnectionString, providerOptions =>
+                optionsBuilder.UseNpgsql(InUtc(connectionString.ConnectionString), providerOptions =>
                 {
                     if (!string.IsNullOrEmpty(migrateAssembly))
                     {

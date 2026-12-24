@@ -164,6 +164,10 @@ public static class LoginEventsExtension
                 entity.HasIndex(e => new { e.TenantId, e.UserId })
                     .HasDatabaseName("idx_tenant_id_user_id");
 
+                // As tenant_id_date on MySQL, with the id spelled out: PostgreSQL does not append the key to an index.
+                entity.HasIndex(e => new { e.TenantId, e.Date, e.Id })
+                    .HasDatabaseName("idx_login_events_tenant_id_date");
+
                 entity.Property(e => e.Id)
                     .HasColumnName("id");
 

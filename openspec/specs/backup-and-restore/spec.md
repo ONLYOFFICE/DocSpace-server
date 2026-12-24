@@ -805,7 +805,7 @@ on failure the original portal is active again.
 
 #### Scenario: Server dump the database cannot take
 
-- **WHEN** a server dump is restored that holds an EF migration the restoring database has not applied, lacks a page its manifest names, holds rows and is restored on MySQL, or holds MySQL statements and is restored on PostgreSQL
+- **WHEN** a server dump is restored that was taken on other EF migrations than the restoring database has applied (earlier or later ones), lacks a page its manifest names, holds rows and is restored on MySQL, or holds MySQL statements and is restored on PostgreSQL
 - **THEN** the job fails with the invalid-backup message before any data or file of the server is changed, and the portals are active again
 
 ### Requirement: Webhook journal after a restore

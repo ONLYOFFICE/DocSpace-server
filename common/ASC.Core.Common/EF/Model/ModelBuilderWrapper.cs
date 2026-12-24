@@ -122,9 +122,12 @@ public class ModelBuilderWrapper
                     });
                 break;
             case Provider.PostgreSql:
-                // split_part takes the part SUBSTRING_INDEX gives for 1 (before the first delimiter) and for -1 (after the
-                // last one), the only counts the code passes. HasName("SPLIT_PART") did not work: Npgsql quotes the name of
-                // a mapped function, and the server has no "SPLIT_PART". For 1 the part goes on to Convert.ToInt32 (the AZ
+                // SUBSTRING_INDEX for 1 (the part before the first delimiter) and for -1 (the part after the last one), the
+                // only counts the code passes; another one fails the query. For -1 it is a substring by pattern: split_part
+                // with a negative count answers NULL on citext, whose overload picks an array element, and fails on text
+                // before PostgreSQL 14. The function gives text, so the part is cast back to citext to sort whatever the
+                // case. For 1 it is split_part; HasName("SPLIT_PART") did not work: Npgsql quotes the name of
+                // a mapped function, and the server has no "SPLIT_PART". The part goes on to Convert.ToInt32 (the AZ
                 // order of FileDao and FolderDao), where MySQL casts a name that is not a number to 0 and PostgreSQL fails
                 // the query; so for 1 the translation keeps the leading digits only, '0' when there are none. Two orders
                 // still differ from MySQL's cast: at most 9 digits are kept (more would overflow the int cast, so
@@ -135,25 +138,33 @@ public class ModelBuilderWrapper
                     .HasTranslation(arguments =>
                     {
                         var source = arguments[0];
-                        var delimiter = arguments[1] is SqlConstantExpression { Value: char character }
-                            ? new SqlFragmentExpression("'" + character.ToString().Replace("'", "''") + "'")
-                            : arguments[1];
 
-                        SqlExpression part = new SqlFunctionExpression("split_part", [source, delimiter, arguments[2]],
-                            true, [true, true, true], typeof(string), source.TypeMapping);
-
-                        if (arguments[2] is SqlConstantExpression { Value: 1 })
+                        if (arguments is not [_, SqlConstantExpression { Value: char delimiterCharacter }, SqlConstantExpression { Value: 1 or -1 }])
                         {
-                            // null when the part has no leading digits, whatever the nullability of the column: EF would
-                            // otherwise drop the COALESCE around it
-                            var digits = new SqlFunctionExpression("substring", [part, new SqlFragmentExpression("'^[+-]?[0-9]{1,9}'")],
-                                true, [false, false], typeof(string), source.TypeMapping);
-
-                            part = new SqlFunctionExpression("COALESCE", [digits, new SqlConstantExpression("0", source.TypeMapping)],
-                                false, [false, false], typeof(string), source.TypeMapping);
+                            throw new NotSupportedException("SubstringIndex takes a constant delimiter and a count of 1 or -1 on PostgreSQL.");
                         }
 
-                        return part;
+                        if (arguments[2] is SqlConstantExpression { Value: -1 })
+                        {
+                            var escaped = char.IsLetterOrDigit(delimiterCharacter) ? "" : @"\";
+                            var pattern = $"'[^{escaped}{delimiterCharacter.ToString().Replace("'", "''")}]*$'";
+                            var last = new SqlFunctionExpression("substring", [source, new SqlFragmentExpression(pattern)],
+                                true, [true, false], typeof(string), new Microsoft.EntityFrameworkCore.Storage.StringTypeMapping("text", System.Data.DbType.String));
+
+                            return new SqlUnaryExpression(ExpressionType.Convert, last, typeof(string), source.TypeMapping);
+                        }
+
+                        var delimiter = new SqlFragmentExpression("'" + delimiterCharacter.ToString().Replace("'", "''") + "'");
+                        var part = new SqlFunctionExpression("split_part", [source, delimiter, arguments[2]],
+                            true, [true, true, true], typeof(string), source.TypeMapping);
+
+                        // null when the part has no leading digits, whatever the nullability of the column: EF would
+                        // otherwise drop the COALESCE around it
+                        var digits = new SqlFunctionExpression("substring", [part, new SqlFragmentExpression("'^[+-]?[0-9]{1,9}'")],
+                            true, [false, false], typeof(string), source.TypeMapping);
+
+                        return new SqlFunctionExpression("COALESCE", [digits, new SqlConstantExpression("0", source.TypeMapping)],
+                            false, [false, false], typeof(string), source.TypeMapping);
                     });
                 ModelBuilder
                     .HasDbFunction(typeof(DbFunctionsExtension).GetMethod(nameof(DbFunctionsExtension.JsonExtract))!)

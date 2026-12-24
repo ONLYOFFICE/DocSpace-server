@@ -188,12 +188,16 @@ static file class Queries
 
                     .SingleOrDefault(b => b.Hash == hash && b.TenantId == tenantId));
 
+    // DateTime.MinValue stands for "kept until deleted". A PostgreSQL row holds it as 0001-01-01 (the default of the
+    // column) or as -infinity (written by Npgsql), so the dates are compared with one after both, in any time zone.
+    private static readonly DateTime _noExpiration = DateTime.MinValue.AddDays(2);
+
     public static readonly Func<BackupsContext, IAsyncEnumerable<BackupRecord>> ExpiredBackupsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (BackupsContext ctx) =>
                 ctx.Backups
 
-                    .Where(b => b.ExpiresOn != DateTime.MinValue
+                    .Where(b => b.ExpiresOn > _noExpiration
                                 && b.ExpiresOn <= DateTime.UtcNow
                                 && b.Removed == false));
 

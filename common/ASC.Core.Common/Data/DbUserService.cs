@@ -89,9 +89,10 @@ public class EFUserService(
                             .FirstOrDefault()
                     });
 
+                    // a missing name is sorted as an empty one: PostgreSQL by itself sorts NULL the other way round than MySQL
                     q = (sortOrderAsc ?
-                        q1.OrderBy(r => r.Manager.FirstName) :
-                        q1.OrderByDescending(r => r.Manager.FirstName)).Select(r => r.Group);
+                        q1.OrderBy(r => r.Manager.FirstName ?? "") :
+                        q1.OrderByDescending(r => r.Manager.FirstName ?? "")).Select(r => r.Group);
                     break;
                 }
             case GroupSortType.MembersCount:
@@ -336,18 +337,19 @@ public class EFUserService(
                             x => x.users.DefaultIfEmpty(),
                             (x, createdBy) => new { x.u, createdBy });
 
+                    // a missing name is sorted as an empty one, as in GetGroupsAsync
                     if (UserFormatter.GetUserDisplayDefaultOrder() == DisplayUserNameFormat.FirstLast)
                     {
                         q = (filter.SortOrderAsc
-                                ? q1.OrderBy(x => x.createdBy.FirstName)
-                                : q1.OrderByDescending(x => x.createdBy.FirstName))
+                                ? q1.OrderBy(x => x.createdBy.FirstName ?? "")
+                                : q1.OrderByDescending(x => x.createdBy.FirstName ?? ""))
                             .Select(x => x.u);
                     }
                     else
                     {
                         q = (filter.SortOrderAsc
-                                ? q1.OrderBy(x => x.createdBy.LastName)
-                                : q1.OrderByDescending(x => x.createdBy.LastName))
+                                ? q1.OrderBy(x => x.createdBy.LastName ?? "")
+                                : q1.OrderByDescending(x => x.createdBy.LastName ?? ""))
                             .Select(x => x.u);
                     }
                     break;

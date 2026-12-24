@@ -412,9 +412,9 @@ edit here. Distribute every applicable rule to a reviewer:
 `*.csproj`/`*.props`, AppHost, submodules or `ASC.Data.Backup*`:
 
 - migrations: which variants changed and whether that is justified (`db-migrations` skill; a
-  standalone-only change in `mysql/Standalone` can be deliberate). Only MySQL is migrated until full
-  PostgreSQL support is added: a migration without a `migrations/postgre` counterpart is not a
-  finding, and PostgreSQL does not go under "Not verified" for the DocSpace schema. Code that talks to
+  standalone-only change in `mysql/Standalone` can be deliberate). MySQL and PostgreSQL
+  are both migrated: a schema change without its `migrations/postgre` counterpart is a finding
+  (`PostgreSqlProviderOptionsTests` compares the snapshots with the model). Code that talks to
   a PostgreSQL server of its own (the forms database) is reviewed as usual. `*.Designer.cs` and the
   model snapshot updated; ordering after the newest migration in the base; no edit of an
   already-applied migration; a new table is wired into backup/restore;

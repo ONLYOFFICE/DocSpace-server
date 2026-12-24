@@ -54,6 +54,18 @@ public class PostgreSqlProviderOptionsTests
     }
 
     /// <summary>
+    /// The session runs in UTC whatever the time zone of the server: a query that casts a date without a zone to
+    /// timestamptz (the expiration date in the options of a share) reads it in the time zone of the session.
+    /// </summary>
+    [Fact]
+    public void Connection_RunsInUtc()
+    {
+        using var context = ServiceDbContexts.Create<WebstudioDbContext>(ServiceDbContexts.PostgreSql);
+
+        new Npgsql.NpgsqlConnectionStringBuilder(context.Database.GetConnectionString()).Timezone.Should().Be("UTC");
+    }
+
+    /// <summary>
     /// The PostgreSQL migrations cover the model: a table, column or seed that got only a MySQL migration makes Migrate()
     /// refuse to run on PostgreSQL. A statement written by hand in a MySQL migration is not in the model and is not seen here.
     /// </summary>

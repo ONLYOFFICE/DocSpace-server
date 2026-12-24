@@ -225,6 +225,7 @@ public partial class BackupPortalTask(
         }
 
         SetStepsCount(1);
+        var tableProgress = new BestEffortProgress(SetProgress, logger.WarningProgressNotReported);
 
         foreach (var name in tables)
         {
@@ -265,7 +266,7 @@ public partial class BackupPortalTask(
 
                 await using (var file = tempStream.Create())
                 {
-                    data.WriteXml(file, XmlWriteMode.WriteSchema);
+                    NeutralDump.WritePage(data, file);
                     await writer.WriteEntryAsync(NeutralDump.PageKey(name, dumped.Pages), file, () => Task.CompletedTask);
                 }
 
@@ -279,7 +280,7 @@ public partial class BackupPortalTask(
 
             manifest.Tables.Add(dumped);
             logger.DebugDumpTableDataStop(name);
-            await SetProgress();
+            await tableProgress.ReportAsync();
         }
 
         await transaction.CommitAsync();
@@ -712,7 +713,7 @@ public partial class BackupPortalTask(
 
                     await using (var file = tempStream.Create())
                     {
-                        data.WriteXml(file, XmlWriteMode.WriteSchema);
+                        NeutralDump.WritePage(data, file);
                         data.Clear();
 
                         await writer.WriteEntryAsync(KeyHelper.GetTableZipKey(module, data.TableName), file, progressAction);

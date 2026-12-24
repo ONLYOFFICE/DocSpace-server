@@ -281,11 +281,11 @@ public class RestorePortalTask(DbFactory dbFactory,
 
     // Restores a dump of rows (NeutralDump), which only PostgreSQL writes and restores: MySQL keeps EF migrations with
     // ids of their own, so whether a dump fits its schema cannot be told from them, and it refuses the dump. The schema
-    // is the restoring database's own, so a dump taken after a migration the database lacks is refused too. These
+    // is the restoring database's own, so a dump taken on other migrations, earlier or later ones, is refused too. These
     // checks, and the check that the archive holds every page its manifest names, come before anything is changed.
     // The tables of the dump that the database has are emptied and loaded in one transaction with the foreign keys
-    // dropped and put back at its end; a table the database has and the dump does not keeps its rows (a table of a
-    // later migration, with the rows the migration put there). A load that fails rolls the rows back and leaves the
+    // dropped and put back at its end; a table the database has and the dump does not keeps its rows
+    // (one no migration creates, or an excluded one). A load that fails rolls the rows back and leaves the
     // files as they were: the storage of the portals is deleted only after the commit, without counting against the
     // quota rows the load restored (the files of the dump are written back without counting either). Between the
     // commit and the end of the restore the portals carry the statuses of the dump, normally active, so a file
@@ -310,10 +310,19 @@ public class RestorePortalTask(DbFactory dbFactory,
 
         await using var connection = DbFactory.OpenConnection();
 
-        var missing = NeutralDump.MissingMigrations(manifest.Migrations, ReadNames(connection, null, dialect.MigrationHistoryQuery));
+        var applied = ReadNames(connection, null, dialect.MigrationHistoryQuery);
+        var missing = NeutralDump.MissingMigrations(manifest.Migrations, applied);
         if (missing.Count > 0)
         {
             options.ErrorDumpOfNewerVersion(string.Join(", ", missing));
+
+            throw new ArgumentException(BackupResource.BackupInvalid);
+        }
+
+        var later = NeutralDump.LaterMigrations(manifest.Migrations, applied);
+        if (later.Count > 0)
+        {
+            options.ErrorDumpOfOlderVersion(string.Join(", ", later));
 
             throw new ArgumentException(BackupResource.BackupInvalid);
         }
@@ -330,7 +339,7 @@ public class RestorePortalTask(DbFactory dbFactory,
             }
             else
             {
-                // a table a later migration dropped
+                // a table no migration creates
                 options.WarningDumpTableNotInDatabase(table.Name);
             }
         }
@@ -369,6 +378,9 @@ public class RestorePortalTask(DbFactory dbFactory,
 
         options.DebugRestoreNeutralDump(manifest.Source, tables.Count);
 
+        // a report that fails does not roll the load back
+        var progress = new BestEffortProgress(() => SetStepCompleted(), options.WarningProgressNotReported);
+
         await using (var transaction = await connection.BeginTransactionAsync(_cancellationToken))
         {
             var keys = await dialect.BeginDumpLoadAsync(connection, transaction);
@@ -377,7 +389,7 @@ public class RestorePortalTask(DbFactory dbFactory,
             foreach (var table in tables)
             {
                 await LoadDumpTableAsync(dataReader, connection, transaction, dialect, table);
-                await SetStepCompleted();
+                await progress.ReportAsync();
 
                 _cancellationToken.ThrowIfCancellationRequested();
             }
@@ -407,6 +419,7 @@ public class RestorePortalTask(DbFactory dbFactory,
         // ids afterwards (AfterTableRestoredAsync)
         var table = new TableInfo(dumped.Name);
         dialect.ReadColumns(connection, table);
+        var warned = false;
 
         for (var page = 1; page <= dumped.Pages; page++)
         {
@@ -419,6 +432,13 @@ public class RestorePortalTask(DbFactory dbFactory,
             {
                 // every row of a page has the columns of the schema of the page
                 columns ??= row.ColumnNames.Where(column => table.Columns.Contains(column, StringComparer.OrdinalIgnoreCase)).ToList();
+
+                if (!warned && columns.Count < row.ColumnNames.Count)
+                {
+                    warned = true;
+                    options.WarningDumpColumnsNotInDatabase(dumped.Name, string.Join(", ", row.ColumnNames.Except(columns)));
+                }
+
                 rows.Add(row);
 
                 if (rows.Count == NeutralDump.RowsPerInsert(columns.Count))

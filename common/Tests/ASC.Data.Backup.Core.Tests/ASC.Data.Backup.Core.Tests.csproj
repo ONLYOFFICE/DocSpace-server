@@ -22,6 +22,12 @@
     </ItemGroup>
 
     <ItemGroup>
+        <!-- A context with the options of the services, and the SQL it sends, without a database. -->
+        <Compile Include="..\ASC.Core.Common.Tests\ServiceDbContexts.cs" Link="ServiceDbContexts.cs" />
+        <Compile Include="..\ASC.Core.Common.Tests\CapturedSql.cs" Link="CapturedSql.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
         <Using Include="Xunit" />
     </ItemGroup>
 

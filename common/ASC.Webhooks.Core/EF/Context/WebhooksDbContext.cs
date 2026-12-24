@@ -490,7 +490,12 @@ static file class Queries
                 .Select(it => new WebhooksConfigWithStatus
                 {
                     WebhooksConfig = it.configs,
-                    Status = it.logs.OrderByDescending(webhooksLog => webhooksLog.Delivery).FirstOrDefault().Status
+                    // only a 2xx answer has a delivery date: without one, the status is that of the newest request
+                    Status = it.logs
+                        .OrderByDescending(webhooksLog => webhooksLog.Delivery != null)
+                        .ThenByDescending(webhooksLog => webhooksLog.Delivery)
+                        .ThenByDescending(webhooksLog => webhooksLog.Id)
+                        .FirstOrDefault().Status
                 }));
 
     public static readonly Func<WebhooksDbContext, int, bool?, IAsyncEnumerable<DbWebhooksConfig>> WebhooksConfigsAsync =

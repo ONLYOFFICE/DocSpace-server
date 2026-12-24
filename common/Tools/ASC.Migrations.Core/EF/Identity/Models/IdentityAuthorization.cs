@@ -268,8 +268,8 @@ public static class IdentityExtension
         {
             // Same table, key, columns and indexes as the MySQL section, for symmetry (the indexes without MySQL's prefix
             // lengths, the dates as timestamptz), except purge_at and its index, which only the MySQL purge event reads
-            // (PurgeAt is ignored below): the identity service has no
-            // PostgreSQL schema and is left out of a PostgreSQL stack, so nothing writes these rows there today. The text
+            // (PurgeAt is ignored below). The Java containers of IDENTITY_JAVA=true write these rows on
+            // PostgreSQL too; the .NET service keeps its grants in the identity_oauth_ tables. The text
             // columns stay text, not jsonb, which would refuse a value that is not JSON. principal_id,
             // registered_client_id and id get the varchar(255) MySQL gives a string key or index column. Index names
             // carry the table name, since PostgreSQL scopes them to the schema.

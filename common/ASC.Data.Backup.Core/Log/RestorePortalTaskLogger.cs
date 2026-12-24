@@ -85,8 +85,17 @@ internal static partial class RestorePortalTaskLogger
     [LoggerMessage(LogLevel.Error, "the dump was taken after migrations this database has not applied: {migrations}")]
     public static partial void ErrorDumpOfNewerVersion(this ILogger<RestorePortalTask> logger, string migrations);
 
+    [LoggerMessage(LogLevel.Error, "the dump was taken before migrations this database has applied: {migrations}; restore it with the server version it was taken on, then update")]
+    public static partial void ErrorDumpOfOlderVersion(this ILogger<RestorePortalTask> logger, string migrations);
+
     [LoggerMessage(LogLevel.Warning, "the dump holds the table {table}, which this database does not have; its rows are left out")]
     public static partial void WarningDumpTableNotInDatabase(this ILogger<RestorePortalTask> logger, string table);
+
+    [LoggerMessage(LogLevel.Warning, "the dump holds columns of the table {table} which this database does not have; their values are left out: {columns}")]
+    public static partial void WarningDumpColumnsNotInDatabase(this ILogger<RestorePortalTask> logger, string table, string columns);
+
+    [LoggerMessage(LogLevel.Warning, "the progress of the restore was not reported; the restore goes on")]
+    public static partial void WarningProgressNotReported(this ILogger<RestorePortalTask> logger, Exception exception);
 
     [LoggerMessage(LogLevel.Debug, "restoring a dump of rows taken on {source}: {count} tables")]
     public static partial void DebugRestoreNeutralDump(this ILogger<RestorePortalTask> logger, string source, int count);

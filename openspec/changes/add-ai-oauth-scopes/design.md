@@ -66,7 +66,7 @@ Existing behaviour the design relies on:
    (`V1_1__init.sql`; the EF migrations), so they are two ways a database gets the table, not two inserts into one
    database; the Flyway statement is still written as `INSERT IGNORE`. One EF migration is generated, for MySQL
    SaaS (`MigrationContext_Upgrade115`), the way the tree is maintained: the Standalone edition applies the SaaS
-   migrations, and the PostgreSQL tree holds a single migration of February 2025 and gets none here.
+   migrations, and the PostgreSQL tree gets none here; its SaaS migration `MigrationContext_Upgrade3` of 2026-12-23 seeds the rows.
 6. **Tests on API keys against the AI suite, and one class on an OAuth token.** `products/ASC.AI/ASC.AI.Tests`
    already calls the public surface and the storage level; the scenarios add a key with the scopes under test.
    Added at apply, beyond the first plan: `AiScopeOAuthTokenTests` registers an application at the identity service,

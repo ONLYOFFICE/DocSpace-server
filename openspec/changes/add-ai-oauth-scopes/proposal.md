@@ -83,7 +83,7 @@ No row of `openspec/deviations.md` is touched.
 
 - `common/ASC.Api.Core` — the route map of scopes; through it the API-key permission catalogue of `ASC.People`.
 - `common/Tools/ASC.Migrations.Core` and `migrations/` — the seed of the scope table for both providers and one
-  migration, MySQL SaaS (the Standalone edition applies it too; the PostgreSQL tree gets none, see the design).
+  migration, MySQL SaaS (the Standalone edition applies it too; the PostgreSQL tree got its rows later, see the design).
 - `common/ASC.Identity` (Java) — a Flyway migration and the list behind `scopes_supported`. The
   registration service loads the scope table once at start, so it has to be restarted after the migration.
 - `common/ASC.AI.Chat` and `products/ASC.AI/Server` — the scope check before a provider call: one more request
