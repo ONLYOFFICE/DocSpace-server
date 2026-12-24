@@ -72,6 +72,13 @@ public class DistributedTask
 
     protected CancellationToken CancellationToken { get; set; }
 
+    /// <summary>
+    /// Whether the queue keeps a record of the task and lists its id. The list and its lock are one for all portals and
+    /// processes, so a type whose tasks nobody lists, reads or cancels answers false: such a task only goes to the
+    /// channel of this process, and <see cref="PublishChanges"/> is not to be called for it.
+    /// </summary>
+    protected internal virtual bool KeepsRecord => true;
+
     public virtual async Task RunJob(CancellationToken cancellationToken)
     {
         Status = DistributedTaskStatus.Running;

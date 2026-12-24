@@ -123,7 +123,7 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
         }
 
         await using var filesDbContext = await dbContextFactory.CreateDbContextAsync();
-        rooms = FilterByTags(rooms, withoutTags, tags, filesDbContext);
+        rooms = ThirdPartyProviderDao.FilterByTags(rooms, withoutTags, tags, filesDbContext, tenantManager.GetCurrentTenantId());
 
         await foreach (var room in rooms)
         {
@@ -798,32 +798,6 @@ internal class ThirdPartyFolderDao<TFile, TFolder, TItem>(
 
 internal abstract class BaseFolderDao
 {
-    protected IAsyncEnumerable<Folder<string>> FilterByTags(IAsyncEnumerable<Folder<string>> rooms, bool withoutTags, IEnumerable<string> tags, FilesDbContext filesDbContext)
-    {
-        if (withoutTags)
-        {
-            return rooms.Join(filesDbContext.ThirdpartyIdMapping.AsAsyncEnumerable(), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
-                .Where(async (r, _) => !await filesDbContext.TagLink.Join(filesDbContext.Tag, l => l.TagId, t => t.Id, (link, tag) => new { link.EntryId, tag })
-                    .Where(tag => tag.tag.Type == TagType.Custom)
-                    .AsAsyncEnumerable()
-                    .AnyAsync(t => t.EntryId == r.HashId))
-                .Select(r => r.folder);
-        }
-
-        if (tags == null || !tags.Any())
-        {
-            return rooms;
-        }
-
-        var filtered = rooms.Join(filesDbContext.ThirdpartyIdMapping.AsAsyncEnumerable(), f => f.Id, m => m.Id, (folder, map) => new { folder, map.HashId })
-            .Join(filesDbContext.TagLink.AsAsyncEnumerable(), r => r.HashId, t => t.EntryId, (result, tag) => new { result.folder, tag.TagId })
-            .Join(filesDbContext.Tag.AsAsyncEnumerable(), r => r.TagId, t => t.Id, (result, tagInfo) => new { result.folder, tagInfo.Name })
-            .Where(r => tags.Contains(r.Name))
-            .Select(r => r.folder);
-
-        return filtered;
-    }
-
     protected IAsyncEnumerable<Folder<string>> FilterByRoomType(IAsyncEnumerable<Folder<string>> rooms, IEnumerable<FilterType> filterTypes)
     {
         if (filterTypes == null || !filterTypes.Any() || filterTypes.Contains(FilterType.None) || filterTypes.Contains(FilterType.FoldersOnly))

@@ -156,6 +156,52 @@ public partial class FilesDbContext
     {
         return SecurityQueries.FileShareTreeBySubjectsAsync(this, tenantId, folderId, fileId, subjects);
     }
+
+    /// <summary>The share records of the entry itself.</summary>
+    // Not precompiled on purpose: a dynamic predicate, the caller adds its filter, order and page by the kind of the list.
+    public IQueryable<DbFilesSecurity> SharesOfEntry(int tenantId, string entryId, FileEntryType entryType)
+    {
+        return Security.Where(s =>
+            s.TenantId == tenantId &&
+            s.EntryId == entryId &&
+            s.EntryType == entryType);
+    }
+
+    /// <summary>
+    /// The share records of the entry and, for a subject without one, the record of the folder above it with the
+    /// greatest id. The folders are those of the parent's chain, the sections themselves left out.
+    /// </summary>
+    // Not precompiled on purpose: a dynamic predicate, the caller adds its filter, order and page by the kind of the list.
+    // The two kinds of records are two statements of a union, not one condition with OR: no index answers the OR, and
+    // the database read every share record of the portal for it.
+    public IQueryable<DbFilesSecurity> SharesWithInherited(int tenantId, string entryId, FileEntryType entryType, int parentId)
+    {
+        var folders = Tree
+            .Where(r => r.FolderId == parentId &&
+                        Folders.Any(f =>
+                            f.TenantId == tenantId &&
+                            f.Id == r.ParentId &&
+                            f.FolderType != FolderType.AiAgents && f.FolderType != FolderType.AiHub && f.FolderType != FolderType.VirtualRooms && f.FolderType != FolderType.USER))
+            .Select(r => r.ParentId);
+
+        var candidates = Security
+            .Where(s => s.TenantId == tenantId &&
+                        s.EntryType == FileEntryType.Folder &&
+                        folders.Contains(s.InternalEntryId))
+            .Where(s => !Security.Any(d =>
+                d.TenantId == tenantId &&
+                d.EntryId == entryId &&
+                d.EntryType == entryType &&
+                d.Subject == s.Subject));
+
+        var greatest = candidates
+            .GroupBy(s => s.Subject)
+            .Select(g => new { Subject = g.Key, InternalEntryId = g.Max(s => s.InternalEntryId) });
+
+        var inherited = candidates.Join(greatest, s => new { s.Subject, s.InternalEntryId }, g => new { g.Subject, g.InternalEntryId }, (s, _) => s);
+
+        return SharesOfEntry(tenantId, entryId, entryType).Concat(inherited);
+    }
 }
 
 static file class SecurityQueries
@@ -175,14 +221,16 @@ static file class SecurityQueries
                     .Select(r => r.FolderId));
 
     // The share records of the folders, by the condition the rows of a folder list read them with
-    // (DbFolderQuery.UserShared in FolderDao): the portal, the folder as an internal entry, the entry type.
+    // (DbFolderQuery.UserShared in FolderDao): the portal, the folder as an internal entry, the entry type. Only the
+    // distinct kinds are returned: the flags need no more, and a room has a record per member.
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<FolderShareInfo>> FolderShareInfosAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
             (FilesDbContext ctx, int tenantId, IEnumerable<int> folderIds) =>
                 ctx.Security.Where(x =>
                         x.TenantId == tenantId &&
                         folderIds.Contains(x.InternalEntryId) && x.EntryType == FileEntryType.Folder)
-                    .Select(s => new FolderShareInfo { FolderId = s.InternalEntryId, SubjectType = s.SubjectType, Internal = s.Options.Internal }));
+                    .Select(s => new FolderShareInfo { FolderId = s.InternalEntryId, SubjectType = s.SubjectType, Internal = s.Options.Internal })
+                    .Distinct());
 
     public static readonly Func<FilesDbContext, int, IEnumerable<int>, IAsyncEnumerable<int>> FilesIdsAsync =
         Microsoft.EntityFrameworkCore.EF.CompileAsyncQuery(
