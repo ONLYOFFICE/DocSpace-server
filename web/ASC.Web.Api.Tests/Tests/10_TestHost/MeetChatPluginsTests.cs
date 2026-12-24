@@ -82,6 +82,7 @@ public sealed class MeetChatPluginsTests : IDisposable
     [InlineData("no manifest")]
     [InlineData("broken manifest")]
     [InlineData("manifest is not an object")]
+    [InlineData("manifest with a key twice")]
     public void Install_BrokenArchive_SaysWhyAndKeepsTheEarlierCopy(string kind)
     {
         // Arrange
@@ -91,6 +92,7 @@ public sealed class MeetChatPluginsTests : IDisposable
             "not an archive" => NotAnArchive(),
             "no manifest" => Archive(null),
             "broken manifest" => Archive("{"),
+            "manifest with a key twice" => Archive("""{"version":"2","version":"3"}"""),
             _ => Archive("[]")
         };
 

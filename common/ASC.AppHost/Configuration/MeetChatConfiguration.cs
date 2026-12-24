@@ -101,8 +101,18 @@ public class MeetChatConfiguration(IDistributedApplicationBuilder builder, strin
     /// <summary>The settings of the Docker installation, shared with this stack.</summary>
     private string DockerDir => Path.Combine(basePath, "buildtools", "install", "docker");
 
-    /// <summary>A file of the Docker installation's meetings (buildtools/install/docker/config/meet).</summary>
-    private string MeetFile(params string[] path) => Path.Combine([DockerDir, "config", "meet", .. path]);
+    /// <summary>
+    /// A file of the Docker installation's meetings (buildtools/install/docker/config/meet). Stops the start when the
+    /// buildtools checkout has none: Docker would mount an empty folder in its place, or refuse to start the container.
+    /// </summary>
+    private string MeetFile(string name)
+    {
+        var file = Path.Combine(DockerDir, "config", "meet", name);
+
+        return File.Exists(file)
+            ? file
+            : throw new InvalidOperationException($"meet: there is no {file}. Switch buildtools to a branch that has it.");
+    }
 
     /// <summary>Where the generated configuration of the services is written; mounted read-only into their containers.</summary>
     private string GeneratedDir => Directory.CreateDirectory(Path.Combine(basePath, "Data", "apphost", "meet-chat")).FullName;

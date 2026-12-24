@@ -89,13 +89,24 @@ public static class MeetChatPlugins
                 throw;
             }
 
-            DeleteFolder(previous);
-            return null;
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        // ArgumentException: a manifest with the same key twice is parsed, and refused only when it is changed
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException)
         {
             return e.Message;
         }
+
+        // the new copy is in place: what is left of the earlier one does not make it a failure
+        try
+        {
+            DeleteFolder(previous);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"{name}: the earlier copy was not deleted from {previous}: {e.Message}");
+        }
+
+        return null;
     }
 
     /// <summary>Removes the plugin when the AppHost has installed it. Returns whether it did.</summary>
