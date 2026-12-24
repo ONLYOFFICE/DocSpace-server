@@ -76,10 +76,6 @@ public class CommonLinkUtility(
         ExternalResourceSettingsHelper externalResourceSettingsHelper)
     : BaseCommonLinkUtility(httpContextAccessor, coreBaseSettings, coreSettings, tenantManager, loggerFactory)
 {
-    public const string ParamName_UserUserID = "uid";
-    public const string AbsoluteAccountsPath = "/accounts/";
-    public const string VirtualAccountsPath = "~/accounts/";
-
     public string Logout => ToAbsolute("~/auth.aspx") + "?t=logout";
 
     public string GetDefault()
@@ -103,11 +99,6 @@ public class CommonLinkUtility(
                (empStatus == EmployeeStatus.Terminated ? $"?employeestatus={(int)EmployeeStatus.Terminated}" : string.Empty);
     }
 
-    public string GetDepartment(Guid depId)
-    {
-        return depId != Guid.Empty ? ToAbsolute($"~/accounts/groups/{depId}/filter") : GetEmployees();
-    }
-
     #region user profile link
 
     public async Task<string> GetUserProfileAsync(Guid userId)
@@ -125,20 +116,7 @@ public class CommonLinkUtility(
     }
 
     #endregion
-
     #region links to external resources
-
-    public async Task<string> GetUserForumLinkAsync(SettingsManager settingsManager)
-    {
-        if (!(await settingsManager.LoadForDefaultTenantAsync<AdditionalWhiteLabelSettings>()).UserForumEnabled)
-        {
-            return string.Empty;
-        }
-
-        var url = externalResourceSettingsHelper.Forum.GetDefaultRegionalDomain();
-
-        return string.IsNullOrEmpty(url) ? string.Empty : url;
-    }
 
     public async Task<string> GetHelpLinkAsync(SettingsManager settingsManager)
     {

@@ -195,11 +195,6 @@ public class RemoveProgressItem : DistributedTaskProgress
         }
     }
 
-    public object Clone()
-    {
-        return MemberwiseClone();
-    }
-
     private async Task<UsageSpaceWrapper> GetUsageSpace(WebItemManagerSecurity webItemManagerSecurity, IServiceProvider serviceProvider)
     {
         var usageSpaceWrapper = new UsageSpaceWrapper();

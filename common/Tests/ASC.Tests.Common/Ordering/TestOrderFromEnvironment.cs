@@ -49,7 +49,7 @@ public sealed class TestOrderFromEnvironment : ITestMethodOrderer, ITestCaseOrde
 {
     public const string Variable = "DOCSPACE_TEST_CASE_ORDER";
 
-    public IReadOnlyCollection<TTestMethod> OrderTestMethods<TTestMethod>(IReadOnlyCollection<TTestMethod> testMethods)
+    public IReadOnlyCollection<TTestMethod?> OrderTestMethods<TTestMethod>(IReadOnlyCollection<TTestMethod?> testMethods)
         where TTestMethod : notnull, ITestMethod
     {
         return Order(testMethods, Environment.GetEnvironmentVariable(Variable));

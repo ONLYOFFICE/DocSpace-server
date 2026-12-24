@@ -55,10 +55,8 @@ public interface IModuleSpecifics
     string ConnectionStringName { get; }
 
     bool TryAdjustFilePath(bool dump, ColumnMapper columnMapper, ref string filePath);
-    DbCommand CreateDeleteCommand(DbConnection connection, int tenantId, TableInfo table);
     Task<DbCommand> CreateInsertCommand(bool dump, DbConnection connection, ColumnMapper columnMapper, TableInfo table, DataRowInfo row);
     DbCommand CreateSelectCommand(DbConnection connection, int tenantId, TableInfo table, int limit, int offset);
-    DbCommand CreateSelectCommand(DbConnection connection, int tenantId, TableInfo table, int limit, int offset, Guid id);
     IEnumerable<TableInfo> GetTablesOrdered();
     Stream PrepareData(string key, Stream data, ColumnMapper columnMapper);
     void PrepareData(DataTable data, BackupCorrection backupCorrection);

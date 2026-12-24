@@ -34,9 +34,6 @@
 namespace ASC.Core.Common.Log;
 internal static partial class SocketServiceClientLogger
 {
-    [LoggerMessage(LogLevel.Debug, "Method:{method}, Data:{data}")]
-    public static partial void DebugMakeRequest(this ILogger<SocketServiceClient> logger, string method, string data);
-
     [LoggerMessage(LogLevel.Error, "The socket hub of this process failed on the event {hub}/{method}; further failures within a minute are not logged")]
     public static partial void ErrorSocketDispatch(this ILogger<SocketServiceClient> logger, string hub, string method, Exception exception);
 

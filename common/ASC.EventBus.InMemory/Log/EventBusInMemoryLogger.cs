@@ -47,12 +47,6 @@ internal static partial class EventBusInMemoryLogger
     [LoggerMessage(LogLevel.Information, "Subscribing to event {eventName} with {eventHandler}")]
     public static partial void InformationSubscribing(this ILogger<EventBusInMemory> logger, string eventName, string eventHandler);
 
-    [LoggerMessage(LogLevel.Information, "Subscribing to dynamic event {eventName} with {eventHandler}")]
-    public static partial void InformationSubscribingDynamic(this ILogger<EventBusInMemory> logger, string eventName, string eventHandler);
-
     [LoggerMessage(LogLevel.Warning, "No handler registered in DI for {handlerType}")]
     public static partial void WarningNoHandler(this ILogger<EventBusInMemory> logger, string handlerType);
-
-    [LoggerMessage(LogLevel.Warning, "No dynamic handler registered in DI for {handlerType}")]
-    public static partial void WarningNoDynamicHandler(this ILogger<EventBusInMemory> logger, string handlerType);
 }

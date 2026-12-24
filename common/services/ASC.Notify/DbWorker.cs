@@ -115,14 +115,6 @@ public class DbWorker(IServiceScopeFactory serviceScopeFactory, ConfigureNotifyS
         }
     }
 
-    public async Task ResetStatesAsync()
-    {
-        using var scope = serviceScopeFactory.CreateScope();
-        await using var dbContext = await scope.ServiceProvider.GetService<IDbContextFactory<NotifyDbContext>>().CreateDbContextAsync();
-
-        await Queries.ResetStatesAsync(dbContext);
-    }
-
     public async Task SetStateAsync(int id, MailSendingState result)
     {
         using var scope = serviceScopeFactory.CreateScope();
@@ -153,12 +145,6 @@ public class DbWorker(IServiceScopeFactory serviceScopeFactory, ConfigureNotifyS
 
 static file class Queries
 {
-    public static readonly Func<NotifyDbContext, Task<int>> ResetStatesAsync =
-        (NotifyDbContext ctx) =>
-            ctx.NotifyInfo
-                .Where(r => r.State == 1)
-                .ExecuteUpdateAsync(q => q.SetProperty(p => p.State, 0));
-
     public static readonly Func<NotifyDbContext, int, Task<NotifyInfo>> NotifyInfoAsync =
         EF.CompileAsyncQuery(
             (NotifyDbContext ctx, int id) =>

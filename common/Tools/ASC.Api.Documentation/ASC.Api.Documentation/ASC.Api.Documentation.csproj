@@ -14,7 +14,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- ExampleTabsTests and WebhookExamplesTests test the parsing and the checks of the example tabs. -->
+    <!-- ExampleTabsTests and WebhookExamplesTests test the parsing and the checks of the example tabs,
+         OpenapiJoinerPathPrefixTests and OpenapiSplitterExcludedSectionsTests what the join and the reference hold of
+         API System. -->
     <InternalsVisibleTo Include="ASC.Core.Common.Tests" />
   </ItemGroup>
 

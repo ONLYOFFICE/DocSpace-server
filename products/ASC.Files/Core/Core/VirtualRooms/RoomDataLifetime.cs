@@ -98,11 +98,6 @@ public class RoomDataLifetime
         return DeletePermanently == lifetime.DeletePermanently && Period == lifetime.Period && Value == lifetime.Value;
     }
 
-    protected bool Equals(RoomDataLifetime other)
-    {
-        return DeletePermanently == other.DeletePermanently && Period == other.Period && Value == other.Value;
-    }
-
     public override int GetHashCode()
     {
         return HashCode.Combine(DeletePermanently, (int)Period, Value);

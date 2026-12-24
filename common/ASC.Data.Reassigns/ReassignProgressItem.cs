@@ -193,11 +193,6 @@ public class ReassignProgressItem : DistributedTaskProgress
         }
     }
 
-    public object Clone()
-    {
-        return MemberwiseClone();
-    }
-
     /// <summary>
     /// Removing the user's OAuth clients is cleanup: an unreachable identity service must not leave
     /// the profile undeleted after the data has already been transferred.

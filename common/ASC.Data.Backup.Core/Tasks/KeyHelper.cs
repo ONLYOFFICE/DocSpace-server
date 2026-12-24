@@ -52,16 +52,6 @@ public static class KeyHelper
         return $"{Databases}/data";
     }
 
-    public static string GetDatabaseSchema(string table)
-    {
-        return $"{GetDatabaseSchema()}/{table}";
-    }
-
-    public static string GetDatabaseData(string table)
-    {
-        return $"{GetDatabaseData()}/{table}";
-    }
-
     public static string GetTableZipKey(IModuleSpecifics module, string tableName)
     {
         return $"{Databases}/{module.ConnectionStringName}/{tableName}";

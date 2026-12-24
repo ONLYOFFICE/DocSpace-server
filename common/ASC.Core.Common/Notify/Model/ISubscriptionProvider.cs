@@ -39,13 +39,8 @@ public interface ISubscriptionProvider
     Task<IRecipient[]> GetRecipientsAsync(INotifyAction action, string objectID);
     Task<object> GetSubscriptionRecordAsync(INotifyAction action, IRecipient recipient, string objectID);
     Task<string[]> GetSubscriptionMethodAsync(INotifyAction action, IRecipient recipient);
-    Task<string[]> GetSubscriptionsAsync(INotifyAction action, IRecipient recipient, bool checkSubscribe = true);
     Task SubscribeAsync(INotifyAction action, string objectID, IRecipient recipient);
-    Task UnSubscribeAsync(INotifyAction action);
-    Task UnSubscribeAsync(INotifyAction action, IRecipient recipient);
-    Task UnSubscribeAsync(INotifyAction action, string objectID);
     Task UnSubscribeAsync(INotifyAction action, string objectID, IRecipient recipient);
-    Task UpdateSubscriptionMethodAsync(INotifyAction action, IRecipient recipient, params string[] senderNames);
 }
 
 public static class SubscriptionProviderHelper

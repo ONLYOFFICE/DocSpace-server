@@ -46,6 +46,4 @@ public class DefaultHandle : IDistributedLockHandle
     {
         return ValueTask.CompletedTask;
     }
-
-    public void Release() { }
 }

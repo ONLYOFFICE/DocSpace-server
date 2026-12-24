@@ -18,10 +18,6 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
     <ItemGroup>
-	    <Compile Remove="Api\LdapController.cs" />
-	    <Compile Remove="Api\SsoSettingsV2Controller.cs" />
-    </ItemGroup>
-    <ItemGroup>
       <None Remove="img\audit.svg" />
       <None Remove="img\backup.svg" />
       <None Remove="img\customization.svg" />

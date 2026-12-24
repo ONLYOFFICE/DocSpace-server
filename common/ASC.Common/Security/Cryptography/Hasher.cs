@@ -42,19 +42,9 @@ public static class Hasher
         return ComputeHash(data, hashAlg);
     }
 
-    public static byte[] Hash(string data)
-    {
-        return Hash(data, DefaultAlg);
-    }
-
     public static byte[] Hash(byte[] data, HashAlg hashAlg)
     {
         return ComputeHash(data, hashAlg);
-    }
-
-    public static byte[] Hash(byte[] data)
-    {
-        return Hash(data, DefaultAlg);
     }
 
     public static string Base64Hash(string data, HashAlg hashAlg)
@@ -77,29 +67,6 @@ public static class Hasher
         return Base64Hash(data, DefaultAlg);
     }
 
-    public static bool EqualHash(byte[] dataToCompare, byte[] hash)
-    {
-        return EqualHash(dataToCompare, hash, DefaultAlg);
-    }
-
-    public static bool EqualHash(string dataToCompare, string hash, HashAlg hashAlg)
-    {
-        return EqualHash(S2B(dataToCompare), S642B(hash), hashAlg);
-    }
-
-    public static bool EqualHash(string dataToCompare, string hash)
-    {
-        return EqualHash(dataToCompare, hash, DefaultAlg);
-    }
-
-    public static bool EqualHash(byte[] dataToCompare, byte[] hash, HashAlg hashAlg)
-    {
-        return string.Equals(
-            ComputeHash64(dataToCompare, hashAlg),
-            B2S64(hash)
-            );
-    }
-
     private static HashAlgorithm GetAlg(HashAlg hashAlg)
     {
         return hashAlg switch
@@ -117,13 +84,6 @@ public static class Hasher
         ArgumentNullException.ThrowIfNull(str);
 
         return Encoding.UTF8.GetBytes(str);
-    }
-
-    private static byte[] S642B(string str)
-    {
-        ArgumentNullException.ThrowIfNull(str);
-
-        return Convert.FromBase64String(str);
     }
 
     private static string B2S64(byte[] data)

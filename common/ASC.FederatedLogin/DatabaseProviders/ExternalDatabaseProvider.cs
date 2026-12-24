@@ -42,7 +42,7 @@ using MySqlConnector;
 namespace ASC.FederatedLogin.DatabaseProviders;
 
 [Scope]
-public class ExternalDatabaseProvider : Consumer, IExternalDatabaseProvider, IValidateKeysProvider, IConsumerKeyMetadataProvider
+public class ExternalDatabaseProvider : Consumer, IValidateKeysProvider, IConsumerKeyMetadataProvider
 {
     private readonly StorageFactory? _storageFactory;
 
@@ -163,9 +163,6 @@ public class ExternalDatabaseProvider : Consumer, IExternalDatabaseProvider, IVa
         }
     }
 
-    public Task<bool> TestConnectionAsync()
-        => ValidateConnectionAsync();
-
     public static async Task<ConnectionTestResult> TestConnectionAsync(ExternalDatabaseSettings settings, StorageFactory storageFactory, int tenantId)
     {
         try
@@ -205,23 +202,6 @@ public class ExternalDatabaseProvider : Consumer, IExternalDatabaseProvider, IVa
             return ConnectionTestResult.Failure(ex.Message);
         }
     }
-
-    public ExternalDatabaseSettings GetSettings()
-    {
-        return new ExternalDatabaseSettings
-        {
-            DatabaseType = DatabaseType,
-            Host = Host,
-            Port = int.TryParse(Port, out var portValue) ? portValue : DatabaseTypeEnum == ExternalDatabaseType.PostgreSql ? 5432 : 3306,
-            DatabaseName = Database,
-            User = User,
-            Password = Password,
-            UseSsl = bool.TryParse(UseSsl, out var ssl) && ssl,
-            SqliteFilePath = SqliteFilePath
-        };
-    }
-
-    public Task<DbConnection> CreateConnectionAsync() => CreateConnectionAsync(DatabaseTypeEnum);
 
     public async Task<DbConnection> CreateConnectionAsync(ExternalDatabaseType dbType)
     {

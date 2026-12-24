@@ -31,8 +31,6 @@
 // 
 // SPDX-License-Identifier: AGPL-3.0-only
 
-using System.Globalization;
-
 using Tweetinvi;
 using Tweetinvi.Auth;
 using Tweetinvi.Parameters;

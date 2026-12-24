@@ -34,7 +34,7 @@ server/
 │   ├── Tools/           # Dev tools: ASC.Migration.Runner (applies DB migrations), ASC.Migration.Creator, ASC.Api.Documentation, etc.
 │   └── Tests/           # ASC.Tests.Common (shared integration-test harness) + the suites named under Testing; the other projects here are legacy
 ├── products/            # Feature modules
-│   ├── ASC.Files/       # File management (Server, Core, Worker, Tests)
+│   ├── ASC.Files/       # File management (Server, Core, TextExtraction, Worker, Tests)
 │   ├── ASC.People/      # User/team management (Server, Tests)
 │   └── ASC.AI/          # AI features (Server, Core, Worker, Tests)
 ├── web/                 # Web layer

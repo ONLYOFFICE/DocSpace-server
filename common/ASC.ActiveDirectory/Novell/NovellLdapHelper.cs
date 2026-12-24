@@ -35,7 +35,7 @@ namespace ASC.ActiveDirectory.Novell;
 
 [Scope]
 public class NovellLdapHelper(IServiceProvider serviceProvider, ILogger<LdapHelper> logger,
-        InstanceCrypto instanceCrypto, IConfiguration configuration, NovellLdapSearcher novellLdapSearcher,
+        InstanceCrypto instanceCrypto, NovellLdapSearcher novellLdapSearcher,
         LdapObjectExtension ldapObjectExtension)
     : LdapHelper(logger, instanceCrypto)
 {
@@ -210,42 +210,6 @@ public class NovellLdapHelper(IServiceProvider serviceProvider, ILogger<LdapHelp
         }
 
         return list;
-    }
-
-    public override LdapObject GetUserBySid(string sid)
-    {
-        try
-        {
-            var ldapUniqueIdAttribute = configuration["ldap:unique:id"];
-
-            Criteria criteria;
-
-            if (ldapUniqueIdAttribute == null)
-            {
-                criteria = Criteria.Any(
-                    Expression.Equal(LdapConstants.RfcLDAPAttributes.ENTRY_UUID, sid),
-                    Expression.Equal(LdapConstants.RfcLDAPAttributes.NS_UNIQUE_ID, sid),
-                    Expression.Equal(LdapConstants.RfcLDAPAttributes.GUID, sid),
-                    Expression.Equal(LdapConstants.ADSchemaAttributes.OBJECT_SID, sid)
-                    );
-            }
-            else
-            {
-                criteria = Criteria.All(Expression.Equal(ldapUniqueIdAttribute, sid));
-            }
-
-            var searchfilter = string.Format("(&{0}{1})", Settings.UserFilter, criteria);
-
-            var list = novellLdapSearcher.Search(Settings.UserDN, NovellLdapSearcher.LdapScope.Sub, searchfilter, limit: 1);
-
-            return list.FirstOrDefault();
-        }
-        catch (Exception e)
-        {
-            _logger.ErrorGetUserBySidFailed(sid, e);
-        }
-
-        return null;
     }
 
     public override List<LdapObject> GetGroups(Criteria criteria = null)

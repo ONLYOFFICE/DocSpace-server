@@ -42,9 +42,7 @@ public class MarkdownDocumentProcessingStrategyTests
         await using var stream = CreateStream("# Intro\nalpha\n## Details\nbeta\n### Deep Dive\ngamma");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".md",
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".md"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -61,9 +59,7 @@ public class MarkdownDocumentProcessingStrategyTests
         await using var stream = CreateStream("# Title\none two three four five six seven eight nine ten");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".md",
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".md"),
             CreateSettings(maxTokensPerChunk: 5, chunkOverlap: 0.2f),
             TestContext.Current.CancellationToken));
 
@@ -80,9 +76,7 @@ public class MarkdownDocumentProcessingStrategyTests
         await using var stream = CreateStream("Lead in\n\n# Title\nBody");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".md",
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".md"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -98,9 +92,7 @@ public class MarkdownDocumentProcessingStrategyTests
         await using var stream = CreateStream("# Title\n```\n## not heading\n```\nBody\n## Next\nTail");
 
         var chunks = await ToListAsync(strategy.ProcessAsync(
-            stream,
-            stream.Length,
-            ".md",
+            new DocumentContent(_ => Task.FromResult<Stream>(stream), stream.Length, ".md"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -113,8 +105,7 @@ public class MarkdownDocumentProcessingStrategyTests
     public async Task TextProcessor_ShouldRouteMarkdownToMarkdownStrategy()
     {
         var services = new ServiceCollection()
-            .AddSingleton<ITextExtractor, FakeTextExtractor>()
-            .AddSingleton<DocumentTextExtractor>()
+            .AddKeyedSingleton(ExtractionPriority.Background, new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, TimeSpan.FromMinutes(5), 3, NullLogger<DocumentTextExtractor>.Instance))
             .AddSingleton<GenericDocumentProcessingStrategy>()
             .AddSingleton<CsvDocumentProcessingStrategy>()
             .AddSingleton<MarkdownDocumentProcessingStrategy>()
@@ -125,9 +116,7 @@ public class MarkdownDocumentProcessingStrategyTests
 
         await using var markdownStream = CreateStream("# Intro\nalpha\n## Details\nbeta");
         var markdownChunks = await ToListAsync(processor.ProcessAsync(
-            markdownStream,
-            markdownStream.Length,
-            ".md",
+            new DocumentContent(_ => Task.FromResult<Stream>(markdownStream), markdownStream.Length, ".md"),
             CreateSettings(),
             TestContext.Current.CancellationToken));
 
@@ -138,7 +127,7 @@ public class MarkdownDocumentProcessingStrategyTests
 
     private static MarkdownDocumentProcessingStrategy CreateStrategy()
     {
-        return new MarkdownDocumentProcessingStrategy(new DocumentTextExtractor(new FakeTextExtractor()));
+        return new MarkdownDocumentProcessingStrategy(new DocumentTextExtractor(new FakeTextExtractor(), 1024 * 1024, TimeSpan.FromMinutes(5), 3, NullLogger<DocumentTextExtractor>.Instance));
     }
 
     private static ChunkerSettings CreateSettings(int maxTokensPerChunk = 32, float chunkOverlap = 0.1f)
@@ -185,7 +174,7 @@ public class MarkdownDocumentProcessingStrategyTests
 
     private sealed class FakeTextExtractor : ITextExtractor
     {
-        public Task<string?> ExtractAsync(Stream content, long contentLength)
+        public Task<string?> ExtractAsync(DocumentContent document, CancellationToken cancellationToken)
         {
             return Task.FromResult<string?>(null);
         }

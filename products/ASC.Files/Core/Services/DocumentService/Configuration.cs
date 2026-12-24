@@ -217,11 +217,6 @@ public class DocumentConfig<T>(
 
     public string Title { get; set; }
 
-    public void SetUrl(string val)
-    {
-        _fileUri = documentServiceConnector.ReplaceCommunityAddress(val);
-    }
-
     public string GetUrl(File<T> file)
     {
         if (!string.IsNullOrEmpty(_fileUri))
@@ -446,43 +441,6 @@ public class EditorConfiguration<T>(
             };
         }
     }
-
-    public async Task<List<TemplatesConfigDto>> GetTemplates(FileType fileType, string title)
-    {
-        if (!authContext.IsAuthenticated || await userManager.IsGuestAsync(authContext.CurrentAccount.ID))
-        {
-            return null;
-        }
-
-        if (!await filesSettingsHelper.GetTemplatesSection())
-        {
-            return null;
-        }
-
-        var extension = fileUtility.GetInternalExtension(title).TrimStart('.');
-        var filter = fileType switch
-        {
-            FileType.Document => FilterType.DocumentsOnly,
-            FileType.Pdf => FilterType.Pdf,
-            FileType.Spreadsheet => FilterType.SpreadsheetsOnly,
-            FileType.Presentation => FilterType.PresentationsOnly,
-            FileType.Diagram => FilterType.DiagramsOnly,
-            _ => FilterType.FilesOnly
-        };
-
-        var folderDao = daoFactory.GetFolderDao<int>();
-        var fileDao = daoFactory.GetFileDao<int>();
-        var files = await entryManager.GetTemplatesAsync(folderDao, fileDao, filter, false, Guid.Empty, string.Empty, null, false).ToListAsync();
-        var listTemplates = from file in files
-                            select
-                                new TemplatesConfigDto
-                                {
-                                    Image = baseCommonLinkUtility.GetFullAbsolutePath("skins/default/images/filetype/thumb/" + extension + ".png"),
-                                    Title = file.Title,
-                                    Url = baseCommonLinkUtility.GetFullAbsolutePath(filesLinkUtility.GetFileWebEditorUrl(file.Id))
-                                };
-        return listTemplates.ToList();
-    }
 }
 
 [Transient(GenericArguments = [typeof(int)])]
@@ -495,16 +453,9 @@ public class InfoConfig<T>(
     IDaoFactory daoFactory)
 {
     private string _breadCrumbs;
-    private bool? _favorite;
-    private bool _favoriteIsSet;
 
     public async Task<bool?> GetFavorite(File<T> file)
     {
-        if (_favoriteIsSet)
-        {
-            return _favorite;
-        }
-
         if (!securityContext.IsAuthenticated || await userManager.IsGuestAsync(securityContext.CurrentAccount.ID))
         {
             return null;
@@ -516,11 +467,6 @@ public class InfoConfig<T>(
         }
 
         return file.IsFavorite;
-    }
-    public void SetFavorite(bool? newValue)
-    {
-        _favoriteIsSet = true;
-        _favorite = newValue;
     }
 
     public async Task<string> GetFolder(File<T> file)
